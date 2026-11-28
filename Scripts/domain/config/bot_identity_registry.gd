@@ -128,8 +128,8 @@ const _FB_FACIAL: Array[int] = [HairStyleRegistry.FACIAL_NONE, HairStyleRegistry
 # HairStyleRegistry.COLORS indices: dark brown, black, brown, light brown,
 # blonde, red. Grey and white are left to curated veterans.
 const _FB_HAIR_COLOR: Array[int] = [0, 1, 2, 0, 3, 1, 4, 0, 2, 5, 0, 1]
-# Most of a bench wears the sweater loose; the odd skater tucks a front corner,
-# the forehand-side tuck a few stars made famous, or the whole tail.
+# Most of a bench wears the sweater loose; the odd skater tucks a back corner
+# on one side, or the whole tail.
 const _FB_TUCK: Array[int] = [GearModelRegistry.TUCK_NONE, GearModelRegistry.TUCK_NONE,
 		GearModelRegistry.TUCK_NONE, GearModelRegistry.TUCK_RIGHT,
 		GearModelRegistry.TUCK_NONE, GearModelRegistry.TUCK_NONE,

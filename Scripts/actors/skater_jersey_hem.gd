@@ -49,15 +49,15 @@ const TUCKED_LENGTH_SHARE: float = 0.5
 const TUCKED_REAR_SWAY_M: float = 0.010
 
 # A corner tuck, by azimuth on the lathe (0 at the +Z back, toward +X, the
-# wearer's right): a front corner pushed in at the front of that hip, tucked in
-# within INNER of it, and the hem either side lifted toward it, out to FRONT
-# round the belly and REAR round the side, loose past them. The back hangs
-# loose: the corner pulls the front panel it belongs to, and the side seam
-# takes up most of the pull before it reaches the back.
-const CORNER_AZIMUTH_RAD: float = deg_to_rad(125.0)
+# wearer's right): a back corner pushed in behind that hip, tucked in within
+# INNER of it, and the hem either side lifted toward it, out to REAR across the
+# back and FRONT round the side, loose past them. The front hangs loose: the
+# corner pulls the back panel it belongs to, and the side seam takes up most of
+# the pull before it reaches the front.
+const CORNER_AZIMUTH_RAD: float = deg_to_rad(55.0)
 const CORNER_INNER_RAD: float = deg_to_rad(18.0)
-const CORNER_FRONT_RAD: float = deg_to_rad(70.0)
-const CORNER_REAR_RAD: float = deg_to_rad(55.0)
+const CORNER_FRONT_RAD: float = deg_to_rad(50.0)
+const CORNER_REAR_RAD: float = deg_to_rad(70.0)
 
 
 # How much of a torso vertex at rest height `y` hangs below the chest.

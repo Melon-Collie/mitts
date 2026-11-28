@@ -71,7 +71,7 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   back number), eased up as far as each column is tucked, with kidney pads
   behind, and the jersey sagging out over it before it goes in behind it —
   sagging, not standing out, or the cloth reads as a shelf. A half tuck is a
-  front corner pushed in at the front of the hip: the back hangs loose. Beside
+  back corner pushed in behind the hip: the front hangs loose. Beside
   the corner its tail is drawn up (`tail_ring`): the belt ring toward the
   tucked girth and the hem lifted toward it in a taut diagonal, each lifted
   ring lying where the loose tail hangs at that height (drawn in to the tucked
