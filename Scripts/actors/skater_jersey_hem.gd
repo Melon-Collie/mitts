@@ -32,11 +32,14 @@ const HEM_Y_M: float = -0.350
 # front.
 const CARRY_BACK: float = 0.3
 # Where the jersey is tucked in, the waistband holds it: the hips carry all of it
-# from where the sag starts down, the chest taking it back by this
-# height (the waist). The trunk folds about the hip joints, well under the
+# from the ring sagging over the rim down, the chest taking it back by this
+# height (the chest). The trunk folds about the hip joints, well under the
 # waistband, so cloth above a rim it does not ride swings through the rim — at
-# the centre's address over the dot, by the most.
-const TUCK_PIVOT_Y_M: float = 0.0
+# the centre's address over the dot, by the most. The fold pulls the chest away
+# from the hips, and the cloth between stretches by that over the span the hips
+# hand it back over: handed back over a short one, a kit's stripe across it
+# thickens on the tucked side (test_tuck_keeps_the_stripes.gd).
+const TUCK_PIVOT_Y_M: float = 0.13
 
 # Profile radii (before the lathe's x/z scale) of a tucked ring: the belt ring
 # just inside the pants' rim, and the tail below it well inside the pants.
@@ -68,7 +71,7 @@ static func hang(y: float) -> float:
 # How much of a torso vertex at rest height `y` the hips carry where the jersey
 # is tucked in.
 static func tucked_hang(y: float) -> float:
-	return _smooth((TUCK_PIVOT_Y_M - y) / (TUCK_PIVOT_Y_M - BUNCH_Y_M))
+	return _smooth((TUCK_PIVOT_Y_M - y) / (TUCK_PIVOT_Y_M - PAD_Y_M))
 
 
 # How much of what hangs at `azimuth` the hips carry when it is loose.

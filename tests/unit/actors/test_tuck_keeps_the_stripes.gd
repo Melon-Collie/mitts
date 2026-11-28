@@ -1,0 +1,150 @@
+extends GutTest
+
+# A tuck must not stretch the jersey above the waistband more than the loose
+# jersey is stretched, or a kit's stripes thicken on the tucked side. The
+# waistband holds tucked cloth to the hips while the chest folds away from
+# them (SkaterJerseyHem.tucked_hang); handed from the chest to the hips over a
+# short span, the whole fold's stretch lands in the stripe across it. Measured
+# on the body skinned on the CPU at the centre's faceoff address, the deepest
+# fold in play, and standing: each jersey edge between the chest and the belt,
+# posed length over rest length.
+
+const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
+const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
+const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
+# The jersey from the chest (SkaterMeshBuilder's station 3) down to the belt,
+# torso-local, where a tuck changes what carries the cloth.
+const FROM_Y_M: float = 0.13
+# How much more a tucked jersey's worst edge may stretch than the loose one's:
+# the tuck's own shear where tucked columns meet loose ones.
+const STRETCH_MARGIN: float = 1.15
+
+
+class StubGameState extends Node:
+	var faceoff_prep: bool = true
+
+	func is_host() -> bool:
+		return true
+
+	func is_movement_locked() -> bool:
+		return faceoff_prep
+
+	func is_faceoff_prep() -> bool:
+		return faceoff_prep
+
+
+var _cull_was: bool = true
+
+
+func before_all() -> void:
+	_cull_was = SkaterCameraCull.enabled
+	SkaterCameraCull.enabled = false
+
+
+func after_all() -> void:
+	SkaterCameraCull.enabled = _cull_was
+
+
+func _skater(tuck: int, address: bool) -> Skater:
+	var state := StubGameState.new()
+	state.faceoff_prep = address
+	add_child_autofree(state)
+	var puck: Puck = PUCK_SCENE.instantiate() as Puck
+	add_child_autofree(puck)
+	puck.set_physics_process(false)
+	puck.set_process(false)
+	var skater: Skater = SKATER_SCENE.instantiate() as Skater
+	skater.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child_autofree(skater)
+	skater.global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 0.0)
+	skater.set_physics_process(false)
+	skater.set_process(false)
+	skater.is_faceoff_center = address
+	var gear := GearStyleConfig.new()
+	gear.jersey_tuck = tuck
+	skater.set_gear_style(gear)
+	var c := SkaterController.new()
+	add_child_autofree(c)
+	c.set_physics_process(false)
+	c.set_process(false)
+	c.setup(skater, puck, state)
+	c.apply_attributes(PlayerAttributes.new())
+	var target := Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 0.0)
+	var input := InputState.new()
+	input.delta = DT
+	input.mouse_world_pos = Vector3(0.0, 0.0, -c.faceoff_center_distance())
+	if address:
+		c.begin_approach(target + Vector3(-1.5, 0.0, 7.0), target, Vector2(0.0, -1.0), 1.0)
+	for _i: int in 240:
+		input.host_timestamp += DT
+		if address:
+			if not c.tick_faceoff_approach(DT):
+				skater.velocity = Vector3.ZERO
+				c.apply_blade_aim_only(input, DT)
+		else:
+			c._process_input(input, DT)
+		skater._physics_process(DT)
+		skater._process(DT)
+	return skater
+
+
+# The worst stretch of any jersey edge between FROM_Y_M and the belt, posed
+# over rest.
+func _worst_stretch(tuck: int, address: bool) -> float:
+	var skater: Skater = _skater(tuck, address)
+	var body: Skeleton3D = skater._arms._skeleton
+	var a: Array = SkaterConnectedMesh.shared_mesh(tuck).surface_get_arrays(0)
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var zones: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var skin: Skin = SkaterConnectedMesh.shared_skin()
+	var xforms: Array[Transform3D] = []
+	for i: int in skin.get_bind_count():
+		xforms.append(body.get_bone_global_pose(skin.get_bind_bone(i)) * skin.get_bind_pose(i))
+	var torso: int = SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.TORSO)
+	var lift: float = SkaterConnectedMesh._TORSO_Y_M
+	var worst: float = 0.0
+	for t: int in range(0, verts.size(), 3):
+		if roundi(zones[t].x) != torso:
+			continue
+		var inside: bool = true
+		for c: int in 3:
+			var y: float = verts[t + c].y - lift
+			inside = inside and y <= FROM_Y_M + 1e-4 and y >= SkaterJerseyHem.BELT_Y_M - 1e-4
+		if not inside:
+			continue
+		var posed: Array[Vector3] = []
+		for c: int in 3:
+			var v: int = t + c
+			var p := Vector3.ZERO
+			for j: int in 4:
+				var w: float = weights[v * 4 + j]
+				if w > 0.0:
+					p += xforms[bones[v * 4 + j]] * verts[v] * w
+			posed.append(p)
+		for c: int in 3:
+			var rest_len: float = verts[t + c].distance_to(verts[t + (c + 1) % 3])
+			if rest_len > 1e-4:
+				worst = maxf(worst, posed[c].distance_to(posed[(c + 1) % 3]) / rest_len)
+	return worst
+
+
+func _assert_no_more_stretch(tuck: int, address: bool, what: String) -> void:
+	var loose: float = _worst_stretch(GearModelRegistry.TUCK_NONE, address)
+	var tucked: float = _worst_stretch(tuck, address)
+	assert_lt(tucked, loose * STRETCH_MARGIN,
+			"%s: the tucked jersey's worst edge stretches %.2f×, the loose one's %.2f×"
+			% [what, tucked, loose])
+
+
+func test_a_full_tuck_stretches_the_jersey_no_more_than_loose_over_the_dot() -> void:
+	_assert_no_more_stretch(GearModelRegistry.TUCK_FULL, true, "full tuck, address")
+
+
+func test_a_corner_tuck_stretches_the_jersey_no_more_than_loose_over_the_dot() -> void:
+	_assert_no_more_stretch(GearModelRegistry.TUCK_RIGHT, true, "corner tuck, address")
+
+
+func test_a_corner_tuck_stretches_the_jersey_no_more_than_loose_standing() -> void:
+	_assert_no_more_stretch(GearModelRegistry.TUCK_RIGHT, false, "corner tuck, standing")
