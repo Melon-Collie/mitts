@@ -221,7 +221,8 @@ without a built binary, loses performance, never correctness — CI builds it):
   anchors, the verlet step, the relaxation (segment lengths, the ring's
   spacing) and the push out of what it drapes over — in one call that reads
   its bones off the skeleton and **writes the flap bones itself**, as
-  `NativeArmRig` does. Its drape, shares and tunables load in `configure`
+  `NativeArmRig` does; a column's anchor can ride a third bone in part (the
+  skater's jersey front, `HemFlaps.front_share`). Its drape, shares and tunables load in `configure`
   (`HemFlaps.configure_native`, re-run on a tuck change), then its colliders:
   the skater's thighs and lathe pants (`collide_skater`,
   `SkaterHemColliders`) or the keeper's pants and thigh guards as rounded

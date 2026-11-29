@@ -204,7 +204,7 @@ static func face_roughness(option: int) -> float:
 
 # ── Jersey tuck ──────────────────────────────────────────────────────────────
 # How the sweater's tail is worn: loose over the pants (the stock look), the
-# front corner on one side pushed into them, or tucked all the way round. Sides
+# back corner on one side pushed into them, or tucked all the way round. Sides
 # are the wearer's own. Same wire rules as the face options. Cosmetic only.
 
 const TUCK_NONE: int = 0

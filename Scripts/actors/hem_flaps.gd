@@ -8,7 +8,8 @@ extends RefCounted
 # (KeeperJerseyTail) both hang this way.
 #
 # A column hangs from its anchor: its rest point carried by the `top` bone, or
-# by the `drape` bone in the share `hips_share` gives it. Its two free points
+# by the `drape` bone in the share `hips_share` gives it, of which `front_share`
+# rides the `front` bone instead, where there is one. Its two free points
 # (the bend, the hem) are verlet particles in the skeleton's frame, sprung to
 # the rest drape turned with the `drape` bone (how stiff the fabric is) and
 # driven by gravity less the figure's own acceleration — less the gravity the
@@ -67,12 +68,16 @@ var authored_up := Vector3.UP
 # is tucked in (held at its rest; a lifted column hangs free).
 var hips_share := PackedFloat32Array()
 var tuck_share := PackedFloat32Array()
+# Per column: how much of the drape bone's share of the anchor the front bone
+# carries instead (none without one).
+var front_share := PackedFloat32Array()
 # Set false to run the GDScript reference where the port is built.
 var native_enabled: bool = true
 
 var _skeleton: Skeleton3D = null
 var _top_bone: int = -1
 var _drape_bone: int = -1
+var _front_bone: int = -1
 var _first_column_bone: int = -1
 var _colliders: HemColliders = null
 var _native: RefCounted = null
@@ -87,18 +92,21 @@ var _started: bool = false
 
 # The skeleton it hangs in: the bone that carries the anchors, the one its rest
 # drape turns with, and the first of its flap bones (column k's segments are
-# that one + 2k and + 2k + 1); and what it drapes over.
+# that one + 2k and + 2k + 1); what it drapes over; and the bone that carries
+# `front_share` of the drape bone's share of the anchors, or none.
 func bind(skeleton: Skeleton3D, top_bone: int, drape_bone: int, first_column_bone: int,
-		over: HemColliders) -> void:
+		over: HemColliders, front_bone: int = -1) -> void:
 	_skeleton = skeleton
 	_top_bone = top_bone
 	_drape_bone = drape_bone
+	_front_bone = front_bone
 	_first_column_bone = first_column_bone
 	_colliders = over
 	_native = null
 	if ClassDB.class_exists(&"NativeHemFlaps"):
 		_native = ClassDB.instantiate(&"NativeHemFlaps") as RefCounted
-		_native.call("bind", skeleton, PackedInt32Array([top_bone, drape_bone, first_column_bone]))
+		_native.call("bind", skeleton,
+				PackedInt32Array([top_bone, drape_bone, first_column_bone, front_bone]))
 
 
 # Hands the port the drape, the tunables and the colliders (and restarts it);
@@ -109,7 +117,7 @@ func configure_native() -> void:
 	var drape := PackedVector3Array()
 	for station: int in STATIONS:
 		drape.append_array(rest[station].slice(0, columns))
-	_native.call("configure", drape, hips_share, tuck_share,
+	_native.call("configure", drape, hips_share, tuck_share, _front_shares(),
 			PackedFloat64Array([gravity_m_s2, shape_hz, ring_stiffness, damping_per_s, margin_m, max_step_s,
 					authored_up.x, authored_up.y, authored_up.z, shear_stiffness]),
 			PackedInt32Array([iterations, colliding_iterations]))
@@ -128,10 +136,14 @@ func step(delta: float, g: Vector3, write: bool) -> void:
 		return
 	var top: Transform3D = _skeleton.get_bone_global_pose(_top_bone)
 	var tail: Transform3D = _skeleton.get_bone_global_pose(_drape_bone)
+	var front: Transform3D = tail if _front_bone < 0 \
+			else _skeleton.get_bone_global_pose(_front_bone)
+	var fronts: PackedFloat32Array = _front_shares()
 	_colliders.update(_skeleton)
 	_anchor.resize(columns)
 	for k: int in columns:
-		_anchor[k] = (top * rest[0][k]).lerp(tail * rest[0][k], hips_share[k])
+		var held: Vector3 = (tail * rest[0][k]).lerp(front * rest[0][k], fronts[k])
+		_anchor[k] = (top * rest[0][k]).lerp(held, hips_share[k])
 	var drape: Basis = tail.basis
 	if not _started:
 		_start(drape)
@@ -157,6 +169,15 @@ func step(delta: float, g: Vector3, write: bool) -> void:
 			_hem[k] = _hem[k].lerp(_rest_hem(k, drape), t)
 	if write:
 		_write_bones(drape)
+
+
+# front_share, or none a column without a front bone.
+func _front_shares() -> PackedFloat32Array:
+	if _front_bone >= 0 and front_share.size() == columns:
+		return front_share
+	var none := PackedFloat32Array()
+	none.resize(columns)
+	return none
 
 
 # Where the tail is drawn, skeleton space: POINTS_PER_COLUMN samples a column.

@@ -13,21 +13,24 @@ namespace mitts {
 
 void NativeHemFlaps::bind(Object *p_skeleton, const PackedInt32Array &p_bones) {
 	skeleton_id = p_skeleton != nullptr ? ObjectID(p_skeleton->get_instance_id()) : ObjectID();
-	ERR_FAIL_COND(p_bones.size() != 3);
+	ERR_FAIL_COND(p_bones.size() != 4);
 	bone_top = p_bones[0];
 	bone_drape = p_bones[1];
 	bone_columns = p_bones[2];
+	bone_front = p_bones[3];
 }
 
 void NativeHemFlaps::configure(const PackedVector3Array &p_drape, const PackedFloat32Array &p_hips,
-		const PackedFloat32Array &p_tuck, const PackedFloat64Array &p_tunables,
-		const PackedInt32Array &p_counts) {
+		const PackedFloat32Array &p_tuck, const PackedFloat32Array &p_front,
+		const PackedFloat64Array &p_tunables, const PackedInt32Array &p_counts) {
 	ERR_FAIL_COND(p_tunables.size() != 10 || p_counts.size() != 2);
 	columns = (int)p_hips.size();
-	ERR_FAIL_COND(columns == 0 || p_drape.size() != STATIONS * columns || p_tuck.size() != columns);
+	ERR_FAIL_COND(columns == 0 || p_drape.size() != STATIONS * columns || p_tuck.size() != columns
+			|| p_front.size() != columns);
 	rest.assign(p_drape.ptr(), p_drape.ptr() + p_drape.size());
 	hips_share.assign(p_hips.ptr(), p_hips.ptr() + columns);
 	tuck_share.assign(p_tuck.ptr(), p_tuck.ptr() + columns);
+	front_share.assign(p_front.ptr(), p_front.ptr() + columns);
 	gravity = p_tunables[0];
 	shape_hz = p_tunables[1];
 	ring_stiffness = p_tunables[2];
@@ -285,6 +288,7 @@ void NativeHemFlaps::step(double p_delta, const Vector3 &p_g, bool p_write) {
 	}
 	const Transform3D torso = skeleton->get_bone_global_pose(bone_top);
 	const Transform3D tail = skeleton->get_bone_global_pose(bone_drape);
+	const Transform3D front = bone_front < 0 ? tail : skeleton->get_bone_global_pose(bone_front);
 	if (skater) {
 		// SkaterHemColliders.update.
 		for (int i = 0; i < 2; ++i) {
@@ -303,7 +307,8 @@ void NativeHemFlaps::step(double p_delta, const Vector3 &p_g, bool p_write) {
 		box.inv = box.xf.affine_inverse();
 	}
 	for (int k = 0; k < columns; ++k) {
-		anchor[k] = torso.xform(rest_at(0, k)).lerp(tail.xform(rest_at(0, k)), hips_share[k]);
+		const Vector3 held = tail.xform(rest_at(0, k)).lerp(front.xform(rest_at(0, k)), front_share[k]);
+		anchor[k] = torso.xform(rest_at(0, k)).lerp(held, hips_share[k]);
 	}
 	const Basis drape = tail.basis;
 	if (!started) {
@@ -397,7 +402,7 @@ void NativeHemFlaps::set_state(const PackedVector3Array &p_state, double p_last_
 
 void NativeHemFlaps::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("bind", "skeleton", "bones"), &NativeHemFlaps::bind);
-	ClassDB::bind_method(D_METHOD("configure", "drape", "hips", "tuck", "tunables", "counts"),
+	ClassDB::bind_method(D_METHOD("configure", "drape", "hips", "tuck", "front", "tunables", "counts"),
 			&NativeHemFlaps::configure);
 	ClassDB::bind_method(D_METHOD("collide_skater", "bones", "pelvis", "dims"), &NativeHemFlaps::collide_skater);
 	ClassDB::bind_method(D_METHOD("collide_sections", "bones", "half_extents", "sections", "counts", "order"),

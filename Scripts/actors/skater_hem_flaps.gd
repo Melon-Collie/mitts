@@ -37,7 +37,8 @@ func _init() -> void:
 func setup(skater: Skater, skeleton: Skeleton3D, tuck: int) -> void:
 	_skater = skater
 	bind(skeleton, SkaterMeshBuilder.UpperBone.TORSO, SkaterBodySkeleton.TAIL_BONE,
-			SkaterBodySkeleton.column_bone(0, 0), SkaterHemColliders.new())
+			SkaterBodySkeleton.column_bone(0, 0), SkaterHemColliders.new(),
+			SkaterBodySkeleton.deform_bone(SkaterConnectedMesh.Deform.FRONT))
 	set_tuck(tuck)
 
 
@@ -47,11 +48,13 @@ func set_tuck(tuck: int) -> void:
 		rest.append(SkaterConnectedMesh.tail_ring(FIRST_STATION + station, tuck))
 	hips_share.resize(columns)
 	tuck_share.resize(columns)
+	front_share.resize(columns)
 	var phase: float = TAU * SkaterMeshBuilder.TORSO_U_PHASE
 	for k: int in columns:
 		var azimuth: float = TAU * float(k) / float(columns) + phase
 		tuck_share[k] = SkaterJerseyHem.tuck_share(tuck, azimuth)
 		hips_share[k] = lerpf(SkaterJerseyHem.carry(azimuth), 1.0, tuck_share[k])
+		front_share[k] = SkaterJerseyHem.front_share(tuck, azimuth)
 	restart()
 
 
