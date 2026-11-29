@@ -7,7 +7,9 @@ extends RefCounted
 # from the WAIST, so it takes the hips' fold and twist and not the chest's). By
 # BELT_Y_M the FRONT is the hips' entirely — the thighs and the pants push it —
 # while the back keeps CARRY_BACK of it and mostly rides up with the chest, as a
-# bent-over sweater does over the seat. From the belt ring down the tail hangs
+# bent-over sweater does over the seat; folded far over, the front's share rides
+# a bone the fold turns toward the chest instead (front_share, front_follow).
+# From the belt ring down the tail hangs
 # free, and SkaterHemFlaps drapes it: each vertex rides its column's bone.
 #
 # A tuck (GearModelRegistry.TUCK_*) pulls the tail in under the pants'
@@ -29,7 +31,7 @@ extends RefCounted
 # about the hip joints, pulling the chest away from the hips, and the cloth
 # between stretches by that over the span it is handed over: over a short one
 # the whole fold lands in a band, and the stripe across it thickens, or the
-# front turns inside out (test_tuck_keeps_the_stripes.gd).
+# front turns inside out (test_jersey_handover.gd).
 const PIVOT_Y_M: float = 0.025
 const BUNCH_Y_M: float = -0.07
 const PAD_Y_M: float = -0.125
@@ -39,6 +41,16 @@ const HEM_Y_M: float = -0.350
 # Share of the tail the hips carry at the back; it rises to all of it at the
 # front.
 const CARRY_BACK: float = 0.3
+# The loose front rides the hips while the trunk is up: the thighs and the
+# pants push it. Folded far over them, it would sweep down with the chest past
+# the cloth the hips hold, about a pivot well behind it (the hip joints), and
+# turn inside out in the crease; a jersey hangs from the leaning chest there
+# instead, over the thighs. So the hips' hold on it turns toward the chest from
+# FROM's forward pitch of the chest off the hips, past a skating lean's, up to
+# MAX of the way by TO's (the centre's faceoff address pitches it about 54°).
+const FRONT_FOLD_FROM_RAD: float = deg_to_rad(25.0)
+const FRONT_FOLD_TO_RAD: float = deg_to_rad(55.0)
+const FRONT_FOLLOW_MAX: float = 0.75
 # Where the jersey is tucked in, the waistband holds it all round, back
 # included: the hips carry all of it at the belt, or the fold swings the cloth
 # above a rim it does not ride through the rim (the centre's address over the
@@ -85,6 +97,20 @@ static func tucked_hang(y: float, azimuth: float) -> float:
 			/ (1.0 - cos(UNDER_ARM_FROM_RAD))
 	var pivot: float = lerpf(PIVOT_Y_M, TUCK_PANEL_PIVOT_Y_M, _smooth(off_side))
 	return _smooth((pivot - y) / (pivot - BELT_Y_M))
+
+
+# How much of the hips' hold on the jersey at `azimuth` the front's bone takes
+# under `tuck`: the loose front's, all of it straight ahead, none round the
+# sides; tucked cloth the waistband holds.
+static func front_share(tuck: int, azimuth: float) -> float:
+	return _smooth(-cos(azimuth)) * (1.0 - tuck_share(tuck, azimuth))
+
+
+# How far the front's bone turns from the hips toward the chest, by how far the
+# chest is pitched forward off the hips (`pitch`, radians).
+static func front_follow(pitch: float) -> float:
+	return FRONT_FOLLOW_MAX * _smooth((pitch - FRONT_FOLD_FROM_RAD)
+			/ (FRONT_FOLD_TO_RAD - FRONT_FOLD_FROM_RAD))
 
 
 # How much of what hangs at `azimuth` the hips carry when it is loose.

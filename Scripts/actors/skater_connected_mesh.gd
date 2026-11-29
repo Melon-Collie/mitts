@@ -29,13 +29,15 @@ static var preview_pants_only: bool = false
 # each shoulder's middle, two thirds of the way from the chest to the upper arm,
 # for the same reason as the elbow's; then each shoulder girdle, the third of
 # the arm's swing the collarbone and the shoulder blade take (the scapulohumeral
-# rhythm), which the armhole and the top of the shoulder ride; last, the neck's
-# foot, which the rigid parts' neck stands in the collar on (SkaterRigidParts).
+# rhythm), which the armhole and the top of the shoulder ride; then the neck's
+# foot, which the rigid parts' neck stands in the collar on (SkaterRigidParts);
+# last, the jersey's front as a fold carries it: the hips' placement turned
+# toward the chest's as far as the trunk folds over (SkaterJerseyHem.front_follow).
 enum Deform {
 	UPPER_L, ELBOW_L, FORE_L, UPPER_R, ELBOW_R, FORE_R, KNEE_L, KNEE_R, SHOULDER_L, SHOULDER_R,
-	GIRDLE_L, GIRDLE_R, NECK_FOOT,
+	GIRDLE_L, GIRDLE_R, NECK_FOOT, FRONT,
 }
-const DEFORM_COUNT: int = 13
+const DEFORM_COUNT: int = 14
 # The share of the arm's swing off the chest the shoulder's middle turns by,
 # and the girdle's: little with the arm down, rising as it lifts — the
 # collarbone and shoulder blade only come up with an arm raised, and the
@@ -50,7 +52,7 @@ const GIRDLE_RISE_SPAN := Vector2(-0.2, 1.0)
 enum Bind {
 	TORSO, TAIL, PELVIS, THIGH_L, THIGH_R, SOCK_L, SOCK_R, KNEE_L, KNEE_R,
 	UPPER_L, ELBOW_L, FORE_L, UPPER_R, ELBOW_R, FORE_R, SHOULDER_L, SHOULDER_R,
-	GIRDLE_L, GIRDLE_R, COLUMN_BASE,
+	GIRDLE_L, GIRDLE_R, FRONT, COLUMN_BASE,
 }
 
 # Where the scene authors the parts this skin rides, at rest (Scenes/Skater.tscn:
@@ -217,6 +219,7 @@ static func bind_bones() -> PackedInt32Array:
 	bones.append(SkaterBodySkeleton.deform_bone(Deform.SHOULDER_R))
 	bones.append(SkaterBodySkeleton.deform_bone(Deform.GIRDLE_L))
 	bones.append(SkaterBodySkeleton.deform_bone(Deform.GIRDLE_R))
+	bones.append(SkaterBodySkeleton.deform_bone(Deform.FRONT))
 	for column: int in TAIL_COLUMNS:
 		for joint: int in 2:
 			bones.append(SkaterBodySkeleton.column_bone(column, joint))
@@ -239,6 +242,7 @@ static func bind_rests() -> Array[Transform3D]:
 	for i: int in 2:
 		for side: float in [-1.0, 1.0]:
 			rests.append(Transform3D(Basis.IDENTITY, bind_arm(side)[0]))
+	rests.append(torso)
 	# The tail's columns hang, at rest, exactly where the torso holds them
 	# (SkaterHemFlaps: the rest drape is the skin's own tail rings).
 	for i: int in 2 * TAIL_COLUMNS:
@@ -642,7 +646,14 @@ static func _torso_vertex(b: ConnectedSkinBuilder, p: Vector3, rest_y: float, th
 			SkaterJerseyHem.tucked_hang(rest_y, theta), share)
 	if hips <= 0.0:
 		return b.vertex(p, [Bind.TORSO], [1.0])
-	return b.vertex(p, [Bind.TORSO, Bind.TAIL], [1.0 - hips, hips])
+	# The loose front's share of the hips rides the front's bone, which a fold
+	# carries toward the chest; the tail's flaps anchor the belt ring the same way
+	# (SkaterHemFlaps), so the two meet there.
+	var front: float = SkaterJerseyHem.front_share(tuck, theta)
+	if front <= 0.0:
+		return b.vertex(p, [Bind.TORSO, Bind.TAIL], [1.0 - hips, hips])
+	return b.vertex(p, [Bind.TORSO, Bind.FRONT, Bind.TAIL],
+			[1.0 - hips, hips * front, hips * (1.0 - front)])
 
 
 # One sleeve on `side`, grown from its armhole loop through the elbow to the

@@ -17,8 +17,10 @@ const WAISTBAND_FROM_M: float = 0.075
 # What a ring standing inside the jersey may come out to before it shows.
 const TOUCH_M: float = 0.002
 # Under a loose jersey the rim is drawn in out of sight; the fold over the dot
-# must leave it this far under the cloth.
-const LOOSE_CLEAR_M: float = 0.005
+# must leave it this far under the cloth. The front, hung from the chest over
+# the dot (SkaterJerseyHem.front_follow), draws the tail's ring round with it,
+# and the back right rides up to within about 2 mm of the pants under the belt.
+const LOOSE_CLEAR_M: float = 0.002
 
 
 class StubGameState extends Node:

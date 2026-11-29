@@ -226,8 +226,9 @@ HIPS     on LowerBody (which carries the lean's shift): its yaw and pitch, and
       NECK   takes back part of the trunk's lean; the helmet
     TAIL   the torso's placement hung from the waist: the share of the
            jersey's tail the hips carry
-deform   the skin's sleeves (roots) and knees (on the LEG bones) and the
-         neck's foot (a root), posed off the bones above (SkaterConnectedRig)
+deform   the skin's sleeves (roots) and knees (on the LEG bones), the
+         neck's foot and the jersey's front (roots), posed off the bones
+         above (SkaterConnectedRig)
 tail     roots, one pair per tail column: the jersey's tail below the belt,
          draped by SkaterHemFlaps (with the jersey's carry above, SkaterJerseyHem)
 arms     roots, solved from the spine's shoulders to the gameplay hands
@@ -292,8 +293,17 @@ up with the chest over the seat — so a fold or a twist bends the sweater
 rather than driving its hem through the pants. The blend runs from the chest's
 last ring, under the armholes, down to the belt: no higher, or the armhole's
 rings leave the chest the sleeves hang from, and no shorter, or the fold's
-whole pull lands in one band, which thickens a kit's stripe there or turns the
-front inside out (`test_tuck_keeps_the_stripes.gd`). A tuck (the gear style's
+whole pull lands in one band, which thickens a kit's stripe there
+(`test_jersey_handover.gd`). The front, the inside of the fold, is held by a
+bone of its own (`Deform.FRONT`): TAIL while the trunk is up, pitched toward
+the chest as it folds over (`SkaterJerseyHem.front_follow`, the pitch only,
+never the twist). The fold pivots at the hip joints, well behind the front, so
+a front the hips hold sweeps down with the chest past the cloth below it and
+turns inside out in the crease; hung from the chest it drapes over the thighs.
+The tail's flaps anchor their front columns on the same bone
+(`HemFlaps.front_share`), which is why `Skater` poses it before the flaps step
+(`SkaterConnectedRig.pose_front`): read at identity, it throws their anchors
+off and the drape flies. A tuck (the gear style's
 `jersey_tuck`) is which shared skin the skater wears
 (`SkaterConnectedMesh.shared_mesh`): the tucked tail is pulled inside the
 waistband, and the flaps hold it there. The waistband holds the jersey above

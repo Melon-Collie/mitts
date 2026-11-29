@@ -7,7 +7,9 @@ extends RefCounted
 # sleeve the girdle, the shoulder's middle, the upper arm, the elbow's middle and
 # the forearm, framed on the elbow's hinge (the ELBOW bone's Z) and scaled by the
 # live arm against the bind arm; per knee the middle of the bend, half the
-# shin's turn on its LEG bone; and the neck's foot. Called after the rigs' render pass, so it reads
+# shin's turn on its LEG bone; the neck's foot; and the jersey's front, the
+# hips' hold on it turned toward the chest as the trunk folds over. Called after
+# the rigs' render pass, so it reads
 # this frame's poses. A display figure with no Skater (LockerMannequin) drives it
 # the same way, through build and pose.
 
@@ -97,6 +99,29 @@ func pose(top_side: int) -> void:
 	for side: int in 2:
 		_pose_knee(side)
 	_pose_neck_foot()
+	pose_front()
+
+
+# The jersey's front: TAIL (the torso as the hips hold it) pitched forward about
+# the waist's own axis, by the share of the chest's forward pitch off the hips
+# a fold carries it (SkaterJerseyHem.front_follow). The pitch only: following
+# the twist too, the front's columns swing round off the sides' and shear. The
+# torso's turn off the tail is the spine's and the trunk texture's, both about
+# the waist's origin. The tail's flaps anchor on it (SkaterHemFlaps), so it is
+# posed before they step, off camera too, from the same bones they read.
+func pose_front() -> void:
+	if _skeleton == null:
+		return
+	var waist: Transform3D = _skeleton.get_bone_global_pose(SkaterBodySkeleton.WAIST_BONE)
+	var tail: Transform3D = _skeleton.get_bone_pose(SkaterBodySkeleton.TAIL_BONE)
+	var up: Vector3 = (waist.affine_inverse() * _skeleton.get_bone_global_pose(_UpperBone.TORSO)
+			* tail.affine_inverse()).basis.orthonormalized().y
+	var pitch: float = atan2(-up.z, up.y)
+	var fold := Basis(Vector3.RIGHT, -pitch * SkaterJerseyHem.front_follow(pitch))
+	# A child of TAIL (SkaterBodySkeleton): the fold about the waist, in the
+	# tail's own frame.
+	_skeleton.set_bone_pose(SkaterBodySkeleton.deform_bone(SkaterConnectedMesh.Deform.FRONT),
+			tail.affine_inverse() * Transform3D(fold, Vector3.ZERO) * tail)
 
 
 # The neck's foot is the helmet's frame where the torso holds it at rest, so

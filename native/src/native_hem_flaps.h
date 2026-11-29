@@ -49,12 +49,14 @@ class NativeHemFlaps : public godot::RefCounted {
 	int32_t bone_top = -1;
 	int32_t bone_drape = -1;
 	int32_t bone_columns = -1;
+	int32_t bone_front = -1;
 
 	int columns = 0;
 	// Station-major: rest[station * columns + column], in the bones' rest frame.
 	std::vector<godot::Vector3> rest;
 	std::vector<float> hips_share;
 	std::vector<float> tuck_share;
+	std::vector<float> front_share;
 	double gravity = 9.8;
 	double shape_hz = 1.6;
 	double ring_stiffness = 0.35;
@@ -116,16 +118,17 @@ protected:
 	static void _bind_methods();
 
 public:
-	// `bones` is (top, drape, the first column bone): HemFlaps.bind's.
+	// `bones` is (top, drape, the first column bone, front or -1): HemFlaps.bind's.
 	void bind(godot::Object *p_skeleton, const godot::PackedInt32Array &p_bones);
-	// `drape` is HemFlaps.rest station-major (seam points dropped);
+	// `drape` is HemFlaps.rest station-major (seam points dropped); `front`
+	// HemFlaps.front_share (zeros without a front bone);
 	// `tunables` (gravity, shape_hz, ring_stiffness, damping_per_s, margin,
 	// max_step, authored up x, y, z, shear_stiffness); `counts` (iterations, colliding
 	// iterations). Restarts the
 	// drape; the colliders are configured after it.
 	void configure(const godot::PackedVector3Array &p_drape, const godot::PackedFloat32Array &p_hips,
-			const godot::PackedFloat32Array &p_tuck, const godot::PackedFloat64Array &p_tunables,
-			const godot::PackedInt32Array &p_counts);
+			const godot::PackedFloat32Array &p_tuck, const godot::PackedFloat32Array &p_front,
+			const godot::PackedFloat64Array &p_tunables, const godot::PackedInt32Array &p_counts);
 	// The skater's: `bones` (pelvis, left leg, right leg, left thigh, right
 	// thigh), the pants' lathe stations (SkaterHemColliders), and `dims` (thigh length,
 	// thigh radius, pants x scale, pants z scale).

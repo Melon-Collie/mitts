@@ -3,11 +3,12 @@ extends GutTest
 # The jersey is handed from the chest to the hips between the chest's last ring
 # and the belt (SkaterJerseyHem.PIVOT_Y_M, tucked_hang). The fold pulls the
 # chest away from the hips, and the cloth between stretches by that over the
-# span it is handed over: over a short one the whole pull lands in one band, a
-# kit's stripe across it thickens and the front turns inside out. Measured on
-# the body skinned on the CPU at the centre's faceoff address, the deepest fold
-# in play, and standing: each jersey edge between the chest and the belt, posed
-# length over rest length.
+# span it is handed over: over a short one the whole pull lands in one band and
+# a kit's stripe across it thickens. At the front, the fold's inside, the hips'
+# hold turns toward the chest as the trunk folds over (the FRONT deform bone),
+# or the front sweeps down past the cloth the hips hold and turns inside out.
+# Measured on the body skinned on the CPU at the centre's faceoff address, the
+# deepest fold in play, and standing.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
@@ -201,3 +202,67 @@ func test_no_ring_at_the_armholes_rides_the_hips() -> void:
 				if bones[v * 4 + j] == SkaterConnectedMesh.Bind.TAIL and weights[v * 4 + j] > 0.0:
 					riding += 1
 		assert_eq(riding, 0, "tuck %d: jersey vertices at or above the chest's last ring on the hips" % tuck)
+
+
+# Jersey faces above the belt the skin turns inside out: posed facing against
+# the facing its heaviest bone gives it.
+func _inside_out_above_the_belt(skater: Skater) -> int:
+	var body: Skeleton3D = skater._arms._skeleton
+	var a: Array = SkaterConnectedMesh.shared_mesh(GearModelRegistry.TUCK_NONE).surface_get_arrays(0)
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var zones: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var skin: Skin = SkaterConnectedMesh.shared_skin()
+	var xforms: Array[Transform3D] = []
+	for i: int in skin.get_bind_count():
+		xforms.append(body.get_bone_global_pose(skin.get_bind_bone(i)) * skin.get_bind_pose(i))
+	var torso: int = SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.TORSO)
+	var belt: float = SkaterJerseyHem.BELT_Y_M + SkaterConnectedMesh._TORSO_Y_M + 1e-4
+	var count: int = 0
+	for t: int in range(0, verts.size(), 3):
+		if roundi(zones[t].x) != torso or minf(verts[t].y, minf(verts[t + 1].y, verts[t + 2].y)) < belt:
+			continue
+		var posed: Array[Vector3] = []
+		var turn := Basis()
+		var heaviest: float = -1.0
+		for c: int in 3:
+			var v: int = t + c
+			var p := Vector3.ZERO
+			for j: int in 4:
+				var w: float = weights[v * 4 + j]
+				if w > 0.0:
+					p += xforms[bones[v * 4 + j]] * verts[v] * w
+					if w > heaviest:
+						heaviest = w
+						turn = xforms[bones[v * 4 + j]].basis
+			posed.append(p)
+		var n: Vector3 = (posed[2] - posed[0]).cross(posed[1] - posed[0])
+		var rest: Vector3 = (verts[t + 2] - verts[t]).cross(verts[t + 1] - verts[t])
+		if n.length_squared() > 1e-12 and n.dot(turn * rest) < 0.0:
+			count += 1
+	return count
+
+
+# Over the dot the chest is pitched about 54° off the hips. Hung from the chest
+# there, the loose front turns far fewer faces inside out than held by the
+# hips, as it is upright.
+func test_a_deep_fold_hangs_the_front_from_the_chest() -> void:
+	var skater: Skater = _skater(GearModelRegistry.TUCK_NONE, true)
+	var hung: int = _inside_out_above_the_belt(skater)
+	var body: Skeleton3D = skater._arms._skeleton
+	body.set_bone_pose(SkaterBodySkeleton.deform_bone(SkaterConnectedMesh.Deform.FRONT),
+			body.get_bone_global_pose(SkaterBodySkeleton.TAIL_BONE))
+	var held: int = _inside_out_above_the_belt(skater)
+	assert_lt(hung * 2, held,
+			"faces inside out above the belt: %d hung from the chest, %d held by the hips" % [hung, held])
+
+
+# Standing, the front stays with the hips: the fold has not begun to carry it.
+func test_standing_the_front_rides_the_hips() -> void:
+	var skater: Skater = _skater(GearModelRegistry.TUCK_NONE, false)
+	var body: Skeleton3D = skater._arms._skeleton
+	var front: Transform3D = body.get_bone_global_pose(
+			SkaterBodySkeleton.deform_bone(SkaterConnectedMesh.Deform.FRONT))
+	var tail: Transform3D = body.get_bone_global_pose(SkaterBodySkeleton.TAIL_BONE)
+	assert_lt(front.origin.distance_to(tail.origin), 0.005)

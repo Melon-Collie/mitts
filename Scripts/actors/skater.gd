@@ -1128,6 +1128,7 @@ func _process(delta: float) -> void:
 		# marker; each flags its own move until the next rebuild, off camera too.
 		if _on_camera:
 			_spine.update()
+		_connected.pose_front()
 		_arms.update_hem(delta, _on_camera)
 		if _on_camera and (_rig_pose_changed() or _spine.take_moved() or _arms.take_retextured() \
 				or _arms.take_steering() or _blade_tilt_dirty or flexed):
