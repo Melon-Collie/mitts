@@ -639,7 +639,7 @@ static func _torso_vertex(b: ConnectedSkinBuilder, p: Vector3, rest_y: float, th
 			0.0, 1.0)
 	var hips: float = lerpf(
 			SkaterJerseyHem.hang(rest_y) * lerpf(SkaterJerseyHem.carry(theta), 1.0, t),
-			SkaterJerseyHem.tucked_hang(rest_y), share)
+			SkaterJerseyHem.tucked_hang(rest_y, theta), share)
 	if hips <= 0.0:
 		return b.vertex(p, [Bind.TORSO], [1.0])
 	return b.vertex(p, [Bind.TORSO, Bind.TAIL], [1.0 - hips, hips])

@@ -289,14 +289,21 @@ tail takes the rest as cloth would: it hangs
 over the pants and blends from the chest onto the hips — wholly at the front,
 where the thighs push it, and only `CARRY_BACK` of it at the back, which rides
 up with the chest over the seat — so a fold or a twist bends the sweater
-rather than driving its hem through the pants. A tuck (the gear style's
+rather than driving its hem through the pants. The blend runs from the chest's
+last ring, under the armholes, down to the belt: no higher, or the armhole's
+rings leave the chest the sleeves hang from, and no shorter, or the fold's
+whole pull lands in one band, which thickens a kit's stripe there or turns the
+front inside out (`test_tuck_keeps_the_stripes.gd`). A tuck (the gear style's
 `jersey_tuck`) is which shared skin the skater wears
 (`SkaterConnectedMesh.shared_mesh`): the tucked tail is pulled inside the
-waistband, and the flaps hold it there. The waistband holds the jersey just
-above it too (`SkaterJerseyHem.tucked_hang`): the fold pivots at the hip
-joints, well under the rim, so chest-borne cloth there swings through the rim
-at a deep fold (the centre's address), where the loose back meets the rim's
-drawn-in top instead. `test_tuck_holds_through_the_address.gd` holds both.
+waistband, and the flaps hold it there. The waistband holds the jersey above
+it too (`SkaterJerseyHem.tucked_hang`), all of it at the belt and the back
+included: the fold pivots at the hip joints, well under the rim, so
+chest-borne cloth there swings through the rim at a deep fold (the centre's
+address), where the loose back meets the rim's drawn-in top instead. Held
+there, a tucked back stretches with every fold, so its blend starts higher
+where the fold pulls hardest, up to the shoulder line at the back and the
+front. `test_tuck_holds_through_the_address.gd` holds the rim.
 `tests/unit/actors/test_body_chain.gd` holds the chain,
 `test_pelvis_fills_the_seat.gd` the seat and `test_jersey_tuck.gd` the tucks.
 

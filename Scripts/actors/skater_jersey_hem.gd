@@ -17,12 +17,20 @@ extends RefCounted
 # it. Beside a tucked corner the tail stays outside the pants, lifted toward
 # the belt: the diagonal hem from the corner round to the loose front and back.
 
-# Torso-local heights: where the tail starts to leave the chest, where a tuck's
-# sag starts, the ring that sags widest just over the pants' rim, the waistband
-# line the tuck goes in at (under the rim, SkaterConnectedPants), and the hem
-# itself (the torso's last station). The torso has a ring at each of the last
-# four.
-const PIVOT_Y_M: float = -0.06
+# Torso-local heights: where the jersey starts to leave the chest, where a
+# tuck's sag starts, the ring that sags widest just over the pants' rim, the
+# waistband line the tuck goes in at (under the rim, SkaterConnectedPants), and
+# the hem itself (the torso's last station). The torso has a ring at each of the
+# last four.
+#
+# PIVOT_Y_M is the chest's last ring, under the armholes: the sleeves hang from
+# the chest (SleeveHang), so every ring the armhole touches rides it alone, and
+# the hips take the cloth over from there down to the belt. The trunk folds
+# about the hip joints, pulling the chest away from the hips, and the cloth
+# between stretches by that over the span it is handed over: over a short one
+# the whole fold lands in a band, and the stripe across it thickens, or the
+# front turns inside out (test_tuck_keeps_the_stripes.gd).
+const PIVOT_Y_M: float = 0.025
 const BUNCH_Y_M: float = -0.07
 const PAD_Y_M: float = -0.125
 const BELT_Y_M: float = -0.15
@@ -31,15 +39,17 @@ const HEM_Y_M: float = -0.350
 # Share of the tail the hips carry at the back; it rises to all of it at the
 # front.
 const CARRY_BACK: float = 0.3
-# Where the jersey is tucked in, the waistband holds it: the hips carry all of it
-# from the ring sagging over the rim down, the chest taking it back by this
-# height (the chest). The trunk folds about the hip joints, well under the
-# waistband, so cloth above a rim it does not ride swings through the rim — at
-# the centre's address over the dot, by the most. The fold pulls the chest away
-# from the hips, and the cloth between stretches by that over the span the hips
-# hand it back over: handed back over a short one, a kit's stripe across it
-# thickens on the tucked side (test_tuck_keeps_the_stripes.gd).
-const TUCK_PIVOT_Y_M: float = 0.13
+# Where the jersey is tucked in, the waistband holds it all round, back
+# included: the hips carry all of it at the belt, or the fold swings the cloth
+# above a rim it does not ride through the rim (the centre's address over the
+# dot, by the most). Held there, a tucked back stretches with every fold, so it
+# is handed over from higher up where the fold pulls hardest: from PIVOT_Y_M
+# under the arms, which the fold barely moves and where the sleeves hang from
+# the chest, rising from there (this far off the back and the front: the
+# armhole's middle columns, SkaterConnectedMesh._ARMHOLE_COLUMN) to this height
+# (the shoulder line) at the back and the front.
+const TUCK_PANEL_PIVOT_Y_M: float = 0.215
+const UNDER_ARM_FROM_RAD: float = deg_to_rad(72.0)
 
 # Profile radii (before the lathe's x/z scale) of a tucked ring: the belt ring
 # just inside the pants' rim, and the tail below it well inside the pants.
@@ -68,10 +78,13 @@ static func hang(y: float) -> float:
 	return _smooth((PIVOT_Y_M - y) / (PIVOT_Y_M - BELT_Y_M))
 
 
-# How much of a torso vertex at rest height `y` the hips carry where the jersey
-# is tucked in.
-static func tucked_hang(y: float) -> float:
-	return _smooth((TUCK_PIVOT_Y_M - y) / (TUCK_PIVOT_Y_M - PAD_Y_M))
+# How much of a torso vertex at rest height `y` and `azimuth` the hips carry
+# where the jersey is tucked in.
+static func tucked_hang(y: float, azimuth: float) -> float:
+	var off_side: float = (absf(cos(azimuth)) - cos(UNDER_ARM_FROM_RAD)) \
+			/ (1.0 - cos(UNDER_ARM_FROM_RAD))
+	var pivot: float = lerpf(PIVOT_Y_M, TUCK_PANEL_PIVOT_Y_M, _smooth(off_side))
+	return _smooth((pivot - y) / (pivot - BELT_Y_M))
 
 
 # How much of what hangs at `azimuth` the hips carry when it is loose.
