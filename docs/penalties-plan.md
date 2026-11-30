@@ -137,7 +137,10 @@ foul judged ──▶ DELAYED ──offending team has the puck──▶ whistle
   fouled team makes the two coincidental (below).
 - **Any other stoppage** in the delay (a goal, an icing, a cover, the horn)
   assesses the call as well: every pending call becomes a minor as the next
-  faceoff is placed, which for a horn is the next period's opening one.
+  faceoff is placed, which for a horn is the next period's opening one. The
+  final horn has no faceoff after it, so a call pending then is dropped unpaid
+  (no PIM), and the minors still running and any penalty shot end with the game
+  (`PenaltyTracker.end_game`).
 - **A goal against a team already short** ends its minor nearest its end, and
   the call pending against it stands.
 - **The faceoff** is in the offending team's end, at the dot on the puck's side

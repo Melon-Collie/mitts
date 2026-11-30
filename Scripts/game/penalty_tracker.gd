@@ -63,6 +63,16 @@ func clear() -> void:
 	apply_box_state()
 
 
+# Host: the final horn. A pending call is assessed only as a faceoff is placed,
+# and there is none after it, so the call goes unpaid; the minors running and
+# any penalty shot end with the game.
+func end_game() -> void:
+	if ledger.is_empty():
+		return
+	clear()
+	ledger_changed.emit()
+
+
 # ── Host: the call ───────────────────────────────────────────────────────────
 
 # HitTracker.opposing_contact. Sustained contact re-fires this every tick, so

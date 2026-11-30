@@ -5088,6 +5088,8 @@ func _on_game_over() -> void:
 		NetworkManager.send_shot_events_to_all(
 				ShotEvent.encode_list(_advanced_stats_tracker.get_shot_events()))
 	if NetworkManager.is_host:
+		if _penalties != null:
+			_penalties.end_game()
 		# Side 0 is the bracket's home club. A no-op outside a tournament game.
 		tournament.record_result(_state_machine.scores[0], _state_machine.scores[1],
 				_state_machine.is_overtime())
