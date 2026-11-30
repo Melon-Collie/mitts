@@ -63,6 +63,25 @@ func clear() -> void:
 	apply_box_state()
 
 
+# Host: the final horn. No faceoff follows to assess a pending call, so it is
+# charged here as that faceoff would have charged it, and nobody sits for it;
+# the minors running and any penalty shot end with the game.
+func end_game(period_duration: float, team_size: int) -> void:
+	if ledger.is_empty():
+		return
+	var minor_s: float = PenaltyRules.minor_seconds(period_duration)
+	if PenaltyRules.awards_penalty_shot(team_size):
+		ledger.stage_shot()
+		var offender: int = ledger.shot_offender_peer_id()
+		if offender != -1:
+			penalty_assessed.emit(offender, minor_s)
+	else:
+		for peer_id: int in ledger.assess(minor_s, PenaltyRules.max_serving(team_size)):
+			penalty_assessed.emit(peer_id, minor_s)
+	clear()
+	ledger_changed.emit()
+
+
 # ── Host: the call ───────────────────────────────────────────────────────────
 
 # HitTracker.opposing_contact. Sustained contact re-fires this every tick, so
