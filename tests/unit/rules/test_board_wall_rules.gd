@@ -114,3 +114,29 @@ func test_the_squirt_runs_along_the_wall_away_from_the_held_body() -> void:
 	assert_almost_eq(v.x, 0.0, 1e-6)
 	assert_gt(v.z, 0.0)
 	assert_almost_eq(v.length(), FrozenPuckRules.SQUIRT_SPEED_M_S, 1e-5)
+
+
+func test_a_skater_braces_off_the_boards_up_to_his_brace() -> void:
+	assert_false(BoardWallRules.is_slam(BoardWallRules.SLAM_BRACE_M_S), "at the brace he soaks it up")
+	assert_true(BoardWallRules.is_slam(BoardWallRules.SLAM_BRACE_M_S + 0.01))
+	assert_eq(BoardWallRules.slam_share(BoardWallRules.SLAM_BRACE_M_S), 0.0)
+	assert_eq(BoardWallRules.slam_share(BoardWallRules.SLAM_FULL_M_S), 1.0)
+	assert_eq(BoardWallRules.slam_share(BoardWallRules.SLAM_FULL_M_S + 3.0), 1.0, "a ceiling")
+
+
+func test_a_crash_staggers_more_the_harder_it_lands_up_to_a_full_check() -> void:
+	var last: float = -1.0
+	for i: int in 12:
+		var speed: float = BoardWallRules.SLAM_BRACE_M_S + i * 0.5
+		var s: float = BoardWallRules.slam_stagger_seconds(speed, 1.0)
+		assert_gte(s, last, "never less for a harder crash, at %.1f m/s" % speed)
+		assert_lte(s, 1.0, "never past a full check's stagger: no rocked band")
+		last = s
+	assert_eq(BoardWallRules.slam_stagger_seconds(BoardWallRules.SLAM_FULL_M_S, 0.8), 0.8)
+
+
+func test_a_jarred_puck_lies_deader_the_harder_the_crash() -> void:
+	assert_eq(BoardWallRules.slam_strip_intensity(BoardWallRules.SLAM_FULL_M_S), 0.0,
+			"just past a full crash it trickles on")
+	assert_gt(BoardWallRules.slam_strip_intensity(BoardWallRules.SLAM_FULL_M_S + 1.0), 0.0)
+	assert_eq(BoardWallRules.slam_strip_intensity(20.0), 1.0)

@@ -5,7 +5,8 @@ extends RefCounted
 # wall lands harder: the wall takes the recoil his skates would have. And a man
 # pressed into it is held there by the squeeze (PressRules): the push that
 # cannot move him into the wall grips him against it, so he gets out by pushing
-# back to unload it, not by skating off along the glass.
+# back to unload it, not by skating off along the glass. And a man who skates
+# into it himself, hard, crashes: the wall stops him dead.
 
 # A body this close to the boards (body edge to board) has nowhere to recoil.
 const BACKSTOP_MARGIN_M: float = 0.15
@@ -19,6 +20,37 @@ const SQUEEZE_MARGIN_M: float = 0.25
 # he is gripped on two faces, the glass and the man leaning on him, so an equal
 # man square on him holds his whole stride.
 const SQUEEZE_GRIP: float = 1.1
+# Speed square into the boards (m/s) a skater skating into them soaks up on his
+# hands, knees and shoulder, braced for a wall he can see coming. Past it he
+# crashes: the boards react and he staggers.
+const SLAM_BRACE_M_S: float = 4.0
+# ...and from this much a full crash: a full check's stagger (never the rocked
+# band past it), and the puck jarred off his stick.
+const SLAM_FULL_M_S: float = 7.0
+
+
+# How hard a skater who met the boards at `into_speed` (m/s, square into them)
+# crashed: 0 at the brace, 1 at a full crash. Only a body past the brace has
+# crashed at all (`is_slam`).
+static func slam_share(into_speed: float) -> float:
+	return clampf((into_speed - SLAM_BRACE_M_S) / (SLAM_FULL_M_S - SLAM_BRACE_M_S), 0.0, 1.0)
+
+
+static func is_slam(into_speed: float) -> bool:
+	return into_speed > SLAM_BRACE_M_S
+
+
+# The stagger (s) a crash at `into_speed` leaves, up to `max_stagger_seconds`
+# (a full check's) at a full crash.
+static func slam_stagger_seconds(into_speed: float, max_stagger_seconds: float) -> float:
+	return slam_share(into_speed) * max_stagger_seconds
+
+
+# How dead a puck jarred off his stick lies, 0..1 as a check's strip reads it
+# (Puck.body_check_strip_velocity): just past a full crash it trickles on, a
+# brace-width past that it drops dead.
+static func slam_strip_intensity(into_speed: float) -> float:
+	return clampf((into_speed - SLAM_FULL_M_S) / (SLAM_FULL_M_S - SLAM_BRACE_M_S), 0.0, 1.0)
 
 
 # Outward unit normal (XZ) of the boards when a body of `body_radius` at `pos` has

@@ -507,6 +507,12 @@ signal body_check_impulse_applied(impulse: Vector3)
 # is the other body's Δv for its reconcile buffer. See
 # SkaterController._on_body_check_received.
 signal body_check_received(impulse: Vector3, stagger_strength: float)
+# Fired at the end of a live tick on which the rink clamp stopped him going into
+# the boards faster than he braces for (BoardWallRules.is_slam): `into_speed`
+# (m/s) square into them, `wall_out` their outward normal (XZ), `travel` his
+# velocity before the wall stopped it. Never from a reconcile replay, which
+# clamps through clamp_body_to_rink alone.
+signal boards_slammed(into_speed: float, wall_out: Vector2, travel: Vector3)
 # Fired at the END of _physics_process, AFTER integration + collision resolution
 # + the containment clamps have settled this tick's position and velocity. The
 # local player's controller uses it to capture its reconcile prediction snapshot
@@ -713,6 +719,12 @@ func set_goalie_boxes_provider(provider: Callable) -> void:
 # tick. LocalController reads it to suppress reconcile jitter there. Reset at the
 # start of each _physics_process integration.
 var _touched_boundary: bool = false
+# The fastest the rink clamp stopped him going into the boards this tick (m/s),
+# the boards' outward normal there and his velocity before it did. Reset with
+# _touched_boundary.
+var _board_into_speed: float = 0.0
+var _board_out: Vector2 = Vector2.ZERO
+var _board_travel: Vector3 = Vector3.ZERO
 
 
 func is_touching_boundary() -> bool:
@@ -1198,6 +1210,7 @@ func _physics_process(delta: float) -> void:
 	# and the replay cannot differ here. Y needs no handling — velocity.y is pinned
 	# to 0 (top-down game, no gravity).
 	_touched_boundary = false
+	_board_into_speed = 0.0
 	global_position += velocity * delta
 	# Capture velocity BEFORE the analytic skater-vs-skater resolution so the delta
 	# below isolates the body-check impulse (the resolver's self velocity change) for
@@ -1214,6 +1227,8 @@ func _physics_process(delta: float) -> void:
 	clamp_body_to_rink()
 	clamp_body_to_net()
 	clamp_body_to_goalies()
+	if BoardWallRules.is_slam(_board_into_speed):
+		boards_slammed.emit(_board_into_speed, _board_out, _board_travel)
 	_update_blade_elevation(delta)
 	step_tick_state(delta)
 	_update_carry_contact(delta)
@@ -1413,6 +1428,10 @@ func clamp_body_to_rink() -> void:
 	var vel_xz := Vector2(velocity.x, velocity.z)
 	var into_boards: float = vel_xz.dot(inward)
 	if into_boards < 0.0:
+		if -into_boards > _board_into_speed:
+			_board_into_speed = -into_boards
+			_board_out = -inward
+			_board_travel = velocity
 		# Velocity points outward into the boards — strip that component, keep the
 		# tangential slide.
 		vel_xz -= into_boards * inward

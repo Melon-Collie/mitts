@@ -145,6 +145,10 @@ signal shot_sound_received(position: Vector3, is_slapper: bool, power: float)
 # relying on each client's non-authoritative local collision detection.
 # `force` is the VFX-scale impact force.
 signal body_check_landed(hitter_peer_id: int, victim_peer_id: int, force: float, hit_dir: Vector3)
+# Host-authoritative crash into the boards by `peer_id` (no check involved), at
+# `contact` on the glass, `force` on the body-check impact scale. The crasher's
+# own client already played it from its prediction.
+signal board_slam_received(peer_id: int, contact: Vector3, force: float)
 # Smart ping (context-sensitive team message). Fired on every peer (host
 # self-emits) with the sender's resolved ping. `ping_type` is PingRules.Type;
 # `target_peer_id` / `world_pos` meaning depends on it.
@@ -3070,6 +3074,16 @@ func notify_body_check(hitter_peer_id: int, victim_peer_id: int,
 			func(hid: int, vid: int, f: float, d: Vector3) -> void:
 				body_check_landed.emit(hid, vid, f, d),
 			[hitter_peer_id, victim_peer_id, force, hit_dir], true)
+
+func send_board_slam_to_all(peer_id: int, contact: Vector3, force: float) -> void:
+	for pid: int in connected_peer_ids():
+		notify_board_slam.rpc_id(pid, peer_id, contact, force)
+
+@rpc("authority", "reliable")
+func notify_board_slam(peer_id: int, contact: Vector3, force: float) -> void:
+	NetworkSimManager.send(
+			func(pid: int, at: Vector3, f: float) -> void: board_slam_received.emit(pid, at, f),
+			[peer_id, contact, force], true)
 
 func send_stick_lift_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():

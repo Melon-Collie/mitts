@@ -602,3 +602,8 @@ here whenever you bump, in the same format.
 #      can show the bot answering. A new @rpc method shifts the rpc-config
 #      ordering, so mixed builds must be refused. Replay FORMAT_VERSION
 #      unchanged: pings are not recorded.
+# v111: added notify_board_slam (reliable, host to all): a skater crashing into
+#      the boards with no check involved, so every screen plays the boards'
+#      reaction. A new @rpc method shifts the rpc-config ordering, so mixed
+#      builds must be refused. Replay FORMAT_VERSION unchanged: the replay's
+#      new "board_slam" event is a kind an older reader skips.

@@ -81,9 +81,10 @@ signal highlight_stopped
 # A body check re-fired by a goal replay (the cinematic, or a stored goal
 # re-aired for its GIF): body_check_broadcast's counterpart for the stands.
 signal replay_body_check(force: float)
-# A hard check that drove its victim into the boards, live or replayed, at the
-# point on the glass he met (BoardCheckRules): the boards' thud and rattle, the
-# snow off them and the fans behind them react to it.
+# A hard check that drove its victim into the boards, or a skater crashing into
+# them on his own, live or replayed, at the point on the glass he met
+# (BoardCheckRules): the boards' thud and rattle, the snow off them and the fans
+# behind them react to it.
 signal boards_checked(contact: Vector3, force: float)
 # Goal-clip GIF export (GoalClipExporter). state is a GoalClipExporter.State —
 # the HUD reads it to swap its prompt between "save", "saving", and gone.
@@ -2524,6 +2525,7 @@ func _wire_sound_signals() -> void:
 	NetworkManager.puck_strip_received.connect(
 		func(pos: Vector3, spd: float) -> void: SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
 	NetworkManager.body_check_landed.connect(_on_body_check_landed)
+	NetworkManager.board_slam_received.connect(_on_board_slam_received)
 	NetworkManager.smart_ping_received.connect(_on_smart_ping_received)
 	NetworkManager.smart_ping_acknowledged.connect(_on_smart_ping_acknowledged)
 	NetworkManager.stick_lift_received.connect(
@@ -3563,6 +3565,8 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 	record.skater.body_checked_player.connect(
 		func(v: Skater, f: float, d: Vector3) -> void: _on_hit_landed(pid, v, f, d)
 	)
+	record.controller.crashed_into_boards.connect(
+			_on_skater_crashed_into_boards.bind(pid, record.skater, record.is_local))
 	# Impact burst + sound + replay recording are NOT driven here — they fire from
 	# the host-authoritative body_check_landed broadcast (_on_body_check_landed)
 	# once the contact validates (HitTracker.impact_landed), so they read
@@ -4920,9 +4924,9 @@ func _on_body_check_landed(hitter_peer_id: int, victim_peer_id: int,
 		rc.start_knockback_lead(hit_dir, SkaterVFX.check_intensity(force))
 
 
-# A check that drove its victim into the boards (`contact`, NONE when it did
-# not): a heavy thud and the glass's rattle under it, then the cosmetic
-# listeners. Only checks hard enough to be heard reach the boards.
+# A body into the boards (`contact`, NONE when a check did not drive him
+# there): a heavy thud and the glass's rattle under it, then the cosmetic
+# listeners. Only contact hard enough to be heard reaches the boards.
 func _on_boards_checked(contact: Vector3, force: float) -> void:
 	if contact == BoardCheckRules.NONE or not SkaterVFX.check_sound_audible(force):
 		return
@@ -4930,6 +4934,29 @@ func _on_boards_checked(contact: Vector3, force: float) -> void:
 	SoundManager.play_world(SoundManager.Sound.BOARD_CHECK, contact, level, 0.06)
 	SoundManager.play_world(SoundManager.Sound.GLASS_RATTLE, contact, level, 0.1)
 	boards_checked.emit(contact, force)
+
+
+# A skater crashed into the boards on his own (SkaterController.crashed_into_boards):
+# raised on the host for every skater, and on a client for its own player, who
+# plays it at once from his prediction and skips the host's echo of it
+# (_on_board_slam_received).
+func _on_skater_crashed_into_boards(contact: Vector3, force: float, wall_out: Vector2,
+		peer_id: int, skater: Skater, is_local: bool) -> void:
+	if NetworkManager.is_host:
+		NetworkManager.send_board_slam_to_all(peer_id, contact, force)
+		_record_replay_audio_event("board_slam", contact, force, {"peer_id": peer_id})
+	_on_boards_checked(contact, force)
+	if is_local:
+		# The wall shoves him back off it, from nothing at his brace to full at a
+		# full crash.
+		local_player_impact.emit(Vector3(-wall_out.x, 0.0, -wall_out.y),
+				BoardWallRules.slam_share(force / maxf(skater.weight, 0.001)))
+
+
+func _on_board_slam_received(peer_id: int, contact: Vector3, force: float) -> void:
+	if peer_id == NetworkManager.local_peer_id():
+		return
+	_on_boards_checked(contact, force)
 
 
 func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float,
