@@ -215,21 +215,51 @@ func test_a_power_play_goal_releases_him() -> void:
 
 # ── The final horn ───────────────────────────────────────────────────────────
 
-func test_a_call_pending_at_the_final_horn_is_dropped_unpaid() -> void:
-	var assessed: Array[int] = []
+func test_a_call_pending_at_the_final_horn_is_charged_but_not_served() -> void:
+	var assessed: Array = []
 	var changes: Array[int] = [0]
-	_tracker.penalty_assessed.connect(func(p: int, _s: float) -> void: assessed.append(p))
+	_tracker.penalty_assessed.connect(func(p: int, s: float) -> void: assessed.append([p, s]))
 	_tracker.ledger_changed.connect(func() -> void: changes[0] += 1)
 	_tracker.ledger.call_foul(HITTER, 0, PenaltyRules.Foul.BOARDING, VICTIM)
-	_tracker.end_game()
-	assert_false(_tracker.ledger.has_pending(), "no delayed call survives the game")
-	assert_eq(assessed, [] as Array[int], "no faceoff follows to assess it")
+	_tracker.end_game(PERIOD_S, SIZE)
+	assert_true(_tracker.ledger.is_empty(), "no delayed call survives the game")
+	assert_eq(assessed, [[HITTER, PenaltyRules.minor_seconds(PERIOD_S)]])
+	assert_eq(_boxed, [] as Array[int], "nobody sits for it")
 	assert_eq(changes[0], 1, "the peers are told")
+
+
+func test_a_minor_already_charged_is_not_charged_again_at_the_final_horn() -> void:
+	var assessed: Array[int] = []
+	_box_the_hitter()
+	_tracker.penalty_assessed.connect(func(p: int, _s: float) -> void: assessed.append(p))
+	_tracker.end_game(PERIOD_S, SIZE)
+	assert_eq(assessed, [] as Array[int])
+
+
+func test_in_3v3_a_call_pending_at_the_final_horn_costs_the_shot_it_would_have() -> void:
+	var assessed: Array[int] = []
+	var staged: Array[int] = []
+	_tracker.penalty_assessed.connect(func(p: int, _s: float) -> void: assessed.append(p))
+	_tracker.shot_staged.connect(func(p: int) -> void: staged.append(p))
+	_tracker.ledger.call_foul(HITTER, 0, PenaltyRules.Foul.INTERFERENCE, VICTIM)
+	_tracker.end_game(PERIOD_S, 3)
+	assert_eq(assessed, [HITTER] as Array[int])
+	assert_eq(staged, [] as Array[int], "no shot is taken after the game")
+	assert_true(_tracker.ledger.is_empty())
+
+
+func test_in_3v3_coincidental_calls_at_the_final_horn_cost_nothing() -> void:
+	var assessed: Array[int] = []
+	_tracker.penalty_assessed.connect(func(p: int, _s: float) -> void: assessed.append(p))
+	_tracker.ledger.call_foul(HITTER, 0, PenaltyRules.Foul.INTERFERENCE, VICTIM)
+	_tracker.ledger.call_foul(VICTIM, 1, PenaltyRules.Foul.INTERFERENCE, HITTER)
+	_tracker.end_game(PERIOD_S, 3)
+	assert_eq(assessed, [] as Array[int], "they wash each other out, as at a faceoff")
 
 
 func test_a_minor_running_at_the_final_horn_ends_with_the_game() -> void:
 	_box_the_hitter()
-	_tracker.end_game()
+	_tracker.end_game(PERIOD_S, SIZE)
 	assert_true(_tracker.ledger.is_empty())
 	assert_false(_skater(HITTER).in_box)
 	assert_eq(_released, [HITTER] as Array[int])
@@ -239,7 +269,7 @@ func test_a_minor_running_at_the_final_horn_ends_with_the_game() -> void:
 func test_the_final_horn_with_nothing_called_tells_nobody() -> void:
 	var changes: Array[int] = [0]
 	_tracker.ledger_changed.connect(func() -> void: changes[0] += 1)
-	_tracker.end_game()
+	_tracker.end_game(PERIOD_S, SIZE)
 	assert_eq(changes[0], 0)
 
 
