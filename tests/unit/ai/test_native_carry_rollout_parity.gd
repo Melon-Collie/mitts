@@ -2,8 +2,8 @@ extends GutTest
 
 # Parity fuzz: NativeCarryRollout (C++ GDExtension, native/src/) against the
 # GDScript reference AICarryRollout — every move rolled from random starts over
-# the whole surface (the boards, the corner arcs, round the cages, where a move
-# stops short of them on the board brake) for random bodies and step sizes. Goes pending when the extension isn't built.
+# the whole surface (the boards, the corner arcs, round the cages) for random
+# bodies and step sizes. Goes pending when the extension isn't built.
 
 const TOLERANCE: float = 0.001
 const FUZZ_ITERATIONS: int = 400

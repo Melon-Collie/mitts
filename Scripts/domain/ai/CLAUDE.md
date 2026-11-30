@@ -1659,9 +1659,7 @@ reaches back into what remains.
   The destination (`AICarrierDestinations`) is where the carry is FOR, chosen
   with hysteresis and priced as one straight carry there. The move is one of
   `AICarryRollout`'s seven held inputs, skated a second toward it through the
-  movement physics, the facing rule, the agent's board brake (a move into the
-  boards stops short of them where the bot would, `AIBoardBrakeRead`, so it is
-  priced at the glass with its pace gone) and the body's containment, and priced on
+  movement physics, the facing rule and the body's containment, and priced on
   where that leaves him — the arrival value there or the destination's carried
   on, × the keep odds along the rolled path (`_rolled_safety`), − the strip
   cost. The chosen input is the carrier's stick until the next re-eval: what is

@@ -27,8 +27,4 @@ static func make_configured() -> RefCounted:
 	native.set_stance(AICarryRollout.STANCE_TURN_WINDOW_S,
 			deg_to_rad(AISteering.STANCE_CUT_MAX_ANGLE_DEG), AISteering.STANCE_RELEASE_FRACTION,
 			GameRules.DEFAULT_SKATER_MAX_TURN_RATE_RAD_S, FacingRules.STANCE_SQUARE_BLEND_M_S)
-	# A binary built before the board brake has no setter; AICarryRollout drops it.
-	if native.has_method(&"set_board_brake"):
-		native.set_board_brake(AIBoardBrakeRead.ARRIVAL_SPEED_M_S,
-				AIBoardBrakeRead.ENGAGE_MARGIN_M, AIBoardBrakeRead.RELEASE_MARGIN_M)
 	return native
