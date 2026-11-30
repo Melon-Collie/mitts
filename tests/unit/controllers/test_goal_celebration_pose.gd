@@ -187,12 +187,37 @@ func test_a_bot_scorer_celebrates_on_the_host() -> void:
 			"the bot's stick goes up, where the wire carries it to clients")
 
 
-func test_a_bot_that_did_not_score_is_left_alone() -> void:
+# A bot that did not score lets its keys go: friction coasts it down, and it is
+# not posed through the beat.
+func test_a_bot_that_did_not_score_coasts_and_is_not_posed() -> void:
 	var bot := AIController.new()
 	_spawn(bot)
 	_state.celebrating = true
-	var hand_before: Vector3 = _skater.get_top_hand_position()
-	for _i: int in 30:
-		bot.begin_tick(DT)
-	assert_eq(_skater.get_top_hand_position(), hand_before,
+	_skater.velocity = Vector3(0.0, 0.0, -6.0)
+	var shoulder_y: float = _skater.shoulder.position.y
+	for _i: int in int(0.75 / DT):
+		assert_false(bot.begin_tick(DT), "a celebrating bot makes no decision")
+		_skater._physics_process(DT)
+		_skater._process(DT)
+	assert_lt(_skater.velocity.length(), 6.0 - 0.1, "friction coasts him down")
+	assert_false(_controller.is_celebrating())
+	assert_lt(_skater.get_top_hand_position().y, shoulder_y + 0.5 * _arm(),
 			"a bot without a window is not posed through the beat")
+
+
+# Coasting at the boards, his board brake stops him short of a crash, as the
+# agent's would.
+func test_a_celebrating_bot_coasting_at_the_boards_stops_short_of_them() -> void:
+	var bot := AIController.new()
+	_spawn(bot)
+	_state.celebrating = true
+	_skater.global_position.x = GameRules.INNER_HALF_WIDTH - 6.0
+	_skater.velocity = Vector3(8.5, 0.0, 0.0)
+	var fastest_in: float = 0.0
+	for _i: int in int(1.5 / DT):
+		bot.begin_tick(DT)
+		_skater._physics_process(DT)
+		fastest_in = maxf(fastest_in, _skater._board_into_speed)
+	assert_gt(fastest_in, 0.0, "he reaches the boards")
+	assert_false(BoardWallRules.is_slam(fastest_in),
+			"no faster than his brace: %.2f m/s" % fastest_in)
