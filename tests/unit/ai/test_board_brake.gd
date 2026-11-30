@@ -1,14 +1,15 @@
 extends GutTest
 
 # A bot never skates into the boards past his brace (AIBoardBrakeRead,
-# SkaterAgentStateMachine.apply_board_brake): it stops in time to meet them no
-# harder than BoardWallRules.SLAM_BRACE_M_S, and only for a wall it is heading at
+# SkaterAgentStateMachine.apply_board_brake): it stops in time to meet them at
+# AIBoardBrakeRead.ARRIVAL_SPEED_M_S, under his brace, and only for a wall it is heading at
 # fast enough to crash into.
 
 const R: float = AISkaterCaps.LEAGUE_BODY_RADIUS_M
 const A: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 const M: float = AIBoardBrakeRead.ENGAGE_MARGIN_M
 const BRACE: float = BoardWallRules.SLAM_BRACE_M_S
+const ARRIVE: float = AIBoardBrakeRead.ARRIVAL_SPEED_M_S
 var _wall_x: float = GameRules.INNER_HALF_WIDTH - R   # his centre with his edge on the +X boards
 
 
@@ -16,9 +17,10 @@ func _crashes(room: float, vel: Vector2, margin: float = M) -> bool:
 	return AIBoardBrakeRead.crashes(Vector3(_wall_x - room, 0.0, 0.0), vel, R, margin)
 
 
-# Room (m) the stop takes, square in at `speed`, to come down to the brace.
+# Room (m) the stop takes, square in at `speed`, to come down to the speed he
+# stops to.
 func _stop_room(speed: float) -> float:
-	return (speed * speed - BRACE * BRACE) / (2.0 * A)
+	return (speed * speed - ARRIVE * ARRIVE) / (2.0 * A)
 
 
 func test_square_at_the_boards_it_brakes_exactly_when_the_stop_last_fits() -> void:
@@ -38,8 +40,9 @@ func test_a_slower_stopper_brakes_further_out() -> void:
 
 
 func test_under_his_brace_nothing_to_brake_for() -> void:
-	assert_false(_crashes(0.0, Vector2(BRACE, 0.0)), "meeting them at his brace is free")
-	assert_false(_crashes(0.1, Vector2(BRACE - 0.5, 0.0)))
+	assert_lt(ARRIVE, BRACE, "he stops to under his brace")
+	assert_false(_crashes(0.0, Vector2(ARRIVE, 0.0)), "meeting them at it is free")
+	assert_false(_crashes(0.1, Vector2(ARRIVE - 0.5, 0.0)))
 
 
 func test_along_the_glass_is_not_into_it() -> void:
@@ -60,7 +63,7 @@ func test_braked_from_where_it_engages_he_meets_them_braced() -> void:
 		# Along his travel to the wall, then the stop over it.
 		var travel: float = (room_x) / dir.x
 		var v2: float = maxf(81.0 - 2.0 * A * travel, 0.0)
-		assert_lte(sqrt(v2) * dir.x, BRACE + 0.05, "at %.0f° off square" % deg)
+		assert_lte(sqrt(v2) * dir.x, ARRIVE + 0.05, "at %.0f° off square" % deg)
 
 
 func test_a_corner_is_the_arc_he_is_heading_at() -> void:

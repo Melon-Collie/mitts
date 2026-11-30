@@ -2,8 +2,8 @@ extends GutTest
 
 # Parity fuzz: NativeCarryRollout (C++ GDExtension, native/src/) against the
 # GDScript reference AICarryRollout — every move rolled from random starts over
-# the whole surface (the boards, the corner arcs, round the cages) for random
-# bodies and step sizes. Goes pending when the extension isn't built.
+# the whole surface (the boards, the corner arcs, round the cages, where a move
+# stops short of them on the board brake) for random bodies and step sizes. Goes pending when the extension isn't built.
 
 const TOLERANCE: float = 0.001
 const FUZZ_ITERATIONS: int = 400
@@ -31,6 +31,7 @@ func _random_caps() -> AISkaterCaps:
 	cfg.turn_accel *= _rng.randf_range(0.7, 1.3)
 	cfg.lateral_grip = _rng.randf_range(0.6, 1.3)
 	cfg.puck_carry_speed_multiplier = _rng.randf_range(0.8, 1.0)
+	cfg.stop_decel *= _rng.randf_range(0.8, 1.2)
 	caps.facing_drag_speed = _rng.randf_range(3.0, 8.0)
 	caps.facing_drag_speed_braking = _rng.randf_range(6.0, 14.0)
 	caps.facing_turn_accel_max = _rng.randf_range(150.0, 450.0)

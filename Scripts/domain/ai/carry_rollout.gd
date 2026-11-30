@@ -14,6 +14,9 @@ extends RefCounted
 #
 # A move holds the skating stance while the turn onto its stick needs more than
 # the upright edges give (STANCE_TURN_WINDOW_S); the brake never does, a pure stop.
+# A move heading into the boards stops short of them where the bot's board brake
+# would (AIBoardBrakeRead, at the agent's margins), so it is priced where he
+# ends up: at the glass with his pace gone, not through it.
 #
 # Not modelled: other bodies (contact and checks), the goalie's footprint, and
 # the knockdown and shot states that suspend locomotion.
@@ -41,9 +44,9 @@ const SAMPLES: int = 3
 const _TICKS_PER_SAMPLE: int = TICKS / SAMPLES
 
 # Physics ticks per rollout step. 1 is the live integration exactly; 30 Hz
-# drifts from it by up to ~20 cm and 0.3 m/s over the horizon, inside a stick's
-# reach, for a quarter of the cost (test_carry_rollout.gd bounds the drift). Must
-# divide _TICKS_PER_SAMPLE.
+# drifts from it by a hand or so over the horizon for a quarter of the cost,
+# more where a turn or a stop at the boards is decided a step apart
+# (test_carry_rollout.gd bounds the drift). Must divide _TICKS_PER_SAMPLE.
 const STEP_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 30
 var step_ticks: int = STEP_TICKS
 
@@ -92,8 +95,10 @@ func _init() -> void:
 	samples.resize(MOVE_COUNT * SAMPLES)
 	if native_factory.is_valid():
 		_native = native_factory.call()
-		# A binary built before the facing's turn rate rolls without it.
-		if not _native.has_method(&"get_end_turn_rate"):
+		# A binary built before the facing's turn rate, or the board brake, rolls
+		# without it.
+		if not _native.has_method(&"get_end_turn_rate") \
+				or not _native.has_method(&"set_board_brake"):
 			_native = null
 
 
@@ -239,15 +244,22 @@ func _roll(m: int, pos: Vector3, vel: Vector3, facing: Vector2, turn_rate: float
 	var rate: float = turn_rate
 	var touched: bool = false
 	var stance: bool = false
+	var walled: bool = false
 	for i: int in range(step_ticks - 1, TICKS, step_ticks):
-		stance = not braking and AISteering.stance_cuts_onto(move, Vector2(v.x, v.z), upright,
+		walled = not braking and AIBoardBrakeRead.crashes(p, Vector2(v.x, v.z), radius,
+				AIBoardBrakeRead.RELEASE_MARGIN_M if walled else AIBoardBrakeRead.ENGAGE_MARGIN_M,
+				cfg.stop_decel)
+		var stop: bool = braking or walled
+		stance = not stop and AISteering.stance_cuts_onto(move, Vector2(v.x, v.z), upright,
 				STANCE_TURN_WINDOW_S, stance)
-		v = SkaterMovementRules.apply_movement(v, move, atan2(-f.x, -f.y), has_puck,
-				braking, dt, cfg, SkaterMovementRules.Posture.STANCE if stance
+		v = SkaterMovementRules.apply_movement(v, Vector2.ZERO if stop else move,
+				atan2(-f.x, -f.y), has_puck, stop, dt, cfg,
+				SkaterMovementRules.Posture.STANCE if stance
 						else SkaterMovementRules.Posture.UPRIGHT)
 		v.y = 0.0
 		var between_arcs: bool = absf(p.z) <= GameRules.CORNER_CENTER_Z
-		var turned: Vector2 = _face(f, cur, v, p, braking, stance, drag * dt, caps, has_puck,
+		var turned: Vector2 = _face(f, cur, v, p, stop, stance,
+				(caps.facing_drag_speed_braking if stop else drag) * dt, caps, has_puck,
 				has_puck and not (between_arcs and absf(p.x) <= shield_x))
 		rate = FacingRules.turn_rate(rate, f.angle_to(turned) / dt, caps.facing_turn_accel_max, dt)
 		f = f.rotated(rate * dt)
