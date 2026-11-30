@@ -3,6 +3,8 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/math.hpp>
 
+#include <cmath>
+
 using namespace godot;
 
 namespace mitts {
@@ -329,6 +331,104 @@ Vector2 NativeCarryRollout::face(const Vector2 &f, const Vector2 &cur, const Vec
 	return turned;
 }
 
+// GameRules.distance_to_rink_inner.
+double NativeCarryRollout::distance_to_rink_inner(const Vector2 &world_xz) const {
+	const double qx = Math::abs((double)world_xz.x) - corner_center_x;
+	const double qz = Math::abs((double)world_xz.y) - corner_center_z;
+	const double ox = qx > 0.0 ? qx : 0.0;
+	const double oz = qz > 0.0 ? qz : 0.0;
+	const double inside = qx > qz ? qx : qz;
+	return inner_corner_radius - Math::sqrt(ox * ox + oz * oz) - (inside < 0.0 ? inside : 0.0);
+}
+
+// GameRules.ray_to_rink_inner.
+double NativeCarryRollout::ray_to_rink_inner(const Vector2 &origin_xz, const Vector2 &dir_xz,
+		double margin) const {
+	if ((double)dir_xz.length_squared() < 0.000001) {
+		return INFINITY;
+	}
+	const double half_w = inner_half_width - margin;
+	const double half_l = inner_half_length - margin;
+	const double corner_r = inner_corner_radius - margin;
+	const double dx = dir_xz.x;
+	const double dz = dir_xz.y;
+	double t = INFINITY;
+	if (Math::abs(dx) > 0.000001) {
+		const double wall_x = dx > 0.0 ? half_w : -half_w;
+		t = (wall_x - (double)origin_xz.x) / dx;
+	}
+	if (Math::abs(dz) > 0.000001) {
+		const double wall_z = dz > 0.0 ? half_l : -half_l;
+		const double tz = (wall_z - (double)origin_xz.y) / dz;
+		t = tz < t ? tz : t;
+	}
+	if (std::isinf(t)) {
+		return INFINITY;
+	}
+	const double hx = (double)origin_xz.x + dx * t;
+	const double hz = (double)origin_xz.y + dz * t;
+	if (Math::abs(hx) > corner_center_x && Math::abs(hz) > corner_center_z) {
+		const double mx = (double)origin_xz.x - signd(hx) * corner_center_x;
+		const double mz = (double)origin_xz.y - signd(hz) * corner_center_z;
+		const double b = mx * dx + mz * dz;
+		const double c = mx * mx + mz * mz - corner_r * corner_r;
+		const double disc = b * b - c;
+		if (disc > 0.0) {
+			const double far = -b + Math::sqrt(disc);
+			t = far < t ? far : t;
+		}
+	}
+	return t > 0.0 ? t : 0.0;
+}
+
+// BoardCheckRules.outward_at.
+Vector2 NativeCarryRollout::board_outward_at(const Vector2 &xz) const {
+	const double qx = Math::abs((double)xz.x) - corner_center_x;
+	const double qz = Math::abs((double)xz.y) - corner_center_z;
+	if (qx > 0.0 && qz > 0.0) {
+		const Vector2 centre((real_t)(signd(xz.x) * corner_center_x),
+				(real_t)(signd(xz.y) * corner_center_z));
+		return (xz - centre).normalized();
+	}
+	if (inner_half_width - Math::abs((double)xz.x) < inner_half_length - Math::abs((double)xz.y)) {
+		return Vector2((real_t)signd(xz.x), 0.0);
+	}
+	return Vector2(0.0, (real_t)signd(xz.y));
+}
+
+// AIBoardBrakeRead.crashes.
+bool NativeCarryRollout::crashes_into_boards(const Vector3 &pos, const Vector2 &velocity_xz,
+		double radius, double margin, double stop_decel) const {
+	const double speed = velocity_xz.length();
+	if (speed <= brace_speed) {
+		return false;
+	}
+	const Vector2 p(pos.x, pos.z);
+	if (distance_to_rink_inner(p) - radius >= margin
+			+ (speed * speed - brace_speed * brace_speed) / (2.0 * stop_decel)) {
+		return false;
+	}
+	const Vector2 dir = velocity_xz / (real_t)speed;
+	const double room = ray_to_rink_inner(p, dir, radius);
+	if (std::isinf(room)) {
+		return false;
+	}
+	const double into = velocity_xz.dot(board_outward_at(p + dir * (real_t)room));
+	if (into <= brace_speed) {
+		return false;
+	}
+	const double braced = speed * brace_speed / into;
+	const double shortfall = room - margin;
+	return speed * speed - braced * braced > 2.0 * stop_decel * (shortfall > 0.0 ? shortfall : 0.0);
+}
+
+void NativeCarryRollout::set_board_brake(double p_brace_speed, double p_engage_margin,
+		double p_release_margin) {
+	brace_speed = p_brace_speed;
+	brake_engage_margin = p_engage_margin;
+	brake_release_margin = p_release_margin;
+}
+
 // AICarryRollout._roll.
 void NativeCarryRollout::roll(int m, const Vector2 &stick, const Vector2 &cursor, bool braking,
 		const Vector3 &pos, const Vector3 &vel, const Vector2 &facing, double turn_rate,
@@ -346,15 +446,20 @@ void NativeCarryRollout::roll(int m, const Vector2 &stick, const Vector2 &cursor
 	double rate = turn_rate;
 	bool touched = false;
 	bool stance = false;
+	bool walled = false;
 	for (int64_t i = step_ticks - 1; i < ticks; i += step_ticks) {
-		stance = !braking && stance_cuts_onto(stick, v, upright, stance);
+		walled = !braking && crashes_into_boards(p, Vector2(v.x, v.z), radius,
+				walled ? brake_release_margin : brake_engage_margin, move_cfg.stop_decel);
+		const bool stop = braking || walled;
+		stance = !stop && stance_cuts_onto(stick, v, upright, stance);
 		// AICarryRollout._roll: a brake is skated as a stop, its stick dropped.
-		v = movement_step(move_cfg, v, braking ? Vector2() : stick,
+		v = movement_step(move_cfg, v, stop ? Vector2() : stick,
 				Math::atan2((double)-f.x, (double)-f.y), has_puck,
-				braking, dt, stance ? POSTURE_STANCE : POSTURE_UPRIGHT, move_cfg.thrust, 1.0);
+				stop, dt, stance ? POSTURE_STANCE : POSTURE_UPRIGHT, move_cfg.thrust, 1.0);
 		v.y = 0.0;
 		const bool between_arcs = Math::abs((double)p.z) <= corner_center_z;
-		const Vector2 turned = face(f, cursor, v, p, braking, stance, drag * dt, has_puck,
+		const Vector2 turned = face(f, cursor, v, p, stop, stance,
+				(stop ? body.facing_drag_speed_braking : drag) * dt, has_puck,
 				has_puck && !(between_arcs && Math::abs((double)p.x) <= shield_x));
 		rate = turn_rate_step(rate, (double)f.angle_to(turned) / dt,
 				body.facing_turn_accel_max, dt);
@@ -422,10 +527,13 @@ void NativeCarryRollout::roll_all(const Vector3 &pos, const Vector3 &vel, const 
 			case CUT_BACK:
 				stick = -toward;
 				break;
+			case COAST:
+				stick = Vector2();
+				break;
 			default:
 				break;
 		}
-		const Vector2 cursor = (m == BRAKE || m == CUT_BACK) ? toward : stick;
+		const Vector2 cursor = (m == BRAKE || m == CUT_BACK || m == COAST) ? toward : stick;
 		roll(m, stick, cursor, braking, pos, vel, facing, turn_rate, has_puck, st);
 	}
 }
@@ -451,6 +559,9 @@ void NativeCarryRollout::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_end_turn_rate"), &NativeCarryRollout::get_end_turn_rate);
 	ClassDB::bind_method(D_METHOD("get_samples"), &NativeCarryRollout::get_samples);
 	ClassDB::bind_method(D_METHOD("get_touched_mask"), &NativeCarryRollout::get_touched_mask);
+	ClassDB::bind_method(D_METHOD("get_move_count"), &NativeCarryRollout::get_move_count);
+	ClassDB::bind_method(D_METHOD("set_board_brake", "brace_speed", "engage_margin",
+			"release_margin"), &NativeCarryRollout::set_board_brake);
 }
 
 } // namespace mitts

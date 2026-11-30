@@ -151,8 +151,8 @@ func _init(field: AICarrierField) -> void:
 # for the carrier's retention_hopeless read (a pinned carry that will be
 # stripped must read negative). It first chooses the destination (each on the menu priced as a
 # carry there, the incumbent kept by hysteresis), then the near move toward it:
-# standing still, or one of the rolled moves, in TWO PASSES (see
-# CARRY_BEAM_WIDTH).
+# standing still (the shot from here), or one of the rolled moves (the coast
+# among them), in TWO PASSES (see CARRY_BEAM_WIDTH).
 #
 # `shoot_now_score` is the top-level SHOOT eval (pre-ping, pre-hysteresis):
 # stand-still's shot branch shares it verbatim — see the stand-still block.
@@ -167,16 +167,12 @@ func search(ctx: RoleContext, shoot_now_score: float) -> void:
 	# Stand-still is COMPUTED up front because it doubles as an exact pruning
 	# floor: it always participates in this argmax, so a movement candidate whose
 	# ceiling can't strictly beat stand_total can't affect the outcome.
-	# Standing still lasts the horizon and ends where it started, paying its decay
-	# as every move does: outside the zone the entry comes no closer; inside it he
-	# keeps the puck against the defence carried on to the horizon's end.
+	# Standing still is the shot from here, the shoot-now score. Keeping the puck
+	# with no stick input is the coast, a rolled move priced where it ends like
+	# the rest: from rest it ends where it started, and at pace it glides on.
+	# Never price that hold where he stands: read so, a carrier gliding at 8 m/s
+	# planned to stay put, and coasted into the boards.
 	var stand_score: float = shoot_now_score
-	var horizon_decay: float = AIActionScoring.delay_discount(AICarryRollout.HORIZON_S)
-	if not AIActionScoring.in_offensive_zone(self_pos, attacking_goal):
-		stand_score = maxf(stand_score, _field.horizon_value(self_pos) * horizon_decay)
-	else:
-		stand_score = maxf(stand_score, _field.continuation_at(self_pos, AICarryRollout.HORIZON_S)
-				* horizon_decay)
 	var stand_puck_pos: Vector3 = AICarrierField.puck_pos_at(self_pos, attacking_goal)
 	var stand_safety: float = AICarrySpace.carry_safety(
 			stand_puck_pos, stand_puck_pos, AICarrySpace.EVADE_HORIZON_S,
@@ -235,7 +231,7 @@ func search(ctx: RoleContext, shoot_now_score: float) -> void:
 		dest_arrival = _dest_arrival[dest_i]
 
 	# ── Pass 1 (beam base): the near moves, one-ply ──────────────────────────
-	# The seven inputs skated from here toward the destination (the slot when
+	# The rolled inputs skated from here toward the destination (the slot when
 	# none can be carried to). Stand-still is always in the argmax, so it seeds
 	# the exact prune bound, tightened to the best one-ply total as rows land.
 	var caps: AISkaterCaps = ctx.caps_by_peer.get(ctx.peer_id)

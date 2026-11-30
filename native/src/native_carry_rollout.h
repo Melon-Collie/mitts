@@ -13,7 +13,9 @@ namespace mitts {
 // AISteering.stance_cuts_onto, SkaterMovementRules.apply_movement (shared with
 // NativeSkaterMovement),
 // FacingRules.solve, BoardPlayRules.board_proximity / board_shield_facing, and
-// GameRules.clamp_to_rink_inner / push_out_of_net. The GDScript files are the
+// GameRules.clamp_to_rink_inner / push_out_of_net / distance_to_rink_inner /
+// ray_to_rink_inner, BoardCheckRules.outward_at and AIBoardBrakeRead.crashes
+// (the board brake a rolled move skates). The GDScript files are the
 // reference; tests/unit/ai/test_native_carry_rollout_parity.gd fuzzes the two.
 // Change them together or not at all.
 //
@@ -35,8 +37,8 @@ namespace mitts {
 class NativeCarryRollout : public godot::RefCounted {
 	GDCLASS(NativeCarryRollout, godot::RefCounted)
 
-	static constexpr int MOVE_COUNT = 7;
-	enum Move { STRAIGHT, SOFT_LEFT, SOFT_RIGHT, HARD_LEFT, HARD_RIGHT, BRAKE, CUT_BACK };
+	static constexpr int MOVE_COUNT = 8;
+	enum Move { STRAIGHT, SOFT_LEFT, SOFT_RIGHT, HARD_LEFT, HARD_RIGHT, BRAKE, CUT_BACK, COAST };
 
 	MovementTunables move_cfg;
 	struct Facing {
@@ -81,6 +83,11 @@ class NativeCarryRollout : public godot::RefCounted {
 	double max_turn_rate = 0.0;
 	double stance_square_blend = 0.0;
 
+	// The board brake (AIBoardBrakeRead.ARRIVAL_SPEED_M_S and its margins).
+	double brace_speed = 0.0;
+	double brake_engage_margin = 0.0;
+	double brake_release_margin = 0.0;
+
 	godot::PackedVector3Array end_pos;
 	godot::PackedVector3Array end_vel;
 	godot::PackedVector2Array end_facing;
@@ -90,6 +97,12 @@ class NativeCarryRollout : public godot::RefCounted {
 
 	godot::Vector2 clamp_to_rink_inner(const godot::Vector2 &world_xz, double margin) const;
 	godot::Vector2 push_out_of_net(const godot::Vector2 &world_xz, double radius) const;
+	double distance_to_rink_inner(const godot::Vector2 &world_xz) const;
+	double ray_to_rink_inner(const godot::Vector2 &origin_xz, const godot::Vector2 &dir_xz,
+			double margin) const;
+	godot::Vector2 board_outward_at(const godot::Vector2 &xz) const;
+	bool crashes_into_boards(const godot::Vector3 &pos, const godot::Vector2 &velocity_xz,
+			double body_radius, double margin, double stop_decel) const;
 	double reach_edge(const godot::Vector2 &facing, const godot::Vector2 &dir,
 			double forehand_edge, double backhand_edge) const;
 	double line_share(const godot::Vector2 &f, const godot::Vector2 &line,
@@ -114,6 +127,7 @@ public:
 			int64_t p_ticks, int64_t p_samples_per_move);
 	void set_stance(double p_window_s, double p_cut_max_rad, double p_release_fraction,
 			double p_max_turn_rate, double p_square_blend);
+	void set_board_brake(double p_brace_speed, double p_engage_margin, double p_release_margin);
 	// Returns a space-separated list of missing property names — empty means
 	// every tunable loaded.
 	godot::String configure(godot::Object *caps);
@@ -130,6 +144,7 @@ public:
 	godot::PackedFloat64Array get_end_turn_rate() const { return end_turn_rate; }
 	godot::PackedVector3Array get_samples() const { return samples; }
 	int64_t get_touched_mask() const { return touched_mask; }
+	int64_t get_move_count() const { return MOVE_COUNT; }
 };
 
 } // namespace mitts

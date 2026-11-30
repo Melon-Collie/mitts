@@ -4,7 +4,8 @@ extends RefCounted
 # Whether a bot has to stop now or crash into the boards it is heading at
 # (BoardWallRules: past his brace the crash staggers him and, from a full one,
 # jars the puck off his stick). Read every tick by
-# SkaterAgentStateMachine.apply_board_brake, which presses the brake.
+# SkaterAgentStateMachine.apply_board_brake, which presses the brake, and every
+# step of the carrier's rolled moves (AICarryRollout), which skate it.
 
 # The gap the stop must leave short of the boards before the key goes down (a
 # tick or two of the decision reaching the body, and its thrust), and the wider
@@ -12,8 +13,8 @@ extends RefCounted
 const ENGAGE_MARGIN_M: float = 0.5
 const RELEASE_MARGIN_M: float = 1.0
 # The speed into the boards he stops to: under his brace by what his push adds
-# between two reads (a tick or two of the decision's lag), so letting the key
-# up at it never carries him over.
+# between two reads (a step of the rollout's, a tick or two of the decision's
+# lag), so letting the key up at it never carries him over.
 const ARRIVAL_SPEED_M_S: float = BoardWallRules.SLAM_BRACE_M_S - 0.5
 
 
@@ -30,7 +31,7 @@ static func crashes(self_pos: Vector3, velocity_xz: Vector2, body_radius: float,
 		return false
 	var p := Vector2(self_pos.x, self_pos.z)
 	# No board within the longest stop he could need, any way he heads: the ray
-	# meets none sooner.
+	# meets none sooner (the carry rollout reads this every step of every move).
 	if GameRules.distance_to_rink_inner(p) - body_radius >= margin \
 			+ (speed * speed - ARRIVAL_SPEED_M_S * ARRIVAL_SPEED_M_S) / (2.0 * stop_decel):
 		return false
