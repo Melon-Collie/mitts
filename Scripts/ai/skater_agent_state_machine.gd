@@ -374,6 +374,10 @@ var _self_lateral_grip: float = 1.0
 # Body-check delivery (mass-emergent), so a defensive role can predict THIS bot's
 # hit strength before committing to a check.
 var _self_weight: float = 1.0
+var _self_body_radius: float = AISkaterCaps.LEAGUE_BODY_RADIUS_M
+var _self_stop_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
+# Whether apply_board_brake held the brake down last tick.
+var _board_braking: bool = false
 var _self_body_check_transfer: float = 0.65
 var _self_handle_reach: float = 0.9
 # How near a carried puck comes, standing and under the skating fold
@@ -676,6 +680,8 @@ func apply_capabilities(caps: AISkaterCaps) -> void:
 	_self_wrister_shot_speed = caps.wrister_shot_speed
 	_self_lateral_grip = caps.lateral_grip
 	_self_weight = caps.weight
+	_self_body_radius = caps.body_radius
+	_self_stop_decel = caps.movement.stop_decel
 	_self_body_check_transfer = caps.body_check_transfer
 	_self_handle_reach = caps.handle_reach
 	_carry_floor_band = Vector2(caps.carry_reach_min_m,
@@ -2747,6 +2753,32 @@ func _apply_steering(input: InputState, snapshot: WorldSnapshot, self_pos: Vecto
 	_steering.steer(input, snapshot, self_pos, anchor, arrive, velocity_match_speed,
 			anchor_velocity, engaged_peer_id, retreat_floor_center, retreat_floor_radius,
 			_attacking_goal_pos, _upright_lateral_accel(), _blade_reach, advance_cap)
+
+
+# A bot never skates into the boards past his brace (AIBoardBrakeRead):
+# the crash staggers him and, from a full one, jars the puck off his stick. Once
+# the stop would no longer bring him to them at his brace, he stops, as the
+# arrival brake does, and holds it until it would again with room to spare.
+# Every tick, after the passes, before the offside guard. Not while he holds
+# Ctrl into a man between him and the boards (a check, a hold, a press: the man
+# is what he meets), nor down in a block or a dive.
+func apply_board_brake(input: InputState, snapshot: WorldSnapshot) -> void:
+	var self_state: SkaterNetworkState = snapshot.skater_states.get(_peer_id) \
+			if snapshot != null else null
+	if self_state == null or input.block_held:
+		_board_braking = false
+		return
+	var vel := Vector2(self_state.velocity.x, self_state.velocity.z)
+	if input.hit_held and AIBoardBrakeRead.man_in_the_way(self_state.position, vel,
+			_self_body_radius, snapshot.skater_states, _peer_id):
+		_board_braking = false
+		return
+	_board_braking = AIBoardBrakeRead.crashes(self_state.position, vel, _self_body_radius,
+			AIBoardBrakeRead.RELEASE_MARGIN_M if _board_braking
+			else AIBoardBrakeRead.ENGAGE_MARGIN_M, _self_stop_decel)
+	if _board_braking:
+		input.brake = true
+		input.stance_held = false
 
 
 # Body-level offside guard: keep an attacking non-carrier's momentum-driven body

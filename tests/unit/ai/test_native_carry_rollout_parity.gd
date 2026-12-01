@@ -31,6 +31,7 @@ func _random_caps() -> AISkaterCaps:
 	cfg.turn_accel *= _rng.randf_range(0.7, 1.3)
 	cfg.lateral_grip = _rng.randf_range(0.6, 1.3)
 	cfg.puck_carry_speed_multiplier = _rng.randf_range(0.8, 1.0)
+	cfg.stop_decel *= _rng.randf_range(0.8, 1.2)
 	caps.facing_drag_speed = _rng.randf_range(3.0, 8.0)
 	caps.facing_drag_speed_braking = _rng.randf_range(6.0, 14.0)
 	caps.facing_turn_accel_max = _rng.randf_range(150.0, 450.0)

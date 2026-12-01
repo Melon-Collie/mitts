@@ -537,6 +537,7 @@ func step() -> void:
 		s.agent.apply_board_play(s.input, snapshot)
 		s.agent.apply_shot_block(s.input, snapshot)
 		s.agent.apply_press(s.input, snapshot)
+		s.agent.apply_board_brake(s.input, snapshot)
 		s.agent.apply_offside_guard(s.input, snapshot)
 		s.input.move_vector = AIBotMechanics.braked_stick(s.input.move_vector, s.input.brake,
 				s.vel, s.input.bot_shuffle)

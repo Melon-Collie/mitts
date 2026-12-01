@@ -55,16 +55,16 @@ func test_container_duel_resolves_with_possession() -> void:
 	# the container (dump-past or carry), collects deep, and can then WRAP
 	# from behind the harness's net-less goal line — that release sails
 	# up-ice unobstructed (no net body for the puck) and the defender's
-	# counter moves the end-of-run puck back out. Pinning the last frame
-	# would test that missing net, not the duel.
+	# counter moves the end-of-run puck back out. Whether he still has the
+	# puck six seconds in turns on a centimetre of where he started, so it is
+	# held over a family of starts in the slow tier
+	# (test_container_duel_keeps_the_puck.gd), never on this one run.
 	var resolved: bool = false
 	for _i: int in int(6.0 / DuelHarness.DT):
 		duel.step()
 		if duel.puck_pos.z < -14.0 \
 				and (duel.carrier() == CARRIER or duel.releases.size() > 0):
 			resolved = true
-	assert_true(duel.carrier() == CARRIER or duel.releases.size() > 0,
-			"the carrier still owns the puck (or released it deliberately)")
 	assert_true(resolved,
 			"the puck got past the container's starting line in team-0 hands — the duel resolved")
 

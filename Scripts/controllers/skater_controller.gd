@@ -1311,6 +1311,7 @@ func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> vo
 	carry_facing_rules.forehand_yield_rad = deg_to_rad(carry_forehand_yield_deg)
 	skater.body_checked_player.connect(_on_body_checked_player)
 	skater.body_check_received.connect(_on_body_check_received)
+	skater.boards_slammed.connect(_on_boards_slammed)
 	if game_state.has_method("is_contact_suspended"):
 		skater.contact_suspended_provider = game_state.is_contact_suspended
 	elif game_state.has_method("is_movement_locked"):
@@ -1700,6 +1701,44 @@ func _on_body_check_received(impulse: Vector3, stagger_strength: float = -1.0) -
 	_absorb_hit(impulse, stagger_strength)
 
 
+# A hit that staggers him drives him on toward the boards for this long (a
+# stride of knockback at the speeds that stagger): the check already played the
+# boards' reaction (BoardCheckRules), so the wall meeting him then is not a
+# crash of his own.
+const _SLAM_AFTER_HIT_TICKS: int = 32
+
+# The physics frame he last took a hit that staggered him, on the machines that
+# stagger him.
+var _staggering_hit_frame: int = -_SLAM_AFTER_HIT_TICKS
+
+
+# He skated into the boards past his brace (Skater.boards_slammed). Like a
+# check's, the stagger is set on the host and predicted by the local player, and
+# rides stagger_timer to everyone else; never the rocked band or a knockdown,
+# whatever the speed. A full crash jars the puck off his stick (host). The
+# boards' reaction goes up as crashed_into_boards, from the same two machines.
+func _on_boards_slammed(into_speed: float, wall_out: Vector2, travel: Vector3) -> void:
+	if not _is_host and not skater.is_local_skater:
+		return
+	if _movement_locked() or skater.is_knocked_down \
+			or Engine.get_physics_frames() - _staggering_hit_frame < _SLAM_AFTER_HIT_TICKS:
+		return
+	stagger_timer = maxf(stagger_timer,
+			BoardWallRules.slam_stagger_seconds(into_speed, stagger_max_seconds))
+	# The wall shoves him straight back off it, in his own frame.
+	var local_shove: Vector3 = skater.global_transform.basis.inverse() \
+			* Vector3(-wall_out.x, 0.0, -wall_out.y)
+	var recoil_xz := Vector2(local_shove.x, local_shove.z)
+	if recoil_xz.length() > 0.001:
+		stagger_recoil_dir = recoil_xz.normalized()
+	if _is_host and puck != null and into_speed >= BoardWallRules.SLAM_FULL_M_S:
+		puck.on_board_slam(skater, travel, BoardWallRules.slam_strip_intensity(into_speed))
+	var at: Vector2 = BoardCheckRules.nearest_board(Vector2(skater.global_position.x,
+			skater.global_position.z))
+	crashed_into_boards.emit(Vector3(at.x, BoardCheckRules.CONTACT_HEIGHT_M, at.y),
+			skater.weight * into_speed, wall_out)
+
+
 # The outcome of a Δv `impulse` landing on him: the stagger from how hard it
 # landed (`stagger_strength`, or the impulse's own magnitude), the rocked band
 # and the knockdown — which reads his balance (BodyBalanceRules) against how far
@@ -1717,6 +1756,8 @@ func _absorb_hit(impulse: Vector3, stagger_strength: float) -> void:
 	var impulse_magnitude: float = felt.length()
 	var felt_share: float = impulse_magnitude / maxf(impulse.length(), 1e-6)
 	var stagger_from: float = maxf(impulse_magnitude, stagger_strength * felt_share)
+	if stagger_from >= stagger_min_impulse:
+		_staggering_hit_frame = Engine.get_physics_frames()
 	# Capture the recoil direction (body frame) so the torso reels the way the
 	# hit shoved it — see SkaterPoseCoordinator._apply_lean. Set on every
 	# machine that resolves the hit; a client-rendered remote's is overwritten by
@@ -2814,6 +2855,12 @@ func _pinned_puck_off_goalies(prev: Vector3, at: Vector3) -> Vector3:
 # carries the host-computed velocity during remote-input replay, the
 # client-predicted velocity locally). Skips during reconcile replay.
 signal nudge_requested(velocity: Vector3)
+# He crashed into the boards (_on_boards_slammed) at `contact` on the glass,
+# `force` on the body-check impact scale (his weight × his speed into them, as a
+# checker's weight × closing speed), the boards' outward normal `wall_out` (XZ).
+# On the host for every skater it simulates, and on the local player's machine
+# for his own crash.
+signal crashed_into_boards(contact: Vector3, force: float, wall_out: Vector2)
 
 func _nudge() -> void:
 	if is_replaying:

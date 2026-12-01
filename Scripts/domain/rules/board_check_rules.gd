@@ -4,7 +4,8 @@ extends RefCounted
 # Whether a body check drives its victim into the boards, and where he meets
 # them: what the board reactions (the heavy thud, the glass rattle, the snow off
 # the boards, the fans at the glass) fire from. Cosmetic, worked out on every
-# machine from the same landed check, so nothing of it is sent.
+# machine from the same landed check, so nothing of it is sent. A skater's own
+# crash into them (BoardWallRules.slam_*) meets them at nearest_board too.
 
 # How far off the boards (the kickplate's inner face) a victim may stand and
 # still be driven into them: half a body's width, a stride of knockback, and the

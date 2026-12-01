@@ -58,7 +58,12 @@ After dispatch, `SkaterAgent.tick` runs six per-tick passes that may overwrite
 the dispatched input: the stick lift, the stand-up (`apply_stand_up`), board play
 (`apply_board_play`), the shot
 block (`SkaterAgentShotBlock`), the press (`SkaterAgentPress`) and, after every
-pass that presses the Hit button, the foul let-up (`apply_discipline`). The offside brake (`apply_offside_guard`)
+pass that presses the Hit button, the foul let-up (`apply_discipline`). Then the
+board brake (`apply_board_brake`): a bot whose stop would no longer bring him to
+the boards at his brace (`AIBoardBrakeRead`, `BoardWallRules`)
+presses the brake, unless he holds Ctrl into a man on his path short of the
+boards (`AIBoardBrakeRead.man_in_the_way`: the man is what he meets) or is down
+in a block. The offside brake (`apply_offside_guard`)
 runs after all of them as the last write to the move, so no writer — the rolled
 carry inside dispatch, the slide out of a hold after it — can carry a bot over the line
 (`test_agent_offside_guard.gd`). The one bot it stands down for is a hunter

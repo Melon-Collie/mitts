@@ -724,6 +724,24 @@ func apply_poke_check(checker_skater: Skater) -> void:
 	puck_stripped.emit(ex_carrier, checker_skater)
 	puck_released.emit()
 
+# A carrier crashed into the boards hard enough to lose it
+# (SkaterController._on_boards_slammed): the puck carries on the way he was
+# going, `travel`, as a check's strip carries it along the hit, `intensity` 0..1
+# from a trickle to jarred dead. Nobody took it, so nobody is credited.
+func on_board_slam(skater: Skater, travel: Vector3, intensity: float) -> void:
+	if not _is_server or carrier == null or carrier != skater or pickup_locked:
+		return
+	var heading := Vector3(travel.x, 0.0, travel.z)
+	if heading.length_squared() < 1e-6:
+		return
+	clear_carrier()
+	linear_velocity = PuckCollisionRules.body_check_strip_velocity(heading.normalized(),
+			body_check_puck_speed, body_check_loose_speed, intensity)
+	_set_cooldown(skater, reattach_cooldown)
+	puck_stripped.emit(skater, null)
+	puck_released.emit()
+
+
 # A goalie's poke check (KeeperController): his blade at `blade_pos`, moving at
 # `blade_vel`, knocks the puck off its carrier as a skater's poke does. No skater
 # took it, so nobody is credited and nobody is held off it but the carrier.
