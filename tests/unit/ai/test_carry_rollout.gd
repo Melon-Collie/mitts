@@ -58,18 +58,12 @@ func _place(pos: Vector3, vel: Vector3, facing: Vector2) -> void:
 
 # The live tick for a held move: the controller's input step, then the body's
 # integration and containment. The stance is pressed by the read the agent skates
-# a rolled move on, from the live velocity, and the brake by the agent's board
-# brake (SkaterAgentStateMachine.apply_board_brake) as well as the move's own.
-func _skate_live(move: int, upright_lateral_accel: float, caps: AISkaterCaps) -> void:
+# a rolled move on, from the live velocity.
+func _skate_live(move: int, upright_lateral_accel: float) -> void:
 	var stance: bool = false
-	var walled: bool = false
 	for _i: int in AICarryRollout.TICKS:
 		var input := InputState.new()
-		walled = not _roll.brake[move] and AIBoardBrakeRead.crashes(_skater.global_position,
-				Vector2(_skater.velocity.x, _skater.velocity.z), caps.body_radius,
-				AIBoardBrakeRead.RELEASE_MARGIN_M if walled else AIBoardBrakeRead.ENGAGE_MARGIN_M,
-				caps.movement.stop_decel)
-		input.brake = _roll.brake[move] or walled
+		input.brake = _roll.brake[move]
 		input.move_vector = AIBotMechanics.braked_stick(_roll.stick[move], input.brake,
 				_skater.velocity)
 		stance = not input.brake and AISteering.stance_cuts_onto(input.move_vector,
@@ -101,7 +95,7 @@ func _assert_matches_live_carrying(label: String, pos: Vector3, vel: Vector3,
 	_roll.roll_all(pos, vel, facing, toward, caps, carrying)
 	for m: int in AICarryRollout.MOVE_COUNT:
 		_place(pos, vel, facing)
-		_skate_live(m, caps.movement.turn_accel * caps.movement.lateral_grip, caps)
+		_skate_live(m, caps.movement.turn_accel * caps.movement.lateral_grip)
 		var live_pos: Vector3 = _skater.global_position
 		var tag: String = "%s, %s" % [label, AICarryRollout.Move.keys()[m]]
 		assert_lt(Vector2(live_pos.x - _roll.end_pos[m].x, live_pos.z - _roll.end_pos[m].z)
@@ -140,23 +134,6 @@ func test_skating_at_the_cage_every_move_matches() -> void:
 			Vector2(0, -1), Vector2(0, -1))
 
 
-# A move square at the boards at full pace is skated as the bot skates it: his
-# board brake stops him short of a crash, and the rollout ends where he does.
-func test_a_move_square_at_the_boards_meets_them_braced() -> void:
-	# Room for his stop: from 9 m/s to his brace takes ~3.6 m at the league's.
-	var start := Vector3(GameRules.INNER_HALF_WIDTH - 6.0, 0, 0)
-	var vel := Vector3(9.0, 0, 0)
-	_assert_matches_live("square at the boards", start, vel, Vector2(1, 0), Vector2(1, 0))
-	var caps: AISkaterCaps = _controller.build_ai_caps()
-	_place(start, vel, Vector2(1, 0))
-	_skater._board_into_speed = 0.0
-	_skate_live(AICarryRollout.Move.STRAIGHT,
-			caps.movement.turn_accel * caps.movement.lateral_grip, caps)
-	assert_gt(_skater._board_into_speed, 0.0, "he reaches the boards")
-	assert_false(BoardWallRules.is_slam(_skater._board_into_speed),
-			"no faster than his brace: %.2f m/s" % _skater._board_into_speed)
-
-
 # ── Properties ───────────────────────────────────────────────────────────────
 
 func _caps() -> AISkaterCaps:
@@ -192,23 +169,6 @@ func test_the_brake_stops_shorter_than_a_coast_would() -> void:
 	_roll.roll_all(Vector3(0, 0, 5), Vector3(0, 0, -8), Vector2(0, -1), Vector2(0, -1), _caps())
 	var stopped: Vector3 = _roll.end_vel[AICarryRollout.Move.BRAKE]
 	assert_lt(stopped.length(), 8.0 - 3.0, "a hockey stop held over the horizon sheds several m/s")
-	var coasted: Vector3 = _roll.end_vel[AICarryRollout.Move.COAST]
-	assert_gt(coasted.length(), stopped.length() + 3.0, "the coast only glides")
-
-
-# The coast is a carrier who stands still with the puck: from rest he stays put,
-# and in stride he glides on where his momentum takes him, gaining nothing.
-func test_the_coast_stays_put_from_rest_and_glides_on_in_stride() -> void:
-	var m: int = AICarryRollout.Move.COAST
-	_roll.roll_all(Vector3(0, 0, 5), Vector3.ZERO, Vector2(0, -1), Vector2(1, 0), _caps())
-	assert_lt(_roll.end_pos[m].distance_to(Vector3(0, 0, 5)), 1e-4, "from rest he stays put")
-	var vel := Vector3(3.0, 0, -6.0)
-	_roll.roll_all(Vector3(0, 0, 5), vel, Vector2(0, -1), Vector2(-1, 0), _caps())
-	var end_vel: Vector3 = _roll.end_vel[m]
-	assert_lt(end_vel.length(), vel.length(), "no push")
-	assert_gt(end_vel.length(), vel.length() - 1.0, "a glide sheds little in a second")
-	assert_almost_eq(Vector2(end_vel.x, end_vel.z).angle_to(Vector2(vel.x, vel.z)), 0.0, 0.02,
-			"on the line his momentum has, whatever the destination")
 
 
 func test_the_cut_back_skates_away_still_facing_the_destination() -> void:
@@ -247,7 +207,5 @@ func test_the_coarse_step_stays_within_a_hand_of_the_tick() -> void:
 			for k: int in AICarryRollout.SAMPLES:
 				assert_lt(_roll.sample(m, k).distance_to(coarse.sample(m, k)), 0.25,
 						"%s from %s, sample %d" % [AICarryRollout.Move.keys()[m], s[0], k])
-			# A stop at the boards is decided a step apart (the board brake), so the
-			# velocity it ends at lands a few ticks of braking apart.
-			assert_lt(_roll.end_vel[m].distance_to(coarse.end_vel[m]), 0.75,
+			assert_lt(_roll.end_vel[m].distance_to(coarse.end_vel[m]), 0.5,
 					"%s from %s, velocity" % [AICarryRollout.Move.keys()[m], s[0]])

@@ -1658,22 +1658,13 @@ reaches back into what remains.
 - **The carry is a destination and a skated move** (`docs/hybrid-carry-plan.md`).
   The destination (`AICarrierDestinations`) is where the carry is FOR, chosen
   with hysteresis and priced as one straight carry there. The move is one of
-  `AICarryRollout`'s eight held inputs, skated a second toward it through the
-  movement physics, the facing rule, the agent's board brake (a move into the
-  boards stops short of them where the bot would, `AIBoardBrakeRead`, so it is
-  priced at the glass with its pace gone) and the body's containment, and
-  priced on where that leaves him — the arrival value there or the
-  destination's carried on, × the keep odds along the rolled path
-  (`_rolled_safety`), − the strip cost. The chosen input is the carrier's stick
-  until the next re-eval: what is priced is what is skated. Never price a near
-  move by a straight line and a closed-form clock — that is what let a carrier
-  plan spots it could not reach.
-  **Keeping the puck with no stick input is the coast**
-  (`AICarryRollout.Move.COAST`: no stick, no brake), priced where his momentum
-  glides him; standing still is only the shot from here (the shoot-now score).
-  Never price that hold where he stands: from rest the coast ends there, but
-  read so at pace, a carrier gliding at 8 m/s planned to stay put on about 7%
-  of carry ticks, and coasted into the boards.
+  `AICarryRollout`'s seven held inputs, skated a second toward it through the
+  movement physics, the facing rule and the body's containment, and priced on
+  where that leaves him — the arrival value there or the destination's carried
+  on, × the keep odds along the rolled path (`_rolled_safety`), − the strip
+  cost. The chosen input is the carrier's stick until the next re-eval: what is
+  priced is what is skated. Never price a near move by a straight line and a
+  closed-form clock — that is what let a carrier plan spots it could not reach.
   The shot on its arrival is the shot now's, from there: released from the hold
   the carrier would shoot from, through the same line gate
   (`AICarrierField.leaves_ahead_of_line`, a release behind it priced as no shot),
