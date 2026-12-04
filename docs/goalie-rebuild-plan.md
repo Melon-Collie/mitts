@@ -1,7 +1,7 @@
 # Goalie rebuild — findings and a proposed design (October 2026)
 
-Status: **agreed design; implementation not started.** The user's decisions
-are in §7. In short:
+Status: **agreed design; Phases 0–1 done, Phases 2–4 under way** (§5a has the
+state of each). The user's decisions are in §7. In short:
 - a new articulated goalie, with skates, toe bridges and real pads on real legs
   (§3.5);
 - he reads only what a goalie can see (§3.1);

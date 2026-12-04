@@ -1,6 +1,6 @@
 # Mitts
 
-A 3v3 hockey game built in Godot 4.6.2. Online multiplayer — each player runs their own client, with their own camera.
+A 3v3 and 5v5 hockey game built in Godot 4.6.2. Online multiplayer — each player runs their own client, with their own camera.
 
 > **Early development.** Expect rough edges.
 
@@ -71,5 +71,4 @@ You can charge up a one-timer without the puck by holding right click. If you re
 ## Later
 
 - Characters with unique abilities (deferred until game feel is right)
-- 5v5?
 - Different rinks
