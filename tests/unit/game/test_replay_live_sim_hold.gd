@@ -59,3 +59,27 @@ func test_release_draws_each_skater_as_the_live_game_has_him() -> void:
 	hold.release()
 	assert_true(out_since.visible)
 	assert_false(boxed_now.visible)
+
+
+# The same for the ghost a clip paints on or off him: a man still in the box is
+# a ghost again when it ends, and one the clip left offside is not.
+func test_release_ghosts_each_skater_as_the_live_game_has_him() -> void:
+	var boxed_now: Skater = _scene_skater()
+	var on_the_ice: Skater = _scene_skater()
+	boxed_now.set_ghost(true)
+	var skaters: Array[Skater] = [boxed_now, on_the_ice]
+	var hold: ReplayLiveSimHold = _hold(skaters)
+	boxed_now.set_ghost(false)   # the clip is from before his penalty
+	on_the_ice.set_ghost(true)   # the clip ended with him offside
+	hold.release()
+	assert_true(boxed_now.is_ghost)
+	assert_false(on_the_ice.is_ghost)
+
+
+# A skater with its paint, which set_ghost repaints.
+func _scene_skater() -> Skater:
+	var skater: Skater = load("res://Scenes/Skater.tscn").instantiate() as Skater
+	add_child_autofree(skater)
+	skater.set_process(false)
+	skater.set_physics_process(false)
+	return skater

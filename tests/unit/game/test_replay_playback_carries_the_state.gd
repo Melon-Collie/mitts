@@ -115,6 +115,23 @@ func test_a_replayed_skater_is_hidden_while_the_clip_has_him_in_the_box() -> voi
 	assert_true(controller.skater.visible, "and back on the ice when it lets him out")
 
 
+# A live skater ghosted when the replay starts (he is in the box) is drawn solid
+# through a clip that has him on the ice, and a ghost where the clip has one.
+func test_a_replayed_skater_is_a_ghost_only_where_the_clip_has_one() -> void:
+	var controller: SkaterController = _replayed_skater()
+	var skater: Skater = controller.skater
+	skater.set_ghost(true)
+	var state := SkaterNetworkState.new()
+	state.position = skater.global_position
+	state.facing = Vector2(0.0, -1.0)
+	controller.apply_replay_state(state, 1.0 / 60.0)
+	assert_false(skater.is_ghost)
+	assert_false(skater._paint.is_ghost(), "and painted solid")
+	state.is_ghost = true
+	controller.apply_replay_state(state, 1.0 / 60.0)
+	assert_true(skater._paint.is_ghost(), "an offside in the clip is still a ghost")
+
+
 # And a replayed carry keeps the side the carrier had, so its puck is pinned
 # where it was; a live carry decides it again once the replay lets go.
 func test_a_replayed_carry_keeps_the_recorded_side() -> void:
