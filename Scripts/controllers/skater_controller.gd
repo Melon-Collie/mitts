@@ -2636,6 +2636,9 @@ func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	# fist pump are read off this controller, and its timer is frozen here.
 	end_celebration()
 	skater.visible = not state.boxed
+	# A live actor arrives ghosted as the game left him (a man in the box is),
+	# which is not how a clip from before it has him.
+	skater.set_ghost(state.is_ghost)
 	skater.global_position = state.position
 	skater.visual_offset = Vector3.ZERO
 	skater.velocity = state.velocity
