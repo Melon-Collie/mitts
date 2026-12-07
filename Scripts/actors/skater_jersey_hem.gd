@@ -12,16 +12,16 @@ extends RefCounted
 # From the belt ring down the tail hangs
 # free, and SkaterHemFlaps drapes it: each vertex rides its column's bone.
 #
-# A tuck (GearModelRegistry.TUCK_*) pulls the tail in under the pants'
-# waistband wherever it is tucked — a corner, or all the way round — and the
-# flaps hold it there. There the pants' padded top stands proud of the jersey
-# going in behind it (SkaterConnectedPants), and the cloth above sags out over
-# it. Beside a tucked corner the tail stays outside the pants, lifted toward
-# the belt: the diagonal hem from the corner round to the loose front and back.
+# A tuck (GearModelRegistry.TUCK_*) takes the tail in over the pants' lip
+# wherever it is tucked — a corner, or all the way round — and the flaps hold it
+# there. It changes where the cloth lies and nothing about what carries it: the
+# pants' top goes with the jersey instead (SkaterConnectedPants), so the print
+# above the belt bends as a loose jersey's does. Beside a tucked corner the tail
+# stays outside the pants, lifted toward the belt: the diagonal hem from the
+# corner round to the loose front and back.
 
 # Torso-local heights: where the jersey starts to leave the chest, where a
-# tuck's sag starts, the ring that sags widest just over the pants' rim, the
-# waistband line the tuck goes in at (under the rim, SkaterConnectedPants), and
+# tuck's blouse starts, the ring that blouses widest, the waistband line, and
 # the hem itself (the torso's last station). The torso has a ring at each of the
 # last four.
 #
@@ -51,38 +51,36 @@ const CARRY_BACK: float = 0.3
 const FRONT_FOLD_FROM_RAD: float = deg_to_rad(25.0)
 const FRONT_FOLD_TO_RAD: float = deg_to_rad(55.0)
 const FRONT_FOLLOW_MAX: float = 0.75
-# Where the jersey is tucked in, the waistband holds it all round, back
-# included: the hips carry all of it at the belt, or the fold swings the cloth
-# above a rim it does not ride through the rim (the centre's address over the
-# dot, by the most). Held there, a tucked back stretches with every fold, so it
-# is handed over from higher up where the fold pulls hardest: from PIVOT_Y_M
-# under the arms, which the fold barely moves and where the sleeves hang from
-# the chest, rising from there (this far off the back and the front: the
-# armhole's middle columns, SkaterConnectedMesh._ARMHOLE_COLUMN) to this height
-# (the shoulder line) at the back and the front.
-const TUCK_PANEL_PIVOT_Y_M: float = 0.215
-const UNDER_ARM_FROM_RAD: float = deg_to_rad(72.0)
 
-# Profile radii (before the lathe's x/z scale) of a tucked ring: the belt ring
-# just inside the pants' rim, and the tail below it well inside the pants.
-const BELT_IN_RADIUS_M: float = 0.198
-const TUCKED_RADIUS_M: float = 0.165
-# Share of the tail's length below the belt that a tuck keeps — the rest is
-# taken up inside the pants — and where the tucked tail centres: on the pants'
-# own rear sway there, which is less than the hanging jersey's.
-const TUCKED_LENGTH_SHARE: float = 0.5
+# A jersey tucked in all round has slack over the waistband: it blouses out
+# over the pants' top, the ring at PAD_Y_M dropped this far to the blouse's
+# lowest edge, below the lip the cloth then goes in over. A corner is pulled
+# taut into the waistband and has none.
+const BLOUSE_DROOP_M: float = PAD_Y_M - BELT_Y_M
+# Where a tucked column crosses the pants' lip going in (height, and profile
+# radius before the lathe's x/z scale): just over and inside it
+# (SkaterConnectedPants, test_jersey_tuck.gd). The tail below is gathered just
+# inside the lip, this share of its length and at this radius: the hem beside a
+# tucked corner then runs up to the lip itself, and not through the pants'
+# side to a tail hanging deep inside them.
+const LIP_OVER_Y_M: float = -0.134
+const LIP_OVER_RADIUS_M: float = 0.206
+const TUCKED_RADIUS_M: float = 0.200
+const TUCKED_LENGTH_SHARE: float = 0.1
+# Where the tucked cloth centres: on the pants' own rear sway there, which is
+# less than the hanging jersey's.
 const TUCKED_REAR_SWAY_M: float = 0.010
 
 # A corner tuck, by azimuth on the lathe (0 at the +Z back, toward +X, the
 # wearer's right): a back corner pushed in behind that hip, tucked in within
 # INNER of it, and the hem either side lifted toward it, out to REAR across the
-# back and FRONT round the side, loose past them. The front hangs loose: the
-# corner pulls the back panel it belongs to, and the side seam takes up most of
-# the pull before it reaches the front.
+# back and FRONT round the side, loose past them: a hem swept up across the
+# seat from past the spine, and up round the hip from the front of the thigh.
+# Short reaches stand the hem up either side of the corner as a notch.
 const CORNER_AZIMUTH_RAD: float = deg_to_rad(55.0)
 const CORNER_INNER_RAD: float = deg_to_rad(18.0)
-const CORNER_FRONT_RAD: float = deg_to_rad(50.0)
-const CORNER_REAR_RAD: float = deg_to_rad(70.0)
+const CORNER_FRONT_RAD: float = deg_to_rad(75.0)
+const CORNER_REAR_RAD: float = deg_to_rad(95.0)
 
 
 # How much of a torso vertex at rest height `y` hangs below the chest.
@@ -90,20 +88,10 @@ static func hang(y: float) -> float:
 	return _smooth((PIVOT_Y_M - y) / (PIVOT_Y_M - BELT_Y_M))
 
 
-# How much of a torso vertex at rest height `y` and `azimuth` the hips carry
-# where the jersey is tucked in.
-static func tucked_hang(y: float, azimuth: float) -> float:
-	var off_side: float = (absf(cos(azimuth)) - cos(UNDER_ARM_FROM_RAD)) \
-			/ (1.0 - cos(UNDER_ARM_FROM_RAD))
-	var pivot: float = lerpf(PIVOT_Y_M, TUCK_PANEL_PIVOT_Y_M, _smooth(off_side))
-	return _smooth((pivot - y) / (pivot - BELT_Y_M))
-
-
-# How much of the hips' hold on the jersey at `azimuth` the front's bone takes
-# under `tuck`: the loose front's, all of it straight ahead, none round the
-# sides; tucked cloth the waistband holds.
-static func front_share(tuck: int, azimuth: float) -> float:
-	return _smooth(-cos(azimuth)) * (1.0 - tuck_share(tuck, azimuth))
+# How much of the hips' hold on the jersey at `azimuth` the front's bone takes:
+# all of it straight ahead, none round the sides.
+static func front_share(azimuth: float) -> float:
+	return _smooth(-cos(azimuth))
 
 
 # How far the front's bone turns from the hips toward the chest, by how far the
@@ -137,9 +125,9 @@ static func tucked_in(tuck: int, azimuth: float) -> float:
 	return 1.0 if tuck_share(tuck, azimuth) >= 1.0 else 0.0
 
 
-# How far a tucked ring at rest height `y` stands out of the full blouse: none
-# at BUNCH_Y_M, all of it at PAD_Y_M, the ring just over the pants' rim, so the
-# cloth sags over the rim as a bag does rather than standing out as a shelf.
+# How far down a tucked column's blouse the ring at rest height `y` lies: none
+# at BUNCH_Y_M, all of it at PAD_Y_M, rounding out as a bag does rather than
+# standing out as a shelf.
 static func _sag(y: float) -> float:
 	var t: float = clampf((BUNCH_Y_M - y) / (BUNCH_Y_M - PAD_Y_M), 0.0, 1.0)
 	return t * t
@@ -161,9 +149,10 @@ static func _smooth(t: float) -> float:
 
 # A torso ring at rest height `y`, tucked: each point tucked in is moved about
 # the ring's own centre (`z_off` behind the axis) to the radius and height the
-# tuck gives it; the rest are left (a lifted tail is SkaterConnectedMesh's). `ring` is the lathe's — sides + 1 points from `phase`, the
-# last repeating the first — at profile radius `radius` scaled by `xs` / `zs`;
-# `blouse` is what the ring sagging over the rim stands out by.
+# tuck gives it; the rest are left (a lifted tail is SkaterConnectedMesh's).
+# `ring` is the lathe's — sides + 1 points from `phase`, the last repeating the
+# first — at profile radius `radius` scaled by `xs` / `zs`; `blouse` is how far
+# a blouse's lowest edge stands out.
 static func tuck_ring(ring: PackedVector3Array, y: float, radius: float, z_off: float,
 		tuck: int, phase: float, xs: float, zs: float, blouse: float) -> PackedVector3Array:
 	if tuck == GearModelRegistry.TUCK_NONE or y > BUNCH_Y_M + 1e-5:
@@ -179,11 +168,17 @@ static func tuck_ring(ring: PackedVector3Array, y: float, radius: float, z_off: 
 			continue
 		if y > BELT_Y_M + 1e-5:
 			var sag: float = _sag(y)
-			r += blouse * sag
+			var slack: float = sag if tuck == GearModelRegistry.TUCK_FULL else 0.0
+			r += blouse * slack
+			ty = y - BLOUSE_DROOP_M * slack
 			tz = lerpf(z_off, TUCKED_REAR_SWAY_M, sag)
+		elif y > BELT_Y_M - 1e-5:
+			r = LIP_OVER_RADIUS_M
+			ty = LIP_OVER_Y_M
+			tz = TUCKED_REAR_SWAY_M
 		else:
-			r = BELT_IN_RADIUS_M if y > BELT_Y_M - 1e-5 else TUCKED_RADIUS_M
-			ty = BELT_Y_M + (y - BELT_Y_M) * TUCKED_LENGTH_SHARE
+			r = TUCKED_RADIUS_M
+			ty = LIP_OVER_Y_M + (y - BELT_Y_M) * TUCKED_LENGTH_SHARE
 			tz = TUCKED_REAR_SWAY_M
 		out[k] = Vector3(sin(theta) * r * xs, ty, tz + cos(theta) * r * zs)
 	return out

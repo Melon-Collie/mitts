@@ -1,7 +1,7 @@
 extends GutTest
 
 # The jersey is handed from the chest to the hips between the chest's last ring
-# and the belt (SkaterJerseyHem.PIVOT_Y_M, tucked_hang). The fold pulls the
+# and the belt (SkaterJerseyHem.PIVOT_Y_M), tucked or loose. The fold pulls the
 # chest away from the hips, and the cloth between stretches by that over the
 # span it is handed over: over a short one the whole pull lands in one band and
 # a kit's stripe across it thickens. At the front, the fold's inside, the hips'
@@ -14,18 +14,13 @@ const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 # The jersey from the chest (SkaterMeshBuilder's station 3) down to the belt,
-# torso-local, where a tuck changes what carries the cloth.
+# torso-local.
 const FROM_Y_M: float = 0.13
-# How much more a tucked jersey's worst edge may stretch than the loose one's.
-# The waistband holds a tucked back where a loose one rides up with the chest
-# over the seat, so a fold stretches it more, most beside the armholes, where
-# its blend cannot start any higher. Handed over in a band above the waistband
-# instead it stretches 1.8 to 2.8 times the loose jersey's.
-const STRETCH_MARGIN: float = 1.5
-# The jersey's columns under each arm, off the back and the front: the
-# armhole's middle three (SkaterConnectedMesh._ARMHOLE_COLUMN, 18° apart round
-# the one at 90°), a degree short of the outer two.
-const UNDER_ARM_FROM_DEG: float = 71.0
+# How much more a tucked jersey's worst edge may stretch than the loose one's:
+# the pants' top goes with a tucked jersey (SkaterConnectedPants), so the
+# waistband pulls on it no harder than the seat pulls on a loose one. Held by a
+# waistband that stays on the pelvis it stretches 1.4 to 2.8 times as far.
+const STRETCH_MARGIN: float = 1.05
 
 
 class StubGameState extends Node:
@@ -168,19 +163,8 @@ func test_the_jersey_leaves_the_chest_at_its_last_ring() -> void:
 	assert_almost_eq(SkaterJerseyHem.PIVOT_Y_M, chest[chest.size() - 1].x, 1e-6)
 
 
-# A tucked jersey's blend rises off the side from the armhole's first column
-# before the one at 90° (the wearer's right's, SkaterConnectedMesh's lathe
-# angle: 0 at the back).
-func test_the_tucked_blend_rises_from_under_the_arm() -> void:
-	var column_deg: float = 360.0 / float(SkaterConnectedMesh.TAIL_COLUMNS)
-	var under_arm: float = column_deg * float(SkaterConnectedMesh._ARMHOLE_COLUMN[1] - 1) \
-			+ 360.0 * SkaterMeshBuilder.TORSO_U_PHASE
-	assert_almost_eq(rad_to_deg(SkaterJerseyHem.UNDER_ARM_FROM_RAD), under_arm, 1e-4)
-
-
-# The sleeves hang from the chest (SleeveHang), so under the arms no ring the
-# armhole touches, nor the ring under it, rides the hips, however the jersey is
-# tucked; a loose jersey's chest rides the chest alone all round.
+# The sleeves hang from the chest (SleeveHang), so no ring the armhole touches,
+# nor the ring under it, rides the hips, however the jersey is tucked.
 func test_no_ring_at_the_armholes_rides_the_hips() -> void:
 	var lift: float = SkaterConnectedMesh._TORSO_Y_M
 	var torso: int = SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.TORSO)
@@ -193,10 +177,6 @@ func test_no_ring_at_the_armholes_rides_the_hips() -> void:
 		var riding: int = 0
 		for v: int in verts.size():
 			if roundi(zones[v].x) != torso or verts[v].y - lift < SkaterJerseyHem.PIVOT_Y_M - 1e-5:
-				continue
-			var off_back: float = absf(rad_to_deg(atan2(verts[v].x, verts[v].z)))
-			if tuck != GearModelRegistry.TUCK_NONE and (off_back < UNDER_ARM_FROM_DEG
-					or off_back > 180.0 - UNDER_ARM_FROM_DEG):
 				continue
 			for j: int in 4:
 				if bones[v * 4 + j] == SkaterConnectedMesh.Bind.TAIL and weights[v * 4 + j] > 0.0:

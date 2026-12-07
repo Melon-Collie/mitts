@@ -66,19 +66,22 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   straight down (`bind_arm`). Each bind's inverse rest is its bone's global pose there
   (`bind_rests`), so it rides the rigs' bones untouched; the torso's rings are
   built round `SkaterMeshBuilder`'s rest stations (`torso_ring`), and its tail
-  hangs from the belt on `SkaterHemFlaps`' column bones. Its pants flare their
-  rim under a tuck: a padded band at the pants' own height (risen, it hides the
-  back number), eased up as far as each column is tucked, with kidney pads
-  behind, and the jersey sagging out over it before it goes in behind it —
-  sagging, not standing out, or the cloth reads as a shelf. A half tuck is a
-  back corner pushed in behind the hip: the front hangs loose. Beside
-  the corner its tail is drawn up (`tail_ring`): the belt ring toward the
-  tucked girth and the hem lifted toward it in a taut diagonal, each lifted
-  ring lying where the loose tail hangs at that height (drawn in to the tucked
-  girth, a lifted hem is pushed out of the pants into a fin), and part of the
-  length it loses folded out of sight (`_TAIL_FOLD_SHARE`), so its stripes
-  follow the hem up without all crushing into the corner. The flaps hold those
-  columns to that drape as far.
+  hangs from the belt on `SkaterHemFlaps`' column bones. Under a tuck the
+  pants' padded top stands out as a wall where the jersey goes in
+  (`SkaterConnectedPants._top_shift`), at the pants' own height (risen, it
+  hides the back number), with kidney pads behind, and the cloth crosses the
+  lip going in (`SkaterJerseyHem.LIP_OVER_*`). A jersey tucked all round has
+  slack: it blouses out and droops over the lip, and its print runs down the
+  blouse by the cloth's own length, so the number is not squeezed into the
+  height the blouse lost. A half tuck is a back corner pushed in behind the
+  hip, pulled taut, with no blouse: the front hangs loose. Beside the corner
+  the hem is lifted toward it in a diagonal (`tail_ring`) that reaches past
+  the spine and round to the front of the thigh (short reaches stand it up as
+  a notch), each lifted ring lying where the loose tail hangs at that height
+  (drawn in to the tucked girth, a lifted hem is pushed out of the pants into
+  a fin), and part of the length it loses folded out of sight
+  (`_TAIL_FOLD_SHARE`), so its stripes follow the hem up without all crushing
+  into the corner. The flaps hold those columns to that drape as far.
 - **The arms get deform bones of their own** (`SkaterConnectedRig`, after the
   TAIL bone on the skeleton): the arm bones roll from world up, and a blended
   elbow needs both halves turning about one hinge. Per side the upper arm, the
@@ -306,16 +309,20 @@ The tail's flaps anchor their front columns on the same bone
 off and the drape flies. A tuck (the gear style's
 `jersey_tuck`) is which shared skin the skater wears
 (`SkaterConnectedMesh.shared_mesh`): the tucked tail is pulled inside the
-waistband, and the flaps hold it there. The waistband holds the jersey above
-it too (`SkaterJerseyHem.tucked_hang`), all of it at the belt and the back
-included: the fold pivots at the hip joints, well under the rim, so
-chest-borne cloth there swings through the rim at a deep fold (the centre's
-address), where the loose back meets the rim's drawn-in top instead. Held
-there, a tucked back stretches with every fold, so its blend starts higher
-where the fold pulls hardest, up to the shoulder line at the back and the
-front. `test_tuck_holds_through_the_address.gd` holds the rim.
+waistband, and the flaps hold it there. A tuck changes where the cloth lies
+and nothing about what carries it: the jersey above the belt keeps the loose
+weights, so its print bends as a loose jersey's does, and the pants' top rides
+the jersey's own blend at the belt instead of the pelvis
+(`SkaterConnectedPants._rim_follow`), easing onto the pelvis by the hip
+joints. The fold pivots at the hip joints, well under the waistband, so
+pelvis-borne pants there are swung through by the chest-borne back at a deep
+fold (the centre's address); and a jersey held to the waistband instead
+stretches with every fold, across the number.
+`test_tuck_holds_through_the_address.gd` holds the waistband and
+`test_jersey_tuck.gd` that the print's carry is the loose jersey's.
 `tests/unit/actors/test_body_chain.gd` holds the chain,
-`test_pelvis_fills_the_seat.gd` the seat and `test_jersey_tuck.gd` the tucks.
+`test_pelvis_fills_the_seat.gd` the seat and `test_jersey_tuck.gd` the tucks'
+shape.
 
 **The tail below the belt is cloth** (`SkaterHemFlaps`): a ring of
 two-segment flaps, one per tail column, hung from the belt ring where the

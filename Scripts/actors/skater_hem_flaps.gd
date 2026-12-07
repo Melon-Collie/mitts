@@ -7,7 +7,7 @@ extends HemFlaps
 #
 # A column hangs from its point on the belt ring, which is where the torso's own
 # weights put it — carried by the chest and the hips in the share the azimuth
-# and the tuck give it — so the jersey is one surface across the belt. It drapes
+# gives it — so the jersey is one surface across the belt. It drapes
 # over the thighs and the pants (SkaterHemColliders), driven by gravity less the
 # skater's acceleration, read off his balance lean; a figure with no skater (the
 # locker's, the bench's) hangs under gravity alone.
@@ -15,7 +15,7 @@ extends HemFlaps
 # The rest drape is the skin's own tail rings, tucked as the skater's tuck
 # drapes them, torso-local: `rest[station][column]` for the four tail stations
 # from the belt down (SkaterConnectedMesh.tail_ring). Beside a tucked corner the
-# tail is drawn in taut, so each column is held to its drape as far as the tuck
+# hem is lifted taut, so each column is held to its drape as far as the tuck
 # pulls it.
 
 const FIRST_STATION: int = SkaterMeshBuilder.TORSO_BELT_STATION
@@ -53,8 +53,8 @@ func set_tuck(tuck: int) -> void:
 	for k: int in columns:
 		var azimuth: float = TAU * float(k) / float(columns) + phase
 		tuck_share[k] = SkaterJerseyHem.tuck_share(tuck, azimuth)
-		hips_share[k] = lerpf(SkaterJerseyHem.carry(azimuth), 1.0, tuck_share[k])
-		front_share[k] = SkaterJerseyHem.front_share(tuck, azimuth)
+		hips_share[k] = SkaterJerseyHem.carry(azimuth)
+		front_share[k] = SkaterJerseyHem.front_share(azimuth)
 	restart()
 
 

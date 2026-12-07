@@ -3,11 +3,12 @@ extends GutTest
 # The pants' top under the jersey at the centre's faceoff address, the deepest
 # fold in play (GaitFaceoffLayer): the body skinned on the CPU in the WAIST's
 # frame, the pants' waistband rings measured against the jersey over them. A
-# tuck stands its rim proud of the jersey going in behind it, so standing is the
-# reference: the fold must bring no part of the rim further out through the
-# jersey than standing does. Before the waistband held the tucked jersey above
-# it (SkaterJerseyHem.tucked_hang) a full tuck's rim stood 6 cm out through the
-# back of the address, a corner tuck's 3 cm.
+# tuck stands the pants' top out for the jersey to go in behind, so standing is
+# the reference: the fold must bring no part of it further out through the
+# jersey than standing does. The trunk folds about the hip joints, well under
+# the waistband, so a waistband left on the pelvis stands 6 cm out through a
+# full tuck's back there; it goes with the jersey instead
+# (SkaterConnectedPants._rim_follow).
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
