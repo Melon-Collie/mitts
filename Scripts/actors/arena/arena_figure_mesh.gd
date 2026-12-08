@@ -33,6 +33,9 @@ const HEAD_HEIGHT: float = 0.22
 # shoulders. A seated neck turns ~70°; the rest is the shoulders coming round.
 const HEAD_TURN_MAX: float = 1.2
 const TRUNK_TURN_MAX: float = 0.5
+# How far a fan at the glass leans back from a body landing on it
+# (crowd.gdshader's startle), radians about the hips.
+const STARTLE_LEAN: float = 0.24
 
 # ── Stature ──────────────────────────────────────────────────────────────────
 # One unscaled figure stands 0.692 m from the tread to the crown of its head.
@@ -125,7 +128,10 @@ static func new_material() -> ShaderMaterial:
 	mat.set_shader_parameter("body_top_y", BODY_TOP_Y)
 	mat.set_shader_parameter("shoulder", SHOULDER)
 	mat.set_shader_parameter("elbow", ELBOW)
+	mat.set_shader_parameter("hand", HAND)
 	mat.set_shader_parameter("elbow_unbend", elbow_unbend())
+	mat.set_shader_parameter("hip", HIP)
+	mat.set_shader_parameter("startle_lean", STARTLE_LEAN)
 	mat.set_shader_parameter("head_turn_max", HEAD_TURN_MAX)
 	mat.set_shader_parameter("trunk_turn_max", TRUNK_TURN_MAX)
 	var skin: PackedVector3Array = PackedVector3Array()
@@ -149,7 +155,9 @@ static func roll_head(rng: RandomNumberGenerator) -> Color:
 # ── Geometry ─────────────────────────────────────────────────────────────────
 
 # Right-hand joints of the seated figure; the left mirror them in X. The
-# shoulder and elbow are also the pivots crowd.gdshader raises the arm about.
+# shoulder and elbow are also the pivots crowd.gdshader turns the arm about,
+# reaching the hand for the glass, and the hip the one a startled trunk leans
+# back about.
 const SHOULDER: Vector3 = Vector3(0.150, 0.415, 0.005)
 const ELBOW: Vector3 = Vector3(0.160, 0.225, 0.020)
 const HAND: Vector3 = Vector3(0.088, 0.170, -0.150)
@@ -272,7 +280,9 @@ static func elbow_unbend() -> float:
 # shoulder — through the elbow, for the forearm — and a sphere that wide holds
 # every raise. Then the look turns the head and the trunk, arms and all, about
 # the vertical axis by no more than their limits, so each point is swept along
-# that arc, and an arm's sphere with its shoulder.
+# that arc, and an arm's sphere with its shoulder. A startled trunk leans back
+# about the hips, which moves a point no further back, up or down than the
+# lean's sine times how far it stands above, in front of or behind them.
 static func crowd_pose_bounds() -> AABB:
 	if _pose_bounds.has_volume():
 		return _pose_bounds
@@ -302,6 +312,10 @@ static func crowd_pose_bounds() -> AABB:
 		var shoulder: Vector3 = SHOULDER * m
 		var arc: AABB = _swept(AABB(shoulder, Vector3.ZERO), shoulder, TRUNK_TURN_MAX)
 		bounds = bounds.merge(arc.grow(reach))
+	var lean: float = sin(STARTLE_LEAN)
+	bounds = bounds.expand(bounds.end + Vector3(0.0, (HIP.z - bounds.position.z) * lean,
+			(bounds.end.y - HIP.y) * lean))
+	bounds = bounds.expand(bounds.position - Vector3.UP * (bounds.end.z - HIP.z) * lean)
 	_pose_bounds = bounds
 	return bounds
 

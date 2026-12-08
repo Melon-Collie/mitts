@@ -72,7 +72,7 @@ extends Node3D
 	set(v):
 		glass_height = v
 		_rebuild()
-@export var glass_end_height: float = 2.438:
+@export var glass_end_height: float = GameRules.END_GLASS_HEIGHT:
 	set(v):
 		glass_end_height = v
 		_rebuild()

@@ -26,6 +26,14 @@ static func in_house_light(c: Color) -> Color:
 	return Color(c.r * HOUSE_LIGHT, c.g * HOUSE_LIGHT, c.b * HOUSE_LIGHT, c.a)
 
 
+# ── The rink's wall ──────────────────────────────────────────────────────────
+# What the front row sits against, measured out from the wall's centre line
+# (rink_width / 2): the glass's outer face, and the boards' below it, which is
+# the cap rail's lip.
+const GLASS_OUTER: float = 0.025
+const BOARD_OUTER: float = 0.16
+const BOARD_TOP_Y: float = GameRules.BOARD_TOP_HEIGHT
+
 # ── Rink footprint ───────────────────────────────────────────────────────────
 var rink_length: float = 60.96
 var rink_width: float = 26.0

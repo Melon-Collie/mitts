@@ -19,8 +19,13 @@ extends SceneTree
 # come from the environment so the caller drives it without editing this file:
 # ARENA_PREVIEW_OUT (default user://arena_preview), ARENA_PREVIEW_SHOTS (comma
 # separated names from _SHOTS, default all), ARENA_PREVIEW_EXCITEMENT (the
-# crowd's 0..1 reaction, default 0) and ARENA_PREVIEW_LOOK ("x,y,z": a point on
-# the ice the crowd turns fully to watch, as through a fight).
+# crowd's 0..1 reaction, default 0), ARENA_PREVIEW_LOOK ("x,y,z": a point on
+# the ice the crowd turns fully to watch, as through a fight),
+# ARENA_PREVIEW_BANG ("x,y,z,amount,startle": a body driven into the boards
+# there) and ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
+# place of the floor plane, which takes minutes to paint its ice).
+# ARENA_PREVIEW_WALL_AUDIT (anything) draws nothing to keep and measures
+# instead: see _audit_wall.
 
 # Each shot is a camera placement in world metres. `bench` and `box` are the
 # reason this exists — they frame rinkside staff against the crowd behind them,
@@ -92,6 +97,47 @@ const _SHOTS: Dictionary = {
 		"look_at": Vector3(13.0, 0.0, -6.01),
 		"fov": 45.0,
 	},
+	# The front row through the glass, from the ice and from over the boards
+	# looking along them: where a raised hand meets the pane (ARENA_PREVIEW_RINK).
+	"glass": {
+		"from": Vector3(9.6, 1.9, -11.0),
+		"look_at": Vector3(13.4, 1.5, -11.0),
+		"fov": 50.0,
+	},
+	"glass_along": {
+		"from": Vector3(13.05, 2.9, -14.5),
+		"look_at": Vector3(13.25, 1.3, -10.0),
+		"fov": 45.0,
+	},
+	# The same stretch from the match camera's side of the ice.
+	"glass_match": {
+		"from": Vector3(2.0, 7.5, -11.0),
+		"look_at": Vector3(13.2, 1.2, -11.0),
+		"fov": 35.0,
+	},
+	# The goal lamp on the end glass behind the +Z net: from the slot, close from
+	# beside it, from the match camera's height and from the seats behind
+	# (ARENA_PREVIEW_RINK, which also stands the goals up).
+	"lamp": {
+		"from": Vector3(0.0, 1.8, 23.0),
+		"look_at": Vector3(0.0, 2.7, 30.48),
+		"fov": 45.0,
+	},
+	"lamp_close": {
+		"from": Vector3(1.6, 3.3, 28.6),
+		"look_at": Vector3(0.0, 3.2, 30.48),
+		"fov": 40.0,
+	},
+	"lamp_match": {
+		"from": Vector3(0.0, 9.0, 12.0),
+		"look_at": Vector3(0.0, 1.5, 28.0),
+		"fov": 40.0,
+	},
+	"lamp_seats": {
+		"from": Vector3(1.4, 3.6, 33.2),
+		"look_at": Vector3(0.0, 3.1, 30.48),
+		"fov": 45.0,
+	},
 	"wide": {
 		"from": Vector3(26.0, 14.0, 34.0),
 		"look_at": Vector3(0.0, 2.0, 0.0),
@@ -129,7 +175,17 @@ func _render_shots() -> void:
 	_light(world)
 	var stands := ArenaStands.new()
 	world.add_child(stands)
-	_ice(world, stands)
+	if OS.get_environment("ARENA_PREVIEW_RINK").is_empty():
+		_ice(world, stands)
+	else:
+		var rink_script: GDScript = load("res://Scripts/actors/hockey_rink.gd")
+		var rink: Node3D = rink_script.new()
+		world.add_child(rink)
+		var goal_script: GDScript = load("res://Scripts/actors/hockey_goal.gd")
+		for facing: int in [1, -1]:
+			var goal: Node3D = goal_script.new()
+			goal.set("facing", facing)
+			world.add_child(goal)
 	var excitement: String = OS.get_environment("ARENA_PREVIEW_EXCITEMENT")
 	if not excitement.is_empty():
 		ArenaCrowd.shared_material().set_shader_parameter("excitement", excitement.to_float())
@@ -138,6 +194,13 @@ func _render_shots() -> void:
 		ArenaCrowd.shared_material().set_shader_parameter("look_at",
 				Vector3(look[0], look[1], look[2]))
 		ArenaCrowd.shared_material().set_shader_parameter("look_weight", 1.0)
+
+	var bang: PackedFloat64Array = OS.get_environment("ARENA_PREVIEW_BANG").split_floats(",")
+	if bang.size() == 5:
+		ArenaCrowd.shared_material().set_shader_parameter("bang_pos",
+				Vector3(bang[0], bang[1], bang[2]))
+		ArenaCrowd.shared_material().set_shader_parameter("bang", bang[3])
+		ArenaCrowd.shared_material().set_shader_parameter("bang_startle", bang[4])
 
 	var cam := Camera3D.new()
 	world.add_child(cam)
@@ -148,6 +211,10 @@ func _render_shots() -> void:
 	if not OS.get_environment("ARENA_PREVIEW_AABB_AUDIT").is_empty():
 		await process_frame
 		_audit_bounds(stands)
+	if not OS.get_environment("ARENA_PREVIEW_WALL_AUDIT").is_empty():
+		await _audit_wall(stands, cam, out_dir)
+		quit()
+		return
 
 	for name: String in wanted:
 		if not _SHOTS.has(name):
@@ -201,6 +268,120 @@ func _audit_bounds(stands: ArenaStands) -> void:
 		print("[aabb] %-18s %4d instances  %s  slack %+.3f m"
 				% [mmi.name, mm.instance_count,
 						"OK     " if declared.encloses(truth) else "TOO SMALL", slack])
+
+
+# Does any fan reach through the glass? Looks straight down on stretches of the
+# front row (both sides, an end, a corner) over a plain white sheet, and counts
+# the pixels on the rink's side of the glass's outer face that are not the
+# sheet, through every reaction the crowd has: the cheer rising, a body into
+# the boards there as it lands and after, and the turn to a fight. Only a
+# renderer can make it: the pose is the shader's.
+#
+# `through` is those pixels (7 mm each at 1024 px, past _WALL_AUDIT_SLACK) and
+# `deepest` how far the worst of them is inside the glass.
+# ARENA_PREVIEW_WALL_AUDIT_DUMP (anything) keeps a frame of each pass, and
+# ARENA_PREVIEW_NO_WALL (anything) takes the wall away from the crowd, which
+# is how to see the audit fail.
+const _WALL_AUDIT_VIEWS: Dictionary = {
+	"side +x": Vector3(12.6, 0.0, -11.0),
+	"side -x": Vector3(-12.6, 0.0, 13.0),
+	"end +z": Vector3(0.0, 0.0, 30.1),
+	"corner": Vector3(10.4, 0.0, 27.9),
+}
+# Metres the view is tall.
+const _WALL_AUDIT_SPAN: float = 7.2
+const _WALL_AUDIT_SLACK: float = 0.012
+# No arm is longer than this, so nothing further inside the glass is the crowd's.
+const _WALL_AUDIT_DEPTH: float = 0.8
+const _WALL_AUDIT_CAMERA_Y: float = 6.0
+# [excitement, bang, startle, look weight] per pass.
+const _WALL_AUDIT_STATES: Array[Vector4] = [
+	Vector4(0.0, 0.0, 0.0, 0.0),
+	Vector4(0.3, 0.0, 0.0, 0.0),
+	Vector4(0.6, 0.0, 0.0, 0.0),
+	Vector4(1.0, 0.0, 0.0, 0.0),
+	Vector4(0.0, 0.45, 0.45, 0.0),
+	Vector4(0.0, 0.45, 0.0, 0.0),
+	Vector4(0.0, 1.0, 1.0, 0.0),
+	Vector4(0.0, 1.0, 0.5, 0.0),
+	Vector4(0.0, 1.0, 0.0, 0.0),
+	Vector4(0.9, 0.0, 0.0, 1.0),
+]
+const _WALL_AUDIT_FRAMES: int = 3
+
+
+func _audit_wall(stands: ArenaStands, cam: Camera3D, out_dir: String) -> void:
+	var dump: bool = not OS.get_environment("ARENA_PREVIEW_WALL_AUDIT_DUMP").is_empty()
+	var mat: ShaderMaterial = ArenaCrowd.shared_material()
+	if not OS.get_environment("ARENA_PREVIEW_NO_WALL").is_empty():
+		mat.set_shader_parameter("wall_half", Vector2.ZERO)
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = _WALL_AUDIT_SPAN
+	cam.near = 0.05
+	cam.far = _WALL_AUDIT_CAMERA_Y + 1.0
+	var sheet := MeshInstance3D.new()
+	var sheet_mesh := PlaneMesh.new()
+	sheet_mesh.size = Vector2(stands.rink_width, stands.rink_length) * 1.5
+	sheet.mesh = sheet_mesh
+	var white := StandardMaterial3D.new()
+	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sheet.material_override = white
+	sheet.position.y = 0.02
+	cam.get_parent().add_child(sheet)
+	var worst: int = 0
+	for view: String in _WALL_AUDIT_VIEWS:
+		var at: Vector3 = _WALL_AUDIT_VIEWS[view]
+		cam.global_position = at + Vector3.UP * _WALL_AUDIT_CAMERA_Y
+		cam.look_at(at, Vector3.FORWARD)
+		var inside: PackedInt32Array = _pixels_inside_the_glass(stands, at,
+				(await _capture()).get_size())
+		for state: Vector4 in _WALL_AUDIT_STATES:
+			mat.set_shader_parameter("excitement", state.x)
+			mat.set_shader_parameter("bang_pos", at)
+			mat.set_shader_parameter("bang", state.y)
+			mat.set_shader_parameter("bang_startle", state.z)
+			mat.set_shader_parameter("look_at", Vector3(at.x * 0.3, 0.0, at.z * 0.3 + 6.0))
+			mat.set_shader_parameter("look_weight", state.w)
+			var through: int = 0
+			var deepest: float = 0.0
+			for _frame: int in _WALL_AUDIT_FRAMES:
+				var drawn: Image = await _capture()
+				for k: int in range(0, inside.size(), 3):
+					var px := Vector2i(inside[k], inside[k + 1])
+					var c: Color = drawn.get_pixelv(px)
+					if minf(c.r, minf(c.g, c.b)) < 0.9:
+						through += 1
+						deepest = maxf(deepest, float(inside[k + 2]) * 0.001)
+			worst = maxi(worst, through)
+			if dump:
+				(await _capture()).save_png("%s/wall_%s_%d.png" % [out_dir,
+						view.replace(" ", ""), _WALL_AUDIT_STATES.find(state)])
+			print("[wall] %-8s excitement %.1f bang %.2f startle %.2f look %.0f  through %5d px  deepest %.3f m  %s"
+					% [view, state.x, state.y, state.z, state.w, through, deepest,
+							"OK" if through == 0 else "THROUGH THE GLASS"])
+	print("[wall] %s" % ("clear" if worst == 0 else "worst pass: %d px through" % worst))
+
+
+# The pixels of a `size` image looking down on `at` that are on the rink's side
+# of the glass, within an arm's length of it, as [x, y, millimetres inside]
+# triples. The camera looks down with -Z up the image, so +X runs right and +Z
+# down it.
+func _pixels_inside_the_glass(stands: ArenaStands, at: Vector3,
+		size: Vector2i) -> PackedInt32Array:
+	var half := Vector2(stands.rink_width * 0.5 + ArenaBowlSpec.GLASS_OUTER,
+			stands.rink_length * 0.5 + ArenaBowlSpec.GLASS_OUTER)
+	var radius: float = stands.corner_radius + ArenaBowlSpec.GLASS_OUTER
+	var metres_per_px: float = _WALL_AUDIT_SPAN / float(size.y)
+	var out := PackedInt32Array()
+	for y: int in size.y:
+		for x: int in size.x:
+			var w := Vector2(at.x + (x + 0.5 - size.x * 0.5) * metres_per_px,
+					at.z + (y + 0.5 - size.y * 0.5) * metres_per_px)
+			var q: Vector2 = w.abs() - (half - Vector2(radius, radius))
+			var depth: float = radius - (q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0))
+			if depth > _WALL_AUDIT_SLACK and depth < _WALL_AUDIT_DEPTH:
+				out.append_array([x, y, roundi(depth * 1000.0)])
+	return out
 
 
 # Push every bound far enough out that nothing can be frustum-culled, for A/B

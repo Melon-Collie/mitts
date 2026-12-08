@@ -50,6 +50,21 @@ func _init(spec: ArenaBowlSpec, path: ArenaBowlPath, rake: ArenaBowlRake) -> voi
 	_spec = spec
 	_path = path
 	_rake = rake
+	_write_wall()
+
+
+# Where the rink's wall stands, for crowd.gdshader: the front row reaches for
+# the glass and no further.
+func _write_wall() -> void:
+	var mat: ShaderMaterial = shared_material()
+	mat.set_shader_parameter("wall_half", Vector2(
+			_spec.rink_width * 0.5 + ArenaBowlSpec.GLASS_OUTER,
+			_spec.rink_length * 0.5 + ArenaBowlSpec.GLASS_OUTER))
+	mat.set_shader_parameter("wall_corner_radius",
+			_spec.corner_radius + ArenaBowlSpec.GLASS_OUTER)
+	mat.set_shader_parameter("wall_board_top_y", ArenaBowlSpec.BOARD_TOP_Y)
+	mat.set_shader_parameter("wall_board_out",
+			ArenaBowlSpec.BOARD_OUTER - ArenaBowlSpec.GLASS_OUTER)
 
 
 # Drop the process-lifetime crowd material. It holds a GPU RID that survives
@@ -62,7 +77,7 @@ static func release_shared_material() -> void:
 
 # Shared material — crowd.gdshader reads the per-instance MultiMesh color for
 # albedo (its alpha flags a bare head), shades it by height on the figure, and
-# animates sway, hop and raised arms from INSTANCE_CUSTOM + the excitement
+# animates sway, hop and the arms from INSTANCE_CUSTOM + the excitement
 # uniform. One material across every crowd MultiMesh and across rebuilds, so
 # excitement state persists and a single uniform write drives the whole bowl.
 # Cull disabled like the terrace material: the figures are open where they sit
@@ -83,15 +98,17 @@ func set_excitement(v: float) -> void:
 		_flashbulbs.set_excitement(v)
 
 
-# Something on the ice the bowl turns to watch (world space), and how far it
-# has turned, 0..1. The sink again: the owner eases the weight.
-# The fans behind the glass at `at` (world space) jump up, `amount` 0..1.
-func set_bang(at: Vector3, amount: float) -> void:
+# The fans behind the glass at `at` (world space) jump up, `amount` 0..1, and
+# those right at it lean back from it, `startle` 0..1.
+func set_bang(at: Vector3, amount: float, startle: float) -> void:
 	var mat: ShaderMaterial = shared_material()
 	mat.set_shader_parameter("bang_pos", at)
 	mat.set_shader_parameter("bang", amount)
+	mat.set_shader_parameter("bang_startle", startle)
 
 
+# Something on the ice the bowl turns to watch (world space), and how far it
+# has turned, 0..1. The sink again: the owner eases the weight.
 func set_look(at: Vector3, weight: float) -> void:
 	var mat: ShaderMaterial = shared_material()
 	mat.set_shader_parameter("look_at", at)
