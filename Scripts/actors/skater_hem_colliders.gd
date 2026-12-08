@@ -11,14 +11,34 @@ const _LEGS: Array[int] = [SkaterMeshBuilder.LegBone.LEG_L, SkaterMeshBuilder.Le
 const _THIGHS: Array[int] = [
 	SkaterMeshBuilder.LegBone.THIGH_L, SkaterMeshBuilder.LegBone.THIGH_R]
 
+# The pants' lathe is open at both ends, and a point is pushed out of it by its
+# whole depth just inside an end and not at all just past it: a drape lying
+# across one snaps as it crosses. So each end is closed by a dome this high,
+# (height, radius) as shares of it and of the end ring's radius: level with
+# the wall where it leaves it, so the depth runs out with the dome.
+const CAP_HEIGHT_M: float = 0.06
+const _CAP: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.85, 0.53), Vector2(0.5, 0.87)]
+
 var thigh_top: PackedVector3Array = PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var thigh_bottom: PackedVector3Array = PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var thigh_radius: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
 var pelvis := Transform3D.IDENTITY
 var _pelvis_inv := Transform3D.IDENTITY
-# The pants' lathe, (y, radius, rear sway) per station top down, waist-space,
-# scaled by PELVIS_XZ_SCALE.
-var _stations: PackedFloat64Array = SkaterConnectedPants.collider_stations()
+# The lathe, (y, radius, rear sway) per station top down, waist-space, scaled
+# by PELVIS_XZ_SCALE.
+var _stations: PackedFloat64Array = _closed(SkaterConnectedPants.collider_stations())
+
+
+static func _closed(pants: PackedFloat64Array) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	for c: Vector2 in _CAP:
+		out.append_array([pants[0] + CAP_HEIGHT_M * c.x, pants[1] * c.y, pants[2]])
+	out.append_array(pants)
+	var last: int = pants.size() - 3
+	for i: int in range(_CAP.size() - 1, -1, -1):
+		out.append_array([pants[last] - CAP_HEIGHT_M * _CAP[i].x, pants[last + 1] * _CAP[i].y,
+				pants[last + 2]])
+	return out
 
 
 func update(skeleton: Skeleton3D) -> void:

@@ -19,6 +19,10 @@ const TURN_AT: int = 180
 const DIVE_HOLD: int = 110
 # Ticks from the hit to the get-up: a maximal knockdown less its get-up tail.
 const HIT_GETUP_AT: int = 128
+# GAIT_STRIP_WAIST's camera distance, as a share of the whole figure's: the
+# jersey's tail and the pants fill the tile.
+const WAIST_CLOSE_UP: float = 0.5
+const WAIST_ABOVE_AIM_M: float = 0.25
 # One build for every strip, as the pose capture does.
 const BUILD_HEIGHT_IN: int = 73
 const BUILD_WEIGHT_LB: int = 201
@@ -381,6 +385,9 @@ func _place_camera(view: int) -> void:
 			offset = travel.cross(Vector3.UP) * 3.6 + Vector3(0.0, 0.3, 0.0)
 		_:
 			offset = travel * 3.6 + Vector3(0.0, 0.4, 0.0)
+	if view >= 0 and OS.get_environment("GAIT_STRIP_WAIST") != "":
+		offset *= WAIST_CLOSE_UP
+		aim.y += WAIST_ABOVE_AIM_M
 	_camera.global_position = aim + offset
 	_camera.look_at(aim, Vector3.UP)
 

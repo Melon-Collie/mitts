@@ -243,11 +243,27 @@ void NativeHemFlaps::relax(const Basis &drape, bool collide) {
 		for (int k = 0; k < columns; ++k) {
 			const int p = (k + columns - 1) % columns;
 			const int n = (k + 1) % columns;
+			const Vector3 along = drape.xform(rest_at(0, n) - rest_at(0, p)).normalized();
+			bend[k] -= along * (bend[k] - rest_bend(k, drape)).dot(along) * (real_t)shear_stiffness;
+		}
+		for (int k = 0; k < columns; ++k) {
+			const int p = (k + columns - 1) % columns;
+			const int n = (k + 1) % columns;
 			const Vector3 along = (bend[n] - bend[p]).normalized();
 			const Vector3 rest_along = drape.xform(rest_at(BEND, n) - rest_at(BEND, p)).normalized();
 			const double lean = (double)(hem[k] - bend[k]).dot(along)
 					- (double)drape.xform(rest_at(HEM, k) - rest_at(BEND, k)).dot(rest_along);
 			hem[k] -= along * (real_t)lean * (real_t)shear_stiffness;
+		}
+	}
+	for (int k = 0; k < columns; ++k) {
+		const double upper = drape.xform(rest_at(BEND, k) - rest_at(0, k)).length();
+		const double lower = drape.xform(rest_at(HEM, k) - rest_at(BEND, k)).length();
+		const double square = Math::sqrt(upper * upper + lower * lower);
+		const Vector3 away = hem[k] - anchor[k];
+		const double reach = away.length();
+		if (reach < square && reach > 1e-6) {
+			hem[k] = anchor[k] + away * (real_t)(square / reach);
 		}
 	}
 	if (!collide) {
@@ -343,11 +359,19 @@ void NativeHemFlaps::step(double p_delta, const Vector3 &p_g, bool p_write) {
 	}
 	// HemFlaps._write_bones / _write_segment.
 	for (int k = 0; k < columns; ++k) {
+		const int p = (k + columns - 1) % columns;
+		const int n = (k + 1) % columns;
 		for (int joint = 0; joint < 2; ++joint) {
+			const int upper = joint == 0 ? 0 : BEND;
+			const int lower = joint == 0 ? BEND : HEM;
 			const Vector3 top = joint == 0 ? anchor[k] : bend[k];
 			const Vector3 bottom = joint == 0 ? bend[k] : hem[k];
-			const Vector3 &rest_top = rest_at(joint == 0 ? 0 : BEND, k);
-			const Vector3 &rest_bottom = rest_at(joint == 0 ? BEND : HEM, k);
+			const Vector3 across = joint == 0 ? anchor[n] + bend[n] - anchor[p] - bend[p]
+					: bend[n] + hem[n] - bend[p] - hem[p];
+			const Vector3 rest_across = rest_at(upper, n) + rest_at(lower, n) - rest_at(upper, p)
+					- rest_at(lower, p);
+			const Vector3 &rest_top = rest_at(upper, k);
+			const Vector3 &rest_bottom = rest_at(lower, k);
 			const Vector3 from = drape.xform(rest_bottom - rest_top).normalized();
 			const Vector3 to = (bottom - top).normalized();
 			const Vector3 axis = from.cross(to);
@@ -358,7 +382,14 @@ void NativeHemFlaps::step(double p_delta, const Vector3 &p_g, bool p_write) {
 			} else if (from.dot(to) < 0.0f) {
 				turn = Basis(Quaternion(from, to));
 			}
-			const Basis basis = turn * drape;
+			Basis basis = turn * drape;
+			Vector3 was = basis.xform(rest_across);
+			was -= to * was.dot(to);
+			const Vector3 now = across - to * across.dot(to);
+			if (was.length_squared() > 1e-10f && now.length_squared() > 1e-10f) {
+				basis = Basis(to, (real_t)Math::atan2((double)to.dot(was.cross(now)), (double)was.dot(now)))
+						* basis;
+			}
 			skeleton->set_bone_pose(bone_columns + k * 2 + joint,
 					Transform3D(basis, top - basis.xform(rest_top)));
 		}

@@ -330,7 +330,18 @@ weights above put it, swung by gravity less the skater's own acceleration,
 held to its drape and its neighbours, and pushed out of the thighs and pants
 (`SkaterHemColliders`, from the leg bones' live poses and the pants' collider
 stations, `SkaterConnectedPants`). A rigid tail cannot do this: a thigh lifted
-in a stride or a crouch pokes straight through one. It steps every frame and
+in a stride or a crouch pokes straight through one. Three things keep it one
+surface over a crouch, each of which showed as faces turned over or lit from
+behind without it. A thigh pushes the cloth sideways off itself as much as
+up, so each bend is held to its drape round the ring as each hem is to its
+bend, or the whole ring turns round the belt. The bend folds no further than
+square, or the hem tucks up under the upper half and never swings back down.
+And each column's bone is rolled to lie across its neighbours: the body is
+lit by the facing its bones carry, and a bone that only points down its own
+segment keeps facing where it did at rest. The pants' lathe is closed by a
+dome at each end (`SkaterHemColliders.CAP_HEIGHT_M`): open, a point is pushed
+out by its whole depth just inside an end and not at all past it, and a tail
+lying across the waistband snaps back and forth. It steps every frame and
 writes its 40 bones when drawn;
 it runs in C++ where the extension is built (`NativeHemFlaps`), and
 `test_native_hem_flaps_parity.gd` holds the two together. The solver itself is
@@ -340,6 +351,10 @@ figure brings its own drape, its own bones and its own colliders
 takes the same three.
 `test_hem_flaps.gd` holds the drape and `tests/slow/actors/test_hem_stays_out_of_the_legs.gd` the
 tail against the legs across a skated run.
+`tests/instruments/actors/test_hem_cloth.gd` skins the tail on the CPU through
+every scenario the jerk harness skates and reports the faces turned over, lit
+off their facing, clipped and popping, per tuck: the measure for a change to
+the cloth. It does not model the ice, so a figure lying on it still reads badly.
 
 ## The blades stand on the ice
 
