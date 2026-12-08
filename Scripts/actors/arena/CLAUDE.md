@@ -79,14 +79,28 @@ is in the *geometry* key because it is rolled into per-instance colours baked
 into the cached MultiMeshes; `seat_color` is in neither, because it lives on the
 seat material and multiplies through at draw time.
 
+## The front row and the glass
+
+The front row sits 35 cm behind the glass, and an arm is half a metre long.
+`crowd.gdshader` is told where the rink's wall stands (`ArenaCrowd._write_wall`,
+from `ArenaBowlSpec`'s `GLASS_OUTER` / `BOARD_OUTER`, held against `HockeyRink`
+by `test_crowd_at_the_glass.gd`) and works out each fan's distance from it. A
+fan within reach of it does not throw the arms up: the hands are reached for
+the pane and pound on it (a two-bone solve in the fan's own frame), for a goal
+as for a body into the boards, and a body landing on the glass leans the
+nearest back from it first (`bang_startle`). Whatever would still pass the wall
+(the turn to a fight, the sway) is laid flat on it, last. The pose is the
+shader's, so only the wall audit below can say an arm stays out of the rink.
+
 ## Verifying a change
 
 A geometry bug is a proportion or a placement, and a display-less test passes a
-figure at twice its width. Three checks, in the order they catch things:
+figure at twice its width. Four checks, in the order they catch things:
 
 ```
 .claude/hooks/render-arena.sh                       # before/after PNGs, diff them
 ARENA_PREVIEW_AABB_AUDIT=1 .claude/hooks/render-arena.sh   # every declared custom_aabb vs. its instances
+ARENA_PREVIEW_WALL_AUDIT=1 .claude/hooks/render-arena.sh   # the front row's arms vs. the glass
 bash .claude/hooks/run-gut.sh -gdir=res://tests/unit/actors
 ```
 

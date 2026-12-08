@@ -98,7 +98,11 @@ test can make. It covers the stands only, not a live match.
 `ARENA_PREVIEW_AABB_AUDIT=1` skips the pretty picture and measures every
 MultiMesh's declared `custom_aabb` against the geometry it must contain — the
 check for a suspected mis-cull, and one only a real renderer can make (instance
-transforms read back empty under `--headless`).
+transforms read back empty under `--headless`). `ARENA_PREVIEW_WALL_AUDIT=1`
+measures the front row against the glass instead: it looks straight down on
+four stretches of the boards through every reaction the crowd has and counts
+the pixels of fan on the rink's side of the pane. `ARENA_PREVIEW_RINK=1` draws
+the shots with the real boards and glass in place (minutes: it paints the ice).
 
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the

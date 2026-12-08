@@ -16,9 +16,10 @@
 //
 // The figure (ArenaFigureMesh) tags each vertex's part in UV.x: 0 torso, 1
 // upper arm, 2 forearm, 3 leg, 4 shoe, 5 head. The arms are posed here, rigidly
-// about the shoulder and elbow pivots — the cull bounds rely on nothing else
-// moving them (ArenaFigureMesh.crowd_pose_bounds). The rinkside staff use this
-// shader too, on a material nobody excites and with no sway or hop rolled.
+// about the shoulder and elbow pivots, and the trunk leans back about the hips
+// when startled — the cull bounds rely on nothing else moving them
+// (ArenaFigureMesh.crowd_pose_bounds). The rinkside staff use this shader too,
+// on a material nobody excites, with no wall written and no sway or hop rolled.
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -26,11 +27,15 @@ render_mode cull_disabled;
 uniform float excitement : hint_range(0.0, 1.0) = 0.0;
 // Where the seated torso ends, written from ArenaFigureMesh.
 uniform float body_top_y;
-// The right arm's pivots (the left mirrors them in X), and the turn at the
+// The right arm's joints (the left mirrors them in X), and the turn at the
 // elbow that straightens the forearm onto the upper arm.
 uniform vec3 shoulder;
 uniform vec3 elbow;
+uniform vec3 hand;
 uniform float elbow_unbend;
+// The hips a startled trunk leans back about, and how far (radians).
+uniform vec3 hip;
+uniform float startle_lean;
 // ArenaFigureMesh's bare-skin tones: the face under a cap or hair paint.
 uniform vec3 skin_tones[5];
 // Something on the ice to watch (a fight), in world space, and how far the bowl
@@ -45,12 +50,46 @@ uniform float trunk_turn_max;
 // A body driven into the boards (ArenaStands): the fans behind that stretch of
 // glass jump up as if the whole bowl had, the nearest hardest. `bang_pos` is the
 // point on the glass in world space, `bang` how hard, 0..1, eased off over a
-// second or so.
+// couple of seconds. `bang_startle` is the jolt as he lands, 0..1 and gone in
+// under half a second: the fans at the glass there lean back from it, hands up.
 uniform vec3 bang_pos = vec3(0.0, -100.0, 0.0);
 uniform float bang = 0.0;
+uniform float bang_startle = 0.0;
 // Fans this far along the boards from it jump fully, out to BANG_REACH_M not at all.
 const float BANG_FULL_M = 3.0;
 const float BANG_REACH_M = 9.0;
+const float STARTLE_FULL_M = 2.0;
+const float STARTLE_REACH_M = 5.0;
+// The rink's wall as the stands see it (ArenaCrowd, in the bowl's frame): the
+// glass's outer face as a rounded rectangle in plan, half extents in x and z
+// and its corner radius; below `wall_board_top_y` the boards stand
+// `wall_board_out` further out than the glass. No arm passes it. A zero half
+// extent is no wall.
+uniform vec2 wall_half = vec2(0.0);
+uniform float wall_corner_radius = 0.0;
+uniform float wall_board_top_y = 0.0;
+uniform float wall_board_out = 0.0;
+// A fan whose seat is within this of the glass (figure units) can reach it, and
+// pounds on it instead of throwing the arms up through it.
+const float WALL_REACH = 0.45;
+// How far off the wall a palm's centre is held, and the least any arm vertex is.
+const float PALM_STANDOFF = 0.032;
+const float WALL_SKIN = 0.004;
+// Where on the glass the palms land, above the shoulder: rolled per fan.
+const float PALM_LOW = 0.1;
+const float PALM_HIGH = 0.24;
+// How far a palm comes back off the glass between slaps.
+const float POUND_BACK = 0.075;
+// A fan at the glass is up and pounding or is not: each starts at a level of
+// their own, up to POUND_LATEST, and is fully up POUND_RAMP past it.
+const float POUND_LATEST = 0.5;
+const float POUND_RAMP = 0.22;
+// The hands rise this share of the way before they press forward to the glass,
+// which carries them over the boards' cap rail first.
+const float PRESS_FROM = 0.4;
+// Startled, the hands come up this share of the way and back toward the chest.
+const float STARTLE_HANDS = 0.75;
+const float STARTLE_PULL = 0.3;
 // The bowl's dimmer light and the colour it leaves (ArenaBowlSpec). 1 for
 // figures down at the ice, the rinkside staff.
 uniform float house_light = 1.0;
@@ -152,6 +191,48 @@ vec3 turn_z(vec3 v, vec2 pivot_xy, float a) {
 	return vec3(pivot_xy + vec2(d.x * c - d.y * s, d.x * s + d.y * c), v.z);
 }
 
+// How far `p` (xz, the bowl's frame) stands outside the wall, negative inside
+// the rink, and the unit direction out through the wall there.
+float wall_distance(vec2 p, out vec2 outward) {
+	vec2 q = abs(p) - (wall_half - vec2(wall_corner_radius));
+	vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+	if (q.x > 0.0 && q.y > 0.0) {
+		float from_centre = length(q);
+		outward = side * q / from_centre;
+		return from_centre - wall_corner_radius;
+	}
+	if (q.x > q.y) {
+		outward = vec2(side.x, 0.0);
+		return q.x - wall_corner_radius;
+	}
+	outward = vec2(0.0, side.y);
+	return q.y - wall_corner_radius;
+}
+
+// The way `v` (y, z in the figure's frame) points, as turn_x turns a hanging
+// arm: 0 down, a quarter turn forward (-Z), a half turn up.
+float bearing(vec2 v) {
+	return atan(-v.y, -v.x);
+}
+
+// The arm's turns about the shoulder (x) and then the elbow (y), as turn_x
+// takes them, that put the hand at `target` (y, z in the figure's frame) with
+// the elbow down and back, where it hangs at rest. Out of reach, the arm
+// points at it.
+vec2 reach_turns(vec2 target) {
+	float upper = distance(elbow.yz, shoulder.yz);
+	float fore = distance(hand.yz, elbow.yz);
+	vec2 to = target - shoulder.yz;
+	float d = clamp(length(to), abs(upper - fore) + 0.001, (upper + fore) * 0.999);
+	float aim = bearing(to);
+	float upper_at = aim - acos(clamp(
+			(upper * upper + d * d - fore * fore) / (2.0 * upper * d), -1.0, 1.0));
+	float fore_at = aim + acos(clamp(
+			(fore * fore + d * d - upper * upper) / (2.0 * fore * d), -1.0, 1.0));
+	float at_shoulder = upper_at - bearing(elbow.yz - shoulder.yz);
+	return vec2(at_shoulder, fore_at - bearing(hand.yz - elbow.yz) - at_shoulder);
+}
+
 void vertex() {
 	float seed = INSTANCE_CUSTOM.x;
 	float phase = seed * 6.2831853;
@@ -162,28 +243,66 @@ void vertex() {
 	v_trousers = trouser_colour(roll(seed, 27.119));
 	v_bald = step(roll(seed, 39.346), BALD_SHARE);
 	int part = int(UV.x + 0.5);
-	float near_bang = bang * (1.0 - smoothstep(BANG_FULL_M, BANG_REACH_M,
-			distance(MODEL_MATRIX[3].xz, bang_pos.xz)));
+	float from_bang = distance(MODEL_MATRIX[3].xz, bang_pos.xz);
+	float near_bang = bang * (1.0 - smoothstep(BANG_FULL_M, BANG_REACH_M, from_bang));
 	float roused = clamp(max(excitement, near_bang), 0.0, 1.0);
 	v_leg = part == 3 ? 1.0 : 0.0;
 	v_shoe = part == 4 ? 1.0 : 0.0;
 	v_head = part == 5 ? 1.0 : 0.0;
 
+	// The wall in the figure's own frame: a plane `wall_d` in front of its seat,
+	// facing `wall_n` (a unit, near +Z: a fan sits square to the row, give or
+	// take the turn rolled for them).
+	vec2 wall_out;
+	float to_wall = wall_distance(MODEL_MATRIX[3].xz, wall_out);
+	float figure_scale = length(MODEL_MATRIX[0].xyz);
+	vec3 wall_n = transpose(mat3(MODEL_MATRIX)) * vec3(wall_out.x, 0.0, wall_out.y)
+			/ figure_scale;
+	float wall_d = to_wall / figure_scale;
+	bool at_wall = wall_half.x > 0.0 && wall_d < WALL_REACH && wall_n.z > 0.7;
+	float startle = at_wall ? bang_startle
+			* (1.0 - smoothstep(STARTLE_FULL_M, STARTLE_REACH_M, from_bang)) : 0.0;
+
 	if (part == 1 || part == 2) {
 		float side = sign(VERTEX.x);
-		float cheer = roused * step(roll(seed, 5.731), CHEER_SHARE)
-				* mix(0.75, 1.0, roll(seed, 9.137));
-		float pump = ARM_PUMP * sin(TIME * hop_freq + phase);
-		float raise = cheer * (ARM_RAISE + pump);
+		float cheer;
+		// The arm's turns about the shoulder (x) and the elbow (y).
+		vec2 turns;
+		if (at_wall) {
+			float starts = roll(seed, 5.731) * POUND_LATEST;
+			cheer = smoothstep(starts, starts + POUND_RAMP, roused);
+			float up = max(cheer, startle * STARTLE_HANDS);
+			float palm_y = mix(hand.y, shoulder.y
+					+ mix(PALM_LOW, PALM_HIGH, roll(seed, 9.137)), up);
+			// Where the spread below carries the hand across the row, which is
+			// where the wall's distance is read: a fan sits turned to it.
+			vec2 from_shoulder = vec2(side * (hand.x - shoulder.x), palm_y - shoulder.y);
+			float spread_at = -side * cheer * ARM_SPREAD;
+			float palm_x = side * shoulder.x + from_shoulder.x * cos(spread_at)
+					- from_shoulder.y * sin(spread_at);
+			float glass = (wall_d + wall_n.x * palm_x) / wall_n.z - PALM_STANDOFF;
+			// One hand a half beat behind the other for half the fans.
+			float beat = TIME * hop_freq * 2.0 + phase
+					+ (side > 0.0 ? 0.0 : 1.5708 * step(0.5, roll(seed, 17.413)));
+			float press = smoothstep(PRESS_FROM, 1.0, cheer) * (1.0 - startle);
+			float reach = mix(-hand.z * (1.0 - STARTLE_PULL * startle),
+					glass - POUND_BACK * abs(sin(beat)), press);
+			turns = reach_turns(vec2(palm_y, -reach));
+		} else {
+			cheer = roused * step(roll(seed, 5.731), CHEER_SHARE)
+					* mix(0.75, 1.0, roll(seed, 9.137));
+			float pump = ARM_PUMP * sin(TIME * hop_freq + phase);
+			turns = vec2(cheer * (ARM_RAISE + pump), elbow_unbend * cheer);
+		}
 		float spread = -side * cheer * ARM_SPREAD;
 		vec3 v = VERTEX;
 		vec3 n = NORMAL;
 		if (part == 2) {
-			v = turn_x(v, elbow.yz, elbow_unbend * cheer);
-			n = turn_x(n, vec2(0.0), elbow_unbend * cheer);
+			v = turn_x(v, elbow.yz, turns.y);
+			n = turn_x(n, vec2(0.0), turns.y);
 		}
-		v = turn_z(turn_x(v, shoulder.yz, raise), vec2(side * shoulder.x, shoulder.y), spread);
-		n = turn_z(turn_x(n, vec2(0.0), raise), vec2(0.0), spread);
+		v = turn_z(turn_x(v, shoulder.yz, turns.x), vec2(side * shoulder.x, shoulder.y), spread);
+		n = turn_z(turn_x(n, vec2(0.0), turns.x), vec2(0.0), spread);
 		VERTEX = v;
 		NORMAL = n;
 	}
@@ -192,6 +311,13 @@ void vertex() {
 	v_height = VERTEX.y;
 	v_normal = NORMAL;
 	v_x = VERTEX.x;
+	if (startle > 0.0 && part != 3 && part != 4) {
+		// Eased in from the seat like the look below, so the hips stay put.
+		float lean = startle_lean * startle
+				* (part == 5 ? 1.0 : smoothstep(0.0, body_top_y, VERTEX.y));
+		VERTEX = turn_x(VERTEX, hip.yz, lean);
+		NORMAL = turn_x(NORMAL, vec2(0.0), lean);
+	}
 	if (look_weight > 0.0 && part != 3 && part != 4) {
 		// The watched point in the figure's frame: the basis's transpose carries
 		// it in up to the instance's (positive, uniform) scale, which the
@@ -213,6 +339,15 @@ void vertex() {
 	// Celebration hop: whole spectator bounces, frequency de-synced per fan.
 	float hop = abs(sin(TIME * hop_freq + phase)) * 0.18 * hop_amp * roused;
 	VERTEX.y += hop;
+
+	// The wall itself, last: whatever of an arm the turn to a fight or the sway
+	// would still carry through it lies flat against it instead.
+	if (at_wall && (part == 1 || part == 2)) {
+		float height = MODEL_MATRIX[3].y + VERTEX.y * figure_scale;
+		float clear = wall_d - WALL_SKIN
+				- (height < wall_board_top_y ? wall_board_out / figure_scale : 0.0);
+		VERTEX += wall_n * max(-(dot(wall_n, VERTEX) + clear), 0.0);
+	}
 }
 
 void fragment() {
