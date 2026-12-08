@@ -22,8 +22,8 @@ extends SceneTree
 # crowd's 0..1 reaction, default 0), ARENA_PREVIEW_LOOK ("x,y,z": a point on
 # the ice the crowd turns fully to watch, as through a fight),
 # ARENA_PREVIEW_BANG ("x,y,z,amount,startle": a body driven into the boards
-# there) and ARENA_PREVIEW_RINK (anything: the real boards and glass in place of
-# the floor plane, which takes minutes to paint its ice).
+# there) and ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
+# place of the floor plane, which takes minutes to paint its ice).
 # ARENA_PREVIEW_WALL_AUDIT (anything) draws nothing to keep and measures
 # instead: see _audit_wall.
 
@@ -115,6 +115,29 @@ const _SHOTS: Dictionary = {
 		"look_at": Vector3(13.2, 1.2, -11.0),
 		"fov": 35.0,
 	},
+	# The goal lamp on the end glass behind the +Z net: from the slot, close from
+	# beside it, from the match camera's height and from the seats behind
+	# (ARENA_PREVIEW_RINK, which also stands the goals up).
+	"lamp": {
+		"from": Vector3(0.0, 1.8, 23.0),
+		"look_at": Vector3(0.0, 2.7, 30.48),
+		"fov": 45.0,
+	},
+	"lamp_close": {
+		"from": Vector3(1.6, 3.3, 28.6),
+		"look_at": Vector3(0.0, 3.2, 30.48),
+		"fov": 40.0,
+	},
+	"lamp_match": {
+		"from": Vector3(0.0, 9.0, 12.0),
+		"look_at": Vector3(0.0, 1.5, 28.0),
+		"fov": 40.0,
+	},
+	"lamp_seats": {
+		"from": Vector3(1.4, 3.6, 33.2),
+		"look_at": Vector3(0.0, 3.1, 30.48),
+		"fov": 45.0,
+	},
 	"wide": {
 		"from": Vector3(26.0, 14.0, 34.0),
 		"look_at": Vector3(0.0, 2.0, 0.0),
@@ -158,6 +181,11 @@ func _render_shots() -> void:
 		var rink_script: GDScript = load("res://Scripts/actors/hockey_rink.gd")
 		var rink: Node3D = rink_script.new()
 		world.add_child(rink)
+		var goal_script: GDScript = load("res://Scripts/actors/hockey_goal.gd")
+		for facing: int in [1, -1]:
+			var goal: Node3D = goal_script.new()
+			goal.set("facing", facing)
+			world.add_child(goal)
 	var excitement: String = OS.get_environment("ARENA_PREVIEW_EXCITEMENT")
 	if not excitement.is_empty():
 		ArenaCrowd.shared_material().set_shader_parameter("excitement", excitement.to_float())

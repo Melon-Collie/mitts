@@ -42,13 +42,9 @@ const NET_TEXTURE_TILE_SIZE: float = 0.164  # 4 diamonds × 41mm each
 # drive a single ripple uniform on goal. Rebuilt per _rebuild().
 const NET_SHADER_PATH: String = "res://Shaders/goal_net.gdshader"
 
-# Goal lamp fixture placement: seated on the top edge of the end glass behind
-# this net (glass tops out around 2.9 m — wall 1.07 + glass 1.83). Height is
-# the base cylinder's center, so its underside rests flush on the glass top;
-# zero outward offset centers the fixture on the board perimeter line, which
-# is also the glass centerline.
-const LAMP_HEIGHT: float = 2.95
-const LAMP_BEHIND_BOARDS: float = 0.0
+# The goal lamp sits on the top edge of the end glass behind this net, on the
+# board perimeter line, which is also the glass's centerline.
+const LAMP_SEAT_HEIGHT: float = GameRules.BOARD_TOP_HEIGHT + GameRules.END_GLASS_HEIGHT
 
 var defending_team_id: int = -1  # set by GameManager when goals are assigned to teams
 var _net_material: ShaderMaterial = null  # shared across all net panels; GoalVFX tweens its ripple uniform
@@ -131,8 +127,8 @@ func _rebuild() -> void:
 	vfx = goal_vfx
 	# GoalVFX is not a @tool script, so only drive it at game runtime.
 	if not Engine.is_editor_hint():
-		var lamp_world := Vector3(0.0, LAMP_HEIGHT, facing * (rink_length / 2.0 + LAMP_BEHIND_BOARDS))
-		goal_vfx.setup(_net_material, lamp_world - goal_vfx.position)
+		var lamp_seat := Vector3(0.0, LAMP_SEAT_HEIGHT, facing * rink_length / 2.0)
+		goal_vfx.setup(_net_material, lamp_seat - goal_vfx.position)
 
 
 # --------------------------------------------------------------------------

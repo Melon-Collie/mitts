@@ -13,6 +13,7 @@ const LAMP_RISE_TIME: float = 0.10
 const LAMP_FALL_TIME: float = 0.24
 const LAMP_FADE_TIME: float = 0.6
 const NET_RIPPLE_PEAK: float = 0.22
+const LAMP_BASE_HEIGHT: float = 0.10
 # Clamp bracket under the base, wrapping the glass top edge (glass is 0.05
 # thick, centered on the fixture) so the lamp reads as mounted, not floating.
 const BRACKET_SIZE := Vector3(0.14, 0.12, 0.10)
@@ -64,11 +65,11 @@ func _ready() -> void:
 
 # Called by HockeyGoal after this node is in the tree (game runtime only, not
 # in the editor). net_material is the shared ShaderMaterial on the net panels
-# (for the goal ripple); lamp_local_pos places the lamp fixture atop the
-# glass behind this net, expressed relative to this node.
-func setup(net_material: ShaderMaterial, lamp_local_pos: Vector3) -> void:
+# (for the goal ripple); lamp_seat is the point on the top edge of the glass
+# behind this net that the lamp fixture sits on, relative to this node.
+func setup(net_material: ShaderMaterial, lamp_seat: Vector3) -> void:
 	_net_material = net_material
-	_build_lamp(lamp_local_pos)
+	_build_lamp(lamp_seat)
 
 
 func celebrate() -> void:
@@ -80,34 +81,36 @@ func celebrate() -> void:
 	_ripple_net()
 
 
-func _build_lamp(lamp_local_pos: Vector3) -> void:
+func _build_lamp(lamp_seat: Vector3) -> void:
+	var base_center: Vector3 = lamp_seat + Vector3.UP * (LAMP_BASE_HEIGHT / 2.0)
 	_lamp_light = OmniLight3D.new()
 	_lamp_light.omni_range = 13.0
 	_lamp_light.light_energy = 0.0
 	_lamp_light.light_color = LAMP_COLOR
-	_lamp_light.position = lamp_local_pos
+	_lamp_light.position = base_center
 	add_child(_lamp_light)
 
 	var fixture_mat := StandardMaterial3D.new()
 	fixture_mat.albedo_color = FIXTURE_COLOR
 
 	var base_mesh := CylinderMesh.new()
-	base_mesh.height = 0.10
+	base_mesh.height = LAMP_BASE_HEIGHT
 	base_mesh.top_radius = 0.11
 	base_mesh.bottom_radius = 0.11
 	base_mesh.material = fixture_mat
 	var base_inst := MeshInstance3D.new()
+	base_inst.name = "LampBase"
 	base_inst.mesh = base_mesh
-	base_inst.position = lamp_local_pos
+	base_inst.position = base_center
 	add_child(base_inst)
 
 	var bracket_mesh := BoxMesh.new()
 	bracket_mesh.size = BRACKET_SIZE
 	bracket_mesh.material = fixture_mat
 	var bracket_inst := MeshInstance3D.new()
+	bracket_inst.name = "LampBracket"
 	bracket_inst.mesh = bracket_mesh
-	bracket_inst.position = lamp_local_pos \
-			+ Vector3(0.0, -(base_mesh.height + BRACKET_SIZE.y) / 2.0, 0.0)
+	bracket_inst.position = lamp_seat + Vector3.DOWN * (BRACKET_SIZE.y / 2.0)
 	add_child(bracket_inst)
 
 	var dome_mesh := SphereMesh.new()
@@ -121,8 +124,9 @@ func _build_lamp(lamp_local_pos: Vector3) -> void:
 	_dome_mat.emission_energy_multiplier = 0.0
 	dome_mesh.material = _dome_mat
 	var dome_inst := MeshInstance3D.new()
+	dome_inst.name = "LampDome"
 	dome_inst.mesh = dome_mesh
-	dome_inst.position = lamp_local_pos + Vector3(0.0, 0.05, 0.0)
+	dome_inst.position = lamp_seat + Vector3.UP * LAMP_BASE_HEIGHT
 	add_child(dome_inst)
 
 

@@ -102,7 +102,8 @@ transforms read back empty under `--headless`). `ARENA_PREVIEW_WALL_AUDIT=1`
 measures the front row against the glass instead: it looks straight down on
 four stretches of the boards through every reaction the crowd has and counts
 the pixels of fan on the rink's side of the pane. `ARENA_PREVIEW_RINK=1` draws
-the shots with the real boards and glass in place (minutes: it paints the ice).
+the shots with the real boards, glass and goals in place (minutes: it paints
+the ice); the `lamp` shots frame the goal lamp on the end glass.
 
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the

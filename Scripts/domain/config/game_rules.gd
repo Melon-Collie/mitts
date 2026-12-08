@@ -130,6 +130,10 @@ const KICKPLATE_INWARD_LIP: float = 0.01
 # HUD's puck-behind-boards check — a camera sightline crossing the boundary
 # below this height is blocked by opaque boards; above it, only glass.
 const BOARD_TOP_HEIGHT: float = 1.07
+# The glass above the end boards (NHL: 8 ft), measured from the top of the
+# boards. Single-sourced: HockeyRink.glass_end_height reads this as its export
+# default (don't override it in the scene), and the goal lamp sits on its edge.
+const END_GLASS_HEIGHT: float = 2.438
 # Inner wall boundary — the innermost visible wall surface (kickplate lip).
 # This is also the puck's COLLISION surface (HockeyRink builds the perimeter
 # collision at the kickplate lip), so physics, blade clamp, AI trajectory
