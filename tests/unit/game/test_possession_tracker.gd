@@ -85,6 +85,17 @@ func test_controlling_team_persists_through_loose_puck_and_touches() -> void:
 	assert_eq(tracker.get_controlling_peer(), 10)
 
 
+func test_holding_team_is_only_an_established_carrier() -> void:
+	_add_player(10, 1)
+	tracker.on_pickup(10)
+	assert_eq(tracker.get_holding_team(), -1, "a touch is not holding it")
+	tracker.tick(PossessionRules.ESTABLISH_HOLD_S + 0.01)
+	assert_eq(tracker.get_holding_team(), 1)
+	tracker.on_puck_lost(10)
+	assert_eq(tracker.get_holding_team(), -1, "a loose puck is nobody's")
+	assert_eq(tracker.get_controlling_team(), 1)
+
+
 func test_opposing_establishment_flips_control() -> void:
 	_add_player(10, 0)
 	_add_player(20, 1)

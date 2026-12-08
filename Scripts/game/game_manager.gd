@@ -1261,6 +1261,10 @@ func _on_penalty_foul_called(peer_id: int, foul: int) -> void:
 	NetworkManager.notify_penalty_called_to_all(peer_id, foul)
 
 
+func _holding_team() -> int:
+	return _possession_tracker.get_holding_team() if _possession_tracker != null else -1
+
+
 # Host: the team a call is pending against has the puck. The whistle itself is
 # the pending-faceoff path's (_consume_pending_faceoff), which the possession
 # hook runs next.
@@ -2229,7 +2233,7 @@ func _wire_subsystems() -> void:
 	_hit_tracker.impact_landed.connect(_on_impact_landed)
 	_hit_tracker.hit_credited.connect(_on_hit_credited)
 	_penalties = PenaltyTracker.new()
-	_penalties.setup(_registry, _state_buffer_manager, get_puck)
+	_penalties.setup(_registry, _state_buffer_manager, get_puck, _holding_team)
 	_special_teams.setup(_registry)
 	_penalties.foul_called.connect(_on_penalty_foul_called)
 	_penalties.possession_whistle.connect(_on_penalty_possession_whistle)

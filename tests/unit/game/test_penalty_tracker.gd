@@ -161,6 +161,22 @@ func test_the_whistle_waits_for_the_offending_team_to_have_the_puck() -> void:
 	assert_eq(_whistles, [0] as Array[int])
 
 
+func test_a_call_against_the_team_holding_the_puck_whistles_at_once() -> void:
+	_tracker.setup(_registry, null, func() -> Puck: return null, func() -> int: return 0)
+	_skater(VICTIM).global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 0.0)
+	_check(FULL, false)
+	assert_eq(_called, [[HITTER, PenaltyRules.Foul.INTERFERENCE]])
+	assert_eq(_whistles, [0] as Array[int])
+
+
+func test_a_call_while_the_fouled_team_holds_the_puck_is_delayed() -> void:
+	_tracker.setup(_registry, null, func() -> Puck: return null, func() -> int: return 1)
+	_skater(VICTIM).global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 0.0)
+	_check(FULL, false)
+	assert_eq(_called, [[HITTER, PenaltyRules.Foul.INTERFERENCE]])
+	assert_eq(_whistles, [] as Array[int])
+
+
 func test_a_goal_by_the_fouled_team_washes_the_call_out() -> void:
 	_tracker.ledger.call_foul(HITTER, 0, PenaltyRules.Foul.BOARDING)
 	_tracker.on_goal(1, SIZE)
