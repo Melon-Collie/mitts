@@ -6,5 +6,6 @@
   "should_exit": true,
   "should_exit_on_success": true,
   "log_level": 2,
+  "pre_run_script": "res://tests/headless_log_hook.gd",
   "font_size": 16
 }
