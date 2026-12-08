@@ -39,6 +39,14 @@ const SHOULDER_ANGLES: Array[Vector3] = [
 	Vector3(0.0, 0.2, -3.6), Vector3(3.6, 0.2, 0.0), Vector3(0.0, 0.2, 3.6),
 	Vector3(1.2, 2.4, 2.4),
 ]
+# --tuck: framed on the belt from square on to the right back corner, where a
+# half tuck goes in, straight behind, the right side and above behind, as the
+# game's camera looks down on it.
+const TUCK_FOV: float = 13.0
+const TUCK_ANGLES: Array[Vector3] = [
+	Vector3(2.6, 0.3, 1.8), Vector3(0.0, 0.3, 3.2), Vector3(3.2, 0.3, 0.0),
+	Vector3(0.9, 2.4, 2.4),
+]
 # --skate: framed on the near (left) skate, where the upper meets the leg.
 const SKATE_FOV: float = 8.0
 # --hands: framed on the top hand, from the TOP_HAND bone so a reach keeps it in.
@@ -57,12 +65,15 @@ var _waist: bool = false
 var _skate: bool = false
 var _shoulders: bool = false
 var _hands: bool = false
+var _tuck: bool = false
 
 
 func begin_preview(only: String, pants: bool = false,
 		audit: bool = false, head: bool = false, waist: bool = false,
-		skate: bool = false, shoulders: bool = false, hands: bool = false) -> void:
+		skate: bool = false, shoulders: bool = false, hands: bool = false,
+		tuck: bool = false) -> void:
 	_pants = pants
+	_tuck = tuck
 	_hands = hands
 	_shoulders = shoulders
 	_skate = skate
@@ -176,6 +187,12 @@ func _place_camera() -> void:
 		var ahead: Vector3 = torso.basis.z
 		basis = Basis(Vector3.UP, atan2(ahead.x, ahead.z))
 		offset = SHOULDER_ANGLES[_angle]
+	if _tuck:
+		var hips: Skeleton3D = _skater._arms._skeleton
+		_camera.fov = TUCK_FOV
+		aim = hips.global_transform * hips.get_bone_global_pose(
+				SkaterBodySkeleton.WAIST_BONE).origin
+		offset = TUCK_ANGLES[_angle]
 	_camera.global_position = aim + basis * offset
 	_camera.look_at(aim, Vector3.UP)
 
@@ -204,6 +221,8 @@ func _sheet_prefix() -> String:
 		return "head_"
 	if _waist:
 		return "waist_"
+	if _tuck:
+		return "tuck_"
 	if _shoulders:
 		return "shoulders_"
 	if _hands:

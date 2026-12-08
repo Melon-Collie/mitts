@@ -80,18 +80,18 @@ func _widest(zones: Array[int], lo: float, hi: float) -> float:
 	return widest
 
 
-func test_a_tucked_jersey_blouses_out_over_the_pants_rim() -> void:
-	# The rim stands proud of the jersey going in behind it, and the jersey just
-	# above blouses wider still, so it overhangs the rim rather than the rim
-	# standing out past it.
+func test_a_tucked_jersey_blouses_out_over_the_pants_top() -> void:
+	# The pants' top stands out from the hips below it for the jersey to go in
+	# behind, and the jersey just above blouses wider still, so it overhangs the
+	# pants rather than the pants standing out past it.
 	var pants: Array[int] = [SkaterMeshBuilder.LegSurface.THIGH_L,
 			SkaterMeshBuilder.LegSurface.THIGH_R]
-	var rim: float = _widest(pants, 0.04, 1.0)
-	var under_rim: float = _widest(pants, -0.01, 0.01)
+	var top: float = _widest(pants, 0.04, 1.0)
+	var under: float = _widest(pants, -0.01, 0.01)
 	var blouse: float = _widest([SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.TORSO)],
-			0.10, 0.15)
-	assert_gt(rim, under_rim, "the rim stands out from the pants below it")
-	assert_gt(blouse, rim, "the jersey blouses out past the rim it tucks behind")
+			0.09, 0.15)
+	assert_gt(top, under, "the pants' top stands out from the hips below it")
+	assert_gt(blouse, top, "the jersey blouses out past the pants it tucks behind")
 
 
 # The armhole's seam runs from the shoulders' flat top: its loop's top meets

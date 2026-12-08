@@ -25,6 +25,12 @@ piping is fine on Linux. Use `-gselect=<script substring>` to run one script
 while iterating. `-gjunit_xml_file=<path>` records every test's time, which is
 how to find what a tier is paying for.
 
+`.gutconfig.json` runs `tests/headless_log_hook.gd` before every tier: with no
+display GUT still builds its GUI, whose printer keeps every log line in a
+RichTextLabel, 9 to 17 KB a passed assert. Left on, the default tier peaks past
+13 GB and a 16 GB CI runner dies mid-run without reporting a failure; off, it
+peaks near 1.5 GB. `test_headless_log_is_not_kept.gd` holds the hook.
+
 ## Which tier a test goes in
 
 **Default** unless it is expensive. A test that drives the real
