@@ -71,6 +71,12 @@ func get_controlling_peer() -> int:
 	return _controlling_peer
 
 
+# The team whose carrier holds an established possession right now: -1 while
+# the puck is loose or only touched, unlike get_controlling_team.
+func get_holding_team() -> int:
+	return _carrier_team if _established else -1
+
+
 # Full clear — new game, or a whistle (a faceoff starts from neutral
 # possession, matching the "every draw has a winner" crediting).
 func reset() -> void:

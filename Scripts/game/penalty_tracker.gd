@@ -39,6 +39,8 @@ var last_call_facts: String = ""
 var _registry: PlayerRegistry = null
 var _state_buffer: StateBufferManager = null
 var _puck_getter: Callable = Callable()
+# () -> int: PossessionTracker.get_holding_team.
+var _holding_team_getter: Callable = Callable()
 var _rewind_scratch := WorldSnapshot.new()
 # The penalty shot on, as the host judges it, and who this peer last knew to
 # be taking one (-1 for none).
@@ -51,10 +53,11 @@ var _fighters: Array[int] = []
 
 
 func setup(registry: PlayerRegistry, state_buffer: StateBufferManager,
-		puck_getter: Callable) -> void:
+		puck_getter: Callable, holding_team_getter: Callable = Callable()) -> void:
 	_registry = registry
 	_state_buffer = state_buffer
 	_puck_getter = puck_getter
+	_holding_team_getter = holding_team_getter
 
 
 func clear() -> void:
@@ -133,6 +136,10 @@ func on_opposing_contact(hitter_peer_id: int, victim_peer_id: int, force: float,
 			% [eligible, victim_is_carrier, seconds_since_victim_lost_puck, puck_dist, puck_loose]
 	foul_called.emit(hitter_peer_id, foul)
 	ledger_changed.emit()
+	# Called against the team already holding the puck, the call is due now:
+	# no change of possession is coming to bring it due.
+	if _holding_team_getter.is_valid():
+		on_possession_established(_holding_team_getter.call() as int)
 
 
 # Host: two men have dropped the gloves.

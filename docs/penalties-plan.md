@@ -132,7 +132,11 @@ foul judged ──▶ DELAYED ──offending team has the puck──▶ whistle
 
 - **Delayed.** The HUD shows the call is coming and against whom. "Has the puck"
   is possession (`GameStateMachine.notify_possession_established`), not a touch:
-  a deflection off the offending team keeps play alive.
+  a deflection off the offending team keeps play alive. A call against a team
+  whose carrier already holds an established possession is due at once
+  (`PossessionTracker.get_holding_team`), since no change of possession is
+  coming to bring it due; one whose carrier has only touched it whistles when
+  he establishes.
 - **A second foul in the delay** by the same team is assessed too. One by the
   fouled team makes the two coincidental (below).
 - **Any other stoppage** in the delay (a goal, an icing, a cover, the horn)
