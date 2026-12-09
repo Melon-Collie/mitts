@@ -141,6 +141,10 @@ func _watch(trial: int, dot: Vector2) -> void:
 				reg.resolve_peer_id(carrier) if carrier != null else -1,
 				AIPossessionState.State.keys()[coord.brain_state(0)],
 				AIPossessionState.State.keys()[coord.brain_state(1)]])
+		for brain: TeamBrain in GameManager.team_brains:
+			print("[faceoff]     brain T%d held_by=%d owner=%d override=%s threats=%s" % [
+					brain.team_id, brain.get("_held_by"), brain.get("_pressure_owner_peer"),
+					AIRoleSlots.label(brain.pressure_slot_override()), brain.threat_assignments])
 		for rec: PlayerRecord in reg.all().values():
 			if rec.skater == null or not (rec.controller is AIController):
 				continue
@@ -158,6 +162,7 @@ func _watch(trial: int, dot: Vector2) -> void:
 						dec.target_position.x, dec.target_position.z,
 						dec.target_velocity.x, dec.target_velocity.z,
 						dec.advance_cap_m_s, dec.retreat_floor_radius_m]
+				plan += " man=%d eng=%d" % [dec.locked_man_pid, dec.engaged_peer_id]
 			print("[faceoff]     T%d peer %d slot=%d %-22s %-10s pos=(%5.1f,%5.1f) v=%.1f%s" % [
 					rec.team.team_id, rec.peer_id, rec.team_slot, agent.debug_role(),
 					SkaterAgentStateMachine.State.keys()[agent.get_state()],

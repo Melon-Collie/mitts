@@ -731,6 +731,20 @@ area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
 
+**The body on the carrier keeps him.** The area rule names the puck's owner by
+where the puck is, and the bodies are not always where their areas are: off a
+lost draw the dot is the strong D's low ice, while our centre stands a stride
+goal-side of theirs and the strong D is out on the boards. So while a zone body
+is goal-side of the carrier inside a cover envelope of him, and the holder of
+the puck's area is not, that body owns him (`AIZoneCoverage.on_carrier`,
+published as `pressure_slot_override` like the carrier coming at pace), and
+keeps him to the release margin until the area's holder is on him. It is the
+rule a covered man is kept by (`behind_every_holder`), read on the carrier.
+Left to the area, the centre skated off to a winger's post, the strong D came
+in from the boards, and the net-front D, handed the winger he left, stood in
+the feed lane to him beside the dot: two D on one spot and the net front
+empty. A man down the areas alone stand: the wedge stays home.
+
 **A label follows its man.** The strong/weak zone labels — the D pair and the
 winger pair (`AIRoleSlots5.zone_pair_partner`) — are raced to their posts, not
 to the men. A strong D skating across to a man on the weak wall reads nearer

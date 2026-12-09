@@ -346,13 +346,10 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 	_refresh_threat_base_memo(snapshot)
 
 
-# 5v5: which role owns a carrier coming at our net at pace — the soonest
-# goal-side holder (AIRoleSlots.carrier_owner), the D who rode him in keeping
-# him across the line (last tick's owner, else BACK_STRONG's holder, takes the
-# hysteresis). In DZONE any zone role, the area rule standing while none is
-# elected; in TRANS_DEFENSE either back-line D, so a carrier up the middle is the
-# D in front of him, not the strong D across from him
-# (AIRoleSlots.owns_back_line_carrier), and kept by whoever had him.
+# 5v5: which role owns the carrier over the area rule (DZONE) or BACK_STRONG
+# (TRANS_DEFENSE). Coming at our net at pace, the soonest goal-side holder
+# (AIRoleSlots.carrier_owner), last tick's owner or BACK_STRONG's holder taking
+# the hysteresis; else in DZONE the zone body already on him, a man down aside.
 func _elect_zone_carrier_owner(snapshot: WorldSnapshot, prev_assignments: Dictionary) -> void:
 	var prev_owner: int = _pressure_owner_peer if _pressure_owner_peer != -1 \
 			else AIRoleSlots.prev_holder(prev_assignments, AIRoleSlots.Slot.PRESSURE)
@@ -378,6 +375,9 @@ func _elect_zone_carrier_owner(snapshot: WorldSnapshot, prev_assignments: Dictio
 	# would turn the man already on him away and send his partner across.
 	if _pressure_owner_peer == -1 and state == AIPossessionState.State.TRANS_DEFENSE:
 		_pressure_owner_peer = _back_line_lane_owner(snapshot, prev_owner)
+	if _pressure_owner_peer == -1 and state == AIPossessionState.State.DZONE and not _man_down:
+		_pressure_owner_peer = AIZoneCoverage.on_carrier(snapshot, team_id, _team_id_by_peer,
+				_strong_x, _own_goal_z, slot_assignments, _zone_peers, prev_owner)
 	if _pressure_owner_peer != -1:
 		_pressure_slot_override = slot_assignments[_pressure_owner_peer]
 
