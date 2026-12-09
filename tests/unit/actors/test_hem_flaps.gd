@@ -112,3 +112,88 @@ func test_the_lathe_tail_stations_are_the_cloths() -> void:
 	assert_eq(SkaterMeshBuilder.TORSO_HEM_STATION - belt + 1, HemFlaps.STATIONS)
 	assert_eq(SkaterMeshBuilder.TORSO_BEND_STATION - belt, HemFlaps.BEND)
 	assert_eq(SkaterMeshBuilder.TORSO_HEM_STATION - belt, HemFlaps.HEM)
+
+
+# A thigh lifted well into the tail, short of through the belt it hangs from,
+# and the drape settled on it.
+func _thigh_lifted(skater: Skater) -> SkaterHemFlaps:
+	var rig: Skeleton3D = _rig(skater)
+	var leg: int = SkaterBodySkeleton.LEG_BONE_OFFSET + SkaterMeshBuilder.LegBone.LEG_L
+	rig.set_bone_pose(leg, Transform3D(Basis(Vector3.RIGHT, -1.1), rig.get_bone_pose(leg).origin))
+	_steps(skater, 120)
+	return skater._arms._hem
+
+
+# A column's (anchor, bend, hem) out of hem_points.
+func _column(points: PackedVector3Array, k: int) -> Array[Vector3]:
+	var at: int = k * SkaterHemFlaps.POINTS_PER_COLUMN
+	return [points[at + 2] * 2.0 - points[at], points[at], points[at + 1]]
+
+
+# Down a line through the pants at any share of their girth, from over the
+# waistband to under the crotch, a point is pushed out by an amount that never
+# jumps: an open end is a step of the whole depth there, and a drape lying
+# across one snaps back and forth over it.
+func test_the_pants_push_a_point_out_without_a_jump() -> void:
+	var skater: Skater = _skater()
+	var over := SkaterHemColliders.new()
+	over.update(_rig(skater))
+	var worst: float = 0.0
+	for dir: Vector3 in [Vector3.BACK, Vector3.RIGHT, Vector3(0.7, 0.0, -0.7)]:
+		for share: float in [0.2, 0.5, 0.8, 0.95]:
+			var was: float = -1.0
+			var y: float = 0.25
+			while y > -0.35:
+				var p: Vector3 = over.pelvis * (dir * share * 0.18 + Vector3(0.0, y, 0.0))
+				# The thighs are round all over; this is the lathe's own push.
+				var pushed: float = 0.0
+				if over.depth(p) > 0.0 and p.distance_to(over._closest_on_thigh(0, p)) > 0.2 \
+						and p.distance_to(over._closest_on_thigh(1, p)) > 0.2:
+					pushed = over.push_out(p, 0.0).distance_to(p)
+				if was >= 0.0 and pushed > 0.0:
+					worst = maxf(worst, absf(pushed - was))
+				was = pushed if pushed > 0.0 else -1.0
+				y -= 0.0001
+	assert_lt(worst, 0.003, "a tenth of a millimetre down moves the push by millimetres at most")
+
+
+# The tail's faces are lit by the facing their columns' bones carry, so a bone
+# has to turn with the cloth round it: over a lifted thigh every face between
+# two columns is drawn within a slant of where its bones say it faces. A bone
+# that only points down its own segment keeps facing where it did at rest
+# while its neighbours swing the face round.
+func test_the_bones_carry_the_cloths_facing() -> void:
+	var skater: Skater = _skater()
+	var flaps: SkaterHemFlaps = _thigh_lifted(skater)
+	var rig: Skeleton3D = _rig(skater)
+	var points: PackedVector3Array = flaps.hem_points()
+	var widest: float = 0.0
+	for k: int in flaps.columns:
+		var n: int = (k + 1) % flaps.columns
+		var here: Array[Vector3] = _column(points, k)
+		var next: Array[Vector3] = _column(points, n)
+		for joint: int in 2:
+			var upper: int = 0 if joint == 0 else SkaterHemFlaps.BEND
+			var lower: int = SkaterHemFlaps.BEND if joint == 0 else SkaterHemFlaps.HEM
+			var drawn: Vector3 = (next[joint + 1] - here[joint]).cross(next[joint] - here[joint + 1])
+			var bind: Vector3 = (flaps.rest[lower][n] - flaps.rest[upper][k]).cross(
+					flaps.rest[upper][n] - flaps.rest[lower][k])
+			var carried: Vector3 = \
+					rig.get_bone_pose(SkaterBodySkeleton.column_bone(k, joint)).basis * bind \
+					+ rig.get_bone_pose(SkaterBodySkeleton.column_bone(n, joint)).basis * bind
+			widest = maxf(widest, rad_to_deg(drawn.angle_to(carried)))
+	assert_lt(widest, 60.0, "no face is lit from far off where it is drawn")
+
+
+# However a thigh folds the tail up, the hem stays the far side of square from
+# its anchor: folded past it, it tucks under the upper half and stays there.
+func test_the_hem_never_folds_back_under() -> void:
+	var skater: Skater = _skater()
+	var flaps: SkaterHemFlaps = _thigh_lifted(skater)
+	var points: PackedVector3Array = flaps.hem_points()
+	var tightest: float = INF
+	for k: int in flaps.columns:
+		var c: Array[Vector3] = _column(points, k)
+		var square: float = sqrt(c[0].distance_squared_to(c[1]) + c[1].distance_squared_to(c[2]))
+		tightest = minf(tightest, c[0].distance_to(c[2]) - square)
+	assert_gt(tightest, -0.01)

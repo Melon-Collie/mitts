@@ -18,11 +18,13 @@ extends RefCounted
 # when the pull on it moves off the body's own axis: a start throws the hem
 # back, a stop forward. Then, a few times a step, they are held to their
 # segment lengths, to their neighbours' spacing round the ring (what makes a
-# ring of flaps one garment), each hem to its column's lean round the ring as
-# far as `shear_stiffness` asks, and on the last iterations pushed out of what
-# they hang over (HemColliders) — the segments' midpoints and the faces'
-# between columns too, so nothing can pass between two points. A tucked column
-# is held at its tucked rest.
+# ring of flaps one garment), each bend and hem to its column's lean round the
+# ring as far as `shear_stiffness` asks, the bend to no more than a square
+# fold, and on the last iterations pushed out of what they hang over
+# (HemColliders) — the segments' midpoints and the faces' between columns too,
+# so nothing can pass between two points. A tucked column is held at its
+# tucked rest. Each bone is then rolled about its segment to lie across its
+# neighbours, so the facing it carries is the cloth's.
 #
 # `rest[station][column]` is the drape at rest in the frame of the bones'
 # rest: station 0 the anchor ring, BEND and HEM the free points (the stations
@@ -47,7 +49,7 @@ var gravity_m_s2: float = 9.8
 var shape_hz: float = 1.6
 var damping_per_s: float = 7.0
 var ring_stiffness: float = 0.35
-# How much of a lower segment's lean round the ring, off its rest lean, each
+# How much of a segment's lean round the ring, off its rest lean, each
 # iteration takes back. A hem pushed up toward its bend (a crouch's thighs and
 # seat) then flares out from the body rather than sliding round over its
 # neighbour's, which shingles the flaps and turns the faces between them over.
@@ -272,6 +274,17 @@ func _relax(drape: Basis, collide: bool) -> void:
 		_hem[k] += fix_hem
 		_hem[n] -= fix_hem
 	if shear_stiffness > 0.0:
+		# The bend first, held to where its drape hangs it round the ring: a
+		# thigh under the tail pushes it sideways off itself as much as up, and
+		# unheld the whole ring turns round the belt. Round the drape's own
+		# ring, not the anchors': the chest and the hips carry those in shares
+		# that change round the body, and a lean tips that ring out of level,
+		# where a column's own hang reads as lean.
+		for k: int in columns:
+			var p: int = (k + columns - 1) % columns
+			var n: int = (k + 1) % columns
+			var along: Vector3 = (drape * (rest[0][n] - rest[0][p])).normalized()
+			_bend[k] -= along * (_bend[k] - _rest_bend(k, drape)).dot(along) * shear_stiffness
 		for k: int in columns:
 			var p: int = (k + columns - 1) % columns
 			var n: int = (k + 1) % columns
@@ -280,6 +293,17 @@ func _relax(drape: Basis, collide: bool) -> void:
 			var lean: float = (_hem[k] - _bend[k]).dot(along) \
 					- (drape * (rest[HEM][k] - rest[BEND][k])).dot(rest_along)
 			_hem[k] -= along * lean * shear_stiffness
+	# The bend folds no further than square: past it the hem tucks up under
+	# the upper segment, where its spring to the drape pulls straight along
+	# the lower one and never swings it back down.
+	for k: int in columns:
+		var upper: float = (drape * (rest[BEND][k] - rest[0][k])).length()
+		var lower: float = (drape * (rest[HEM][k] - rest[BEND][k])).length()
+		var square: float = sqrt(upper * upper + lower * lower)
+		var away: Vector3 = _hem[k] - _anchor[k]
+		var reach: float = away.length()
+		if reach < square and reach > 1e-6:
+			_hem[k] = _anchor[k] + away * (square / reach)
 	if not collide:
 		return
 	for k: int in columns:
@@ -313,16 +337,27 @@ func _spacing(a: Vector3, b: Vector3, rest_len: float) -> Vector3:
 
 func _write_bones(drape: Basis) -> void:
 	for k: int in columns:
-		_write_segment(k, 0, _anchor[k], _bend[k], rest[0][k], rest[BEND][k], drape)
-		_write_segment(k, 1, _bend[k], _hem[k], rest[BEND][k], rest[HEM][k], drape)
+		var p: int = (k + columns - 1) % columns
+		var n: int = (k + 1) % columns
+		_write_segment(k, 0, _anchor[k], _bend[k], rest[0][k], rest[BEND][k],
+				_anchor[n] + _bend[n] - _anchor[p] - _bend[p],
+				rest[0][n] + rest[BEND][n] - rest[0][p] - rest[BEND][p], drape)
+		_write_segment(k, 1, _bend[k], _hem[k], rest[BEND][k], rest[HEM][k],
+				_bend[n] + _hem[n] - _bend[p] - _hem[p],
+				rest[BEND][n] + rest[HEM][n] - rest[BEND][p] - rest[HEM][p], drape)
 
 
 # A segment's bone: the rest drape turned about its top so its rest direction
 # points along the simulated one, with its top moved to the simulated top. The
 # turn is the shortest arc as an axis and an angle, so it goes to nothing as
 # the two line up — Quaternion(from, to) snaps to none under a quarter degree.
+# Then it is rolled about the segment until the rest drape's line across it
+# (`rest_across`, from the column before to the one after) lies along the
+# simulated one (`across`): the cloth's faces are lit by the facing their
+# bones carry, and the shortest arc alone leaves a column that its neighbours
+# have swung round facing where it did at rest.
 func _write_segment(k: int, joint: int, top: Vector3, bottom: Vector3, rest_top: Vector3,
-		rest_bottom: Vector3, drape: Basis) -> void:
+		rest_bottom: Vector3, across: Vector3, rest_across: Vector3, drape: Basis) -> void:
 	var from: Vector3 = (drape * (rest_bottom - rest_top)).normalized()
 	var to: Vector3 = (bottom - top).normalized()
 	var axis: Vector3 = from.cross(to)
@@ -333,4 +368,9 @@ func _write_segment(k: int, joint: int, top: Vector3, bottom: Vector3, rest_top:
 	elif from.dot(to) < 0.0:
 		turn = Basis(Quaternion(from, to))
 	var basis: Basis = turn * drape
+	var was: Vector3 = basis * rest_across
+	was -= to * was.dot(to)
+	var now: Vector3 = across - to * across.dot(to)
+	if was.length_squared() > 1e-10 and now.length_squared() > 1e-10:
+		basis = Basis(to, atan2(to.dot(was.cross(now)), was.dot(now))) * basis
 	_skeleton.set_bone_pose(_first_column_bone + k * 2 + joint, Transform3D(basis, top - basis * rest_top))

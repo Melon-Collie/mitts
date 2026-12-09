@@ -154,7 +154,8 @@ behind (a dangle and a wrister from over the blade instead), beside and ahead,
 printing the locomotion mix per frame — which state the legs skated, and when
 it came on (`tools/gait_strip_runner.gd`). A held pose cannot show a stroke or
 a state firing at the wrong time. `--tile=560` draws each view that many
-pixels square, which is what a blade's roll needs.
+pixels square, which is what a blade's roll needs; `GAIT_STRIP_WAIST=1` moves
+the cameras in on the waist, which is what the jersey's tail needs.
 
 **To see the ARMS round the body, sweep them.** `.claude/hooks/render-arms.sh
 [scenarios]` walks the cursor round a carrier (the facing held, so the blade
