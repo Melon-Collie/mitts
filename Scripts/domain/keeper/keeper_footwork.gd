@@ -227,6 +227,11 @@ func _begin(dir: Vector2, kind: int) -> void:
 
 
 # How far `spot` lies off the line the move under way (or the last) runs along.
+# Where the move under way sets him, in its own frame.
+func bound_for() -> Vector2:
+	return Vector2(_target_x, _target_z)
+
+
 func off_line(spot: Vector2) -> float:
 	return absf((spot.x - _start_x) * _dir.y - (spot.y - _start_z) * _dir.x)
 

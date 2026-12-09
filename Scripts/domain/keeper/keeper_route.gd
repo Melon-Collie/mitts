@@ -196,10 +196,9 @@ func _up_to(at: Vector2, turn: float) -> float:
 
 # On his feet at `at` turned `turn`, to the goal's spot and facing. A turn the
 # trunk can lead on a single move is made on the way, the skates catching up
-# as the stop settles (`leads`: only toward a goal on his feet does the motor
-# lead); any other, first, the footwork planned after it. Its time; its first
-# move in _way_do, _way_spot and _way_side.
-func _standing(at: Vector2, turn: float, leads: bool = true) -> float:
+# as the stop settles; any other, first, the footwork planned after it. Its
+# time; its first move in _way_do, _way_spot and _way_side.
+func _standing(at: Vector2, turn: float) -> float:
 	var off: float = absf(wrapf(facing - turn, -PI, PI))
 	var walk: float = _on_feet(at, turn, spot)
 	_way_do = _step_do
@@ -207,7 +206,7 @@ func _standing(at: Vector2, turn: float, leads: bool = true) -> float:
 	_way_side = 0.0
 	if off <= FACED_RAD:
 		return walk if _glides_last else _settled(walk)
-	if leads and off <= _lead_max and _step_do != Do.NONE and _step_legs == 1:
+	if off <= _lead_max and _step_do != Do.NONE and _step_legs == 1:
 		# Set, his skates turn under him after his trunk at the pivot's rate, with
 		# no edges to start or stop on.
 		return walk + maxf(_step_settle, _ticks(off / _pivot_rate))
@@ -240,14 +239,21 @@ func _to_down(at: Vector2, turn: float, from: int, post_side: float) -> void:
 			if absf(off) > FACED_RAD and _slidable(at, facing, spot):
 				_offer(pivot_time(off) + _slides_time(d, FROM.FEET) + _rotate_s(_slide_turn(at, facing, spot)),
 						Do.FACE, Vector2.ZERO, facing)
-			# Turned on his feet, then there, and down; or there, then turned on
-			# his feet (the pivot taking the stop's settle, once his push leg is
-			# back) or on his knees once down.
-			var faced: float = _standing(at, turn, false)
+			# There on his feet turned before or on the way, and down; or there,
+			# then turned on his feet (the pivot taking the stop's settle, once
+			# his push leg is back) or on his knees once down.
+			var faced: float = _standing(at, turn)
 			_offer(faced + _ticks(_drop.drop_s), _way_do, _way_spot, _way_side)
 			var walk: float = _on_feet(at, turn, spot)
+			# One move there with the turn within his lead is the way above: his
+			# trunk leads on it whichever way was priced.
+			if _step_legs == 1 and absf(off) <= _lead_max:
+				return
 			var then: float = _settled(walk) + _rotate_s(turn)
-			if _pivot_s(turn) > 0.0:
+			if absf(off) <= _lead_max:
+				# The last of two moves sets him on the spot, and his trunk leads on it.
+				then = walk + maxf(_step_settle, _ticks(absf(off) / _pivot_rate))
+			elif _pivot_s(turn) > 0.0:
 				then = minf(then, walk + _step_hand_off + _pivot_s(turn))
 			_offer(then + _ticks(_drop.drop_s), _step_do, _step_spot)
 

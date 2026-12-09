@@ -177,6 +177,43 @@ func test_he_turns_on_the_way_or_before_his_feet_move() -> void:
 	assert_eq(_motor.route.first_side, beyond)
 
 
+# A spot down one move away, turned within his trunk's lead: his trunk turns
+# on the way and his skates catch up as he sets, with no pivot of its own and
+# no rotation on his knees. Turned further, his trunk stays square on the way.
+func test_his_trunk_leads_toward_a_spot_down() -> void:
+	var spot := Vector2(0.9, -0.1)
+	var within: float = KeeperMotor.LEAD_MAX_RAD * 0.8
+	for turn: float in [within, -within, KeeperMotor.LEAD_MAX_RAD * 1.5]:
+		_place(R.FEET, Vector2.ZERO, 0.0)
+		_motor.go_to(spot, turn, R.DOWN)
+		var led: bool = absf(turn) <= KeeperMotor.LEAD_MAX_RAD
+		var what: String = "turned %.2f" % turn
+		var planned: float = _motor.time_to_goal()
+		var most: float = 0.0
+		var pivots: int = 0
+		var rotates: int = 0
+		var t: float = 0.0
+		while not _motor.is_idle() and t < 6.0:
+			var pushing: bool = _motor._mover == KeeperMotor.Mover.FOOTWORK \
+					and _motor.footwork.phase != KeeperFootwork.Phase.SET
+			_motor.step(DT)
+			t += DT
+			if pushing:
+				most = maxf(most, absf(_motor.lead))
+			pivots += int(_motor._mover == KeeperMotor.Mover.PIVOT)
+			rotates += int(_motor.slide.turns())
+		assert_eq(_motor.rest, R.DOWN, "%s: down" % what)
+		assert_almost_eq(Vector2(_motor.x, _motor.z), spot, Vector2.ONE * KeeperRoute.THERE_M, "%s: there" % what)
+		assert_almost_eq(_motor.yaw, turn, KeeperRoute.DOWN_FACED_RAD, "%s: facing" % what)
+		assert_almost_eq(t, planned, PLAN_TOLERANCE_S, "%s: in the time planned" % what)
+		if led:
+			assert_almost_eq(most, absf(turn), 1e-4, "%s: his trunk turned to it on the way" % what)
+			assert_eq(pivots + rotates, 0, "%s: no turn of its own" % what)
+		else:
+			assert_eq(most, 0.0, "%s: square on the way" % what)
+			assert_gt(pivots + rotates, 0, "%s: turned by a move of its own" % what)
+
+
 func test_down_he_recovers_toward_a_spot_on_his_feet_and_rises_under_one_on_him() -> void:
 	for side: float in [1.0, -1.0]:
 		_place(R.DOWN, Vector2.ZERO, 0.0)

@@ -690,7 +690,7 @@ func _start(what: int, spot: Vector2, side: float, top: float) -> bool:
 # LEAD_MAX_RAD ahead of his skates; once he is set on the spot, his skates
 # turn under him after it.
 func _lead_on(dt: float) -> void:
-	var facing: float = route.facing if _goal and route.rest == Rest.FEET else yaw + lead
+	var facing: float = route.facing if _leads() else yaw + lead
 	var body: float = yaw + lead
 	var turn: float = PIVOT_RATE_RAD_S * dt
 	if footwork.phase == KeeperFootwork.Phase.SET:
@@ -702,6 +702,20 @@ func _lead_on(dt: float) -> void:
 	lead = wrapf(body - yaw, -PI, PI)
 	if absf(lead) < 1e-6:
 		lead = 0.0
+
+
+# Whether his trunk leads toward the goal's facing: on his feet always; down
+# only on the move that sets him on its spot, with the whole turn within the
+# lead (KeeperRoute._standing's led way). Any other turn on the way to a spot
+# down the route makes on his knees or by a pivot, in the frame he set out in.
+func _leads() -> bool:
+	if not _goal or route.rest == Rest.POST:
+		return false
+	if route.rest == Rest.FEET:
+		return true
+	var to: Vector2 = _anchor + _turned(footwork.bound_for(), _anchor_yaw)
+	return to.distance_to(route.spot) < KeeperRoute.THERE_M \
+			and absf(wrapf(route.facing - _anchor_yaw, -PI, PI)) <= LEAD_MAX_RAD
 
 
 static func _turned_toward(from: float, to: float, most: float) -> float:
