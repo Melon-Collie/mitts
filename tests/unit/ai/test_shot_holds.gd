@@ -386,3 +386,13 @@ func test_keep_for_reads_a_hold_as_price_keep_does() -> void:
 		assert_almost_eq(_h.keep_for(_h.offset[k], _h.pull_s[k], Vector3.ZERO, Vector2.ZERO,
 				AHEAD, 0.135, men, vels, _NO_CAPS), _h.keep[k], 0.0001, "hold %d" % k)
 
+
+
+func test_the_reaches_and_the_snapshot_stay_put_when_the_aim_swings_off_the_line() -> void:
+	var spots: Array = []
+	for deg: float in [-15.0, 15.0]:
+		var h := AIShotHolds.new()
+		h.solve_shot(AHEAD.rotated(deg_to_rad(deg)), RIGHT * 0.9, AHEAD * 6.0, AHEAD, AHEAD)
+		spots.append(h.offset.slice(1, h.count))
+	assert_gt(spots[0].size(), 0, "a skating carrier still lists a hold past the pocket")
+	assert_eq(spots[0], spots[1])
