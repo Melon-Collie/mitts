@@ -73,12 +73,18 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 
 	# The cut-off distance is the shared gap ladder, sized off the carrier's REAL
 	# position — never a led one (the stand rides him). Its domain is
-	# should_gap_up: see Scripts/domain/ai/CLAUDE.md → "The ladder has a domain".
+	# should_gap_up and the forecheck: see Scripts/domain/ai/CLAUDE.md → "The ladder has a domain".
 	var carrier_velocity: Vector3 = ap.carrier_vel
 	var closing_now: float = ap.closing
 	var cushion: float = AIRoleRushD.ramp_cushion_m(
 			ctx, ap, ctx.rush_read.carrier_peer)
-	var gapping_up: bool = AIRoleRushD.should_gap_up(
+	# Both of us in his zone with a teammate home behind me is the forecheck: the
+	# ladder sizes a retreat to our line, which he is not making, so he is gapped
+	# up on whatever his pace, and to the puck.
+	var forechecking: bool = supported \
+			and AIActionScoring.in_offensive_zone(carrier_pos, ctx.attacking_goal_pos) \
+			and AIActionScoring.in_offensive_zone(ctx.self_pos, ctx.attacking_goal_pos)
+	var gapping_up: bool = forechecking or AIRoleRushD.should_gap_up(
 			ctx, ctx.rush_read, ap, cushion)
 	# The pace knob widens every stand, the gap-up's included.
 	var gap: float = ctx.pursuit_standoff_m
@@ -87,7 +93,10 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 	else:
 		gap += AIRoleRushD.ladder_gap_m(
 				carrier_pos, ctx.own_goal_dir, ctx.self_blade_reach, cushion)
-	if covered:
+	# A teammate already on him holds the ice at the puck: every stand there is
+	# his, so the forechecker keeps the stick's gap beside him.
+	if covered or (forechecking and not AIStationSearch.too_close_to_teammate(
+			carrier_pos, our_team_excluding_self)):
 		gap = _gap_to_the_puck(ctx, carrier_pos, gap)
 	# The stand is angled (AIDefensiveVerbs.carrier_stand), as BACK_STRONG's is.
 	var inside_dir := Vector3.ZERO

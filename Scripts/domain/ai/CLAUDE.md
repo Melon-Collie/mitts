@@ -1012,12 +1012,21 @@ all. Unbounded there the ladder saturates at its 3-stick ceiling, held as a hard
 floor by the gap clamp, so the forechecker cannot close even in principle (his
 poke reaches ~1.9 m).
 
-The domain read is the shared `AIRoleRushD.should_gap_up`, not a zone test. Its
+Two reads bound it. The first is the forecheck: the carrier in his own zone
+(`AIActionScoring.in_offensive_zone`), the pressurer in it with him, and a
+teammate home behind (`AILastManDiscipline.has_support_behind`). That is a
+gap-up whatever the carrier is doing, and the stand goes to the puck
+(`_gap_to_the_puck`) unless a teammate is already on him, whose ice that is.
+`should_gap_up` alone lets a carrier wheeling at pace across his own end back
+onto the ladder and its ramp cushion, which stands F1 ten metres off him. A
+pressurer still outside the zone, or with nobody behind him, is not
+forechecking yet and keeps the read below.
+
+Outside his zone the read is the shared `AIRoleRushD.should_gap_up`. Its
 "not coming at pace" clause (`AIRoleRushD.is_stalled`: closing under
-`GAP_UP_CLOSING_M_S` with no head start to build) is satisfied by construction by
-a D retrieving behind his own goal line, so the two
-carrier-owning roles agree at the TRANS_DEFENSE → DZONE handoff exactly as they
-do on the ladder itself.
+`GAP_UP_CLOSING_M_S` with no head start to build) is what the two
+carrier-owning roles agree on at the TRANS_DEFENSE → DZONE handoff, exactly as
+they do on the ladder itself.
 
 ### A marker with no man is the carrier's next layer
 
