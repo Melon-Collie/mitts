@@ -50,6 +50,9 @@ const GLIDE_REACH_M: float = 1.0
 # enough that the drop into the RVH, which swings him square onto the seal as
 # the knee falls, takes him in from there.
 const ON_POST_M: float = 0.15
+# Slowing at sqrt(2 a left), one tick's turn covers what is left once left is
+# 2 a dt^2, which the slowing would have taken two more ticks over.
+const _PIVOT_SNAP_TICKS: float = 2.0
 
 # Where he is asked to be: resting on `rest`; on his feet or down at `spot`
 # facing `facing` (down, he rotates on his knees to it), or sealed on the post
@@ -81,8 +84,10 @@ var _step_do: int = Do.NONE
 var _step_spot := Vector2.ZERO
 var _step_legs: int = 0
 # How long after that way sets him on its spot his push leg is still coming
-# back under him (_hand_off of its last move).
+# back under him (_hand_off of its last move), and how long its stop takes to
+# settle out of him.
 var _step_hand_off: float = 0.0
+var _step_settle: float = 0.0
 # Whether the way _on_feet last timed ends in a glide, which no settle follows.
 var _glides_last: bool = false
 var _way_do: int = Do.NONE
@@ -191,9 +196,10 @@ func _up_to(at: Vector2, turn: float) -> float:
 
 # On his feet at `at` turned `turn`, to the goal's spot and facing. A turn the
 # trunk can lead on a single move is made on the way, the skates catching up
-# as the stop settles; any other, first, the footwork planned after it. Its
-# time; its first move in _way_do, _way_spot and _way_side.
-func _standing(at: Vector2, turn: float) -> float:
+# as the stop settles (`leads`: only toward a goal on his feet does the motor
+# lead); any other, first, the footwork planned after it. Its time; its first
+# move in _way_do, _way_spot and _way_side.
+func _standing(at: Vector2, turn: float, leads: bool = true) -> float:
 	var off: float = absf(wrapf(facing - turn, -PI, PI))
 	var walk: float = _on_feet(at, turn, spot)
 	_way_do = _step_do
@@ -201,8 +207,10 @@ func _standing(at: Vector2, turn: float) -> float:
 	_way_side = 0.0
 	if off <= FACED_RAD:
 		return walk if _glides_last else _settled(walk)
-	if off <= _lead_max and _step_do != Do.NONE and _step_legs == 1:
-		return walk + maxf(_ticks(KeeperFootwork.SETTLE_S), pivot_time(off))
+	if leads and off <= _lead_max and _step_do != Do.NONE and _step_legs == 1:
+		# Set, his skates turn under him after his trunk at the pivot's rate, with
+		# no edges to start or stop on.
+		return walk + maxf(_step_settle, _ticks(off / _pivot_rate))
 	walk = _on_feet(at, facing, spot)
 	_way_do = Do.FACE
 	_way_spot = Vector2.ZERO
@@ -227,10 +235,15 @@ func _to_down(at: Vector2, turn: float, from: int, post_side: float) -> void:
 				return
 			if _slidable(at, turn, spot):
 				_offer(_slides_time(d, FROM.FEET) + _rotate_s(_slide_turn(at, turn, spot)), Do.SLIDE_FROM_FEET, spot)
-			# There on his feet turned before or on the way, and down; or there,
-			# then turned on his feet (the pivot taking the stop's settle, once
-			# his push leg is back) or on his knees once down.
-			var faced: float = _standing(at, turn)
+			# Turned on his feet first, then slid there and rotated back.
+			var off: float = wrapf(facing - turn, -PI, PI)
+			if absf(off) > FACED_RAD and _slidable(at, facing, spot):
+				_offer(pivot_time(off) + _slides_time(d, FROM.FEET) + _rotate_s(_slide_turn(at, facing, spot)),
+						Do.FACE, Vector2.ZERO, facing)
+			# Turned on his feet, then there, and down; or there, then turned on
+			# his feet (the pivot taking the stop's settle, once his push leg is
+			# back) or on his knees once down.
+			var faced: float = _standing(at, turn, false)
 			_offer(faced + _ticks(_drop.drop_s), _way_do, _way_spot, _way_side)
 			var walk: float = _on_feet(at, turn, spot)
 			var then: float = _settled(walk) + _rotate_s(turn)
@@ -312,7 +325,8 @@ func _down_to_down(at: Vector2, turn: float) -> float:
 			best = rotated
 			_down_do = Do.ROTATE
 			_down_side = onto
-	var scooted: float = _ticks(d / KeeperSlide.KNEE_SHUFFLE_M_S) + _rotate_s(turn)
+	# A scoot ends once he is there, THERE_M short of the spot.
+	var scooted: float = _ticks((d - THERE_M) / KeeperSlide.KNEE_SHUFFLE_M_S) + _rotate_s(turn)
 	if (d <= KNEE_REACH_M or best == INF) and scooted < best:
 		best = scooted
 		_down_do = Do.KNEE_SHUFFLE
@@ -405,6 +419,7 @@ func _on_feet(at: Vector2, turn: float, to: Vector2) -> float:
 	_step_spot = to
 	_step_legs = 1
 	_step_hand_off = 0.0
+	_step_settle = _ticks(KeeperFootwork.SETTLE_S)
 	_glides_last = false
 	var local: Vector2 = _local(to - at, turn)
 	var across: float = absf(local.x)
@@ -422,6 +437,7 @@ func _on_feet(at: Vector2, turn: float, to: Vector2) -> float:
 			return _shuffle_time(across)
 		_step_do = Do.T_PUSH
 		_step_hand_off = _hand_off(local.length(), _footwork.t_push_speed, true)
+		_step_settle = _push_settle(local.length())
 		return pushed
 	if across < THERE_M:
 		_step_do = Do.C_CUT
@@ -434,6 +450,7 @@ func _on_feet(at: Vector2, turn: float, to: Vector2) -> float:
 		_step_do = Do.T_PUSH
 		_step_spot = at + _world(diagonal, turn)
 		_step_hand_off = _hand_off(diagonal.length(), _footwork.t_push_speed, true)
+		_step_settle = _push_settle(diagonal.length())
 		return _push_time(diagonal.length())
 	_step_legs = 2
 	var depth_first: float = _c_cut_time(deep) + _hand_off(deep, _footwork.c_cut_speed, false) \
@@ -445,6 +462,7 @@ func _on_feet(at: Vector2, turn: float, to: Vector2) -> float:
 		_step_do = Do.C_CUT
 		_glides_last = _glides_on(across)
 		_step_hand_off = _hand_off(across, _footwork.t_push_speed, true)
+		_step_settle = _push_settle(across)
 		return depth_first
 	_step_do = Do.T_PUSH
 	_step_spot = at + _world(diagonal, turn)
@@ -491,9 +509,10 @@ func glide_time(d: float, turn: float, deep: float = 0.0) -> float:
 	return _ticks(maxf(KeeperFootwork.push_time(d, top, _footwork.accel), absf(turn) / _pivot_rate))
 
 
-# Footwork's time, with the stop settled out of him at its end.
-static func _settled(walk: float) -> float:
-	return walk + _ticks(KeeperFootwork.SETTLE_S) if walk > 0.0 else 0.0
+# The time of the footwork _on_feet last timed, with its last move's stop
+# settled out of him at its end.
+func _settled(walk: float) -> float:
+	return walk + _step_settle if walk > 0.0 else 0.0
 
 
 # Slides one after another to `d` away, each as far as its push carries; the
@@ -515,6 +534,10 @@ func _push_time(d: float) -> float:
 	return _ticks(KeeperFootwork.push_time(d, _footwork.t_push_speed, _footwork.accel))
 
 
+func _push_settle(d: float) -> float:
+	return _ticks(KeeperFootwork.push_settle(d, _footwork.t_push_speed, _footwork.accel, _TICK_S))
+
+
 func _shuffle_time(d: float) -> float:
 	return _ticks(GoaliePushRules.time_to_set(d, _footwork.shuffle_speed, _footwork.accel))
 
@@ -524,13 +547,16 @@ func _c_cut_time(d: float) -> float:
 
 
 # Seconds the pivot takes through `turn`: up to its rate on his edges and back
-# off it, or as fast as it gets in between on a short one.
+# off it, or as fast as it gets in between on a short one. The motor ends it
+# on the tick whose turn covers what is left, the last _PIVOT_SNAP_TICKS of
+# the slowing.
 func pivot_time(turn: float) -> float:
 	var a: float = absf(turn)
+	if a <= 0.0:
+		return 0.0
 	var full: float = _pivot_rate * _pivot_rate / _pivot_accel
-	if a <= full:
-		return _ticks(2.0 * sqrt(a / _pivot_accel))
-	return _ticks(a / _pivot_rate + _pivot_rate / _pivot_accel)
+	var whole: float = 2.0 * sqrt(a / _pivot_accel) if a <= full else a / _pivot_rate + _pivot_rate / _pivot_accel
+	return maxf(_ticks(whole) - _PIVOT_SNAP_TICKS * _TICK_S, _TICK_S)
 
 
 # A move of `s` seconds as the motor makes it: ended on the first tick that

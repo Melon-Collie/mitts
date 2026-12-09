@@ -566,7 +566,7 @@ scoot and a slide it leads and brought back in for a slide the other way or
 getting up, a save taking it into the pose it cuts in from, and down pushes one after another, the next
 going as soon as the last stops. `test_keeper_route.gd`
 holds him given where to be: from every rest to every kind of goal, there,
-every tick unbroken, no move refused and in the time the route planned (the
+every tick unbroken, no move refused and in the time the route planned, to within a few ticks (the
 brain will read it); a near spot skated to and a far one pushed for, past the
 glide's reach a turn first, a recovery toward a spot on his feet, a drop-in
 from the overlap, and straight in from it turned to a sharp angle, or
@@ -650,6 +650,10 @@ the near corner per shot and on the mean, and the goals each way.
 `tests/instruments/keeper/test_priming_look.gd` says how often he gets primed
 against a carrier standing, skating across or driving in, stickhandling softly
 to hard, at 6, 9 and 12 m, and how fast the puck crosses his view.
+`tests/instruments/keeper/test_route_timing.gd` says how far the time
+`KeeperRoute` plans for a way is from the time the motor takes over it: every
+start against every goal from a standstill, worst first, each move of a way
+that is off traced with what the plan had left as it began.
 `tests/instruments/keeper/test_lateral_race.gd` says how fast he gets across
 from the low ready, skated there or slid, and from the butterfly how soon a
 down push gets there and he could push again. `tests/instruments/keeper/

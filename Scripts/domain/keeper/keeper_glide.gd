@@ -33,6 +33,7 @@ const CLOSE_S: float = KeeperFootwork.CLOSE_S
 # The least speed a stroke is taken for, once he is gliding: short of it he
 # glides on.
 const STROKE_GAIN_M_S: float = 0.3
+const _REACHED_M_S: float = 1e-4
 # The stroke: the body travel per stroke, and how much of it the skate holds
 # its place for; at a T-push's speed the stroke is a push this much longer.
 const STROKE_M: float = 0.45
@@ -126,7 +127,9 @@ func step(dt: float, spot: Vector2, spot_velocity: Vector2, yaw: float) -> void:
 		pushing = change.dot(velocity) >= 0.0 or velocity.length() < MATCHED_M_S
 		velocity += change.limit_length((accel if pushing else edge) * dt)
 		velocity = velocity.limit_length(maxf(t_push_speed, spot_velocity.length()))
-		if (velocity - spot_velocity).dot(dir) >= want:
+		# Limited onto `want` exactly, the dot product can round a hair under it,
+		# and the stroke would follow `want` back down as the gap closes.
+		if (velocity - spot_velocity).dot(dir) >= want - _REACHED_M_S:
 			_stroking = false
 	var mine_now: Vector2 = velocity.rotated(yaw)
 	mine_now.y = clampf(mine_now.y, -c_cut_speed, c_cut_speed)
