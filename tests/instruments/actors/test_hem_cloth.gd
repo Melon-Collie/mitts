@@ -12,6 +12,8 @@ extends "res://tests/harness/body_jerk_harness.gd"
 #   clip    how far a loose point of the drape is inside the thighs or pants
 #   jerk    the drape's largest second difference, frame to frame, in the
 #           hips' frame, and the frames past JERK_SPIKE_MM
+#   lift    the steepest the hem's lower half points above level, the frames
+#           it is above level at all, and the same angle for its upper half
 #
 # Asserts nothing. Environment:
 #   HEM_CLOTH_ONLY       scenarios whose name contains it
@@ -163,6 +165,10 @@ func _measure_hem(s: Dictionary, tuck: int) -> void:
 	var probe := SkaterHemColliders.new()
 	var input := InputState.new()
 	var hist: Array[PackedVector3Array] = []
+	var worst_lift: float = -90.0
+	var worst_upper: float = -90.0
+	var lift_frames: int = 0
+	var lift_at: String = ""
 	var worst_flips: int = 0
 	var worst_turned: int = 0
 	var turned_frames: int = 0
@@ -229,6 +235,23 @@ func _measure_hem(s: Dictionary, tuck: int) -> void:
 		worst_light = maxf(worst_light, float(faces[1]))
 		probe.update(body)
 		var points: PackedVector3Array = flaps.hem_points()
+		var up: Vector3 = (_skater.global_transform * _skater.mesh_root.transform
+				* body.transform).basis.orthonormalized().inverse() * Vector3.UP
+		var frame_lift: float = -90.0
+		for k: int in flaps.columns:
+			if flaps.tuck_share[k] > 0.0:
+				continue
+			var at: int = k * SkaterHemFlaps.POINTS_PER_COLUMN
+			var anchor: Vector3 = points[at + 2] * 2.0 - points[at]
+			var upper: float = rad_to_deg(asin((points[at] - anchor).normalized().dot(up)))
+			var lower: float = rad_to_deg(asin((points[at + 1] - points[at]).normalized().dot(up)))
+			frame_lift = maxf(frame_lift, lower)
+			if lower > worst_lift:
+				worst_lift = lower
+				lift_at = "col %d t%d (upper %.0f°)" % [k, i, upper]
+			worst_upper = maxf(worst_upper, upper)
+		if frame_lift > 0.0:
+			lift_frames += 1
 		for k: int in points.size():
 			if _loose(flaps, k) and probe.depth(points[k]) > worst_clip:
 				worst_clip = probe.depth(points[k])
@@ -271,6 +294,8 @@ func _measure_hem(s: Dictionary, tuck: int) -> void:
 	gut.p("  %-44s turned %2d (%3d fr)  flips %2d (%3d fr)  light %3.0f° (%3d fr)  clip %4.1f mm  jerk %5.1f mm (%3d fr) %s" % [
 			String(s["name"]).left(44), worst_turned, turned_frames, worst_flips, flip_frames, worst_light, light_frames,
 			worst_clip * 1000.0, worst_jerk, jerk_frames, clip_at])
+	gut.p("  %-44s lift %4.0f° (%3d fr above level) upper %4.0f°  %s" % ["", worst_lift, lift_frames,
+			worst_upper, lift_at])
 	if OS.get_environment("HEM_CLOTH_NOTES") != "":
 		for line: String in notes:
 			gut.p(line)
