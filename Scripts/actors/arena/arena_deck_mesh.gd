@@ -131,15 +131,14 @@ func _emit_terrace_row(st: SurfaceTool, row: int, inner: PackedVector2Array,
 func add_terraces(root: Node3D, mesh: ArrayMesh) -> void:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.mesh = mesh
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = ArenaBowlSpec.in_house_light(_spec.concrete_color)
-	mat.roughness = 0.95
 	# Every face is wound front-toward-the-bowl-interior (treads up, risers /
 	# fascia rinkward), and the under-tread volumes are sealed by the riser
-	# below, so back-face culling drops only never-visible geometry. Caveat: a
-	# free-cam flight OUTSIDE the arena sees through the bowl's outer side —
-	# acceptable for a dev/spectator edge case.
-	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	# below, so the shader's back-face culling drops only never-visible
+	# geometry. Caveat: a free-cam flight OUTSIDE the arena sees through the
+	# bowl's outer side — acceptable for a dev/spectator edge case.
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://Shaders/arena_concrete.gdshader")
+	mat.set_shader_parameter("color", ArenaBowlSpec.in_house_light(_spec.concrete_color))
 	mi.material_override = mat
 	mi.name = "Terraces"
 	root.add_child(mi)

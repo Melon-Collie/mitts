@@ -133,6 +133,24 @@ const _SHOTS: Dictionary = {
 		"look_at": Vector3(0.0, 1.5, 28.0),
 		"fov": 40.0,
 	},
+	# Surfaces up close: the boards and kick plate from the ice, a goal post
+	# from beside the crease (both ARENA_PREVIEW_RINK), and the terraces'
+	# concrete from over the bench.
+	"boards": {
+		"from": Vector3(10.6, 0.8, -8.0),
+		"look_at": Vector3(13.0, 0.45, -8.0),
+		"fov": 45.0,
+	},
+	"post": {
+		"from": Vector3(1.9, 1.0, 25.4),
+		"look_at": Vector3(0.85, 0.75, 27.13),
+		"fov": 40.0,
+	},
+	"steps": {
+		"from": Vector3(11.5, 3.6, -9.0),
+		"look_at": Vector3(16.0, 2.2, -11.0),
+		"fov": 45.0,
+	},
 	"lamp_seats": {
 		"from": Vector3(1.4, 3.6, 33.2),
 		"look_at": Vector3(0.0, 3.1, 30.48),

@@ -541,6 +541,11 @@ func _commit_meshes() -> void:
 		pipe.mesh = _pipe_tools[color].commit()
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color
+		# Powder-coated steel pipe: a hard gloss over the paint.
+		mat.roughness = 0.45
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 0.7
+		mat.clearcoat_roughness = 0.1
 		pipe.material_override = mat
 		add_child(pipe)
 	_pipe_tools.clear()

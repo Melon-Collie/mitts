@@ -54,11 +54,8 @@ func _draw() -> void:
 # `side` (-1 the -X arm, +1 the +X one): U = 0 is the arm's back, so a quarter
 # turn each way faces the number outward.
 static func part_material(tex: Texture2D, side: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = UniformPaint.ROUGH_CLOTH
+	var mat: StandardMaterial3D = UniformPaint.textured(tex)
 	mat.uv1_offset = Vector3(0.25 * side, 0.0, 0.0)
-	BodyRim.apply(mat)
 	return mat
 
 

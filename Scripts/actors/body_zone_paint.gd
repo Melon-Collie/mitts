@@ -12,6 +12,12 @@ const MAX_ZONES: int = 48
 const MAX_TEXTURES: int = 8
 const GHOST_ALPHA: float = 0.3
 
+# The relief a zone's surface is woven or grained with, drawn by the shader. A
+# record carries its own as the meta WEAVE_META; StandardMaterial3D has no
+# property for one.
+enum Weave { NONE, KNIT, LEATHER }
+const WEAVE_META: StringName = &"body_weave"
+
 const _SHADER: Shader = preload("res://Shaders/body_zones.gdshader")
 const _GHOST_SHADER: Shader = preload("res://Shaders/body_zones_ghost.gdshader")
 const _TEX_PARAMS: Array[StringName] = [
@@ -25,6 +31,7 @@ var _textures: Array[Texture2D] = []
 var _albedo := PackedVector4Array()
 var _pbr := PackedVector4Array()
 var _tex := PackedVector4Array()
+var _finish := PackedVector4Array()
 var _ghost: bool = false
 
 
@@ -37,6 +44,7 @@ func _init(count: int) -> void:
 	_albedo.resize(MAX_ZONES)
 	_pbr.resize(MAX_ZONES)
 	_tex.resize(MAX_ZONES)
+	_finish.resize(MAX_ZONES)
 	_tex.fill(Vector4(-1.0, 0.0, 0.0, 0.0))
 	for z: int in count:
 		_records[z] = StandardMaterial3D.new()
@@ -100,6 +108,9 @@ func _compile(z: int) -> void:
 	var slot: int = _bind(mat.albedo_texture)
 	_tex[z] = Vector4(float(slot), mat.uv1_offset.x,
 			1.0 if mat.vertex_color_use_as_albedo else 0.0, 0.0)
+	var weave: int = mat.get_meta(WEAVE_META, Weave.NONE)
+	_finish[z] = Vector4(float(weave), mat.clearcoat if mat.clearcoat_enabled else 0.0,
+			mat.clearcoat_roughness, 0.0)
 
 
 # The slot `tex` is drawn from, binding it to a free one if it is new. A slot is
@@ -131,3 +142,4 @@ func _push() -> void:
 	material.set_shader_parameter(&"zone_albedo", _albedo)
 	material.set_shader_parameter(&"zone_pbr", _pbr)
 	material.set_shader_parameter(&"zone_tex", _tex)
+	material.set_shader_parameter(&"zone_finish", _finish)

@@ -13,6 +13,9 @@ const ROUGH_HELMET: float = 0.28   # glossy hard plastic
 const ROUGH_SKATE: float = 0.42    # synthetic boot leather
 const ROUGH_NYLON: float = 0.55    # the breezers' satin shell
 const ROUGH_GLOVE: float = 0.6     # glove leather and nylon
+# A helmet's lacquer over its paint: a second, sharper highlight.
+const HELMET_CLEARCOAT: float = 0.8
+const HELMET_CLEARCOAT_ROUGHNESS: float = 0.12
 
 # Stripe-texture layout. Godot's cylinder UV puts the curved side in the lower
 # half of V and the two end caps in the upper half, so a stripe pattern is
@@ -27,6 +30,7 @@ static func solid(color: Color, roughness: float = ROUGH_CLOTH) -> StandardMater
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = roughness
+	_finish(mat, roughness)
 	BodyRim.apply(mat)
 	return mat
 
@@ -35,8 +39,26 @@ static func textured(tex: Texture2D, roughness: float = ROUGH_CLOTH) -> Standard
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = tex
 	mat.roughness = roughness
+	_finish(mat, roughness)
 	BodyRim.apply(mat)
 	return mat
+
+
+# What a surface is made of beyond its roughness: a sweater's knit, a glove's or
+# a boot's grain, the lacquer on a helmet's shell.
+static func _finish(mat: StandardMaterial3D, roughness: float) -> void:
+	if is_equal_approx(roughness, ROUGH_CLOTH):
+		mat.set_meta(BodyZonePaint.WEAVE_META, BodyZonePaint.Weave.KNIT)
+	elif is_equal_approx(roughness, ROUGH_GLOVE) or is_equal_approx(roughness, ROUGH_SKATE):
+		mat.set_meta(BodyZonePaint.WEAVE_META, BodyZonePaint.Weave.LEATHER)
+	elif is_equal_approx(roughness, ROUGH_HELMET):
+		lacquer(mat)
+
+
+static func lacquer(mat: StandardMaterial3D) -> void:
+	mat.clearcoat_enabled = true
+	mat.clearcoat = HELMET_CLEARCOAT
+	mat.clearcoat_roughness = HELMET_CLEARCOAT_ROUGHNESS
 
 
 # The top of a sweater is three colors, each falling back to the one below it:

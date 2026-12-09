@@ -9,6 +9,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 uniform vec4 zone_albedo[48];   // sRGB rgb, alpha
 uniform vec4 zone_pbr[48];      // roughness, metallic, rim, rim tint
 uniform vec4 zone_tex[48];      // texture slot (-1 none), u offset, vertex colour (0/1)
+uniform vec4 zone_finish[48];   // weave (BodyZonePaint.Weave), clearcoat, clearcoat roughness
 
 // Every body texture is mip-less (stripe ImageTextures, decal viewports), so
 // LOD 0 is what the standard material samples too, and it keeps the branch below
@@ -68,6 +69,53 @@ vec4 sample_slot(int slot, vec2 uv) {
 	return vec4(1.0);
 }
 
+// A weave's cell across the surface and the depth of its relief, metres. Both
+// are a few times life size: at life size neither survives a replay's zoom.
+const float KNIT_PITCH_M = 0.008;
+const float KNIT_DEPTH_M = 0.0008;
+const float GRAIN_PITCH_M = 0.011;
+const float GRAIN_DEPTH_M = 0.0009;
+// A weave fades out as its cell nears this many cells a pixel, where it would
+// shimmer instead of read.
+// The fewest and most cells a weave lays across one turn of a part's UVs.
+const vec2 WEAVE_CELLS = vec2(32.0, 128.0);
+const vec2 WEAVE_FADE_CELLS_PER_PX = vec2(0.22, 0.5);
+
+float weave_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Value noise and its slope: (d/dx, d/dy, value).
+vec3 weave_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	vec2 du = 6.0 * f * (1.0 - f);
+	float a = weave_hash(i);
+	float b = weave_hash(i + vec2(1.0, 0.0));
+	float c = weave_hash(i + vec2(0.0, 1.0));
+	float d = weave_hash(i + vec2(1.0, 1.0));
+	float k = a - b - c + d;
+	return vec3(du.x * ((b - a) + k * u.y), du.y * ((c - a) + k * u.x),
+			a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y);
+}
+
+// A weave's relief over cell coordinates `q`: (slope in x, slope in y, height
+// 0..1). Knit is an air-knit mesh, rows of raised cells staggered by half a
+// cell with the holes between them; grain is a leather's pebble.
+vec3 weave_relief(int weave, vec2 q) {
+	if (weave == 1) {
+		// The stagger steps where the row's height is zero, so it never shows.
+		q.x += 0.5 * floor(q.y + 0.5);
+		float a = 0.5 + 0.5 * cos(TAU * q.x);
+		float b = 0.5 + 0.5 * cos(TAU * q.y);
+		return vec3(-PI * sin(TAU * q.x) * b, -PI * sin(TAU * q.y) * a, a * b);
+	}
+	vec3 coarse = weave_noise(q);
+	vec3 fine = weave_noise(q * 2.3 + vec2(17.0, 5.0));
+	return vec3(coarse.xy + fine.xy * 1.15, coarse.z + fine.z * 0.5) / 1.5;
+}
+
 void fragment() {
 	int zone = int(round(UV2.x));
 	vec4 albedo = zone_albedo[zone];
@@ -81,6 +129,9 @@ void fragment() {
 		albedo *= COLOR;
 	}
 	vec4 pbr = zone_pbr[zone];
+	// The normal the fragment is lit by, kept in hand: NORMAL read back after a
+	// write still gives the interpolated one.
+	vec3 lit_normal = normalize(NORMAL);
 	if (flat_from_position > 0.5) {
 		vec3 px = dFdx(VERTEX);
 		vec3 py = dFdy(VERTEX);
@@ -106,10 +157,56 @@ void fragment() {
 				n = q / len;
 			}
 		}
+		lit_normal = n;
 		NORMAL = n;
 	}
+	vec4 finish = zone_finish[zone];
+	int weave = int(round(finish.x));
+	float rough = pbr.x;
+	if (weave > 0) {
+		// The body's UVs wrap each part, U round it and V along it, at whatever
+		// stretch the part's size gives. The weave is laid in them at the power
+		// of two nearest its real pitch, so it closes round the wrap and its
+		// cells stay near one size on a sleeve and a torso alike. Where a face's
+		// UVs are sheared the estimate runs away, and the bounds hold it to
+		// what a body part can measure.
+		vec3 px = dFdx(VERTEX);
+		vec3 py = dFdy(VERTEX);
+		vec2 ux = dFdx(UV);
+		vec2 uy = dFdy(UV);
+		float det = ux.x * uy.y - uy.x * ux.y;
+		if (abs(det) > 1e-12) {
+			vec2 metres = vec2(length(px * uy.y - py * ux.y), length(py * ux.x - px * uy.x))
+					/ abs(det);
+			float pitch = weave == 1 ? KNIT_PITCH_M : GRAIN_PITCH_M;
+			float depth = weave == 1 ? KNIT_DEPTH_M : GRAIN_DEPTH_M;
+			vec2 cells = clamp(exp2(round(log2(metres / pitch))), WEAVE_CELLS.x, WEAVE_CELLS.y);
+			vec2 cells_per_px = abs(ux) * cells.x + abs(uy) * cells.y;
+			float seen = 1.0 - smoothstep(WEAVE_FADE_CELLS_PER_PX.x,
+					WEAVE_FADE_CELLS_PER_PX.y, max(cells_per_px.x, cells_per_px.y));
+			if (seen > 0.0) {
+				vec3 relief = weave_relief(weave, UV * cells);
+				// The relief's slope across the screen, turned into the surface's
+				// own tilt: no tangents, so a sheared UV tilts it truly.
+				vec2 rise = relief.xy * cells;
+				float rise_x = dot(rise, ux);
+				float rise_y = dot(rise, uy);
+				vec3 r1 = cross(py, lit_normal);
+				vec3 r2 = cross(lit_normal, px);
+				float area = dot(px, r1);
+				vec3 tilt = sign(area) * (rise_x * r1 + rise_y * r2);
+				NORMAL = normalize(abs(area) * lit_normal - tilt * depth * seen);
+				// The hollows hold shadow and a mesh's holes show the dark under it.
+				float hollow = (1.0 - relief.z) * seen;
+				albedo.rgb *= 1.0 - hollow * (weave == 1 ? 0.12 : 0.10);
+				rough = mix(rough, min(rough + 0.12, 1.0), hollow);
+			}
+		}
+	}
 	ALBEDO = albedo.rgb;
-	ROUGHNESS = pbr.x;
+	ROUGHNESS = rough;
+	CLEARCOAT = finish.y;
+	CLEARCOAT_ROUGHNESS = finish.z;
 	METALLIC = pbr.y;
 	SPECULAR = 0.5;
 	RIM = pbr.z;

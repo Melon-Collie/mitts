@@ -63,6 +63,9 @@ func _ready() -> void:
 	_materials[S.SKIN].albedo_color = SkinToneRegistry.color_for(SkinToneRegistry.DEFAULT_INDEX)
 	_materials[S.SKIN].roughness = 0.85
 	_materials[S.HELMET].roughness = UniformPaint.ROUGH_HELMET
+	UniformPaint.lacquer(_materials[S.HELMET])
+	for slot: int in [S.PADS, S.GLOVES]:
+		_materials[slot].set_meta(BodyZonePaint.WEAVE_META, BodyZonePaint.Weave.LEATHER)
 	_build_jersey_paint()
 	_build_pants_paint()
 	# The sock's bands run down the shin from its top at the knee, as the

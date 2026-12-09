@@ -1138,6 +1138,7 @@ static func _build_skate_blade() -> ArrayMesh:
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = BLADE_STEEL_COLOR
 	steel.roughness = 0.25
+	steel.metallic = 0.6
 	BodyRim.apply(steel)
 	m.surface_set_material(BLADE_PART_RUNNER, steel)
 	return m

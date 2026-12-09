@@ -374,10 +374,8 @@ func _rebuild() -> void:
 	# correct on paper. BoxMesh works because its vertex order compensates.
 	# Materials are per-instance (cheap; emission/color exports apply without
 	# invalidating the cached meshes).
-	var kp_mat: StandardMaterial3D = _make_solid_material(kickplate_color, kickplate_emission_energy)
-	kp_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var board_mat: StandardMaterial3D = _make_solid_material(wall_color, wall_emission_energy)
-	board_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var kp_mat: ShaderMaterial = _make_board_material(kickplate_color, kickplate_emission_energy)
+	var board_mat: ShaderMaterial = _make_board_material(wall_color, wall_emission_energy)
 	var cap_mat: StandardMaterial3D = _make_solid_material(cap_rail_color, cap_rail_emission_energy)
 	cap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_add_band_instance(products.band_kickplate, kp_mat)
@@ -1291,6 +1289,17 @@ func _make_glass_material() -> ShaderMaterial:
 	mat.set_shader_parameter("tint", glass_color)
 	mat.set_shader_parameter("pane_bottom_y", wall_height + GLASS_LIFT)
 	return mat
+
+# A band of the boards the puck reaches: its color, worn with the marks pucks
+# and sticks leave, thickest at the ice.
+func _make_board_material(color: Color, emission_energy: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://Shaders/board_wear.gdshader")
+	mat.set_shader_parameter("color", color)
+	mat.set_shader_parameter("emission_energy", emission_energy)
+	mat.set_shader_parameter("wear_top_y", wall_height)
+	return mat
+
 
 func _make_solid_material(color: Color, emission_energy: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
