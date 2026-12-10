@@ -351,16 +351,17 @@ func _step_tick(delta: float) -> void:
 			var in_range: bool = dist <= PuckController.PICKUP_RADIUS \
 					and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_edge: bool = in_range and not _was_in_pickup_range
-			# A deliberate deflect (holding LMB without the puck) is NOT a pickup —
-			# suppress the speculative claim + optimistic pin so we don't predict a
-			# catch the host will resolve as a deflect (which would roll back). The
-			# deflect itself comes back authoritatively through the puck sync. A puckless
+			# A deliberate deflect or a hit (the deflect or the shoot button held
+			# without the puck) is NOT a pickup — suppress the speculative claim +
+			# optimistic pin so we don't predict a catch the host will resolve as a
+			# deflect or a hit (which would roll back). Either comes back
+			# authoritatively through the puck sync. A puckless
 			# one-timer wind-up (SLAPPER_CHARGE_WITHOUT_PUCK) is suppressed for the same
 			# reason: it's a redirect, not a corral. Front-running it would pin the puck
 			# to the raised wind-up blade (snapping it overhead for a frame) until the
 			# host confirm re-pinned it to the ice zone — the host catches the feed and
 			# it arrives through the puck sync.
-			if in_range and not skater.deflect_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
+			if in_range and not skater.deflect_intent and not skater.hit_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
 					and not skater.stick_tied \
 					and not skater.is_knocked_down \
 					and not StickCheckRules.is_stick_busy(skater.stick_check_phase) \

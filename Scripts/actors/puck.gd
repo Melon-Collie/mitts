@@ -103,6 +103,20 @@ var deflect_max_turn_deg: float = 25.0
 # lockout.
 @export var bobble_speed_threshold: float = 11.0
 @export var bobble_cooldown: float = 0.12
+# The hit (PuckCollisionRules.hit_velocity). The swung face throws the puck off
+# harder than a held one gives it back, since the hands drive through it: a
+# still puck leaves a full swing (the build's max_blade_speed, 10 m/s) at 17
+# m/s, between the quick pass and a loaded wrister.
+var hit_restitution: float = 0.7
+# Share of a feed's pace across the swing a hit keeps, as a one-timer's does.
+var hit_feed_grip: float = 0.25
+# The hands' swing pace (m/s, over the body's) from which the swing's face
+# starts to play the puck, and at which it is all the swing's. Below the first
+# a blade is only held out; a deliberate swing is well past the second.
+var hit_swing_min_speed: float = 1.5
+var hit_swing_full_speed: float = 4.0
+# The most pace a hit gives (m/s), however hard the feed it met.
+var hit_max_speed: float = 26.0
 # Poke exit speed scales with the blade-contest momentum (see
 # PuckCollisionRules.poke_strip_velocity): a soft poke floors at min, a hard sweep
 # squirts the puck up to max.
@@ -555,29 +569,45 @@ func apply_blade_deflect(skater: Skater) -> void:
 			deflect_normal_restitution, deflect_normal_restitution_min,
 			deflect_tangential_retain, deflect_speed_ref)
 
-	# Signed redirect as a fixed VERTICAL LAUNCH SPEED, so the tip's apex is
-	# consistent regardless of the incoming puck's pace — a hard tip no longer
-	# sails over the net. Reuses the shot loft solve (ShotMechanics.loft_y): it
-	# carves the lift out of the redirect's horizontal pace (energy-conserving,
-	# total speed unchanged), the same way a lofted shot trades pace for height.
-	# A dead-square knockdown collapses to ~zero speed (a bobble drop); skip the
-	# lift there — a smothered puck shouldn't pop off the ice.
-	var loft_vy: float = PuckCollisionRules.deflect_loft_speed(
-			skater.elevation_level,
-			deflect_low_loft_speed, deflect_mid_loft_speed, deflect_high_loft_speed,
-			deflect_down_loft_speed, is_airborne())
-	var horiz_speed: float = new_vel.length()
-	if not is_zero_approx(loft_vy) and horiz_speed > 0.001:
-		# loft_y gives the Y/XZ ratio that yields launch speed |loft_vy| at this
-		# horizontal pace; sign it for an up-tip (+) vs a down-knockdown (−).
-		var y_ratio: float = ShotMechanics.loft_y(horiz_speed, absf(loft_vy)) * signf(loft_vy)
-		var flat_dir: Vector3 = Vector3(new_vel.x, 0.0, new_vel.z).normalized()
-		new_vel = Vector3(flat_dir.x, y_ratio, flat_dir.z).normalized() * horiz_speed
-
+	new_vel = _lofted(new_vel, skater)
 	linear_velocity = new_vel
 	var is_bobble: bool = new_vel.length() < bobble_speed_threshold
 	_set_cooldown(skater, bobble_cooldown if is_bobble else deflect_cooldown)
 	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+
+# `flat_vel` lifted (or driven down) as the skater's loft level names it
+# (PuckCollisionRules.deflect_loft_speed): a fixed vertical launch speed carved
+# out of the horizontal pace by the shot loft solve (ShotMechanics.loft_y), total
+# speed unchanged. A puck knocked dead stays on the ice.
+func _lofted(flat_vel: Vector3, skater: Skater) -> Vector3:
+	var loft_vy: float = PuckCollisionRules.deflect_loft_speed(
+			skater.elevation_level,
+			deflect_low_loft_speed, deflect_mid_loft_speed, deflect_high_loft_speed,
+			deflect_down_loft_speed, is_airborne())
+	var horiz_speed: float = flat_vel.length()
+	if is_zero_approx(loft_vy) or horiz_speed <= 0.001:
+		return flat_vel
+	var y_ratio: float = ShotMechanics.loft_y(horiz_speed, absf(loft_vy)) * signf(loft_vy)
+	var flat_dir: Vector3 = Vector3(flat_vel.x, 0.0, flat_vel.z).normalized()
+	return Vector3(flat_dir.x, y_ratio, flat_dir.z).normalized() * horiz_speed
+
+
+# A blade swung at the loose puck (Skater.hit_intent): struck off it rather
+# than caught, along the swing.
+func apply_blade_hit(skater: Skater) -> void:
+	var closing: Vector3 = linear_velocity - skater.swing_velocity
+	closing.y = 0.0
+	var struck: Vector3 = PuckCollisionRules.hit_velocity(
+			linear_velocity, skater.swing_velocity, skater.velocity,
+			skater.get_blade_face_normal(closing),
+			PuckCollisionRules.deflect_restitution(closing.length(),
+					deflect_normal_restitution, deflect_normal_restitution_min, deflect_speed_ref),
+			deflect_tangential_retain, hit_restitution, hit_feed_grip,
+			hit_swing_min_speed, hit_swing_full_speed, hit_max_speed)
+	linear_velocity = _lofted(struck, skater)
+	_set_cooldown(skater, deflect_cooldown)
+	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+
 
 # The face the puck comes off. A deliberate tip (Q) presents the face that turns
 # it toward the side the blade is held on (PuckCollisionRules.tip_turn); any

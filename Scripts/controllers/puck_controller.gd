@@ -617,8 +617,8 @@ func _contest_blade_velocity(skater: Skater, raw_blade_vel: Vector3) -> Vector3:
 # Scans for a SECOND skater that would corral the same loose puck this tick — the
 # other half of a contest. Returns the first such skater (excluding `first`), or
 # null. Same eligibility gauntlet as the main pickup loop, minus the deflect
-# branches: a blade that would only tip the puck (lifted / deflect intent /
-# too fast for how near the line it is) isn't corralling, so it isn't a possession contest.
+# branches: a blade that would only tip or strike the puck (lifted / deflect or
+# hit intent / too fast for how near the line it is) isn't corralling, so it isn't a possession contest.
 # Host present-time only, and only invoked at the rare instant a pickup is about
 # to be granted, so it adds no per-tick cost on the common no-pickup path.
 func _find_contesting_corraller(first: Skater, skaters: Array, puck_curr: Vector3,
@@ -630,9 +630,11 @@ func _find_contesting_corraller(first: Skater, skaters: Array, puck_curr: Vector
 		if skater.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
 				or skater.current_shot_state == SkaterStateMachine.State.FOLLOW_THROUGH:
 			continue
-		# blade_up / deflect_intent already withdraw the stick; a committed body-check
-		# and a stick lift in progress do the same (stick off the ice — no corral).
-		if skater.blade_up or skater.deflect_intent or skater.hit_committed \
+		# blade_up / deflect_intent / hit_intent already withdraw the stick; a
+		# committed body-check and a stick lift in progress do the same (stick off
+		# the ice — no corral).
+		if skater.blade_up or skater.deflect_intent or skater.hit_intent \
+				or skater.hit_committed \
 				or skater.stick_tied \
 				or StickCheckRules.is_stick_busy(skater.stick_check_phase):
 			continue
@@ -775,6 +777,9 @@ func _check_interactions() -> void:
 				# redirected. The loft level signs the redirect (flat / up / down).
 				if skater.deflect_intent or skater.blade_up:
 					puck.apply_blade_deflect(skater)
+					break
+				if skater.hit_intent:
+					puck.apply_blade_hit(skater)
 					break
 				var puck_vel: Vector3 = puck.get_puck_velocity()
 				# Judged in the RECEIVER'S frame, by how near his blade is to the

@@ -803,6 +803,10 @@ var dive_layout: Vector2 = Vector2(0.0, -1.0)
 # (SkaterController._wants_deflect) and read host-side by PuckController's
 # loose-puck gate. Recomputed from replayed inputs, so never replicated.
 var deflect_intent: bool = false
+# Hit intent: holding the shoot button WITHOUT the puck. The blade strikes a
+# loose puck it meets instead of catching it (Puck.apply_blade_hit). Set and
+# read as deflect_intent is, and never replicated for the same reason.
+var hit_intent: bool = false
 # Share of blade_lift_height a deflect's press read the puck at (DeflectReachRules).
 var deflect_lift_share: float = 0.0
 # Eased toward the lift share; drives SkaterIKCoordinator.blade_y_local's lift.
@@ -859,6 +863,11 @@ var is_braced: bool = false
 var shot_charge: float = 0.0
 var slapper_aim_dir: Vector3 = Vector3.ZERO
 var blade_world_velocity: Vector3 = Vector3.ZERO
+# The blade's horizontal world velocity over the last SWING_SMOOTH_S or so: the
+# swing a hit strikes with. One tick's blade_world_velocity is the cursor's
+# noise; a swing is what the blade has been doing.
+var swing_velocity: Vector3 = Vector3.ZERO
+const SWING_SMOOTH_S: float = 0.05
 var _prev_blade_world_pos: Vector3 = Vector3.ZERO
 # Last known-finite body position, cached each tick before the integration step so
 # the non-finite guard (_sanitize_physics_state) can restore a sane position if
@@ -1196,6 +1205,9 @@ func _physics_process(delta: float) -> void:
 	var blade_world_pos: Vector3 = upper_body.to_global(blade.position)
 	blade_world_velocity = (blade_world_pos - _prev_blade_world_pos) / delta
 	_prev_blade_world_pos = blade_world_pos
+	swing_velocity = swing_velocity.lerp(
+			Vector3(blade_world_velocity.x, 0.0, blade_world_velocity.z),
+			1.0 - exp(-delta / SWING_SMOOTH_S))
 	if _draw.is_tracking():
 		_draw.update(delta, blade_world_velocity)
 	if tick_pose_update.is_valid():
@@ -3028,6 +3040,7 @@ func reseed_blade_history() -> void:
 	_prev_blade_contact = get_blade_contact_global()
 	_prev_blade_world_pos = upper_body.to_global(blade.position)
 	blade_world_velocity = Vector3.ZERO
+	swing_velocity = Vector3.ZERO
 	_pin_prev_valid = false
 
 
