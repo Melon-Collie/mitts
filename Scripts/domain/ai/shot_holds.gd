@@ -274,19 +274,14 @@ func pass_wait(needed: float) -> float:
 	return maxf(_pass_blade_s, _pass_turn_s)
 
 
-# The holds for a shot along `aim`: each one's share is the load along `aim`,
-# and the reaches and the snapshot sit either side of `line` (the aim when none
-# is given), so a caller whose aim swings between holes keeps its spots.
 func solve_shot(aim: Vector2, puck_offset: Vector2, velocity: Vector2,
-		facing: Vector2, line: Vector2 = Vector2.ZERO) -> void:
-	if line.length_squared() < 0.0001:
-		line = aim
+		facing: Vector2) -> void:
 	origin = puck_offset
 	pocket(aim, velocity, facing)
 	_fill_pulled(0, pocket_result.dir, aim, pocket_result.facing, facing, velocity)
 	count = 1
 	for side: int in 2:
-		var dir: Vector2 = line.normalized().rotated(PI * 0.5 if side == 0 else -PI * 0.5)
+		var dir: Vector2 = aim.normalized().rotated(PI * 0.5 if side == 0 else -PI * 0.5)
 		if dir.dot(pocket_result.dir) > 0.999:
 			continue
 		FacingRules.solve(_facing, facing, dir, velocity, false, false, is_left_handed,
@@ -295,7 +290,7 @@ func solve_shot(aim: Vector2, puck_offset: Vector2, velocity: Vector2,
 			continue
 		_fill_pulled(count, dir, aim, _facing.target, facing, velocity)
 		count += 1
-	var snap: Vector2 = snap_dir(line)
+	var snap: Vector2 = snap_dir(aim)
 	FacingRules.solve(_facing, facing, snap, velocity, false, false, is_left_handed, facing_cfg)
 	if not _facing.pivoting:
 		_fill_pulled(count, snap, aim, _facing.target, facing, velocity,

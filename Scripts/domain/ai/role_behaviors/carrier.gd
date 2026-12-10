@@ -622,12 +622,10 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 	# goalie's budget, at the odds the puck survives the pull and the charge
 	# (price_keep). The compare is strictly greater, so a tie keeps the first
 	# listed: the pocket.
-	# The shot is the field's pick (AIShotOdds) from the base release, so each
-	# hold's load share, the aim and the loft describe one shot: a share priced
-	# toward the net centre for an aim elsewhere is a load the press then waits
-	# on and never sees. The holds are laid out off the line to the net centre
-	# all the same: laid out off the pick, a near tie between a hole either side
-	# of the keeper swung every spot with it.
+	# The shot is the field's pick (AIShotOdds) from the base release, so the
+	# hold, its load share, the aim and the loft all describe one shot: a hold
+	# solved toward the net centre for an aim elsewhere prices a load the press
+	# then waits on and never sees.
 	_shot_pick.aim = Vector3.INF
 	var opp_keeper: GoalieNetworkState = snapshot.goalie_states.get(1 - ctx.team_id)
 	var keeper_now: Vector3 = Vector3.INF
@@ -653,9 +651,7 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		_field.holds.solve_shot(Vector2(shot_dir.x, shot_dir.z),
 				Vector2(puck_now.x - self_pos.x, puck_now.z - self_pos.z),
 				Vector2(horizontal_velocity.x, horizontal_velocity.z),
-				snapshot.skater_states[ctx.peer_id].facing,
-				Vector2(attacking_goal.x - wrister_base_release.x,
-						attacking_goal.z - wrister_base_release.z))
+				snapshot.skater_states[ctx.peer_id].facing)
 		_field.holds.price_keep(self_pos, Vector2(horizontal_velocity.x, horizontal_velocity.z),
 				snapshot.skater_states[ctx.peer_id].facing,
 				ctx.self_shot_lookahead_s, _field.opponents,
