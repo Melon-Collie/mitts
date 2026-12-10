@@ -140,6 +140,17 @@ func test_the_pivot_turns_him_at_its_rate_and_stops_on_its_facing() -> void:
 				"%.1f: in the time its rate and its edges give" % turn)
 
 
+func test_the_pivot_takes_the_time_the_route_plans() -> void:
+	for turn: float in [0.05, 0.2, 0.4, -0.5, 0.8, -1.2, 2.5]:
+		_motor = KeeperMotor.new()
+		_motor.face(turn)
+		var t: float = 0.0
+		while not _motor.is_idle() and t < 3.0:
+			_motor.step(DT)
+			t += DT
+		assert_almost_eq(t, _motor.route.pivot_time(turn), 1.5 * DT, "%.2f rad" % turn)
+
+
 # Turned, a T-push goes straight to a spot off his line, and a shuffle to
 # where the spot falls on it.
 func test_footwork_goes_in_his_turned_frame() -> void:

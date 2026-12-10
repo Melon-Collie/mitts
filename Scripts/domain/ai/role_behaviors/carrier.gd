@@ -301,6 +301,10 @@ var _phase_best_pass_rim_pace: float = 0.0
 var _phase_dump_score: float = -INF
 var _phase_dump_dir: Vector3 = Vector3.ZERO
 var _phase_dump_pace: float = 0.0
+# A pull within this of the keeper's leg read is one he reads. The pull's time
+# is a float quotient, and one equal to the read would land either side of it.
+const _READ_SLACK_S: float = 0.0001
+
 # The field's shot from this eval's base release (_pick_fire_phase): the holds
 # are solved toward its aim, and a committed SHOOT fires it.
 var _shot_pick := AIShotOdds.Pick.new()
@@ -671,7 +675,8 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		var keeper_at: Vector3 = keeper_now
 		var keeper_vel_at: float = keeper_vel_x
 		var keeper_yaw_at: float = keeper_yaw
-		if keeper_now.is_finite() and pull_s > AIGoalieModel.goalie_leg_delay_s:
+		if keeper_now.is_finite() \
+				and pull_s - AIGoalieModel.goalie_leg_delay_s > -_READ_SLACK_S:
 			var charged_at: Vector3 = self_pos + hold + horizontal_velocity * pull_s
 			var to_net: Vector3 = attacking_goal - charged_at
 			to_net.y = 0.0

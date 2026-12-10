@@ -102,6 +102,36 @@ func test_a_still_spot_is_glided_to_and_stopped_on_in_time() -> void:
 	_checked("a still spot")
 
 
+# Whichever way the spot lies and however far, the stroke takes him up to the
+# speed it is for and he glides on at it: one that followed the closing gap
+# back down would bring him in late.
+func test_a_stroke_glides_on_at_the_speed_it_reached() -> void:
+	for degrees: float in [0.0, 25.0, 45.0, 70.0, 90.0, -45.0, 135.0, 180.0]:
+		for d: float in [0.15, 0.3, 0.5, 0.65, 0.8, 0.95]:
+			_motor = KeeperMotor.new()
+			var way := Vector2.RIGHT.rotated(deg_to_rad(degrees))
+			_motor.go_to(way * d, 0.0)
+			var planned: float = _motor.time_to_goal()
+			var what: String = "%.2f m at %.0f deg" % [d, degrees]
+			var t: float = 0.0
+			var top: float = 0.0
+			var slowed_at: float = -1.0
+			while not _motor.is_idle() and t < 3.0:
+				_motor.step(DT)
+				t += DT
+				var speed: float = _motor.glide.velocity.length()
+				# The stroke's last tick may carry him a tick's push past what the
+				# gap, a tick shorter by then, is for.
+				if slowed_at < 0.0 and speed < top - _motor.glide.accel * DT:
+					slowed_at = Vector2(_motor.x, _motor.z).distance_to(way * d)
+				top = maxf(top, speed)
+			# From `top`, the edge stop starts a tick's travel before the spot it
+			# stops on.
+			var stop_m: float = top * top / (2.0 * _motor.glide.accel * GameRules.GOALIE_EDGE_STOP_DECEL_RATIO)
+			assert_lt(slowed_at, stop_m + 2.0 * top * DT, "%s: no slower until the stop" % what)
+			assert_almost_eq(t, planned, 1.5 * DT, "%s: in the time planned" % what)
+
+
 func test_a_spot_that_turns_back_on_him_is_followed_unbroken() -> void:
 	var spot := Vector2(0.0, -1.0)
 	var v := Vector2(2.4, 0.4)
