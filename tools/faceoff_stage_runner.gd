@@ -142,9 +142,10 @@ func _watch(trial: int, dot: Vector2) -> void:
 				AIPossessionState.State.keys()[coord.brain_state(0)],
 				AIPossessionState.State.keys()[coord.brain_state(1)]])
 		for brain: TeamBrain in GameManager.team_brains:
-			print("[faceoff]     brain T%d held_by=%d owner=%d override=%s threats=%s" % [
+			print("[faceoff]     brain T%d held_by=%d owner=%d override=%s rush=%s threats=%s" % [
 					brain.team_id, brain.get("_held_by"), brain.get("_pressure_owner_peer"),
-					AIRoleSlots.label(brain.pressure_slot_override()), brain.threat_assignments])
+					AIRoleSlots.label(brain.pressure_slot_override()),
+					AIRushRead.Mode.keys()[brain.rush_read.mode], brain.threat_assignments])
 		for rec: PlayerRecord in reg.all().values():
 			if rec.skater == null or not (rec.controller is AIController):
 				continue

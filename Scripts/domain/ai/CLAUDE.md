@@ -1592,7 +1592,17 @@ reaches back into what remains.
   forecheck line pair, F3, the high slot, the trailing valve — go through
   `offensive_station_target`: hold the forward stand (leashed to the play), or
   give it up — to `numbers_floor`, goal-side of the deepest attacker behind it,
-  while we still have the puck; to the retreat floor once we don't. "Behind" is
+  while we still have the puck. Once we don't, their puck coming at us moves a
+  station only from inside the gap it has to keep on it: the ladder's gap plus
+  the ground the puck's man gains on it from a standstill, the stand BACK_STRONG
+  takes (`_gap_shortfall_m`). Inside it the station backs down its own lane by
+  what the gap asks or the numbers do, and no further than its home post
+  (`_their_puck_floor`), so the forecheck's D pair gives ice in step with a
+  carrier and is on the ladder's stand when the shape turns to transition
+  defence. Never send it home on the puck's pace toward our net alone: a
+  carrier leaving his corner with F1 on him, or a puck knocked loose off a
+  draw, is the length of their zone from the line, and both D skated out to
+  our blue line while the forecheck was still on. "Behind" is
   a race (`AIRoleRushD.race_depth_to_net`), each side turning first from where
   it faces: a point faces up the ice and a man breaking for our net does not,
   and raced square to our net he read as level until he was past. *The two

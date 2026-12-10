@@ -78,7 +78,8 @@ Doctrine: [The defensive verbs](CLAUDE.md#the-defensive-verbs),
 Facts per slot (`[label, reactive, pressurer]`) live in `role_slots.gd:_SLOT_INFO`.
 Shared station bounds: `last_man_discipline.gd:offensive_station_target` (OST) /
 `neutral_station_target` (NST) = `may_hold_forward_stand` + `numbers_floor` /
-`station_retreat_floor` + `pull_into_play`.
+`_their_puck_floor` (their puck: the gap, no deeper than `station_retreat_floor`)
++ `pull_into_play`.
 
 | slot (size: state) | module:func | reads (ctx) | decides | fallback | tests |
 |---|---|---|---|---|---|
