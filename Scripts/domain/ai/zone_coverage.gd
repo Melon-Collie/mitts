@@ -175,6 +175,44 @@ static func behind_every_holder(snapshot: WorldSnapshot, slots: Dictionary,
 	return in_an_area
 
 
+# The zone body already on an opposing carrier: of `peers` goal-side of him
+# down his line to our net and inside a cover envelope of him, the nearest, a
+# tie to the lower peer id. `prev_owner` keeps him out to the release margin.
+# -1 with no opposing carrier, with nobody on him, or when the holder of the
+# area the puck is in (`slots`: peer → slot) is on him: the area rule stands.
+static func on_carrier(snapshot: WorldSnapshot, team_id: int, team_id_by_peer: Dictionary,
+		strong_x: float, own_goal_z: float, slots: Dictionary, peers: Array,
+		prev_owner: int) -> int:
+	if snapshot == null or snapshot.puck_state == null:
+		return -1
+	var carrier: int = snapshot.puck_state.carrier_peer_id
+	var cs: SkaterNetworkState = snapshot.skater_states.get(carrier)
+	if cs == null or team_id_by_peer.get(carrier, team_id) == team_id:
+		return -1
+	var area_slot: int = pressure_owner(strong_x, own_goal_z, snapshot.puck_state.position)
+	var to_net := Vector2(-cs.position.x, own_goal_z - cs.position.z).normalized()
+	var best_pid: int = -1
+	var best: float = INF
+	for pid: int in peers:
+		var s: SkaterNetworkState = snapshot.skater_states.get(pid)
+		if s == null:
+			continue
+		var rel := Vector2(s.position.x - cs.position.x, s.position.z - cs.position.z)
+		var dist: float = rel.length()
+		var within: float = AIRushRead.cover_envelope_m() \
+				+ (AREA_RELEASE_MARGIN_M if pid == prev_owner else 0.0)
+		if rel.dot(to_net) <= 0.0 or dist >= within:
+			continue
+		if slots.get(pid, AIRoleSlots.Slot.NONE) == area_slot:
+			return -1
+		if pid == prev_owner:
+			dist = 0.0
+		if dist < best or (dist == best and pid < best_pid):
+			best = dist
+			best_pid = pid
+	return best_pid
+
+
 static func _net_distance(own_goal_z: float, pos: Vector3) -> float:
 	return Vector2(pos.x, pos.z - own_goal_z).length()
 

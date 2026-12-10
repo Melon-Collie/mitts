@@ -18,24 +18,43 @@ const BEHIND_HOLD_EXTRA_M: float = 1.8
 # move it.
 const PLAY_CONNECTION_FLIGHT_S: float = 1.1
 
+static var _approach := AICarrierApproach.new()
+
 
 # True when a station may keep its forward stand. It is lost only when they have
-# it and it is coming at us, or somebody is behind us and nobody covers for us —
-# never because control is contested.
+# it and it is coming at us inside the gap we have to keep on it, or somebody is
+# behind us and nobody covers for us — never because control is contested.
 static func may_hold_forward_stand(ctx: RoleContext, was_holding: bool,
 		stand: Vector3) -> bool:
 	var read: AIRushRead = ctx.rush_read
 	# An unwired read knows nothing: hold the shape.
 	if not read.is_live:
 		return true
-	if not _we_possess(ctx) and read.mode == AIRushRead.Mode.RUSH:
-		# THEIR puck: possession alone is no reason to bail — a bottled carrier is
-		# exactly who you pinch on. The trigger is that they are moving out
-		# (Mode.RUSH); bottled or turning back reads REGROUP: hold.
+	if not _we_possess(ctx) and read.mode == AIRushRead.Mode.RUSH \
+			and _gap_shortfall_m(ctx, stand) > (0.0 if was_holding else -BEHIND_HOLD_EXTRA_M):
 		return false
 	# The numbers half: nobody behind us, or somebody covering for us if we get
 	# beaten. `was_holding` makes it hysteretic — see _attacker_behind.
 	return has_support_behind(ctx) or not _attacker_behind(ctx, stand, was_holding)
+
+
+# How far inside the gap this body has to keep on their puck `stand` is, down
+# the puck's line to our net (negative: that far outside it, where holding gives
+# up nothing). The gap is the ladder's there plus the ground the puck's man
+# gains on him while he builds to its pace from a standstill
+# (AIRoleRushD.standing_cushion_m): the stand BACK_STRONG takes on it. A loose
+# puck is a carrier nobody is holding, at its own pace.
+static func _gap_shortfall_m(ctx: RoleContext, stand: Vector3) -> float:
+	var subject: Vector3 = AIRoleReads.resolve_defensive_play_ref(ctx)
+	if not subject.is_finite():
+		return 0.0
+	AIDefensiveVerbs.fill_approach(ctx, subject,
+			AIRoleReads.resolve_play_ref_velocity(ctx), _approach)
+	var depth: float = (stand.x - subject.x) * _approach.dir_net.x \
+			+ (stand.z - subject.z) * _approach.dir_net.z
+	return AIRoleRushD.ladder_gap_m(subject, ctx.own_goal_dir, ctx.self_blade_reach,
+			AIRoleRushD.standing_cushion_m(ctx, _approach, ctx.rush_read.carrier_peer)) \
+			- depth
 
 
 # True when one of ours carries the puck — whether a station is making a pinch
@@ -94,7 +113,7 @@ static func pull_into_play(ctx: RoleContext, target: Vector3) -> Vector3:
 
 # The whole offensive-station decision: hold the forward stand (leashed to the
 # play) while the read allows it; else restore the numbers layer if we still
-# have the puck, or retreat to structure if we don't.
+# have the puck, or back off theirs if we don't.
 static func offensive_station_target(ctx: RoleContext, stand: Vector3,
 		was_holding: bool, as_back_layer: bool = false) -> Vector3:
 	if may_hold_forward_stand(ctx, was_holding, stand):
@@ -103,7 +122,24 @@ static func offensive_station_target(ctx: RoleContext, stand: Vector3,
 		# No leash on a retreat: clamping a recovery back up-ice toward the puck
 		# would undo the coverage the read just called for.
 		return numbers_floor(ctx, stand)
-	return station_retreat_floor(ctx, stand, as_back_layer)
+	return _their_puck_floor(ctx, stand, as_back_layer)
+
+
+# The retreat from their puck: down this station's own lane as far as the gap
+# asks (_gap_shortfall_m) or the numbers do (numbers_floor), whichever is deeper,
+# and no further than its home post (station_retreat_floor). So a station backs
+# off a carrier in step with him, at the stand transition defence takes on him
+# when the shape changes, and is home only once he has skated it there.
+static func _their_puck_floor(ctx: RoleContext, stand: Vector3,
+		as_back_layer: bool) -> Vector3:
+	var own_dir: float = ctx.own_goal_dir
+	var floor_pos: Vector3 = numbers_floor(ctx, stand)
+	if ctx.rush_read.mode == AIRushRead.Mode.RUSH:
+		var gap_z: float = stand.z + own_dir * maxf(_gap_shortfall_m(ctx, stand), 0.0)
+		if own_dir * gap_z > own_dir * floor_pos.z:
+			floor_pos = Vector3(stand.x, 0.0, gap_z)
+	var home: Vector3 = station_retreat_floor(ctx, stand, as_back_layer)
+	return home if own_dir * floor_pos.z > own_dir * home.z else floor_pos
 
 
 # The last-man bound for the NEUTRAL shapes (3v3 FLANK, 5v5 DBACK): the same

@@ -269,11 +269,20 @@ a shot gone wide — keeps the attack's shape. Who released it and from where is
 all the read uses; whom it was meant for is never published.
 
 **The forecheck is the 1-2-2** (3v3: the 1-1-1). F1 pressures the puck (PRESSURE);
-F2 reacts in front of their net (`F2_NET`: the breakout-feed argmax centred in the
-slot, where the reverse, the D-to-D behind the net and the net-front outlet run);
+F2 reacts in front of their net (`F2_NET`: the breakout argmax centred in the
+slot, where the reverse and the net-front outlet run);
 F3 supports on the near wall (5v5 `F3_WALL`, the same argmax at half-wall height,
 who also fills the strong point while its D pinches; 3v3 `F3_HIGH`, high on the
 near wall at their line); the D pair holds their line, ready.
+
+**The second layer takes ice off the breakout, not threat off our net.** F2 and
+F3_WALL stand where their body leaves the breakout least
+(`AIRoleForecheck._breakout_on_offer`): each outlet's feed at the odds its lane
+is open × the ice it gains toward our end, plus the carrier's own skate out to
+their line, read as a lane at a skater's pace. Never score it by the feed's
+threat to our net: from their end that is nothing for every outlet, every spot
+scores alike, and both forwards stand where the draw left them while the
+carrier skates it out between them.
 
 **The set shape is the 1-1-3** (3v3: the 1-2), **filled from the back.** Our line's
 posts elect first, each with a deadline — the carrier's arrival there less the
@@ -625,6 +634,11 @@ role reads it for itself: the weak D holds the middle of the line, HIGH_SLOT /
 F3_WALL takes the vacated point. So it fires however he got deep (pinch, chase,
 battle), and releases when he is back. The D slots race the lateral trip
 (`SlotSpec.lateral_race`) precisely so a pinching D keeps his job while it runs.
+While a D is that deep, HIGH_SLOT is elected by the race to his point, by any
+forward (`AIRoleSlots5._race_the_high_slot_to_a_vacated_point`), since that is
+where its holder is sent. Raced to its post in the slot, a D who lost the puck
+low left the label on a winger at the far post, who skated the length of the
+zone up past the forward already beside the point.
 
 **A D who carries off his point is covered by the election, once.** He holds
 CARRIER, not a point, so no role can read his slot. His own point (the one
@@ -730,6 +744,20 @@ with a teammate elected to race it (`closest_to_puck_by_team`) is HIS, not the
 area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
+
+**The body on the carrier keeps him.** The area rule names the puck's owner by
+where the puck is, and the bodies are not always where their areas are: off a
+lost draw the dot is the strong D's low ice, while our centre stands a stride
+goal-side of theirs and the strong D is out on the boards. So while a zone body
+is goal-side of the carrier inside a cover envelope of him, and the holder of
+the puck's area is not, that body owns him (`AIZoneCoverage.on_carrier`,
+published as `pressure_slot_override` like the carrier coming at pace), and
+keeps him to the release margin until the area's holder is on him. It is the
+rule a covered man is kept by (`behind_every_holder`), read on the carrier.
+Left to the area, the centre skated off to a winger's post, the strong D came
+in from the boards, and the net-front D, handed the winger he left, stood in
+the feed lane to him beside the dot: two D on one spot and the net front
+empty. A man down the areas alone stand: the wedge stays home.
 
 **A label follows its man.** The strong/weak zone labels — the D pair and the
 winger pair (`AIRoleSlots5.zone_pair_partner`) — are raced to their posts, not
@@ -1012,12 +1040,21 @@ all. Unbounded there the ladder saturates at its 3-stick ceiling, held as a hard
 floor by the gap clamp, so the forechecker cannot close even in principle (his
 poke reaches ~1.9 m).
 
-The domain read is the shared `AIRoleRushD.should_gap_up`, not a zone test. Its
+Two reads bound it. The first is the forecheck: the carrier in his own zone
+(`AIActionScoring.in_offensive_zone`), the pressurer in it with him, and a
+teammate home behind (`AILastManDiscipline.has_support_behind`). That is a
+gap-up whatever the carrier is doing, and the stand goes to the puck
+(`_gap_to_the_puck`) unless a teammate is already on him, whose ice that is.
+`should_gap_up` alone lets a carrier wheeling at pace across his own end back
+onto the ladder and its ramp cushion, which stands F1 ten metres off him. A
+pressurer still outside the zone, or with nobody behind him, is not
+forechecking yet and keeps the read below.
+
+Outside his zone the read is the shared `AIRoleRushD.should_gap_up`. Its
 "not coming at pace" clause (`AIRoleRushD.is_stalled`: closing under
-`GAP_UP_CLOSING_M_S` with no head start to build) is satisfied by construction by
-a D retrieving behind his own goal line, so the two
-carrier-owning roles agree at the TRANS_DEFENSE → DZONE handoff exactly as they
-do on the ladder itself.
+`GAP_UP_CLOSING_M_S` with no head start to build) is what the two
+carrier-owning roles agree on at the TRANS_DEFENSE → DZONE handoff, exactly as
+they do on the ladder itself.
 
 ### A marker with no man is the carrier's next layer
 
@@ -1555,7 +1592,17 @@ reaches back into what remains.
   forecheck line pair, F3, the high slot, the trailing valve — go through
   `offensive_station_target`: hold the forward stand (leashed to the play), or
   give it up — to `numbers_floor`, goal-side of the deepest attacker behind it,
-  while we still have the puck; to the retreat floor once we don't. "Behind" is
+  while we still have the puck. Once we don't, their puck coming at us moves a
+  station only from inside the gap it has to keep on it: the ladder's gap plus
+  the ground the puck's man gains on it from a standstill, the stand BACK_STRONG
+  takes (`_gap_shortfall_m`). Inside it the station backs down its own lane by
+  what the gap asks or the numbers do, and no further than its home post
+  (`_their_puck_floor`), so the forecheck's D pair gives ice in step with a
+  carrier and is on the ladder's stand when the shape turns to transition
+  defence. Never send it home on the puck's pace toward our net alone: a
+  carrier leaving his corner with F1 on him, or a puck knocked loose off a
+  draw, is the length of their zone from the line, and both D skated out to
+  our blue line while the forecheck was still on. "Behind" is
   a race (`AIRoleRushD.race_depth_to_net`), each side turning first from where
   it faces: a point faces up the ice and a man breaking for our net does not,
   and raced square to our net he read as level until he was past. *The two

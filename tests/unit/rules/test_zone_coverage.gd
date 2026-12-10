@@ -341,3 +341,55 @@ func test_a_man_down_the_perimeter_stays_given_up() -> void:
 			"the one up the ice does not hand his point man to the wedge")
 	assert_true(_behind(snap, slots, _pt(0.5, 7.0), false, true),
 			"a man in the tip's third with the tip not back is the base's")
+
+
+# ── on_carrier: the body already on him keeps him ────────────────────────────
+
+# Bodies by peer: 200 is their carrier, `area_holder` ours who holds the area
+# his puck is in.
+func _on_carrier(bodies: Dictionary, area_holder: int, prev_owner: int = -1) -> int:
+	var snap := WorldSnapshot.new()
+	var team_map: Dictionary = {}
+	var slots: Dictionary = {}
+	for pid: int in bodies:
+		var s := SkaterNetworkState.new()
+		s.position = bodies[pid]
+		snap.skater_states[pid] = s
+		team_map[pid] = 1 if pid == 200 else 0
+	var puck := PuckNetworkState.new()
+	puck.carrier_peer_id = 200
+	puck.position = bodies[200]
+	snap.puck_state = puck
+	var peers: Array = bodies.keys()
+	peers.erase(200)
+	slots[area_holder] = AIZoneCoverage.pressure_owner(1.0, NET_Z, puck.position)
+	return AIZoneCoverage.on_carrier(snap, 0, team_map, 1.0, NET_Z, slots, peers, prev_owner)
+
+
+func test_the_body_goal_side_of_the_carrier_and_on_him_owns_him() -> void:
+	# A lost draw: their centre on the dot, ours a stride goal-side of him, the
+	# D whose area the dot is in out on the boards.
+	var bodies: Dictionary = {200: _pt(-6.7, 7.5), 1: _pt(-6.7, 4.7), 4: _pt(-11.4, 5.2)}
+	assert_eq(_on_carrier(bodies, 4), 1, "the man on him has him")
+
+
+func test_the_areas_holder_on_the_carrier_keeps_the_area_rule() -> void:
+	var bodies: Dictionary = {200: _pt(-6.7, 7.5), 1: _pt(-6.7, 4.7), 4: _pt(-8.0, 6.0)}
+	assert_eq(_on_carrier(bodies, 4), -1, "his area's holder is on him: nothing to override")
+
+
+func test_a_body_behind_the_carrier_or_out_of_reach_does_not_own_him() -> void:
+	var up_ice: Dictionary = {200: _pt(-6.7, 7.5), 1: _pt(-6.7, 9.5), 4: _pt(-11.4, 0.5)}
+	assert_eq(_on_carrier(up_ice, 4), -1, "up the ice of him is not on him")
+	var far: float = AIRushRead.cover_envelope_m() + 0.5
+	var off: Dictionary = {200: _pt(0.0, 12.0), 1: _pt(0.0, 12.0 - far), 4: _pt(9.0, 2.0)}
+	assert_eq(_on_carrier(off, 4), -1, "outside a cover envelope is not on him")
+	assert_eq(_on_carrier(off, 4, 1), 1, "but the man who had him keeps him to the release margin")
+
+
+func test_two_bodies_on_the_carrier_the_one_who_had_him_keeps_him() -> void:
+	var bodies: Dictionary = {200: _pt(0.0, 12.0), 1: _pt(0.5, 10.5), 2: _pt(-0.5, 10.0),
+			4: _pt(9.0, 2.0)}
+	assert_eq(_on_carrier(bodies, 4), 1, "the nearer takes him")
+	assert_eq(_on_carrier(bodies, 4, 2), 2, "and the incumbent is not swapped off him")
+

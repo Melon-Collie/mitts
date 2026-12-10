@@ -261,6 +261,36 @@ func test_a_covered_point_stays_covered_until_the_d_is_back_on_it() -> void:
 			"a forward already covering keeps a point; got %s" % str(held))
 
 
+func test_a_point_its_d_has_left_is_the_high_slot_of_the_forward_beside_it() -> void:
+	# The RD carried down off the strong point and has just lost the puck there,
+	# still skating in. The C was covering his point and is a few strides from
+	# it; the LW held the high slot from low on the far wall. The high slot's job
+	# is that point now, so it is the C's: raced to its post in the slot it went
+	# to the LW, who skated the length of the zone up past him (#942's four high).
+	var skaters: Array = [
+		[1, 0, Vector3(-1.7, 0, -13.2), Vector3(-3.5, 0, 3.0)],   # C, heading up to the point
+		[2, 0, Vector3(5.6, 0, -21.3), Vector3(-4.0, 0, 0.0)],    # LW, low on the far wall
+		[3, 0, Vector3(-0.9, 0, -23.2)],                           # RW, net front
+		[4, 0, Vector3(2.7, 0, -9.4)],                             # LD on the weak point
+		[5, 0, Vector3(-4.4, 0, -16.2), Vector3(-1.0, 0, -4.0)],  # RD, 8.6 m inside the line
+	]
+	var prev: Dictionary = {1: AIRoleSlots.Slot.POINT_STRONG, 2: AIRoleSlots.Slot.HIGH_SLOT,
+			3: AIRoleSlots.Slot.NET_FRONT, 4: AIRoleSlots.Slot.POINT_WEAK,
+			5: AIRoleSlots.Slot.CARRIER}
+	var a: Dictionary = _assign(skaters, AIPossessionState.State.OZONE, -1, -16.5, -3.9,
+			prev, -1.0)
+	assert_eq(a[5], AIRoleSlots.Slot.POINT_STRONG, "the D keeps his label; got %s" % str(a))
+	assert_eq(a[1], AIRoleSlots.Slot.HIGH_SLOT,
+			"the forward beside the point covers it; got %s" % str(a))
+	assert_eq(a[2], AIRoleSlots.Slot.FINISHER, "the low winger stays low; got %s" % str(a))
+	# Back on his point, the high slot is raced to its own post again.
+	skaters[4] = [5, 0, Vector3(-6.7, 0, -9.6)]
+	var home: Dictionary = _assign(skaters, AIPossessionState.State.OZONE, -1, -16.5, -3.9,
+			prev, -1.0)
+	assert_eq(home[2], AIRoleSlots.Slot.HIGH_SLOT,
+			"with both D home the slot's holder keeps it; got %s" % str(home))
+
+
 func _forward_on_a_point(a: Dictionary) -> bool:
 	for pid: int in [1, 2, 3]:
 		if a.get(pid, -1) in [AIRoleSlots.Slot.POINT_STRONG, AIRoleSlots.Slot.POINT_WEAK]:

@@ -741,6 +741,46 @@ func test_a_stalled_carrier_leaves_the_puck_to_its_area() -> void:
 	assert_eq(brain.pressure_slot_override(), AIRoleSlots.Slot.NONE)
 
 
+# 5v5, a draw lost at our left dot (team 0 defends +z): their centre (200) has it
+# on the dot, ours (100) a stride goal-side of him, our wingers inside, one D on
+# the boards and one in front of the net.
+func _lost_draw_snapshot() -> WorldSnapshot:
+	var snap := WorldSnapshot.new()
+	for entry: Array in [
+			[100, Vector3(-6.7, 0.0, 22.5)], [110, Vector3(-2.0, 0.0, 21.9)],
+			[120, Vector3(-0.8, 0.0, 21.9)], [130, Vector3(-11.4, 0.0, 21.9)],
+			[140, Vector3(-2.0, 0.0, 23.9)],
+			[200, Vector3(-6.7, 0.0, 19.6)], [210, Vector3(-2.0, 0.0, 20.1)],
+			[220, Vector3(-11.4, 0.0, 20.1)], [230, Vector3(1.2, 0.0, 8.8)],
+			[240, Vector3(-6.7, 0.0, 8.8)]]:
+		var s := SkaterNetworkState.new()
+		s.position = entry[1]
+		snap.skater_states[entry[0]] = s
+	var puck := PuckNetworkState.new()
+	puck.carrier_peer_id = 200
+	puck.position = Vector3(-6.2, 0.0, 20.2)
+	snap.puck_state = puck
+	return snap
+
+
+func test_a_lost_draw_is_the_centres_who_is_already_on_their_centre() -> void:
+	var team_map: Dictionary = {100: 0, 110: 0, 120: 0, 130: 0, 140: 0,
+			200: 1, 210: 1, 220: 1, 230: 1, 240: 1}
+	var brain := TeamBrain.new(TEAM_ID, team_map, {}, 5,
+			{100: 0, 110: 1, 120: 2, 130: 3, 140: 4})
+	brain.force_retick()
+	brain.tick(0.001, _lost_draw_snapshot())
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.pressure_slot_override(), brain.slot_assignments[100],
+			"the man on the carrier owns him, whatever area the dot is in")
+	assert_false(brain.threat_assignments.has(100), "and he covers no one else")
+	var covered: Array = brain.threat_assignments.values()
+	covered.sort()
+	assert_eq(covered.size(), 4, "the other four each take a man: %s" % [brain.threat_assignments])
+	for i: int in covered.size() - 1:
+		assert_ne(covered[i], covered[i + 1], "no man is covered twice")
+
+
 # 5v5 neutral zone: their carrier up the middle at the red line at pace, two
 # wingers wide of him; our D pair back, one (140) in front of him, one (130)
 # wide on the strong side; our forwards caught up the ice behind the play.

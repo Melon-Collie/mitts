@@ -2,8 +2,7 @@ extends GutTest
 
 # AIRoleForecheck — FORECHECK off-puck roles. F1 reuses AIRolePressure
 # (covered in test_role_pressure), so here we cover F3 (high safety at
-# the opp blue line) and F2 (mid-lane breakout read). The underlying
-# threat_of_feed read is covered in test_possession_value; these cover the
+# the opp blue line) and F2 (mid-lane breakout read). These cover the
 # structural contracts:
 #   - F3 holds at the opp blue line on the strong side.
 #   - F2 reads off a loose puck (doesn't freeze) and stays OZ-side of
@@ -185,3 +184,79 @@ func test_f3_wall_supports_on_the_near_wall() -> void:
 			"F3 stands out on the strong wall; got %s" % d.target_position)
 	assert_lte(d.target_position.z, -GameRules.BLUE_LINE_Z + 0.001,
 			"...inside their zone; got %s" % d.target_position)
+
+
+# ── The second layer's read: the ice the breakout has on offer ───────────────
+
+# Their centre has won the draw back into the strong corner: a D behind the net,
+# a winger up the strong wall and a man in the middle. Our F1 is behind the
+# carrier.
+const MIDDLE_OUTLET := Vector3(1, 0, -12)
+
+func _corner_breakout(self_pos: Vector3, carrier: Vector3) -> RoleContext:
+	var skaters: Array = [
+			[1, TEAM_ID, self_pos],
+			[2, TEAM_ID, carrier + Vector3(0.5, 0, -3.5)],  # F1, chasing
+			[200, 1, carrier],
+			[210, 1, Vector3(5, 0, -27.8)],                 # D behind the net
+			[211, 1, Vector3(-11.5, 0, -12)],               # wall outlet
+			[212, 1, MIDDLE_OUTLET],
+	]
+	return _make_ctx(self_pos, 200, skaters, -1.0)
+
+
+func _lane_with(body: Vector3, from: Vector3, to: Vector3) -> float:
+	var bodies: Array[Vector3] = [body]
+	return AIPuckLane.lane_clear(from, to, bodies, AIPuckLane.expected_pass_speed(from, to))
+
+
+func test_f2_closes_the_middle_outlet_from_his_faceoff_spot() -> void:
+	# A feed out of their corner threatens nothing at our net, so read by that
+	# threat every spot scored alike and F2 stood where the draw left him.
+	var corner := Vector3(-10.2, 0, -25.4)
+	var faceoff_spot := Vector3(-2.0, 0, -20.1)
+	var ctx := _corner_breakout(faceoff_spot, corner)
+	var d: RoleDecision = AIRoleForecheck.decide_net(ctx)
+	assert_ne(d.target_position, faceoff_spot, "F2 leaves the spot the draw left him on")
+	assert_lt(_lane_with(d.target_position, corner, MIDDLE_OUTLET),
+			_lane_with(faceoff_spot, corner, MIDDLE_OUTLET),
+			"his stand closes more of the feed to the middle; got %s" % d.target_position)
+
+
+func _on_offer(ctx: RoleContext, body: Vector3) -> float:
+	var outlets: Array[Vector3] = []
+	AIRoleReads.collect_opp_team_excluding_carrier(ctx, outlets)
+	AIRoleReads.collect_teammates_excluding_self(ctx, ctx.scratch_teammates)
+	return AIRoleForecheck._breakout_on_offer(ctx, body,
+			ctx.snapshot.puck_state.position, outlets)
+
+
+func test_a_body_on_the_carriers_way_out_takes_his_skate_off_the_breakout() -> void:
+	# The carrier skating it out up the wall is the breakout too.
+	var coming := Vector3(-10.5, 0, -19.0)
+	var ctx := _corner_breakout(Vector3(-9.0, 0, -15.1), coming)
+	var his_way_out: Vector3 = coming.lerp(ctx.defending_goal_pos, 0.1)
+	var far_side := Vector3(9.0, 0, his_way_out.z)
+	assert_lt(_on_offer(ctx, his_way_out), _on_offer(ctx, far_side),
+			"a body in front of him leaves less than one across the ice")
+
+
+func test_a_body_in_an_outlets_lane_takes_that_feed_off_the_breakout() -> void:
+	var corner := Vector3(-10.2, 0, -25.4)
+	var ctx := _corner_breakout(Vector3(-2.0, 0, -20.1), corner)
+	var in_lane: Vector3 = corner.lerp(MIDDLE_OUTLET, 0.5)
+	var off_lane := Vector3(6.0, 0, in_lane.z)
+	assert_lt(_on_offer(ctx, in_lane), _on_offer(ctx, off_lane),
+			"a body in the lane to the middle leaves less than one off it")
+
+
+func test_a_feed_that_gains_no_ice_is_not_on_offer() -> void:
+	# The D-to-D behind their net moves the puck no nearer our end: with it the
+	# only outlet, what is on offer is the carrier's own skate out, wherever the
+	# D stands.
+	var corner := Vector3(-10.2, 0, -25.4)
+	var body := Vector3(8.0, 0, -15.0)
+	var skaters: Array = [[1, TEAM_ID, body], [200, 1, corner], [210, 1, Vector3(5, 0, -27.8)]]
+	var with_partner: float = _on_offer(_make_ctx(body, 200, skaters, -1.0), body)
+	skaters[2] = [210, 1, Vector3(9, 0, -27.8)]
+	assert_almost_eq(_on_offer(_make_ctx(body, 200, skaters, -1.0), body), with_partner, 0.001)

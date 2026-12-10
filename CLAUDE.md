@@ -228,6 +228,15 @@ who played the puck, a summary, and the per-tick trace of any own goal
 `tools/own_goal_hunt.gd` is its free-play sibling: a match left to run, every
 own goal traced.
 
+**To see what the bots do off a faceoff, stage it.** `.claude/hooks/stage-faceoffs.sh
+[size] [draw]` plays an all-bot match headless and whistles a draw at each
+end-zone dot in turn, won clean one way (a center takes it off the drop with the
+other missing, it is drawn back to a defenseman or to the boards with the
+winners standing, or both bots just take it), printing how long each bot stood
+after it; `FACEOFF_TRACE=1` adds every bot's slot, agent state, speed and role
+target ten times a second (`tools/faceoff_stage_runner.gd`; logs to
+`.preview/faceoff_stage/`).
+
 A render answers *how it reads*; it does not answer *whether two placements
 agree*. When the question is the second one — does the sleeve stay inside the
 glove, does the mirrored side land where the near side does — measure it in a

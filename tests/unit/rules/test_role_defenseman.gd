@@ -228,6 +228,38 @@ func test_dp_releases_the_pinch_as_the_breakout_forms() -> void:
 			% d.target_position)
 
 
+func _line_d_against(carrier_pos: Vector3, carrier_vel: Vector3) -> RoleDecision:
+	var ctx: RoleContext = _make_ctx(
+			Vector3(6.7, 0.0, -(GameRules.BLUE_LINE_Z + AIRoleDefenseman.DP_LINE_INSET_M)),
+			[[10, 1, carrier_pos, carrier_vel]], 10)
+	return AIRoleDefenseman.decide(ctx, AIRoleSlots.Slot.DP_STRONG)
+
+
+func test_dp_holds_the_line_while_the_carrier_skates_out_of_his_corner() -> void:
+	# Moving our way, but the length of the zone off: outside the gap the D has
+	# to keep on him, holding the line gives up nothing.
+	var d: RoleDecision = _line_d_against(Vector3(10.0, 0.0, -25.0), Vector3(0.0, 0.0, 3.0))
+	assert_almost_eq(d.target_position.z,
+			-(GameRules.BLUE_LINE_Z + AIRoleDefenseman.DP_LINE_INSET_M), 0.1,
+			"a carrier leaving his corner does not move the line; got %s" % d.target_position)
+
+
+func test_dp_backs_off_a_carrier_in_step_with_him() -> void:
+	# Inside the gap he gives ice down his own lane, as much as the gap asks:
+	# more for a carrier nearer, and short of his post while the carrier is still
+	# in their zone.
+	var line_z: float = -(GameRules.BLUE_LINE_Z + AIRoleDefenseman.DP_LINE_INSET_M)
+	var far: RoleDecision = _line_d_against(Vector3(4.0, 0.0, -19.0), Vector3(0.0, 0.0, 6.0))
+	var near: RoleDecision = _line_d_against(Vector3(4.0, 0.0, -16.0), Vector3(0.0, 0.0, 6.0))
+	assert_gt(far.target_position.z, line_z + 0.5, "he gives ice to a carrier coming at pace")
+	assert_gt(near.target_position.z, far.target_position.z + 0.5,
+			"and more of it the nearer the carrier is")
+	assert_lt(near.target_position.z, GameRules.BLUE_LINE_Z - 0.5,
+			"but he is not sent home for a carrier still in their zone; got %s"
+			% near.target_position)
+	assert_almost_eq(near.target_position.x, 6.7, 0.01, "down his own lane")
+
+
 func test_dp_sags_off_a_stretch_threat() -> void:
 	# A stretch man lurking at center ice: the race home shrinks — the line
 	# stand slides down the NZ toward our end.

@@ -542,10 +542,16 @@ static func carrier_off_the_point(depth_inside_m: float, covering: bool) -> bool
 static func _stand_depth_m(ctx: RoleContext, slot: int) -> float:
 	if slot == AIRoleSlots.Slot.DP_STRONG or slot == AIRoleSlots.Slot.DP_WEAK:
 		return DP_LINE_INSET_M
-	if slot == AIRoleSlots.Slot.POINT_STRONG and ctx.snapshot != null \
-			and ctx.snapshot.puck_state != null \
-			and AIZoneCoverage.depth_of(ctx.attacking_goal_pos.z,
-					ctx.snapshot.puck_state.position) < POINT_SINK_PUCK_DEPTH_M:
+	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
+		return POINT_INSET_M
+	return point_stand_depth_m(slot, AIZoneCoverage.depth_of(ctx.attacking_goal_pos.z,
+			ctx.snapshot.puck_state.position))
+
+
+# The deepest stand an O-zone point takes with the puck `puck_depth_m` off the
+# goal line we attack, metres inside their line.
+static func point_stand_depth_m(slot: int, puck_depth_m: float) -> float:
+	if slot == AIRoleSlots.Slot.POINT_STRONG and puck_depth_m < POINT_SINK_PUCK_DEPTH_M:
 		return POINT_INSET_M + POINT_SINK_M * float(POINT_SINK_ROWS)
 	return POINT_INSET_M
 
