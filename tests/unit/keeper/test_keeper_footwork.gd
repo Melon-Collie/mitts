@@ -105,6 +105,26 @@ func _time_to_set(kind: int, d: float) -> float:
 
 # A T-push carries him: pushed up to what carries him the rest of the way, then
 # ridden on the lead skate at that speed before the edge stop, however short.
+# A short T-push's stop is barely on when he sets, and settles sooner.
+func test_a_t_push_settles_in_its_stops_time() -> void:
+	var was: float = 0.0
+	for d: float in [0.07, 0.1, 0.15, 0.2, 0.3, 0.45, 0.6, 1.0, 1.6]:
+		before_each()
+		_go(T_PUSH, d)
+		var set_at: float = -1.0
+		var t: float = 0.0
+		while not _fw.is_settled() and t < 3.0:
+			_fw.step(DT)
+			t += DT
+			if set_at < 0.0 and _fw.phase == KeeperFootwork.Phase.SET:
+				set_at = t
+		var planned: float = KeeperFootwork.push_settle(d, _fw.t_push_speed, _fw.accel, DT)
+		assert_almost_eq(t - set_at, planned, 1.5 * DT, "%.2f m: settled in push_settle" % d)
+		assert_gte(planned, was, "%.2f m: no sooner than a shorter push's" % d)
+		assert_lte(planned, KeeperFootwork.SETTLE_S, "%.2f m: no longer than a whole stop's" % d)
+		was = planned
+
+
 func test_a_t_push_glides_on_its_push_before_the_stop() -> void:
 	for dist: float in [0.4, 1.0, 1.8]:
 		_fw = KeeperFootwork.new()
