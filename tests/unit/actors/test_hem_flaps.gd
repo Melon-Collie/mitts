@@ -197,3 +197,33 @@ func test_the_hem_never_folds_back_under() -> void:
 		var square: float = sqrt(c[0].distance_squared_to(c[1]) + c[1].distance_squared_to(c[2]))
 		tightest = minf(tightest, c[0].distance_to(c[2]) - square)
 	assert_gt(tightest, -0.01)
+
+
+# The whole tail thrown up over the trunk, as a hit or a fall throws it, hangs
+# again within a second, at a frame rate where the fabric's spring moves it
+# least a frame against the ring's spacing.
+func test_a_tail_thrown_up_comes_back_down() -> void:
+	var skater: Skater = _skater()
+	var flaps: SkaterHemFlaps = skater._arms._hem
+	_steps(skater, 2)
+	var points: PackedVector3Array = flaps.hem_points()
+	var bend := PackedVector3Array()
+	var hem := PackedVector3Array()
+	for k: int in flaps.columns:
+		var c: Array[Vector3] = _column(points, k)
+		bend.append(c[0] + Vector3.UP * c[0].distance_to(c[1]))
+		hem.append(bend[k] + Vector3.UP * c[1].distance_to(c[2]))
+	var thrown := PackedVector3Array(bend)
+	thrown.append_array(hem)
+	thrown.append_array(bend)
+	thrown.append_array(hem)
+	var dt: float = 1.0 / 300.0
+	flaps.set_state(thrown, dt)
+	for i: int in 300:
+		skater._arms.update_hem(dt, true)
+	points = flaps.hem_points()
+	var highest: float = -INF
+	for k: int in flaps.columns:
+		var c: Array[Vector3] = _column(points, k)
+		highest = maxf(highest, maxf(c[1].y, c[2].y) - c[0].y)
+	assert_lt(highest, 0.0, "every bend and hem hangs below its anchor")
