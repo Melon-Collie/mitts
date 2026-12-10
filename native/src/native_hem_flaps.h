@@ -112,6 +112,8 @@ class NativeHemFlaps : public godot::RefCounted {
 	godot::Vector3 push_out_of(const SectionBox &box, godot::Vector3 p) const;
 	godot::Vector3 push_out(godot::Vector3 p) const;
 	void relax(const godot::Basis &drape, bool collide);
+	static godot::Vector3 held_down(const godot::Vector3 &along, const godot::Vector3 &up,
+			const godot::Vector3 &hangs);
 	void start(const godot::Basis &drape);
 
 protected:

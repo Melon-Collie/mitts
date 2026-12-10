@@ -20,7 +20,8 @@ extends RefCounted
 # segment lengths, to their neighbours' spacing round the ring (what makes a
 # ring of flaps one garment), each bend and hem to its column's lean round the
 # ring as far as `shear_stiffness` asks, the bend to no more than a square
-# fold, and on the last iterations pushed out of what they hang over
+# fold and neither half to above level with the edge it hangs from, and on the
+# last iterations pushed out of what they hang over
 # (HemColliders) — the segments' midpoints and the faces' between columns too,
 # so nothing can pass between two points. A tucked column is held at its
 # tucked rest. Each bone is then rolled about its segment to lie across its
@@ -304,6 +305,15 @@ func _relax(drape: Basis, collide: bool) -> void:
 		var reach: float = away.length()
 		if reach < square and reach > 1e-6:
 			_hem[k] = _anchor[k] + away * (square / reach)
+	# Neither half rises past level with the edge it hangs from: the ring is
+	# widest there and narrower again above, so its spacing holds a tail thrown
+	# up over the trunk as it holds one hanging, and nothing brings it down.
+	var up: Vector3 = (drape * authored_up).normalized()
+	for k: int in columns:
+		_bend[k] = _anchor[k] + _held_down(_bend[k] - _anchor[k], up,
+				drape * (rest[BEND][k] - rest[0][k]))
+		_hem[k] = _bend[k] + _held_down(_hem[k] - _bend[k], up,
+				drape * (rest[HEM][k] - rest[BEND][k]))
 	if not collide:
 		return
 	for k: int in columns:
@@ -326,6 +336,18 @@ func _relax(drape: Basis, collide: bool) -> void:
 		push = _colliders.push_out(m, margin_m) - m
 		_hem[k] += push
 		_hem[n] += push
+
+
+# A segment `along` that points above level laid level, at its length, out
+# the way it points (the way its rest `hangs`, pointing straight up).
+func _held_down(along: Vector3, up: Vector3, hangs: Vector3) -> Vector3:
+	var rise: float = along.dot(up)
+	if rise <= 0.0:
+		return along
+	var flat: Vector3 = along - up * rise
+	if flat.length_squared() < 1e-12:
+		flat = hangs - up * hangs.dot(up)
+	return flat.normalized() * along.length()
 
 
 # The move toward `b` that `a` takes (and `b` the opposite) to close part of

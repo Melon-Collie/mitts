@@ -330,12 +330,16 @@ weights above put it, swung by gravity less the skater's own acceleration,
 held to its drape and its neighbours, and pushed out of the thighs and pants
 (`SkaterHemColliders`, from the leg bones' live poses and the pants' collider
 stations, `SkaterConnectedPants`). A rigid tail cannot do this: a thigh lifted
-in a stride or a crouch pokes straight through one. Three things keep it one
+in a stride or a crouch pokes straight through one. Four things keep it one
 surface over a crouch, each of which showed as faces turned over or lit from
 behind without it. A thigh pushes the cloth sideways off itself as much as
 up, so each bend is held to its drape round the ring as each hem is to its
 bend, or the whole ring turns round the belt. The bend folds no further than
 square, or the hem tucks up under the upper half and never swings back down.
+Neither half rises past level with the belt: the ring is widest there and
+narrower again above, so its spacing holds a tail thrown up over the trunk (a
+hit, a press, a fall) as it holds one hanging, harder a frame than the
+fabric's spring pulls the higher the frame rate, and it stays up.
 And each column's bone is rolled to lie across its neighbours: the body is
 lit by the facing its bones carry, and a bone that only points down its own
 segment keeps facing where it did at rest. The pants' lathe is closed by a

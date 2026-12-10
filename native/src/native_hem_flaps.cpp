@@ -212,6 +212,19 @@ void NativeHemFlaps::start(const Basis &drape) {
 	started = true;
 }
 
+// HemFlaps._held_down.
+Vector3 NativeHemFlaps::held_down(const Vector3 &along, const Vector3 &up, const Vector3 &hangs) {
+	const real_t rise = along.dot(up);
+	if (rise <= 0.0) {
+		return along;
+	}
+	Vector3 flat = along - up * rise;
+	if (flat.length_squared() < 1e-12f) {
+		flat = hangs - up * hangs.dot(up);
+	}
+	return flat.normalized() * along.length();
+}
+
 // HemFlaps._relax and _spacing.
 void NativeHemFlaps::relax(const Basis &drape, bool collide) {
 	for (int k = 0; k < columns; ++k) {
@@ -265,6 +278,11 @@ void NativeHemFlaps::relax(const Basis &drape, bool collide) {
 		if (reach < square && reach > 1e-6) {
 			hem[k] = anchor[k] + away * (real_t)(square / reach);
 		}
+	}
+	const Vector3 up = drape.xform(authored_up).normalized();
+	for (int k = 0; k < columns; ++k) {
+		bend[k] = anchor[k] + held_down(bend[k] - anchor[k], up, drape.xform(rest_at(BEND, k) - rest_at(0, k)));
+		hem[k] = bend[k] + held_down(hem[k] - bend[k], up, drape.xform(rest_at(HEM, k) - rest_at(BEND, k)));
 	}
 	if (!collide) {
 		return;
