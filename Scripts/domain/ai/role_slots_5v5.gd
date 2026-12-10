@@ -194,6 +194,8 @@ static func assign(
 	if carrier_pid != -1 and snapshot.skater_states.has(carrier_pid):
 		carrier_depth_z = snapshot.skater_states[carrier_pid].position.z
 	for spec: SlotSpec in specs:
+		if spec.slot == AIRoleSlots.Slot.HIGH_SLOT:
+			_race_the_high_slot_to_a_vacated_point(spec, specs, result, snapshot, own_goal_z)
 		var pid: int = _pick_soonest(snapshot, teammates, assigned,
 				prev_assignments, spec, caps_by_peer, position_by_peer, true)
 		if pid == -1 and spec.deadline_s < INF:
@@ -637,6 +639,31 @@ static func _settle_the_carriers_point(specs: Array[SlotSpec], carrier_pos: Vect
 	specs[nearest].group = Group.F
 	specs[nearest].home_slot = -1
 	specs[nearest].lateral_race = false
+
+
+# HIGH_SLOT's job while a D is off his point is that point
+# (AIRoleDefenseman.rotate_up_to_point, the strong point read first), so it is
+# raced for there, by any forward: raced to its post in the slot, the label
+# goes to a low man and he skates up past the forward already beside the point.
+static func _race_the_high_slot_to_a_vacated_point(high_slot: SlotSpec, specs: Array[SlotSpec],
+		result: Dictionary[int, int], snapshot: WorldSnapshot, own_goal_z: float) -> void:
+	var puck_depth: float = AIZoneCoverage.depth_of(-own_goal_z, snapshot.puck_state.position) \
+			if snapshot.puck_state != null else INF
+	for point: SlotSpec in specs:
+		if point.slot != AIRoleSlots.Slot.POINT_STRONG \
+				and point.slot != AIRoleSlots.Slot.POINT_WEAK:
+			continue
+		var holder: Variant = result.find_key(point.slot)
+		if point.group != Group.D or holder == null:
+			continue
+		var holder_pid: int = holder
+		var depth_inside: float = -signf(own_goal_z) \
+				* snapshot.skater_states[holder_pid].position.z - GameRules.BLUE_LINE_Z
+		if AIRoleDefenseman.off_the_point(depth_inside,
+				AIRoleDefenseman.point_stand_depth_m(point.slot, puck_depth), false):
+			high_slot.target = point.target
+			high_slot.home_slot = -1
+			return
 
 
 static func _point_given_to_a_forward(prev_assignments: Dictionary,

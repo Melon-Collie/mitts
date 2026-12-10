@@ -625,6 +625,11 @@ role reads it for itself: the weak D holds the middle of the line, HIGH_SLOT /
 F3_WALL takes the vacated point. So it fires however he got deep (pinch, chase,
 battle), and releases when he is back. The D slots race the lateral trip
 (`SlotSpec.lateral_race`) precisely so a pinching D keeps his job while it runs.
+While a D is that deep, HIGH_SLOT is elected by the race to his point, by any
+forward (`AIRoleSlots5._race_the_high_slot_to_a_vacated_point`), since that is
+where its holder is sent. Raced to its post in the slot, a D who lost the puck
+low left the label on a winger at the far post, who skated the length of the
+zone up past the forward already beside the point.
 
 **A D who carries off his point is covered by the election, once.** He holds
 CARRIER, not a point, so no role can read his slot. His own point (the one
