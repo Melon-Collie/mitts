@@ -269,11 +269,20 @@ a shot gone wide — keeps the attack's shape. Who released it and from where is
 all the read uses; whom it was meant for is never published.
 
 **The forecheck is the 1-2-2** (3v3: the 1-1-1). F1 pressures the puck (PRESSURE);
-F2 reacts in front of their net (`F2_NET`: the breakout-feed argmax centred in the
-slot, where the reverse, the D-to-D behind the net and the net-front outlet run);
+F2 reacts in front of their net (`F2_NET`: the breakout argmax centred in the
+slot, where the reverse and the net-front outlet run);
 F3 supports on the near wall (5v5 `F3_WALL`, the same argmax at half-wall height,
 who also fills the strong point while its D pinches; 3v3 `F3_HIGH`, high on the
 near wall at their line); the D pair holds their line, ready.
+
+**The second layer takes ice off the breakout, not threat off our net.** F2 and
+F3_WALL stand where their body leaves the breakout least
+(`AIRoleForecheck._breakout_on_offer`): each outlet's feed at the odds its lane
+is open × the ice it gains toward our end, plus the carrier's own skate out to
+their line, read as a lane at a skater's pace. Never score it by the feed's
+threat to our net: from their end that is nothing for every outlet, every spot
+scores alike, and both forwards stand where the draw left them while the
+carrier skates it out between them.
 
 **The set shape is the 1-1-3** (3v3: the 1-2), **filled from the back.** Our line's
 posts elect first, each with a deadline — the carrier's arrival there less the
