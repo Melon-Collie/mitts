@@ -497,6 +497,10 @@ var stick_knob_mesh: MeshInstance3D = null
 
 signal body_checked_player(victim: Skater, impact_force: float, hit_direction: Vector3)
 signal body_check_impulse_applied(impulse: Vector3)
+# Fired on a remote body a client's own skater has just resolved a contact
+# against: the push-out (m) and velocity step (m/s, world space) the host gives
+# him for it, which this machine does not apply.
+signal contact_predicted(sep: Vector3, dvel: Vector3)
 # Fired on each body of a contact, where this machine owns it, with the Δv
 # (m/s, world space) it just absorbed — its magnitude and direction for the
 # knockdown, its direction for the recoil lean — and how hard it landed for the
@@ -1364,6 +1368,8 @@ func _resolve_player_collisions() -> void:
 				other.body_check_received.emit(other_delta,
 						_backstopped(other, self, other_delta, n, transfer,
 								_collision_result.kick_on_b))
+		elif is_local_skater:
+			other.contact_predicted.emit(_collision_result.sep_b, _collision_result.dvel_b)
 		# Credit / claim / strip — only on a real (closing) hit, NOT gated by
 		# authority (it must fire on the checker's own machine and the host for
 		# lag-comp validation, Lever A). It is the CHECKER's: the committed body
