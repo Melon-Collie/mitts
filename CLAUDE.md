@@ -237,6 +237,16 @@ after it; `FACEOFF_TRACE=1` adds every bot's slot, agent state, speed and role
 target ten times a second (`tools/faceoff_stage_runner.gd`; logs to
 `.preview/faceoff_stage/`).
 
+**To play a match over a link, stage a pair.** `.claude/hooks/stage-net.sh`
+runs a host and a client as two headless processes joined over ENet on
+loopback, through the real join handshake, clock sync and lobby into a match,
+with the client's skater driven by a script through its real prediction path
+(`tools/net_pair_runner.gd`; logs to `.preview/net_pair/`). Each side prints
+where it has the client's skater and how far he went. Two processes because
+`NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
+because the clock sync reads the wall clock. Loopback is not Steam: it carries
+the game's netcode, not the relay's behaviour.
+
 A render answers *how it reads*; it does not answer *whether two placements
 agree*. When the question is the second one — does the sleeve stay inside the
 glove, does the mirrored side land where the near side does — measure it in a
