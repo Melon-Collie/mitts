@@ -108,11 +108,11 @@ func test_a_hand_or_the_stick_in_a_post_is_moved_off_it_alone() -> void:
 				var at := Vector2(GameRules.NET_HALF_WIDTH - centre.x, -centre.z)
 				var pad: Vector3 = _boxes[KeeperGear.Part.PAD_G].origin
 				assert_gt(KeeperIron.out(_boxes, at, 0.0, false, arm, true).length(), 0.0, what + ": in the post")
-				for _again: int in 3:
+				for _again: int in KeeperController.LIMB_ROUNDS:
 					if KeeperIron.limbs_off(_pose, _skel, _boxes, at, 0.0):
 						_skel.pose(_pose)
 						KeeperGear.boxes(_skel, _boxes)
-				assert_lt(KeeperIron.out(_boxes, at, 0.0, false, arm, true).length(), 0.01, what + ": off it")
+				assert_lt(KeeperIron.out(_boxes, at, 0.0, false, arm, true).length(), 0.002, what + ": off it")
 				assert_eq(_boxes[KeeperGear.Part.PAD_G].origin, pad, what + ": his legs where they were")
 	_skel.mirrored = false
 

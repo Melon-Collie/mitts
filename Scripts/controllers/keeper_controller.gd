@@ -56,6 +56,9 @@ const CATCH_HOLD_S: float = 1.0
 # puck's own radius: the carrier's blade the puck lies against stands between
 # them.
 const POKE_CONTACT_M: float = 0.02
+# Rounds of moving a hand off a post and solving him again: a forearm follows
+# its hand by only part of the way, so one move leaves it short.
+const LIMB_ROUNDS: int = 6
 
 var motor := KeeperMotor.new()
 var brain := KeeperPositioning.new()
@@ -741,7 +744,9 @@ func _stop_on_the_iron(came_from: Vector2) -> void:
 	if was != Vector2(motor.x, motor.z):
 		goalie.global_transform = _net * Transform3D(Basis(Vector3.UP, motor.yaw), Vector3(motor.x, 0.0, motor.z))
 		_report_state()
-	if KeeperIron.limbs_off(_keeper_pose, _keeper.skeleton, _seat_boxes, Vector2(motor.x, motor.z), motor.yaw):
+	for _round: int in LIMB_ROUNDS:
+		if not KeeperIron.limbs_off(_keeper_pose, _keeper.skeleton, _seat_boxes, Vector2(motor.x, motor.z), motor.yaw):
+			break
 		_seat(_keeper_pose)
 
 

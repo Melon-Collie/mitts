@@ -19,12 +19,14 @@ const PARTS: Array[int] = [
 # stick it holds.
 const GLOVE_ARM: Array[int] = [KeeperGear.Part.FOREARM_G, KeeperGear.Part.GLOVE]
 const _GLOVE: Array[int] = [KeeperGear.Part.GLOVE]
-const _GLOVE_FOREARM: Array[int] = [KeeperGear.Part.FOREARM_G]
+const _GLOVE_FOREARM: Array[int] = [KeeperGear.Part.FOREARM_G, KeeperGear.Part.UPPER_ARM_G]
 const _STICK: Array[int] = [
 	KeeperGear.Part.BLOCKER, KeeperGear.Part.BLADE, KeeperGear.Part.PADDLE, KeeperGear.Part.SHAFT,
 ]
-const _STICK_FOREARM: Array[int] = [KeeperGear.Part.FOREARM_B]
-# A forearm turns on its elbow: its middle goes half as far as its hand.
+const _STICK_FOREARM: Array[int] = [KeeperGear.Part.FOREARM_B, KeeperGear.Part.UPPER_ARM_B]
+# An arm turns on its joints: its middle goes at most half as far as its hand,
+# so a hand moved for its arm is moved again once he is solved (the caller's
+# rounds).
 const FOREARM_GAIN: float = 2.0
 const STICK_ARM: Array[int] = [
 	KeeperGear.Part.FOREARM_B, KeeperGear.Part.BLOCKER,
