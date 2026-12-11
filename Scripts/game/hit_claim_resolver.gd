@@ -104,6 +104,10 @@ func notify_local_hit(hitter_peer_id: int, victim: Skater, impulse_magnitude: fl
 	# snapshots (including the rewound hit_committed), so this is purely an RPC saver.
 	if impulse_magnitude < HitRules.MIN_HIT_IMPULSE:
 		return false
+	# The host reads the hitter off the claim's sender, so a check a remote body
+	# lands on the local skater is not this machine's to claim.
+	if hitter_peer_id != NetworkManager.local_peer_id():
+		return false
 	var local_hitter: PlayerRecord = _registry.get_record(hitter_peer_id)
 	if local_hitter == null or local_hitter.skater == null or not local_hitter.skater.hit_committed:
 		return false
