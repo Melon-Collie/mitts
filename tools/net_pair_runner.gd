@@ -28,6 +28,8 @@ const SCENARIOS: Dictionary = {
 	"skate-catch": {"speed": 6.0, "skate": true},
 	"skate-hard": {"speed": 16.0, "skate": true},
 	"skate-tip": {"speed": 16.0, "skate": true, "deflect": true},
+	# He kneels to block and the puck is slid at his body.
+	"block": {"speed": 16.0, "block": true},
 	# The host's skater holds the puck beside him and he sweeps his blade through it.
 	"poke": {"kind": "poke"},
 	# The same against a carrier swinging the puck across his front, and one
@@ -37,6 +39,8 @@ const SCENARIOS: Dictionary = {
 	# The worst case for a strip the client would predict: the carrier passes
 	# the puck off as the client's blade closes on it.
 	"poke-pass": {"kind": "poke", "carrier": "pass"},
+	# He hooks his blade under the standing carrier's shaft, a tap at a time.
+	"lift": {"kind": "poke", "lift": true},
 	# He skates laps through the host's skater, the hit button down on the way in.
 	"check": {"kind": "check", "skate": true},
 	# The host's skater skates set patterns while the client stands and both
@@ -117,6 +121,12 @@ const _TRACK_BRAKE_S: float = 0.8
 const _TRACK_CIRCLE_M: float = 4.0
 # A shot trial lasts this long; he holds the puck this many ticks, then the
 # button this many more.
+# A lift's tap: how far down the carrier's shaft from his hand the blade goes
+# under it, how many ticks the button is down, and how often.
+const _LIFT_ALONG_SHAFT: float = 0.35
+const _LIFT_TAP_TICKS: int = 8
+const _LIFT_EVERY_TICKS: int = 45
+const _LIFT_SETTLE_TICKS: int = 40
 const _SHOT_TRIAL_S: float = 4.0
 const _SHOT_CARRY_TICKS: int = 60
 const _SHOT_HOLD_TICKS: int = 50
@@ -272,7 +282,8 @@ func _stage_touches(client_id: int) -> void:
 			var stick: Vector3 = blade - _skater.global_position
 			stick.y = 0.0
 			heading = -Vector3(-stick.z, 0.0, stick.x).normalized()
-			start = blade - heading * clampf(speed * _LAUNCH_FLIGHT_S, _LAUNCH_MIN_M, _LAUNCH_MAX_M)
+			var target: Vector3 = _skater.global_position if scenario.get("block", false) else blade
+			start = target - heading * clampf(speed * _LAUNCH_FLIGHT_S, _LAUNCH_MIN_M, _LAUNCH_MAX_M)
 		start.y = puck.ice_height
 		# A scripted restage drops the carry without the event a match's own
 		# drops send, and the client holds its carry until that event.
@@ -369,8 +380,17 @@ func _stage_pokes(client_id: int) -> void:
 	var pc: PuckController = GameManager.puck_controller
 	var carrier: String = SCENARIOS[_opts.scenario].get("carrier", "")
 	_trace_host()
-	pc.puck_poke_checked_by.connect(func(by: int) -> void:
-		_event({"ev": "poke", "t": NetworkManager.local_time(), "client": by == client_id}))
+	if SCENARIOS[_opts.scenario].get("lift", false):
+		# A strip of either kind; `lift` tells a lift from a poke that got there first.
+		pc.puck_stripped_from.connect(func(_from: int, by: int) -> void:
+			_event({"ev": "poke", "t": NetworkManager.local_time(), "client": by == client_id,
+					"lift": pc.stick_lift_forced_seconds() > 0.0}))
+		NetworkManager.stick_lift_claim_received.connect(func(_peer: int, stamp: float,
+				_d: float, _l: float, _c: int, _b: Vector3) -> void:
+			_event({"ev": "claim", "t": NetworkManager.local_time(), "stamp": stamp}))
+	else:
+		pc.puck_poke_checked_by.connect(func(by: int) -> void:
+			_event({"ev": "poke", "t": NetworkManager.local_time(), "client": by == client_id}))
 	# Each claim as it reaches the host, by the instant the client stamped it with.
 	NetworkManager.poke_claim_received.connect(func(_peer: int, stamp: float, _d: float,
 			_l: float, _c: int, _b: Vector3, _bp: Vector3) -> void:
@@ -682,6 +702,7 @@ func _touch_script(scenario: Dictionary) -> Callable:
 	return func() -> InputState:
 		var input := InputState.new()
 		input.stick_lift_held = scenario.get("deflect", false)
+		input.block_held = scenario.get("block", false)
 		if scenario.get("shoot", false):
 			# A wind-up starts on the press, so the button is let go and pressed
 			# again every so often rather than held from the first tick.
@@ -700,7 +721,12 @@ func _touch_script(scenario: Dictionary) -> Callable:
 			var way: Vector3 = Vector3(-at.x * 0.3, 0.0, lap[0]).normalized()
 			input.move_vector = Vector2(way.x, way.z)
 			input.mouse_world_pos = at + way * 1.2
-		if kind == "poke" and pc.drawn_carrier() == _other \
+		var lifting: bool = scenario.get("lift", false)
+		# A hook is thrown at the carrier the events name: the strip it predicts
+		# does not end it. It waits out the handover, so no tap straddles one.
+		if lifting and pc.get_client_carrier_skater() != _other:
+			calls[0] = -_LIFT_SETTLE_TICKS
+		if kind == "poke" and (pc.drawn_carrier() == _other or (lifting and calls[0] > -_LIFT_SETTLE_TICKS)) \
 				and _skater.global_position.distance_to(_other.global_position) < _POKE_NEAR_M:
 			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
 			var share: float = lerpf(_POKE_SWEEP_FROM, _POKE_SWEEP_TO,
@@ -711,6 +737,15 @@ func _touch_script(scenario: Dictionary) -> Callable:
 			if scenario.get("carrier", "") == "skate":
 				share = 1.0
 				target += _other.velocity * _POKE_LEAD_S
+			if lifting:
+				# Under the middle of his shaft, the button tapped.
+				share = 1.0
+				target = _other.upper_body_to_global(_other.get_top_hand_position()).lerp(
+						_other.get_blade_contact_global(), _LIFT_ALONG_SHAFT)
+				calls[0] += 1
+				var tap: int = posmod(calls[0], _LIFT_EVERY_TICKS)
+				input.stick_check_held = calls[0] >= 0 and tap < _LIFT_TAP_TICKS
+				input.stick_check_pressed = calls[0] >= 0 and tap == 0
 			input.mouse_world_pos = rest.lerp(target, share)
 		if kind == "self":
 			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
