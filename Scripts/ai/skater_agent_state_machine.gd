@@ -1561,6 +1561,7 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 					AIFieldGrid.spot, AIFieldGrid.weight)
 		if rebound.is_finite():
 			target = rebound
+		var meet: Vector3 = target
 		# Angle an opponent carrier (Scripts/ai/CLAUDE.md → Chase doctrine). A
 		# teammate carrier never reaches here (the chase ends on possession), so a
 		# carrier is an opponent. Without the angling read the bot chases straight.
@@ -1601,7 +1602,11 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 			var approach: Vector3 = Vector3(
 					target.x - self_pos.x, 0.0, target.z - self_pos.z)
 			var approach_len: float = approach.length()
-			if approach_len > AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M:
+			# Not across a cage: short of a puck behind it is a spot inside it, which
+			# no route goes round.
+			if approach_len > AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M \
+					and AIArrival.steer_point(self_pos, target, self_vel_3d, _self_max_speed,
+							_chase_max_accel, _self_lateral_grip) == target:
 				target -= approach * (AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M / approach_len)
 		# A puck beside or behind our net, clear of our mouth, is come to round the
 		# keep-out of it, as a carrier skates it: straight in past our post at pace,
@@ -1611,12 +1616,12 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 				and not AINetObstacle.carried_puck_in_own_mouth(puck_pos, Vector3.ZERO,
 						_own_goal_dir, 0.0) \
 				and AINetObstacle.carry_path_enters_own_keep_out(self_pos, target, _own_goal_dir):
-			# Behind our line it is come to past the post on its own side, wide of the
-			# keep-out: the waypoint in front of our crease only lines the chase up
-			# to come straight down at our net.
-			if (puck_pos.z - _own_goal_dir * GameRules.GOAL_LINE_Z) * _own_goal_dir > 0.0:
+			# Met behind our line it is come to past the post on the side it is met,
+			# wide of the keep-out: the waypoint in front of our crease only lines the
+			# chase up to come straight down at our net.
+			if (meet.z - _own_goal_dir * GameRules.GOAL_LINE_Z) * _own_goal_dir > 0.0:
 				target = AINetObstacle.own_post_side_waypoint(
-						puck_pos.x if puck_pos.x != 0.0 else self_pos.x, _own_goal_dir)
+						meet.x if meet.x != 0.0 else self_pos.x, _own_goal_dir)
 			else:
 				target = AIArrival.cage_waypoint(self_pos, target, self_vel_3d, _self_max_speed,
 						_chase_max_accel, _self_lateral_grip, _own_goal_dir)
@@ -2750,6 +2755,18 @@ func _apply_steering(input: InputState, snapshot: WorldSnapshot, self_pos: Vecto
 		engaged_peer_id: int = -1,
 		retreat_floor_center: Vector3 = Vector3.ZERO,
 		retreat_floor_radius: float = 0.0, advance_cap: float = INF) -> void:
+	# A carrier's route round a cage is his carry search's, at his own mouth's
+	# keep-out. Anyone else skates the arrival clock's, pace carried through its
+	# waypoint: no arrival brake there, and no frame to ride.
+	if snapshot.puck_state == null or snapshot.puck_state.carrier_peer_id != _peer_id:
+		var self_state: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
+		var routed: Vector3 = AIArrival.steer_point(self_pos, anchor,
+				self_state.velocity if self_state != null else Vector3.ZERO,
+				_self_max_speed, _chase_max_accel, _self_lateral_grip)
+		if routed != anchor:
+			anchor = routed
+			arrive = false
+			anchor_velocity = Vector3.ZERO
 	_steering.steer(input, snapshot, self_pos, anchor, arrive, velocity_match_speed,
 			anchor_velocity, engaged_peer_id, retreat_floor_center, retreat_floor_radius,
 			_attacking_goal_pos, _upright_lateral_accel(), _blade_reach, advance_cap)
