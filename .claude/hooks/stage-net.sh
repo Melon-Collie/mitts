@@ -19,6 +19,10 @@
 #                                               how far the client draws him from there
 #                                               (sweep-fade.sh sweeps the prediction's
 #                                               intent fade over it)
+#       self                                    the client skates those patterns: its
+#                                               own body against the host's copy of it
+#       shot | slap                             handed the puck, he shoots it wide of the
+#                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario but the hit's at each
 #                                               preset, to .preview/net_pair_all.md
 #       presets 0 (off) to 6, NetworkSimManager.PRESETS; 4 is ~100 ms RTT

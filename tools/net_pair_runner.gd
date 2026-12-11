@@ -42,6 +42,13 @@ const SCENARIOS: Dictionary = {
 	# The host's skater skates set patterns while the client stands and both
 	# sides trace where they have him.
 	"track": {"kind": "track"},
+	# The client skates the same patterns while the host's skater stands clear:
+	# its own predicted body against the host's copy of it.
+	"self": {"kind": "self"},
+	# The host hands him the puck and he shoots it wide of the far net, a
+	# wrister or a slapshot.
+	"shot": {"kind": "shot"},
+	"slap": {"kind": "shot", "slap": true},
 }
 
 const _TIMEOUT_FRAMES: int = 20000
@@ -108,6 +115,13 @@ const _TRACK_CUT_EVERY_S: float = 0.5
 const _TRACK_GO_S: float = 1.2
 const _TRACK_BRAKE_S: float = 0.8
 const _TRACK_CIRCLE_M: float = 4.0
+# A shot trial lasts this long; he holds the puck this many ticks, then the
+# button this many more.
+const _SHOT_TRIAL_S: float = 4.0
+const _SHOT_CARRY_TICKS: int = 60
+const _SHOT_HOLD_TICKS: int = 50
+# He aims this far outside the post (m): the goalie follows it and nothing scores.
+const _SHOT_WIDE_M: float = 0.8
 # The hit button goes down this near the man he skates at (m).
 const _CHECK_COMMIT_M: float = 3.5
 # The host stands its skater back on centre once he is this far past it (m).
@@ -143,6 +157,7 @@ var _trace: FileAccess = null
 var _skater: Skater = null
 # The host's own skater: who he pokes and checks.
 var _other: Skater = null
+var _far_goalie: Goalie = null
 var _trial: int = -1
 # The client's input lead and round trip while the link was up: both read zero
 # once the host has hung up.
@@ -225,6 +240,10 @@ func _host(port: int) -> void:
 			await _stage_checks()
 		"track":
 			await _stage_track()
+		"self":
+			await _stage_self()
+		"shot":
+			await _stage_shots()
 		_:
 			await _stage_touches(client_id)
 	_event({"ev": "end", "telemetry": _telemetry()})
@@ -456,31 +475,8 @@ func _stage_track() -> void:
 	var began_us: Array[int] = [0]
 	var lap: Array[float] = [1.0]
 	(mine.controller as LocalController).input_source = func() -> InputState:
-		var input := InputState.new()
-		var from_centre: Vector3 = _other.global_position - centre
-		from_centre.y = 0.0
-		if absf(from_centre.x) > _TRACK_REACH_M:
-			lap[0] = -signf(from_centre.x)
-		var t: float = (Time.get_ticks_usec() - began_us[0]) / 1_000_000.0
-		var way := Vector3(lap[0], 0.0, -from_centre.z * 0.3).normalized()
-		match pattern[0]:
-			"cuts":
-				var side: float = 1.0 if fmod(t, 2.0 * _TRACK_CUT_EVERY_S) < _TRACK_CUT_EVERY_S else -1.0
-				way = Vector3(lap[0], 0.0, 0.0).rotated(Vector3.UP, side * _TRACK_CUT_RAD)
-			"stops":
-				if fmod(t, _TRACK_GO_S + _TRACK_BRAKE_S) > _TRACK_GO_S:
-					input.brake = true
-					input.mouse_world_pos = _other.global_position + way * 1.2
-					return input
-			"circle":
-				var out: Vector3 = from_centre.normalized() if from_centre.length() > 0.1 else Vector3.RIGHT
-				var round_it := Vector3(-out.z, 0.0, out.x)
-				way = (round_it + out * (_TRACK_CIRCLE_M - from_centre.length()) * 0.5).normalized()
-			"":
-				way = Vector3.ZERO
-		input.move_vector = Vector2(way.x, way.z)
-		input.mouse_world_pos = _other.global_position + (way if way != Vector3.ZERO else Vector3.FORWARD) * 1.2
-		return input
+		return _pattern_input(pattern[0], (Time.get_ticks_usec() - began_us[0]) / 1_000_000.0,
+				_other.global_position, centre, lap)
 	for step: String in _TRACK_PATTERNS:
 		pattern[0] = step
 		began_us[0] = Time.get_ticks_usec()
@@ -488,6 +484,62 @@ func _stage_track() -> void:
 		await _play(_TRACK_PATTERN_S)
 	_event({"ev": "pattern", "t": NetworkManager.local_time(), "name": ""})
 	pattern[0] = ""
+	await _play(0.5)
+
+
+# One tick of a pattern skated about `centre` by the body at `body`: `lap` is
+# which way along x he is going, kept by the caller.
+func _pattern_input(pattern: String, t: float, body: Vector3, centre: Vector3,
+		lap: Array[float]) -> InputState:
+	var input := InputState.new()
+	var from_centre: Vector3 = body - centre
+	from_centre.y = 0.0
+	if absf(from_centre.x) > _TRACK_REACH_M:
+		lap[0] = -signf(from_centre.x)
+	var way := Vector3(lap[0], 0.0, -from_centre.z * 0.3).normalized()
+	match pattern:
+		"cuts":
+			var side: float = 1.0 if fmod(t, 2.0 * _TRACK_CUT_EVERY_S) < _TRACK_CUT_EVERY_S else -1.0
+			way = Vector3(lap[0], 0.0, 0.0).rotated(Vector3.UP, side * _TRACK_CUT_RAD)
+		"stops":
+			if fmod(t, _TRACK_GO_S + _TRACK_BRAKE_S) > _TRACK_GO_S:
+				input.brake = true
+				input.mouse_world_pos = body + way * 1.2
+				return input
+		"circle":
+			var out: Vector3 = from_centre.normalized() if from_centre.length() > 0.1 else Vector3.RIGHT
+			var round_it := Vector3(-out.z, 0.0, out.x)
+			way = (round_it + out * (_TRACK_CIRCLE_M - from_centre.length()) * 0.5).normalized()
+		"":
+			way = Vector3.ZERO
+	input.move_vector = Vector2(way.x, way.z)
+	input.mouse_world_pos = body + (way if way != Vector3.ZERO else Vector3.FORWARD) * 1.2
+	return input
+
+
+# The host's skater stands clear while the client skates the patterns itself.
+func _stage_self() -> void:
+	var mine: PlayerRecord = GameManager.get_local_player()
+	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
+	_hold_host_skater()
+	_trace_host()
+	await _play(_TRACK_PATTERN_S * _TRACK_PATTERNS.size() + 3.0)
+
+
+# Hands the client's skater the puck on his blade, a trial at a time; he shoots it.
+func _stage_shots() -> void:
+	var mine: PlayerRecord = GameManager.get_local_player()
+	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
+	_hold_host_skater()
+	var pc: PuckController = GameManager.puck_controller
+	_trace_host()
+	await _play(1.0)
+	for i: int in int(_opts.trials):
+		_trial = i
+		pc.stage_scripted(_skater.get_blade_contact_global())
+		pc.apply_scripted_grant(_skater)
+		_event({"ev": "grant", "t": NetworkManager.local_time(), "trial": i})
+		await _play(_SHOT_TRIAL_S)
 	await _play(0.5)
 
 
@@ -621,6 +673,9 @@ func _touch_script(scenario: Dictionary) -> Callable:
 	var calls: Array[int] = [0]
 	# Which way down the rink he is skating. Arrays, so the script can write them.
 	var lap: Array[float] = [1.0]
+	var centre: Vector3 = _skater.global_position
+	var shot_at := Vector3(GameRules.NET_HALF_WIDTH + _SHOT_WIDE_M, 0.0,
+			-GameRules.GOAL_LINE_Z)
 	return func() -> InputState:
 		var input := InputState.new()
 		input.stick_lift_held = scenario.get("deflect", false)
@@ -654,6 +709,27 @@ func _touch_script(scenario: Dictionary) -> Callable:
 				share = 1.0
 				target += _other.velocity * _POKE_LEAD_S
 			input.mouse_world_pos = rest.lerp(target, share)
+		if kind == "self":
+			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
+			var step: int = int(t / _TRACK_PATTERN_S)
+			var pattern: String = _TRACK_PATTERNS[step] if step < _TRACK_PATTERNS.size() else ""
+			if step != calls[0] - 1:
+				calls[0] = step + 1
+				_event({"ev": "pattern", "t": _client_stamp(), "name": pattern})
+			return _pattern_input(pattern, fmod(t, _TRACK_PATTERN_S), _skater.global_position,
+					centre, lap)
+		if kind == "shot":
+			calls[0] = calls[0] + 1 if pc.drawn_carrier() == _skater else 0
+			input.mouse_world_pos = shot_at
+			var held: int = calls[0] - _SHOT_CARRY_TICKS
+			var down: bool = held >= 0 and held < _SHOT_HOLD_TICKS
+			if scenario.get("slap", false):
+				input.slap_held = down
+				input.slap_pressed = held == 0
+			else:
+				input.shoot_held = down
+				input.shoot_pressed = held == 0
+			return input
 		if kind == "check" and is_instance_valid(_other):
 			input.hit_held = _skater.global_position.distance_to(_other.global_position) \
 					< _CHECK_COMMIT_M
@@ -667,6 +743,9 @@ func _open_trace() -> void:
 	if dir.is_empty():
 		return
 	_trace = FileAccess.open(dir.path_join(_role + ".jsonl"), FileAccess.WRITE)
+	for keeper: GoalieController in GameManager.goalie_controllers:
+		if keeper.goalie != null and keeper.goalie.global_position.z < 0.0:
+			_far_goalie = keeper.goalie
 	_event({"ev": "start", "role": _role, "scenario": _opts.scenario,
 			"latency": _opts.latency, "rtt_ms": NetworkManager.get_latest_rtt_ms(),
 			"epoch": Time.get_unix_time_from_system() - NetworkManager.local_time()})
@@ -683,17 +762,21 @@ func _sample_from(sample: Callable, on_tick: bool) -> void:
 
 
 # `c`: 0 a loose puck, 1 the client's skater carries, 2 someone else does.
-# `ox`, `oz`: the host's own skater, as this side has him.
+# `ox`, `oz`: the host's own skater, as this side has him. `px`, `pz`: the
+# client's. `gx`, `gz`: the goalie of the net the shots go at.
 func _row(t: float, puck_pos: Vector3, carrier: Skater) -> void:
 	if _trace == null:
 		return
 	var blade: Vector3 = _skater.get_blade_contact_global()
 	var other: Vector3 = _other.global_position if is_instance_valid(_other) else Vector3.ZERO
+	var body: Vector3 = _skater.global_position
+	var keeper: Vector3 = _far_goalie.global_position if is_instance_valid(_far_goalie) else Vector3.ZERO
 	_trace.store_line(("{\"t\":%.5f,\"x\":%.4f,\"y\":%.4f,\"z\":%.4f,\"c\":%d,\"bx\":%.4f,"
-			+ "\"bz\":%.4f,\"ox\":%.4f,\"oz\":%.4f,\"trial\":%d}")
+			+ "\"bz\":%.4f,\"ox\":%.4f,\"oz\":%.4f,\"px\":%.4f,\"pz\":%.4f,"
+			+ "\"gx\":%.4f,\"gz\":%.4f,\"trial\":%d}")
 			% [t, puck_pos.x, puck_pos.y, puck_pos.z,
 			1 if carrier == _skater else (2 if carrier != null else 0),
-			blade.x, blade.z, other.x, other.z, _trial])
+			blade.x, blade.z, other.x, other.z, body.x, body.z, keeper.x, keeper.z, _trial])
 
 
 func _event(row: Dictionary) -> void:
