@@ -48,9 +48,13 @@ const _LINGER_S: float = 1.5
 const _SWEEP_M: float = 0.45
 const _SWEEP_HZ: float = 1.2
 # He skates laps up and down the rink's middle, turning at this far from centre
-# (m); the puck is fed across his line at centre from this far to the side.
+# (m); the puck is fed across his line at centre from the side. He is still
+# gaining speed there, so the feed is kept to this short a flight (within these
+# distances): the launch is timed off his speed as it leaves.
 const _LAP_TURN_M: float = 10.0
-const _FEED_SIDE_M: float = 7.0
+const _FEED_FLIGHT_S: float = 0.35
+const _FEED_MIN_M: float = 2.5
+const _FEED_MAX_M: float = 7.0
 const _LAP_SETTLE_S: float = 4.0
 const _TELEMETRY_EVERY_FRAMES: int = 30
 const _LAST_PRIORITY: int = 1_000_000
@@ -170,7 +174,7 @@ func _stage_touches(client_id: int) -> void:
 	# The client starts its script when it sees the match live.
 	await _play(_LAP_SETTLE_S if skating else 1.0)
 	for i: int in _opts.trials as int:
-		var start: Vector3 = Vector3(_FEED_SIDE_M, 0.0, 0.0)
+		var start: Vector3 = Vector3(clampf(speed * _FEED_FLIGHT_S, _FEED_MIN_M, _FEED_MAX_M), 0.0, 0.0)
 		var heading: Vector3 = Vector3.LEFT
 		if not skating:
 			var blade: Vector3 = _skater.get_blade_contact_global()
