@@ -85,8 +85,9 @@ The posts are solid to him (`KeeperIron`, `KeeperController._stop_on_the_iron`):
 each tick after his motor moves him, what his trunk and legs wear found in a
 post is moved back off it, toward where he came from (`KeeperMotor.shove`), so
 a slide across lands its lead pad on the far post and stops there; then a hand
-or his stick found in one is moved off it alone and he is solved again
-(`KeeperIron.limbs_off`), the pose that goes on the wire being the moved one.
+or his stick found in one, or an arm, is moved off it alone by its hand and he
+is solved again (`KeeperIron.limbs_off`), in rounds since an arm follows its
+hand only part of the way (`KeeperController.LIMB_ROUNDS`), the pose that goes on the wire being the moved one.
 A pad is not reached out where the extension would lie through a post, where
 he is or where he is going down (`KeeperReach._lies_in_a_post`): out against
 the iron it would hold him off his spot. His ways into and out of the RVH are solid too: a boot that would pass through
