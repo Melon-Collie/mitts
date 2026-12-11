@@ -73,6 +73,11 @@ enum Slot {
 	BACK_STRONG,  # our line's strong side: stands the carrier up at it.
 	BACK_MID,     # our line's middle: the mid-lane drive and the pass across.
 	BACK_WEAK,    # F (5v5): our line's weak lane.
+	# OZONE a man up: the 1-3-1 (AIPowerPlayShape), NET_FRONT its low one.
+	PP_POINT,     # D: the top of it, the middle of their line.
+	PP_FLANK_L,   # the -x half wall, at the top of the circle.
+	PP_FLANK_R,   # the +x half wall.
+	PP_BUMPER,    # F: the middle of the three, between the hash marks.
 }
 
 # The fixed facts the agent reads per slot, as [debug label, REACTIVE, PRESSURER]:
@@ -122,6 +127,10 @@ const _SLOT_INFO: Dictionary = {
 	Slot.BACK_STRONG: ["BackS", true, true],
 	Slot.BACK_MID: ["BackM", true, false],
 	Slot.BACK_WEAK: ["BackW", true, false],
+	Slot.PP_POINT: ["PpPoint", false, false],
+	Slot.PP_FLANK_L: ["PpFlankL", false, false],
+	Slot.PP_FLANK_R: ["PpFlankR", false, false],
+	Slot.PP_BUMPER: ["PpBumper", false, false],
 }
 
 
@@ -139,6 +148,12 @@ static func is_reactive(slot: int) -> bool:
 static func pressures_puck(slot: int) -> bool:
 	var info: Array = _SLOT_INFO.get(slot, ["-", false, false])
 	return info[2]
+
+
+# Slots whose role camps a station for the one-timer off a feed
+# (RoleDecision.is_one_timer_ready).
+static func camps_a_one_timer(slot: int) -> bool:
+	return slot == Slot.FINISHER or slot == Slot.NET_FRONT or slot == Slot.PP_BUMPER
 
 
 # Hysteresis for the soonest-to-arrive elections: a peer that didn't hold the

@@ -1,8 +1,8 @@
 # Penalties — the NHL ruleset calls fouls
 
-Status: **all six phases built** (faceoff formations; the calls, the box and
+Status: **all seven phases built** (faceoff formations; the calls, the box and
 playing short in 5v5; the penalty shot in 3v3; a fight's minors; the bots'
-penalty kill; the stats), playtest pending. Where what is built differs from
+penalty kill; the stats; the bots' power play), playtest pending. Where what is built differs from
 the proposal, *Phase 2 as built*, *Phase 6 as built* and the penalty shot's
 own section say how.
 Amends `docs/fighting-plan.md` ("No penalty. Both stay on."), the "Deliberately
@@ -366,8 +366,30 @@ The bots learn each rule in the phase that adds it.
     against 7.5 m to 10.4 m for the wedge (*slow* `test_penalty_kill_shape.gd`).
     The attackers are scripted and there is no goalie in it, so that is the
     shape holding, not what the kill is worth.
-  - **A man up** keeps the ordinary offense (decided 2026-11-12): no power-play
-    shape.
+  - **A man up sets a 1-3-1 in their zone** (decided 2026-12-11, replacing
+    "keeps the ordinary offense" of 2026-11-12; `AIPowerPlayShape`,
+    `AIRolePowerPlay`). A defenseman on top, the other D and a forward on the
+    flanks at the tops of the circles, each on his off wing where the hands
+    allow, a forward in the bumper and one at the net front. Read off the ice
+    as the kill is, so a team up for a held seat plays it too. Breakout and
+    entry are the ordinary ones.
+  - **Measured** against the ordinary offense a man up
+    (`test_ozone_possession_5v5.gd`, `MITTS_OZ_KILLERS=4 MITTS_OZ_STARTS=high
+    MITTS_OZ_JITTER=1`, 96 possessions an arm, Hard bots, the real keeper, a
+    possession ending at its first shot): a slot shot on 0.229 ± 0.043 of
+    possessions against 0.125 ± 0.034, a turnover on 47 against 53, and the
+    set read of the shot 0.012 ± 0.004 against 0.022 ± 0.010. So more shots
+    from the slot and nothing yet in the keeper's read of them; the set read
+    prices a keeper set on the shot, which a feed across the slot is made to
+    deny. Possessions last about 3 s in either arm: nearly half end picked
+    off or stripped by four killers.
+  - **A flank does not one-time.** Set for it, flanks shot from the dot lane
+    6 to 9 m out and the keeper's live read of every one was 0; the bumper's
+    were worth 0.04 to 0.17. The pass model prices the flank's one-timer over
+    the shot's bar where the keeper's read does not.
+  - **The flanks back off while the point man carries with the one above
+    them**: the station read (`offensive_station_target`) sees a man of
+    theirs behind their stands and nobody but the carrier home.
   - **Up the ice it is a passive 1-3** (decided 2026-11-12). A team a man
     down never forechecks: their puck outside our zone is always the set shape
     (`TeamBrain`), and the men a forecheck would send deep are the ones that
@@ -391,7 +413,8 @@ The bots learn each rule in the phase that adds it.
 | 2 | `PenaltyRules`, the ledger, the delayed call, the box, short-handed play, the box camera, the scorebug strip, bots that avoid fouls and serve them (5v5) (**built**) | a penalty start to finish |
 | 3 | The penalty shot (3v3), bots shooting (**built**) | a foul in 3v3 |
 | 4 | Fights' coincidental minors (5v5) (**built**) | a fight under `NHL` |
-| 5 | The bots' penalty kill: the wedge and one (**built**). A man up keeps the ordinary offense | 5-on-4 against bots |
+| 5 | The bots' penalty kill: the wedge and one (**built**) | 5-on-4 against bots |
+| 7 | The bots' power play: the 1-3-1 in their zone (**built**) | 5-on-4 with and against bots |
 | 6 | Stats (PIM, power-play goals and points, short-handed and penalty-shot goals), the career page's PP% and PK%, Steam stats, Game Pucks (**built**) | the tale of the tape and the career page after a match with a power play |
 
 ## Phase 2 as built

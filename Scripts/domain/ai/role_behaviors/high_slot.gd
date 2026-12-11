@@ -4,7 +4,7 @@ class_name AIRoleHighSlot
 # and docs/bot-net-front-offense-plan.md step 1 (the shape is the value's).
 #
 # He rotates up to a point either D has left (AIRoleDefenseman.rotate_up_to_point).
-# Otherwise he stands where he adds most to the attack (_score): anywhere from the
+# Otherwise he stands where he adds most to the attack (station_value): anywhere from the
 # bumper to the circle tops and out to the weak flank, or down at the far post,
 # and at the slot's top when no spot adds anything. The shared station read
 # (offensive_station_target) bounds the result.
@@ -66,7 +66,7 @@ static func decide(ctx: RoleContext) -> RoleDecision:
 	for depth: float in GRID_DEPTHS_M:
 		for u: float in GRID_WEAK_U_M:
 			var c := Vector3(weak * u, 0.0, opp_net.z + own_dir * depth)
-			var s: float = _score(ctx, c, carrier_pos, goalie_pos, opp_positions, teammates)
+			var s: float = station_value(ctx, c, carrier_pos, goalie_pos, opp_positions, teammates)
 			if tracing:
 				trace.record(depth, u, s)
 			if s > best_score:
@@ -75,7 +75,7 @@ static func decide(ctx: RoleContext) -> RoleDecision:
 				if tracing:
 					trace.chosen = trace.score.size() - 1
 	var far_post := Vector3(weak * FAR_POST_WIDE_M, 0.0, opp_net.z + own_dir * FAR_POST_OUT_M)
-	var s_post: float = _score(ctx, far_post, carrier_pos, goalie_pos, opp_positions,
+	var s_post: float = station_value(ctx, far_post, carrier_pos, goalie_pos, opp_positions,
 			teammates)
 	if s_post > best_score:
 		best_score = s_post
@@ -83,7 +83,7 @@ static func decide(ctx: RoleContext) -> RoleDecision:
 		if tracing:
 			trace.chosen = -1
 	if ctx.prev_role_target.is_finite():
-		var s_prev: float = _score(ctx, ctx.prev_role_target, carrier_pos, goalie_pos,
+		var s_prev: float = station_value(ctx, ctx.prev_role_target, carrier_pos, goalie_pos,
 				opp_positions, teammates)
 		if s_prev > best_score:
 			best_score = s_prev
@@ -100,7 +100,7 @@ static func decide(ctx: RoleContext) -> RoleDecision:
 # cover him, which concedes what that body held shut (AIStationSearch
 # .drawn_open), so it concedes the lesser; plus the switch hysteresis. -INF where
 # nobody may stand.
-static func _score(ctx: RoleContext, c: Vector3, carrier_pos: Vector3,
+static func station_value(ctx: RoleContext, c: Vector3, carrier_pos: Vector3,
 		goalie_pos: Vector3, opp_positions: Array[Vector3],
 		teammates: Array[Vector3]) -> float:
 	if not AIStationSearch.is_legal_position(c):

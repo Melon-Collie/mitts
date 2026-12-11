@@ -26,6 +26,11 @@ extends GutTest
 # starts against its defence, so the 3v3 is read with the same jitter, rebounds
 # and tips.
 #
+# MITTS_OZ_KILLERS=4 takes their strong winger off, so ours play a man up
+# against the wedge and one; MITTS_OZ_PP_SHAPE=0 then has them play the ordinary
+# offense rather than the 1-3-1 (AIPowerPlayShape.off_for_measurement), the
+# pair being what the shape is worth.
+#
 # MITTS_OZ_COUNTER=1 plays their counter after a possession that ends without the
 # puck ours, and prints an OZCTR line (index | how it ended | their shot's set
 # read at our net | seconds), the goals against the possession gave up.
@@ -804,7 +809,8 @@ func _setup(carrier: Vector3, vel: Vector3, fa: Vector3, fb: Vector3, tight: boo
 	if tight:
 		strong_d = carrier + (Vector3(0, 0, -21.0) - carrier).normalized() * 2.0
 	duel.add_skater(THEIRS[0], 1, _jit(Vector3(side * 1.5, 0, -19.5), rng), hard)
-	duel.add_skater(THEIRS[1], 1, _jit(Vector3(side * 7.0, 0, -12.5), rng), hard)
+	if _env_int("MITTS_OZ_KILLERS", 5) != 4:
+		duel.add_skater(THEIRS[1], 1, _jit(Vector3(side * 7.0, 0, -12.5), rng), hard)
 	duel.add_skater(THEIRS[2], 1, _jit(Vector3(-side * 5.0, 0, -13.5), rng), hard)
 	duel.add_skater(THEIRS[3], 1, _jit(strong_d, rng), hard)
 	duel.add_skater(THEIRS[4], 1, _jit(Vector3(-side * 1.0, 0, -24.0), rng), hard)
@@ -885,6 +891,8 @@ static func _env_int(key: String, fallback: int) -> int:
 func _starts() -> Array:
 	if _size == 3:
 		return _starts_3v3()
+	if OS.get_environment("MITTS_OZ_STARTS") == "high":
+		return _starts_high()
 	return [
 		[Vector3(-11.0, 0, -20.0), Vector3(0.5, 0, -23.0), Vector3(5.5, 0, -19.0),
 				[Vector3(0, 0, -4.0), Vector3(0, 0, 4.0)]],
@@ -894,6 +902,22 @@ func _starts() -> Array:
 				[Vector3(-4.0, 0, 0), Vector3(-2.0, 0, 3.5)]],
 		[Vector3(-8.0, 0, -22.0), Vector3(4.0, 0, -24.5), Vector3(1.0, 0, -14.5),
 				[Vector3(4.0, 0, 1.0), Vector3(-4.0, 0, 1.0)]],
+	]
+
+
+# MITTS_OZ_STARTS=high: a set-up rather than a cycle, the carrier high in the
+# zone with time (the top, off either point, the half wall up high), where a
+# power play starts from.
+static func _starts_high() -> Array:
+	return [
+		[Vector3(0.0, 0, -10.5), Vector3(-8.0, 0, -18.0), Vector3(1.0, 0, -23.5),
+				[Vector3(0, 0, 0), Vector3(2.0, 0, -2.0)]],
+		[Vector3(-5.0, 0, -11.0), Vector3(7.0, 0, -17.0), Vector3(-1.0, 0, -22.0),
+				[Vector3(0, 0, 0), Vector3(3.0, 0, 0)]],
+		[Vector3(-10.5, 0, -14.0), Vector3(1.0, 0, -19.5), Vector3(1.5, 0, -24.0),
+				[Vector3(0, 0, 0), Vector3(0, 0, 3.0)]],
+		[Vector3(-3.0, 0, -13.0), Vector3(8.5, 0, -19.0), Vector3(-1.0, 0, -24.0),
+				[Vector3(0, 0, 0), Vector3(-3.0, 0, -1.0)]],
 	]
 
 
@@ -1044,5 +1068,7 @@ static func _rate(k: int, n: float) -> String:
 
 
 func test_ozone_possession_5v5() -> void:
+	AIPowerPlayShape.off_for_measurement = _env_int("MITTS_OZ_PP_SHAPE", 1) == 0
 	_sweep("3v3 hard  " if _env_int("MITTS_OZ_SIZE", 5) == 3 else "5v5 hard  ")
+	AIPowerPlayShape.off_for_measurement = false
 	assert_true(true)
