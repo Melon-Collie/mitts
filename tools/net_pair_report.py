@@ -369,6 +369,21 @@ def track(host_rows, host_events, client_rows, end):
             100 * everything[int(len(everything) * 0.95)], 100 * everything[-1]))
 
 
+def clock(start, client_events):
+    """The client's estimate of the host's clock against the true one: both
+    processes read one machine's wall clock, so the host's is known."""
+    samples = [e for e in client_events if e["ev"] == "clock" and e["host"] > 0.0]
+    if not samples or "epoch" not in start:
+        return
+    errs = [(e["host"] - (e["unix"] - start["epoch"])) * 1000.0 for e in samples]
+    half = [e["rtt_ms"] for e in samples]
+    leads = [e["lead_ms"] for e in samples]
+    print("clock: the client's host time off by mean %.1f ms, from %.1f to %.1f; "
+          "round trips %.0f to %.0f ms, lead %.0f to %.0f ms" % (
+              sum(errs) / len(errs), min(errs), max(errs), min(half), max(half),
+              min(leads), max(leads)))
+
+
 def cm(v):
     return "-" if v is None else "%.0f" % (v * 100.0)
 
@@ -433,6 +448,7 @@ def main():
                 agreed, len(launches), median, lates[-1]))
         else:
             print("agreed %d/%d" % (agreed, len(launches)))
+    clock(start, client_events)
     host_end = next((e for e in host_events if e["ev"] == "end"), {})
     for side, counted, keys in (("client", end.get("telemetry", {}), TELEMETRY),
                                 ("host", host_end.get("telemetry", {}), HOST_TELEMETRY)):
