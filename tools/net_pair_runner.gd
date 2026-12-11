@@ -56,6 +56,8 @@ const _FEED_FLIGHT_S: float = 0.35
 const _FEED_MIN_M: float = 2.5
 const _FEED_MAX_M: float = 7.0
 const _LAP_SETTLE_S: float = 4.0
+const _REPRESS_EVERY_TICKS: int = 180
+const _REPRESS_GAP_TICKS: int = 4
 const _TELEMETRY_EVERY_FRAMES: int = 30
 const _LAST_PRIORITY: int = 1_000_000
 
@@ -297,12 +299,19 @@ func _touch_script(scenario: Dictionary) -> Callable:
 	var axis: Vector3 = stick if sweep != "along" else Vector3(-stick.z, 0.0, stick.x)
 	var skating: bool = scenario.get("skate", false)
 	var began_us: int = Time.get_ticks_usec()
-	# Which way down the rink he is skating; an array so the script can turn him.
+	var calls: Array[int] = [0]
+	# Which way down the rink he is skating. Arrays, so the script can write them.
 	var lap: Array[float] = [1.0]
 	return func() -> InputState:
 		var input := InputState.new()
 		input.stick_lift_held = scenario.get("deflect", false)
-		input.shoot_held = scenario.get("shoot", false)
+		if scenario.get("shoot", false):
+			# A wind-up starts on the press, so the button is let go and pressed
+			# again every so often rather than held from the first tick.
+			calls[0] += 1
+			var since_press: int = calls[0] % _REPRESS_EVERY_TICKS - _REPRESS_GAP_TICKS
+			input.shoot_held = since_press >= 0
+			input.shoot_pressed = since_press == 0
 		input.mouse_world_pos = rest
 		if not sweep.is_empty():
 			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
