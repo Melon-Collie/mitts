@@ -212,9 +212,19 @@ func _until_blade_due(start: Vector3, speed: float) -> void:
 		if absf(along) < 1.0 or signf(blade.z) == signf(along):
 			continue
 		var crossing: float = -blade.z / along
-		var flight: float = (start.x - blade.x) / speed
+		var flight: float = _slide_time(start.x - blade.x, speed)
 		if crossing <= flight and crossing > flight - 0.1:
 			return
+
+
+# How long a puck launched at `speed` takes to slide `distance` against the
+# ice's friction; INF if it stops short.
+func _slide_time(distance: float, speed: float) -> float:
+	var decel: float = GameRules.PUCK_ICE_DECEL_M_S2
+	var under_root: float = speed * speed - 2.0 * decel * distance
+	if under_root < 0.0:
+		return INF
+	return (speed - sqrt(under_root)) / decel
 
 
 # ── Client ───────────────────────────────────────────────────────────────────
