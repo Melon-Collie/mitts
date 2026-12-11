@@ -364,6 +364,8 @@ func _step_tick(delta: float) -> void:
 			# jitter can't spam claims.
 			var dist: float = puck.global_position.distance_to(blade_pos_for_claim)
 			var in_range: bool = dist <= PuckController.PICKUP_RADIUS \
+					and (pctrl == null or pctrl.loose_puck_within(
+							blade_pos_for_claim, PuckController.PICKUP_RADIUS)) \
 					and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_edge: bool = in_range and not _was_in_pickup_range
 			# A deliberate deflect (Q held without the puck) is NOT a pickup —
