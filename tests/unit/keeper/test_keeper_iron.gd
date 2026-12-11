@@ -132,7 +132,8 @@ func _step(motor: KeeperMotor) -> void:
 	motor.pose(_pose)
 	_skel.pose(_pose)
 	KeeperGear.boxes(_skel, _boxes)
-	motor.shove(KeeperIron.out(_boxes, Vector2(motor.x, motor.z), motor.yaw, false, KeeperIron.PARTS, false, came_from))
+	motor.shove(KeeperIron.out(_boxes, Vector2(motor.x, motor.z), motor.yaw, false, KeeperIron.PARTS, false,
+			motor.off_a_post_toward(came_from)))
 
 
 func test_a_slide_that_would_carry_a_pad_through_a_post_stops_on_it() -> void:

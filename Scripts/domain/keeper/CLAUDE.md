@@ -96,9 +96,13 @@ post lets him (`KeeperPost.shove`, `OFF_EASE_M_S`), the move over once he is on
 its end or as near as the post lets him. So is a low save: a pad or boot coming
 down onto a post moves him off it as it lands, and his save is chosen for that
 (`KeeperSaveLanding`: each low candidate's drop played against the posts from
-where he is, the flight tested and the hand aimed from where it leaves him). A
-shot that arrives before the drop lands can still find him moved after it was
-read. The bar and the netting are
+where he is, the flight tested and the hand aimed from where it leaves him). Going
+down, he is moved toward the nearest place the landed stance lies clear of the
+posts (`KeeperMotor.off_a_post_toward`, `KeeperIron.clear_posed`): on the near
+post at a sharp angle his goal-side boot comes down onto the post end on, and
+moved the least way each tick he was pushed out from his net, the ice behind
+his pad opened; moved toward where the stance lies clear he slides along the
+goal line and the pad lies inside the post. The bar and the netting are
 not modelled
 (`tests/unit/keeper/test_keeper_iron.gd`;
 `tests/instruments/keeper/test_post_play_probe.gd` plays a carrier round the

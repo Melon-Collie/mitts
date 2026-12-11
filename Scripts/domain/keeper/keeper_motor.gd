@@ -73,6 +73,8 @@ var _spot_since: float = 0.0
 var _skate: bool = false
 # A butterfly dropped into from a glide, let go as it lands (`_drop_carrying`).
 var _landing: bool = false
+# Where the low save under way lies clear of the posts (`off_a_post_toward`).
+var _lands_at := Vector2.ZERO
 # Frozen where he is and turned as he is (`freeze`), no move started.
 var _frozen: bool = false
 var _frozen_at := Vector2.ZERO
@@ -275,10 +277,23 @@ func save(low: int, side: float) -> void:
 	knee_shuffle.cut()
 	hands_low.cut()
 	save_move.start(_cut, low, side, Vector2(x, z), _velocity)
+	save_move.landing(_cut)
+	_lands_at = post.iron.clear_posed(_cut, Vector2(x, z), yaw)
 	footwork.set_still()
 	lead = 0.0
 	_queue.clear()
 	_mover = Mover.SAVE
+
+
+# The place a post he runs onto moves him toward (KeeperIron.out's `from`):
+# where he was, `was`, so he comes off it on the side he came onto it from;
+# going down into a low save, the nearest place its stance lies clear of the
+# posts, so a pad coming down onto one slides him along to where it lies
+# inside it, not out from his net.
+func off_a_post_toward(was: Vector2) -> Vector2:
+	if _mover == Mover.SAVE and save_move.state == KeeperSaveMove.State.GOING:
+		return _lands_at
+	return was
 
 
 # The shot a save was made for is over.
@@ -866,6 +881,7 @@ func wire(w: KeeperWire) -> void:
 	_spot_since = w.s32(_spot_since, KeeperWire.MS)
 	_skate = w.bit(_skate)
 	_landing = w.bit(_landing)
+	_lands_at = w.v2_16(_lands_at, KeeperWire.MM)
 	_frozen = w.bit(_frozen)
 	_frozen_at = w.v2_16(_frozen_at, KeeperWire.MM)
 	_frozen_yaw = w.s32(_frozen_yaw, KeeperWire.ANGLE)

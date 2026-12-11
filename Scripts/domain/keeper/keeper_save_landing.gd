@@ -27,11 +27,16 @@ func off(from: KeeperPose, low: int, side: float, at: Vector2, yaw: float, mirro
 	_move.drop_s = fall_s
 	_move.fall = 1.0
 	_move.start(from, low, side, at, Vector2.ZERO)
+	_move.landing(_pose)
+	_skel.pose(_pose)
+	KeeperGear.boxes(_skel, _boxes)
+	# Toward where the landed stance lies clear, as the motor is moved.
+	var toward: Vector2 = at + KeeperIron.out(_boxes, at, yaw, mirrored)
 	var now: Vector2 = at
 	while not _move.is_set():
 		_move.step(_TICK_S)
 		_move.pose(_pose)
 		_skel.pose(_pose)
 		KeeperGear.boxes(_skel, _boxes)
-		now += KeeperIron.out(_boxes, now, yaw, mirrored, KeeperIron.PARTS, false, now)
+		now += KeeperIron.out(_boxes, now, yaw, mirrored, KeeperIron.PARTS, false, toward)
 	return now - at

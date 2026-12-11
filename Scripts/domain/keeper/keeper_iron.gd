@@ -69,6 +69,8 @@ enum Stance { READY, LOW_READY, BUTTERFLY }
 var mirrored: bool = false
 
 var _stances: Array[Array] = [[], [], []]
+var _skel := KeeperSkeleton.new()
+var _posed: Array[Transform3D] = _scratch()
 
 static var _placed: Array[Transform3D] = _scratch()
 static var _gone: PackedFloat64Array = _ways_scratch()
@@ -110,6 +112,13 @@ static func _ways_scratch() -> PackedFloat64Array:
 func clear(spot: Vector2, facing: float, stance: int, from: Vector2 = NOWHERE) -> Vector2:
 	var boxes: Array[Transform3D] = _stances[stance]
 	return spot + out(boxes, spot, facing, mirrored, PARTS, false, from)
+
+
+# `spot` moved the least way out of the posts for him posed as `p` there.
+func clear_posed(p: KeeperPose, spot: Vector2, facing: float) -> Vector2:
+	_skel.pose(p)
+	KeeperGear.boxes(_skel, _posed)
+	return spot + out(_posed, spot, facing, mirrored)
 
 
 # The push across the ice that takes `parts` of his gear, `boxes`

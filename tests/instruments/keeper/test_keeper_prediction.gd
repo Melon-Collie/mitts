@@ -124,7 +124,7 @@ const NOT_ON_WIRE: Array[String] = [
 	"KeeperSave._contact", "KeeperSave._rebound", "KeeperSave._trial_turn",
 	"KeeperCover.glove_speed_m_s", "KeeperCover._skel", "KeeperCover._pose", "KeeperCover._upright",
 	"KeeperPoke.skel", "KeeperPoke._pose", "KeeperClear._aim", "KeeperClear._hit",
-	"KeeperIron.mirrored", "KeeperIron._stances",
+	"KeeperIron.mirrored", "KeeperIron._stances", "KeeperIron._skel", "KeeperIron._posed",
 	"KeeperPositioning.screen",
 	"KeeperSaveMove.drop_s", "KeeperSaveMove.pad_friction", "KeeperSaveMove.edge_decel", "KeeperSaveMove._skel",
 	"KeeperFootwork.t_push_speed", "KeeperFootwork.shuffle_speed", "KeeperFootwork.c_cut_speed",

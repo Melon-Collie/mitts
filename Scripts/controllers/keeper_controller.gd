@@ -738,7 +738,7 @@ func _place_on_motor() -> void:
 func _stop_on_the_iron(came_from: Vector2) -> void:
 	motor.post.iron.mirrored = _keeper.skeleton.mirrored
 	var push: Vector2 = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false,
-			KeeperIron.PARTS, false, came_from)
+			KeeperIron.PARTS, false, motor.off_a_post_toward(came_from))
 	var was := Vector2(motor.x, motor.z)
 	motor.shove(push)
 	if was != Vector2(motor.x, motor.z):
