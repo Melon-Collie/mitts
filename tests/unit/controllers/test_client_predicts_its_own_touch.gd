@@ -1,0 +1,132 @@
+extends GutTest
+
+# A client predicts what a loose puck does off its own blade
+# (PuckController._predict_own_touch) with the host's verdict and exits, so the
+# two must agree: the same puck onto the same blade is judged by a host
+# controller (_check_interactions) and by a client one, and the client's seed
+# is held against the velocity the host's puck left with.
+
+const DT: float = 1.0 / 90.0
+
+
+class StubGameState extends Node:
+	func is_host() -> bool:
+		return true
+
+	func is_movement_locked() -> bool:
+		return false
+
+	func allows_blade_aim_during_lock() -> bool:
+		return false
+
+	func is_in_goal_celebration() -> bool:
+		return false
+
+
+var _skater: Skater = null
+var _bot: AIController = null
+var _host: PuckController = null
+var _client: PuckController = null
+var _input := InputState.new()
+
+
+func before_each() -> void:
+	var state := StubGameState.new()
+	add_child_autofree(state)
+	_skater = load("res://Scenes/Skater.tscn").instantiate() as Skater
+	add_child_autofree(_skater)
+	_skater.global_position = Vector3(0.0, 0.0, -8.0)
+	_skater.set_physics_process(false)
+	_skater.set_process(false)
+	_host = _controller(true)
+	_client = _controller(false)
+	_bot = AIController.new()
+	add_child_autofree(_bot)
+	_bot.setup(_skater, _host.puck, state)
+	_skater.capture_prev_blade_contact()   # a still blade
+	_input = InputState.new()
+	_input.delta = DT
+
+
+func _controller(is_server: bool) -> PuckController:
+	var puck: Puck = load("res://Scenes/Puck.tscn").instantiate() as Puck
+	add_child_autofree(puck)
+	puck.set_physics_process(false)
+	puck.set_process(false)
+	var pc := PuckController.new()
+	add_child_autofree(pc)
+	pc.set_physics_process(false)
+	pc.set_process(false)
+	pc.setup(puck, is_server)
+	pc.set_team_id_by_skater({_skater: 0})
+	pc.set_skater_getter(func() -> Array: return [_skater])
+	pc.set_peer_id_resolver(func(_s: Skater) -> int: return 2)
+	return pc
+
+
+# Fires a puck at `speed` square onto the middle of the still blade, on both
+# machines. Returns whether the client predicted a seed.
+func _fire(speed: float) -> bool:
+	var mid: Vector3 = _skater.get_blade_contact_global()
+	var axis: Vector3 = PuckReceptionRules.blade_axis(mid,
+			_skater.top_hand.global_position, Vector3.FORWARD)
+	var normal := Vector3(-axis.z, 0.0, axis.x)
+	var line := Vector3(mid.x, _host.puck.ice_height, mid.z)
+	var from: Vector3 = line + normal * 0.8
+	var at: Vector3 = line + normal * 0.05
+	_host._prev_puck_pos = from
+	_host.puck.set_puck_position(at)
+	_host.puck.set_puck_velocity(-normal * speed)
+	_host._check_interactions()
+	_client._own_prev_pos = from
+	_client._own_prev_frame = Engine.get_physics_frames() - 1
+	_client._sim_pos = at
+	_client._sim_vel = -normal * speed
+	_client._sim_stopped = false
+	_client.own_blade_skater = _skater
+	return _client._predict_own_touch()
+
+
+func test_a_puck_too_hot_to_hold_leaves_both_blades_alike() -> void:
+	_bot._process_input(_input, DT)
+	assert_true(_fire(45.0), "the client predicts the touch the host makes")
+	assert_null(_host.puck.carrier, "the host deflected it")
+	assert_almost_eq(_client._release_seed_vel, _host.puck.get_puck_velocity(),
+			Vector3.ONE * 0.001, "and the client seeds the host's exit")
+
+
+func test_a_held_tip_leaves_both_blades_alike() -> void:
+	_input.stick_lift_held = true
+	_bot._process_input(_input, DT)
+	assert_true(_fire(20.0))
+	assert_almost_eq(_client._release_seed_vel, _host.puck.get_puck_velocity(),
+			Vector3.ONE * 0.001, "the tip's aimed face is the same on both")
+
+
+func test_a_hard_catch_pins_on_the_client() -> void:
+	_bot._process_input(_input, DT)
+	assert_false(_fire(20.0), "a catch seeds no flight")
+	assert_eq(_host.puck.carrier, _skater, "the host holds a puck on the line at 20 m/s")
+	assert_eq(_client.drawn_carrier(), _skater, "and the client draws it held at once")
+
+
+func test_no_touch_is_predicted_on_the_cooldown_of_the_last() -> void:
+	_bot._process_input(_input, DT)
+	assert_true(_fire(45.0))
+	_client._release_seed_active = false
+	assert_false(_fire(45.0), "the host has him on cooldown; the client waits it out too")
+
+
+func test_a_touch_seed_waits_for_a_snapshot_past_the_touch() -> void:
+	_bot._process_input(_input, DT)
+	assert_true(_fire(45.0))
+	var seeded: Vector3 = _client._release_seed_vel
+	var untouched := PuckNetworkState.new()
+	untouched.position = _client._release_seed_pos
+	untouched.velocity = Vector3(1.0, 0.0, 0.0)
+	untouched.carrier_peer_id = -1
+	# Stamped at the touch itself: the host may not have met the blade yet.
+	_client.apply_state(untouched, _client._release_seed_stamp)
+	_client._predict_loose(DT)
+	assert_true(_client._release_seed_active, "a snapshot from the touch's own tick confirms nothing")
+	assert_almost_eq(_client._sim_vel.normalized(), seeded.normalized(), Vector3.ONE * 0.01)

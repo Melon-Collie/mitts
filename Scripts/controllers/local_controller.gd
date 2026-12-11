@@ -350,6 +350,10 @@ func _step_tick(delta: float) -> void:
 		var view_carrier_pid: int = pctrl.get_client_carrier_peer_id() if pctrl != null else -1
 		var view_carrier: Skater = pctrl.get_client_carrier_skater() if pctrl != null else null
 		if view_carrier_pid == -1:
+			# A puckless one-timer wind-up takes the feed as a catch into the
+			# shot; the host's pickup brings it.
+			if pctrl != null and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK:
+				pctrl.own_blade_skater = skater
 			# Loose puck — speculative pickup claim. Host validates with rewind.
 			# Edge-triggered: fire the instant the puck enters blade range so a fast
 			# or contested puck brushing the blade claims at the contact moment (the
@@ -362,7 +366,7 @@ func _step_tick(delta: float) -> void:
 			var in_range: bool = dist <= PuckController.PICKUP_RADIUS \
 					and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_edge: bool = in_range and not _was_in_pickup_range
-			# A deliberate deflect (holding LMB without the puck) is NOT a pickup —
+			# A deliberate deflect (Q held without the puck) is NOT a pickup —
 			# suppress the speculative claim + optimistic pin so we don't predict a
 			# catch the host will resolve as a deflect (which would roll back). The
 			# deflect itself comes back authoritatively through the puck sync. A puckless

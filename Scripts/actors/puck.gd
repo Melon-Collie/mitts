@@ -548,10 +548,18 @@ func remove_skater_cooldown(skater: Skater) -> void:
 
 # ── Physics ───────────────────────────────────────────────────────────────────
 func apply_blade_deflect(skater: Skater) -> void:
-	var contact_normal: Vector3 = _tip_face(skater)
+	linear_velocity = deflect_exit(skater, linear_velocity, is_airborne())
+	var is_bobble: bool = linear_velocity.length() < bobble_speed_threshold
+	_set_cooldown(skater, bobble_cooldown if is_bobble else deflect_cooldown)
+	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
 
+
+# The velocity a puck moving at `vel` leaves `skater`'s blade with on a deflect.
+# Reads the skater and this puck's tuning only, so a client predicts its own
+# blade's deflect with it.
+func deflect_exit(skater: Skater, vel: Vector3, airborne: bool) -> Vector3:
 	var new_vel: Vector3 = PuckCollisionRules.deflect_velocity(
-			linear_velocity, contact_normal,
+			vel, _tip_face(skater, vel),
 			deflect_normal_restitution, deflect_normal_restitution_min,
 			deflect_tangential_retain, deflect_speed_ref)
 
@@ -565,7 +573,7 @@ func apply_blade_deflect(skater: Skater) -> void:
 	var loft_vy: float = PuckCollisionRules.deflect_loft_speed(
 			skater.elevation_level,
 			deflect_low_loft_speed, deflect_mid_loft_speed, deflect_high_loft_speed,
-			deflect_down_loft_speed, is_airborne())
+			deflect_down_loft_speed, airborne)
 	var horiz_speed: float = new_vel.length()
 	if not is_zero_approx(loft_vy) and horiz_speed > 0.001:
 		# loft_y gives the Y/XZ ratio that yields launch speed |loft_vy| at this
@@ -573,22 +581,19 @@ func apply_blade_deflect(skater: Skater) -> void:
 		var y_ratio: float = ShotMechanics.loft_y(horiz_speed, absf(loft_vy)) * signf(loft_vy)
 		var flat_dir: Vector3 = Vector3(new_vel.x, 0.0, new_vel.z).normalized()
 		new_vel = Vector3(flat_dir.x, y_ratio, flat_dir.z).normalized() * horiz_speed
+	return new_vel
 
-	linear_velocity = new_vel
-	var is_bobble: bool = new_vel.length() < bobble_speed_threshold
-	_set_cooldown(skater, bobble_cooldown if is_bobble else deflect_cooldown)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
-
-# The face the puck comes off. A deliberate tip (Q) presents the face that turns
-# it toward the side the blade is held on (PuckCollisionRules.tip_turn); any
-# other touch takes the face square across the shaft.
-func _tip_face(skater: Skater) -> Vector3:
+# The face a puck moving at `vel` comes off. A deliberate tip (Q) presents the
+# face that turns it toward the side the blade is held on
+# (PuckCollisionRules.tip_turn); any other touch takes the face square across
+# the shaft.
+func _tip_face(skater: Skater, vel: Vector3) -> Vector3:
 	if not skater.deflect_intent:
-		return skater.get_blade_face_normal(linear_velocity)
-	var turn: float = PuckCollisionRules.tip_turn(linear_velocity,
+		return skater.get_blade_face_normal(vel)
+	var turn: float = PuckCollisionRules.tip_turn(vel,
 			skater.get_blade_contact_global() - skater.global_position,
 			deg_to_rad(deflect_max_turn_deg))
-	return PuckCollisionRules.aimed_face_normal(linear_velocity, turn,
+	return PuckCollisionRules.aimed_face_normal(vel, turn,
 			deflect_normal_restitution, deflect_normal_restitution_min,
 			deflect_tangential_retain, deflect_speed_ref)
 
@@ -600,7 +605,13 @@ func _tip_face(skater: Skater) -> Vector3:
 # again for the full settle_max_s — never a shorter wait than holding the catch
 # would have cost him. Anyone else can.
 func apply_reception_bobble(skater: Skater) -> void:
-	var rel: Vector3 = linear_velocity - skater.velocity
+	linear_velocity = bobble_exit(skater, linear_velocity)
+	_set_cooldown(skater, settle_max_s)
+	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+
+
+func bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
+	var rel: Vector3 = vel - skater.velocity
 	rel.y = 0.0
 	var face: Vector3 = skater.get_blade_face_normal(rel)
 	var out: Vector3 = PuckCollisionRules.bobble_velocity(rel, face,
@@ -608,21 +619,23 @@ func apply_reception_bobble(skater: Skater) -> void:
 			bobble_tangential_retain, bobble_pace_retain)
 	out.y = PuckCollisionRules.squeeze_lift_speed(-rel.dot(face),
 			bobble_lift_threshold, bobble_lift_gain, bobble_lift_max_speed)
-	linear_velocity = Vector3(skater.velocity.x, 0.0, skater.velocity.z) + out
-	_set_cooldown(skater, settle_max_s)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	return Vector3(skater.velocity.x, 0.0, skater.velocity.z) + out
 
 # A tied blade's touch: the same deflect off the face, laid flat and cut to
 # StickCheckRules.TIE_BOBBLE_RETAIN of its pace, so the puck dies at the tied
 # player's feet. Deterministic — the face decides where, the tie decides how far.
 func apply_tied_bobble(skater: Skater) -> void:
-	var v: Vector3 = PuckCollisionRules.deflect_velocity(
-			linear_velocity, skater.get_blade_face_normal(linear_velocity),
-			deflect_normal_restitution, deflect_normal_restitution_min,
-			deflect_tangential_retain, deflect_speed_ref)
-	linear_velocity = Vector3(v.x, 0.0, v.z) * StickCheckRules.TIE_BOBBLE_RETAIN
+	linear_velocity = tied_bobble_exit(skater, linear_velocity)
 	_set_cooldown(skater, bobble_cooldown)
 	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+
+
+func tied_bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
+	var v: Vector3 = PuckCollisionRules.deflect_velocity(
+			vel, skater.get_blade_face_normal(vel),
+			deflect_normal_restitution, deflect_normal_restitution_min,
+			deflect_tangential_retain, deflect_speed_ref)
+	return Vector3(v.x, 0.0, v.z) * StickCheckRules.TIE_BOBBLE_RETAIN
 
 # `contact_normal` is the outward horizontal normal at the swept contact —
 # PuckInteractionRules.body_block_contact_normal, taken on the same segment the
