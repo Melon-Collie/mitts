@@ -308,3 +308,36 @@ func test_the_clock_starts_on_several_round_trips() -> void:
 		cs.record_pong(0.0, rtt / 2.0 + errors[i], rtt)
 	assert_true(cs.is_ready)
 	assert_almost_eq(cs._offset, 0.0, 1e-9)
+
+
+# A client joining a match loads the rink while its first pongs arrive: each is
+# read frames late, so its round trip is several trips long and its offset is
+# behind by half the wait.
+func test_the_clock_does_not_start_on_stalled_round_trips() -> void:
+	var cs := _make()
+	var stalled: Array[float] = [0.50, 0.45, 0.36, 0.30, 0.24, 0.18]
+	for rtt: float in stalled:
+		cs.record_pong(0.0, 0.03, rtt)
+	assert_false(cs.is_ready, "six pongs, no four of them alike")
+	for _i in range(cs.INITIAL_PING_COUNT - cs.OUTLIER_DROP):
+		cs.record_pong(0.0, 0.03, 0.06)
+	assert_true(cs.is_ready, "ready on four clean ones")
+	assert_almost_eq(cs._offset, 0.0, 1e-9, "and on those alone")
+
+
+func test_a_stalled_round_trip_after_the_start_moves_nothing() -> void:
+	var cs := _make()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(0.0, 0.03, 0.06)
+	for _i in range(cs.OUTLIER_DROP + 1):
+		cs.record_pong(0.0, 0.03, 0.4)
+	assert_almost_eq(cs._offset, 0.0, 1e-9, "three stalls in a window of eight, two more than the drop")
+	assert_almost_eq(cs.rtt_ms, 60.0, 0.001)
+
+
+func test_a_link_that_never_settles_still_gets_a_clock() -> void:
+	var cs := _make()
+	for i in range(cs.READY_PONG_LIMIT):
+		assert_false(cs.is_ready)
+		cs.record_pong(0.0, 0.03, 0.05 * pow(2.0, float(i % cs.SAMPLE_WINDOW)))
+	assert_true(cs.is_ready)
