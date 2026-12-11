@@ -613,6 +613,9 @@ func _client(port: int) -> void:
 		_event({"ev": "check_felt", "t": _client_stamp(), "force": force}))
 	NetworkManager.body_check_landed.connect(func(_h: int, _v: int, force: float, _d: Vector3) -> void:
 		_event({"ev": "check_heard", "t": _client_stamp(), "force": force}))
+	# The check's thud and burst, whichever of the two set them off.
+	GameManager.body_check_broadcast.connect(func(force: float) -> void:
+		_event({"ev": "check_cued", "t": _client_stamp(), "force": force}))
 	# What this client draws, at the instant it draws its own body and the loose
 	# puck for: host-present plus its input lead.
 	_sample_from(func() -> void:
