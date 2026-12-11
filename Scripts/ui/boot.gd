@@ -151,8 +151,24 @@ func _build_ui() -> void:
 	version_label.offset_bottom = -12
 	add_child(version_label)
 
+	if NativeKernels.export_is_on_fallback():
+		add_child(_build_kernel_warning())
+
 	# Settings overlay sits on top of everything; hidden until Options is hit.
 	_build_settings_overlay()
+
+
+func _build_kernel_warning() -> Label:
+	var warning := Label.new()
+	warning.text = tr("BOOT_KERNEL_FALLBACK_WARNING")
+	warning.add_theme_font_size_override("font_size", 18)
+	warning.add_theme_color_override("font_color", MenuStyle.GOLD)
+	warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	warning.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	warning.offset_left = 16
+	warning.offset_bottom = -12
+	return warning
 
 
 # Title-card menu button. Fixed width (SHRINK_CENTER keeps it from stretching

@@ -595,3 +595,4 @@ GAME_OVER_CONTINUE,Continue,Continuar
 PUCK_CUP_WINNER,Cup Winner,Ganador de la copa
 PUCK_CUP_WINNER_DESC,Win a tournament.,Gana un torneo.
 TOURNAMENT_INTRO_TITLE,TOURNAMENT · %s,TORNEO · %s
+BOOT_KERNEL_FALLBACK_WARNING,Native acceleration failed to load. Expect low frame rates; please report this.,La aceleración nativa no se cargó. El rendimiento será bajo; por favor repórtalo.

@@ -164,6 +164,30 @@ static func cage_waypoint(from_pos: Vector3, dest: Vector3, from_velocity: Vecto
 	return _route_wp
 
 
+# Where a body at `from_pos` steers to get to `dest`: `dest` itself, or the first
+# waypoint of the route round a cage its straight line runs through. A line that
+# only starts or ends inside the body's margin of the frame (a man at the crease
+# top, a puck lying against the twine) goes round only when it crosses the frame
+# itself, and an end inside the frame has no way round. Round his own cage
+# (`own_goal_dir`) he skates the carrier's route, wide of our mouth: a body
+# sent to a puck there is about to have it on his stick.
+static func steer_point(from_pos: Vector3, dest: Vector3, from_velocity: Vector3,
+		ref_speed_m_s: float, accel_m_s2: float, lateral_grip: float = 1.0,
+		own_goal_dir: float = 0.0) -> Vector3:
+	if maxf(absf(from_pos.z), absf(dest.z)) \
+			< GameRules.GOAL_LINE_Z - AINetObstacle.CARRY_NET_CLEAR_MARGIN_M \
+			or not AINetObstacle.carry_path_blocked_by_net(from_pos, dest):
+		return dest
+	if AINetObstacle.pass_lane_blocked_by_net(from_pos, from_pos) \
+			or AINetObstacle.pass_lane_blocked_by_net(dest, dest):
+		return dest
+	if (AINetObstacle.point_in_cage_box(from_pos) or AINetObstacle.point_in_cage_box(dest)) \
+			and not AINetObstacle.pass_lane_blocked_by_net(from_pos, dest):
+		return dest
+	return cage_waypoint(from_pos, dest, from_velocity, ref_speed_m_s, accel_m_s2,
+			lateral_grip, own_goal_dir)
+
+
 # The first waypoint of the route _route_s last timed.
 static var _route_wp: Vector3 = Vector3.ZERO
 
