@@ -20,7 +20,7 @@ outlet straight up the wall, forechecker standing off the lane: pick	PASS to 2
 wide in the zone, open man at the far-post backdoor: pick	PASS to 2
 our end, middle clogged, winger ahead with a clear path: pick	PASS to 2
 central in the zone, open mate wide at a poor angle: intent	CARRY
-neutral ice, straight lane clogged, close outlet up-ice: pick	PASS to 2
+neutral ice, straight lane clogged, close outlet up-ice: pick	CARRY to (-0.2, 3.0)
 8 m feed past a mid-lane stick: variant	NONE
 pinged ahead man 12 m out behind a mid-lane stick: variant	SAUCER
 board pincer closing, open outlet across: pick	PASS to 2

@@ -69,6 +69,16 @@ prices a feed to him by. He does not search, and a straight drive alone misses
 every lane but the one at the net: a man taking a feed in stride at the blue
 line with a defender in the middle is worth the lanes either side of him.
 
+A caught feed is kept through its receiver's first play: the flight, his
+settle, and the look up and release before he can move it again
+(`AICarrierPassSearch.FIRST_PLAY_S`, the forecheck's clock for a pickup). Every
+stick that gets to him by then is on the catch, so the defender on the passer
+is on a teammate a stride beside him, and that pass moves the puck nowhere. A
+one-timer holds it for none of that. Never end the read at the settle: a man a
+stride off the passer's defender then catches it as safely as one across the
+ice, his spot is worth what the passer's is, and the carrier hands the puck
+sideways under the same stick (`test_pass_inherits_pressure.gd`).
+
 ## Difficulty rides three independent axes
 
 `BotSkillProfile` splits every tier knob onto one of three axes. Keeping them

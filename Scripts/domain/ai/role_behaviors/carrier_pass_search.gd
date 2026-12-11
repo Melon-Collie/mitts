@@ -28,6 +28,10 @@ const OUTLET_DEVELOP_WINDOW_S: float = 1.2
 # Below this speed the outlet isn't going anywhere — the spot it offers
 # is the spot it's at, and the live pass scoring already prices that.
 const OUTLET_DEVELOP_MIN_SPEED_M_S: float = 1.0
+# How long a caught feed sits on its receiver's blade once settled, before his
+# first play with it is away: the clock the forecheck prices a pickup on.
+const FIRST_PLAY_S: float = AIForecheckRead.CARRIER_READ_S \
+		+ AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S
 
 var _field: AICarrierField
 # The rim launches' ranking per receiver (AICarrierRimSearch).
@@ -709,17 +713,20 @@ func _taker_value(ctx: RoleContext, origin: Vector3, spot: Vector3, pass_speed: 
 # waiting `delay_s`: (the share of his value it keeps, discounted for his settle
 # or his regather; the odds he keeps it). A
 # catch is kept against the sticks that reach him from their release-time spots
-# over the flight and his settle — a man draped on his back, off the lane and off
-# his shot cone; a bobble is a loose puck he must win back, him at his regather
-# against their first body there (AIFeedReception).
+# over the flight and for as long as the puck then sits on his blade: his settle
+# and the look up before his first play is away (FIRST_PLAY_S), a one-timer
+# (`closing` 0) holding it for neither. So the man on the passer is on a
+# receiver a stride from him. A bobble is a loose puck he must win back, him at
+# his regather against their first body there (AIFeedReception).
 func _reception(spot: Vector3, arrive_t: float, delay_s: float, closing: float,
 		ceiling_mult: float) -> Vector2:
 	var settle_s: float = AIFeedReception.receiver_settle_s(closing, ceiling_mult)
 	var p_bobble: float = AIFeedReception.receiver_bobble_prob(closing, ceiling_mult)
+	var held_s: float = settle_s + FIRST_PLAY_S if closing > 0.0 else settle_s
 	var catch_safety: float = AICarrySpace.clearance_to_safety(
-			AICarrySpace.reach_clearance(spot, arrive_t + settle_s,
+			AICarrySpace.reach_clearance(spot, arrive_t + held_s,
 					_field.opponents_release, _field.opponent_vels,
-					_field.opponent_caps, AICarrySpace.EVADE_HORIZON_S + settle_s))
+					_field.opponent_caps, AICarrySpace.EVADE_HORIZON_S + held_s))
 	var bobble_won: float = 0.0
 	var bobble_decay: float = 0.0
 	if p_bobble > 0.0:
