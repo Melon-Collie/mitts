@@ -2,6 +2,8 @@ class_name PuckController
 extends Node
 
 const PICKUP_RADIUS: float = 0.5
+# What a loose puck does on meeting a blade (_judge_touch).
+enum Touch { DEFLECT, HIT, TIED_BOBBLE, BOBBLE, CATCH }
 const POKE_RADIUS: float = GameRules.POKE_RADIUS_M
 # Contested-pickup squirt tuning (see PuckCollisionRules.contested_pickup_velocity).
 # The exit is biased toward the stronger blade and paced by the combined blade
@@ -107,6 +109,23 @@ var _release_seed_stamp: float = 0.0      # _render_instant() at the release
 var _release_seed_pos: Vector3 = Vector3.ZERO
 var _release_seed_vel: Vector3 = Vector3.ZERO
 const _RELEASE_SEED_TIMEOUT_S: float = 0.5  # ~2× worst healthy RTT + broadcast interval
+# Whether the seed is this client's prediction of its own blade's touch, not a
+# release. A snapshot confirms a touch only from this far past it: the host may
+# meet the blade a tick or two after this client does, and a snapshot from
+# between shows the puck untouched.
+var _seed_is_touch: bool = false
+const _TOUCH_CONFIRM_MARGIN_S: float = 3.0 / Constants.PHYSICS_TICK
+# Client: the local skater whose blade this tick's predicted puck is tested
+# against. LocalController names him on each tick his stick could play a loose
+# puck, and the test consumes it.
+var own_blade_skater: Skater = null
+# The predicted puck one tick back, for the swept test; current only while
+# _own_prev_frame is the last physics frame.
+var _own_prev_pos: Vector3 = Vector3.ZERO
+var _own_prev_frame: int = -2
+# local_time() until which his blade's next touch is not predicted: the cooldown
+# the host puts on him at the touch this one predicted.
+var _own_touch_quiet_until: float = 0.0
 var is_extrapolating: bool = false
 
 # Returns Array[Goalie]: feeds the host drive's contact detection (forwarded to
@@ -139,6 +158,7 @@ var _predict_obb_scratch: SweptDiscOBB.Result = null
 var _sim_pos: Vector3 = Vector3.ZERO
 var _sim_vel: Vector3 = Vector3.ZERO
 var _sim_stopped: bool = false
+var _touch_load: float = 0.0
 # Cross-frame latches for the predicted contact cues. The prediction is a
 # stateless re-predict from the newest snapshot every frame, so one physical
 # contact stays inside the re-simulated span (and keeps being re-detected) for
@@ -729,105 +749,120 @@ func _check_interactions() -> void:
 			# On-ice/off-ice gate is invariant across skaters this tick.
 			var puck_airborne: bool = puck.is_airborne()
 			for skater: Skater in skaters:
-				if skater.is_ghost or (skater.is_knocked_down and not skater.dive_laid_out) \
-						or puck.is_on_cooldown_at(skater, now):
+				if puck.is_on_cooldown_at(skater, now) or not _stick_plays_loose(skater):
 					continue
-				# Committed to a body check — the stick is off the ice, so no
-				# corral/receive (mirrors the poke + claim + provisional gates).
-				if skater.hit_committed:
+				if not _blade_meets(skater, _prev_puck_pos, puck_curr, puck_airborne):
 					continue
-				# A crouched shot-blocker can't corral the puck with their stick —
-				# the blade is committed to the block. Same for a shooter mid
-				# follow-through: the stick is whipping through a finish, not
-				# playing the puck (also closes the instant self-rebound
-				# re-attach right after a shot). Let it ride past (body-block
-				# dampening still applies via the body collision path).
-				if skater.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
-						or skater.current_shot_state == SkaterStateMachine.State.FOLLOW_THROUGH:
-					continue
-				# Mid-lift the stick is hooking, not playing the puck.
-				if StickCheckRules.is_stick_busy(skater.stick_check_phase):
-					continue
-				# Reach gate — grounded blade ↔ grounded puck, lifted ↔ airborne, so a
-				# saucer flies over a grounded blade; a deflect rises to the puck instead.
-				var deflect_reach: bool = skater.deflect_intent and not skater.stick_tied \
-						and not skater.is_forced_lift_active()
-				if not deflect_reach and not PuckReceptionRules.blade_can_interact(
-						skater.blade_up or skater.stick_tied, puck_airborne):
-					continue
-				var blade_curr: Vector3 = skater.get_blade_contact_global()
-				var blade_prev: Vector3 = skater.get_prev_blade_contact_global()
-				if not (PuckInteractionRules.check_deflect(_prev_puck_pos, puck_curr,
-						blade_prev, blade_curr, PICKUP_RADIUS, DeflectReachRules.VERTICAL_REACH_M)
-						if deflect_reach else PuckInteractionRules.check_pickup(_prev_puck_pos,
-						puck_curr, blade_prev, blade_curr, PICKUP_RADIUS)):
-					continue
-				# A diver's stick knocks the puck away; he catches nothing from the ice.
-				if skater.dive_laid_out:
-					puck.apply_blade_deflect(skater)
-					break
-				# A tied blade receives nothing: whatever reaches it bobbles off.
-				if skater.stick_tied:
-					puck.apply_tied_bobble(skater)
-					break
-				# A committed deflect (Q held, any reachable level) or a forced-up
-				# blade (opponent stick-lift meeting an airborne puck) tips the puck
-				# off the blade face — the SAME path a too-fast puck takes naturally,
-				# bypassing the catch decision so even an otherwise-catchable puck is
-				# redirected. The loft level signs the redirect (flat / up / down).
-				if skater.deflect_intent or skater.blade_up:
-					puck.apply_blade_deflect(skater)
-					break
-				if skater.hit_intent:
-					puck.apply_blade_hit(skater)
-					break
-				var puck_vel: Vector3 = puck.get_puck_velocity()
-				# Judged in the RECEIVER'S frame, by how near his blade is to the
-				# puck's path there.
-				var relative_vel: Vector3 = puck_vel - skater.velocity
-				var offset: float = path_offset_for(skater, puck_curr, relative_vel, blade_curr)
-				if PuckReceptionRules.should_receive(
-						puck_vel,
-						skater.velocity,
-						offset,
-						puck.pickup_max_speed,
-						puck.deflect_min_speed * skater.reception_ceiling_mult,
-						puck.alignment_receive_bonus * skater.reception_ceiling_mult):
-					var catch_load: float = PuckReceptionRules.reception_load(
-							puck_vel, skater.velocity, offset,
-							puck.deflect_min_speed * skater.reception_ceiling_mult,
-							puck.alignment_receive_bonus * skater.reception_ceiling_mult)
-					# Nearly held: it bobbles by his stick, nobody's yet.
-					if catch_load >= PuckReceptionRules.bobble_load_at(
-							offset, puck.bobble_load, puck.bobble_edge_share):
+				match _judge_touch(skater, puck_curr, puck.get_puck_velocity()):
+					Touch.DEFLECT:
+						puck.apply_blade_deflect(skater)
+					Touch.HIT:
+						puck.apply_blade_hit(skater)
+					Touch.TIED_BOBBLE:
+						puck.apply_tied_bobble(skater)
+					Touch.BOBBLE:
 						puck.apply_reception_bobble(skater)
-						break
-					# If a second blade would ALSO corral this same tick (a faceoff
-					# draw or a board scramble), it's a contest - nobody gets it, the
-					# puck squirts free biased toward the stronger blade. Otherwise this
-					# skater takes it. Mirrors the client-claim contest window; the scan
-					# only runs at the rare moment a pickup would actually happen.
-					var contender: Skater = _find_contesting_corraller(
-							skater, skaters, puck_curr, puck_airborne, now)
-					if contender != null:
-						# Present-time contest — both blades are host-live this tick, so
-						# feed their live kinematics (the claim path feeds rewound ones).
-						apply_contested_pickup(skater, contender,
-								skater.blade_world_velocity, contender.blade_world_velocity,
-								skater.get_blade_contact_global(), contender.get_blade_contact_global())
-					elif _present_grab_arbiter.is_valid() and _present_grab_arbiter.call(
-							skater,
-							_peer_id_resolver.call(skater) if _peer_id_resolver.is_valid() else -1,
-							skater.get_blade_contact_global(), skater.blade_world_velocity,
-							NetworkManager.local_time()):
-						# A pending lag-comp claim contested (or won) this grab by
-						# stamp — the resolver applied the outcome; no carrier here.
-						pass
-					else:
-						_grant_catch(skater, relative_vel, catch_load)
-				else:
-					puck.apply_blade_deflect(skater)
+					Touch.CATCH:
+						_grant_or_contest(skater, skaters, puck_curr, puck_airborne, now)
 				break
+
+
+# Whether `skater`'s stick can play a loose puck at all, his cooldown aside. A
+# man down plays none, but for a diver's stick laid out to knock it away; a
+# committed body check has the stick off the ice; a crouched shot-blocker's
+# blade is committed to the block and a shooter's is whipping through its
+# finish (which also closes the instant self-rebound); mid-lift the stick is
+# hooking. Past those the puck rides by, and the body may still block it.
+func _stick_plays_loose(skater: Skater) -> bool:
+	if skater.is_ghost or (skater.is_knocked_down and not skater.dive_laid_out):
+		return false
+	if skater.hit_committed:
+		return false
+	if skater.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
+			or skater.current_shot_state == SkaterStateMachine.State.FOLLOW_THROUGH:
+		return false
+	return not StickCheckRules.is_stick_busy(skater.stick_check_phase)
+
+
+# Whether the puck's travel this tick, `puck_prev` to `puck_curr`, meets
+# `skater`'s blade over its own. Grounded blade meets grounded puck and lifted
+# meets airborne, so a saucer flies over a grounded blade; a deflect rises to
+# the puck instead.
+func _blade_meets(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
+		puck_airborne: bool) -> bool:
+	var deflect_reach: bool = skater.deflect_intent and not skater.stick_tied \
+			and not skater.is_forced_lift_active()
+	if not deflect_reach and not PuckReceptionRules.blade_can_interact(
+			skater.blade_up or skater.stick_tied, puck_airborne):
+		return false
+	var blade_curr: Vector3 = skater.get_blade_contact_global()
+	var blade_prev: Vector3 = skater.get_prev_blade_contact_global()
+	if deflect_reach:
+		return PuckInteractionRules.check_deflect(puck_prev, puck_curr, blade_prev, blade_curr,
+				PICKUP_RADIUS, DeflectReachRules.VERTICAL_REACH_M)
+	return PuckInteractionRules.check_pickup(puck_prev, puck_curr, blade_prev, blade_curr,
+			PICKUP_RADIUS)
+
+
+# What a loose puck at `puck_pos`, moving at `puck_vel`, does on meeting
+# `skater`'s blade: the host's verdict, and what a client predicts of its own
+# blade. A catch leaves its load in `_touch_load`.
+func _judge_touch(skater: Skater, puck_pos: Vector3, puck_vel: Vector3) -> Touch:
+	# A diver's stick knocks the puck away; he catches nothing from the ice.
+	if skater.dive_laid_out:
+		return Touch.DEFLECT
+	# A tied blade receives nothing: whatever reaches it bobbles off.
+	if skater.stick_tied:
+		return Touch.TIED_BOBBLE
+	# A committed deflect, or a blade forced up meeting an airborne puck, tips
+	# even a puck he could have caught.
+	if skater.deflect_intent or skater.blade_up:
+		return Touch.DEFLECT
+	# A blade swung at it strikes it.
+	if skater.hit_intent:
+		return Touch.HIT
+	# Judged in the RECEIVER'S frame, by how near his blade is to the puck's
+	# path there.
+	var relative_vel: Vector3 = puck_vel - skater.velocity
+	var offset: float = path_offset_for(skater, puck_pos, relative_vel,
+			skater.get_blade_contact_global())
+	var ceiling: float = puck.deflect_min_speed * skater.reception_ceiling_mult
+	var align_bonus: float = puck.alignment_receive_bonus * skater.reception_ceiling_mult
+	if not PuckReceptionRules.should_receive(puck_vel, skater.velocity, offset,
+			puck.pickup_max_speed, ceiling, align_bonus):
+		return Touch.DEFLECT
+	_touch_load = PuckReceptionRules.reception_load(puck_vel, skater.velocity, offset,
+			ceiling, align_bonus)
+	# Nearly held: it bobbles by his stick, nobody's yet.
+	if _touch_load >= PuckReceptionRules.bobble_load_at(
+			offset, puck.bobble_load, puck.bobble_edge_share):
+		return Touch.BOBBLE
+	return Touch.CATCH
+
+
+# Host: `skater`'s blade would catch the puck this tick. A second blade that
+# would ALSO corral it (a faceoff draw, a board scramble) makes it a contest,
+# and a pending lag-comp claim may contest or win the grab by its stamp;
+# otherwise he takes it.
+func _grant_or_contest(skater: Skater, skaters: Array, puck_curr: Vector3,
+		puck_airborne: bool, now: float) -> void:
+	var contender: Skater = _find_contesting_corraller(
+			skater, skaters, puck_curr, puck_airborne, now)
+	if contender != null:
+		# Both blades are host-live this tick, so the contest reads their live
+		# kinematics (the claim path feeds rewound ones).
+		apply_contested_pickup(skater, contender,
+				skater.blade_world_velocity, contender.blade_world_velocity,
+				skater.get_blade_contact_global(), contender.get_blade_contact_global())
+		return
+	if _present_grab_arbiter.is_valid() and _present_grab_arbiter.call(
+			skater,
+			_peer_id_resolver.call(skater) if _peer_id_resolver.is_valid() else -1,
+			skater.get_blade_contact_global(), skater.blade_world_velocity,
+			NetworkManager.local_time()):
+		# The resolver applied the outcome; no carrier here.
+		return
+	_grant_catch(skater, puck.get_puck_velocity() - skater.velocity, _touch_load)
 
 
 # Analytic body-block: a loose puck driven into a player's body CYLINDER is absorbed/dampened.
@@ -954,8 +989,9 @@ func notify_local_nudge(velocity: Vector3) -> void:
 # buffered sample predates the release by construction (the newest still shows
 # us carrying), and the seed → snapshot handover keys on the first fresh loose
 # snapshot arriving after this stamp.
-func _seed_release_prediction(pos: Vector3, vel: Vector3) -> void:
+func _seed_release_prediction(pos: Vector3, vel: Vector3, is_touch: bool = false) -> void:
 	_release_seed_active = true
+	_seed_is_touch = is_touch
 	# Our blade — and the tick the host fires on — sit a lead past host-present.
 	_release_seed_stamp = _render_instant()
 	_release_seed_pos = pos
@@ -1006,7 +1042,7 @@ func notify_claim_rejected() -> void:
 # absolute + top skating speed (~8 + ~10.7), still under deflect_min_speed (22), so
 # "below pickup_max_speed ⇒ host grants" holds at every attribute level. Visual only — the carry state machine engages on the host's
 # confirming notify_local_pickup, not here.
-func try_provisional_pickup(local_skater: Skater) -> void:
+func try_provisional_pickup(local_skater: Skater, judged_catch: bool = false) -> void:
 	if is_server or not is_instance_valid(local_skater):
 		return
 	# Already committed, or the puck isn't loose on our view.
@@ -1016,7 +1052,9 @@ func try_provisional_pickup(local_skater: Skater) -> void:
 		return
 	if _provisional_lockout_until > 0.0 and NetworkManager.local_time() < _provisional_lockout_until:
 		return
-	if puck.is_airborne() or _estimated_puck_speed() >= puck.pickup_max_speed:
+	# A catch _predict_own_touch judged needs no speed bound: the verdict is the
+	# host's own. A claim's pin has only the bound to go by.
+	if not judged_catch and (puck.is_airborne() or _estimated_puck_speed() >= puck.pickup_max_speed):
 		return
 	# Mid follow-through the stick can't corral (mirrors the host's pickup
 	# gate) — don't pin a puck the host is guaranteed not to grant.
@@ -1035,10 +1073,10 @@ func try_provisional_pickup(local_skater: Skater) -> void:
 	_provisional_carrier_skater = local_skater
 	NetworkTelemetry.record_provisional_pin()
 	# The pin IS this machine's attach instant, so the catch cushion fires here
-	# (the confirming notify_local_pickup skips it on promotion). The gate above
-	# bounds this path to slow pucks, so the quadratic give is near-nothing — a
-	# settle, not a corral — by construction.
-	_cushion_from_rendered(local_skater, 0.0)
+	# (the confirming notify_local_pickup skips it on promotion). A claim's pin
+	# is bounded to slow pucks, whose give is near-nothing; a judged catch may
+	# be a hard one, and holds the settle this client reads off its own view.
+	_cushion_from_rendered(local_skater, -1.0 if judged_catch else 0.0)
 	# Grant travels ~1 RTT (claim out, confirm back) plus host processing; scale
 	# the rollback deadline off RTT so a slow link doesn't pop the pin before the
 	# confirm arrives.
@@ -1240,9 +1278,14 @@ func _predict_loose(delta: float) -> bool:
 		var confirmed: BufferedPuckState = null
 		if not _state_buffer.is_empty():
 			var newest: BufferedPuckState = _state_buffer.back()
-			if newest.state.carrier_peer_id == -1 and newest.timestamp >= _release_seed_stamp:
+			var confirm_from: float = _release_seed_stamp \
+					+ (_TOUCH_CONFIRM_MARGIN_S if _seed_is_touch else 0.0)
+			if newest.state.carrier_peer_id == -1 and newest.timestamp >= confirm_from:
 				confirmed = newest
-		if confirmed != null:
+		if confirmed != null and _seed_is_touch:
+			# The snapshot branch below takes over from the host's own touch.
+			_release_seed_active = false
+		elif confirmed != null:
 			# Handover: the host's snapshots now carry this same flight. Both
 			# sides fire from the same blade pose on the same solver, so the
 			# seed-vs-snapshot gap at the snapshot's instant should be clock
@@ -1287,11 +1330,58 @@ func _predict_loose(delta: float) -> bool:
 	var held: bool = is_held_for_faceoff(source.state)
 	_run_prediction(source.state.position, source.state.velocity,
 			0.0 if held else maxf(render_t - source.timestamp, 0.0))
+	if not held and _predict_own_touch():
+		_run_prediction(_release_seed_pos, _release_seed_vel, 0.0)
 	is_extrapolating = false  # prediction is the mode, not a buffer underrun
 	if NetworkTelemetry.instance:
 		NetworkTelemetry.instance.puck_mode = "predicted_hold" if _sim_stopped else "predicted"
 	_record_predict_residual(_sim_pos)
 	_smooth_apply_and_prune(_sim_pos, _sim_vel, delta, NetworkManager.get_interpolation_delay())
+	return true
+
+
+# Client: tests this tick's predicted puck against the local skater's own blade
+# with the host's tests (_stick_plays_loose, _blade_meets) and its verdict
+# (_judge_touch), both sampled at the render instant, which is the instant the
+# host meets them at. A catch pins provisionally; anything else seeds the
+# prediction with the exit the host will compute (true then). The host's
+# snapshots confirm or correct it either way.
+func _predict_own_touch() -> bool:
+	var skater: Skater = own_blade_skater
+	own_blade_skater = null
+	var frame: int = Engine.get_physics_frames()
+	var prev_pos: Vector3 = _own_prev_pos
+	var has_prev: bool = _own_prev_frame == frame - 1
+	_own_prev_pos = _sim_pos
+	_own_prev_frame = frame
+	if not has_prev or not is_instance_valid(skater) or _sim_stopped or puck.pickup_locked:
+		return false
+	var now: float = NetworkManager.local_time()
+	if now < _own_touch_quiet_until or now < _provisional_lockout_until:
+		return false
+	var airborne: bool = _sim_pos.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M
+	if not _stick_plays_loose(skater) or not _blade_meets(skater, prev_pos, _sim_pos, airborne):
+		return false
+	var exit_vel: Vector3
+	match _judge_touch(skater, _sim_pos, _sim_vel):
+		Touch.CATCH:
+			_own_touch_quiet_until = now + puck.reattach_cooldown
+			try_provisional_pickup(skater, true)
+			return false
+		Touch.DEFLECT:
+			exit_vel = puck.deflect_exit(skater, _sim_vel, airborne)
+			_own_touch_quiet_until = now + (puck.bobble_cooldown \
+					if exit_vel.length() < puck.bobble_speed_threshold else puck.deflect_cooldown)
+		Touch.HIT:
+			exit_vel = puck.hit_exit(skater, _sim_vel, airborne)
+			_own_touch_quiet_until = now + puck.deflect_cooldown
+		Touch.TIED_BOBBLE:
+			exit_vel = puck.tied_bobble_exit(skater, _sim_vel)
+			_own_touch_quiet_until = now + puck.bobble_cooldown
+		Touch.BOBBLE:
+			exit_vel = puck.bobble_exit(skater, _sim_vel)
+			_own_touch_quiet_until = now + puck.settle_max_s
+	_seed_release_prediction(_sim_pos, exit_vel, true)
 	return true
 
 

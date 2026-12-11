@@ -65,6 +65,11 @@ signal hit_received(impulse: Vector3)
 
 @onready var camera: GameCamera = null
 var _gatherer: LocalInputGatherer = null
+# A script's input in place of the devices': called once a tick for that tick's
+# InputState, in the gatherer's own conventions. It must return a NEW InputState
+# each call: the tick stamps it and keeps it in the input history. The loopback
+# harness's way to drive a real client.
+var input_source: Callable = Callable()
 var _shuffle_steps := ShuffleStepShaper.new()
 var _current_input: InputState = InputState.new()
 var _input_history: Array[InputState] = []
@@ -234,6 +239,12 @@ func _physics_process(delta: float) -> void:
 	HostCostProbe.record(HostCostProbe.Section.HUMAN_STEP, Time.get_ticks_usec() - t0)
 
 
+func _gather() -> InputState:
+	if input_source.is_valid():
+		return input_source.call() as InputState
+	return _gatherer.gather()
+
+
 func _step_tick(delta: float) -> void:
 	if skater == null or puck == null or _gatherer == null:
 		return
@@ -265,7 +276,7 @@ func _step_tick(delta: float) -> void:
 			# reconcile history) can't smuggle locomotion or a shot trigger into
 			# the live phase the instant the freeze lifts. Blade IK is the only
 			# side effect — _process_input and the state machine stay skipped.
-			var prep_input: InputState = _gatherer.gather()
+			var prep_input: InputState = _gather()
 			prep_input.delta = delta
 			if NetworkManager.is_clock_ready():
 				prep_input.host_timestamp = NetworkManager.estimated_input_stamp_time()
@@ -306,7 +317,7 @@ func _step_tick(delta: float) -> void:
 
 	# Predict offsides locally for instant ghost feedback
 	_predict_offside()
-	var gathered: InputState = _gatherer.gather()
+	var gathered: InputState = _gather()
 	gathered.delta = delta
 	if NetworkManager.is_clock_ready():
 		gathered.host_timestamp = NetworkManager.estimated_input_stamp_time()
@@ -339,6 +350,10 @@ func _step_tick(delta: float) -> void:
 		var view_carrier_pid: int = pctrl.get_client_carrier_peer_id() if pctrl != null else -1
 		var view_carrier: Skater = pctrl.get_client_carrier_skater() if pctrl != null else null
 		if view_carrier_pid == -1:
+			# A puckless one-timer wind-up takes the feed as a catch into the
+			# shot; the host's pickup brings it.
+			if pctrl != null and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK:
+				pctrl.own_blade_skater = skater
 			# Loose puck — speculative pickup claim. Host validates with rewind.
 			# Edge-triggered: fire the instant the puck enters blade range so a fast
 			# or contested puck brushing the blade claims at the contact moment (the

@@ -684,6 +684,18 @@ func _on_steam_lobby_created(_lobby_id: int) -> void:
 		host_lobby_failed.emit("Failed to create the host peer.")
 		return
 	_disable_nagle(peer)
+	_install_host_peer(peer)
+
+
+# Takes a hosted lobby online over `peer`, a transport already listening, in
+# place of the Steam one attach_online creates. Same preconditions as
+# attach_online. The loopback harness's way in: Steam does not run headless.
+func attach_host_transport(peer: MultiplayerPeer) -> void:
+	_session_start_us = Time.get_ticks_usec()
+	_install_host_peer(peer)
+
+
+func _install_host_peer(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	_invalidate_peer_cache()
 	is_offline_mode = false
@@ -715,6 +727,18 @@ func _on_steam_lobby_joined(_lobby_id: int, owner_steam_id: int) -> void:
 		client_lobby_failed.emit("Failed to create the client peer.")
 		return
 	_disable_nagle(peer)
+	_install_client_peer(peer)
+
+
+# Joins a host over `peer`, a transport already connecting to it, in place of
+# the Steam lobby join: the handshake from connected_to_server on is the same.
+func start_client_transport(peer: MultiplayerPeer) -> void:
+	is_host = false
+	game_initiated = true
+	_install_client_peer(peer)
+
+
+func _install_client_peer(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	_invalidate_peer_cache()
 	# Arm the handshake timeout only now that the peer exists, so a slow lobby

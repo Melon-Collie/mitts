@@ -9,7 +9,7 @@ class_name AITipFieldData
 # front (CURSOR_SPAN_M either side at CURSOR_STEP_M): G goal, s save, P post,
 # w wide, b off his body, - not touched, x touched twice.
 
-const FINGERPRINT: String = "72cb4a74187b46d751762f3be2425eb8"
+const FINGERPRINT: String = "d1d49a176eb962c9444f9d2a5c31afd4"
 const SPOT_X: Array[float] = [-12.0, -10.0, -8.0, -4.0, 0.0, 4.0, 8.0, 10.0, 12.0]
 const SPOT_FWD: Array[float] = [4.0, 6.0, 9.5, 15.0, 19.5]
 const TIP_ALONG_M: Array[float] = [2.5, 3.5, 5.0]
