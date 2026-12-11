@@ -319,16 +319,13 @@ def checks(host_rows, host_events, client_rows, client_events):
     print(line)
 
 
-def track(host_rows, host_events, client_rows, end):
-    """A remote skater's drawing against where the host had him at the same
-    stamp, by the pattern he skated: how far off, and how much of it lies along
-    his travel (negative: drawn behind) and across it."""
+def track(host_rows, steps, client_rows, who):
+    """A skater on the client against where the host had him at the same stamp,
+    by the pattern he skated: how far off, and how much of it lies along his
+    travel (negative: behind) and across it. `who`: "o" the host's skater as
+    the client draws him, "p" the client's own as it predicts him."""
     ts = [r["t"] for r in host_rows]
-    steps = [e for e in host_events if e["ev"] == "pattern"]
-    print("drawn %.0f ms past the newest snapshot's base (interpolation delay %.0f ms + lead)" % (
-        end.get("interp_ms", float("nan")) + end.get("lead_ms", float("nan")),
-        end.get("interp_ms", float("nan"))))
-    print()
+    kx, kz = who + "x", who + "z"
     print("| pattern | off, mean (cm) | p95 | worst | along, mean | across, mean abs |")
     print("|---|---|---|---|---|---|")
     everything = []
@@ -342,11 +339,11 @@ def track(host_rows, host_events, client_rows, end):
                 continue
             a, b = host_rows[i - 1], host_rows[i]
             f = (row["t"] - a["t"]) / max(b["t"] - a["t"], 1e-6)
-            hx, hz = a["ox"] + (b["ox"] - a["ox"]) * f, a["oz"] + (b["oz"] - a["oz"]) * f
-            dx, dz = row["ox"] - hx, row["oz"] - hz
+            hx, hz = a[kx] + (b[kx] - a[kx]) * f, a[kz] + (b[kz] - a[kz]) * f
+            dx, dz = row[kx] - hx, row[kz] - hz
             offs.append(math.hypot(dx, dz))
             back = host_rows[i - 3]
-            vx, vz = b["ox"] - back["ox"], b["oz"] - back["oz"]
+            vx, vz = b[kx] - back[kx], b[kz] - back[kz]
             pace = math.hypot(vx, vz) / max(b["t"] - back["t"], 1e-6)
             if pace > 1.0:
                 ux, uz = vx / math.hypot(vx, vz), vz / math.hypot(vx, vz)
@@ -367,6 +364,94 @@ def track(host_rows, host_events, client_rows, end):
         print("track: mean %.1f cm, p95 %.1f cm, worst %.1f cm" % (
             100 * sum(everything) / len(everything),
             100 * everything[int(len(everything) * 0.95)], 100 * everything[-1]))
+
+
+def release(rows, t0, t1):
+    """When the client's skater let the puck go between t0 and t1, and the
+    puck's velocity just after, on this side."""
+    held = False
+    for i, r in enumerate(rows):
+        if r["t"] < t0:
+            continue
+        if r["t"] > t1:
+            break
+        if r["c"] == 1:
+            held = True
+        elif held:
+            a = next((q for q in rows[i:] if q["t"] >= r["t"] + 0.05), None)
+            b = next((q for q in rows[i:] if q["t"] >= r["t"] + 0.20), None)
+            if a is None or b is None:
+                return r["t"], None
+            dt = b["t"] - a["t"]
+            return r["t"], ((b["x"] - a["x"]) / dt, (b["z"] - a["z"]) / dt)
+    return None, None
+
+
+def shots(host_rows, host_events, client_rows):
+    """Per grant: the release on each side, how much later the client drew it,
+    how far apart the two exits are, the gap between the two pucks in flight
+    and the client's worst single-frame jump."""
+    grants = [e for e in host_events if e["ev"] == "grant"]
+    host = Track(host_rows)
+    print("| trial | host let go after (s) | client late (ms) | exit apart (deg) | pace, host / client (m/s) "
+          "| gap in flight, mean/max (cm) | worst jump (cm) |")
+    print("|---|---|---|---|---|---|---|")
+    lates, fired = [], 0
+    for i, g in enumerate(grants):
+        t1 = grants[i + 1]["t"] - STAGE_MARGIN_S if i + 1 < len(grants) else g["t"] + 4.0
+        h_t, h_v = release(host_rows, g["t"], t1)
+        c_t, c_v = release(client_rows, g["t"], t1)
+        if h_t is None:
+            print("| %d | never | %s | - | - | - | - |" % (i, "-" if c_t is None else "drew one"))
+            continue
+        fired += 1
+        late = None if c_t is None else (c_t - h_t) * 1000.0
+        if late is not None:
+            lates.append(late)
+        apart, paces = "-", "-"
+        if h_v is not None and c_v is not None:
+            hd = math.degrees(math.atan2(h_v[1], h_v[0]))
+            cd = math.degrees(math.atan2(c_v[1], c_v[0]))
+            apart = "%.1f" % abs((cd - hd + 180.0) % 360.0 - 180.0)
+            paces = "%.1f / %.1f" % (math.hypot(*h_v), math.hypot(*c_v))
+        after = max(h_t, c_t or h_t) + 0.03
+        mean, worst = gap(host, client_rows, after, min(after + 1.0, t1))
+        pace = math.hypot(*h_v) if h_v is not None else 20.0
+        jump = worst_jump(client_rows, g["t"] + GRANT_SETTLE_S, min(after + 1.0, t1), pace)
+        print("| %d | %.2f | %s | %s | %s | %s / %s | %s |" % (
+            i, h_t - g["t"], "-" if late is None else "%.0f" % late, apart, paces,
+            cm(mean), cm(worst), cm(max(jump, 0.0))))
+    print()
+    if lates:
+        lates.sort()
+        print("agreed %d/%d; client late median %.0f ms, worst %.0f ms" % (
+            len(lates), fired, lates[len(lates) // 2], max(lates, key=abs)))
+    else:
+        print("agreed 0/%d" % fired)
+
+
+def goalie(host_rows, client_rows):
+    """The far goalie as the client draws him against the host's, over the run."""
+    if not host_rows or "gx" not in host_rows[0] or not client_rows or "gx" not in client_rows[0]:
+        return
+    ts = [r["t"] for r in host_rows]
+    offs, moved = [], 0.0
+    for a, b in zip(host_rows, host_rows[1:]):
+        moved += math.hypot(b["gx"] - a["gx"], b["gz"] - a["gz"])
+    for row in client_rows:
+        i = bisect.bisect_left(ts, row["t"])
+        if i < 1 or i >= len(ts):
+            continue
+        a, b = host_rows[i - 1], host_rows[i]
+        f = (row["t"] - a["t"]) / max(b["t"] - a["t"], 1e-6)
+        offs.append(math.hypot(row["gx"] - (a["gx"] + (b["gx"] - a["gx"]) * f),
+                               row["gz"] - (a["gz"] + (b["gz"] - a["gz"]) * f)))
+    if offs:
+        offs.sort()
+        print("goalie: drawn off the host's by mean %.1f cm, p95 %.1f cm, worst %.1f cm "
+              "(he moved %.1f m in all)" % (
+                  100 * sum(offs) / len(offs), 100 * offs[int(len(offs) * 0.95)],
+                  100 * offs[-1], moved))
 
 
 def clock(start, client_events):
@@ -402,7 +487,11 @@ def main():
         start["scenario"], start["latency"], end.get("rtt_ms", float("nan")), lead_ms))
     print()
     kind = "touch"
-    if any(e["ev"] == "grant" for e in host_events):
+    if start["scenario"] in ("shot", "slap"):
+        kind = "shot"
+        shots(host_rows, host_events, client_rows)
+        goalie(host_rows, client_rows)
+    elif any(e["ev"] == "grant" for e in host_events):
         kind = "poke"
         pokes(host_rows, host_events, client_rows)
     elif start["scenario"] == "check":
@@ -410,7 +499,15 @@ def main():
         checks(host_rows, host_events, client_rows, client_events)
     elif start["scenario"] == "track":
         kind = "track"
-        track(host_rows, host_events, client_rows, end)
+        print("drawn %.0f ms past the newest snapshot's base (interpolation delay %.0f ms + lead)" % (
+            end.get("interp_ms", float("nan")) + end.get("lead_ms", float("nan")),
+            end.get("interp_ms", float("nan"))))
+        print()
+        track(host_rows, [e for e in host_events if e["ev"] == "pattern"], client_rows, "o")
+    elif start["scenario"] == "self":
+        kind = "self"
+        steps = [e for e in client_events if e["ev"] == "pattern"]
+        track(host_rows, steps + [{"t": client_rows[-1]["t"], "name": ""}], client_rows, "p")
     if kind == "touch":
         print("| trial | host | client | client late (ms) | gap at the blade, mean/max (cm) "
               "| gap after, mean/max (cm) | exit apart (deg) | worst jump (cm) |")
