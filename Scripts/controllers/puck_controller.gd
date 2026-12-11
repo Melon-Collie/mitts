@@ -321,6 +321,8 @@ signal predicted_goalie_contact(position: Vector3, speed: float)
 # is seeded, and the host's broadcast of it is echo-suppressed the same way.
 signal predicted_blade_touch(position: Vector3, speed: float)
 signal predicted_strip(position: Vector3, speed: float)
+# Client: the local skater's own catch, pinned ahead of the host's grant.
+signal predicted_pickup(skater: Skater)
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 func setup(assigned_puck: Puck, assigned_is_server: bool) -> void:
@@ -1147,8 +1149,13 @@ func try_provisional_pickup(local_skater: Skater, judged_catch: bool = false) ->
 	# Grant travels ~1 RTT (claim out, confirm back) plus host processing; scale
 	# the rollback deadline off RTT so a slow link doesn't pop the pin before the
 	# confirm arrives.
-	var window: float = maxf(_PROVISIONAL_TIMEOUT_S, NetworkManager.get_latest_rtt_ms() / 1000.0 * 2.0)
-	_provisional_deadline = NetworkManager.local_time() + window
+	_provisional_deadline = NetworkManager.local_time() + provisional_window_s()
+	predicted_pickup.emit(local_skater)
+
+
+# How long a provisional pin waits for the host's grant.
+func provisional_window_s() -> float:
+	return maxf(_PROVISIONAL_TIMEOUT_S, NetworkManager.get_latest_rtt_ms() / 1000.0 * 2.0)
 
 
 func _is_pickup_contested(local_skater: Skater) -> bool:

@@ -538,6 +538,7 @@ var _local_net_cue_at: float = -1000.0
 const _BLADE_CUE_ECHO_SLACK_S: float = 0.15
 var _local_touch_cue_at: float = -1000.0
 var _local_strip_cue_at: float = -1000.0
+var _local_pickup_cue_at: float = -1000.0
 # The local player's own check, cued off its predicted contact: when, and on whom.
 var _local_check_cue_at: float = -1000.0
 var _local_check_victim: int = -1
@@ -2480,6 +2481,10 @@ func _wire_sound_signals() -> void:
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd))
 				_local_touch_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_pickup.connect(
+			func(carrier: Skater) -> void:
+				_play_pickup_sound(carrier)
+				_local_pickup_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_strip.connect(
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06)
@@ -2578,6 +2583,11 @@ func _on_phase_changed_period_buzzer(p: GamePhase.Phase) -> void:
 
 
 func _on_local_pickup_sound(_settle_until_ms: int, _feed_packed: int) -> void:
+	# The grant of a pin already heard: it lands inside the pin's own wait.
+	if puck_controller != null and NetworkManager.local_time() - _local_pickup_cue_at \
+			< puck_controller.provisional_window_s():
+		_local_pickup_cue_at = -1000.0
+		return
 	var record := _registry.get_local() if _registry != null else null
 	if record != null and record.skater != null:
 		_play_pickup_sound(record.skater)
