@@ -12,6 +12,12 @@ Per trial it prints what each side made of the touch (caught, or the puck's turn
 off the blade), how much later the client showed it, how far the client's puck
 sat from the host's as it reached the blade and after, and the client's largest
 single-frame jump beyond the puck's own travel.
+
+A poke run prints, per grant of the puck to the host's skater, how late the client
+showed the carry and then the strip. A check run prints, per check the host
+called, when the client's own body felt it and when it heard the host's call
+(both against the instant the host called it, which is when the claim reached
+it), and how far apart the two sides had the victim afterwards.
 """
 import bisect
 import json
@@ -23,6 +29,8 @@ MIN_SPEED = 0.5      # below it a heading means nothing
 AFTER_S = 0.5        # how long after the touch the gap is measured
 ARRIVING_S = 0.1     # and how long before it
 STAGE_MARGIN_S = 0.1  # the client hears of a restage a link's delay early on its own stamp
+CONTACT_RUN_S = 0.4   # contacts nearer than this are one check's
+CHECK_MATCH_S = 0.5  # a check felt this near the host's call is the same check
 EXIT_FROM_S = 0.15   # the exit heading is read over this stretch after the turn
 EXIT_TO_S = 0.35
 
@@ -146,6 +154,106 @@ def worst_jump(client_rows, t0, t1, speed):
     return worst
 
 
+def first_after(rows, t, test):
+    return next((r["t"] for r in rows if r["t"] >= t and test(r)), None)
+
+
+def ms(v):
+    return "-" if v is None else "%.0f" % (v * 1000.0)
+
+
+def pokes(host_rows, host_events, client_rows):
+    """A carrier stripped: when the client showed the puck leave his stick."""
+    host = Track(host_rows)
+    grants = [e for e in host_events if e["ev"] == "grant"]
+    strips = [e["t"] for e in host_events if e["ev"] == "poke"]
+    print("| trial | host | client saw the carry (ms late) | client saw the strip (ms late) "
+          "| gap after, mean/max (cm) |")
+    print("|---|---|---|---|---|")
+    lates = []
+    for i, grant in enumerate(grants):
+        until = grants[i + 1]["t"] if i + 1 < len(grants) else grant["t"] + 6.0
+        strip = next((t for t in strips if grant["t"] <= t < until), None)
+        saw_carry = first_after(client_rows, grant["t"] - 0.1, lambda r: r["c"] == 2)
+        saw_strip = None
+        if strip is not None and saw_carry is not None:
+            saw_strip = first_after(client_rows, saw_carry, lambda r: r["c"] != 2)
+            if saw_strip is not None and saw_strip < until:
+                lates.append(saw_strip - strip)
+            else:
+                saw_strip = None
+        after = max(strip or grant["t"], saw_strip or 0.0) + 0.05
+        out_mean, out_max = gap(host, [r for r in client_rows if r["t"] < until],
+                                after, after + AFTER_S)
+        print("| %d | %s | %s | %s | %s / %s |" % (
+            i, "poked" if strip is not None else "kept it",
+            ms(None if saw_carry is None else saw_carry - grant["t"]),
+            ms(None if saw_strip is None else saw_strip - strip), cm(out_mean), cm(out_max)))
+    print()
+    if lates:
+        lates.sort()
+        print("strips seen %d/%d; client late median %.0f ms, worst %.0f ms" % (
+            len(lates), sum(1 for g in grants if any(g["t"] <= t for t in strips)),
+            lates[len(lates) // 2] * 1000.0, lates[-1] * 1000.0))
+
+
+def nearest(times, t, within):
+    best = min(times, key=lambda x: abs(x["t"] - t), default=None)
+    return best if best is not None and abs(best["t"] - t) <= within else None
+
+
+def checks(host_rows, host_events, client_rows, client_events):
+    """A body check: the client's own prediction of it against the host's call."""
+    landed = [e for e in host_events if e["ev"] == "check"]
+    # The local body reports a contact on every tick the two touch: one check is
+    # the run of them, timed at its first and as hard as its hardest.
+    felt = []
+    last_t = -1e9
+    for e in client_events:
+        if e["ev"] != "check_felt":
+            continue
+        if e["t"] - last_t > CONTACT_RUN_S:
+            felt.append(dict(e))
+        else:
+            felt[-1]["force"] = max(felt[-1]["force"], e["force"])
+        last_t = e["t"]
+    heard = [e for e in client_events if e["ev"] == "check_heard"]
+    track = {"t": [r["t"] for r in host_rows], "rows": host_rows}
+    print("| check | host force | client felt it (ms late) | felt force | host's call heard (ms late) "
+          "| victim apart after, mean/max (cm) |")
+    print("|---|---|---|---|---|---|")
+    matched = set()
+    offsets = []
+    for i, hit in enumerate(landed):
+        mine = nearest(felt, hit["t"], CHECK_MATCH_S)
+        call = nearest(heard, hit["t"], CHECK_MATCH_S)
+        if mine is not None:
+            matched.add(id(mine))
+            offsets.append(mine["t"] - hit["t"])
+        dists = []
+        for r in client_rows:
+            if hit["t"] + 0.05 <= r["t"] <= hit["t"] + 0.05 + AFTER_S:
+                j = bisect.bisect_left(track["t"], r["t"])
+                if 0 < j < len(host_rows):
+                    h = host_rows[j]
+                    dists.append(math.hypot(r["ox"] - h["ox"], r["oz"] - h["oz"]))
+        print("| %d | %.1f | %s | %s | %s | %s / %s |" % (
+            i, hit["force"], ms(None if mine is None else mine["t"] - hit["t"]),
+            "-" if mine is None else "%.1f" % mine["force"],
+            ms(None if call is None else call["t"] - hit["t"]),
+            cm(sum(dists) / len(dists) if dists else None), cm(max(dists) if dists else None)))
+    print()
+    others = [e["force"] for e in felt if id(e) not in matched]
+    line = "host called %d; the client felt %d of them" % (len(landed), len(matched))
+    if others:
+        line += ", and %d contacts the host called nothing for (hardest %.1f)" % (
+            len(others), max(others))
+    if offsets:
+        offsets.sort()
+        line += "; felt median %.0f ms late" % (offsets[len(offsets) // 2] * 1000.0)
+    print(line)
+
+
 def cm(v):
     return "-" if v is None else "%.0f" % (v * 100.0)
 
@@ -163,42 +271,50 @@ def main():
     print("### %s, latency preset %d: round trip %.0f ms, lead %.0f ms" % (
         start["scenario"], start["latency"], end.get("rtt_ms", float("nan")), lead_ms))
     print()
-    print("| trial | host | client | client late (ms) | gap at the blade, mean/max (cm) "
-          "| gap after, mean/max (cm) | exit apart (deg) | worst jump (cm) |")
-    print("|---|---|---|---|---|---|---|---|")
-    lates, agreed = [], 0
-    for i, launch in enumerate(launches):
-        # The trial is over when the host next restages the puck.
-        t_end = min([s["t"] for s in stages if s["t"] > launch["t"]],
-                    default=launch["t"] + 2.0) - STAGE_MARGIN_S
-        hs = [r for r in host_rows if r["t"] <= t_end]
-        cs = [r for r in client_rows if r["t"] <= t_end]
-        h_kind, h_t, h_head = touch(hs, launch)
-        c_kind, c_t, c_head = touch(cs, launch)
-        agreed += h_kind == c_kind
-        late = None
-        if h_t is not None and c_t is not None:
-            late = (c_t - h_t) * 1000.0
-            lates.append(late)
-        contact = h_t if h_t is not None else launch["t"] + 1.0
-        in_mean, in_max = gap(host, cs, max(launch["t"], contact - ARRIVING_S), contact - 0.01)
-        after_from = max(contact, c_t or contact) + 0.05
-        out_mean, out_max = gap(host, cs, after_from, min(after_from + AFTER_S, t_end))
-        apart = "-"
-        if h_head is not None and c_head is not None:
-            apart = "%.0f" % abs((c_head - h_head + 180.0) % 360.0 - 180.0)
-        jump = worst_jump(cs, launch["t"], min(after_from + AFTER_S, t_end), launch["speed"])
-        print("| %d | %s | %s | %s | %s / %s | %s / %s | %s | %s |" % (
-            i, h_kind, c_kind, "-" if late is None else "%.0f" % late,
-            cm(in_mean), cm(in_max), cm(out_mean), cm(out_max), apart, cm(max(jump, 0.0))))
-    print()
-    if lates:
-        lates.sort()
-        median = lates[len(lates) // 2]
-        print("agreed %d/%d; client late median %.0f ms, worst %.0f ms" % (
-            agreed, len(launches), median, lates[-1]))
-    else:
-        print("agreed %d/%d" % (agreed, len(launches)))
+    kind = "touch"
+    if any(e["ev"] == "grant" for e in host_events):
+        kind = "poke"
+        pokes(host_rows, host_events, client_rows)
+    elif start["scenario"] == "check":
+        kind = "check"
+        checks(host_rows, host_events, client_rows, client_events)
+    if kind == "touch":
+        print("| trial | host | client | client late (ms) | gap at the blade, mean/max (cm) "
+              "| gap after, mean/max (cm) | exit apart (deg) | worst jump (cm) |")
+        print("|---|---|---|---|---|---|---|---|")
+        lates, agreed = [], 0
+        for i, launch in enumerate(launches):
+            # The trial is over when the host next restages the puck.
+            t_end = min([s["t"] for s in stages if s["t"] > launch["t"]],
+                        default=launch["t"] + 2.0) - STAGE_MARGIN_S
+            hs = [r for r in host_rows if r["t"] <= t_end]
+            cs = [r for r in client_rows if r["t"] <= t_end]
+            h_kind, h_t, h_head = touch(hs, launch)
+            c_kind, c_t, c_head = touch(cs, launch)
+            agreed += h_kind == c_kind
+            late = None
+            if h_t is not None and c_t is not None:
+                late = (c_t - h_t) * 1000.0
+                lates.append(late)
+            contact = h_t if h_t is not None else launch["t"] + 1.0
+            in_mean, in_max = gap(host, cs, max(launch["t"], contact - ARRIVING_S), contact - 0.01)
+            after_from = max(contact, c_t or contact) + 0.05
+            out_mean, out_max = gap(host, cs, after_from, min(after_from + AFTER_S, t_end))
+            apart = "-"
+            if h_head is not None and c_head is not None:
+                apart = "%.0f" % abs((c_head - h_head + 180.0) % 360.0 - 180.0)
+            jump = worst_jump(cs, launch["t"], min(after_from + AFTER_S, t_end), launch["speed"])
+            print("| %d | %s | %s | %s | %s / %s | %s / %s | %s | %s |" % (
+                i, h_kind, c_kind, "-" if late is None else "%.0f" % late,
+                cm(in_mean), cm(in_max), cm(out_mean), cm(out_max), apart, cm(max(jump, 0.0))))
+        print()
+        if lates:
+            lates.sort()
+            median = lates[len(lates) // 2]
+            print("agreed %d/%d; client late median %.0f ms, worst %.0f ms" % (
+                agreed, len(launches), median, lates[-1]))
+        else:
+            print("agreed %d/%d" % (agreed, len(launches)))
     host_end = next((e for e in host_events if e["ev"] == "end"), {})
     for side, counted, keys in (("client", end.get("telemetry", {}), TELEMETRY),
                                 ("host", host_end.get("telemetry", {}), HOST_TELEMETRY)):
