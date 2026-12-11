@@ -147,6 +147,8 @@ const NOT_ON_WIRE: Array[String] = [
 	"KeeperMotor._cut", "KeeperSaveMove._now",
 	"KeeperSave._path", "KeeperSave._path_t", "KeeperSave._line_at", "KeeperSave._into_net", "KeeperSave._across",
 	"KeeperSave._hit_part", "KeeperSave._hit_v", "KeeperSave._wait", "KeeperSave._fall", "KeeperSave._best",
+	"KeeperSave._at", "KeeperSave._yaw", "KeeperSave._mirrored", "KeeperSave._shift", "KeeperSave._taken_shift",
+	"KeeperSave._landing",
 	"KeeperRoute._best", "KeeperRoute._step_do", "KeeperRoute._step_spot", "KeeperRoute._step_legs",
 	"KeeperRoute._step_hand_off", "KeeperRoute._step_settle", "KeeperRoute._glides_last",
 	"KeeperRoute._way_do", "KeeperRoute._way_spot",

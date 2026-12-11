@@ -25,6 +25,8 @@ enum State { STANDING, BUTTERFLY, DROPPING_IN, RISING_OUT, IN_FROM_BUTTERFLY, OU
 # going back down.
 const IN_FROM_BUTTERFLY_S: float = 0.18
 const OUT_TO_BUTTERFLY_S: float = 0.15
+# How fast he comes back onto his way once a post no longer holds him off it.
+const OFF_EASE_M_S: float = 1.0
 # How far the off pad's face tips up as its skate slides out, at most (up per
 # unit of the face's own direction).
 const PAD_ROLL_UP: float = 0.7
@@ -49,6 +51,8 @@ var _yaw_from: float = 0.0
 var _clock: float = 0.0
 # How long the drop-in under way takes.
 var _drop_in_s: float = 0.0
+# How far off his way in or out a post has him stood (`shove`).
+var _off := Vector2.ZERO
 
 # The posts against his gear, for where he can stand on one.
 var iron := KeeperIron.new()
@@ -168,6 +172,7 @@ func _go(next: int, post: Vector2, post_side: float) -> void:
 	_to = seal_spot(post, post_side)
 	_yaw_from = yaw
 	_clock = 0.0
+	_off = Vector2.ZERO
 	state = next
 
 
@@ -187,6 +192,7 @@ func _leave(next: int, edge: Vector3) -> void:
 	_to = _on_post(_sealed_on(), side, edge) if next == State.RISING_OUT else _from
 	_yaw_from = yaw
 	_clock = 0.0
+	_off = Vector2.ZERO
 	state = next
 
 
@@ -207,18 +213,37 @@ func step(dt: float) -> void:
 	_clock = minf(_clock + dt / _seconds(state), 1.0)
 	# The body goes with the legs: falling into the drop, eased otherwise.
 	var u: float = _clock * _clock if state == State.DROPPING_IN else smoothstep(0.0, 1.0, _clock)
-	var at: Vector2 = _from.lerp(_to, u)
+	_off = _off.move_toward(Vector2.ZERO, OFF_EASE_M_S * dt)
+	var at: Vector2 = _from.lerp(_to, u) + _off
 	x = at.x
 	z = at.y
 	yaw = lerp_angle(_yaw_from, 0.0, u)
+	# Held off its end by a post, he comes onto it before the move is over.
+	if _clock >= 1.0 and _off == Vector2.ZERO:
+		_finish()
+
+
+func _finish() -> void:
+	match state:
+		State.DROPPING_IN, State.IN_FROM_BUTTERFLY:
+			state = State.SEALED
+		State.RISING_OUT:
+			state = State.STANDING
+		State.OUT_TO_BUTTERFLY:
+			state = State.BUTTERFLY
+
+
+# Moved by `push` off a post his gear ran onto on the way: stood that far off
+# his way, and eased back onto it as the post lets him.
+func shove(push: Vector2) -> void:
+	x += push.x
+	z += push.y
+	if state == State.STANDING or state == State.BUTTERFLY or state == State.SEALED:
+		return
+	_off += push
+	# Still held off with the move made: this is as near as the post lets him.
 	if _clock >= 1.0:
-		match state:
-			State.DROPPING_IN, State.IN_FROM_BUTTERFLY:
-				state = State.SEALED
-			State.RISING_OUT:
-				state = State.STANDING
-			State.OUT_TO_BUTTERFLY:
-				state = State.BUTTERFLY
+		_finish()
 
 
 # His pose this tick, in his own frame.
@@ -294,4 +319,5 @@ func wire(w: KeeperWire) -> void:
 	_to = w.v2_16(_to, KeeperWire.MM)
 	_yaw_from = w.s32(_yaw_from, KeeperWire.ANGLE)
 	_clock = w.s32(_clock, KeeperWire.MS)
+	_off = w.v2_16(_off, KeeperWire.MM)
 	_drop_in_s = w.s32(_drop_in_s, KeeperWire.MS)

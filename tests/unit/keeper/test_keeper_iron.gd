@@ -179,3 +179,56 @@ func test_sent_through_a_post_on_his_feet_he_stops_against_it() -> void:
 		assert_lt(deepest, 0.02, what + ": his gear never in the post")
 		assert_almost_eq(Vector2(motor.x, motor.z), motor.route.spot, Vector2.ONE * 0.03, what + ": there")
 		assert_true(motor.is_idle(), what + ": at rest")
+
+
+# The deepest his body gets into a post over `seconds` of `motor` stepped.
+func _deepest(motor: KeeperMotor, seconds: float) -> float:
+	var deepest: float = 0.0
+	var t: float = 0.0
+	while t < seconds:
+		_step(motor)
+		deepest = maxf(deepest, _in_iron(motor))
+		t += DT
+	return deepest
+
+
+func test_his_way_into_and_out_of_the_rvh_stays_out_of_the_post_and_ends_on_its_seal() -> void:
+	for side: float in [-1.0, 1.0]:
+		var what: String = "%+.0f" % side
+		var motor := KeeperMotor.new()
+		var stood: Vector2 = motor.post.overlap_spot(_iron(side), side)
+		motor.x = stood.x
+		motor.z = stood.y
+		motor.rvh_drop_in(_iron(side), side)
+		assert_lt(_deepest(motor, 1.0), 0.01, what + ": never in the post on the way in")
+		assert_eq(motor.rest, KeeperRoute.Rest.POST, what + ": sealed")
+		assert_almost_eq(Vector2(motor.x, motor.z), motor.post.seal_spot(_iron(side), side), Vector2.ONE * 0.005,
+				what + ": on the seal")
+		motor.rvh_rise_out()
+		assert_lt(_deepest(motor, 1.0), 0.01, what + ": never in the post on the way out")
+		assert_eq(motor.rest, KeeperRoute.Rest.FEET, what + ": back on his feet")
+		assert_lt(_in_iron(motor), SLACK_M, what + ": clear of it standing")
+
+
+func test_a_low_save_beside_a_post_stops_on_it_where_its_landing_said() -> void:
+	var landing := KeeperSaveLanding.new()
+	var moved: int = 0
+	for side: float in [-1.0, 1.0]:
+		for low: int in [KeeperSaveMove.Low.BUTTERFLY, KeeperSaveMove.Low.HALF, KeeperSaveMove.Low.EXTENSION]:
+			var what: String = "%+.0f, low %d" % [side, low]
+			var motor := KeeperMotor.new()
+			# Set on the post for a puck at a sharp angle.
+			var from := Vector2(side * 0.667, -0.51)
+			motor.x = from.x
+			motor.z = from.y
+			motor.yaw = -side * 1.21
+			motor.pose(_pose)
+			var said: Vector2 = landing.off(_pose, low, side, from, motor.yaw, false,
+					motor.save_move.drop_s * motor.fall)
+			motor.save(low, side)
+			assert_lt(_deepest(motor, 1.0), 0.02, what + ": his gear never in the post")
+			var went := Vector2(motor.x, motor.z) - from
+			assert_almost_eq(went, said, Vector2.ONE * 0.03, what + ": moved as its landing said")
+			if said.length() > 0.03:
+				moved += 1
+	assert_gt(moved, 0, "a save there lands gear on the post")
