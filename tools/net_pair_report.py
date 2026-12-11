@@ -283,12 +283,15 @@ def checks(host_rows, host_events, client_rows, client_events):
             felt[-1]["force"] = max(felt[-1]["force"], e["force"])
         last_t = e["t"]
     heard = [e for e in client_events if e["ev"] == "check_heard"]
+    cued = [e for e in client_events if e["ev"] == "check_cued"]
     track = {"t": [r["t"] for r in host_rows], "rows": host_rows}
     print("| check | host force | client felt it (ms late) | felt force | host's call heard (ms late) "
-          "| victim apart after, mean/max (cm) |")
-    print("|---|---|---|---|---|---|")
+          "| sound and burst (ms late) | victim apart after, mean/max (cm) |")
+    print("|---|---|---|---|---|---|---|")
     matched = set()
     offsets = []
+    cue_offsets = []
+    cue_ids = set()
     for i, hit in enumerate(landed):
         mine = nearest(felt, hit["t"], CHECK_MATCH_S)
         call = nearest(heard, hit["t"], CHECK_MATCH_S)
@@ -302,10 +305,15 @@ def checks(host_rows, host_events, client_rows, client_events):
                 if 0 < j < len(host_rows):
                     h = host_rows[j]
                     dists.append(math.hypot(r["ox"] - h["ox"], r["oz"] - h["oz"]))
-        print("| %d | %.1f | %s | %s | %s | %s / %s |" % (
+        cue = nearest(cued, hit["t"], CHECK_MATCH_S)
+        if cue is not None:
+            cue_offsets.append(cue["t"] - hit["t"])
+            cue_ids.add(id(cue))
+        print("| %d | %.1f | %s | %s | %s | %s | %s / %s |" % (
             i, hit["force"], ms(None if mine is None else mine["t"] - hit["t"]),
             "-" if mine is None else "%.1f" % mine["force"],
             ms(None if call is None else call["t"] - hit["t"]),
+            ms(None if cue is None else cue["t"] - hit["t"]),
             cm(sum(dists) / len(dists) if dists else None), cm(max(dists) if dists else None)))
     print()
     others = [e["force"] for e in felt if id(e) not in matched]
@@ -317,6 +325,11 @@ def checks(host_rows, host_events, client_rows, client_events):
         offsets.sort()
         line += "; felt median %.0f ms late" % (offsets[len(offsets) // 2] * 1000.0)
     print(line)
+    if cue_offsets:
+        cue_offsets.sort()
+        print("sound and burst: %d cued, median %.0f ms late, worst %.0f ms; %d the host called nothing for"
+              % (len(cued), cue_offsets[len(cue_offsets) // 2] * 1000.0,
+                 max(cue_offsets, key=abs) * 1000.0, len(cued) - len(cue_ids)))
 
 
 def track(host_rows, steps, client_rows, who):
