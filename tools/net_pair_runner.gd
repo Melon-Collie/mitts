@@ -115,6 +115,7 @@ const _CHECK_RESET_M: float = 7.0
 const _REPRESS_EVERY_TICKS: int = 180
 const _REPRESS_GAP_TICKS: int = 4
 const _TELEMETRY_EVERY_FRAMES: int = 30
+const _CLOCK_EVERY_FRAMES: int = 6
 const _LAST_PRIORITY: int = 1_000_000
 
 
@@ -152,6 +153,8 @@ var _interp_ms: float = 0.0
 # its last read of it.
 var _last_telemetry: Dictionary = {}
 var _frames: int = 0
+var _clock_frames: int = 0
+var _clock_backlog: Array[Dictionary] = []
 
 
 func begin(role: String, port: int, opts: Dictionary) -> void:
@@ -524,6 +527,7 @@ func _client(port: int) -> void:
 	NetworkManager.lobby_roster_synced.connect(func(_roster: Array) -> void:
 		tree.change_scene_to_file(Constants.SCENE_LOBBY), CONNECT_ONE_SHOT)
 	NetworkManager.start_client_transport(peer)
+	_sample_from(_clock_sample, false)
 	if not await _until(func() -> bool: return _in_scene(Constants.SCENE_HOCKEY) \
 			and GameManager.get_local_player() != null and NetworkManager.is_clock_ready()):
 		return _fail("the client never reached the match")
@@ -576,6 +580,25 @@ func _client(port: int) -> void:
 		await get_tree().process_frame
 	_event({"ev": "end", "rtt_ms": _rtt_ms, "lead_ms": _lead_ms, "interp_ms": _interp_ms,
 			"telemetry": _last_telemetry})
+
+
+# The client's estimate of the host's clock beside the machine's own, which on
+# one machine both processes read: the report turns the pair into its error.
+# From the connection on, so the sync's warm-up is in it.
+func _clock_sample() -> void:
+	_clock_frames += 1
+	if _clock_frames % _CLOCK_EVERY_FRAMES != 0 or not NetworkManager.is_clock_ready():
+		return
+	var row: Dictionary = {"ev": "clock", "unix": Time.get_unix_time_from_system(),
+			"local": NetworkManager.local_time(),
+			"host": NetworkManager.estimated_host_time(),
+			"offset_ms": NetworkManager.get_clock_offset_ms(),
+			"rtt_ms": NetworkManager.get_latest_rtt_ms(), "rtt_kept_ms": NetworkManager.get_rtt_ms(),
+			"lead_ms": NetworkManager.get_input_lead_ms()}
+	if _trace == null:
+		_clock_backlog.append(row)
+	else:
+		_event(row)
 
 
 func _client_stamp() -> float:
@@ -645,7 +668,11 @@ func _open_trace() -> void:
 		return
 	_trace = FileAccess.open(dir.path_join(_role + ".jsonl"), FileAccess.WRITE)
 	_event({"ev": "start", "role": _role, "scenario": _opts.scenario,
-			"latency": _opts.latency, "rtt_ms": NetworkManager.get_latest_rtt_ms()})
+			"latency": _opts.latency, "rtt_ms": NetworkManager.get_latest_rtt_ms(),
+			"epoch": Time.get_unix_time_from_system() - NetworkManager.local_time()})
+	for row: Dictionary in _clock_backlog:
+		_event(row)
+	_clock_backlog.clear()
 
 
 func _sample_from(sample: Callable, on_tick: bool) -> void:
