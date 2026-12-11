@@ -60,6 +60,7 @@ func test_stick_basics_covers_the_q_gestures() -> void:
 	assert_has(steps, TutorialRegistry.STEP_STICKHANDLE)
 	assert_has(steps, TutorialRegistry.STEP_DEFLECT)
 	assert_has(steps, TutorialRegistry.STEP_BLADE_LIFT)
+	assert_has(steps, TutorialRegistry.STEP_HIT)
 	assert_has(steps, TutorialRegistry.STEP_DROP_PUCK)
 	assert_true(TutorialRegistry.ALL_IDS.find(TutorialRegistry.STICK_ID)
 			< TutorialRegistry.ALL_IDS.find(TutorialRegistry.DEFENSE_ID),
