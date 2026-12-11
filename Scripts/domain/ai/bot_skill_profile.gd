@@ -165,6 +165,10 @@ var blocks_shots: bool
 # frees its own held one by swapping hands. Closed, it only guards, holds the
 # sweater and throws.
 var ties_up_arms: bool = true
+# COGNITION: the one-touch — a chaser with an opponent's stick due on the puck
+# before he could catch it and move it strikes it instead (AIOneTouchRead).
+# False = he always goes to catch it.
+var one_touches: bool = true
 
 
 func _init(p_carrier_reaction_delay_s: float,
@@ -261,6 +265,7 @@ static func easy() -> BotSkillProfile:
 			3.0, 0.75, 0.0, 0.2,
 			false, false, false, false, false, false, false, false, false, false)
 	p.ties_up_arms = false
+	p.one_touches = false
 	return p
 
 
