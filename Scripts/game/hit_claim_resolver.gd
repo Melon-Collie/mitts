@@ -71,16 +71,17 @@ func reset_throttle() -> void:
 	_last_claim_sent.clear()
 
 
-func notify_local_hit(hitter_peer_id: int, victim: Skater, impulse_magnitude: float) -> void:
+# True where a client claimed it: a contact past its own gates, for the host to judge.
+func notify_local_hit(hitter_peer_id: int, victim: Skater, impulse_magnitude: float) -> bool:
 	var victim_peer_id: int = _registry.resolve_peer_id(victim)
 	if victim_peer_id == -1:
-		return
+		return false
 	if NetworkManager.is_host:
 		if not _puck_controller_getter.is_valid():
-			return
+			return false
 		var puck_ctrl: PuckController = _puck_controller_getter.call() as PuckController
 		if puck_ctrl == null:
-			return
+			return false
 		var puck_carrier: int = puck_ctrl.get_carrier_peer_id()
 		# Direction for the impact burst — hitter → victim on the horizontal plane,
 		# the same vector the lag-comp claim path derives from rewound positions.
@@ -96,25 +97,25 @@ func notify_local_hit(hitter_peer_id: int, victim: Skater, impulse_magnitude: fl
 				_registry.resolve_team_id(victim), impulse_magnitude, hit_dir,
 				puck_carrier == hitter_peer_id, puck_carrier == victim_peer_id,
 				hitter_committed)
-		return
+		return false
 	# Client: pre-filter on impulse, commit, and local puck state so we don't spam
 	# the host with claims for trivial bumps, uncommitted contact, or while the
 	# local player is carrying. The host re-validates all gates from rewound
 	# snapshots (including the rewound hit_committed), so this is purely an RPC saver.
 	if impulse_magnitude < HitRules.MIN_HIT_IMPULSE:
-		return
+		return false
 	var local_hitter: PlayerRecord = _registry.get_record(hitter_peer_id)
 	if local_hitter == null or local_hitter.skater == null or not local_hitter.skater.hit_committed:
-		return
+		return false
 	if not _puck_controller_getter.is_valid():
-		return
+		return false
 	var pc: PuckController = _puck_controller_getter.call() as PuckController
 	if pc == null or pc.get_carrier_peer_id() == hitter_peer_id:
-		return
+		return false
 	var key: String = "%d:%d" % [hitter_peer_id, victim_peer_id]
 	var now: float = NetworkManager.local_time()
 	if _last_claim_sent.get(key, 0.0) + HitTracker.HIT_COOLDOWN_S > now:
-		return
+		return false
 	_last_claim_sent[key] = now
 	# Adapted interp delay (get_interpolation_delay), the value that actually
 	# positioned the rendered victim this frame — matched by remote_view_time on
@@ -124,6 +125,7 @@ func notify_local_hit(hitter_peer_id: int, victim: Skater, impulse_magnitude: fl
 			victim_peer_id,
 			NetworkManager.estimated_host_time(),
 			NetworkManager.get_interpolation_delay() * 1000.0)
+	return true
 
 
 func receive_claim(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float,

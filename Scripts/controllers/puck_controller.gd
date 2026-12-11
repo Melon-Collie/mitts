@@ -315,6 +315,12 @@ signal predicted_post_contact(position: Vector3, speed: float)
 signal predicted_net_contact(position: Vector3, speed: float)
 signal predicted_board_contact(position: Vector3, speed: float)
 signal predicted_goalie_contact(position: Vector3, speed: float)
+# Client: the local skater's own blade on the puck, as this client predicts it
+# (a redirect, a swing or a bobble off a loose puck; a poke off a carrier's
+# stick), with the puck's speed leaving. Each fires once, where the prediction
+# is seeded, and the host's broadcast of it is echo-suppressed the same way.
+signal predicted_blade_touch(position: Vector3, speed: float)
+signal predicted_strip(position: Vector3, speed: float)
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 func setup(assigned_puck: Puck, assigned_is_server: bool) -> void:
@@ -1445,6 +1451,7 @@ func _predict_own_touch() -> bool:
 			exit_vel = puck.bobble_exit(skater, _sim_vel)
 			_own_touch_quiet_until = now + puck.settle_max_s
 	_seed_release_prediction(_sim_pos, exit_vel, true)
+	predicted_blade_touch.emit(_sim_pos, exit_vel.length())
 	return true
 
 
@@ -1470,7 +1477,9 @@ func _predict_own_poke() -> void:
 	if not PuckInteractionRules.check_poke(prev_pos, at,
 			skater.get_prev_blade_contact_global(), skater.get_blade_contact_global(), POKE_RADIUS):
 		return
-	_seed_release_prediction(at, puck.poke_exit(skater, _remote_carrier_skater), true)
+	var exit_vel: Vector3 = puck.poke_exit(skater, _remote_carrier_skater)
+	_seed_release_prediction(at, exit_vel, true)
+	predicted_strip.emit(at, exit_vel.length())
 	_own_touch_quiet_until = now + puck.poke_checker_cooldown
 	_predicted_strip_deadline = now + clampf(
 			NetworkManager.get_latest_rtt_ms() / 1000.0 + _STRIP_CONFIRM_SLACK_S,
