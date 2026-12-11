@@ -1049,6 +1049,11 @@ var net_blade_half_thickness: float = 0.012
 # wedge, where there is no rebound to inherit but the puck must still come off
 # rather than ride along with a stick the post is holding back.
 var post_catch_release_speed: float = 1.5
+# A carried puck held this far off the goalie's gear is pressed into it, and
+# comes off the blade at goalie_press_release_speed, out from his gear: about
+# half the puck's radius, past what a blade brushing along a pad holds it off by.
+var goalie_press_strip_depth: float = 0.02
+var goalie_press_release_speed: float = 1.5
 
 # ── References ────────────────────────────────────────────────────────────────
 var skater: Skater = null
@@ -2832,15 +2837,26 @@ func _collide_pinned_puck_with_net(delta: float) -> void:
 	if PuckGeometryCollision.resolve_net_panels(
 			prev, raw, skater.velocity, GameRules.PUCK_COLLISION_RADIUS, _net_pin_result):
 		resolved = _net_pin_result.position
-	resolved += _pinned_puck_off_goalies(prev, resolved)
+	var off_him: Vector3 = _pinned_puck_off_goalies(prev, resolved)
+	# THE GOALIE'S GEAR — solid, and a puck PRESSED into it comes off the blade:
+	# jammed at his pads it is squeezed off the stick and left at his feet, his
+	# to cover, rather than held there and worked along him into a seam. A brush
+	# along his gear, held off it by less than goalie_press_strip_depth, is still
+	# a carry.
+	if off_him.length() >= goalie_press_strip_depth:
+		_has_prev_carry_pin = false
+		skater.carry_pin_correction = Vector3.ZERO
+		_do_release(off_him.normalized(), goalie_press_release_speed, true)
+		return
+	resolved += off_him
 	skater.carry_pin_correction = resolved - raw
 	_prev_carry_pin = resolved
 	_has_prev_carry_pin = true
 
 
-# THE GOALIE — his gear is solid to a carried puck and, like the twine, does not
-# strip: pressed into him it is held at his gear, swept from where it was
-# (GoalieGearCollision, the stick's own wall, with the puck's radius).
+# How far across the ice the carried puck at `at` (at `prev` a tick ago) is held
+# off the goalies' gear, swept from where it was (GoalieGearCollision, the
+# stick's own wall, with the puck's radius).
 func _pinned_puck_off_goalies(prev: Vector3, at: Vector3) -> Vector3:
 	if not _game_state.has_method("get_goalie_boxes"):
 		return Vector3.ZERO

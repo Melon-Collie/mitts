@@ -107,12 +107,51 @@ func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector
 	_queue.clear()
 	_goal = true
 	route.rest = on
-	route.spot = spot
+	route.spot = post.iron.clear(spot, facing, _stance_at(on))
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
 	_skate = skate and on == Rest.FEET
 	_spot_since = 0.0
 	_retarget()
+
+
+# The stance he comes to rest in for a goal on `on` (Rest), for the iron.
+func _stance_at(on: int) -> int:
+	if on != Rest.FEET:
+		return KeeperIron.Stance.BUTTERFLY
+	return KeeperIron.Stance.LOW_READY if low_ready.asked else KeeperIron.Stance.READY
+
+
+# Moved bodily by `push`, off a post his gear ran onto (KeeperIron.out): the
+# move under way goes with him, less the speed it had into the post. Not on
+# his way into or out of the RVH, which is laid against the post on purpose
+# and passes through it between its ends.
+func shove(push: Vector2) -> void:
+	if push == Vector2.ZERO or _mover == Mover.POST:
+		return
+	x += push.x
+	z += push.y
+	if _frozen:
+		_frozen_at += push
+	match _mover:
+		Mover.FOOTWORK:
+			_anchor += push
+		Mover.SLIDE:
+			slide.shove(push)
+		Mover.SAVE:
+			save_move.x += push.x
+			save_move.z += push.y
+			save_move.velocity = _off(save_move.velocity, push)
+		Mover.GLIDE:
+			glide.x += push.x
+			glide.z += push.y
+			glide.velocity = _off(glide.velocity, push)
+
+
+# `velocity` less what of it goes against `push`.
+static func _off(velocity: Vector2, push: Vector2) -> Vector2:
+	var way: Vector2 = push.normalized()
+	return velocity - way * minf(velocity.dot(way), 0.0)
 
 
 # Be sealed in the RVH on the post at `iron` on `side`.

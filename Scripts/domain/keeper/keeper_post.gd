@@ -50,6 +50,9 @@ var _clock: float = 0.0
 # How long the drop-in under way takes.
 var _drop_in_s: float = 0.0
 
+# The posts against his gear, for where he can stand on one.
+var iron := KeeperIron.new()
+
 var _ready := KeeperPose.new()
 var _low := KeeperPose.new()
 var _rvh: Array[KeeperPose] = [KeeperPose.new(), KeeperPose.new()]
@@ -88,10 +91,12 @@ static func rvh_pose(p: KeeperPose, post_side: float, skel: KeeperSkeleton) -> v
 # Where he stands with his edge on the post at `post` (x, z) on `post_side`,
 # turned `turn` (square by default): where the brain puts him to drop in, or
 # turned to a puck at a sharp angle. Turned, his square stance's edge turns
-# with him.
-func overlap_spot(post: Vector2, post_side: float, turn: float = 0.0) -> Vector2:
+# with him, and he stands as near that as his gear clears the iron
+# (KeeperIron), in the low ready's wider stance when `low`.
+func overlap_spot(post: Vector2, post_side: float, turn: float = 0.0, low: bool = false) -> Vector2:
 	var edge: Vector3 = Basis(Vector3.UP, turn) * _standing_edge[_index(post_side)]
-	return _on_post(post, post_side, edge)
+	return iron.clear(_on_post(post, post_side, edge), turn,
+			KeeperIron.Stance.LOW_READY if low else KeeperIron.Stance.READY)
 
 
 # Where he is in the RVH on the post at `post` on `post_side`: the post pad's

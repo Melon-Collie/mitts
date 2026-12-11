@@ -1106,6 +1106,47 @@ func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 		assert_gt(-side * _motor.yaw, 0.0, "%s: turned toward the carrier" % what)
 
 
+# Down for a carrier in front of him who then walks the puck out wide of the
+# post at a sharp angle, never driving at it: the post is his there too, planted
+# on it with the ice inside it sealed, not laid along the puck's line with the
+# post open behind his pad.
+func test_down_for_a_carrier_who_walks_wide_of_the_post_he_plants_on_it() -> void:
+	var pose := KeeperPose.new()
+	var skel := KeeperSkeleton.new()
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.loose = false
+		_brain.play.theirs = true
+		_motor = KeeperMotor.new()
+		_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+		var what: String = "%+.0f" % side
+		var puck := Vector2(0.0, -7.0)
+		var was_down: bool = false
+		var tick: int = 0
+		for leg: Array in [[Vector2(0.0, -2.2), 5.0], [Vector2(1.3 * side, -0.4), 3.0]]:
+			var to: Vector2 = leg[0]
+			var held: float = 0.0
+			while held < 1.5:
+				var v: Vector2 = (to - puck).normalized() * float(leg[1]) if puck != to else Vector2.ZERO
+				puck = puck.move_toward(to, float(leg[1]) * DT)
+				if puck == to:
+					held += DT
+				if tick % PLANNER_EVERY == 0:
+					_brain.decide(puck, v, _motor)
+				_motor.step(DT)
+				tick += 1
+			was_down = was_down or _brain.kept_down
+		assert_true(was_down, "%s: down for him in front first" % what)
+		assert_eq(_brain.zone, Z.SHARP, "%s: the puck at a sharp angle" % what)
+		assert_true(_brain.planted, "%s: planted on the post" % what)
+		assert_eq(_motor.rest, R.DOWN, "%s: down throughout" % what)
+		_motor.pose(pose)
+		skel.pose(pose)
+		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: turned no further than a slide" % what)
+
+
 # From the plant, the carrier cuts across the top of the crease to the far
 # side: he goes with him on his knees, never back up on his feet, and ends
 # across, square to him.

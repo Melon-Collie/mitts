@@ -327,6 +327,7 @@ func _play(delta: float) -> void:
 	_ticks += 1
 	motor.step(delta)
 	_place_body()
+	_stop_on_the_iron()
 	_stick_step(delta)
 	_smother(in_net)
 
@@ -726,6 +727,19 @@ func _place_on_motor() -> void:
 	_seat(_keeper_pose)
 
 
+# The posts are solid to his gear (KeeperIron): run onto one, he is moved back
+# off it, the move under way with him.
+func _stop_on_the_iron() -> void:
+	motor.post.iron.mirrored = _keeper.skeleton.mirrored
+	var push: Vector2 = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw)
+	var was := Vector2(motor.x, motor.z)
+	motor.shove(push)
+	if was == Vector2(motor.x, motor.z):
+		return
+	goalie.global_transform = _net * Transform3D(Basis(Vector3.UP, motor.yaw), Vector3(motor.x, 0.0, motor.z))
+	_report_state()
+
+
 # `at` in the rink, in his authored space (KeeperPose's): from where the motor
 # has him, turned his way, reflected for a right-catcher.
 func _in_his_space(at: Vector3) -> Vector3:
@@ -739,14 +753,10 @@ func _in_his_space(at: Vector3) -> Vector3:
 func _seat(p: KeeperPose) -> void:
 	if not _keeper.apply_pose(p):
 		return
-	if seat_places_only:
-		for part: int in KeeperGear.PART_COUNT:
-			if goalie.places_save_box(part):
-				goalie.seat_save_box(part, KeeperGear.box(_keeper.skeleton, part))
-		return
 	KeeperGear.boxes(_keeper.skeleton, _seat_boxes)
 	for part: int in KeeperGear.PART_COUNT:
-		goalie.seat_save_box(part, _seat_boxes[part])
+		if not seat_places_only or goalie.places_save_box(part):
+			goalie.seat_save_box(part, _seat_boxes[part])
 
 
 # On a client, the snapshots' poses blended as their roots are

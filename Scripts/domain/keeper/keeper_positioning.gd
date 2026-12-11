@@ -136,15 +136,19 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 			and not play.loose and not meeting
 	_race_to_post(puck, _at_post_in(puck, velocity), motor)
 	var near_post := Vector2(signf(puck.x) * GameRules.NET_HALF_WIDTH, 0.0)
+	var was_down: bool = kept_down or motor.rest == KeeperRoute.Rest.DOWN or motor.drops()
+	# Down already with the carrier wide of the post at a sharp angle, the post
+	# is his as it is on his feet: on the puck's line from there he would lie
+	# along it with the ice inside the post open.
 	planted = tight and absf(puck.x) > GameRules.NET_HALF_WIDTH \
-			and (puck.distance_to(near_post) <= TIGHT_M + MARGIN_M if planted else _racing)
+			and (puck.distance_to(near_post) <= TIGHT_M + MARGIN_M if planted
+					else _racing or (was_down and zone == Zone.SHARP))
 	# In tight he goes down once he is on the spot he skates to, and stays down
 	# while the carrier stays in tight.
 	var me := Vector2(motor.x, motor.z)
 	var comes: float = -velocity.dot(puck.normalized()) if puck.length() > 1e-4 else 0.0
 	var down_within: float = down_range(comes, motor.save_move.drop_s * motor.low_ready.fall_share())
 	var held: bool = kept_down and (puck.length() <= down_within + MARGIN_M or not _clears_his_hands(puck, me))
-	var was_down: bool = kept_down or motor.rest == KeeperRoute.Rest.DOWN or motor.drops()
 	kept_down = tight and not planted and (held or puck.length() <= down_within) \
 			and (kept_down or motor.rest != KeeperRoute.Rest.FEET or motor.drops()
 					or _covers(me, _spot(_hedged(puck, motor), motor)))
@@ -228,7 +232,9 @@ func _plant(post: Vector2, side: float, puck: Vector2, velocity: Vector2, motor:
 	if motor.rest == KeeperRoute.Rest.FEET and not near and not motor.drops():
 		motor.go_to(spot, _seal_turn, KeeperRoute.Rest.FEET, (ahead - spot) / LOOK_AHEAD_S, true)
 		return
-	if near:
+	# Near it on his feet he drops where he is; down, his knees take him the
+	# rest of the way onto it, so the pad's end comes to rest on the post.
+	if near and motor.rest == KeeperRoute.Rest.FEET:
 		motor.go_to(at, _seal_turn, KeeperRoute.Rest.DOWN)
 	else:
 		motor.go_to(spot, _seal_turn, KeeperRoute.Rest.DOWN)
@@ -420,7 +426,7 @@ func _race_to_post(puck: Vector2, arrives: float, motor: KeeperMotor) -> void:
 # turned, where KeeperRoute drops him straight into the RVH.
 static func _on_post(post: Vector2, side: float, motor: KeeperMotor) -> bool:
 	return motor.rest == KeeperRoute.Rest.FEET and Vector2(motor.x, motor.z).distance_to(
-			motor.post.overlap_spot(post, side, motor.yaw)) <= KeeperRoute.ON_POST_M
+			motor.post.overlap_spot(post, side, motor.yaw, motor.low_ready.asked)) <= KeeperRoute.ON_POST_M
 
 
 # Racing on his feet for the post at `post` (on `side`) from within a glide of
@@ -467,7 +473,8 @@ func _spot(puck: Vector2, motor: KeeperMotor) -> Vector2:
 	if zone == Zone.SHARP:
 		var side: float = 1.0 if puck.x >= 0.0 else -1.0
 		var post := Vector2(side * GameRules.NET_HALF_WIDTH, 0.0)
-		return motor.post.overlap_spot(post, side, motor.post.overlap_facing(post, side, puck))
+		var low: bool = motor.low_ready.asked
+		return motor.post.overlap_spot(post, side, motor.post.overlap_facing(post, side, puck), low)
 	var out: Vector2 = puck.normalized() if puck.length() > 1e-4 else Vector2(0.0, -1.0)
 	if zone == Zone.AWAY:
 		return out * crease_edge(out) * AWAY_DEPTH_SHARE

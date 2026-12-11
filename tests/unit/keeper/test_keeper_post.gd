@@ -100,9 +100,10 @@ func test_he_drops_in_at_the_post_and_rises_back_out() -> void:
 
 
 # Standing on the post turned to a puck (`overlap_facing`): the puck dead ahead
-# of him from the spot that turn puts him on, from out wide to tight on the
-# post; a puck nearer the post than his edge's reach across him faced from the
-# post.
+# of him from the spot that turn pivots his edge to on the post's face (where
+# he stands but for the iron standing his gear off it), from out wide to tight
+# on the post; a puck nearer the post than his edge's reach across him faced
+# from the post.
 func test_turned_on_the_post_the_puck_is_dead_ahead() -> void:
 	for post_side: float in [1.0, -1.0]:
 		var post: Vector2 = _iron(post_side)
@@ -110,7 +111,8 @@ func test_turned_on_the_post_the_puck_is_dead_ahead() -> void:
 				Vector2(0.4, -1.5)]:
 			var puck: Vector2 = post + Vector2(off.x * post_side, off.y)
 			var turn: float = _post.overlap_facing(post, post_side, puck)
-			var at: Vector2 = _post.overlap_spot(post, post_side, turn)
+			var at: Vector2 = KeeperPost._on_post(post, post_side,
+					Basis(Vector3.UP, turn) * _post._standing_edge[KeeperPost._index(post_side)])
 			var ahead := Vector2(-sin(turn), -cos(turn))
 			assert_almost_eq(ahead.dot((puck - at).normalized()), 1.0, 1e-5,
 					"%+.0f %s: dead ahead of him" % [post_side, off])

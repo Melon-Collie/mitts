@@ -7,6 +7,8 @@ extends GutTest
 # turns back on him is followed every tick unbroken, his gear out of the ice.
 
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
+# Where a move in any direction starts: out in the crease, clear of the posts.
+const OUT_Z: float = -1.5
 const PAD_GIVE_M: float = 0.025
 const HARD_GIVE_M: float = 0.005
 const MAX_BONE_STEP_M: float = 12.0 * DT  # nothing on him moves 12 m/s
@@ -109,8 +111,9 @@ func test_a_stroke_glides_on_at_the_speed_it_reached() -> void:
 	for degrees: float in [0.0, 25.0, 45.0, 70.0, 90.0, -45.0, 135.0, 180.0]:
 		for d: float in [0.15, 0.3, 0.5, 0.65, 0.8, 0.95]:
 			_motor = KeeperMotor.new()
-			var way := Vector2.RIGHT.rotated(deg_to_rad(degrees))
-			_motor.go_to(way * d, 0.0)
+			_motor.z = OUT_Z
+			var spot: Vector2 = Vector2(0.0, OUT_Z) + Vector2.RIGHT.rotated(deg_to_rad(degrees)) * d
+			_motor.go_to(spot, 0.0)
 			var planned: float = _motor.time_to_goal()
 			var what: String = "%.2f m at %.0f deg" % [d, degrees]
 			var t: float = 0.0
@@ -123,7 +126,7 @@ func test_a_stroke_glides_on_at_the_speed_it_reached() -> void:
 				# The stroke's last tick may carry him a tick's push past what the
 				# gap, a tick shorter by then, is for.
 				if slowed_at < 0.0 and speed < top - _motor.glide.accel * DT:
-					slowed_at = Vector2(_motor.x, _motor.z).distance_to(way * d)
+					slowed_at = Vector2(_motor.x, _motor.z).distance_to(spot)
 				top = maxf(top, speed)
 			# From `top`, the edge stop starts a tick's travel before the spot it
 			# stops on.
