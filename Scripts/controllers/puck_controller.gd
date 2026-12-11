@@ -138,6 +138,10 @@ var _poke_prev_frame: int = -2
 # client predicted off its own poke; negative with none predicted. Until then
 # the puck is drawn loose on the touch seed while the carrier view, which only
 # events write, still names the carrier.
+# Where a pickup claim's puck is on this client: the drawn one (a pin of its
+# own, the interpolated fallback), the loose prediction, or nowhere loose.
+enum ClaimPuck { DRAWN, PREDICTED, NONE }
+var _claim_puck: ClaimPuck = ClaimPuck.DRAWN
 var _predicted_strip_deadline: float = -1.0
 # The confirm is a lead and a one-way trip behind the prediction; this much on
 # top of the round trip, within these bounds (the seed's own timeout is above).
@@ -242,6 +246,20 @@ func get_client_carrier_skater() -> Skater:
 
 # Whoever this peer draws the puck on: the host's carrier, or a client's pin —
 # local, provisional or remote. Null while the puck is drawn loose.
+# Whether the puck the host will test a pickup claim against is within `radius`
+# of `blade`, for a caller that has found the DRAWN puck there. The two part
+# after a carrier lets go: the event runs ahead of the tick, the newest
+# snapshot can still show the carry, and the drawn puck is then eased onto its
+# flight rather than snapped to it.
+func loose_puck_within(blade: Vector3, radius: float) -> bool:
+	match _claim_puck:
+		ClaimPuck.NONE:
+			return false
+		ClaimPuck.PREDICTED:
+			return _sim_pos.distance_to(blade) <= radius
+	return true
+
+
 func drawn_carrier() -> Skater:
 	if is_server:
 		return puck.carrier
@@ -375,6 +393,7 @@ func _physics_process(delta: float) -> void:
 	# freed skater for the gap frame.
 	if _local_carrier_skater != null and not is_instance_valid(_local_carrier_skater):
 		_local_carrier_skater = null
+	_claim_puck = ClaimPuck.DRAWN
 	if _local_carrier_skater != null:
 		is_extrapolating = false
 		_smooth_initialized = false
@@ -408,6 +427,7 @@ func _physics_process(delta: float) -> void:
 			_smooth_initialized = false
 			_pin_puck_to_carrier(_remote_carrier_skater, delta)
 			_ease_taken_back_puck(delta)
+			_claim_puck = ClaimPuck.NONE
 			if NetworkTelemetry.instance: NetworkTelemetry.instance.puck_mode = "pinned_remote"
 			_predict_own_poke()
 	else:
@@ -1348,6 +1368,7 @@ func _predict_loose(delta: float) -> bool:
 			is_extrapolating = false
 			if NetworkTelemetry.instance:
 				NetworkTelemetry.instance.puck_mode = "predicted_hold" if _sim_stopped else "predicted_seed"
+			_claim_puck = ClaimPuck.PREDICTED
 			_record_predict_residual(_sim_pos)
 			_smooth_apply_and_prune(_sim_pos, _sim_vel, delta, NetworkManager.get_interpolation_delay())
 			return true
@@ -1376,6 +1397,7 @@ func _predict_loose(delta: float) -> bool:
 	is_extrapolating = false  # prediction is the mode, not a buffer underrun
 	if NetworkTelemetry.instance:
 		NetworkTelemetry.instance.puck_mode = "predicted_hold" if _sim_stopped else "predicted"
+	_claim_puck = ClaimPuck.PREDICTED if source.state.carrier_peer_id == -1 else ClaimPuck.NONE
 	_record_predict_residual(_sim_pos)
 	_smooth_apply_and_prune(_sim_pos, _sim_vel, delta, NetworkManager.get_interpolation_delay())
 	return true

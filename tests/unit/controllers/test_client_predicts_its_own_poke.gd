@@ -111,3 +111,24 @@ func test_a_strip_the_host_never_confirms_eases_back_onto_his_stick() -> void:
 	for _i: int in 12:
 		_client._physics_process(DT)
 	assert_lt(_client.puck.get_puck_position().distance_to(pin), 0.01, "eased onto the pin")
+
+
+# LocalController finds the drawn puck by its blade a tick before this
+# controller draws it again; `loose_puck_within` is what stops that claim.
+func test_a_puck_just_let_go_is_not_claimed_off_the_stick_it_left() -> void:
+	var blade: Vector3 = _client.puck.get_puck_position()
+	_client._physics_process(DT)
+	assert_false(_client.loose_puck_within(blade, 0.5), "pinned to the carrier")
+	_client.notify_remote_carrier_changed(-1)
+	assert_eq(_client.get_client_carrier_peer_id(), -1, "the event says loose")
+	assert_false(_client.loose_puck_within(blade, 0.5), "with the puck still where the pin left it")
+
+
+func test_a_puck_eased_onto_its_flight_is_claimed_where_it_is_predicted() -> void:
+	_client.notify_remote_carrier_changed(-1)
+	var blade: Vector3 = _client.puck.get_puck_position()
+	_client._sim_pos = blade + Vector3(0.0, 0.0, 1.2)
+	_client._claim_puck = PuckController.ClaimPuck.PREDICTED
+	assert_false(_client.loose_puck_within(blade, 0.5), "drawn by the blade, predicted past it")
+	_client._sim_pos = blade + Vector3(0.0, 0.0, 0.3)
+	assert_true(_client.loose_puck_within(blade, 0.5), "predicted by the blade")

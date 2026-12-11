@@ -39,6 +39,9 @@ const SCENARIOS: Dictionary = {
 	"poke-pass": {"kind": "poke", "carrier": "pass"},
 	# He skates laps through the host's skater, the hit button down on the way in.
 	"check": {"kind": "check", "skate": true},
+	# The host's skater skates set patterns while the client stands and both
+	# sides trace where they have him.
+	"track": {"kind": "track"},
 }
 
 const _TIMEOUT_FRAMES: int = 20000
@@ -92,6 +95,19 @@ const _PASS_OFF_AIM_M: float = 4.0
 # body (m), inside his reach, and he turns this far along it from there.
 const _PASS_OUT_M: float = 1.4
 const _PASS_TURN_M: float = 8.0
+# The tracked skater's patterns, each skated this long, about a spot this far up
+# the rink from centre and within this far of it (m).
+const _TRACK_PATTERNS: Array[String] = ["laps", "cuts", "stops", "circle"]
+const _TRACK_PATTERN_S: float = 8.0
+const _TRACK_CENTRE_Z: float = 13.0
+const _TRACK_REACH_M: float = 7.0
+# A cut swings this far off his lap's line (rad), a new way this often (s).
+const _TRACK_CUT_RAD: float = PI / 4.0
+const _TRACK_CUT_EVERY_S: float = 0.5
+# Stop and start: this long skating, then this long on the brake.
+const _TRACK_GO_S: float = 1.2
+const _TRACK_BRAKE_S: float = 0.8
+const _TRACK_CIRCLE_M: float = 4.0
 # The hit button goes down this near the man he skates at (m).
 const _CHECK_COMMIT_M: float = 3.5
 # The host stands its skater back on centre once he is this far past it (m).
@@ -131,6 +147,7 @@ var _trial: int = -1
 # once the host has hung up.
 var _lead_ms: float = 0.0
 var _rtt_ms: float = 0.0
+var _interp_ms: float = 0.0
 # The session's telemetry is reset when the host hangs up, so the client keeps
 # its last read of it.
 var _last_telemetry: Dictionary = {}
@@ -203,6 +220,8 @@ func _host(port: int) -> void:
 			await _stage_pokes(client_id)
 		"check":
 			await _stage_checks()
+		"track":
+			await _stage_track()
 		_:
 			await _stage_touches(client_id)
 	_event({"ev": "end", "telemetry": _telemetry()})
@@ -422,6 +441,53 @@ func _stage_checks() -> void:
 	await _play(1.0)
 
 
+# The host's skater skates each pattern in turn about a spot clear of the
+# client, a `pattern` event at each change.
+func _stage_track() -> void:
+	var mine: PlayerRecord = GameManager.get_local_player()
+	var centre := Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z)
+	mine.controller.teleport_to(centre)
+	_trace_host()
+	await _play(1.0)
+	var pattern: Array[String] = [""]
+	var began_us: Array[int] = [0]
+	var lap: Array[float] = [1.0]
+	(mine.controller as LocalController).input_source = func() -> InputState:
+		var input := InputState.new()
+		var from_centre: Vector3 = _other.global_position - centre
+		from_centre.y = 0.0
+		if absf(from_centre.x) > _TRACK_REACH_M:
+			lap[0] = -signf(from_centre.x)
+		var t: float = (Time.get_ticks_usec() - began_us[0]) / 1_000_000.0
+		var way := Vector3(lap[0], 0.0, -from_centre.z * 0.3).normalized()
+		match pattern[0]:
+			"cuts":
+				var side: float = 1.0 if fmod(t, 2.0 * _TRACK_CUT_EVERY_S) < _TRACK_CUT_EVERY_S else -1.0
+				way = Vector3(lap[0], 0.0, 0.0).rotated(Vector3.UP, side * _TRACK_CUT_RAD)
+			"stops":
+				if fmod(t, _TRACK_GO_S + _TRACK_BRAKE_S) > _TRACK_GO_S:
+					input.brake = true
+					input.mouse_world_pos = _other.global_position + way * 1.2
+					return input
+			"circle":
+				var out: Vector3 = from_centre.normalized() if from_centre.length() > 0.1 else Vector3.RIGHT
+				var round_it := Vector3(-out.z, 0.0, out.x)
+				way = (round_it + out * (_TRACK_CIRCLE_M - from_centre.length()) * 0.5).normalized()
+			"":
+				way = Vector3.ZERO
+		input.move_vector = Vector2(way.x, way.z)
+		input.mouse_world_pos = _other.global_position + (way if way != Vector3.ZERO else Vector3.FORWARD) * 1.2
+		return input
+	for step: String in _TRACK_PATTERNS:
+		pattern[0] = step
+		began_us[0] = Time.get_ticks_usec()
+		_event({"ev": "pattern", "t": NetworkManager.local_time(), "name": step})
+		await _play(_TRACK_PATTERN_S)
+	_event({"ev": "pattern", "t": NetworkManager.local_time(), "name": ""})
+	pattern[0] = ""
+	await _play(0.5)
+
+
 # Waits for the tick a puck fed in along the x axis from `start` at `speed`
 # would reach his line as his blade crosses that axis.
 func _until_blade_due(start: Vector3, speed: float) -> void:
@@ -497,16 +563,19 @@ func _client(port: int) -> void:
 		if NetworkManager.get_latest_rtt_ms() > 0.0:
 			_rtt_ms = NetworkManager.get_latest_rtt_ms()
 			_lead_ms = NetworkManager.get_input_lead_ms()
+			_interp_ms = NetworkManager.get_interpolation_delay() * 1000.0
 			_frames += 1
 			if _frames % _TELEMETRY_EVERY_FRAMES == 0:
 				_last_telemetry = _telemetry()
-		_row(_client_stamp(), puck.global_position, pc.drawn_carrier()), false)
+		_row(_client_stamp(), puck.global_position, pc.drawn_carrier()),
+			SCENARIOS[_opts.scenario].get("kind", "") == "track")
 	# Until the host hangs up: it runs the trials, for as long as they take.
 	while NetworkManager.multiplayer.multiplayer_peer != null \
 			and NetworkManager.multiplayer.multiplayer_peer.get_connection_status() \
 			== MultiplayerPeer.CONNECTION_CONNECTED and _in_scene(Constants.SCENE_HOCKEY):
 		await get_tree().process_frame
-	_event({"ev": "end", "rtt_ms": _rtt_ms, "lead_ms": _lead_ms, "telemetry": _last_telemetry})
+	_event({"ev": "end", "rtt_ms": _rtt_ms, "lead_ms": _lead_ms, "interp_ms": _interp_ms,
+			"telemetry": _last_telemetry})
 
 
 func _client_stamp() -> float:
