@@ -245,7 +245,7 @@ with the client's skater driven by a script through its real prediction path
 where it has the client's skater and how far he went. `stage-net.sh <touch>
 <preset>` stages a stick touch instead (the host slides the puck across his
 blade: held still, swung across the puck's line, or skating laps), a `poke` on
-the host's skater (standing, dangling or skating the puck by; each claim is
+the host's skater (standing, dangling it, skating it by or passing it off; each claim is
 counted against the host's verdict on it) or a body `check` skated through him (the script header
 lists them) under a `NetworkSimManager` latency preset, and joins the two
 sides' traces into a table a touch: what each side made of it, how much later
