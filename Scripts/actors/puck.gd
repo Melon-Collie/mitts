@@ -715,9 +715,17 @@ func _body_check_strip(checker: Skater, hit_direction: Vector3, strip_intensity:
 
 func apply_poke_check(checker_skater: Skater) -> void:
 	var ex_carrier: Skater = carrier  # capture before clear_carrier()
-	var fallback_dir := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
 	clear_carrier()
-	linear_velocity = PuckCollisionRules.poke_strip_velocity(
+	linear_velocity = poke_exit(checker_skater, ex_carrier)
+	_set_cooldown(ex_carrier, reattach_cooldown)
+	_set_cooldown(checker_skater, poke_checker_cooldown)
+	puck_stripped.emit(ex_carrier, checker_skater)
+	puck_released.emit()
+
+# The velocity a puck poked off `ex_carrier` by `checker_skater` leaves with.
+func poke_exit(checker_skater: Skater, ex_carrier: Skater) -> Vector3:
+	var fallback_dir := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	var exit: Vector3 = PuckCollisionRules.poke_strip_velocity(
 			checker_skater.blade_world_velocity,
 			ex_carrier.blade_world_velocity,
 			ex_carrier.global_position,
@@ -728,14 +736,12 @@ func apply_poke_check(checker_skater: Skater) -> void:
 			fallback_dir)
 	# The checker's PRE-sweep blade: a poke is detected on the swept segment, so
 	# the live blade may already be past the puck, flipping the squeeze line.
-	linear_velocity.y = _pinch_lift(checker_skater.blade_world_velocity,
+	exit.y = _pinch_lift(checker_skater.blade_world_velocity,
 			ex_carrier.blade_world_velocity,
 			checker_skater.get_prev_blade_contact_global(),
 			ex_carrier.get_blade_contact_global())
-	_set_cooldown(ex_carrier, reattach_cooldown)
-	_set_cooldown(checker_skater, poke_checker_cooldown)
-	puck_stripped.emit(ex_carrier, checker_skater)
-	puck_released.emit()
+	return exit
+
 
 # A carrier crashed into the boards hard enough to lose it
 # (SkaterController._on_boards_slammed): the puck carries on the way he was

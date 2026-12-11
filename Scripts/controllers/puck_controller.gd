@@ -126,6 +126,32 @@ var _own_prev_frame: int = -2
 # local_time() until which his blade's next touch is not predicted: the cooldown
 # the host puts on him at the touch this one predicted.
 var _own_touch_quiet_until: float = 0.0
+# Client: the local skater whose blade is tested against the puck a remote
+# carrier holds. LocalController names him on each tick his stick could poke
+# it, and the test consumes it.
+var own_poke_skater: Skater = null
+# The pinned puck one tick back, for the swept test; current only while
+# _poke_prev_frame is the last physics frame.
+var _poke_prev_pos: Vector3 = Vector3.ZERO
+var _poke_prev_frame: int = -2
+# local_time() by which the host's carrier event must confirm a strip this
+# client predicted off its own poke; negative with none predicted. Until then
+# the puck is drawn loose on the touch seed while the carrier view, which only
+# events write, still names the carrier.
+var _predicted_strip_deadline: float = -1.0
+# The confirm is a lead and a one-way trip behind the prediction; this much on
+# top of the round trip, within these bounds (the seed's own timeout is above).
+const _STRIP_CONFIRM_SLACK_S: float = 0.1
+const _STRIP_CONFIRM_MIN_S: float = 0.2
+const _STRIP_CONFIRM_MAX_S: float = 0.45
+# A strip the host did not confirm goes back onto the carrier's stick over this
+# long, from where it was drawn loose, and his blade predicts no other for the
+# quiet after it.
+const _STRIP_TAKEBACK_S: float = 0.1
+const _STRIP_TAKEBACK_QUIET_S: float = 0.3
+var _takeback_offset: Vector3 = Vector3.ZERO
+var _takeback_left: float = 0.0
+var _own_poke_quiet_until: float = 0.0
 var is_extrapolating: bool = false
 
 # Returns Array[Goalie]: feeds the host drive's contact detection (forwarded to
@@ -221,6 +247,8 @@ func drawn_carrier() -> Skater:
 		return puck.carrier
 	if _provisional_carrier_skater != null and is_instance_valid(_provisional_carrier_skater):
 		return _provisional_carrier_skater
+	if _predicted_strip_deadline >= 0.0:
+		return null
 	return get_client_carrier_skater()
 
 # Callable (Skater) -> int peer_id, or -1 if not registered.
@@ -369,10 +397,19 @@ func _physics_process(delta: float) -> void:
 			_pin_puck_to_carrier(_provisional_carrier_skater, delta)
 			if NetworkTelemetry.instance: NetworkTelemetry.instance.puck_mode = "pinned_provisional"
 	elif _remote_carrier_skater != null:
-		is_extrapolating = false
-		_smooth_initialized = false
-		_pin_puck_to_carrier(_remote_carrier_skater, delta)
-		if NetworkTelemetry.instance: NetworkTelemetry.instance.puck_mode = "pinned_remote"
+		if _predicted_strip_deadline >= 0.0 and (not _release_seed_active \
+				or NetworkManager.local_time() > _predicted_strip_deadline):
+			_take_back_predicted_strip()
+		if _predicted_strip_deadline >= 0.0:
+			_predict_loose(delta)
+			_track_loose_velocity(delta)
+		else:
+			is_extrapolating = false
+			_smooth_initialized = false
+			_pin_puck_to_carrier(_remote_carrier_skater, delta)
+			_ease_taken_back_puck(delta)
+			if NetworkTelemetry.instance: NetworkTelemetry.instance.puck_mode = "pinned_remote"
+			_predict_own_poke()
 	else:
 		# Phase-3/4b: ONE predicted mode for every loose puck — including the
 		# shooter's own shot, which _predict_loose runs from the local release
@@ -907,6 +944,7 @@ func notify_local_pickup(local_skater: Skater, settle_until_ms: int = 0) -> void
 		_cushion_from_rendered(local_skater, maxf(0.0,
 				settle_until_ms / 1000.0 - NetworkManager.estimated_input_stamp_time()))
 	_clear_provisional()
+	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
 	_state_buffer.clear()
 
@@ -928,6 +966,7 @@ func notify_remote_pickup(remote_skater: Skater, carrier_peer_id: int) -> void:
 	if _provisional_carrier_skater != null:
 		NetworkTelemetry.record_provisional_stolen()  # legit loss of a 50/50, not the felt bug
 	_clear_provisional()  # a different player won the puck — roll back our optimistic pin
+	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
 	_state_buffer.clear()
 
@@ -1000,6 +1039,7 @@ func notify_remote_carrier_changed(new_carrier_peer_id: int) -> void:
 		_release_seed_active = false
 	_remote_carrier_skater = null
 	_client_carrier_peer_id = new_carrier_peer_id
+	_predicted_strip_deadline = -1.0
 	_clear_provisional()
 
 # Called when the server forcibly ends a carry (e.g. goal scored).
@@ -1009,6 +1049,7 @@ func notify_local_puck_dropped() -> void:
 	_remote_carrier_skater = null
 	_client_carrier_peer_id = -1
 	_arm_provisional_lockout()  # we just lost the puck — host won't hand it back during reattach cooldown
+	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
 	_state_buffer.clear()
 
@@ -1373,6 +1414,60 @@ func _predict_own_touch() -> bool:
 			_own_touch_quiet_until = now + puck.settle_max_s
 	_seed_release_prediction(_sim_pos, exit_vel, true)
 	return true
+
+
+# Client: tests the puck a remote carrier holds against the local skater's own
+# blade with the host's swept test, on the pin this client draws. A hit draws
+# the puck loose at once on a touch seed, leaving with the velocity the host's
+# strip gives it; the host's carrier event confirms it, or the deadline takes
+# it back.
+func _predict_own_poke() -> void:
+	var skater: Skater = own_poke_skater
+	own_poke_skater = null
+	var frame: int = Engine.get_physics_frames()
+	var prev_pos: Vector3 = _poke_prev_pos
+	var has_prev: bool = _poke_prev_frame == frame - 1
+	var at: Vector3 = puck.get_puck_position()
+	_poke_prev_pos = at
+	_poke_prev_frame = frame
+	if not has_prev or not is_instance_valid(skater) or puck.pickup_locked:
+		return
+	var now: float = NetworkManager.local_time()
+	if now < _own_poke_quiet_until or _takeback_left > 0.0:
+		return
+	if not PuckInteractionRules.check_poke(prev_pos, at,
+			skater.get_prev_blade_contact_global(), skater.get_blade_contact_global(), POKE_RADIUS):
+		return
+	_seed_release_prediction(at, puck.poke_exit(skater, _remote_carrier_skater), true)
+	_own_touch_quiet_until = now + puck.poke_checker_cooldown
+	_predicted_strip_deadline = now + clampf(
+			NetworkManager.get_latest_rtt_ms() / 1000.0 + _STRIP_CONFIRM_SLACK_S,
+			_STRIP_CONFIRM_MIN_S, _STRIP_CONFIRM_MAX_S)
+
+
+func _take_back_predicted_strip() -> void:
+	_predicted_strip_deadline = -1.0
+	_release_seed_active = false
+	_own_poke_quiet_until = NetworkManager.local_time() + _STRIP_TAKEBACK_QUIET_S
+	if not is_instance_valid(_remote_carrier_skater):
+		return
+	var pin: Vector3 = _remote_carrier_skater.get_carry_target_global()
+	pin.y = puck.ice_height
+	_takeback_offset = puck.get_puck_position() - pin
+	_takeback_left = _STRIP_TAKEBACK_S
+	puck.set_puck_position(pin)
+
+
+# Draws a just-pinned puck part of the way back out to where a strip that was
+# taken back had it.
+func _ease_taken_back_puck(delta: float) -> void:
+	if _takeback_left <= 0.0:
+		return
+	_takeback_left = maxf(_takeback_left - delta, 0.0)
+	var pin: Vector3 = _remote_carrier_skater.get_carry_target_global()
+	pin.y = puck.ice_height
+	puck.set_puck_position(pin + _takeback_offset * smoothstep(0.0, 1.0,
+			_takeback_left / _STRIP_TAKEBACK_S))
 
 
 # Host-present + the local input LEAD: the instant this client's own body and
