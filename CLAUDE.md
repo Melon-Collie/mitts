@@ -242,7 +242,12 @@ runs a host and a client as two headless processes joined over ENet on
 loopback, through the real join handshake, clock sync and lobby into a match,
 with the client's skater driven by a script through its real prediction path
 (`tools/net_pair_runner.gd`; logs to `.preview/net_pair/`). Each side prints
-where it has the client's skater and how far he went. Two processes because
+where it has the client's skater and how far he went. `stage-net.sh <touch>
+<preset>` stages a stick touch instead (`catch`, `hard-catch`, `tip`, `hot`: the
+host slides the puck across his still blade) under a `NetworkSimManager` latency
+preset, and joins the two sides' traces into a table a touch: what each side
+made of it, how much later the client showed it, how far its puck sat from the
+host's, its worst snap (`tools/net_pair_report.py`). Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.
