@@ -13,13 +13,21 @@ extends Node
 # the host-timeline instant that side shows. tools/net_pair_report.py joins the
 # two.
 
-# A staged touch: the puck's pace at launch (m/s), and whether he holds the
-# deflect button.
+# A staged touch: the puck's pace at launch (m/s); the buttons he holds; `sweep`,
+# his cursor swung across the puck's line or along it; `skate`, he skates laps
+# and the puck is fed across his line.
 const SCENARIOS: Dictionary = {
-	"catch": {"speed": 6.0, "deflect": false},
-	"hard-catch": {"speed": 16.0, "deflect": false},
+	"catch": {"speed": 6.0},
+	"hard-catch": {"speed": 16.0},
 	"tip": {"speed": 16.0, "deflect": true},
-	"hot": {"speed": 30.0, "deflect": false},
+	"hot": {"speed": 30.0},
+	"dangle-catch": {"speed": 6.0, "sweep": "across"},
+	"dangle-hard": {"speed": 16.0, "sweep": "across"},
+	"hit": {"speed": 8.0, "shoot": true, "sweep": "along"},
+	"hit-still": {"speed": 16.0, "shoot": true},
+	"skate-catch": {"speed": 6.0, "skate": true},
+	"skate-hard": {"speed": 16.0, "skate": true},
+	"skate-tip": {"speed": 16.0, "skate": true, "deflect": true},
 }
 
 const _TIMEOUT_FRAMES: int = 20000
@@ -27,12 +35,24 @@ const _LOG: String = "[net-pair] %s"
 const _LOBBY_GRACE_S: float = 4.0
 const _LIVE_FRAMES: int = 30
 const _PERIOD_S: float = 3600.0
-# The puck starts this far off his blade, square to his stick, and lies still
-# this long first, so the client's picture of it has settled before it moves.
-const _LAUNCH_DISTANCE_M: float = 4.0
+# The puck starts this long a flight off his blade (within these distances),
+# square to his stick: long enough that the client's picture of a puck it first
+# sees move has caught up before the touch. It lies still for the rest first.
+const _LAUNCH_FLIGHT_S: float = 0.5
+const _LAUNCH_MIN_M: float = 4.0
+const _LAUNCH_MAX_M: float = 9.0
 const _REST_S: float = 1.0
 const _TRIAL_S: float = 2.0
 const _LINGER_S: float = 1.5
+# The swung cursor: this far each side of rest, this many swings a second.
+const _SWEEP_M: float = 0.45
+const _SWEEP_HZ: float = 1.2
+# He skates laps up and down the rink's middle, turning at this far from centre
+# (m); the puck is fed across his line at centre from this far to the side.
+const _LAP_TURN_M: float = 10.0
+const _FEED_SIDE_M: float = 7.0
+const _LAP_SETTLE_S: float = 4.0
+const _TELEMETRY_EVERY_FRAMES: int = 30
 const _LAST_PRIORITY: int = 1_000_000
 
 
@@ -63,6 +83,10 @@ var _trial: int = -1
 # once the host has hung up.
 var _lead_ms: float = 0.0
 var _rtt_ms: float = 0.0
+# The session's telemetry is reset when the host hangs up, so the client keeps
+# its last read of it.
+var _last_telemetry: Dictionary = {}
+var _frames: int = 0
 
 
 func begin(role: String, port: int, opts: Dictionary) -> void:
@@ -112,6 +136,8 @@ func _host(port: int) -> void:
 	await tree.create_timer(_LOBBY_GRACE_S).timeout
 	var lobby: LobbyManager = _find_lobby(tree.current_scene)
 	lobby.set("_period_duration", _PERIOD_S)
+	# No whistle: a staged puck that misses him slides wherever it goes.
+	lobby.set("_rule_set", GameRules.RuleSet.OFF)
 	lobby.call("_on_start_pressed")
 	if not await _until(func() -> bool: return GameManager.get_players().has(client_id)):
 		return _fail("the host never spawned the client")
@@ -130,38 +156,65 @@ func _host(port: int) -> void:
 func _stage_touches(client_id: int) -> void:
 	var puck: Puck = GameManager.get_puck()
 	var pc: PuckController = GameManager.puck_controller
-	var speed: float = SCENARIOS[_opts.scenario].speed
+	var scenario: Dictionary = SCENARIOS[_opts.scenario]
+	var speed: float = scenario.speed
+	var skating: bool = scenario.get("skate", false)
 	# The host's own skater stands at the dot, his blade beside the client's.
 	var mine: PlayerRecord = GameManager.get_local_player()
 	var aside := Vector3(-10.0, mine.skater.global_position.y,
-			signf(mine.skater.global_position.z) * 8.0)
+			signf(mine.skater.global_position.z) * 12.0)
 	mine.controller.teleport_to(aside)
 	_open_trace()
 	_sample_from(func() -> void: _row(NetworkManager.local_time(),
 			puck.get_puck_position(), puck.carrier == _skater), true)
-	# The client starts its script when it sees the match live; a second covers it.
-	await _play(1.0)
+	# The client starts its script when it sees the match live.
+	await _play(_LAP_SETTLE_S if skating else 1.0)
 	for i: int in _opts.trials as int:
-		var blade: Vector3 = _skater.get_blade_contact_global()
-		var stick: Vector3 = blade - _skater.global_position
-		stick.y = 0.0
-		var across: Vector3 = Vector3(-stick.z, 0.0, stick.x).normalized()
-		var start: Vector3 = blade + across * _LAUNCH_DISTANCE_M
+		var start: Vector3 = Vector3(_FEED_SIDE_M, 0.0, 0.0)
+		var heading: Vector3 = Vector3.LEFT
+		if not skating:
+			var blade: Vector3 = _skater.get_blade_contact_global()
+			var stick: Vector3 = blade - _skater.global_position
+			stick.y = 0.0
+			heading = -Vector3(-stick.z, 0.0, stick.x).normalized()
+			start = blade - heading * clampf(speed * _LAUNCH_FLIGHT_S, _LAUNCH_MIN_M, _LAUNCH_MAX_M)
 		start.y = puck.ice_height
 		# A scripted restage drops the carry without the event a match's own
 		# drops send, and the client holds its carry until that event.
 		if puck.carrier == _skater:
 			NetworkManager.notify_puck_dropped_to_carrier(client_id)
 		pc.stage_scripted(start)
+		_event({"ev": "stage", "t": NetworkManager.local_time()})
 		await _play(_REST_S)
+		if skating:
+			await _until_blade_due(start, speed)
 		_trial = i
-		puck.apply_release_velocity(-across * speed)
+		puck.apply_release_velocity(heading * speed)
 		_event({"ev": "launch", "t": NetworkManager.local_time(), "trial": i,
-				"speed": speed, "dx": -across.x, "dz": -across.z})
+				"speed": speed, "dx": heading.x, "dz": heading.z})
 		await _play(_TRIAL_S)
 		_trial = -1
+	if puck.carrier == _skater:
+		NetworkManager.notify_puck_dropped_to_carrier(client_id)
+	_event({"ev": "stage", "t": NetworkManager.local_time()})
 	pc.stage_scripted(aside + Vector3(0.0, 0.0, 2.0))
 	await _play(0.3)
+	_event({"ev": "end", "telemetry": _telemetry()})
+
+
+# Waits for the tick a puck fed in along the x axis from `start` at `speed`
+# would reach his line as his blade crosses that axis.
+func _until_blade_due(start: Vector3, speed: float) -> void:
+	for _i: int in _TIMEOUT_FRAMES:
+		await get_tree().physics_frame
+		var blade: Vector3 = _skater.get_blade_contact_global()
+		var along: float = _skater.velocity.z
+		if absf(along) < 1.0 or signf(blade.z) == signf(along):
+			continue
+		var crossing: float = -blade.z / along
+		var flight: float = (start.x - blade.x) / speed
+		if crossing <= flight and crossing > flight - 0.1:
+			return
 
 
 # ── Client ───────────────────────────────────────────────────────────────────
@@ -196,15 +249,7 @@ func _client(port: int) -> void:
 		var from: Vector3 = _skater.global_position
 		await _play(_opts.seconds as float)
 		return _report(_skater.global_position.distance_to(from))
-	# He stands with his stick where it rests, the button held if the scenario
-	# holds it.
-	var cursor: Vector3 = _skater.get_blade_contact_global()
-	var deflect: bool = SCENARIOS[_opts.scenario].deflect
-	controller.input_source = func() -> InputState:
-		var input := InputState.new()
-		input.mouse_world_pos = cursor
-		input.stick_lift_held = deflect
-		return input
+	controller.input_source = _touch_script(SCENARIOS[_opts.scenario])
 	var puck: Puck = GameManager.get_puck()
 	var pc: PuckController = GameManager.puck_controller
 	_open_trace()
@@ -214,6 +259,9 @@ func _client(port: int) -> void:
 		if NetworkManager.get_latest_rtt_ms() > 0.0:
 			_rtt_ms = NetworkManager.get_latest_rtt_ms()
 			_lead_ms = NetworkManager.get_input_lead_ms()
+			_frames += 1
+			if _frames % _TELEMETRY_EVERY_FRAMES == 0:
+				_last_telemetry = _telemetry()
 		_row(NetworkManager.estimated_host_time() + _lead_ms / 1000.0,
 				puck.global_position, pc.drawn_carrier() == _skater), false)
 	# Until the host hangs up: it runs the trials.
@@ -221,7 +269,38 @@ func _client(port: int) -> void:
 		return NetworkManager.multiplayer.multiplayer_peer == null \
 				or NetworkManager.multiplayer.multiplayer_peer.get_connection_status() \
 				!= MultiplayerPeer.CONNECTION_CONNECTED or not _in_scene(Constants.SCENE_HOCKEY))
-	_event({"ev": "end", "rtt_ms": _rtt_ms, "lead_ms": _lead_ms})
+	_event({"ev": "end", "rtt_ms": _rtt_ms, "lead_ms": _lead_ms, "telemetry": _last_telemetry})
+
+
+# What his hands and feet do through a staged touch.
+func _touch_script(scenario: Dictionary) -> Callable:
+	var rest: Vector3 = _skater.get_blade_contact_global()
+	var stick: Vector3 = rest - _skater.global_position
+	stick.y = 0.0
+	stick = stick.normalized()
+	var sweep: String = scenario.get("sweep", "")
+	# The puck comes in square to his stick.
+	var axis: Vector3 = stick if sweep != "along" else Vector3(-stick.z, 0.0, stick.x)
+	var skating: bool = scenario.get("skate", false)
+	var began_us: int = Time.get_ticks_usec()
+	# Which way down the rink he is skating; an array so the script can turn him.
+	var lap: Array[float] = [1.0]
+	return func() -> InputState:
+		var input := InputState.new()
+		input.stick_lift_held = scenario.get("deflect", false)
+		input.shoot_held = scenario.get("shoot", false)
+		input.mouse_world_pos = rest
+		if not sweep.is_empty():
+			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
+			input.mouse_world_pos = rest + axis * _SWEEP_M * sin(TAU * _SWEEP_HZ * t)
+		if skating:
+			var at: Vector3 = _skater.global_position
+			if absf(at.z) > _LAP_TURN_M:
+				lap[0] = -signf(at.z)
+			var way: Vector3 = Vector3(-at.x * 0.3, 0.0, lap[0]).normalized()
+			input.move_vector = Vector2(way.x, way.z)
+			input.mouse_world_pos = at + way * 1.2
+		return input
 
 
 # ── Trace ────────────────────────────────────────────────────────────────────
@@ -254,6 +333,11 @@ func _row(t: float, puck_pos: Vector3, carried: bool) -> void:
 func _event(row: Dictionary) -> void:
 	if _trace != null:
 		_trace.store_line(JSON.stringify(row))
+
+
+func _telemetry() -> Dictionary:
+	return NetworkTelemetry.instance.session.to_dict() \
+			if NetworkTelemetry.instance != null else {}
 
 
 func _report(travelled: float) -> void:

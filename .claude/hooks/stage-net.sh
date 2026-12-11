@@ -7,6 +7,11 @@
 #   .claude/hooks/stage-net.sh                  # skate: 4 s, each side's distance
 #   .claude/hooks/stage-net.sh catch 4          # a staged touch at latency preset 4
 #       catch | hard-catch | tip | hot          the puck slid across his still blade
+#       dangle-catch | dangle-hard              his cursor swinging across its line
+#       skate-catch | skate-hard | skate-tip    fed across his line as he skates laps
+#       hit | hit-still                         left click held without the puck
+#   .claude/hooks/stage-net.sh all "0 4 6"      every touch but the hit's at each
+#                                               preset, to .preview/net_pair_all.md
 #       presets 0 (off) to 6, NetworkSimManager.PRESETS; 4 is ~100 ms RTT
 #   NET_TRIALS=10 NET_SECONDS=8 NET_PORT=24570 .claude/hooks/stage-net.sh
 #
@@ -27,6 +32,19 @@ fi
 SCENARIO="${1:-skate}"
 LATENCY="${2:-0}"
 PORT="${NET_PORT:-24565}"
+
+if [ "$SCENARIO" = "all" ]; then
+  ALL_OUT="$(dirname "$0")/../../.preview/net_pair_all.md"
+  mkdir -p "$(dirname "$ALL_OUT")"
+  : > "$ALL_OUT"
+  for preset in ${2:-0 4}; do
+    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip; do
+      "$0" "$touch" "$preset" | grep -v "^\[" >> "$ALL_OUT" || true
+    done
+  done
+  grep -E "^###|^agreed|^client:" "$ALL_OUT"
+  exit 0
+fi
 SECONDS_LIVE="${NET_SECONDS:-4}"
 OUT="$POSIX_DIR/.preview/net_pair"
 mkdir -p "$OUT"
