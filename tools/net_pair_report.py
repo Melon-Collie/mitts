@@ -20,7 +20,9 @@ the host held up or refused: a refused one is a strip a predicting client would
 have shown and taken back. A check run prints, per check the host
 called, when the client's own body felt it and when it heard the host's call
 (both against the instant the host called it, which is when the claim reached
-it), and how far apart the two sides had the victim afterwards.
+it), and how far apart the two sides had the victim afterwards. A track run
+prints, per pattern the host's skater skated, how far the client drew him from
+where the host had him.
 """
 import bisect
 import json
@@ -317,6 +319,56 @@ def checks(host_rows, host_events, client_rows, client_events):
     print(line)
 
 
+def track(host_rows, host_events, client_rows, end):
+    """A remote skater's drawing against where the host had him at the same
+    stamp, by the pattern he skated: how far off, and how much of it lies along
+    his travel (negative: drawn behind) and across it."""
+    ts = [r["t"] for r in host_rows]
+    steps = [e for e in host_events if e["ev"] == "pattern"]
+    print("drawn %.0f ms past the newest snapshot's base (interpolation delay %.0f ms + lead)" % (
+        end.get("interp_ms", float("nan")) + end.get("lead_ms", float("nan")),
+        end.get("interp_ms", float("nan"))))
+    print()
+    print("| pattern | off, mean (cm) | p95 | worst | along, mean | across, mean abs |")
+    print("|---|---|---|---|---|---|")
+    everything = []
+    for step, after in zip(steps, steps[1:]):
+        offs, alongs, acrosses = [], [], []
+        for row in client_rows:
+            if not step["t"] + 0.5 <= row["t"] < after["t"]:
+                continue
+            i = bisect.bisect_left(ts, row["t"])
+            if i < 3 or i >= len(ts):
+                continue
+            a, b = host_rows[i - 1], host_rows[i]
+            f = (row["t"] - a["t"]) / max(b["t"] - a["t"], 1e-6)
+            hx, hz = a["ox"] + (b["ox"] - a["ox"]) * f, a["oz"] + (b["oz"] - a["oz"]) * f
+            dx, dz = row["ox"] - hx, row["oz"] - hz
+            offs.append(math.hypot(dx, dz))
+            back = host_rows[i - 3]
+            vx, vz = b["ox"] - back["ox"], b["oz"] - back["oz"]
+            pace = math.hypot(vx, vz) / max(b["t"] - back["t"], 1e-6)
+            if pace > 1.0:
+                ux, uz = vx / math.hypot(vx, vz), vz / math.hypot(vx, vz)
+                alongs.append(dx * ux + dz * uz)
+                acrosses.append(abs(-dx * uz + dz * ux))
+        if not offs:
+            continue
+        everything += offs
+        offs.sort()
+        print("| %s | %.1f | %.1f | %.1f | %s | %s |" % (
+            step["name"], 100 * sum(offs) / len(offs), 100 * offs[int(len(offs) * 0.95)],
+            100 * offs[-1],
+            "%+.1f" % (100 * sum(alongs) / len(alongs)) if alongs else "-",
+            "%.1f" % (100 * sum(acrosses) / len(acrosses)) if acrosses else "-"))
+    if everything:
+        everything.sort()
+        print()
+        print("track: mean %.1f cm, p95 %.1f cm, worst %.1f cm" % (
+            100 * sum(everything) / len(everything),
+            100 * everything[int(len(everything) * 0.95)], 100 * everything[-1]))
+
+
 def cm(v):
     return "-" if v is None else "%.0f" % (v * 100.0)
 
@@ -341,6 +393,9 @@ def main():
     elif start["scenario"] == "check":
         kind = "check"
         checks(host_rows, host_events, client_rows, client_events)
+    elif start["scenario"] == "track":
+        kind = "track"
+        track(host_rows, host_events, client_rows, end)
     if kind == "touch":
         print("| trial | host | client | client late (ms) | gap at the blade, mean/max (cm) "
               "| gap after, mean/max (cm) | exit apart (deg) | worst jump (cm) |")

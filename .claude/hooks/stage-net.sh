@@ -15,6 +15,10 @@
 #                                               stood still, dangling it, skating it by,
 #                                               passing it off as the blade closes
 #       check                                   skating laps through him, hit button down
+#       track                                   the host's skater skates set patterns;
+#                                               how far the client draws him from there
+#                                               (sweep-fade.sh sweeps the prediction's
+#                                               intent fade over it)
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario but the hit's at each
 #                                               preset, to .preview/net_pair_all.md
 #       presets 0 (off) to 6, NetworkSimManager.PRESETS; 4 is ~100 ms RTT
