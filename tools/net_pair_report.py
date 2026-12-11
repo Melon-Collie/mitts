@@ -173,7 +173,7 @@ def pokes(host_rows, host_events, client_rows):
     """A carrier stripped: when the client showed the puck leave his stick."""
     host = Track(host_rows)
     grants = [e for e in host_events if e["ev"] == "grant"]
-    strips = [e["t"] for e in host_events if e["ev"] == "poke"]
+    strips = [e["t"] for e in host_events if e["ev"] == "poke" and e.get("client", True)]
     claims = judge_claims(host_events, strips)
     print("| trial | host | claims, held up / refused | client saw the carry (ms late) "
           "| client saw the strip (ms late) | gap after, mean/max (cm) |")
@@ -195,7 +195,7 @@ def pokes(host_rows, host_events, client_rows):
                                 after, after + AFTER_S)
         mine = [v for t, v in claims if grant["t"] <= t < until]
         print("| %d | %s | %d / %d | %s | %s | %s / %s |" % (
-            i, "poked" if strip is not None else "kept it",
+            i, "poked" if strip is not None else passed_at(host_events, grant["t"], until),
             mine.count("held"), mine.count("refused"),
             ms(None if saw_carry is None else saw_carry - grant["t"]),
             ms(None if saw_strip is None else saw_strip - strip), cm(out_mean), cm(out_max)))
@@ -215,6 +215,11 @@ def pokes(host_rows, host_events, client_rows):
         print("claims that reached the host: %d held up, %d refused (%.0f%% a predicted strip "
               "would have taken back), %d more sent after the strip had landed" % (
                   held, refused, 100.0 * refused / (held + refused), verdicts.count("after")))
+
+
+def passed_at(host_events, t0, t1):
+    at = next((e["at"] for e in host_events if e["ev"] == "pass" and t0 <= e["t"] < t1), None)
+    return "kept it" if at is None else "passed it off at %.2f m" % at
 
 
 def judge_claims(host_events, strips):

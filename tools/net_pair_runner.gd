@@ -34,6 +34,9 @@ const SCENARIOS: Dictionary = {
 	# skating it past the client's stick.
 	"poke-dangle": {"kind": "poke", "carrier": "dangle"},
 	"poke-skate": {"kind": "poke", "carrier": "skate"},
+	# The worst case for a strip the client would predict: the carrier passes
+	# the puck off as the client's blade closes on it.
+	"poke-pass": {"kind": "poke", "carrier": "pass"},
 	# He skates laps through the host's skater, the hit button down on the way in.
 	"check": {"kind": "check", "skate": true},
 }
@@ -80,6 +83,11 @@ const _POKE_NEAR_M: float = 3.5
 # second.
 const _DANGLE_M: float = 0.6
 const _DANGLE_HZ: float = 1.5
+# The passing carrier lets the puck go when the client's blade is this near it
+# (m), a distance a trial in turn: a poke lands at POKE_RADIUS_M.
+const _PASS_OFF_AT_M: Array[float] = [0.9, 0.75, 0.65, 0.55]
+# He aims the pass this far off (m).
+const _PASS_OFF_AIM_M: float = 4.0
 # The skating carrier's line crosses the client's stick this far out from his
 # body (m), inside his reach, and he turns this far along it from there.
 const _PASS_OUT_M: float = 1.4
@@ -271,6 +279,27 @@ func _hold_host_skater(dangle: bool = false) -> void:
 				return input
 
 
+# Stands the host's own skater where he is; he passes the puck off, away from
+# the client's blade, once the client's blade is within `within[0]` of it, and writes -1 there.
+func _pass_off_host_skater(within: Array[float]) -> void:
+	var rest: Vector3 = _other.get_blade_contact_global()
+	var puck: Puck = GameManager.get_puck()
+	(GameManager.get_local_player().controller as LocalController).input_source = \
+			func() -> InputState:
+				var input := InputState.new()
+				input.mouse_world_pos = rest
+				if within[0] < 0.0 or puck.carrier != _other:
+					return input
+				var from_him: Vector3 = puck.get_puck_position() - _skater.get_blade_contact_global()
+				from_him.y = 0.0
+				if from_him.length() < within[0]:
+					input.mouse_world_pos = rest + from_him.normalized() * _PASS_OFF_AIM_M
+					input.quick_pass_pressed = true
+					_event({"ev": "pass", "t": NetworkManager.local_time(), "at": within[0]})
+					within[0] = -1.0
+				return input
+
+
 # Skates the host's own skater up and down a line through `through` along
 # `along`, his stick ahead of him. Returns the lap's sign, which the script
 # flips at each turn.
@@ -299,8 +328,8 @@ func _stage_pokes(client_id: int) -> void:
 	var pc: PuckController = GameManager.puck_controller
 	var carrier: String = SCENARIOS[_opts.scenario].get("carrier", "")
 	_trace_host()
-	pc.puck_poke_checked_by.connect(func(_by: int) -> void:
-		_event({"ev": "poke", "t": NetworkManager.local_time()}))
+	pc.puck_poke_checked_by.connect(func(by: int) -> void:
+		_event({"ev": "poke", "t": NetworkManager.local_time(), "client": by == client_id}))
 	# Each claim as it reaches the host, by the instant the client stamped it with.
 	NetworkManager.poke_claim_received.connect(func(_peer: int, stamp: float, _d: float,
 			_l: float, _c: int, _b: Vector3, _bp: Vector3) -> void:
@@ -308,7 +337,11 @@ func _stage_pokes(client_id: int) -> void:
 	if carrier == "skate":
 		await _stage_skated_pokes(client_id)
 		return
-	_hold_host_skater(carrier == "dangle")
+	var pass_within: Array[float] = [-1.0]
+	if carrier == "pass":
+		_pass_off_host_skater(pass_within)
+	else:
+		_hold_host_skater(carrier == "dangle")
 	await _play(1.0)
 	for i: int in _opts.trials as int:
 		if puck.carrier == _skater:
@@ -317,6 +350,8 @@ func _stage_pokes(client_id: int) -> void:
 		pc.apply_scripted_grant(_other)
 		_trial = i
 		_event({"ev": "grant", "t": NetworkManager.local_time(), "trial": i})
+		if carrier == "pass":
+			pass_within[0] = _PASS_OFF_AT_M[i % _PASS_OFF_AT_M.size()]
 		var waited: float = 0.0
 		while puck.carrier == _other and waited < _POKE_WAIT_S:
 			await get_tree().physics_frame
