@@ -119,6 +119,9 @@ const _TOUCH_CONFIRM_MARGIN_S: float = 3.0 / Constants.PHYSICS_TICK
 # against. LocalController names him on each tick his stick could play a loose
 # puck, and the test consumes it.
 var own_blade_skater: Skater = null
+# Client: the local skater whose body may block the loose puck this tick, set by
+# LocalController each tick it could and taken by _predict_own_touch.
+var own_body_skater: Skater = null
 # The predicted puck one tick back, for the swept test; current only while
 # _own_prev_frame is the last physics frame.
 var _own_prev_pos: Vector3 = Vector3.ZERO
@@ -321,6 +324,8 @@ signal predicted_goalie_contact(position: Vector3, speed: float)
 # is seeded, and the host's broadcast of it is echo-suppressed the same way.
 signal predicted_blade_touch(position: Vector3, speed: float)
 signal predicted_strip(position: Vector3, speed: float)
+signal predicted_body_block(position: Vector3, speed: float)
+signal predicted_lift(position: Vector3, speed: float)
 # Client: the local skater's own catch, pinned ahead of the host's grant.
 signal predicted_pickup(skater: Skater)
 
@@ -940,23 +945,34 @@ func _check_body_blocks(skaters: Array, puck_curr: Vector3, now: float) -> bool:
 	for skater: Skater in skaters:
 		if skater.is_ghost or puck.is_on_cooldown_at(skater, now):
 			continue
-		var axis := Vector2(skater.global_position.x, skater.global_position.z)
-		var reach: float = skater.get_body_block_radius() + GameRules.PUCK_COLLISION_RADIUS
-		var y_range: Vector2 = skater.get_body_block_y_range()
-		# A diver lies along his layout across his line, skates behind it and stick
-		# out past him: the block is the point of that low line nearest the puck's
-		# path, not a cylinder at his skates.
-		if skater.dive_laid_out:
-			axis = DiveRules.block_point(_prev_puck_pos, puck_curr, axis - skater.dive_layout
-					* DiveRules.feet_back_m(), axis + skater.dive_layout * DiveRules.reach_m())
-			reach = DiveRules.BODY_RADIUS_M + GameRules.PUCK_COLLISION_RADIUS
-			y_range = Vector2(0.0, DiveRules.SEAL_HEIGHT_M)
-		if PuckInteractionRules.check_body_block(
-				_prev_puck_pos, puck_curr, axis, reach, y_range.x, y_range.y):
+		if _body_blocks(skater, _prev_puck_pos, puck_curr):
 			puck.on_body_block(skater, PuckInteractionRules.body_block_contact_normal(
-					_prev_puck_pos, puck_curr, axis))
+					_prev_puck_pos, puck_curr, _body_block_axis(skater, _prev_puck_pos, puck_curr)))
 			return true
 	return false
+
+
+# Whether the puck's travel from `puck_prev` to `puck_curr` meets `skater`'s body.
+func _body_blocks(skater: Skater, puck_prev: Vector3, puck_curr: Vector3) -> bool:
+	var reach: float = skater.get_body_block_radius() + GameRules.PUCK_COLLISION_RADIUS
+	var y_range: Vector2 = skater.get_body_block_y_range()
+	if skater.dive_laid_out:
+		reach = DiveRules.BODY_RADIUS_M + GameRules.PUCK_COLLISION_RADIUS
+		y_range = Vector2(0.0, DiveRules.SEAL_HEIGHT_M)
+	return PuckInteractionRules.check_body_block(puck_prev, puck_curr,
+			_body_block_axis(skater, puck_prev, puck_curr), reach, y_range.x, y_range.y)
+
+
+# The upright axis (XZ) of the body the puck's travel is tested against. A diver
+# lies along his layout across his line, skates behind it and stick out past
+# him: his is the point of that low line nearest the puck's path, not a
+# cylinder at his skates.
+func _body_block_axis(skater: Skater, puck_prev: Vector3, puck_curr: Vector3) -> Vector2:
+	var axis := Vector2(skater.global_position.x, skater.global_position.z)
+	if skater.dive_laid_out:
+		return DiveRules.block_point(puck_prev, puck_curr, axis - skater.dive_layout
+				* DiveRules.feet_back_m(), axis + skater.dive_layout * DiveRules.reach_m())
+	return axis
 
 
 # ── Local Prediction ──────────────────────────────────────────────────────────
@@ -1416,24 +1432,38 @@ func _predict_loose(delta: float) -> bool:
 	return true
 
 
-# Client: tests this tick's predicted puck against the local skater's own blade
-# with the host's tests (_stick_plays_loose, _blade_meets) and its verdict
-# (_judge_touch), both sampled at the render instant, which is the instant the
-# host meets them at. A catch pins provisionally; anything else seeds the
+# Client: tests this tick's predicted puck against the local skater's own body
+# (_body_blocks) and blade with the host's tests (_stick_plays_loose,
+# _blade_meets) and its verdict (_judge_touch), both sampled at the render
+# instant, which is the instant the host meets them at. A block seeds the
+# prediction off the body. A catch pins provisionally; anything else seeds the
 # prediction with the exit the host will compute (true then). The host's
 # snapshots confirm or correct it either way.
 func _predict_own_touch() -> bool:
 	var skater: Skater = own_blade_skater
+	var body: Skater = own_body_skater
 	own_blade_skater = null
+	own_body_skater = null
 	var frame: int = Engine.get_physics_frames()
 	var prev_pos: Vector3 = _own_prev_pos
 	var has_prev: bool = _own_prev_frame == frame - 1
 	_own_prev_pos = _sim_pos
 	_own_prev_frame = frame
-	if not has_prev or not is_instance_valid(skater) or _sim_stopped or puck.pickup_locked:
+	if not has_prev or _sim_stopped or puck.pickup_locked:
 		return false
 	var now: float = NetworkManager.local_time()
 	if now < _own_touch_quiet_until or now < _provisional_lockout_until:
+		return false
+	# The body before the stick, as the host takes them.
+	if is_instance_valid(body) and _body_blocks(body, prev_pos, _sim_pos):
+		var off_body: Vector3 = puck.body_block_exit(body, _sim_vel,
+				PuckInteractionRules.body_block_contact_normal(prev_pos, _sim_pos,
+						_body_block_axis(body, prev_pos, _sim_pos)))
+		_own_touch_quiet_until = now + puck.body_block_cooldown
+		_seed_release_prediction(_sim_pos, off_body, true)
+		predicted_body_block.emit(_sim_pos, off_body.length())
+		return true
+	if not is_instance_valid(skater):
 		return false
 	var airborne: bool = _sim_pos.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M
 	if not _stick_plays_loose(skater) or not _blade_meets(skater, prev_pos, _sim_pos, airborne):
@@ -1485,10 +1515,33 @@ func _predict_own_poke() -> void:
 			skater.get_prev_blade_contact_global(), skater.get_blade_contact_global(), POKE_RADIUS):
 		return
 	var exit_vel: Vector3 = puck.poke_exit(skater, _remote_carrier_skater)
-	_seed_release_prediction(at, exit_vel, true)
+	_draw_predicted_strip(at, exit_vel)
 	predicted_strip.emit(at, exit_vel.length())
 	_own_touch_quiet_until = now + puck.poke_checker_cooldown
-	_predicted_strip_deadline = now + clampf(
+
+
+# Client: the local skater's hook is under the carrier's shaft and its claim is
+# on the way (LocalController). The puck is drawn loose at once, carrying on at
+# the carrier's pace as the host's lift leaves it (Puck.apply_stick_lift_strip);
+# confirmed or taken back as a predicted poke is.
+func predict_own_lift() -> void:
+	if is_server or not is_instance_valid(_remote_carrier_skater) or puck.pickup_locked:
+		return
+	if NetworkManager.local_time() < _own_poke_quiet_until or _takeback_left > 0.0 \
+			or _predicted_strip_deadline >= 0.0:
+		return
+	var at: Vector3 = puck.get_puck_position()
+	var exit_vel := Vector3(_remote_carrier_skater.velocity.x, 0.0,
+			_remote_carrier_skater.velocity.z)
+	_draw_predicted_strip(at, exit_vel)
+	predicted_lift.emit(at, exit_vel.length())
+
+
+# Draws the puck off the remote carrier's stick from `at` at `exit_vel`, until
+# the host's carrier event confirms it or the deadline takes it back.
+func _draw_predicted_strip(at: Vector3, exit_vel: Vector3) -> void:
+	_seed_release_prediction(at, exit_vel, true)
+	_predicted_strip_deadline = NetworkManager.local_time() + clampf(
 			NetworkManager.get_latest_rtt_ms() / 1000.0 + _STRIP_CONFIRM_SLACK_S,
 			_STRIP_CONFIRM_MIN_S, _STRIP_CONFIRM_MAX_S)
 

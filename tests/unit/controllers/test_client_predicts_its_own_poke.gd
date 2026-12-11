@@ -132,3 +132,23 @@ func test_a_puck_eased_onto_its_flight_is_claimed_where_it_is_predicted() -> voi
 	assert_false(_client.loose_puck_within(blade, 0.5), "drawn by the blade, predicted past it")
 	_client._sim_pos = blade + Vector3(0.0, 0.0, 0.3)
 	assert_true(_client.loose_puck_within(blade, 0.5), "predicted by the blade")
+
+
+func test_a_lift_draws_the_puck_carrying_on_as_the_hosts_does() -> void:
+	_carrier.velocity = Vector3(2.0, 0.0, 1.0)
+	watch_signals(_client)
+	_client.predict_own_lift()
+	_host._land_stick_lift(_checker, 1.0)
+	assert_null(_host.puck.carrier, "the host's lift leaves the puck")
+	assert_null(_client.drawn_carrier(), "and the client draws it loose at once")
+	assert_eq(_client.get_client_carrier_skater(), _carrier, "the carrier view waits for the event")
+	assert_almost_eq(_client._release_seed_vel, _host.puck.get_puck_velocity(),
+			Vector3.ONE * 0.001, "at the carrier's pace, as the host leaves it")
+	assert_signal_emitted(_client, "predicted_lift")
+
+
+func test_a_lift_is_not_drawn_twice() -> void:
+	watch_signals(_client)
+	_client.predict_own_lift()
+	_client.predict_own_lift()
+	assert_signal_emit_count(_client, "predicted_lift", 1)

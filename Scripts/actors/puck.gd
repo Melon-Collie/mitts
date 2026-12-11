@@ -682,16 +682,22 @@ func on_body_block(blocker: Skater, contact_normal: Vector3) -> void:
 		return
 	if carrier != null:
 		return  # only deflect loose/airborne pucks, not carried ones
+	linear_velocity = body_block_exit(blocker, linear_velocity, contact_normal)
+	_set_cooldown(blocker, body_block_cooldown)
+	_queue_contact_event(ContactEvent.BODY_BLOCK, blocker)
+
+
+# The velocity a puck travelling at `vel` leaves `blocker`'s body with. Pure, so
+# a client's prediction of its own block leaves as the host's does.
+func body_block_exit(blocker: Skater, vel: Vector3, contact_normal: Vector3) -> Vector3:
 	if contact_normal.length() < 0.001:
 		contact_normal = -blocker.global_transform.basis.z
 	contact_normal = Vector3(contact_normal.x, 0.0, contact_normal.z).normalized()
 	var cor_scale: float = body_block_active_cor_scale \
 			if blocker.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
 			else body_block_cor_scale
-	linear_velocity = PuckCollisionRules.body_block_velocity(
-			linear_velocity, contact_normal, cor_scale, body_block_friction)
-	_set_cooldown(blocker, body_block_cooldown)
-	_queue_contact_event(ContactEvent.BODY_BLOCK, blocker)
+	return PuckCollisionRules.body_block_velocity(vel, contact_normal, cor_scale,
+			body_block_friction)
 
 func on_body_check(checker: Skater, victim: Skater, impact_force: float, hit_direction: Vector3) -> void:
 	if not _is_server:

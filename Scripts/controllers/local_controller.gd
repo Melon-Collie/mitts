@@ -338,6 +338,9 @@ func _step_tick(delta: float) -> void:
 	_poke_cooldown = maxf(_poke_cooldown - delta, 0.0)
 	_poke_claim_floor = maxf(_poke_claim_floor - delta, 0.0)
 	# Down, only a laid-out diver's stick plays (and only to poke: see the pickup gate).
+	if not _is_host and NetworkManager.is_clock_ready() and not skater.is_ghost \
+			and GameManager.puck_controller != null:
+		GameManager.puck_controller.own_body_skater = skater
 	if not _is_host and NetworkManager.is_clock_ready() and not skater.is_ghost and not puck.pickup_locked and _sm.get_state() != State.SHOT_BLOCKING \
 			and (not skater.is_knocked_down or skater.dive_laid_out):
 		var blade_pos_for_claim: Vector3 = skater.get_blade_contact_global()
@@ -452,6 +455,7 @@ func _step_tick(delta: float) -> void:
 						NetworkManager.estimated_host_time(),
 						NetworkManager.get_interpolation_delay() * 1000.0,
 						carrier_pid, blade_pos_for_claim)
+					pctrl.predict_own_lift()
 				else:
 					# Poke is a swept test — curr + one-tick-prior blade (client aim).
 					NetworkManager.send_poke_claim(

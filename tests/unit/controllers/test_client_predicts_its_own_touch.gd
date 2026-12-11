@@ -140,3 +140,37 @@ func test_a_touch_seed_waits_for_a_snapshot_past_the_touch() -> void:
 	_client._predict_loose(DT)
 	assert_true(_client._release_seed_active, "a snapshot from the touch's own tick confirms nothing")
 	assert_almost_eq(_client._sim_vel.normalized(), seeded.normalized(), Vector3.ONE * 0.01)
+
+
+func test_a_puck_into_his_chest_leaves_both_bodies_alike() -> void:
+	var chest: Vector3 = _skater.global_position + Vector3(0.0, _skater.body_block_height, 0.0)
+	var from: Vector3 = chest + Vector3(1.0, 0.0, 0.0)
+	var at: Vector3 = chest + Vector3(0.3, 0.0, 0.0)
+	var vel := Vector3(-20.0, 0.0, 3.0)
+	_host._prev_puck_pos = from
+	_host.puck.set_puck_position(at)
+	_host.puck.set_puck_velocity(vel)
+	_host._check_interactions()
+	_client._own_prev_pos = from
+	_client._own_prev_frame = Engine.get_physics_frames() - 1
+	_client._sim_pos = at
+	_client._sim_vel = vel
+	_client._sim_stopped = false
+	_client.own_body_skater = _skater
+	watch_signals(_client)
+	assert_true(_client._predict_own_touch(), "the client predicts the block the host makes")
+	assert_gt(_host.puck.get_puck_velocity().x, -20.0, "the host's puck came off him")
+	assert_almost_eq(_client._release_seed_vel, _host.puck.get_puck_velocity(),
+			Vector3.ONE * 0.001, "and the client seeds the host's exit")
+	assert_signal_emitted(_client, "predicted_body_block")
+
+
+func test_a_puck_along_the_ice_passes_under_a_standing_body() -> void:
+	var feet: Vector3 = _skater.global_position + Vector3(0.0, _host.puck.ice_height, 0.0)
+	_client._own_prev_pos = feet + Vector3(1.0, 0.0, 0.0)
+	_client._own_prev_frame = Engine.get_physics_frames() - 1
+	_client._sim_pos = feet + Vector3(0.3, 0.0, 0.0)
+	_client._sim_vel = Vector3(-20.0, 0.0, 0.0)
+	_client._sim_stopped = false
+	_client.own_body_skater = _skater
+	assert_false(_client._predict_own_touch())

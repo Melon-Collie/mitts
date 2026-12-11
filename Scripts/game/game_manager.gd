@@ -533,11 +533,13 @@ var _local_post_cue_at: float = -1000.0
 var _local_goalie_cue_at: float = -1000.0
 var _local_boards_cue_at: float = -1000.0
 var _local_net_cue_at: float = -1000.0
-# Past the round trip, how late the host's broadcast of a blade touch may land
+# Past the round trip, how late the host's broadcast of the local player's touch may land
 # and still be the one this client cued: the lead's margin plus a jittered packet.
-const _BLADE_CUE_ECHO_SLACK_S: float = 0.15
+const _OWN_TOUCH_ECHO_SLACK_S: float = 0.15
 var _local_touch_cue_at: float = -1000.0
 var _local_strip_cue_at: float = -1000.0
+var _local_block_cue_at: float = -1000.0
+var _local_lift_cue_at: float = -1000.0
 var _local_pickup_cue_at: float = -1000.0
 # The local player's own check, cued off its predicted contact: when, and on whom.
 var _local_check_cue_at: float = -1000.0
@@ -2485,6 +2487,16 @@ func _wire_sound_signals() -> void:
 			func(carrier: Skater) -> void:
 				_play_pickup_sound(carrier)
 				_local_pickup_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_body_block.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07)
+				_local_block_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_lift.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.STICK_LIFT, pos, _puck_speed_volume(spd), 0.06)
+				if puck != null:
+					puck.fire_stick_lift_vfx()
+				_local_lift_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_strip.connect(
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06)
@@ -2544,14 +2556,17 @@ func _wire_sound_signals() -> void:
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05))
 	NetworkManager.deflection_received.connect(
 		func(pos: Vector3, spd: float) -> void:
-			if _blade_cue_is_echo(_local_touch_cue_at):
+			if _own_touch_cue_is_echo(_local_touch_cue_at):
 				return
 			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd)))
 	NetworkManager.body_block_received.connect(
-		func(pos: Vector3, spd: float) -> void: SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07))
+		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_block_cue_at):
+				return
+			SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07))
 	NetworkManager.puck_strip_received.connect(
 		func(pos: Vector3, spd: float) -> void:
-			if _blade_cue_is_echo(_local_strip_cue_at):
+			if _own_touch_cue_is_echo(_local_strip_cue_at):
 				return
 			SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
 	NetworkManager.body_check_landed.connect(_on_body_check_landed)
@@ -2560,6 +2575,8 @@ func _wire_sound_signals() -> void:
 	NetworkManager.smart_ping_acknowledged.connect(_on_smart_ping_acknowledged)
 	NetworkManager.stick_lift_received.connect(
 		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_lift_cue_at):
+				return
 			SoundManager.play_world(SoundManager.Sound.STICK_LIFT, pos, _puck_speed_volume(spd), 0.06)
 			if puck != null:
 				puck.fire_stick_lift_vfx())
@@ -5919,12 +5936,12 @@ func _cue_is_echo(local_cue_at: float) -> bool:
 	return NetworkManager.local_time() - local_cue_at < window
 
 
-# The echo of the local blade's own touch or strip. The broadcast names no
+# The echo of the local player's own touch, strip or block. The broadcast names no
 # player, so the window is wide enough to take a late one of the touch already
 # cued, and another player's touch inside it goes unheard with it.
-func _blade_cue_is_echo(local_cue_at: float) -> bool:
+func _own_touch_cue_is_echo(local_cue_at: float) -> bool:
 	return NetworkManager.local_time() - local_cue_at \
-			< NetworkManager.get_latest_rtt_ms() / 1000.0 + _BLADE_CUE_ECHO_SLACK_S
+			< NetworkManager.get_latest_rtt_ms() / 1000.0 + _OWN_TOUCH_ECHO_SLACK_S
 
 
 # Pitch for a blade deflection cue. A low-speed result is a bobble (the blade
