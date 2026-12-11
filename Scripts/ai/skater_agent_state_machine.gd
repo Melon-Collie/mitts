@@ -509,7 +509,8 @@ func _is_reactive_slot(slot: int, snapshot: WorldSnapshot) -> bool:
 		return true
 	match slot:
 		AIRoleSlots.Slot.FINISHER, AIRoleSlots.Slot.NET_FRONT, \
-		AIRoleSlots.Slot.PP_BUMPER:
+		AIRoleSlots.Slot.PP_BUMPER, AIRoleSlots.Slot.PP_FLANK_L, \
+		AIRoleSlots.Slot.PP_FLANK_R:
 			# The one-timer camp's fast cadence buys a live seam read, which only
 			# exists while the puck is IN the attacking zone; elsewhere the
 			# finisher is staging a formation post. The one-timer trigger bypasses

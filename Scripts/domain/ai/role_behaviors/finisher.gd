@@ -242,6 +242,11 @@ static func _positioning_decision(ctx: RoleContext) -> RoleDecision:
 		d.station_key = ctx.prev_station_key
 		return d
 
+	var low_outlet: Vector3 = AIRolePowerPlay.low_outlet(ctx, carrier_pos)
+	if low_outlet.is_finite():
+		d.target_position = low_outlet
+		return d
+
 	var goalie_pos: Vector3 = AIRoleReads.resolve_opp_goalie_pos(ctx)
 
 	var opp_positions: Array[Vector3] = ctx.scratch_opp_positions

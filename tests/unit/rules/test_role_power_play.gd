@@ -94,10 +94,28 @@ func test_with_the_puck_loose_a_station_holds_rather_than_targets_nothing() -> v
 	assert_gt(d.target_position.x, 0.0)
 
 
-func test_only_the_bumper_of_the_shape_camps_a_one_timer() -> void:
-	assert_true(AIRoleSlots.camps_a_one_timer(S.PP_BUMPER))
-	for slot: int in [S.PP_POINT, S.PP_FLANK_L, S.PP_FLANK_R]:
-		assert_false(AIRoleSlots.camps_a_one_timer(slot))
+func test_the_point_man_is_the_one_post_that_never_sets_for_a_one_timer() -> void:
+	assert_false(AIRoleSlots.camps_a_one_timer(S.PP_POINT))
+	for slot: int in [S.PP_BUMPER, S.PP_FLANK_L, S.PP_FLANK_R]:
+		assert_true(AIRoleSlots.camps_a_one_timer(slot))
+
+
+func test_a_flank_sets_only_for_a_feed_from_the_far_side_of_the_net() -> void:
+	var flank: Vector3 = AIPowerPlayShape.post(S.PP_FLANK_R, OUR_NET_Z)
+	var far_flank: Vector3 = AIPowerPlayShape.post(S.PP_FLANK_L, OUR_NET_Z)
+	assert_true(AIRolePowerPlay._crosses_the_slot(far_flank, flank))
+	assert_false(AIRolePowerPlay._crosses_the_slot(Vector3(0.0, 0.0, -10.0), flank),
+			"the point man in the middle")
+	assert_false(AIRolePowerPlay._crosses_the_slot(Vector3(flank.x, 0.0, -27.0), flank),
+			"his own corner")
+	assert_false(AIRolePowerPlay._crosses_the_slot(
+			Vector3(-signf(flank.x) * 0.5, 0.0, -24.0), flank), "inside the far post")
+
+
+func test_a_flank_does_not_set_for_a_feed_from_his_own_side_or_the_top() -> void:
+	for carrier: Vector3 in [Vector3(0.0, 0.0, -10.0), Vector3(9.0, 0.0, -25.0)]:
+		var d: RoleDecision = AIRolePowerPlay.decide(_ctx(S.PP_FLANK_R, carrier), S.PP_FLANK_R)
+		assert_false(d.is_one_timer_ready)
 
 
 # ── The low three hold while the point man carries ───────────────────────────
@@ -137,3 +155,80 @@ func test_a_killer_behind_our_puck_backs_the_flank_off() -> void:
 func test_a_second_killer_behind_the_flank_backs_him_off() -> void:
 	assert_gt(_flank_depth(_ctx(S.PP_FLANK_R, TOP, false, Vector3.INF,
 			Vector3(4.0, 0.0, -14.0))), AIRolePowerPlay.FLANK_DEPTHS_M[-1])
+
+
+# ── The low man's pop-out ────────────────────────────────────────────────────
+
+class _Slots extends TeamStrategyView:
+	var by_peer: Dictionary = {}
+
+	func get_slot(peer_id: int) -> int:
+		return by_peer.get(peer_id, AIRoleSlots.Slot.NONE)
+
+
+func _low_ctx(carrier_pos: Vector3, shape_set: bool = true) -> RoleContext:
+	var ctx: RoleContext = _ctx(S.NET_FRONT, carrier_pos)
+	var slots := _Slots.new()
+	slots.by_peer = {1: S.NET_FRONT, 2: S.CARRIER}
+	if shape_set:
+		ctx.snapshot.skater_states[3] = SkaterNetworkState.new()
+		slots.by_peer[3] = S.PP_POINT
+	ctx.team_brain = slots
+	return ctx
+
+
+func _flank_carrier(side: float) -> Vector3:
+	return AIPowerPlayShape.post(S.PP_FLANK_R, OUR_NET_Z) * Vector3(side, 1.0, 1.0)
+
+
+func test_the_low_man_pops_out_beside_the_net_on_the_flank_carriers_side() -> void:
+	for side: float in [-1.0, 1.0]:
+		var carrier: Vector3 = _flank_carrier(side)
+		var spot: Vector3 = AIRolePowerPlay.low_outlet(_low_ctx(carrier), carrier)
+		assert_true(spot.is_finite())
+		assert_eq(signf(spot.x), signf(carrier.x), "the carrier's side")
+		assert_gt(absf(spot.x), GameRules.NET_HALF_WIDTH, "outside the post")
+		assert_lt(_out(spot), _out(carrier), "below him")
+		assert_true(AIStationSearch.is_legal_position(spot))
+
+
+func test_the_net_front_role_skates_to_the_pop_out() -> void:
+	var carrier: Vector3 = _flank_carrier(1.0)
+	var ctx: RoleContext = _low_ctx(carrier)
+	assert_eq(AIRoleFinisher.decide(ctx).target_position,
+			AIRolePowerPlay.low_outlet(ctx, carrier))
+
+
+func test_he_holds_the_net_front_without_the_shape_or_a_flank_carrier() -> void:
+	var flank: Vector3 = _flank_carrier(1.0)
+	assert_false(AIRolePowerPlay.low_outlet(_low_ctx(flank, false), flank).is_finite(),
+			"even strength")
+	for carrier: Vector3 in [TOP, Vector3(1.0, 0.0, -18.0), Vector3(9.0, 0.0, -25.5)]:
+		assert_false(AIRolePowerPlay.low_outlet(_low_ctx(carrier), carrier).is_finite(),
+				"carrier at %s" % carrier)
+
+
+func test_a_pop_out_made_is_kept_while_the_carrier_cuts_in_a_stride() -> void:
+	var cut_in := Vector3(AIRolePowerPlay.FLANK_CARRY_MIN_X_M - 0.5, 0.0, -18.0)
+	var ctx: RoleContext = _low_ctx(cut_in)
+	assert_false(AIRolePowerPlay.low_outlet(ctx, cut_in).is_finite())
+	ctx.prev_role_target = AIRolePowerPlay.low_outlet(ctx, _flank_carrier(1.0))
+	assert_true(AIRolePowerPlay.low_outlet(ctx, cut_in).is_finite())
+
+
+# ── The point man is the reset ───────────────────────────────────────────────
+
+func test_the_point_man_steps_out_of_a_killers_shadow_to_take_the_reset() -> void:
+	var carrier: Vector3 = _flank_carrier(1.0)
+	var middle: Vector3 = AIPowerPlayShape.post(S.PP_POINT, OUR_NET_Z)
+	# The one stands in the lane from the flank to the middle of the line.
+	var in_the_lane: Vector3 = carrier.lerp(middle, 0.6)
+	var ctx: RoleContext = _ctx(S.PP_POINT, carrier, true, in_the_lane)
+	var stand: Vector3 = AIRolePowerPlay.decide(ctx, S.PP_POINT).target_position
+	var killers: Array[Vector3] = [in_the_lane]
+	var speed: float = AIPuckLane.expected_pass_speed(carrier, middle)
+	assert_gt(AIPuckLane.lane_clear(carrier, stand, killers, speed),
+			AIPuckLane.lane_clear(carrier, middle, killers, speed),
+			"the pass back reaches him where he stands, not in the middle")
+	assert_lt(absf(stand.x), GameRules.END_ZONE_FACEOFF_DOT_X, "still between the dots")
+

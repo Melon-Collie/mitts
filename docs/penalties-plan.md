@@ -383,10 +383,12 @@ The bots learn each rule in the phase that adds it.
     prices a keeper set on the shot, which a feed across the slot is made to
     deny. Possessions last about 3 s in either arm: nearly half end picked
     off or stripped by four killers.
-  - **A flank does not one-time.** Set for it, flanks shot from the dot lane
-    6 to 9 m out and the keeper's live read of every one was 0; the bumper's
-    were worth 0.04 to 0.17. The pass model prices the flank's one-timer over
-    the shot's bar where the keeper's read does not.
+  - **A flank one-times only a feed across the slot.** Set for every feed,
+    flanks shot from the dot lane 6 to 9 m out and the keeper's live read of
+    every one was 0; the bumper's were worth 0.04 to 0.17. The off wing is
+    coached for the seam pass, the one the keeper has to cross his crease
+    for, so a flank sets only when passer and receiver are each outside the
+    post on his own side (`AIRolePowerPlay._crosses_the_slot`).
   - **The low three hold while the point man carries.** The shape has one
     man high, so the shared station read finds nobody home behind a flank or
     the bumper whenever he has the puck, and the kill's one, on him, is a man
@@ -397,6 +399,20 @@ The bots learn each rule in the phase that adds it.
     who is stripped. Same instrument, 96 possessions: shot 0.500 ± 0.051,
     slot shot 0.188 ± 0.040, set read 0.0183 ± 0.0072, 46 turnovers, each
     inside the noise of the arm before it.
+  - **The low man pops out, and the point man is the reset.** With a
+    teammate carrying on a flank the low man stands beside the net on that
+    side, the low triangle with the bumper (`low_outlet`); the point man
+    stands where the pass back reaches him, then where his shot gets
+    through. With the flank's seam one-timer, each moved nothing outside the
+    instrument's noise (shot 0.47 to 0.49 ± 0.05, slot shot 0.18 to 0.21 ±
+    0.04, set read 0.017 to 0.019 ± 0.007): the possessions still end in
+    under 3 s, before the shape is used.
+  - **A loose puck is not converged on.** Sending the bumper and the
+    puck-side flank to a short pass off any loose puck that was nobody's
+    pass halved the slot shots (0.094 ± 0.030 against 0.188 ± 0.040, shots
+    0.375 against 0.479): a poke or a bobble mid-possession is such a puck,
+    and it pulled the bumper out of the slot each time. Supporting a
+    retrieval needs the puck read as a shot saved, which no bot is told.
   - **Up the ice it is a passive 1-3** (decided 2026-11-12). A team a man
     down never forechecks: their puck outside our zone is always the set shape
     (`TeamBrain`), and the men a forecheck would send deep are the ones that

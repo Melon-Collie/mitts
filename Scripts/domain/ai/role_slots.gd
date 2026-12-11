@@ -153,7 +153,8 @@ static func pressures_puck(slot: int) -> bool:
 # Slots whose role camps a station for the one-timer off a feed
 # (RoleDecision.is_one_timer_ready).
 static func camps_a_one_timer(slot: int) -> bool:
-	return slot == Slot.FINISHER or slot == Slot.NET_FRONT or slot == Slot.PP_BUMPER
+	return slot == Slot.FINISHER or slot == Slot.NET_FRONT or slot == Slot.PP_BUMPER \
+			or slot == Slot.PP_FLANK_L or slot == Slot.PP_FLANK_R
 
 
 # Hysteresis for the soonest-to-arrive elections: a peer that didn't hold the

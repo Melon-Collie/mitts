@@ -713,13 +713,17 @@ is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
 - **The roles are stations** (`AIRolePowerPlay`): the point walks their line
   for a shooting lane, a flank and the bumper stand where the feed to them is
   worth most inside their own ice, all through `offensive_station_target`.
-  Only the bumper sets for a one-timer; a flank takes the feed and plays it.
-- **The low three do not back off the one on our point man.** One man high
-  means the numbers read (`may_hold_forward_stand`) finds no support behind a
-  flank or the bumper whenever he carries, and the kill's one below him is a
-  man behind their stands. They hold through exactly that: one attacker behind
-  the stand, our puck goal-side of him. Never widen it to the point man, who is
-  the last layer, nor to a man behind the puck.
+  The bumper sets for a one-timer off any feed; a flank only off a feed from
+  the far side of the net (`_crosses_the_slot`), the seam pass the off wing is
+  for. Never set a flank for every feed: from the dot lane the keeper is
+  square to it, and the measured shots were worth nothing.
+- **The point man is the reset first.** Without the puck he stands where a
+  teammate's pass back reaches him, then where his shot gets through.
+- **The low man pops out for a flank.** While a teammate carries on a flank,
+  NET_FRONT's holder stands beside the net on that side
+  (`AIRolePowerPlay.low_outlet`, read by `AIRoleFinisher`): the low triangle.
+  The crash and the tip still come first, and any other carrier has him in
+  front. It is a tactical rule, as the one-way valve is, not a priced one.
 
 The carrier's compete is untouched: the shape changes who stands where, and the
 passes are found by the same search.
