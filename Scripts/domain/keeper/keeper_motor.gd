@@ -125,9 +125,11 @@ func _stance_at(on: int) -> int:
 # Moved bodily by `push`, off a post his gear ran onto (KeeperIron.out): the
 # move under way goes with him, less the speed it had into the post. Not on
 # his way into or out of the RVH, which is laid against the post on purpose
-# and passes through it between its ends.
+# and passes through it between its ends, and not through a low save: its
+# stance was chosen for where he is (KeeperSave), and moved off the post as
+# his pad lands on it he is moved off the shot.
 func shove(push: Vector2) -> void:
-	if push == Vector2.ZERO or _mover == Mover.POST:
+	if push == Vector2.ZERO or _mover == Mover.POST or _mover == Mover.SAVE:
 		return
 	x += push.x
 	z += push.y

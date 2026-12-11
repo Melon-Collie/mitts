@@ -39,6 +39,7 @@ func _moves() -> Array:
 	var moves: Array = []
 	for side: float in [1.0, -1.0]:
 		var s: String = "%+.0f" % side
+		moves.append(["set at a sharp angle %s" % s, 3.0, [Vector2(side * 7.0, -2.5), Vector2(side * 6.0, -2.5)]])
 		moves.append(["drive at the post %s" % s, 6.0, [Vector2(side * 4.0, -4.0), Vector2(side * 1.5, -0.5)]])
 		moves.append(["drive, pull up beside the post %s" % s, 6.0, [Vector2(side * 4.0, -4.0), Vector2(side * 1.9, -1.2)]])
 		moves.append(["drive, pull up at the line %s" % s, 6.0, [Vector2(side * 4.0, -3.0), Vector2(side * 1.9, -0.6)]])
