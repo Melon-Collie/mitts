@@ -434,6 +434,9 @@ func _step_tick(delta: float) -> void:
 							PuckController.STICK_LIFT_RADIUS, PuckController.STICK_LIFT_UNDER_MARGIN)
 				elif not skater.blade_up and not skater.stick_tied \
 						and not StickCheckRules.is_stick_busy(skater.stick_check_phase):
+					if not skater.is_ghost and _sm.get_state() != State.SHOT_BLOCKING \
+							and (not skater.is_knocked_down or skater.dive_laid_out):
+						pctrl.own_poke_skater = skater
 					in_poke_range = puck.global_position.distance_to(blade_pos_for_claim) <= PuckController.POKE_RADIUS \
 							and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_poke_edge: bool = in_poke_range and not _was_in_poke_range
