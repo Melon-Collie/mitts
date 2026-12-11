@@ -1602,11 +1602,12 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 			var approach: Vector3 = Vector3(
 					target.x - self_pos.x, 0.0, target.z - self_pos.z)
 			var approach_len: float = approach.length()
-			# Not across a cage: short of a puck behind it is a spot inside it, which
-			# no route goes round.
+			# Not across their cage: short of a puck behind it is a spot inside it,
+			# which no route goes round. At our own the body stays short of the puck.
 			if approach_len > AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M \
-					and AIArrival.steer_point(self_pos, target, self_vel_3d, _self_max_speed,
-							_chase_max_accel, _self_lateral_grip) == target:
+					and (target.z * _own_goal_dir > 0.0
+					or AIArrival.steer_point(self_pos, target, self_vel_3d, _self_max_speed,
+							_chase_max_accel, _self_lateral_grip) == target):
 				target -= approach * (AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M / approach_len)
 		# A puck beside or behind our net, clear of our mouth, is come to round the
 		# keep-out of it, as a carrier skates it: straight in past our post at pace,
@@ -2762,7 +2763,7 @@ func _apply_steering(input: InputState, snapshot: WorldSnapshot, self_pos: Vecto
 		var self_state: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
 		var routed: Vector3 = AIArrival.steer_point(self_pos, anchor,
 				self_state.velocity if self_state != null else Vector3.ZERO,
-				_self_max_speed, _chase_max_accel, _self_lateral_grip)
+				_self_max_speed, _chase_max_accel, _self_lateral_grip, _own_goal_dir)
 		if routed != anchor:
 			anchor = routed
 			arrive = false
