@@ -45,16 +45,23 @@ func before_each() -> void:
 	_skater.set_facing(Vector2(0.0, -1.0))
 
 
-# Runs `ticks` ticks skating along `travel` at `speed` with the cursor 6 m out
-# along `cursor`, holding the velocity so friction doesn't bleed it.
+# A cursor far enough off to be a look, and one placed within the stick's reach
+# (ReachPurposeRules.intent).
+const LOOK_M: float = 6.0
+const PLACED_M: float = 1.3
+
+
+# Runs `ticks` ticks skating along `travel` at `speed` with the cursor
+# `cursor_m` out along `cursor`, holding the velocity so friction doesn't bleed
+# it.
 func _skate(travel: Vector3, speed: float, cursor: Vector3, ticks: int,
-		move: Vector2 = Vector2.ZERO, stance: bool = false) -> void:
+		move: Vector2 = Vector2.ZERO, stance: bool = false, cursor_m: float = LOOK_M) -> void:
 	for _i: int in ticks:
 		_skater.velocity = travel * speed
 		var input := InputState.new()
 		input.move_vector = move
 		input.stance_held = stance
-		input.mouse_world_pos = _skater.global_position + cursor * 6.0
+		input.mouse_world_pos = _skater.global_position + cursor * cursor_m
 		input.mouse_world_pos.y = 0.0
 		input.delta = DT
 		_controller._process_input(input, DT)
@@ -139,12 +146,12 @@ func test_a_lefty_reaches_round_the_forehand_then_pivots_onto_the_backhand() -> 
 	var edge: float = rad_to_deg(_controller.facing_rules.forehand_edge_rad)
 	var inside := AHEAD.rotated(Vector3.UP, deg_to_rad(edge - 7.0))
 	_skate(AHEAD, 6.0, AHEAD, 30, Vector2(0.0, -1.0))
-	_skate(AHEAD, 6.0, inside, 120)
+	_skate(AHEAD, 6.0, inside, 120, Vector2.ZERO, false, PLACED_M)
 	assert_lt(_facing_off(AHEAD), 3.0, "the torso and arms reach; the hips stay on the line")
 	var past := AHEAD.rotated(Vector3.UP, deg_to_rad(edge + 7.0))
 	var widest_left: float = INF
 	for _i: int in 120:
-		_skate(AHEAD, 6.0, past, 1)
+		_skate(AHEAD, 6.0, past, 1, Vector2.ZERO, false, PLACED_M)
 		widest_left = minf(widest_left, _skater.get_facing().x)
 	assert_lt(_facing_off(BEHIND), 5.0, "past the edge the hips pivot onto the backward line")
 	assert_lt(widest_left, -0.9, "turning toward the cursor, round the forehand side")
@@ -310,3 +317,55 @@ func test_a_bots_near_cursor_behind_still_turns_it_round() -> void:
 func test_the_forehand_side_gains_nothing() -> void:
 	_reach_back(-168.0, 1.3)
 	assert_lt(_facing_off(BEHIND), 20.0, "across the body the arm stops, and he turns")
+
+
+# ── A look turns him sooner than a blade placed ───────────────────────────────
+
+func _round(deg: float) -> Vector3:
+	return AHEAD.rotated(Vector3.UP, deg_to_rad(deg))
+
+
+func test_a_look_past_its_edge_turns_him_round_on_either_side() -> void:
+	var past: float = _controller.look_pivot_edge_deg + 10.0
+	assert_lt(past, rad_to_deg(_controller.facing_rules.forehand_edge_rad),
+			"the look's edge is inside the reach's, or this proves nothing")
+	for side: float in [1.0, -1.0]:
+		_controller._pose.facing = Vector2(AHEAD.x, AHEAD.z)
+		_skater.set_facing(Vector2(AHEAD.x, AHEAD.z))
+		_skate(AHEAD, 6.0, _round(side * past), 120)
+		assert_lt(_facing_off(BEHIND), 5.0, "a look %.0f° round turns him to skate backward" % (side * past))
+
+
+func test_a_look_inside_its_edge_keeps_the_line() -> void:
+	_skate(AHEAD, 6.0, _round(_controller.look_pivot_edge_deg - 10.0), 120)
+	assert_lt(_facing_off(AHEAD), 3.0, "watching the play beside him, the hips stay on the line")
+
+
+func test_a_blade_placed_past_the_looks_edge_keeps_the_line() -> void:
+	_skate(AHEAD, 6.0, _round(_controller.look_pivot_edge_deg + 10.0), 120, Vector2.ZERO, false,
+			PLACED_M)
+	assert_lt(_facing_off(AHEAD), 3.0, "a cursor placed there is a reach, not a turn")
+
+
+func test_a_look_that_turned_him_does_not_turn_him_back() -> void:
+	var at: Vector3 = _round(_controller.look_pivot_edge_deg + 2.0)
+	var furthest_back: float = INF
+	_skate(AHEAD, 6.0, at, 120)
+	for _i: int in 120:
+		_skate(AHEAD, 6.0, at, 1)
+		furthest_back = minf(furthest_back, _skater.get_facing().dot(Vector2(BEHIND.x, BEHIND.z)))
+	assert_gt(furthest_back, 0.99, "held just past the edge, the hips sit on the backward line")
+
+
+func test_a_look_swept_past_straight_back_still_turns_him() -> void:
+	# Round one side and on past dead behind at 360°/s, held 150° round the other.
+	var deg: float = 0.0
+	for _i: int in 180:
+		deg = minf(deg + 360.0 * DT, 210.0)
+		_skate(AHEAD, 6.0, _round(deg), 1)
+	assert_lt(_facing_off(BEHIND), 5.0, "an overshoot leaves him backward, not swung back forward")
+
+
+func test_a_bots_far_cursor_turns_it_at_the_reach_edge() -> void:
+	_reach_back(_controller.look_pivot_edge_deg + 10.0, LOOK_M, true)
+	assert_lt(_facing_off(AHEAD), 3.0, "a bot's turning is its own")

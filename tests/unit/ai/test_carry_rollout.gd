@@ -73,6 +73,7 @@ func _skate_live(move: int, upright_lateral_accel: float) -> void:
 		var c: Vector2 = _roll.cursor[move]
 		input.mouse_world_pos = _skater.global_position + Vector3(c.x, 0.0, c.y) * 6.0
 		input.mouse_world_pos.y = 0.0
+		input.bot_cursor_turns = true
 		input.delta = DT
 		_controller._process_input(input, DT)
 		_skater.velocity.y = 0.0

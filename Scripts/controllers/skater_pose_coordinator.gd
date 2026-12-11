@@ -374,17 +374,23 @@ var _facing_rule: FacingRules.Result = FacingRules.Result.new()
 var _reaching_rules: FacingRules.Config = FacingRules.Config.new()
 
 
-# An empty stick's facing rules under this input: the controller's, their
-# backhand edge out by as much of the wider swing behind as its cursor asks
-# for (SkaterController.reach_behind_for), so the hips pivot where that blade
-# stops. A caller-owned scratch when it differs.
+# An empty stick's facing rules under this input: the controller's, with the
+# edges the hips pivot at read off the cursor's distance. Placed near, the
+# backhand edge goes out with the wider swing behind
+# (SkaterController.reach_behind_for), so the hips pivot where that blade
+# stops; far off it is a look, and both edges come in to look_pivot_edge_deg.
+# A caller-owned scratch when it differs.
 func _empty_stick_rules(input: InputState) -> FacingRules.Config:
 	var behind: float = _controller.reach_behind_for(input)
-	if behind <= 0.0:
+	var look: float = _controller.cursor_look_for(input)
+	if behind <= 0.0 and look <= 0.0:
 		return _controller.facing_rules
 	_reaching_rules.assign(_controller.facing_rules)
 	_reaching_rules.backhand_edge_rad += behind * deg_to_rad(
 			_controller.rom_backhand_angle_empty_deg - _controller.rom_backhand_angle_max_deg)
+	var look_edge: float = deg_to_rad(_controller.look_pivot_edge_deg)
+	_reaching_rules.forehand_edge_rad = lerpf(_reaching_rules.forehand_edge_rad, look_edge, look)
+	_reaching_rules.backhand_edge_rad = lerpf(_reaching_rules.backhand_edge_rad, look_edge, look)
 	return _reaching_rules
 
 

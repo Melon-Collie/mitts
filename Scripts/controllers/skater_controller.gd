@@ -451,6 +451,11 @@ var reach_purpose_far_m: float = 1.8
 # blade of a man standing.
 var reach_intent_near_m: float = 0.0
 var reach_intent_far_m: float = 1.5
+# How far off the skating line a look (cursor_look_for) turns a skater's hips
+# onto the other line. The stick rests under a look, so holding the line
+# further round buys no reach; past square by enough that the cursor comes out
+# 70° off the new line, 40° short of turning him back.
+var look_pivot_edge_deg: float = 110.0
 
 # ── Velocity Lean / Skating Posture Tuning ────────────────────────────────────
 # Trunk lean INTO travel, eased toward a target from velocity on the simulating
@@ -2581,6 +2586,19 @@ func reach_purpose() -> float:
 func reach_behind_for(input: InputState) -> float:
 	if has_puck or input.bot_cursor_turns:
 		return 0.0
+	return _cursor_intent(input)
+
+
+# How much this input's cursor is a look rather than a blade placed, 0..1: the
+# rest of reach_behind_for's reading. A look past look_pivot_edge_deg off the
+# skating line turns him round; a carrier and a bot turn at the reach edges.
+func cursor_look_for(input: InputState) -> float:
+	if has_puck or input.bot_cursor_turns:
+		return 0.0
+	return 1.0 - _cursor_intent(input)
+
+
+func _cursor_intent(input: InputState) -> float:
 	var at: Vector3 = skater.global_position
 	return ReachPurposeRules.intent(Vector2(at.x, at.z), _ik.full_blade_reach(),
 			Vector2(input.mouse_world_pos.x, input.mouse_world_pos.z),

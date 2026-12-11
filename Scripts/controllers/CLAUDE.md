@@ -606,12 +606,16 @@ gains nothing, the arm crosses the chest there, so the range is handed. The
 hips pivot between the two skating lines where the blade stops
 (`FacingRules.reach_edge`), so that edge goes out with it
 (`SkaterPoseCoordinator._empty_stick_rules`): a cursor placed near, behind on
-that side, reaches back without turning him, and a far one there still turns
-him round at the old edge. Never widen the blade's range without the edge, or
+that side, reaches back without turning him. A far one is a look, under which
+the stick rests, so holding the line round to the reach edge buys nothing and
+only narrows the turn: both edges come in to `look_pivot_edge_deg` (110°,
+`SkaterController.cursor_look_for`), blended by the same distance. Looking
+past that off the line turns him onto the other one, with the cursor 70° off
+it and 40° short of turning him back. Never widen the blade's range without the edge, or
 the edge without the cursor's distance: at 177° flat, a backward skater who
 flicks the cursor ahead on that side never turns. A bot turns by a cursor
 placed near its body, so its input opts out (`InputState.bot_cursor_turns`,
-set by `AIController`) and its turning is unchanged.
+set by `AIController`) and of the look's edge, and its turning is unchanged.
 `test_top_hand_reaches_its_rim.gd`, `test_facing_follows_travel.gd`.
 
 **A carrier keeps both hands on the stick.** With the puck the blade stops where the bottom hand could no longer

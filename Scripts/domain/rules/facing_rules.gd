@@ -32,9 +32,10 @@ class Config:
 	var engage_full_speed: float = 2.4
 	var hold_min_speed: float = 0.5
 	var hold_full_speed: float = 1.5
-	# How far off the body's facing the blade reaches on each side: the torso's
-	# twist plus the top hand's range of motion. SkaterController sets them from
-	# its own (test_facing_follows_travel.gd holds it).
+	# How far off the line the cursor goes on each side before the hips pivot.
+	# SkaterController sets them to the blade's reach, the torso's twist plus
+	# the top hand's range of motion (test_facing_follows_travel.gd holds it);
+	# under a look they come in (SkaterPoseCoordinator._empty_stick_rules).
 	var forehand_edge_rad: float = deg_to_rad(157.0)
 	var backhand_edge_rad: float = deg_to_rad(157.0)
 	var stance_square_max_speed: float = 3.0
