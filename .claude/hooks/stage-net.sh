@@ -14,6 +14,9 @@
 #                                               sweeping the puck off the host's skater:
 #                                               stood still, dangling it, skating it by,
 #                                               passing it off as the blade closes
+#       block                                   the puck slid into his kneeling block
+#       lift                                    hooking under the carrier's shaft: the
+#                                               stick lift's strip and its claim
 #       check                                   skating laps through him, hit button down
 #       track                                   the host's skater skates set patterns;
 #                                               how far the client draws him from there
@@ -51,7 +54,7 @@ if [ "$SCENARIO" = "all" ]; then
   mkdir -p "$(dirname "$ALL_OUT")"
   : > "$ALL_OUT"
   for preset in ${2:-0 4}; do
-    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip hit hit-still poke poke-dangle poke-skate poke-pass check; do
+    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip hit hit-still block poke poke-dangle poke-skate poke-pass lift check; do
       "$0" "$touch" "$preset" | grep -v "^\[" >> "$ALL_OUT" || true
     done
   done
