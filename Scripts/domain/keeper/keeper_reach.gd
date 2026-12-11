@@ -21,6 +21,8 @@ const HEIGHTS_M: Array[float] = [GameRules.PUCK_COLLISION_HALF_HEIGHT, KeeperAna
 # reaches: a puck's width of the mouth at every height. Out, he holds it while
 # it shuts no fewer.
 const WORTH_LINES: int = 3
+# A pad out this far into a post lies in it: less is the float of one laid on it.
+const IN_POST_M: float = 0.005
 
 # The gear, in the order a low line is tried against it: the pieces that lie
 # along the ice first, since the first one met ends the line.
@@ -42,8 +44,12 @@ class Shape extends RefCounted:
 	# Everything a puck's edge could meet of it: a line clear of this is clear
 	# of every piece.
 	var bounds := AABB()
+	# Every piece's box by its part (KeeperGear.boxes), for the posts.
+	var by_part: Array[Transform3D] = []
 
 	func take(skel: KeeperSkeleton) -> void:
+		by_part.resize(KeeperGear.PART_COUNT)
+		KeeperGear.boxes(skel, by_part)
 		boxes.clear()
 		halves.clear()
 		for part: int in TRIED:
@@ -83,10 +89,23 @@ func plan(puck: Vector2, motor: KeeperMotor, mirrored: bool, reaching: float) ->
 	var stays: int = _open(_down, from, here, into_his, puck)
 	if stays == 0:
 		return 0.0
-	var reaches: int = _open(_out[1 if side > 0.0 else 0], from, here, into_his, puck)
+	var out: Shape = _out[1 if side > 0.0 else 0]
+	if _lies_in_a_post(out, motor):
+		return 0.0
+	var reaches: int = _open(out, from, here, into_his, puck)
 	if reaching == side:
 		return side if reaches <= stays else 0.0
 	return side if reaches + WORTH_LINES <= stays else 0.0
+
+
+# Whether `shape` would lie in a post where he is or, down, where he is going:
+# a pad cannot go out through the iron, and out against it he would be held
+# off the spot he is going to.
+func _lies_in_a_post(shape: Shape, motor: KeeperMotor) -> bool:
+	if KeeperIron.out(shape.by_part, Vector2(motor.x, motor.z), motor.yaw).length() > IN_POST_M:
+		return true
+	return motor.has_goal() and motor.route.rest == KeeperRoute.Rest.DOWN \
+			and KeeperIron.out(shape.by_part, motor.route.spot, motor.route.facing).length() > IN_POST_M
 
 
 # Whether the lines from the puck (`from`, in his frame) to both posts cross

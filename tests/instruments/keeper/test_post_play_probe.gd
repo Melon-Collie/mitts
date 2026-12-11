@@ -3,10 +3,9 @@ extends GutTest
 # The live keeper against a carrier of theirs working the posts: driven at one
 # from wide, pulled up beside it, walked across the front of the crease to the
 # far one, wrapped round the back of the cage, and held beside a post. Per move
-# it says how far the gear the iron stops got into either post (`in iron`, the
-# deepest a box overlapped a post's centreline and which, 0 clean; the pads'
-# foam gives KeeperIron.GIVE_M), and once the carrier has stood still for
-# HOLD_S how much of the near post's low corner the puck sees past him (`gap`,
+# it says how far any piece of him got into either post past what it gives
+# (`in iron`, the deepest and which, 0 clean), and once the carrier has stood
+# still for HOLD_S how much of the near post's low corner the puck sees past him (`gap`,
 # a share), with what his brain had him doing. POST_PLAY_TRACE names one move
 # to print tick by tick.
 
@@ -106,8 +105,8 @@ func _tick(body: Vector2, moving: Vector2) -> void:
 	_keeper._physics_process(DT)
 	if _trace and _keeper._ticks % 3 == 0:
 		var deep: Array = _in_iron()
-		print("  puck (%.2f, %.2f)  iron %.3f %s  gap %.3f  mover %d  %s" % [on_blade.x, on_blade.y, deep[0], deep[1],
-				_gap(signf(on_blade.x)), _keeper.motor._mover, _doing()])
+		print("  puck (%.2f, %.2f)  iron %.3f %s  gap %.3f  mover %d  to (%.2f, %.2f)  %s" % [on_blade.x, on_blade.y, deep[0], deep[1],
+				_gap(signf(on_blade.x)), _keeper.motor._mover, _keeper.motor.route.spot.x, _keeper.motor.route.spot.y, _doing()])
 
 
 var _trace: bool = false
@@ -121,18 +120,20 @@ func _doing() -> String:
 			rad_to_deg(_keeper.motor.yaw)]
 
 
-# The deepest any piece of the gear the iron stops (KeeperIron.PARTS) overlaps
-# either post's centreline, and which.
+# The deepest any piece of him sits in either post past what it gives
+# (KeeperIron.GIVE_M, a skate's SKATE_GIVE_M), and which.
 func _in_iron() -> Array:
 	var worst: float = 0.0
 	var what: String = ""
 	var root: Transform3D = _goalie.global_transform
-	for part: int in KeeperIron.PARTS:
-		var half: Vector3 = KeeperGear.half_extents(part)
+	for part: int in KeeperGear.PART_COUNT:
+		var skate: bool = part == KeeperGear.Part.SKATE_G or part == KeeperGear.Part.SKATE_B
+		var half: Vector3 = KeeperGear.half_extents(part) + Vector3.ONE * (GameRules.NET_POST_RADIUS
+				- (KeeperIron.SKATE_GIVE_M if skate else KeeperIron.GIVE_M))
 		var inv: Transform3D = (root * _keeper._seat_boxes[part]).affine_inverse()
 		for side: float in [-1.0, 1.0]:
-			for k: int in 13:
-				var at: Vector3 = _keeper._net * Vector3(side * GameRules.NET_HALF_WIDTH, 0.1 * k, 0.0)
+			for k: int in 62:
+				var at: Vector3 = _keeper._net * Vector3(side * GameRules.NET_HALF_WIDTH, 0.02 * k, 0.0)
 				var l: Vector3 = inv * at
 				var deep: float = minf(minf(half.x - absf(l.x), half.y - absf(l.y)), half.z - absf(l.z))
 				if deep > worst:

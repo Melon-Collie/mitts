@@ -4,7 +4,8 @@ extends GutTest
 # (KeeperReach): not for one in front of him, which the butterfly shuts; for
 # one carried well wide, toward its side, where the extension shows it less of
 # the low net; held where it began; the same whichever way he is turned and
-# wherever he is; and a right-catcher the left-catcher reflected.
+# wherever he is; never out through a post; and a right-catcher the
+# left-catcher reflected.
 
 var _reach: KeeperReach = null
 var _motor: KeeperMotor = null
@@ -38,6 +39,22 @@ func test_out_he_holds_it_where_it_began() -> void:
 		if _reach.plan(puck, _motor, false, 0.0) == 1.0:
 			assert_eq(_reach.plan(puck, _motor, false, 1.0), 1.0, "%.1f m wide: held" % wide)
 		assert_ne(_reach.plan(puck, _motor, false, -1.0), -1.0, "%.1f m wide: never held away from the puck" % wide)
+
+
+# Planted on a post with the puck wide of it, the extension would lie through
+# the iron: the pad stays under him.
+func test_a_pad_does_not_go_out_through_a_post() -> void:
+	for side: float in [1.0, -1.0]:
+		var turn: float = -side * KeeperSlide.MAX_OFF_LINE_RAD
+		var spot: Vector2 = _motor.slide.post_seal_spot(Vector2(side * GameRules.NET_HALF_WIDTH, 0.0), side, turn)
+		_motor.x = spot.x
+		_motor.z = spot.y
+		_motor.yaw = turn
+		var puck := Vector2(side * 2.6, -0.8)
+		_reach.plan(puck, _motor, false, 0.0)
+		assert_true(_reach._lies_in_a_post(_reach._out[1 if side > 0.0 else 0], _motor), "%+.0f: the extension meets the post" % side)
+		for reaching: float in [0.0, side]:
+			assert_eq(_reach.plan(puck, _motor, false, reaching), 0.0, "%+.0f, reaching %+.0f: the pad stays in" % [side, reaching])
 
 
 func test_it_is_his_own_frame_that_counts() -> void:

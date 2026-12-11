@@ -94,7 +94,30 @@ func test_on_the_post_in_the_low_ready_his_wider_stance_stands_off_the_iron() ->
 			assert_lt(KeeperIron.out(_boxes, at, -side * turn).length(), 0.005, "%+.0f turned %.1f" % [side, turn])
 
 
-# How far `motor`'s leg gear sits in either post, with him posed as it has him.
+# A hand or the stick in a post comes off it by itself: the catching hand, or
+# the stick with the hand on it, is moved and the rest of him is where he was.
+func test_a_hand_or_the_stick_in_a_post_is_moved_off_it_alone() -> void:
+	for mirrored: bool in [false, true]:
+		for arm: Array[int] in [KeeperIron.GLOVE_ARM, KeeperIron.STICK_ARM]:
+			for part: int in arm:
+				var what: String = "%s%s" % [KeeperGear.Part.keys()[part], " mirrored" if mirrored else ""]
+				_skel.mirrored = mirrored
+				_stand(KeeperIron.Stance.READY)
+				# Stood where this piece's centre is on the post.
+				var centre: Vector3 = _boxes[part].origin
+				var at := Vector2(GameRules.NET_HALF_WIDTH - centre.x, -centre.z)
+				var pad: Vector3 = _boxes[KeeperGear.Part.PAD_G].origin
+				assert_gt(KeeperIron.out(_boxes, at, 0.0, false, arm, true).length(), 0.0, what + ": in the post")
+				for _again: int in 3:
+					if KeeperIron.limbs_off(_pose, _skel, _boxes, at, 0.0):
+						_skel.pose(_pose)
+						KeeperGear.boxes(_skel, _boxes)
+				assert_lt(KeeperIron.out(_boxes, at, 0.0, false, arm, true).length(), 0.01, what + ": off it")
+				assert_eq(_boxes[KeeperGear.Part.PAD_G].origin, pad, what + ": his legs where they were")
+	_skel.mirrored = false
+
+
+# How far `motor`'s body sits in either post, with him posed as it has him.
 func _in_iron(motor: KeeperMotor) -> float:
 	motor.pose(_pose)
 	_skel.pose(_pose)
@@ -104,11 +127,12 @@ func _in_iron(motor: KeeperMotor) -> float:
 
 # One tick of the motor as his controller steps it: the move, then the iron.
 func _step(motor: KeeperMotor) -> void:
+	var came_from := Vector2(motor.x, motor.z)
 	motor.step(DT)
 	motor.pose(_pose)
 	_skel.pose(_pose)
 	KeeperGear.boxes(_skel, _boxes)
-	motor.shove(KeeperIron.out(_boxes, Vector2(motor.x, motor.z), motor.yaw))
+	motor.shove(KeeperIron.out(_boxes, Vector2(motor.x, motor.z), motor.yaw, false, KeeperIron.PARTS, false, came_from))
 
 
 func test_a_slide_that_would_carry_a_pad_through_a_post_stops_on_it() -> void:

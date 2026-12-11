@@ -1089,8 +1089,8 @@ func _carry_to_post(side: float) -> Vector2:
 
 
 # In tight beside the post he is down in the butterfly on it: his pad seals the
-# ice inside the post against a puck jammed in, and he is turned toward the
-# carrier no further than a slide back across to the far post still goes.
+# ice inside the post against a puck jammed in, and he is asked to turn toward
+# the carrier no further than a slide back across to the far post still goes.
 func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 	var pose := KeeperPose.new()
 	var skel := KeeperSkeleton.new()
@@ -1102,7 +1102,9 @@ func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 		_motor.pose(pose)
 		skel.pose(pose)
 		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
-		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: turned no further than a slide" % what)
+		assert_lte(absf(_motor.route.facing), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: asked to turn no further than a slide" % what)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + KeeperRoute.DOWN_FACED_RAD + 1e-4,
+				"%s: turned no further than that and what his trunk makes up" % what)
 		assert_gt(-side * _motor.yaw, 0.0, "%s: turned toward the carrier" % what)
 
 
@@ -1144,7 +1146,9 @@ func test_down_for_a_carrier_who_walks_wide_of_the_post_he_plants_on_it() -> voi
 		_motor.pose(pose)
 		skel.pose(pose)
 		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
-		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: turned no further than a slide" % what)
+		assert_lte(absf(_motor.route.facing), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: asked to turn no further than a slide" % what)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + KeeperRoute.DOWN_FACED_RAD + 1e-4,
+				"%s: turned no further than that and what his trunk makes up" % what)
 
 
 # From the plant, the carrier cuts across the top of the crease to the far

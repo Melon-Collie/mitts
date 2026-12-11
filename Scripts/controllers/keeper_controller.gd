@@ -325,9 +325,10 @@ func _play(delta: float) -> void:
 		_reach_wide()
 		_set_hands()
 	_ticks += 1
+	var came_from := Vector2(motor.x, motor.z)
 	motor.step(delta)
 	_place_body()
-	_stop_on_the_iron()
+	_stop_on_the_iron(came_from)
 	_stick_step(delta)
 	_smother(in_net)
 
@@ -727,17 +728,21 @@ func _place_on_motor() -> void:
 	_seat(_keeper_pose)
 
 
-# The posts are solid to his gear (KeeperIron): run onto one, he is moved back
-# off it, the move under way with him.
-func _stop_on_the_iron() -> void:
+# The posts are solid to him (KeeperIron): run onto one, he is moved back off
+# it, the move under way with him; a hand or his stick in one is moved off it
+# by itself and he is solved again. He comes off a post on the side he came
+# onto it from, `came_from`, where he was before this tick's move.
+func _stop_on_the_iron(came_from: Vector2) -> void:
 	motor.post.iron.mirrored = _keeper.skeleton.mirrored
-	var push: Vector2 = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw)
+	var push: Vector2 = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false,
+			KeeperIron.PARTS, false, came_from)
 	var was := Vector2(motor.x, motor.z)
 	motor.shove(push)
-	if was == Vector2(motor.x, motor.z):
-		return
-	goalie.global_transform = _net * Transform3D(Basis(Vector3.UP, motor.yaw), Vector3(motor.x, 0.0, motor.z))
-	_report_state()
+	if was != Vector2(motor.x, motor.z):
+		goalie.global_transform = _net * Transform3D(Basis(Vector3.UP, motor.yaw), Vector3(motor.x, 0.0, motor.z))
+		_report_state()
+	if KeeperIron.limbs_off(_keeper_pose, _keeper.skeleton, _seat_boxes, Vector2(motor.x, motor.z), motor.yaw):
+		_seat(_keeper_pose)
 
 
 # `at` in the rink, in his authored space (KeeperPose's): from where the motor
