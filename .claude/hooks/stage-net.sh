@@ -10,9 +10,10 @@
 #       dangle-catch | dangle-hard              his cursor swinging across its line
 #       skate-catch | skate-hard | skate-tip    fed across his line as he skates laps
 #       hit | hit-still                         left click held without the puck
-#       poke                                    sweeping the puck off the host's skater
+#       poke | poke-dangle | poke-skate         sweeping the puck off the host's skater:
+#                                               stood still, dangling it, skating it by
 #       check                                   skating laps through him, hit button down
-#   .claude/hooks/stage-net.sh all "0 4 6"      every touch but the hit's at each
+#   .claude/hooks/stage-net.sh all "0 4 6"      every scenario but the hit's at each
 #                                               preset, to .preview/net_pair_all.md
 #       presets 0 (off) to 6, NetworkSimManager.PRESETS; 4 is ~100 ms RTT
 #   NET_TRIALS=10 NET_SECONDS=8 NET_PORT=24570 .claude/hooks/stage-net.sh
@@ -40,7 +41,7 @@ if [ "$SCENARIO" = "all" ]; then
   mkdir -p "$(dirname "$ALL_OUT")"
   : > "$ALL_OUT"
   for preset in ${2:-0 4}; do
-    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip poke check; do
+    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip poke poke-dangle poke-skate check; do
       "$0" "$touch" "$preset" | grep -v "^\[" >> "$ALL_OUT" || true
     done
   done

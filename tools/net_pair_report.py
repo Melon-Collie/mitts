@@ -14,7 +14,9 @@ sat from the host's as it reached the blade and after, and the client's largest
 single-frame jump beyond the puck's own travel.
 
 A poke run prints, per grant of the puck to the host's skater, how late the client
-showed the carry and then the strip. A check run prints, per check the host
+showed the carry and then the strip, and how many of the client's poke claims
+the host held up or refused: a refused one is a strip a predicting client would
+have shown and taken back. A check run prints, per check the host
 called, when the client's own body felt it and when it heard the host's call
 (both against the instant the host called it, which is when the claim reached
 it), and how far apart the two sides had the victim afterwards.
@@ -30,6 +32,9 @@ AFTER_S = 0.5        # how long after the touch the gap is measured
 ARRIVING_S = 0.1     # and how long before it
 STAGE_MARGIN_S = 0.1  # the client hears of a restage a link's delay early on its own stamp
 CONTACT_RUN_S = 0.4   # contacts nearer than this are one check's
+CLAIM_EARLY_S = 0.03  # a strip this far ahead of a claim's stamp is still that claim's
+GRANT_SETTLE_S = 0.2  # the client's puck is still where it lay for this long after a grant
+CLAIM_LAND_S = 0.3    # and one this long after it: the lead, the queue and a retransmit
 CHECK_MATCH_S = 0.5  # a check felt this near the host's call is the same check
 EXIT_FROM_S = 0.15   # the exit heading is read over this stretch after the turn
 EXIT_TO_S = 0.35
@@ -53,6 +58,8 @@ HOST_TELEMETRY = [
     ("missed", "pickup_claim_misses_total", "%.0f"),
     ("resolved as deflects", "pickup_claim_deflects_total", "%.0f"),
     ("stamp rejects", "claim_stamp_rejects_total", "%.0f"),
+    ("poke claims that reached the geometry test", "poke_claims_total", "%.0f"),
+    ("missed", "poke_claim_misses_total", "%.0f"),
 ]
 
 
@@ -167,9 +174,10 @@ def pokes(host_rows, host_events, client_rows):
     host = Track(host_rows)
     grants = [e for e in host_events if e["ev"] == "grant"]
     strips = [e["t"] for e in host_events if e["ev"] == "poke"]
-    print("| trial | host | client saw the carry (ms late) | client saw the strip (ms late) "
-          "| gap after, mean/max (cm) |")
-    print("|---|---|---|---|---|")
+    claims = judge_claims(host_events, strips)
+    print("| trial | host | claims, held up / refused | client saw the carry (ms late) "
+          "| client saw the strip (ms late) | gap after, mean/max (cm) |")
+    print("|---|---|---|---|---|---|")
     lates = []
     for i, grant in enumerate(grants):
         until = grants[i + 1]["t"] if i + 1 < len(grants) else grant["t"] + 6.0
@@ -185,8 +193,10 @@ def pokes(host_rows, host_events, client_rows):
         after = max(strip or grant["t"], saw_strip or 0.0) + 0.05
         out_mean, out_max = gap(host, [r for r in client_rows if r["t"] < until],
                                 after, after + AFTER_S)
-        print("| %d | %s | %s | %s | %s / %s |" % (
+        mine = [v for t, v in claims if grant["t"] <= t < until]
+        print("| %d | %s | %d / %d | %s | %s | %s / %s |" % (
             i, "poked" if strip is not None else "kept it",
+            mine.count("held"), mine.count("refused"),
             ms(None if saw_carry is None else saw_carry - grant["t"]),
             ms(None if saw_strip is None else saw_strip - strip), cm(out_mean), cm(out_max)))
     print()
@@ -195,6 +205,38 @@ def pokes(host_rows, host_events, client_rows):
         print("strips seen %d/%d; client late median %.0f ms, worst %.0f ms" % (
             len(lates), sum(1 for g in grants if any(g["t"] <= t for t in strips)),
             lates[len(lates) // 2] * 1000.0, lates[-1] * 1000.0))
+    unclaimed = sum(1 for strip in strips if not any(
+        strip - CLAIM_LAND_S <= t <= strip + CLAIM_EARLY_S for t, _ in claims))
+    if unclaimed:
+        print("%d strips the host made with no claim for them" % unclaimed)
+    verdicts = [v for _, v in claims]
+    held, refused = verdicts.count("held"), verdicts.count("refused")
+    if held + refused:
+        print("claims that reached the host: %d held up, %d refused (%.0f%% a predicted strip "
+              "would have taken back), %d more sent after the strip had landed" % (
+                  held, refused, 100.0 * refused / (held + refused), verdicts.count("after")))
+
+
+def judge_claims(host_events, strips):
+    """Each claim by its stamp: `held` if the host stripped the puck for it,
+    `after` if it was stamped once a strip it had not heard of had landed (a
+    client predicting its strip would not have sent it), `refused` otherwise.
+    A claim stamped as the puck was handed over is the staging's, not a poke:
+    the client hears of the carry before its puck has left where it lay."""
+    grants = [e["t"] for e in host_events if e["ev"] == "grant"]
+    stamps = sorted(e["stamp"] for e in host_events if e["ev"] == "claim"
+                    and not any(0.0 <= e["stamp"] - g < GRANT_SETTLE_S for g in grants[1:]))
+    held = set()
+    for strip in strips:
+        owners = [s for s in stamps if strip - CLAIM_LAND_S <= s <= strip + CLAIM_EARLY_S]
+        if owners:
+            held.add(owners[-1])
+    out = []
+    for stamp in stamps:
+        granted = max((g for g in grants if g <= stamp), default=0.0)
+        landed = any(granted <= strip < stamp - CLAIM_EARLY_S for strip in strips)
+        out.append((stamp, "held" if stamp in held else ("after" if landed else "refused")))
+    return out
 
 
 def nearest(times, t, within):
