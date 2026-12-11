@@ -26,6 +26,9 @@ extends GutTest
 # starts against its defence, so the 3v3 is read with the same jitter, rebounds
 # and tips.
 #
+# MITTS_OZ_STARTS=high starts from a set-up up high, =set from the 1-3-1
+# already on its posts (_starts_high, _starts_set).
+#
 # MITTS_OZ_KILLERS=4 takes their strong winger off, so ours play a man up
 # against the wedge and one; MITTS_OZ_PP_SHAPE=0 then has them play the ordinary
 # offense rather than the 1-3-1 (AIPowerPlayShape.off_for_measurement), the
@@ -802,8 +805,17 @@ func _setup(carrier: Vector3, vel: Vector3, fa: Vector3, fb: Vector3, tight: boo
 	duel.add_skater(OURS[0], 0, carrier, hard, vel)
 	duel.add_skater(OURS[1], 0, _jit(fa, rng), hard)
 	duel.add_skater(OURS[2], 0, _jit(fb, rng), hard)
-	duel.add_skater(OURS[3], 0, _jit(Vector3(side * 6.5, 0, point_z), rng), hard)
-	duel.add_skater(OURS[4], 0, _jit(Vector3(-side * 6.0, 0, point_z), rng), hard)
+	var d_a := Vector3(side * 6.5, 0, point_z)
+	var d_b := Vector3(-side * 6.0, 0, point_z)
+	if OS.get_environment("MITTS_OZ_STARTS") == "set":
+		# The 1-3-1's D: both flanks round a carrier on top, else the point and
+		# the flank the carrier is not on.
+		var flank: Vector3 = AIPowerPlayShape.post(AIRoleSlots.Slot.PP_FLANK_R, -GOAL_Z)
+		d_b = Vector3(-side * flank.x, 0, flank.z)
+		d_a = Vector3(side * flank.x, 0, flank.z) if absf(carrier.x) < 4.0 \
+				else AIPowerPlayShape.post(AIRoleSlots.Slot.PP_POINT, -GOAL_Z)
+	duel.add_skater(OURS[3], 0, _jit(d_a, rng), hard)
+	duel.add_skater(OURS[4], 0, _jit(d_b, rng), hard)
 	# Their F1-F3 then their D pair.
 	var strong_d := Vector3(side * 5.5, 0, -21.5)
 	if tight:
@@ -893,6 +905,8 @@ func _starts() -> Array:
 		return _starts_3v3()
 	if OS.get_environment("MITTS_OZ_STARTS") == "high":
 		return _starts_high()
+	if OS.get_environment("MITTS_OZ_STARTS") == "set":
+		return _starts_set()
 	return [
 		[Vector3(-11.0, 0, -20.0), Vector3(0.5, 0, -23.0), Vector3(5.5, 0, -19.0),
 				[Vector3(0, 0, -4.0), Vector3(0, 0, 4.0)]],
@@ -918,6 +932,21 @@ static func _starts_high() -> Array:
 				[Vector3(0, 0, -3.0), Vector3(0, 0, 3.0)]],
 		[Vector3(-3.0, 0, -13.0), Vector3(8.5, 0, -19.0), Vector3(-1.0, 0, -24.0),
 				[Vector3(3.0, 0, -1.0), Vector3(-3.0, 0, -1.0)]],
+	]
+
+
+# MITTS_OZ_STARTS=set: the 1-3-1 already set (AIPowerPlayShape's posts), the
+# carrier on a flank or on top, a forward in the bumper and one at the net
+# front; _setup puts the D on the posts left. What the shape does once it is
+# in it, where the other starts mostly measure getting there.
+static func _starts_set() -> Array:
+	var flank: Vector3 = AIPowerPlayShape.post(AIRoleSlots.Slot.PP_FLANK_L, -GOAL_Z)
+	var top: Vector3 = AIPowerPlayShape.post(AIRoleSlots.Slot.PP_POINT, -GOAL_Z)
+	var bumper: Vector3 = AIPowerPlayShape.post(AIRoleSlots.Slot.PP_BUMPER, -GOAL_Z)
+	var front: Vector3 = AIPowerPlayShape.post(AIRoleSlots.Slot.NET_FRONT, -GOAL_Z)
+	return [
+		[flank, bumper, front, [Vector3(2.0, 0, -2.0), Vector3(0, 0, 3.0)]],
+		[top, bumper, front, [Vector3(-3.0, 0, 0), Vector3(2.0, 0, -2.0)]],
 	]
 
 

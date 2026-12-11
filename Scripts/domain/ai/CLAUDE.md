@@ -713,9 +713,12 @@ is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
 - **The roles are stations** (`AIRolePowerPlay`): the point walks their line
   for a shooting lane, a flank and the bumper stand where the feed to them is
   worth most inside their own ice, all through `offensive_station_target`.
-  The bumper sets for a one-timer off any feed; a flank only off a feed from
-  the far side of the net (`_crosses_the_slot`), the seam pass the off wing is
-  for. Never set a flank for every feed: from the dot lane the keeper is
+  The bumper sets for a one-timer when the feed clears the bar a shot is
+  taken over, or when a catch at his spot would be played under a stick
+  (`_caught_under_a_stick`, the forecheck's first-play clock read against
+  him): he does not hold the puck inside their box. A flank sets only off a
+  feed from the far side of the net (`_crosses_the_slot`), the seam pass the
+  off wing is for. Never set a flank for every feed: from the dot lane the keeper is
   square to it, and the measured shots were worth nothing.
 - **The point man is the reset first.** Without the puck he stands where a
   teammate's pass back reaches him, then where his shot gets through.

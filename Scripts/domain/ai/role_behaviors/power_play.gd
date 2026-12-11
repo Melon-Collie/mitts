@@ -115,10 +115,11 @@ static func _decide_point(ctx: RoleContext) -> RoleDecision:
 # A flank or the bumper: the spot of his ice (`lateral` × `side`, `depths` off
 # the attacked goal line) where the one-timer off our carrier's feed is worth
 # most (AIRoleHighSlot.station_value), his post when none is worth anything.
-# He is set for that one-timer there while the feed clears the bar a shot is
-# taken over; below it the feed is a pass to take and play. `seam_only` (a
-# flank): only a feed across the slot sets him (_crosses_the_slot); any other
-# he takes and plays.
+# Standing on it with a teammate carrying, he is set for that one-timer: a flank
+# (`seam_only`) when the feed crosses the slot and clears the bar a shot is
+# taken over; the bumper when it clears that bar, or when a catch there would
+# be played under a stick (_caught_under_a_stick), since he does not hold the
+# puck inside their box. Any other feed is a pass to take and play.
 static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 		lateral: Array[float], depths: Array[float], seam_only: bool) -> RoleDecision:
 	var d := RoleDecision.new()
@@ -152,13 +153,47 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 	if not best_pos.is_finite():
 		return _through_station_read(ctx, d, rest, true)
 	_through_station_read(ctx, d, best_pos, true)
-	d.is_one_timer_ready = (not seam_only or _crosses_the_slot(carrier_pos, best_pos)) \
-			and AIRoleReads.resolve_teammate_carrier_pos(ctx).is_finite() \
-			and ctx.self_pos.distance_to(best_pos) < AIStationSearch.SEARCH_STEP_M * 0.5 \
-			and AIActionScoring.score_pass_value(carrier_pos, best_pos, ctx.attacking_goal_pos,
-					goalie_pos, opp_positions, AIPuckLane.expected_pass_speed(carrier_pos, best_pos),
-					ctx.scratch_opp_caps, true) > AIRoleCarrier.SHOT_MIN_VALUE
+	if not AIRoleReads.resolve_teammate_carrier_pos(ctx).is_finite() \
+			or ctx.self_pos.distance_to(best_pos) >= AIStationSearch.SEARCH_STEP_M * 0.5:
+		return d
+	if seam_only:
+		d.is_one_timer_ready = _crosses_the_slot(carrier_pos, best_pos) \
+				and _one_timer_clears_the_bar(ctx, carrier_pos, best_pos, goalie_pos, opp_positions)
+	else:
+		d.is_one_timer_ready = _caught_under_a_stick(ctx, carrier_pos, best_pos, opp_states) \
+				or _one_timer_clears_the_bar(ctx, carrier_pos, best_pos, goalie_pos, opp_positions)
 	return d
+
+
+static func _one_timer_clears_the_bar(ctx: RoleContext, carrier_pos: Vector3, spot: Vector3,
+		goalie_pos: Vector3, opp_positions: Array[Vector3]) -> bool:
+	return AIActionScoring.score_pass_value(carrier_pos, spot, ctx.attacking_goal_pos,
+			goalie_pos, opp_positions, AIPuckLane.expected_pass_speed(carrier_pos, spot),
+			ctx.scratch_opp_caps, true) > AIRoleCarrier.SHOT_MIN_VALUE
+
+
+# Whether a feed caught at `spot` is played with a stick of theirs already on
+# it: one of them reaches the spot (AIArrival.reach_eta) before the feed has
+# arrived, settled and his first play is away, the clock the forecheck prices a
+# pickup on (AIForecheckRead). `opp_states` and ctx.scratch_opp_caps are
+# collect_opponents'.
+static func _caught_under_a_stick(ctx: RoleContext, carrier_pos: Vector3, spot: Vector3,
+		opp_states: Array[SkaterNetworkState]) -> bool:
+	var first_play_s: float = AIRoleReads.xz_distance(carrier_pos, spot) \
+			/ AIPuckLane.expected_pass_speed(carrier_pos, spot) \
+			+ AIFeedReception.receiver_settle_s(AIPuckLane.PASS_TARGET_CLOSING_M_S) \
+			+ AIForecheckRead.CARRIER_READ_S + AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S
+	for i: int in opp_states.size():
+		var caps: AISkaterCaps = ctx.scratch_opp_caps[i]
+		var speed: float = caps.max_speed if caps != null else AIArrival.SKATER_REF_SPEED_M_S
+		var reach: float = caps.max_blade_reach if caps != null else AIBotMechanics.BLADE_REACH_M
+		if opp_states[i].position.distance_to(spot) - reach >= first_play_s * speed:
+			continue
+		if AIArrival.reach_eta(opp_states[i].position, spot, opp_states[i].velocity, speed,
+				caps.max_accel if caps != null else AIArrival.SHED_ACCEL_DEFAULT_M_S2,
+				reach) <= first_play_s:
+			return true
+	return false
 
 
 # A feed from the far side of the net: passer and receiver each outside the post

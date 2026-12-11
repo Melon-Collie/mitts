@@ -232,3 +232,43 @@ func test_the_point_man_steps_out_of_a_killers_shadow_to_take_the_reset() -> voi
 			"the pass back reaches him where he stands, not in the middle")
 	assert_lt(absf(stand.x), GameRules.END_ZONE_FACEOFF_DOT_X, "still between the dots")
 
+
+# ── The bumper does not hold the puck in their box ───────────────────────────
+
+func _bumper_states(killer: Vector3) -> Array[SkaterNetworkState]:
+	var s := SkaterNetworkState.new()
+	s.position = killer
+	var out: Array[SkaterNetworkState] = [s]
+	return out
+
+
+func _bumper_ctx() -> RoleContext:
+	var ctx: RoleContext = _ctx(S.PP_BUMPER, _flank_carrier(1.0))
+	ctx.scratch_opp_caps.assign([null])
+	return ctx
+
+
+func test_a_killer_a_stride_off_the_bumper_makes_his_catch_one_under_a_stick() -> void:
+	var spot: Vector3 = AIPowerPlayShape.post(S.PP_BUMPER, OUR_NET_Z)
+	assert_true(AIRolePowerPlay._caught_under_a_stick(_bumper_ctx(), _flank_carrier(1.0),
+			spot, _bumper_states(spot + Vector3(-2.5, 0.0, -1.0))))
+
+
+func test_a_killer_the_width_of_the_zone_away_leaves_him_time_to_play_it() -> void:
+	var spot: Vector3 = AIPowerPlayShape.post(S.PP_BUMPER, OUR_NET_Z)
+	assert_false(AIRolePowerPlay._caught_under_a_stick(_bumper_ctx(), _flank_carrier(1.0),
+			spot, _bumper_states(Vector3(-13.0, 0.0, -8.0))))
+
+
+func test_the_bumper_in_their_box_is_set_to_one_touch_whatever_the_feed_is_worth() -> void:
+	# Standing on his station with the wedge round him (_ctx's killers).
+	var ctx: RoleContext = _ctx(S.PP_BUMPER, _flank_carrier(1.0))
+	var first: RoleDecision = AIRolePowerPlay.decide(ctx, S.PP_BUMPER)
+	ctx.self_pos = first.target_position
+	ctx.snapshot.skater_states[1].position = first.target_position
+	ctx.prev_role_target = first.target_position
+	var d: RoleDecision = AIRolePowerPlay.decide(ctx, S.PP_BUMPER)
+	if d.target_position.distance_to(ctx.self_pos) < AIStationSearch.SEARCH_STEP_M * 0.5:
+		assert_true(d.is_one_timer_ready)
+	else:
+		pending("the station moved under him: %s" % d.target_position)

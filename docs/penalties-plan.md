@@ -415,6 +415,25 @@ The bots learn each rule in the phase that adds it.
     The high starts then listed a standing carrier twice, so a fifth of
     each arm above was the same run counted again and its errors are
     understated by about a tenth; the starts now differ.
+  - **Staged in the shape, the possession is as short, and it ends on a
+    worthless shot.** `MITTS_OZ_STARTS=set` starts the five on their posts
+    (from the high starts the bumper stood on his station a tenth of the
+    time: those runs measure getting into the shape). 96 possessions: 2.6 s,
+    51 shots, 23 strips, 14 picks. By who shot: the flanks 26 times, one-timed
+    or wristed, every one worth 0.000 against a set keeper (the keeper is
+    back at mid-crease moving across at 3 m/s as a seam one-timer leaves);
+    the bumper and the net-front man 15 times at 0.10 to 0.15. Taking the
+    flank's one-timer away changes nothing (47 shots, 0.0173 ± 0.0085): the
+    same possessions end on a perimeter wrister. The puck moves every 0.4 s;
+    what ends the possession is the carrier's compete taking a shot the
+    keeper has covered.
+  - **The bumper one-touches a feed he would be stripped on.** Five of 18
+    strips took the bumper inside a second of a catch in their box, so he
+    sets for the one-timer whenever a killer's stick reaches his spot before
+    a caught feed's first play is away. Same starts, with and without: 24
+    strips against 23, shots 48 against 51, set read 0.0197 ± 0.0089 against
+    0.0279 ± 0.0111. Nothing moved: he is set on a tenth of his ticks, being
+    more than half a search step off the station the argmax last picked.
   - **A loose puck is not converged on.** Sending the bumper and the
     puck-side flank to a short pass off any loose puck that was nobody's
     pass halved the slot shots (0.094 ± 0.030 against 0.188 ± 0.040, shots
