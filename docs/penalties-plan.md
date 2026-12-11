@@ -407,6 +407,14 @@ The bots learn each rule in the phase that adds it.
     instrument's noise (shot 0.47 to 0.49 ± 0.05, slot shot 0.18 to 0.21 ±
     0.04, set read 0.017 to 0.019 ± 0.007): the possessions still end in
     under 3 s, before the shape is used.
+  - **The short possessions are the offense's, not the shape's.** On the
+    same starts at even strength a possession lasts 2.1 s and three in four
+    end in a turnover (man up: 2.8 s, half). Of the strips, four in five
+    take a man inside a second of his gaining the puck; three shots in four
+    are worth under 0.02 against a set keeper; one pass in ten is lost.
+    The high starts then listed a standing carrier twice, so a fifth of
+    each arm above was the same run counted again and its errors are
+    understated by about a tenth; the starts now differ.
   - **A loose puck is not converged on.** Sending the bumper and the
     puck-side flank to a short pass off any loose puck that was nobody's
     pass halved the slot shots (0.094 ± 0.030 against 0.188 ± 0.040, shots

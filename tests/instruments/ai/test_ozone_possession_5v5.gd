@@ -911,13 +911,13 @@ func _starts() -> Array:
 static func _starts_high() -> Array:
 	return [
 		[Vector3(0.0, 0, -10.5), Vector3(-8.0, 0, -18.0), Vector3(1.0, 0, -23.5),
-				[Vector3(0, 0, 0), Vector3(2.0, 0, -2.0)]],
+				[Vector3(-2.0, 0, -2.0), Vector3(2.0, 0, -2.0)]],
 		[Vector3(-5.0, 0, -11.0), Vector3(7.0, 0, -17.0), Vector3(-1.0, 0, -22.0),
-				[Vector3(0, 0, 0), Vector3(3.0, 0, 0)]],
+				[Vector3(0, 0, -3.0), Vector3(3.0, 0, 0)]],
 		[Vector3(-10.5, 0, -14.0), Vector3(1.0, 0, -19.5), Vector3(1.5, 0, -24.0),
-				[Vector3(0, 0, 0), Vector3(0, 0, 3.0)]],
+				[Vector3(0, 0, -3.0), Vector3(0, 0, 3.0)]],
 		[Vector3(-3.0, 0, -13.0), Vector3(8.5, 0, -19.0), Vector3(-1.0, 0, -24.0),
-				[Vector3(0, 0, 0), Vector3(-3.0, 0, -1.0)]],
+				[Vector3(3.0, 0, -1.0), Vector3(-3.0, 0, -1.0)]],
 	]
 
 
