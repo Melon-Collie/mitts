@@ -33,6 +33,7 @@ ARRIVING_S = 0.1     # and how long before it
 STAGE_MARGIN_S = 0.1  # the client hears of a restage a link's delay early on its own stamp
 CONTACT_RUN_S = 0.4   # contacts nearer than this are one check's
 CLAIM_EARLY_S = 0.03  # a strip this far ahead of a claim's stamp is still that claim's
+GRANT_SETTLE_S = 0.2  # the client's puck is still where it lay for this long after a grant
 CLAIM_LAND_S = 0.3    # and one this long after it: the lead, the queue and a retransmit
 CHECK_MATCH_S = 0.5  # a check felt this near the host's call is the same check
 EXIT_FROM_S = 0.15   # the exit heading is read over this stretch after the turn
@@ -57,6 +58,8 @@ HOST_TELEMETRY = [
     ("missed", "pickup_claim_misses_total", "%.0f"),
     ("resolved as deflects", "pickup_claim_deflects_total", "%.0f"),
     ("stamp rejects", "claim_stamp_rejects_total", "%.0f"),
+    ("poke claims that reached the geometry test", "poke_claims_total", "%.0f"),
+    ("missed", "poke_claim_misses_total", "%.0f"),
 ]
 
 
@@ -217,9 +220,12 @@ def pokes(host_rows, host_events, client_rows):
 def judge_claims(host_events, strips):
     """Each claim by its stamp: `held` if the host stripped the puck for it,
     `after` if it was stamped once a strip it had not heard of had landed (a
-    client predicting its strip would not have sent it), `refused` otherwise."""
-    stamps = sorted(e["stamp"] for e in host_events if e["ev"] == "claim")
+    client predicting its strip would not have sent it), `refused` otherwise.
+    A claim stamped as the puck was handed over is the staging's, not a poke:
+    the client hears of the carry before its puck has left where it lay."""
     grants = [e["t"] for e in host_events if e["ev"] == "grant"]
+    stamps = sorted(e["stamp"] for e in host_events if e["ev"] == "claim"
+                    and not any(0.0 <= e["stamp"] - g < GRANT_SETTLE_S for g in grants[1:]))
     held = set()
     for strip in strips:
         owners = [s for s in stamps if strip - CLAIM_LAND_S <= s <= strip + CLAIM_EARLY_S]
