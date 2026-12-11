@@ -78,7 +78,7 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 		d.target_position = ctx.self_pos
 		return d
 	if not AIStationSearch.station_needs_refinement(ctx.self_pos, rest):
-		return _through_station_read(ctx, d, rest)
+		return _through_station_read(ctx, d, rest, true)
 
 	var opp_positions: Array[Vector3] = ctx.scratch_opp_positions
 	var opp_states: Array[SkaterNetworkState] = ctx.scratch_opp_states
@@ -100,8 +100,8 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 				best_score = s
 				best_pos = c
 	if not best_pos.is_finite():
-		return _through_station_read(ctx, d, rest)
-	_through_station_read(ctx, d, best_pos)
+		return _through_station_read(ctx, d, rest, true)
+	_through_station_read(ctx, d, best_pos, true)
 	d.is_one_timer_ready = camps and AIRoleReads.resolve_teammate_carrier_pos(ctx).is_finite() \
 			and ctx.self_pos.distance_to(best_pos) < AIStationSearch.SEARCH_STEP_M * 0.5 \
 			and AIActionScoring.score_pass_value(carrier_pos, best_pos, ctx.attacking_goal_pos,
@@ -110,9 +110,30 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 	return d
 
 
+# The shared station read, which the point man takes whole. A flank or the
+# bumper (`low`) also keeps his stand through the one man of theirs behind it
+# whom our puck is still goal-side of: the kill's one on our point man. The
+# shape has a single man high, so that read finds nobody home behind the low
+# three whenever he has the puck, and backing them off for it takes his outlets
+# away. A man behind the puck, or a second one behind the stand, backs them
+# off as it does anyone.
 static func _through_station_read(ctx: RoleContext, d: RoleDecision,
-		stand: Vector3) -> RoleDecision:
-	d.target_position = AILastManDiscipline.offensive_station_target(
-			ctx, stand, ctx.prev_held_forward_stand)
+		stand: Vector3, low: bool = false) -> RoleDecision:
+	var was_holding: bool = ctx.prev_held_forward_stand
+	if low and _only_the_man_on_our_puck_is_behind(ctx, stand, was_holding):
+		d.target_position = AILastManDiscipline.pull_into_play(ctx, stand)
+	else:
+		d.target_position = AILastManDiscipline.offensive_station_target(
+				ctx, stand, was_holding)
 	d.held_forward_stand = d.target_position.distance_to(stand) < 0.5
 	return d
+
+
+static func _only_the_man_on_our_puck_is_behind(ctx: RoleContext, stand: Vector3,
+		was_holding: bool) -> bool:
+	var puck: Vector3 = AIRoleReads.resolve_offensive_play_ref(ctx)
+	if not puck.is_finite():
+		return false
+	var puck_home_m: float = AIRoleReads.xz_distance(puck, ctx.defending_goal_pos)
+	return AILastManDiscipline.attackers_behind(ctx, stand, was_holding) == 1 \
+			and AILastManDiscipline.attackers_behind(ctx, stand, was_holding, puck_home_m) == 0

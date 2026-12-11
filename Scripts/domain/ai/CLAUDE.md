@@ -714,6 +714,12 @@ is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
   for a shooting lane, a flank and the bumper stand where the feed to them is
   worth most inside their own ice, all through `offensive_station_target`.
   Only the bumper sets for a one-timer; a flank takes the feed and plays it.
+- **The low three do not back off the one on our point man.** One man high
+  means the numbers read (`may_hold_forward_stand`) finds no support behind a
+  flank or the bumper whenever he carries, and the kill's one below him is a
+  man behind their stands. They hold through exactly that: one attacker behind
+  the stand, our puck goal-side of him. Never widen it to the point man, who is
+  the last layer, nor to a man behind the puck.
 
 The carrier's compete is untouched: the shape changes who stands where, and the
 passes are found by the same search.

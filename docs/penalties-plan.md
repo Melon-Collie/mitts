@@ -387,9 +387,16 @@ The bots learn each rule in the phase that adds it.
     6 to 9 m out and the keeper's live read of every one was 0; the bumper's
     were worth 0.04 to 0.17. The pass model prices the flank's one-timer over
     the shot's bar where the keeper's read does not.
-  - **The flanks back off while the point man carries with the one above
-    them**: the station read (`offensive_station_target`) sees a man of
-    theirs behind their stands and nobody but the carrier home.
+  - **The low three hold while the point man carries.** The shape has one
+    man high, so the shared station read finds nobody home behind a flank or
+    the bumper whenever he has the puck, and the kill's one, on him, is a man
+    behind their stands. They keep their stands through that one man while
+    our puck is goal-side of him (`AIRolePowerPlay._through_station_read`);
+    a man behind the puck, or a second behind the stand, backs them off as
+    it does any station. What it gives up is the layer behind a point man
+    who is stripped. Same instrument, 96 possessions: shot 0.500 ± 0.051,
+    slot shot 0.188 ± 0.040, set read 0.0183 ± 0.0072, 46 turnovers, each
+    inside the noise of the arm before it.
   - **Up the ice it is a passive 1-3** (decided 2026-11-12). A team a man
     down never forechecks: their puck outside our zone is always the set shape
     (`TeamBrain`), and the men a forecheck would send deep are the ones that
