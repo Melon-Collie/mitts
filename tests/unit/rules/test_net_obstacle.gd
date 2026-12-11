@@ -83,3 +83,48 @@ func test_pinned_against_the_mesh_slides_the_aim_laterally() -> void:
 	var out: Vector3 = AINetObstacle.net_safe_blade_target(from, through)
 	assert_gt(out.x, from.x + 0.5, "slides laterally toward the +X post exit")
 	assert_almost_eq(out.z, from.z, 0.01, "no component into the mesh")
+
+
+# ── AIArrival.steer_point ─────────────────────────────────────────────────────
+
+func _steer(from: Vector3, dest: Vector3) -> Vector3:
+	return AIArrival.steer_point(from, dest, Vector3.ZERO, AIArrival.SKATER_REF_SPEED_M_S,
+			AIArrival.SHED_ACCEL_DEFAULT_M_S2)
+
+
+func test_a_body_in_front_steers_round_the_cage_to_a_spot_behind_it() -> void:
+	for end: float in [1.0, -1.0]:
+		var from := Vector3(0.8, 0.0, end * (GOAL_Z - 6.0))
+		var dest := Vector3(-0.2, 0.0, end * (GOAL_Z + 2.0))
+		var wp: Vector3 = _steer(from, dest)
+		assert_ne(wp, dest, "the straight line runs through the cage")
+		assert_false(AINetObstacle.pass_lane_blocked_by_net(from, wp),
+				"the way to the waypoint is clear of the frame: %s" % wp)
+		assert_gt(wp.x, GameRules.NET_BACK_HALF_WIDTH, "round the post on his own side")
+
+
+func test_a_clear_line_is_steered_straight() -> void:
+	var dest := Vector3(4.0, 0.0, GOAL_Z + 2.0)
+	assert_eq(_steer(Vector3(6.0, 0.0, GOAL_Z - 6.0), dest), dest)
+	var up_ice := Vector3(3.0, 0.0, 5.0)
+	assert_eq(_steer(Vector3(-3.0, 0.0, 0.0), up_ice), up_ice)
+
+
+func test_a_man_at_the_crease_top_leaves_it_straight() -> void:
+	var from := Vector3(0.3, 0.0, GOAL_Z - 0.3)
+	var dest := Vector3(2.0, 0.0, GOAL_Z - 8.0)
+	assert_eq(_steer(from, dest), dest, "inside the body's margin, but not through the frame")
+
+
+func test_a_puck_against_the_back_of_the_cage_is_gone_round_to() -> void:
+	var from := Vector3(0.5, 0.0, GOAL_Z - 5.0)
+	var dest := Vector3(0.0, 0.0, GOAL_Z + GameRules.NET_DEPTH + 0.3)
+	assert_ne(_steer(from, dest), dest)
+	var beside := Vector3(GameRules.NET_BACK_HALF_WIDTH + 0.3, 0.0, GOAL_Z + 0.5)
+	assert_eq(_steer(Vector3(6.0, 0.0, GOAL_Z + 0.5), beside), beside,
+			"one lying beside it is come straight to")
+
+
+func test_a_spot_inside_the_frame_is_left_alone() -> void:
+	var inside := Vector3(0.0, 0.0, GOAL_Z + 0.5)
+	assert_eq(_steer(Vector3(0.0, 0.0, GOAL_Z - 6.0), inside), inside)
