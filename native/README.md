@@ -88,10 +88,17 @@ editor.
 Players never build anything: `deploy.yml` and `deploy-steam.yml` cross-
 compile the Windows `template_release` DLL with mingw-w64 (statically linked
 runtime, no extra dependencies) before the Godot export, and the export packs
-whatever the `.gdextension` manifest references. A missing DLL ships a
-working game that silently runs the GDScript fallback — the boot log and the
-debug digest's `native_kernels` field are how you catch that, in a shipped
-build exactly as on a dev machine.
+whatever the `.gdextension` manifest references. The Linux `.so` is built
+inside the Steam Runtime SDK container (`.github/scripts/
+build-native-linux-release.sh`) rather than with the runner's g++, whose glibc
+is newer than an un-updated Steam Deck's; `check-glibc-floor.sh` fails the
+deploy if the library asks for more than that runtime has.
+
+A library that is missing or refused by the loader ships a working game on the
+GDScript fallback, at several times the main-thread cost. An exported build
+says so on the title card (`NativeKernels.export_is_on_fallback`); the boot log
+and the debug digest's `native_kernels` field carry it too, in a shipped build
+exactly as on a dev machine.
 
 ## Verifying a port
 

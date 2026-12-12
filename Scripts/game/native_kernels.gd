@@ -26,6 +26,16 @@ static func active() -> bool:
 	return loaded_count() == KERNEL_CLASSES.size()
 
 
+# An editor run or a fresh clone is on the fallback by design; a build shipped
+# to a player on it lost its library to the loader.
+static func export_is_on_fallback() -> bool:
+	return is_fallback_in_export(OS.has_feature("template"), loaded_count())
+
+
+static func is_fallback_in_export(is_export: bool, loaded: int) -> bool:
+	return is_export and loaded < KERNEL_CLASSES.size()
+
+
 static func summary() -> String:
 	var loaded: int = loaded_count()
 	if loaded == KERNEL_CLASSES.size():

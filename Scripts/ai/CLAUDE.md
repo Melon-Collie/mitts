@@ -293,6 +293,17 @@ stick-reach toward our own net so the approach arrives on the inside lane and th
 carrier's only escape is outside; a straight-line chase lets them cut to the
 middle. Loose pucks get the raw intercept — there is no carrier to angle off.
 
+**A cage in the way is gone round, by the route the clock prices.** Any steer
+but a carrier's (his carry search routes him at his own mouth's keep-out) is
+sent to `AIArrival.steer_point`: the anchor, or the first waypoint of the
+arrival clock's route round a cage its straight line runs through, pace carried
+through it. The chase's blade-first pull-short is not taken across a cage: short
+of a puck behind the net is a spot inside it, and the chaser stood on the front
+of the frame (`tests/instruments/ai/test_net_routing_sweep.gd`). Behind our own
+net the post he comes past is the one on the side the puck is MET, not the side
+it is on: a rim still coming round the boards otherwise sends him to the wrong
+post until it crosses behind the cage.
+
 **A pass in reach is played where the stick gets on it.** A loose puck whose path
 comes within a stride of the stick is chased to the first point the stick can
 reach in time (`AILoosePuckChase.reach_meet_time`, stick out), not to where the

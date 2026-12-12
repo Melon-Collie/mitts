@@ -62,9 +62,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .scons-cache
-          key: scons-release-${{ runner.os }}-${{ steps.gdcpp.outputs.sha }}-${{ hashFiles('native/src/**', 'native/SConstruct', 'native/build_profile.json') }}
+          key: scons-release-sniper-${{ runner.os }}-${{ steps.gdcpp.outputs.sha }}-${{ hashFiles('native/src/**', 'native/SConstruct', 'native/build_profile.json') }}
           restore-keys: |
-            scons-release-${{ runner.os }}-${{ steps.gdcpp.outputs.sha }}-
+            scons-release-sniper-${{ runner.os }}-${{ steps.gdcpp.outputs.sha }}-
 
       # mingw and wine come out of this cache offline, so a slow Ubuntu mirror
       # only costs the run that has to refill it. A save is keyed by run, so
@@ -92,7 +92,8 @@ jobs:
       # native/mitts_native.gdextension is missing — so each exported preset
       # needs its build here: the Windows DLL cross-compiled with mingw-w64
       # (godot-cpp statically links the runtime, so no extra dependencies)
-      # and the Linux .so with the runner's host g++.
+      # and the Linux .so in the Steam Runtime SDK container, so it loads on
+      # the glibc a Steam Deck has.
       - name: Build native GDExtension (Windows + Linux release)
         timeout-minutes: 10
         env:
@@ -101,8 +102,7 @@ jobs:
           cd native
           scons platform=windows arch=x86_64 target=template_release use_mingw=yes \
                 build_profile=build_profile.json -j"$(nproc)"
-          scons platform=linux arch=x86_64 target=template_release \
-                build_profile=build_profile.json -j"$(nproc)"
+          bash ../.github/scripts/build-native-linux-release.sh
           ls -la bin/
 
       # The Windows exe icon + version strings are embedded by rcedit (run
