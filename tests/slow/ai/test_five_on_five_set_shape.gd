@@ -10,9 +10,14 @@ extends GutTest
 # A role test sees one body; only the whole team can show the layer holding.
 #
 # Real bots on both sides (the duel harness, its static keepers), so their
-# carrier passes and shoots as he reads it. Per start, three readings, the
+# carrier passes and shoots as he reads it, and a rush is chaotic: the same
+# start reads a different back line on another machine's arithmetic, and any
+# change to what a bot decides moves which starts go wrong. So each of the 12
+# starts is run at NUDGES (lane, our forwards' depth, speed), and what is held
+# is a share of the 96 rushes, never one rush. Per rush, three readings, the
 # first two asserted:
-#   formed — ours goal-side of the carrier as he crosses our blue line;
+#   formed — ours goal-side of the carrier as he crosses our blue line; under
+#            two is a thin back line;
 #   open   — share of ticks with one of theirs inside our blue line and none of
 #            ours goal-side of him (an odd man behind the layer);
 #   shot   — where their first shot comes from (metres off our net), if any
@@ -22,14 +27,18 @@ extends GutTest
 #
 # Team 0 (them) attacks -Z; team 1 (us) defends it.
 #
-# Reference readings: the back line is never thinner than two at entry, and
-# the open share over the 12 starts is 0.150 — four starts each with one
-# stretch of 48–121 ticks of the middle man driving the net off the puck once
-# it has gone wide. The share is lumpy: one such stretch moves it 2–5 points,
-# and nudging the starts (lane ±0.3 m, forwards ±0.5 m, speed ±0.2 m/s; 84
-# rushes) reads 0.050 while moving which starts carry one. The ceiling is the
-# reading plus one stretch.
-const MAX_OPEN_SHARE: float = 0.20
+# Reference readings over the 96: one thin back line, and an open share of
+# 0.03 to 0.05. A start whose line does not form is thin at most of its eight
+# nudges, so the thin ceiling sits under one start's worth and well over the
+# one-in-96 the shape gives up; the open ceiling is twice its reading.
+const MAX_THIN_RUSHES: int = 4
+const MAX_OPEN_SHARE: float = 0.10
+# (lane m, our forwards' depth m, speed m/s) added to a start.
+const NUDGES: Array[Vector3] = [
+	Vector3.ZERO, Vector3(0.3, 0.0, 0.0), Vector3(-0.3, 0.0, 0.0),
+	Vector3(0.0, 0.5, 0.0), Vector3(0.0, -0.5, 0.0), Vector3(0.0, 0.0, 0.2),
+	Vector3(0.0, 0.0, -0.2), Vector3(0.15, 0.25, 0.1),
+]
 
 const Duel := preload("res://tests/unit/ai/duel_harness.gd")
 
@@ -153,27 +162,36 @@ static func _goal_side_of(duel: Object, pos: Vector3) -> int:
 func test_a_failed_forecheck_sets_the_1_1_3_and_it_holds() -> void:
 	var thin: Array[String] = []
 	var slot_shots: Array[String] = []
+	var rushes: int = 0
 	var open_sum: int = 0
 	var zone_sum: int = 0
 	for speed: float in [7.0, 8.5]:
 		for fwd_z: float in [RUSH_Z + 4.0, RUSH_Z + 8.0]:
 			var row: String = "  v%.1f fwds z%+.0f :" % [speed, fwd_z]
 			for cx: float in [-6.0, 0.0, 6.0]:
-				var r: Rush = _rush(cx, fwd_z, speed)
-				var label := "v%.1f/z%.0f/c%.0f" % [speed, fwd_z, cx]
-				open_sum += r.open_ticks
-				zone_sum += r.zone_ticks
-				row += "  c%+2.0f formed %d open %3d/%3d %4s%s" % [cx, r.formed,
-						r.open_ticks, r.zone_ticks, r.outcome,
-						"@%.1f" % r.shot_at.distance_to(NET) if r.shot_at.is_finite()
-						else ("@z%+.0f" % r.won_z if r.won_z < INF else "")]
-				if r.formed != -1 and r.formed < 2:
-					thin.append(label)
-				if r.in_slot():
-					slot_shots.append(label)
+				var formed: String = ""
+				var open_ticks: int = 0
+				var zone_ticks: int = 0
+				for k: int in NUDGES.size():
+					var nudge: Vector3 = NUDGES[k]
+					var r: Rush = _rush(cx + nudge.x, fwd_z + nudge.y, speed + nudge.z)
+					var label := "v%.1f/z%.0f/c%.0f/n%d" % [speed, fwd_z, cx, k]
+					rushes += 1
+					open_ticks += r.open_ticks
+					zone_ticks += r.zone_ticks
+					formed += "-" if r.formed == -1 else str(r.formed)
+					if r.formed != -1 and r.formed < 2:
+						thin.append(label)
+					if r.in_slot():
+						slot_shots.append(label)
+				open_sum += open_ticks
+				zone_sum += zone_ticks
+				row += "  c%+2.0f formed %s open %4d/%4d" % [cx, formed, open_ticks, zone_ticks]
 			gut.p(row)
 	var open_share: float = float(open_sum) / maxf(float(zone_sum), 1.0)
-	gut.p("  → back line thin at entry %d %s | open %.0f%% of zone ticks | slot shots %d %s"
-			% [thin.size(), str(thin), open_share * 100.0, slot_shots.size(), str(slot_shots)])
-	assert_eq(thin.size(), 0, "the back line was not set when he got there: %s" % str(thin))
+	gut.p("  → %d rushes | back line thin at entry %d %s | open %.1f%% of zone ticks | slot shots %d %s"
+			% [rushes, thin.size(), str(thin), open_share * 100.0, slot_shots.size(),
+			str(slot_shots)])
+	assert_lte(thin.size(), MAX_THIN_RUSHES,
+			"the back line was not set when he got there: %s" % str(thin))
 	assert_lte(open_share, MAX_OPEN_SHARE, "an odd man stood behind the layer too long")
