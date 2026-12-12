@@ -324,11 +324,6 @@ func _glided_there() -> bool:
 			and absf(wrapf(route.facing - yaw, -PI, PI)) < 1e-5
 
 
-# Whether he has been given where to be (`route`), not a move.
-func has_goal() -> bool:
-	return _goal
-
-
 # The fastest way's time to where he is asked to be, from where he is now and
 # at rest; 0 there.
 func time_to_goal() -> float:
