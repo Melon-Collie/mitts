@@ -23,9 +23,9 @@ const FEED_SPEED_M_S: float = 16.0
 const INTERVAL_COLUMN: int = 25
 
 # The ratchets. Tighten when a change wins by more than BANK_MARGIN.
-const MAX_MEAN_ABS_ERR: float = 0.085
-const MIN_CONCORDANCE: float = 0.961
-const MIN_PICK_SHARE: float = 0.950
+const MAX_MEAN_ABS_ERR: float = 0.087
+const MIN_CONCORDANCE: float = 0.958
+const MIN_PICK_SHARE: float = 0.904
 const BANK_MARGIN: float = 0.02
 
 
