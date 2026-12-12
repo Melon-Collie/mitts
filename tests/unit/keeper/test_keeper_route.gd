@@ -181,10 +181,10 @@ func test_he_turns_on_the_way_or_before_his_feet_move() -> void:
 # on the way and his skates catch up as he sets, with no pivot of its own and
 # no rotation on his knees. Turned further, his trunk stays square on the way.
 func test_his_trunk_leads_toward_a_spot_down() -> void:
-	var spot := Vector2(0.9, -0.1)
+	var spot := Vector2(0.9, -1.1)
 	var within: float = KeeperMotor.LEAD_MAX_RAD * 0.8
 	for turn: float in [within, -within, KeeperMotor.LEAD_MAX_RAD * 1.5]:
-		_place(R.FEET, Vector2.ZERO, 0.0)
+		_place(R.FEET, Vector2(0.0, -1.0), 0.0)
 		_motor.go_to(spot, turn, R.DOWN)
 		var led: bool = absf(turn) <= KeeperMotor.LEAD_MAX_RAD
 		var what: String = "turned %.2f" % turn
@@ -359,15 +359,16 @@ func test_a_facing_moved_mid_pivot_is_turned_on_to() -> void:
 # The last order wins: a move asked for drops the goal; a goal drops the moves
 # still waiting.
 func test_the_last_order_wins() -> void:
-	_motor.go_to(Vector2(1.0, 0.0), 0.0)
-	_motor.push_to(Vector2(-0.5, 0.0))
+	_place(R.FEET, Vector2(0.0, -1.0), 0.0)
+	_motor.go_to(Vector2(1.0, -1.0), 0.0)
+	_motor.push_to(Vector2(-0.5, -1.0))
 	_run_checked("asked after the goal")
 	assert_almost_eq(_motor.x, -0.5, 1e-4)
-	_motor.push_to(Vector2(0.5, 0.0))
-	_motor.c_cut_to(Vector2(0.5, -0.5))
-	_motor.go_to(Vector2(-0.8, 0.0), 0.0)
+	_motor.push_to(Vector2(0.5, -1.0))
+	_motor.c_cut_to(Vector2(0.5, -1.5))
+	_motor.go_to(Vector2(-0.8, -1.0), 0.0)
 	_run_checked("a goal after the asks")
-	assert_almost_eq(Vector2(_motor.x, _motor.z), Vector2(-0.8, 0.0), Vector2.ONE * 1e-4)
+	assert_almost_eq(Vector2(_motor.x, _motor.z), Vector2(-0.8, -1.0), Vector2.ONE * 1e-4)
 
 
 # Down, a spot within his knees' reach he scoots to, whichever way it lies,

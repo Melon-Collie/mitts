@@ -56,6 +56,9 @@ const CATCH_HOLD_S: float = 1.0
 # puck's own radius: the carrier's blade the puck lies against stands between
 # them.
 const POKE_CONTACT_M: float = 0.02
+# Rounds of moving a hand off a post and solving him again: a forearm follows
+# its hand by only part of the way, so one move leaves it short.
+const LIMB_ROUNDS: int = 6
 
 var motor := KeeperMotor.new()
 var brain := KeeperPositioning.new()
@@ -325,8 +328,10 @@ func _play(delta: float) -> void:
 		_reach_wide()
 		_set_hands()
 	_ticks += 1
+	var came_from := Vector2(motor.x, motor.z)
 	motor.step(delta)
 	_place_body()
+	_stop_on_the_iron(came_from)
 	_stick_step(delta)
 	_smother(in_net)
 
@@ -346,7 +351,21 @@ func _reach_wide() -> void:
 		return
 	var mirrored: bool = _keeper.skeleton.mirrored
 	var side: float = reach.plan(play.puck, motor, mirrored, _keeper.skeleton.world_side(out.side))
+	if brain.planted and not _pad_leads_to_the_plant(side):
+		return
 	out.asked = KeeperReach.own_side(side, mirrored)
+
+
+# Whether a pad out to `side` (keeper space) goes with his way to the plant he
+# is asked to: on it already, or the plant lying to that side of where it
+# faces him by no more than a slide goes off its line, so the slide there is
+# one that pad leads. Any other way there the pad would turn him side-on to.
+func _pad_leads_to_the_plant(side: float) -> bool:
+	var to: Vector2 = motor.route.spot - Vector2(motor.x, motor.z)
+	if to.length() <= KeeperPositioning.SEAL_NEAR_M:
+		return true
+	var across := Vector2(cos(motor.route.facing), -sin(motor.route.facing)) * side
+	return to.normalized().dot(across) >= cos(KeeperSlide.MAX_OFF_LINE_RAD)
 
 
 # His hands set for a carrier of theirs he is down against (KeeperHandsLow),
@@ -726,6 +745,25 @@ func _place_on_motor() -> void:
 	_seat(_keeper_pose)
 
 
+# The posts are solid to him (KeeperIron): run onto one, he is moved back off
+# it, the move under way with him; a hand or his stick in one is moved off it
+# by itself and he is solved again. He comes off a post on the side he came
+# onto it from, `came_from`, where he was before this tick's move.
+func _stop_on_the_iron(came_from: Vector2) -> void:
+	motor.post.iron.mirrored = _keeper.skeleton.mirrored
+	var push: Vector2 = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false,
+			KeeperIron.PARTS, false, motor.off_a_post_toward(came_from))
+	var was := Vector2(motor.x, motor.z)
+	motor.shove(push)
+	if was != Vector2(motor.x, motor.z):
+		goalie.global_transform = _net * Transform3D(Basis(Vector3.UP, motor.yaw), Vector3(motor.x, 0.0, motor.z))
+		_report_state()
+	for _round: int in LIMB_ROUNDS:
+		if not KeeperIron.limbs_off(_keeper_pose, _keeper.skeleton, _seat_boxes, Vector2(motor.x, motor.z), motor.yaw):
+			break
+		_seat(_keeper_pose)
+
+
 # `at` in the rink, in his authored space (KeeperPose's): from where the motor
 # has him, turned his way, reflected for a right-catcher.
 func _in_his_space(at: Vector3) -> Vector3:
@@ -739,14 +777,10 @@ func _in_his_space(at: Vector3) -> Vector3:
 func _seat(p: KeeperPose) -> void:
 	if not _keeper.apply_pose(p):
 		return
-	if seat_places_only:
-		for part: int in KeeperGear.PART_COUNT:
-			if goalie.places_save_box(part):
-				goalie.seat_save_box(part, KeeperGear.box(_keeper.skeleton, part))
-		return
 	KeeperGear.boxes(_keeper.skeleton, _seat_boxes)
 	for part: int in KeeperGear.PART_COUNT:
-		goalie.seat_save_box(part, _seat_boxes[part])
+		if not seat_places_only or goalie.places_save_box(part):
+			goalie.seat_save_box(part, _seat_boxes[part])
 
 
 # On a client, the snapshots' poses blended as their roots are

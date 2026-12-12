@@ -73,6 +73,8 @@ var _spot_since: float = 0.0
 var _skate: bool = false
 # A butterfly dropped into from a glide, let go as it lands (`_drop_carrying`).
 var _landing: bool = false
+# Where the low save under way lies clear of the posts (`off_a_post_toward`).
+var _lands_at := Vector2.ZERO
 # Frozen where he is and turned as he is (`freeze`), no move started.
 var _frozen: bool = false
 var _frozen_at := Vector2.ZERO
@@ -101,18 +103,61 @@ func _init() -> void:
 # Be on his feet at `spot` facing `facing`, or down at `spot` (`on` Rest.DOWN);
 # on his feet, the spot moving at `velocity`, or skated to however far it is
 # (`skate`: he goes at once, whichever way it lies, turning as he goes, and
-# stops on it).
+# stops on it). A spot on his feet is moved clear of the posts; one off his feet
+# is not, since cleared from where he is it would move as he does.
 func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector2.ZERO,
 		skate: bool = false) -> void:
 	_queue.clear()
 	_goal = true
 	route.rest = on
-	route.spot = spot
+	route.spot = post.iron.clear(spot, facing, _stance_at(on), Vector2(x, z)) if on == Rest.FEET else spot
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
 	_skate = skate and on == Rest.FEET
 	_spot_since = 0.0
 	_retarget()
+
+
+# The stance he comes to rest in for a goal on `on` (Rest), for the iron.
+func _stance_at(on: int) -> int:
+	if on != Rest.FEET:
+		return KeeperIron.Stance.BUTTERFLY
+	return KeeperIron.Stance.LOW_READY if low_ready.asked else KeeperIron.Stance.READY
+
+
+# Moved bodily by `push`, off a post his gear ran onto (KeeperIron.out): the
+# move under way goes with him, less the speed it had into the post.
+func shove(push: Vector2) -> void:
+	if push == Vector2.ZERO:
+		return
+	x += push.x
+	z += push.y
+	if _frozen:
+		_frozen_at += push
+	match _mover:
+		Mover.FOOTWORK:
+			_anchor += push
+		Mover.SLIDE:
+			slide.shove(push)
+		Mover.POST:
+			post.shove(push)
+		Mover.NONE:
+			if rest == Rest.POST:
+				post.shove(push)
+		Mover.SAVE:
+			save_move.x += push.x
+			save_move.z += push.y
+			save_move.velocity = _off(save_move.velocity, push)
+		Mover.GLIDE:
+			glide.x += push.x
+			glide.z += push.y
+			glide.velocity = _off(glide.velocity, push)
+
+
+# `velocity` less what of it goes against `push`.
+static func _off(velocity: Vector2, push: Vector2) -> Vector2:
+	var way: Vector2 = push.normalized()
+	return velocity - way * minf(velocity.dot(way), 0.0)
 
 
 # Be sealed in the RVH on the post at `iron` on `side`.
@@ -233,10 +278,26 @@ func save(low: int, side: float) -> void:
 	knee_shuffle.cut()
 	hands_low.cut()
 	save_move.start(_cut, low, side, Vector2(x, z), _velocity)
+	save_move.landing(_cut)
+	_lands_at = post.iron.clear_posed(_cut, Vector2(x, z), yaw)
 	footwork.set_still()
 	lead = 0.0
 	_queue.clear()
 	_mover = Mover.SAVE
+
+
+# The place a post he runs onto moves him toward (KeeperIron.out's `from`):
+# where he was, `was`, so he comes off it on the side he came onto it from;
+# on his feet with a spot to be on, that spot, so turning into a post beside
+# it gives way toward where he is going; going down into a low save, the nearest place its stance lies clear of the
+# posts, so a pad coming down onto one slides him along to where it lies
+# inside it, not out from his net.
+func off_a_post_toward(was: Vector2) -> Vector2:
+	if _mover == Mover.SAVE and save_move.state == KeeperSaveMove.State.GOING:
+		return _lands_at
+	if _goal and rest == Rest.FEET and route.rest == Rest.FEET:
+		return route.spot
+	return was
 
 
 # The shot a save was made for is over.
@@ -819,6 +880,7 @@ func wire(w: KeeperWire) -> void:
 	_spot_since = w.s32(_spot_since, KeeperWire.MS)
 	_skate = w.bit(_skate)
 	_landing = w.bit(_landing)
+	_lands_at = w.v2_16(_lands_at, KeeperWire.MM)
 	_frozen = w.bit(_frozen)
 	_frozen_at = w.v2_16(_frozen_at, KeeperWire.MM)
 	_frozen_yaw = w.s32(_frozen_yaw, KeeperWire.ANGLE)

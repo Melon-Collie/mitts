@@ -1089,8 +1089,8 @@ func _carry_to_post(side: float) -> Vector2:
 
 
 # In tight beside the post he is down in the butterfly on it: his pad seals the
-# ice inside the post against a puck jammed in, and he is turned toward the
-# carrier no further than a slide back across to the far post still goes.
+# ice inside the post against a puck jammed in, and he is asked to turn toward
+# the carrier no further than a slide back across to the far post still goes.
 func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 	var pose := KeeperPose.new()
 	var skel := KeeperSkeleton.new()
@@ -1102,8 +1102,53 @@ func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 		_motor.pose(pose)
 		skel.pose(pose)
 		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
-		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: turned no further than a slide" % what)
+		assert_lte(absf(_motor.route.facing), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: asked to turn no further than a slide" % what)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + KeeperRoute.DOWN_FACED_RAD + 1e-4,
+				"%s: turned no further than that and what his trunk makes up" % what)
 		assert_gt(-side * _motor.yaw, 0.0, "%s: turned toward the carrier" % what)
+
+
+# Down for a carrier in front of him who then walks the puck out wide of the
+# post at a sharp angle, never driving at it: the post is his there too, planted
+# on it with the ice inside it sealed, not laid along the puck's line with the
+# post open behind his pad.
+func test_down_for_a_carrier_who_walks_wide_of_the_post_he_plants_on_it() -> void:
+	var pose := KeeperPose.new()
+	var skel := KeeperSkeleton.new()
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.loose = false
+		_brain.play.theirs = true
+		_motor = KeeperMotor.new()
+		_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+		var what: String = "%+.0f" % side
+		var puck := Vector2(0.0, -7.0)
+		var was_down: bool = false
+		var tick: int = 0
+		for leg: Array in [[Vector2(0.0, -2.2), 5.0], [Vector2(1.3 * side, -0.4), 3.0]]:
+			var to: Vector2 = leg[0]
+			var held: float = 0.0
+			while held < 1.5:
+				var v: Vector2 = (to - puck).normalized() * float(leg[1]) if puck != to else Vector2.ZERO
+				puck = puck.move_toward(to, float(leg[1]) * DT)
+				if puck == to:
+					held += DT
+				if tick % PLANNER_EVERY == 0:
+					_brain.decide(puck, v, _motor)
+				_motor.step(DT)
+				tick += 1
+			was_down = was_down or _brain.kept_down
+		assert_true(was_down, "%s: down for him in front first" % what)
+		assert_eq(_brain.zone, Z.SHARP, "%s: the puck at a sharp angle" % what)
+		assert_true(_brain.planted, "%s: planted on the post" % what)
+		assert_eq(_motor.rest, R.DOWN, "%s: down throughout" % what)
+		_motor.pose(pose)
+		skel.pose(pose)
+		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
+		assert_lte(absf(_motor.route.facing), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: asked to turn no further than a slide" % what)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + KeeperRoute.DOWN_FACED_RAD + 1e-4,
+				"%s: turned no further than that and what his trunk makes up" % what)
 
 
 # From the plant, the carrier cuts across the top of the crease to the far
@@ -1236,3 +1281,24 @@ func test_in_tight_he_goes_down_on_the_pucks_line() -> void:
 				"%s: on the puck's line" % what)
 		assert_almost_eq(_forward(_motor.yaw).dot((puck - at).normalized()), 1.0,
 				1.0 - cos(KeeperRoute.DOWN_FACED_RAD), "%s: square to it" % what)
+
+
+# Down with the carrier at a sharp angle further off the post than he plants
+# for: the plan is the same every time it is asked, never the plant one time
+# and his feet the next.
+func test_down_with_a_carrier_wide_beyond_the_plant_his_plan_holds() -> void:
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.loose = false
+		_brain.play.theirs = true
+		_motor = KeeperMotor.new()
+		_motor.rest = R.DOWN
+		var off: float = KeeperPositioning.TIGHT_M + 2.0 * KeeperPositioning.MARGIN_M
+		var puck := Vector2(side * (GameRules.NET_HALF_WIDTH + off), -0.6)
+		_brain.decide(puck, Vector2.ZERO, _motor)
+		assert_eq(_brain.zone, Z.SHARP, "%+.0f: the puck at a sharp angle" % side)
+		var first: bool = _brain.planted
+		for i: int in 6:
+			_brain.decide(puck, Vector2.ZERO, _motor)
+			assert_eq(_brain.planted, first, "%+.0f: asked again (%d), the same plan" % [side, i])

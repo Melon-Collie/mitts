@@ -9,7 +9,7 @@ class_name AITipFieldData
 # front (CURSOR_SPAN_M either side at CURSOR_STEP_M): G goal, s save, P post,
 # w wide, b off his body, - not touched, x touched twice.
 
-const FINGERPRINT: String = "d967a0e2092755fd150daed7fd0a0e72"
+const FINGERPRINT: String = "e5c54dc8493043d46d76e8371ecfff35"
 const SPOT_X: Array[float] = [-12.0, -10.0, -8.0, -4.0, 0.0, 4.0, 8.0, 10.0, 12.0]
 const SPOT_FWD: Array[float] = [4.0, 6.0, 9.5, 15.0, 19.5]
 const TIP_ALONG_M: Array[float] = [2.5, 3.5, 5.0]
@@ -17,7 +17,7 @@ const ROWS: Array[String] = [
 	"0\t-12.00\t4.00\t2.50\t0\twwwwwwwwwwwwwwwwwGGGwwwwwwwsssssssssw",
 	"1\t-12.00\t4.00\t2.50\t1\twwwwwwwwwwwwwwwwwGGGwwwwwwwssssssssww",
 	"2\t-12.00\t4.00\t2.50\t2\twwwwwwwwwwwwwwwwPGGGwwwwwwwwsssssssww",
-	"3\t-12.00\t4.00\t2.50\t3\twwwwwwwwwwwwwwwwPGGGwwwwwwwssssssssww",
+	"3\t-12.00\t4.00\t2.50\t3\twwwwwwwwwwwwwwwwPGGGwwwwwwwsssssssssw",
 	"4\t-10.00\t4.00\t2.50\t0\twwwwwwwwwwwwwwwwPGGGwwwwwwwssssssssww",
 	"5\t-10.00\t4.00\t2.50\t1\twwwwwwwwwwwwwwwwPGGGwwwwwwwssssssswww",
 	"6\t-10.00\t4.00\t2.50\t2\twwwwwwwwwwwwwwwwPGGGwwwwwwwwsssssswww",
@@ -44,14 +44,14 @@ const ROWS: Array[String] = [
 	"27\t8.00\t4.00\t2.50\t3\twwsssssssswwwwwwPGGGGwwwwwwwwwwwwwwww",
 	"28\t10.00\t4.00\t2.50\t0\twwwssssssswwwwwwwGGGPwwwwwwwwwwwwwwww",
 	"29\t10.00\t4.00\t2.50\t1\twwwssssssswwwwwwwGGGPwwwwwwwwwwwwwwww",
-	"30\t10.00\t4.00\t2.50\t2\twwwsssssswwwwwwwwGGGPwwwwwwwwwwwwwwww",
+	"30\t10.00\t4.00\t2.50\t2\twwssssssswwwwwwwwGGGPwwwwwwwwwwwwwwww",
 	"31\t10.00\t4.00\t2.50\t3\twwssssssswwwwwwwwGGGGwwwwwwwwwwwwwwww",
 	"32\t12.00\t4.00\t2.50\t0\twwsssssssswwwwwwwGGGwwwwwwwwwwwwwwwww",
 	"33\t12.00\t4.00\t2.50\t1\twwsssssssswwwwwwwGGGwwwwwwwwwwwwwwwww",
 	"34\t12.00\t4.00\t2.50\t2\twwssssssswwwwwwwwGGGPwwwwwwwwwwwwwwww",
-	"35\t12.00\t4.00\t2.50\t3\twssssssssswwwwwwwGGGPwwwwwwwwwwwwwwww",
+	"35\t12.00\t4.00\t2.50\t3\twsssssssswwwwwwwwGGGPwwwwwwwwwwwwwwww",
 	"36\t-12.00\t6.00\t2.50\t0\twwwwwwwwwwwwwwwPGGGGGwwwwwsssswssssss",
-	"37\t-12.00\t6.00\t2.50\t1\twwwwwwwwwwwwwwwPGGGGGwwwwsssssssssssw",
+	"37\t-12.00\t6.00\t2.50\t1\twwwwwwwwwwwwwwwPGGGGGwwwwwssssssssssw",
 	"38\t-12.00\t6.00\t2.50\t2\twwwwwwwwwwwwwwwPGGGGGwwwwwssssssssssw",
 	"39\t-12.00\t6.00\t2.50\t3\twwwwwwwwwwwwwwwGGGGGGwwwwwwssssssssss",
 	"40\t-12.00\t6.00\t3.50\t0\twwwwwwwwwwwwwwwwPGGGGwwwwsssssswwwwww",
@@ -115,7 +115,7 @@ const ROWS: Array[String] = [
 	"98\t10.00\t6.00\t3.50\t2\twwwwwwsssssswwwwGGGGGwwwwwwwwwwwwwwww",
 	"99\t10.00\t6.00\t3.50\t3\twwwwwsssssssswwwGGGGGwwwwwwwwwwwwwwww",
 	"100\t12.00\t6.00\t2.50\t0\twsssssssssswwwwwGGGGGPwwwwwwwwwwwwwww",
-	"101\t12.00\t6.00\t2.50\t1\twssssssssssswwwwGGGGGPwwwwwwwwwwwwwww",
+	"101\t12.00\t6.00\t2.50\t1\twsssssssssswwwwwGGGGGPwwwwwwwwwwwwwww",
 	"102\t12.00\t6.00\t2.50\t2\twsssssssssswwwwwGGGGGPwwwwwwwwwwwwwww",
 	"103\t12.00\t6.00\t2.50\t3\twssssssssswwwwwwGGGGGGwwwwwwwwwwwwwww",
 	"104\t12.00\t6.00\t3.50\t0\twwwwwwsssssswwwwGGGGPwwwwwwwwwwwwwwww",
