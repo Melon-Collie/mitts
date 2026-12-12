@@ -264,6 +264,13 @@ func _sync_dangle_config() -> void:
 
 
 # Two tied sticks push against each other: both blades chase at the tie's speed.
+# A wrister's wind-up, whose blade is uncapped along the shot's axis. The
+# puckless WRISTER_AIM is a hit's swing and keeps the dangle's cap: the blade's
+# pace is the hit's.
+func _winding_wrister() -> bool:
+	return _controller.get_shot_state() == State.WRISTER_AIM and _controller.has_puck
+
+
 func _blade_speed_cap() -> float:
 	if _skater != null and _skater.stick_tied:
 		return minf(_controller.max_blade_speed, StickCheckRules.TIE_BLADE_SPEED_M_S)
@@ -431,8 +438,7 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 		# It owns the smoothing state; the returned smoothed blade is mirrored
 		# because the hand solve below reads _smoothed_blade_world.
 		_smoothed_blade_world = _native_dangle.advance(
-				target_blade_world, skater_pos, delta,
-				_controller.get_shot_state() == State.WRISTER_AIM)
+				target_blade_world, skater_pos, delta, _winding_wrister())
 		_smoothed_blade_initialized = true
 	else:
 		if not _smoothed_blade_initialized:
@@ -461,7 +467,7 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 			# the off-axis dangle stays capped at the build's max_blade_speed.
 			var axis_vec: Vector3 = _smoothed_blade_world - skater_pos
 			axis_vec.y = 0.0
-			if _controller.get_shot_state() == State.WRISTER_AIM and axis_vec.length_squared() > 0.0001:
+			if _winding_wrister() and axis_vec.length_squared() > 0.0001:
 				var axis: Vector3 = axis_vec.normalized()
 				var on_axis: Vector3 = axis * step.dot(axis)
 				var off_axis: Vector3 = step - on_axis
@@ -680,7 +686,7 @@ func _native_blade_toward(target_world: Vector3, delta: float, hold_blade: bool,
 	s[PassS.HOLD_SEAT] = 1.0 if hold_seat else 0.0
 	s[PassS.HAS_PUCK] = 1.0 if has_puck else 0.0
 	s[PassS.LEFT_HANDED] = 1.0 if _skater.is_left_handed else 0.0
-	s[PassS.WRISTER_AIM] = 1.0 if _controller.get_shot_state() == State.WRISTER_AIM else 0.0
+	s[PassS.WRISTER_AIM] = 1.0 if _winding_wrister() else 0.0
 	s[PassS.TRUNK_FOLD] = _skater.trunk_fold()
 	s[PassS.ADDRESS] = _address_blend()
 	s[PassS.FOREHAND_FACTOR] = _skater.get_carry_forehand_factor() if has_puck else 0.0

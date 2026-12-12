@@ -168,6 +168,9 @@ var _peer_id: int = 0
 # The man this bot is skating after to fight (FightHunts), or -1. Stamped on
 # the main thread before each batch (AIController.prep_for_decide).
 var _hunt_peer_id: int = -1
+# A center whose faceoff draw is still on (Skater.is_draw_tracking), stamped as
+# the hunt above is: the draw is won with the stick on the puck, never struck.
+var _taking_draw: bool = false
 var _team_id: int = 0
 # The pass this bot is on: who released the puck it is chasing or holds, and
 # where he stood (RoleContext.fed_from). -1 / INF: not a teammate's release.
@@ -576,6 +579,10 @@ var _ties_sticks: bool = true
 # _blocks_shots gates the standing block and the 2-on-1 dive (_shot_block).
 var _blocks_shots: bool = true
 var _shot_block := SkaterAgentShotBlock.new()
+var _one_touches: bool = true
+var _one_touch := SkaterAgentOneTouch.new()
+# The feed he is chasing is one to shoot off (_try_shot_reception): never struck away.
+var _shot_reception_on: bool = false
 var _board_play := SkaterAgentBoardPlay.new()
 var _stand_up := SkaterAgentStandUp.new()
 var _discipline := SkaterAgentDiscipline.new()
@@ -726,6 +733,7 @@ func setup(peer_id: int, team_id: int, brain: TeamBrain, team_id_by_peer: Dictio
 	_team_id_by_peer = team_id_by_peer
 	_caps_by_peer = caps_by_peer
 	_shot_block.setup(peer_id, team_id, team_id_by_peer, caps_by_peer)
+	_one_touch.setup(peer_id, team_id, team_id_by_peer, caps_by_peer)
 	_board_play.setup(peer_id, team_id, team_id_by_peer, caps_by_peer)
 	_stand_up.setup(peer_id, team_id, team_id_by_peer, caps_by_peer)
 	_discipline.setup(peer_id, team_id, team_id_by_peer, caps_by_peer)
@@ -777,6 +785,7 @@ func apply_profile(profile: BotSkillProfile) -> void:
 	_reads_puck_path = profile.reads_puck_path
 	_ties_sticks = profile.ties_sticks
 	_blocks_shots = profile.blocks_shots
+	_one_touches = profile.one_touches
 	# The shot error is the tier's scoring dial; the pass error stays small so
 	# passes keep connecting.
 	_shot_aim_error_rad = profile.shot_aim_error_rad
@@ -926,6 +935,10 @@ func dispatch(input: InputState, snapshot: WorldSnapshot) -> void:
 	var have_puck: bool = (snapshot.real_puck_carrier_peer_id == _peer_id)
 	_update_loose_reaction_clock(snapshot, input.delta)
 	_update_engagement_cooldown(snapshot, self_state)
+	_one_touch.update(snapshot, _one_touches and _state == State.CHASE_PUCK
+			and not _shot_reception_on and not _taking_draw and _engagement_cooldown <= 0 and not snapshot.is_out_of_play(_peer_id),
+			_own_goal_dir, _blade_reach, _mouse_max_speed_m_s, _chase_reaction_delay_s,
+			input.delta)
 	# Resolved on skipped ticks too: press states read it.
 	if not snapshot.accel_by_peer.is_empty():
 		_omega_ref = snapshot.heading_omega_by_peer
@@ -1487,6 +1500,8 @@ func _chase_reception_aim_target(snapshot: WorldSnapshot, self_pos: Vector3) -> 
 	# loose puck can settle without auto-magnetting straight back onto the stick.
 	if _engagement_cooldown > 0:
 		return Vector3(self_pos.x, 0.0, self_pos.z)
+	if _one_touch.swinging:
+		return _one_touch.blade_target
 	var puck_pos: Vector3 = snapshot.puck_state.position
 	# A teammate's blade is first to it: take the stick OFF the puck (see
 	# Scripts/domain/ai/CLAUDE.md → "Teammates don't stab at each other's puck").
@@ -1521,6 +1536,10 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 	# grab. Mode A has already changed state, so return without running the
 	# chase transitions below.
 	var recv: int = _try_shot_reception(input, snapshot, self_pos)
+	# A feed to shoot off is shot, not struck away.
+	_shot_reception_on = recv != _RECV_NONE
+	if _shot_reception_on:
+		_one_touch.reset()
 	if recv == _RECV_ONE_TIME:
 		return
 	# An INBOUND fast loose puck is a reception, not a race: the catch gate judges
@@ -1533,7 +1552,7 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 			var pp: Vector3 = snapshot.puck_state.position
 			var inbound: bool = pv.x * (self_pos.x - pp.x) \
 					+ pv.z * (self_pos.z - pp.z) > 0.0
-			if inbound:
+			if inbound and not _one_touch.swinging:
 				var sv: Vector3 = Vector3.ZERO
 				var give_state: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
 				if give_state != null:
@@ -1542,7 +1561,8 @@ func _state_chase_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vec
 						AIFeedReception.receiver_ceiling_mult(_caps_by_peer.get(_peer_id)))
 	# Pass-receive setup, unless Mode B already set aim+steer; false falls through
 	# to the default chase.
-	if recv == _RECV_NONE and not _pass_receive_aim_and_steer(input, snapshot, self_pos):
+	if recv == _RECV_NONE and (_one_touch.swinging
+			or not _pass_receive_aim_and_steer(input, snapshot, self_pos)):
 		# Lead intercept: where the puck WILL be when we'd actually arrive.
 		var puck_pos: Vector3 = snapshot.puck_state.position
 		var self_vel_3d: Vector3 = Vector3.ZERO
@@ -2968,6 +2988,11 @@ func apply_board_play(input: InputState, snapshot: WorldSnapshot) -> void:
 			_state == State.CARRY and _protects_the_puck, _chase_max_accel)
 
 
+# The one-touch's button (SkaterAgentOneTouch), every physics tick after dispatch.
+func apply_one_touch(input: InputState) -> void:
+	_one_touch.apply(input)
+
+
 # Shot blocks and the 2-on-1 dive (SkaterAgentShotBlock), every physics tick
 # after dispatch, so a held block is continuous. A carrier never blocks.
 func apply_shot_block(input: InputState, snapshot: WorldSnapshot) -> void:
@@ -3634,6 +3659,10 @@ func set_hunt_peer(peer_id: int) -> void:
 	_hunt_peer_id = peer_id
 
 
+func set_taking_draw(taking: bool) -> void:
+	_taking_draw = taking
+
+
 # Off the play and after the man: to a stand a body off him on our side, riding
 # his skate, facing him so the challenge's cone has him. No slot, no puck: a
 # hunter leaves the loose pucks and the feeds to the rest of the team.
@@ -3855,6 +3884,7 @@ func _update_engagement_cooldown(snapshot: WorldSnapshot, self_state: SkaterNetw
 
 func _set_state(s: State) -> void:
 	if s != _state:
+		_shot_reception_on = false
 		# A swing is committed only through a press.
 		_one_timer.commit_swing(Vector2.ZERO)
 		if s != State.OFF_PUCK:

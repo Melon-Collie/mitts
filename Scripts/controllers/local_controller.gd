@@ -65,6 +65,11 @@ signal hit_received(impulse: Vector3)
 
 @onready var camera: GameCamera = null
 var _gatherer: LocalInputGatherer = null
+# A script's input in place of the devices': called once a tick for that tick's
+# InputState, in the gatherer's own conventions. It must return a NEW InputState
+# each call: the tick stamps it and keeps it in the input history. The loopback
+# harness's way to drive a real client.
+var input_source: Callable = Callable()
 var _shuffle_steps := ShuffleStepShaper.new()
 var _current_input: InputState = InputState.new()
 var _input_history: Array[InputState] = []
@@ -234,6 +239,12 @@ func _physics_process(delta: float) -> void:
 	HostCostProbe.record(HostCostProbe.Section.HUMAN_STEP, Time.get_ticks_usec() - t0)
 
 
+func _gather() -> InputState:
+	if input_source.is_valid():
+		return input_source.call() as InputState
+	return _gatherer.gather()
+
+
 func _step_tick(delta: float) -> void:
 	if skater == null or puck == null or _gatherer == null:
 		return
@@ -265,7 +276,7 @@ func _step_tick(delta: float) -> void:
 			# reconcile history) can't smuggle locomotion or a shot trigger into
 			# the live phase the instant the freeze lifts. Blade IK is the only
 			# side effect — _process_input and the state machine stay skipped.
-			var prep_input: InputState = _gatherer.gather()
+			var prep_input: InputState = _gather()
 			prep_input.delta = delta
 			if NetworkManager.is_clock_ready():
 				prep_input.host_timestamp = NetworkManager.estimated_input_stamp_time()
@@ -306,7 +317,7 @@ func _step_tick(delta: float) -> void:
 
 	# Predict offsides locally for instant ghost feedback
 	_predict_offside()
-	var gathered: InputState = _gatherer.gather()
+	var gathered: InputState = _gather()
 	gathered.delta = delta
 	if NetworkManager.is_clock_ready():
 		gathered.host_timestamp = NetworkManager.estimated_input_stamp_time()
@@ -327,6 +338,9 @@ func _step_tick(delta: float) -> void:
 	_poke_cooldown = maxf(_poke_cooldown - delta, 0.0)
 	_poke_claim_floor = maxf(_poke_claim_floor - delta, 0.0)
 	# Down, only a laid-out diver's stick plays (and only to poke: see the pickup gate).
+	if not _is_host and NetworkManager.is_clock_ready() and not skater.is_ghost \
+			and GameManager.puck_controller != null:
+		GameManager.puck_controller.own_body_skater = skater
 	if not _is_host and NetworkManager.is_clock_ready() and not skater.is_ghost and not puck.pickup_locked and _sm.get_state() != State.SHOT_BLOCKING \
 			and (not skater.is_knocked_down or skater.dive_laid_out):
 		var blade_pos_for_claim: Vector3 = skater.get_blade_contact_global()
@@ -339,6 +353,10 @@ func _step_tick(delta: float) -> void:
 		var view_carrier_pid: int = pctrl.get_client_carrier_peer_id() if pctrl != null else -1
 		var view_carrier: Skater = pctrl.get_client_carrier_skater() if pctrl != null else null
 		if view_carrier_pid == -1:
+			# A puckless one-timer wind-up takes the feed as a catch into the
+			# shot; the host's pickup brings it.
+			if pctrl != null and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK:
+				pctrl.own_blade_skater = skater
 			# Loose puck — speculative pickup claim. Host validates with rewind.
 			# Edge-triggered: fire the instant the puck enters blade range so a fast
 			# or contested puck brushing the blade claims at the contact moment (the
@@ -349,18 +367,21 @@ func _step_tick(delta: float) -> void:
 			# jitter can't spam claims.
 			var dist: float = puck.global_position.distance_to(blade_pos_for_claim)
 			var in_range: bool = dist <= PuckController.PICKUP_RADIUS \
+					and (pctrl == null or pctrl.loose_puck_within(
+							blade_pos_for_claim, PuckController.PICKUP_RADIUS)) \
 					and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_edge: bool = in_range and not _was_in_pickup_range
-			# A deliberate deflect (holding LMB without the puck) is NOT a pickup —
-			# suppress the speculative claim + optimistic pin so we don't predict a
-			# catch the host will resolve as a deflect (which would roll back). The
-			# deflect itself comes back authoritatively through the puck sync. A puckless
+			# A deliberate deflect or a hit (the deflect or the shoot button held
+			# without the puck) is NOT a pickup — suppress the speculative claim +
+			# optimistic pin so we don't predict a catch the host will resolve as a
+			# deflect or a hit (which would roll back). Either comes back
+			# authoritatively through the puck sync. A puckless
 			# one-timer wind-up (SLAPPER_CHARGE_WITHOUT_PUCK) is suppressed for the same
 			# reason: it's a redirect, not a corral. Front-running it would pin the puck
 			# to the raised wind-up blade (snapping it overhead for a frame) until the
 			# host confirm re-pinned it to the ice zone — the host catches the feed and
 			# it arrives through the puck sync.
-			if in_range and not skater.deflect_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
+			if in_range and not skater.deflect_intent and not skater.hit_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
 					and not skater.stick_tied \
 					and not skater.is_knocked_down \
 					and not StickCheckRules.is_stick_busy(skater.stick_check_phase) \
@@ -418,6 +439,9 @@ func _step_tick(delta: float) -> void:
 							PuckController.STICK_LIFT_RADIUS, PuckController.STICK_LIFT_UNDER_MARGIN)
 				elif not skater.blade_up and not skater.stick_tied \
 						and not StickCheckRules.is_stick_busy(skater.stick_check_phase):
+					if not skater.is_ghost and _sm.get_state() != State.SHOT_BLOCKING \
+							and (not skater.is_knocked_down or skater.dive_laid_out):
+						pctrl.own_poke_skater = skater
 					in_poke_range = puck.global_position.distance_to(blade_pos_for_claim) <= PuckController.POKE_RADIUS \
 							and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_poke_edge: bool = in_poke_range and not _was_in_poke_range
@@ -431,6 +455,7 @@ func _step_tick(delta: float) -> void:
 						NetworkManager.estimated_host_time(),
 						NetworkManager.get_interpolation_delay() * 1000.0,
 						carrier_pid, blade_pos_for_claim)
+					pctrl.predict_own_lift()
 				else:
 					# Poke is a swept test — curr + one-tick-prior blade (client aim).
 					NetworkManager.send_poke_claim(

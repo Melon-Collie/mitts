@@ -312,6 +312,7 @@ func prep_for_decide() -> void:
 	if _agent != null:
 		_agent.set_hunt_peer(_game_state.fight_hunt_target_peer(skater)
 				if _game_state_has_hunts and skater != null else -1)
+		_agent.set_taking_draw(skater != null and skater.is_draw_tracking())
 
 
 # WORKER-SAFE decision: run the agent against the frozen snapshot + strategy view

@@ -1855,6 +1855,14 @@ func _wants_deflect(input: InputState) -> bool:
 	return input.stick_lift_held and not has_puck
 
 
+# Whether this skater's stick strikes the loose puck it meets rather than
+# catching it: the shoot button held without the puck (the puckless
+# WRISTER_AIM). The deflect button, held too, takes the touch.
+func _wants_hit(input: InputState) -> bool:
+	return input.shoot_held and not has_puck and _sm.get_state() == State.WRISTER_AIM \
+			and not _wants_deflect(input)
+
+
 # The deflect blade's target: on the ice for a puck met on the ice, at most a full lift.
 func _deflect_lift_share() -> float:
 	if puck == null:
@@ -2038,6 +2046,7 @@ func _process_input(input: InputState, delta: float) -> void:
 	if not is_replaying and (not deflecting or not skater.deflect_intent):
 		skater.deflect_lift_share = _deflect_lift_share() if deflecting else 0.0
 	skater.deflect_intent = deflecting
+	skater.hit_intent = _wants_hit(input)
 
 	# The deflecting blade rises to the puck it is about to meet. A forced lift (an
 	# opponent hooked under your stick, or a check that rocked you) overrides
@@ -3464,7 +3473,12 @@ func _wrister_aim_dir(input: InputState) -> Vector3:
 # Blade update for the WRISTER_AIM state: HOLD the blade at the shot origin — the
 # puck sits still where the shot fires from while the torso coils toward the
 # cursor. Routed through the state machine's apply_wrister_aim_blade callback.
+# Without the puck there is nothing to hold it on: the blade stays on the
+# cursor, which is the swing a hit strikes with.
 func _apply_wrister_aim_blade(input: InputState, delta: float) -> void:
+	if not has_puck:
+		_ik.apply_blade_from_mouse(input, delta)
+		return
 	# Feed the live aim line so the frozen blade visibly addresses the side of
 	# the puck the shot will push from (Skater.set_wrister_address). Re-read
 	# per tick: an aim swung across the stick line re-addresses on the spot.
@@ -3494,6 +3508,9 @@ func _wrister_load_cap(is_backhand: bool) -> float:
 			wrister_load.arm_share, is_backhand, wrister_unloaded_share, backhand_power_coefficient)
 
 func _release_wrister(input: InputState) -> void:
+	if not has_puck:
+		_transition_to_skating()
+		return
 	_solve_wrister_load(input)
 	if has_puck:
 		var blade_world: Vector3 = _ik.last_target_blade_world
