@@ -11,7 +11,7 @@ class_name AIShotFieldData
 # AIM_POINTS aims post to post, then FLAT / LOW / HIGH goal intervals
 # (open_set_edges.gd: millimetres across the net, edges bisected).
 
-const FINGERPRINT: String = "3eaa8c2d40dcd5052841a9a44293a27f"
+const FINGERPRINT: String = "1913e9bc74d39a76620b87b87494de63"
 const SPOT_X: Array[float] = [-12.0, -10.0, -8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
 const SPOT_FWD: Array[float] = [0.6, 1.5, 2.5, 3.5, 4.5, 6.0, 7.5, 9.5, 12.0, 15.0, 17.5, 19.5]
 const AIM_POINTS: int = 24
