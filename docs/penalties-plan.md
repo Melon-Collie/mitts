@@ -1,8 +1,8 @@
 # Penalties — the NHL ruleset calls fouls
 
-Status: **all six phases built** (faceoff formations; the calls, the box and
+Status: **all seven phases built** (faceoff formations; the calls, the box and
 playing short in 5v5; the penalty shot in 3v3; a fight's minors; the bots'
-penalty kill; the stats), playtest pending. Where what is built differs from
+penalty kill; the stats; the bots' power play), playtest pending. Where what is built differs from
 the proposal, *Phase 2 as built*, *Phase 6 as built* and the penalty shot's
 own section say how.
 Amends `docs/fighting-plan.md` ("No penalty. Both stay on."), the "Deliberately
@@ -366,8 +366,80 @@ The bots learn each rule in the phase that adds it.
     against 7.5 m to 10.4 m for the wedge (*slow* `test_penalty_kill_shape.gd`).
     The attackers are scripted and there is no goalie in it, so that is the
     shape holding, not what the kill is worth.
-  - **A man up** keeps the ordinary offense (decided 2026-11-12): no power-play
-    shape.
+  - **A man up sets a 1-3-1 in their zone** (decided 2026-12-11, replacing
+    "keeps the ordinary offense" of 2026-11-12; `AIPowerPlayShape`,
+    `AIRolePowerPlay`). A defenseman on top, the other D and a forward on the
+    flanks at the tops of the circles, each on his off wing where the hands
+    allow, a forward in the bumper and one at the net front. Read off the ice
+    as the kill is, so a team up for a held seat plays it too. Breakout and
+    entry are the ordinary ones.
+  - **Measured** against the ordinary offense a man up
+    (`test_ozone_possession_5v5.gd`, `MITTS_OZ_KILLERS=4 MITTS_OZ_STARTS=high
+    MITTS_OZ_JITTER=1`, 96 possessions an arm, Hard bots, the real keeper, a
+    possession ending at its first shot): a slot shot on 0.229 ± 0.043 of
+    possessions against 0.125 ± 0.034, a turnover on 47 against 53, and the
+    set read of the shot 0.012 ± 0.004 against 0.022 ± 0.010. So more shots
+    from the slot and nothing yet in the keeper's read of them; the set read
+    prices a keeper set on the shot, which a feed across the slot is made to
+    deny. Possessions last about 3 s in either arm: nearly half end picked
+    off or stripped by four killers.
+  - **A flank one-times only a feed across the slot.** Set for every feed,
+    flanks shot from the dot lane 6 to 9 m out and the keeper's live read of
+    every one was 0; the bumper's were worth 0.04 to 0.17. The off wing is
+    coached for the seam pass, the one the keeper has to cross his crease
+    for, so a flank sets only when passer and receiver are each outside the
+    post on his own side (`AIRolePowerPlay._crosses_the_slot`).
+  - **The low three hold while the point man carries.** The shape has one
+    man high, so the shared station read finds nobody home behind a flank or
+    the bumper whenever he has the puck, and the kill's one, on him, is a man
+    behind their stands. They keep their stands through that one man while
+    our puck is goal-side of him (`AIRolePowerPlay._through_station_read`);
+    a man behind the puck, or a second behind the stand, backs them off as
+    it does any station. What it gives up is the layer behind a point man
+    who is stripped. Same instrument, 96 possessions: shot 0.500 ± 0.051,
+    slot shot 0.188 ± 0.040, set read 0.0183 ± 0.0072, 46 turnovers, each
+    inside the noise of the arm before it.
+  - **The low man pops out, and the point man is the reset.** With a
+    teammate carrying on a flank the low man stands beside the net on that
+    side, the low triangle with the bumper (`low_outlet`); the point man
+    stands where the pass back reaches him, then where his shot gets
+    through. With the flank's seam one-timer, each moved nothing outside the
+    instrument's noise (shot 0.47 to 0.49 ± 0.05, slot shot 0.18 to 0.21 ±
+    0.04, set read 0.017 to 0.019 ± 0.007): the possessions still end in
+    under 3 s, before the shape is used.
+  - **The short possessions are the offense's, not the shape's.** On the
+    same starts at even strength a possession lasts 2.1 s and three in four
+    end in a turnover (man up: 2.8 s, half). Of the strips, four in five
+    take a man inside a second of his gaining the puck; three shots in four
+    are worth under 0.02 against a set keeper; one pass in ten is lost.
+    The high starts then listed a standing carrier twice, so a fifth of
+    each arm above was the same run counted again and its errors are
+    understated by about a tenth; the starts now differ.
+  - **Staged in the shape, the possession is as short, and it ends on a
+    worthless shot.** `MITTS_OZ_STARTS=set` starts the five on their posts
+    (from the high starts the bumper stood on his station a tenth of the
+    time: those runs measure getting into the shape). 96 possessions: 2.6 s,
+    51 shots, 23 strips, 14 picks. By who shot: the flanks 26 times, one-timed
+    or wristed, every one worth 0.000 against a set keeper (the keeper is
+    back at mid-crease moving across at 3 m/s as a seam one-timer leaves);
+    the bumper and the net-front man 15 times at 0.10 to 0.15. Taking the
+    flank's one-timer away changes nothing (47 shots, 0.0173 ± 0.0085): the
+    same possessions end on a perimeter wrister. The puck moves every 0.4 s;
+    what ends the possession is the carrier's compete taking a shot the
+    keeper has covered.
+  - **The bumper one-touches a feed he would be stripped on.** Five of 18
+    strips took the bumper inside a second of a catch in their box, so he
+    sets for the one-timer whenever a killer's stick reaches his spot before
+    a caught feed's first play is away. Same starts, with and without: 24
+    strips against 23, shots 48 against 51, set read 0.0197 ± 0.0089 against
+    0.0279 ± 0.0111. Nothing moved: he is set on a tenth of his ticks, being
+    more than half a search step off the station the argmax last picked.
+  - **A loose puck is not converged on.** Sending the bumper and the
+    puck-side flank to a short pass off any loose puck that was nobody's
+    pass halved the slot shots (0.094 ± 0.030 against 0.188 ± 0.040, shots
+    0.375 against 0.479): a poke or a bobble mid-possession is such a puck,
+    and it pulled the bumper out of the slot each time. Supporting a
+    retrieval needs the puck read as a shot saved, which no bot is told.
   - **Up the ice it is a passive 1-3** (decided 2026-11-12). A team a man
     down never forechecks: their puck outside our zone is always the set shape
     (`TeamBrain`), and the men a forecheck would send deep are the ones that
@@ -391,7 +463,8 @@ The bots learn each rule in the phase that adds it.
 | 2 | `PenaltyRules`, the ledger, the delayed call, the box, short-handed play, the box camera, the scorebug strip, bots that avoid fouls and serve them (5v5) (**built**) | a penalty start to finish |
 | 3 | The penalty shot (3v3), bots shooting (**built**) | a foul in 3v3 |
 | 4 | Fights' coincidental minors (5v5) (**built**) | a fight under `NHL` |
-| 5 | The bots' penalty kill: the wedge and one (**built**). A man up keeps the ordinary offense | 5-on-4 against bots |
+| 5 | The bots' penalty kill: the wedge and one (**built**) | 5-on-4 against bots |
+| 7 | The bots' power play: the 1-3-1 in their zone (**built**) | 5-on-4 with and against bots |
 | 6 | Stats (PIM, power-play goals and points, short-handed and penalty-shot goals), the career page's PP% and PK%, Steam stats, Game Pucks (**built**) | the tale of the tape and the career page after a match with a power play |
 
 ## Phase 2 as built

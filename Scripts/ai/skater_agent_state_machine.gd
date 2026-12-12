@@ -511,7 +511,9 @@ func _is_reactive_slot(slot: int, snapshot: WorldSnapshot) -> bool:
 	if AIRoleSlots.is_reactive(slot) or _owns_zone_pressure(slot, snapshot):
 		return true
 	match slot:
-		AIRoleSlots.Slot.FINISHER, AIRoleSlots.Slot.NET_FRONT:
+		AIRoleSlots.Slot.FINISHER, AIRoleSlots.Slot.NET_FRONT, \
+		AIRoleSlots.Slot.PP_BUMPER, AIRoleSlots.Slot.PP_FLANK_L, \
+		AIRoleSlots.Slot.PP_FLANK_R:
 			# The one-timer camp's fast cadence buys a live seam read, which only
 			# exists while the puck is IN the attacking zone; elsewhere the
 			# finisher is staging a formation post. The one-timer trigger bypasses
@@ -1086,8 +1088,7 @@ func _state_off_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vecto
 		# is rebuilt every tick regardless.
 		var slot: int = _current_strategy.get_slot(_peer_id) if _current_strategy != null \
 				else AIRoleSlots.Slot.NONE
-		var is_finisher_slot: bool = slot == AIRoleSlots.Slot.FINISHER \
-				or slot == AIRoleSlots.Slot.NET_FRONT
+		var is_finisher_slot: bool = AIRoleSlots.camps_a_one_timer(slot)
 		# Finisher reads are only trigger-critical inside FINISHER_FLIGHT_NEAR_M: a
 		# flight outside it cannot arrive faster than it crosses the ring, so the
 		# throttled cadence loses nothing there. The ready-armed bypass rides the
@@ -1171,8 +1172,7 @@ func _state_off_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vecto
 			_one_timer_preserve_ticks = 0
 		elif _is_one_timer_ready \
 				and _in_attacking_zone(self_pos) \
-				and (slot == AIRoleSlots.Slot.FINISHER
-						or slot == AIRoleSlots.Slot.NET_FRONT) \
+				and AIRoleSlots.camps_a_one_timer(slot) \
 				and snapshot.puck_state != null \
 				and (snapshot.puck_state.carrier_peer_id == -1
 						or snapshot.real_puck_carrier_peer_id == -1) \
@@ -1448,6 +1448,9 @@ func _dispatch_role_decision(ctx: RoleContext) -> RoleDecision:
 			decision = AIRoleFinisher.decide(ctx)
 		AIRoleSlots.Slot.HIGH_SLOT:
 			decision = AIRoleHighSlot.decide(ctx)
+		AIRoleSlots.Slot.PP_POINT, AIRoleSlots.Slot.PP_FLANK_L, \
+		AIRoleSlots.Slot.PP_FLANK_R, AIRoleSlots.Slot.PP_BUMPER:
+			decision = AIRolePowerPlay.decide(ctx, slot)
 		AIRoleSlots.Slot.POINT_STRONG, AIRoleSlots.Slot.POINT_WEAK, \
 		AIRoleSlots.Slot.DP_STRONG, AIRoleSlots.Slot.DP_WEAK, \
 		AIRoleSlots.Slot.DVALVE, \

@@ -69,6 +69,16 @@ prices a feed to him by. He does not search, and a straight drive alone misses
 every lane but the one at the net: a man taking a feed in stride at the blue
 line with a defender in the middle is worth the lanes either side of him.
 
+A caught feed is kept through its receiver's first play: the flight, his
+settle, and the look up and release before he can move it again
+(`AICarrierPassSearch.FIRST_PLAY_S`, the forecheck's clock for a pickup). Every
+stick that gets to him by then is on the catch, so the defender on the passer
+is on a teammate a stride beside him, and that pass moves the puck nowhere. A
+one-timer holds it for none of that. Never end the read at the settle: a man a
+stride off the passer's defender then catches it as safely as one across the
+ice, his spot is worth what the passer's is, and the carrier hands the puck
+sideways under the same stick (`test_pass_inherits_pressure.gd`).
+
 ## Difficulty rides three independent axes
 
 `BotSkillProfile` splits every tier knob onto one of three axes. Keeping them
@@ -691,7 +701,45 @@ came through the neutral zone unsteered. A man down, NZ_F1's stand goes no
 deeper than their blue line (`AIRoleNeutralZone.their_line_depth_m`), where at
 even strength it follows the carrier to their circle tops.
 
-A man UP changes nothing: the offense is the ordinary one.
+### A man up, their zone is a 1-3-1
+
+A 5v5 team with more skaters on the ice than the other (counted as `man_down`
+is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
+`PP_FLANK_R` at the tops of the circles, `PP_BUMPER` between the hash marks and
+`NET_FRONT` low. Everything outside their zone is the ordinary offense.
+
+- **A defenseman on top, the other on a flank.** `PP_POINT` elects among the D;
+  the flanks are seated together (`seat_the_flanks`), a free D ahead of any
+  forward, each man on his off wing where the hands allow it and the soonest
+  there otherwise. Handedness does not change, so the sides hold all advantage
+  long. The flanks are world sides, not strong and weak: a pass across must not
+  swap them.
+- **Our carrier's post is his.** The post nearest him leaves the election
+  (`drop_the_carriers_post`), so a forward carrying up top puts both D on the
+  flanks, and a flank who walks the puck up top sends the point man down to the
+  flank he left.
+- **Short of five, the bumper is given up**: the other four are the width and
+  the depth.
+- **The roles are stations** (`AIRolePowerPlay`): the point walks their line
+  for a shooting lane, a flank and the bumper stand where the feed to them is
+  worth most inside their own ice, all through `offensive_station_target`.
+  The bumper sets for a one-timer when the feed clears the bar a shot is
+  taken over, or when a catch at his spot would be played under a stick
+  (`_caught_under_a_stick`, the forecheck's first-play clock read against
+  him): he does not hold the puck inside their box. A flank sets only off a
+  feed from the far side of the net (`_crosses_the_slot`), the seam pass the
+  off wing is for. Never set a flank for every feed: from the dot lane the keeper is
+  square to it, and the measured shots were worth nothing.
+- **The point man is the reset first.** Without the puck he stands where a
+  teammate's pass back reaches him, then where his shot gets through.
+- **The low man pops out for a flank.** While a teammate carries on a flank,
+  NET_FRONT's holder stands beside the net on that side
+  (`AIRolePowerPlay.low_outlet`, read by `AIRoleFinisher`): the low triangle.
+  The crash and the tip still come first, and any other carrier has him in
+  front. It is a tactical rule, as the one-way valve is, not a priced one.
+
+The carrier's compete is untouched: the shape changes who stands where, and the
+passes are found by the same search.
 
 ## Covering a man is one behavior, and the role only chooses WHO
 

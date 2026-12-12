@@ -225,7 +225,8 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 			snapshot, team_id, _own_goal_z, _team_id_by_peer, _last_carrier_team)
 	_last_carrier_team = possession.carrier_team
 	state = possession.state
-	_man_down = _is_outnumbered(snapshot)
+	var skater_edge: int = _skater_edge(snapshot)
+	_man_down = skater_edge < 0
 
 	# The shared transition read, before the slot elections so everything
 	# downstream reads ONE answer instead of each bot deriving its own.
@@ -318,7 +319,7 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 		slot_assignments = AIRoleSlots5.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
 				prev_assignments, _strong_x, _caps_by_peer, _position_by_peer,
-				_carrier_lane, _kept_zone_labels)
+				_carrier_lane, _kept_zone_labels, skater_edge > 0)
 	else:
 		slot_assignments = AIRoleSlots.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
@@ -716,17 +717,14 @@ func _one_owns(pressure_slot: int) -> bool:
 	return _man_down and pressure_slot == AIRoleSlots.Slot.ZONE_W_STRONG
 
 
-func _is_outnumbered(snapshot: WorldSnapshot) -> bool:
+# Our skaters on the ice less theirs.
+func _skater_edge(snapshot: WorldSnapshot) -> int:
 	if snapshot == null:
-		return false
-	var ours: int = 0
-	var theirs: int = 0
+		return 0
+	var edge: int = 0
 	for pid: int in snapshot.skater_states:
-		if _team_id_by_peer.get(pid, -1) == team_id:
-			ours += 1
-		else:
-			theirs += 1
-	return ours < theirs
+		edge += 1 if _team_id_by_peer.get(pid, -1) == team_id else -1
+	return edge
 
 
 func numbers_up() -> bool:

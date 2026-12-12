@@ -123,7 +123,8 @@ static func zone_pair_partner(slot: int) -> int:
 # Assigns each teammate to a 5v5 slot. Same contract as AIRoleSlots.assign
 # plus `position_by_peer` (peer_id → lobby team_slot). `kept` (peer_id → slot)
 # names bodies that hold their slot without racing for it — the brain's call
-# (TeamBrain._keep_the_labels_men_need). Returns Dictionary[peer_id, AIRoleSlots.Slot].
+# (TeamBrain._keep_the_labels_men_need). `man_up`: we have more skaters on the
+# ice, and OZONE is AIPowerPlayShape's 1-3-1. Returns Dictionary[peer_id, AIRoleSlots.Slot].
 static func assign(
 		snapshot: WorldSnapshot,
 		team_id: int,
@@ -135,7 +136,8 @@ static func assign(
 		caps_by_peer: Dictionary,
 		position_by_peer: Dictionary,
 		carrier_lane: int = 0,
-		kept: Dictionary = {}) -> Dictionary[int, int]:
+		kept: Dictionary = {},
+		man_up: bool = false) -> Dictionary[int, int]:
 	var result: Dictionary[int, int] = {}
 	if snapshot == null:
 		return result
@@ -159,9 +161,18 @@ static func assign(
 			assigned[carrier_pid] = true
 
 	var puck_pos: Vector3 = snapshot.puck_state.position if snapshot.puck_state else Vector3.ZERO
-	var specs: Array[SlotSpec] = _specs_for_state(
-			state, own_goal_z, strong_x, puck_pos, carrier_lane)
-	if state == AIPossessionState.State.OZONE and assigned.has(carrier_pid) \
+	var specs: Array[SlotSpec]
+	var power_play: bool = man_up and state == AIPossessionState.State.OZONE \
+			and not AIPowerPlayShape.off_for_measurement
+	if power_play:
+		specs = AIPowerPlayShape.specs(own_goal_z, teammates.size())
+		if assigned.has(carrier_pid) and snapshot.skater_states.has(carrier_pid):
+			AIPowerPlayShape.drop_the_carriers_post(specs, carrier_pid,
+					snapshot.skater_states[carrier_pid].position, prev_assignments)
+	else:
+		specs = _specs_for_state(state, own_goal_z, strong_x, puck_pos, carrier_lane)
+	if not power_play and state == AIPossessionState.State.OZONE \
+			and assigned.has(carrier_pid) \
 			and _group_of(carrier_pid, position_by_peer) == Group.D \
 			and snapshot.skater_states.has(carrier_pid):
 		_settle_the_carriers_point(specs, snapshot.skater_states[carrier_pid].position,
@@ -193,7 +204,14 @@ static func assign(
 	var carrier_depth_z: float = NAN
 	if carrier_pid != -1 and snapshot.skater_states.has(carrier_pid):
 		carrier_depth_z = snapshot.skater_states[carrier_pid].position.z
+	var flanks_seated: bool = false
 	for spec: SlotSpec in specs:
+		if AIPowerPlayShape.is_flank(spec.slot):
+			if not flanks_seated:
+				AIPowerPlayShape.seat_the_flanks(specs, snapshot, teammates, assigned, result,
+						prev_assignments, caps_by_peer, position_by_peer, own_goal_z)
+				flanks_seated = true
+			continue
 		if spec.slot == AIRoleSlots.Slot.HIGH_SLOT:
 			_race_the_high_slot_to_a_vacated_point(spec, specs, result, snapshot, own_goal_z)
 		var pid: int = _pick_soonest(snapshot, teammates, assigned,
@@ -688,7 +706,8 @@ static func _hysteresis_class(slot: int) -> int:
 			return AIRoleSlots.Slot.ZONE_D_STRONG        # strong/engaged D
 		AIRoleSlots.Slot.ZONE_D_WEAK, AIRoleSlots.Slot.POINT_WEAK, \
 		AIRoleSlots.Slot.DP_WEAK, AIRoleSlots.Slot.BREAKOUT_D2, \
-		AIRoleSlots.Slot.DVALVE, AIRoleSlots.Slot.BACK_MID:
+		AIRoleSlots.Slot.DVALVE, AIRoleSlots.Slot.BACK_MID, \
+		AIRoleSlots.Slot.PP_POINT:
 			return AIRoleSlots.Slot.ZONE_D_WEAK          # safety/net-front D
 		AIRoleSlots.Slot.ZONE_W_STRONG, AIRoleSlots.Slot.F3_WALL, \
 		AIRoleSlots.Slot.BREAKOUT_STRONG:
@@ -697,7 +716,7 @@ static func _hysteresis_class(slot: int) -> int:
 		AIRoleSlots.Slot.HIGH_SLOT, AIRoleSlots.Slot.BACK_WEAK:
 			return AIRoleSlots.Slot.ZONE_W_WEAK          # weak-side/high F
 		AIRoleSlots.Slot.ZONE_C, AIRoleSlots.Slot.BREAKOUT_C, \
-		AIRoleSlots.Slot.TRAILER:
+		AIRoleSlots.Slot.TRAILER, AIRoleSlots.Slot.PP_BUMPER:
 			return AIRoleSlots.Slot.ZONE_C               # middle-support F
 		AIRoleSlots.Slot.F2_NET, AIRoleSlots.Slot.NZ_MID:
 			return AIRoleSlots.Slot.F2_NET               # the second forechecker

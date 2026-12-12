@@ -194,6 +194,13 @@ static func home_layer_behind_me(ctx: RoleContext) -> bool:
 # Is any attacker deeper (nearer our net) than `stand`, as we have to race him?
 static func _attacker_behind(ctx: RoleContext, stand: Vector3,
 		was_holding: bool = false) -> bool:
+	return attackers_behind(ctx, stand, was_holding) > 0
+
+
+# How many attackers are deeper than `stand` as we have to race them, counting
+# only those within `inside_m` of our net.
+static func attackers_behind(ctx: RoleContext, stand: Vector3, was_holding: bool,
+		inside_m: float = INF) -> int:
 	var our_net: Vector3 = ctx.defending_goal_pos
 	var stand_d: float = AIRoleReads.xz_distance(stand, our_net)
 	# "Behind" means past the cover envelope (a goal-side stand plus a stick): a
@@ -201,10 +208,12 @@ static func _attacker_behind(ctx: RoleContext, stand: Vector3,
 	var margin: float = AIRushRead.cover_envelope_m()
 	if was_holding:
 		margin += BEHIND_HOLD_EXTRA_M
+	var count: int = 0
 	for pid: int in ctx.rush_read.attackers:
-		if AIRoleRushD.race_depth_to_net(ctx, pid) < stand_d - margin:
-			return true
-	return false
+		var depth: float = AIRoleRushD.race_depth_to_net(ctx, pid)
+		if depth < stand_d - margin and depth < inside_m:
+			count += 1
+	return count
 
 
 # True when a teammate is home before the play: his trip to our net is shorter
