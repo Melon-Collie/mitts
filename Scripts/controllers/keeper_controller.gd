@@ -349,12 +349,23 @@ func _reach_wide() -> void:
 	if not (play.theirs and not play.loose and (brain.kept_down or brain.planted)) \
 			or motor.rest != KeeperRoute.Rest.DOWN:
 		return
-	# Planted, the post is where he is going: no pad goes out until he is on it.
-	if brain.planted and Vector2(motor.x, motor.z).distance_to(motor.route.spot) > KeeperPositioning.SEAL_NEAR_M:
-		return
 	var mirrored: bool = _keeper.skeleton.mirrored
 	var side: float = reach.plan(play.puck, motor, mirrored, _keeper.skeleton.world_side(out.side))
+	if brain.planted and not _pad_leads_to_the_plant(side):
+		return
 	out.asked = KeeperReach.own_side(side, mirrored)
+
+
+# Whether a pad out to `side` (keeper space) goes with his way to the plant he
+# is asked to: on it already, or the plant lying to that side of where it
+# faces him by no more than a slide goes off its line, so the slide there is
+# one that pad leads. Any other way there the pad would turn him side-on to.
+func _pad_leads_to_the_plant(side: float) -> bool:
+	var to: Vector2 = motor.route.spot - Vector2(motor.x, motor.z)
+	if to.length() <= KeeperPositioning.SEAL_NEAR_M:
+		return true
+	var across := Vector2(cos(motor.route.facing), -sin(motor.route.facing)) * side
+	return to.normalized().dot(across) >= cos(KeeperSlide.MAX_OFF_LINE_RAD)
 
 
 # His hands set for a carrier of theirs he is down against (KeeperHandsLow),

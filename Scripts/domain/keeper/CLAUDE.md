@@ -91,9 +91,10 @@ hand only part of the way (`KeeperController.LIMB_ROUNDS`), the pose that goes o
 A pad is not reached out where its leg would lie through a post where he is
 (`KeeperReach._lies_in_a_post`); where he is going is not asked, since a pad
 leading a slide across is what stops a deke and the post stops it when it
-gets there. Planted, no pad is asked out until he is on the seal
-(`KeeperController._reach_wide`): the post is where he is going, and a pad
-leading the slide there turns him side-on to it. His ways into and out of the RVH are solid too: a boot that would pass through
+gets there. Planted and not yet on the seal, a pad is asked out only where
+the slide to the plant is one that pad leads
+(`KeeperController._pad_leads_to_the_plant`): any other way there, the pad
+out turns him side-on to the post he is going to. His ways into and out of the RVH are solid too: a boot that would pass through
 the post on the way stands him off his way, and he eases back onto it as the
 post lets him (`KeeperPost.shove`, `OFF_EASE_M_S`), the move over once he is on
 its end or as near as the post lets him. So is a low save: a pad or boot coming
