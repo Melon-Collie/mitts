@@ -52,7 +52,7 @@ func test_a_pad_does_not_go_out_through_a_post() -> void:
 		_motor.yaw = turn
 		var puck := Vector2(side * 2.6, -0.8)
 		_reach.plan(puck, _motor, false, 0.0)
-		assert_true(_reach._lies_in_a_post(_reach._out[1 if side > 0.0 else 0], _motor), "%+.0f: the extension meets the post" % side)
+		assert_true(_reach._lies_in_a_post(_reach._out[1 if side > 0.0 else 0], side, _motor), "%+.0f: the extension meets the post" % side)
 		for reaching: float in [0.0, side]:
 			assert_eq(_reach.plan(puck, _motor, false, reaching), 0.0, "%+.0f, reaching %+.0f: the pad stays in" % [side, reaching])
 

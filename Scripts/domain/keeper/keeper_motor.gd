@@ -103,13 +103,14 @@ func _init() -> void:
 # Be on his feet at `spot` facing `facing`, or down at `spot` (`on` Rest.DOWN);
 # on his feet, the spot moving at `velocity`, or skated to however far it is
 # (`skate`: he goes at once, whichever way it lies, turning as he goes, and
-# stops on it).
+# stops on it). A spot on his feet is moved clear of the posts; one off his feet
+# is not, since cleared from where he is it would move as he does.
 func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector2.ZERO,
 		skate: bool = false) -> void:
 	_queue.clear()
 	_goal = true
 	route.rest = on
-	route.spot = post.iron.clear(spot, facing, _stance_at(on), Vector2(x, z))
+	route.spot = post.iron.clear(spot, facing, _stance_at(on), Vector2(x, z)) if on == Rest.FEET else spot
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
 	_skate = skate and on == Rest.FEET

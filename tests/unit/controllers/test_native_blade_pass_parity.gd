@@ -245,7 +245,11 @@ func test_into_the_goalies_reach() -> void:
 		var ref: Dictionary = _assert_parity(sc, "goalies, carrying %s" % carry)
 		if not ref.is_empty():
 			assert_gt(ref["goalie_hits"], 0, "the blade met the goalie, carrying %s" % carry)
-			assert_eq((ref["releases"] as PackedVector3Array).size(), 0, "he stripped nothing")
+			var releases: int = (ref["releases"] as PackedVector3Array).size()
+			if carry:
+				assert_gt(releases, 0, "a puck pressed into his gear comes off the blade")
+			else:
+				assert_eq(releases, 0, "with no puck there is nothing to release")
 
 
 # The keeper's save boxes standing ready or down in the butterfly, at `at`
