@@ -288,12 +288,15 @@ func save(low: int, side: float) -> void:
 
 # The place a post he runs onto moves him toward (KeeperIron.out's `from`):
 # where he was, `was`, so he comes off it on the side he came onto it from;
-# going down into a low save, the nearest place its stance lies clear of the
+# on his feet with a spot to be on, that spot, so turning into a post beside
+# it gives way toward where he is going; going down into a low save, the nearest place its stance lies clear of the
 # posts, so a pad coming down onto one slides him along to where it lies
 # inside it, not out from his net.
 func off_a_post_toward(was: Vector2) -> Vector2:
 	if _mover == Mover.SAVE and save_move.state == KeeperSaveMove.State.GOING:
 		return _lands_at
+	if _goal and rest == Rest.FEET and route.rest == Rest.FEET:
+		return route.spot
 	return was
 
 

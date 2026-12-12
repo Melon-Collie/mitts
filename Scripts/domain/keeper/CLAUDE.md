@@ -83,7 +83,8 @@ standing his whole height that slides along it too (`GoalieGearCollision`,
 
 The posts are solid to him (`KeeperIron`, `KeeperController._stop_on_the_iron`):
 each tick after his motor moves him, what his trunk and legs wear found in a
-post is moved back off it, toward where he came from (`KeeperMotor.shove`), so
+post is moved back off it, toward where he came from or, on his feet with a
+spot to be on, toward that spot (`KeeperMotor.off_a_post_toward`, `shove`), so
 a slide across lands its lead pad on the far post and stops there; then a hand
 or his stick found in one, or an arm, is moved off it alone by its hand and he
 is solved again (`KeeperIron.limbs_off`), in rounds since an arm follows its
