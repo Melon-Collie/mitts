@@ -8,7 +8,7 @@ class_name AIScreenFieldData
 # (-1: the baseline, nobody in front), his distance off the line (positive
 # to the shooter's left), goals, shots (3 lofts x AIM_POINTS aims).
 
-const FINGERPRINT: String = "3549813f8c02887da1038fb4ac67b1cf"
+const FINGERPRINT: String = "f79d8acc5f9d310edc9ad10a8c9b0ada"
 const SPOT_X: Array[float] = [-8.0, -4.0, 0.0, 4.0, 8.0]
 const SPOT_FWD: Array[float] = [6.0, 9.5, 15.0, 19.5]
 const STATION_ALONG_M: Array[float] = [1.5, 2.5, 3.5, 5.0]
