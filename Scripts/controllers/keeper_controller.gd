@@ -349,6 +349,9 @@ func _reach_wide() -> void:
 	if not (play.theirs and not play.loose and (brain.kept_down or brain.planted)) \
 			or motor.rest != KeeperRoute.Rest.DOWN:
 		return
+	# Planted, the post is where he is going: no pad goes out until he is on it.
+	if brain.planted and Vector2(motor.x, motor.z).distance_to(motor.route.spot) > KeeperPositioning.SEAL_NEAR_M:
+		return
 	var mirrored: bool = _keeper.skeleton.mirrored
 	var side: float = reach.plan(play.puck, motor, mirrored, _keeper.skeleton.world_side(out.side))
 	out.asked = KeeperReach.own_side(side, mirrored)

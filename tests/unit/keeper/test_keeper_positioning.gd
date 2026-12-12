@@ -1281,3 +1281,24 @@ func test_in_tight_he_goes_down_on_the_pucks_line() -> void:
 				"%s: on the puck's line" % what)
 		assert_almost_eq(_forward(_motor.yaw).dot((puck - at).normalized()), 1.0,
 				1.0 - cos(KeeperRoute.DOWN_FACED_RAD), "%s: square to it" % what)
+
+
+# Down with the carrier at a sharp angle further off the post than he plants
+# for: the plan is the same every time it is asked, never the plant one time
+# and his feet the next.
+func test_down_with_a_carrier_wide_beyond_the_plant_his_plan_holds() -> void:
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.loose = false
+		_brain.play.theirs = true
+		_motor = KeeperMotor.new()
+		_motor.rest = R.DOWN
+		var off: float = KeeperPositioning.TIGHT_M + 2.0 * KeeperPositioning.MARGIN_M
+		var puck := Vector2(side * (GameRules.NET_HALF_WIDTH + off), -0.6)
+		_brain.decide(puck, Vector2.ZERO, _motor)
+		assert_eq(_brain.zone, Z.SHARP, "%+.0f: the puck at a sharp angle" % side)
+		var first: bool = _brain.planted
+		for i: int in 6:
+			_brain.decide(puck, Vector2.ZERO, _motor)
+			assert_eq(_brain.planted, first, "%+.0f: asked again (%d), the same plan" % [side, i])

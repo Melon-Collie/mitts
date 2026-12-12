@@ -140,9 +140,10 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 	# Down already with the carrier wide of the post at a sharp angle, the post
 	# is his as it is on his feet: on the puck's line from there he would lie
 	# along it with the ice inside the post open.
+	var off_post: float = puck.distance_to(near_post)
 	planted = tight and absf(puck.x) > GameRules.NET_HALF_WIDTH \
-			and (puck.distance_to(near_post) <= TIGHT_M + MARGIN_M if planted
-					else _racing or (was_down and zone == Zone.SHARP))
+			and (off_post <= TIGHT_M + MARGIN_M if planted
+					else _racing or (was_down and zone == Zone.SHARP and off_post <= TIGHT_M))
 	# In tight he goes down once he is on the spot he skates to, and stays down
 	# while the carrier stays in tight.
 	var me := Vector2(motor.x, motor.z)
@@ -221,19 +222,20 @@ static func _covers(me: Vector2, spot: Vector2) -> bool:
 # Planted in the butterfly on the post at `post` (on `side`), square to the
 # carrier at `puck` moving at `velocity`, his pad's end sealing the post along
 # the ice and the other pad laid across the front of the crease, the way round
-# him: skated with the seal on his feet and dropped once near it, turned square
+# him: skated with the seal on his feet and dropped once within his knees' reach of it, turned square
 # on the way down or after; down, or on his way down from in front, pushed to
 # it on his knees.
 func _plant(post: Vector2, side: float, puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 	var ahead: Vector2 = _seal(post, side, puck + velocity * LOOK_AHEAD_S, motor)
 	var spot: Vector2 = _seal(post, side, puck, motor)
 	var at := Vector2(motor.x, motor.z)
-	var near: bool = at.distance_to(spot) <= SEAL_NEAR_M
+	var near: bool = at.distance_to(spot) <= KeeperRoute.KNEE_REACH_M
 	if motor.rest == KeeperRoute.Rest.FEET and not near and not motor.drops():
 		motor.go_to(spot, _seal_turn, KeeperRoute.Rest.FEET, (ahead - spot) / LOOK_AHEAD_S, true)
 		return
-	# Near it on his feet he drops where he is; down, his knees take him the
-	# rest of the way onto it, so the pad's end comes to rest on the post.
+	# Within his knees' reach of it on his feet he drops where he is; down, his
+	# knees take him the rest of the way onto it, so the pad's end comes to rest
+	# on the post and the ice beside it is shut on the way.
 	if near and motor.rest == KeeperRoute.Rest.FEET:
 		motor.go_to(at, _seal_turn, KeeperRoute.Rest.DOWN)
 	else:
