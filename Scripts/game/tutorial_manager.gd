@@ -9,6 +9,7 @@ const STEP_BRAKE:       int = TutorialRegistry.STEP_BRAKE
 const STEP_STICKHANDLE: int = TutorialRegistry.STEP_STICKHANDLE
 const STEP_DEFLECT:     int = TutorialRegistry.STEP_DEFLECT
 const STEP_BLADE_LIFT:  int = TutorialRegistry.STEP_BLADE_LIFT
+const STEP_HIT:         int = TutorialRegistry.STEP_HIT
 const STEP_DROP_PUCK:   int = TutorialRegistry.STEP_DROP_PUCK
 const STEP_SHOOT_WRIST:    int = TutorialRegistry.STEP_SHOOT_WRIST
 const STEP_SHOOT_BACKHAND: int = TutorialRegistry.STEP_SHOOT_BACKHAND
@@ -157,6 +158,7 @@ const _STEP_REPS: Dictionary = {
 	TutorialRegistry.STEP_BODY_CHECK: 2,
 	TutorialRegistry.STEP_DEFLECT: 2,
 	TutorialRegistry.STEP_BLADE_LIFT: 2,
+	TutorialRegistry.STEP_HIT: 2,
 	TutorialRegistry.STEP_QUICK_PASS: 2,
 }
 # (player spot, carrier spot) per stick-check rep — head-on, then two fresh
@@ -525,6 +527,13 @@ func _step_def_for(step_id: int) -> TutorialStep:
 					"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with your cursor to tip the pass as it arrives.",
 					"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with the right stick to tip the pass as it arrives."),
 				"Holding {stick_lift} means redirect, don't receive. At MID or HIGH loft the tip flicks the puck UP — that's the deflection goal.")
+		STEP_HIT:
+			return _step(
+				"One-Touch",
+				_pick(
+					"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on your cursor and strikes the puck instead of catching it. Swing through your teammate's feed to send it on.",
+					"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on the right stick and strikes the puck instead of catching it. Swing through your teammate's feed to send it on."),
+				"The puck leaves along your swing — the harder the blade is moving, the harder it goes. A still blade just bounces it.")
 		STEP_BLADE_LIFT:
 			return _step(
 				"Blade Lift",
@@ -726,12 +735,12 @@ func _begin_step(index: int) -> void:
 			GameManager.tutorial_place_puck(Vector3(0.0, _ICE_Y, 0.5))
 			_update_stickhandle_objective()
 
-		STEP_DEFLECT, STEP_BLADE_LIFT:
+		STEP_DEFLECT, STEP_HIT, STEP_BLADE_LIFT:
 			# A teammate feeder holds the puck through the read delay, then
 			# fires it at the player's live BLADE.
 			# Two reps: the second feed comes angled from the wing (_FEED_SPOTS).
 			# Completion comes from the puck-touch signal (a deliberate deflect
-			# for DEFLECT, a raised-blade touch for BLADE_LIFT).
+			# for DEFLECT, a struck one for HIT, a raised-blade touch for BLADE_LIFT).
 			_local_controller.teleport_to(Vector3(0.0, 1.0, 5.0), Vector2(0.0, -1.0))
 			_ensure_puppet(_FEED_SPOTS[0], 0)
 			GameManager.tutorial_give_puck(_puppet_record)
@@ -920,6 +929,7 @@ func _update_rep_objective() -> void:
 		STEP_STICK_LIFT: noun = "Lifts"
 		STEP_BODY_CHECK: noun = "Hits"
 		STEP_DEFLECT: noun = "Tips"
+		STEP_HIT: noun = "One-touches"
 		STEP_BLADE_LIFT: noun = "Knock-downs"
 		STEP_QUICK_PASS: noun = "Passes"
 		_: noun = "Reps"
@@ -959,7 +969,7 @@ func _stage_rep() -> void:
 			_local_controller.teleport_to(player_pos, Vector2(
 					bot_pos.x - player_pos.x, bot_pos.z - player_pos.z).normalized())
 			_ensure_puppet(bot_pos)
-		STEP_DEFLECT, STEP_BLADE_LIFT:
+		STEP_DEFLECT, STEP_HIT, STEP_BLADE_LIFT:
 			_ensure_puppet(_FEED_SPOTS[_reps_done % _FEED_SPOTS.size()], 0)
 			_restage_feed_on_bot()
 		STEP_QUICK_PASS:
@@ -990,6 +1000,7 @@ func _step_uses_puppet(step_id: int) -> bool:
 		or step_id == STEP_STICK_LIFT or step_id == STEP_QUICK_PASS \
 		or step_id == STEP_TOUCH_PASS or step_id == STEP_SAUCER_PASS \
 		or step_id == STEP_RECEIVE or step_id == STEP_DEFLECT \
+		or step_id == STEP_HIT \
 		or step_id == STEP_BLADE_LIFT or step_id == STEP_SHOT_BLOCK \
 		or step_id == STEP_ONE_TIMER
 
@@ -1011,6 +1022,7 @@ func _advance_step() -> void:
 func _on_skip() -> void:
 	var step_id: int = _current_step_id()
 	if step_id == STEP_SHOT_BLOCK or step_id == STEP_DEFLECT \
+			or step_id == STEP_HIT \
 			or step_id == STEP_BLADE_LIFT or step_id == STEP_RECEIVE \
 			or step_id == STEP_ONE_TIMER:
 		GameManager.tutorial_place_puck(Vector3(100.0, _ICE_Y, 100.0))  # clear the in-flight puck
@@ -1050,7 +1062,7 @@ func _process(delta: float) -> void:
 			match _current_step_id():
 				STEP_SHOT_BLOCK:
 					_fire_feed_from_bot(_SHOT_BLOCK_PUCK_SPEED)
-				STEP_DEFLECT:
+				STEP_DEFLECT, STEP_HIT:
 					_fire_feed_from_bot(_DEFLECT_FEED_SPEED, 0.0, true)
 				STEP_BLADE_LIFT:
 					_fire_feed_from_bot(_LOB_FEED_SPEED_XZ, _LOB_FEED_VY, true)
@@ -1142,7 +1154,7 @@ func _process(delta: float) -> void:
 		STEP_STICKHANDLE:
 			_stickhandle_tick()
 
-		STEP_DEFLECT, STEP_BLADE_LIFT, STEP_SHOT_BLOCK:
+		STEP_DEFLECT, STEP_HIT, STEP_BLADE_LIFT, STEP_SHOT_BLOCK:
 			# The block itself completes via the puck_body_blocked handler.
 			_feed_watch_tick(delta)
 
@@ -1262,7 +1274,7 @@ func _feed_missed(delta: float) -> bool:
 	return to_puck.length() > _FEED_GONE_DISTANCE and vel.dot(to_puck) > 0.0
 
 
-# Watch loop for the deflect / blade-lift / shot-block feeds: re-fire when the
+# Watch loop for the deflect / one-touch / blade-lift / shot-block feeds: re-fire when the
 # feed is decisively missed, and take back a puck the player caught by mistake
 # (the corrective moment — these steps are about NOT receiving). The take-back
 # matters most for the shot block: a carrier can't enter the blocking stance,
@@ -1273,6 +1285,8 @@ func _feed_watch_tick(delta: float) -> void:
 		match _current_step_id():
 			STEP_DEFLECT:
 				_hud.set_alert(_fmt("You caught that one — hold {stick_lift} before it arrives to deflect instead."))
+			STEP_HIT:
+				_hud.set_alert(_fmt("You caught that one — hold {shoot} before it arrives and swing through it."))
 			STEP_BLADE_LIFT:
 				_hud.set_alert(_fmt("You caught that one — press {stick_lift} once the lob is in the air, and your blade rises to meet it."))
 			STEP_SHOT_BLOCK:
@@ -1283,7 +1297,7 @@ func _feed_watch_tick(delta: float) -> void:
 		_restage_feed_on_bot()
 
 
-# Completion handler for the deflect / blade-lift steps: the puck-touch signal
+# Completion handler for the deflect / one-touch / blade-lift steps: the puck-touch signal
 # fires on any blade redirect; the gates pick out the deliberate gesture each
 # step teaches. (Natural deflects can't fire here — the feeds are far below
 # the natural-deflect threshold, so an un-held blade would receive instead.)
@@ -1293,6 +1307,9 @@ func _on_feed_touched(toucher: Skater) -> void:
 	match _current_step_id():
 		STEP_DEFLECT:
 			if _skater.deflect_intent:
+				_complete_rep()
+		STEP_HIT:
+			if _skater.hit_intent:
 				_complete_rep()
 		STEP_BLADE_LIFT:
 			if _skater.blade_up:

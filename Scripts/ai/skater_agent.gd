@@ -35,6 +35,11 @@ func set_hunt_peer(peer_id: int) -> void:
 	_sm.set_hunt_peer(peer_id)
 
 
+# Main thread, before the batch: this bot is a center whose draw is still on.
+func set_taking_draw(taking: bool) -> void:
+	_sm.set_taking_draw(taking)
+
+
 # Main thread only, after dispatch: the worker never writes team state.
 func push_one_timer_ready() -> void:
 	_sm.push_one_timer_ready()
@@ -52,6 +57,7 @@ func tick(snapshot: WorldSnapshot, delta: float, host_timestamp: float) -> Input
 	_sm.apply_stand_up(_scratch_input, snapshot)
 	_sm.apply_board_play(_scratch_input, snapshot)
 	_sm.apply_shot_block(_scratch_input, snapshot)
+	_sm.apply_one_touch(_scratch_input)
 	_sm.apply_press(_scratch_input, snapshot)
 	_sm.apply_discipline(_scratch_input, snapshot)
 	_sm.apply_board_brake(_scratch_input, snapshot)

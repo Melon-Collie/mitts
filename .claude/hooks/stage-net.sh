@@ -26,7 +26,7 @@
 #                                               own body against the host's copy of it
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
-#   .claude/hooks/stage-net.sh all "0 4 6"      every scenario but the hit's at each
+#   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each
 #                                               preset, to .preview/net_pair_all.md
 #       presets 0 (off) to 6, NetworkSimManager.PRESETS; 4 is ~100 ms RTT
 #   NET_TRIALS=10 NET_SECONDS=8 NET_PORT=24570 .claude/hooks/stage-net.sh
@@ -54,7 +54,7 @@ if [ "$SCENARIO" = "all" ]; then
   mkdir -p "$(dirname "$ALL_OUT")"
   : > "$ALL_OUT"
   for preset in ${2:-0 4}; do
-    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip block poke poke-dangle poke-skate poke-pass lift check; do
+    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip hit hit-still block poke poke-dangle poke-skate poke-pass lift check; do
       "$0" "$touch" "$preset" | grep -v "^\[" >> "$ALL_OUT" || true
     done
   done

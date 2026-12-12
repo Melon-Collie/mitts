@@ -25,6 +25,7 @@ passed per call, and only its own fields written.
 | `SkaterAgentStandUp` | the timing of Ctrl: a check the dispatch is hunting held through the hunt and re-pressed as the contact comes once the drive has re-armed, and a carrier about to skate into us met with a press then, so the contact lands inside our drive (`CheckDriveRules`) |
 | `SkaterAgentBoardPlay` | holding a man on the wall with the body, pushing back out of a hold, a carrier's answer to a square checker |
 | `SkaterAgentShotBlock` | the shot block and the 2-on-1 dive |
+| `SkaterAgentOneTouch` | the one-touch: the swing through a loose puck he has no time to catch, its line, its timing and the shoot button |
 | `SkaterAgentPress` | the press on a screen we are leaned on, a screener setting his edges (Ctrl and the brake) against an engaged defender on him, and a carrier putting his body into a man who stands him up |
 | `SkaterAgentDiscipline` | letting Ctrl up on a check that would be a foul (`AIFoulRead`): a man who neither has the puck, just lost it, nor is playing a loose one, or a carrier with his back turned at the boards |
 | `SkaterAgentReception` | reading an incoming feed: is it ours, the blade gate, the squared or wall-kill stance, and whether it is a shot reception |
@@ -54,10 +55,10 @@ Adding a behaviour is four steps:
 | any press state | CARRY | the release fires, or the press bails |
 | CARRY, any press state | `_post_puck_lost_state` | the puck is gone: CHASE_PUCK for the nearest teammate to a loose puck, else OFF_PUCK |
 
-After dispatch, `SkaterAgent.tick` runs six per-tick passes that may overwrite
+After dispatch, `SkaterAgent.tick` runs seven per-tick passes that may overwrite
 the dispatched input: the stick lift, the stand-up (`apply_stand_up`), board play
 (`apply_board_play`), the shot
-block (`SkaterAgentShotBlock`), the press (`SkaterAgentPress`) and, after every
+block (`SkaterAgentShotBlock`), the one-touch's button (`apply_one_touch`), the press (`SkaterAgentPress`) and, after every
 pass that presses the Hit button, the foul let-up (`apply_discipline`). Then the
 board brake (`apply_board_brake`): a bot whose stop would no longer bring him to
 the boards at his brace (`AIBoardBrakeRead`, `BoardWallRules`)
@@ -310,6 +311,24 @@ body could meet it after settling it: the setup margin prices killing a fast
 puck, and waiting for it chases a pass down the lane past the man it is going
 to. This is what lets a defender play a passing lane, and the carrier's lane
 read prices it on the same clock (`AILaneReach`).
+
+**A puck there is no time to catch is struck.** A chaser whose stick is about
+to meet a loose puck on the ice reads whether an opponent's stick gets to where
+he would be carrying it before he could have caught it and moved it (his
+reaction plus a release's press, `AIOneTouchRead.no_time_to_catch`). If so he
+holds the shoot button without the puck and swings through it
+(`SkaterAgentOneTouch`): at their net inside shooting range, else up the
+clearer wall, and outside his own end straight up the ice when that is clearer
+still; behind their goal line there is nowhere to send it and he plays it
+as any chaser does, and a center whose draw is still on wins it with his
+stick on the puck. The read is made inside the last `HORIZON_S` before the touch and the
+swing, once on, is carried through. The blade is drawn back clear of the
+host's touch radius and starts its sweep so that it is at pace when the puck
+comes into that radius: a blade parked on the puck's line touches it standing
+still, which is a bounce and not a strike. The blade's target goes through the
+chase's own cursor (`_chase_reception_aim_target`), so the swing is at the
+bot's real blade speed. `test_bot_one_touch.gd` drives the real controller and
+the host's touch detection through it.
 
 ## Who may play the puck
 

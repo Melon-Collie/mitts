@@ -533,6 +533,17 @@ var _local_post_cue_at: float = -1000.0
 var _local_goalie_cue_at: float = -1000.0
 var _local_boards_cue_at: float = -1000.0
 var _local_net_cue_at: float = -1000.0
+# Past the round trip, how late the host's broadcast of the local player's touch may land
+# and still be the one this client cued: the lead's margin plus a jittered packet.
+const _OWN_TOUCH_ECHO_SLACK_S: float = 0.15
+var _local_touch_cue_at: float = -1000.0
+var _local_strip_cue_at: float = -1000.0
+var _local_block_cue_at: float = -1000.0
+var _local_lift_cue_at: float = -1000.0
+var _local_pickup_cue_at: float = -1000.0
+# The local player's own check, cued off its predicted contact: when, and on whom.
+var _local_check_cue_at: float = -1000.0
+var _local_check_victim: int = -1
 
 # Coalesces contact-path stat syncs to one flush per broadcast interval
 # (see StatsSyncGate); flushed in _capture_and_broadcast_post_physics.
@@ -2468,6 +2479,28 @@ func _wire_sound_signals() -> void:
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
 				_local_goalie_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_blade_touch.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd))
+				_local_touch_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_pickup.connect(
+			func(carrier: Skater) -> void:
+				_play_pickup_sound(carrier)
+				_local_pickup_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_body_block.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07)
+				_local_block_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_lift.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.STICK_LIFT, pos, _puck_speed_volume(spd), 0.06)
+				if puck != null:
+					puck.fire_stick_lift_vfx()
+				_local_lift_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_strip.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06)
+				_local_strip_cue_at = NetworkManager.local_time())
 	puck.puck_touched_goalie.connect(
 		func(_g: Goalie) -> void:
 			var spd: float = puck.linear_velocity.length()
@@ -2523,17 +2556,27 @@ func _wire_sound_signals() -> void:
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05))
 	NetworkManager.deflection_received.connect(
 		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_touch_cue_at):
+				return
 			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd)))
 	NetworkManager.body_block_received.connect(
-		func(pos: Vector3, spd: float) -> void: SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07))
+		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_block_cue_at):
+				return
+			SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07))
 	NetworkManager.puck_strip_received.connect(
-		func(pos: Vector3, spd: float) -> void: SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
+		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_strip_cue_at):
+				return
+			SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
 	NetworkManager.body_check_landed.connect(_on_body_check_landed)
 	NetworkManager.board_slam_received.connect(_on_board_slam_received)
 	NetworkManager.smart_ping_received.connect(_on_smart_ping_received)
 	NetworkManager.smart_ping_acknowledged.connect(_on_smart_ping_acknowledged)
 	NetworkManager.stick_lift_received.connect(
 		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_lift_cue_at):
+				return
 			SoundManager.play_world(SoundManager.Sound.STICK_LIFT, pos, _puck_speed_volume(spd), 0.06)
 			if puck != null:
 				puck.fire_stick_lift_vfx())
@@ -2557,6 +2600,11 @@ func _on_phase_changed_period_buzzer(p: GamePhase.Phase) -> void:
 
 
 func _on_local_pickup_sound(_settle_until_ms: int, _feed_packed: int) -> void:
+	# The grant of a pin already heard: it lands inside the pin's own wait.
+	if puck_controller != null and NetworkManager.local_time() - _local_pickup_cue_at \
+			< puck_controller.provisional_window_s():
+		_local_pickup_cue_at = -1000.0
+		return
 	var record := _registry.get_local() if _registry != null else null
 	if record != null and record.skater != null:
 		_play_pickup_sound(record.skater)
@@ -4844,7 +4892,8 @@ func _on_slot_swap_confirmed(peer_id: int, old_team_id: int, old_slot: int,
 
 func _on_hit_landed(hitter_peer_id: int, victim: Skater, impulse_magnitude: float,
 		hit_dir: Vector3) -> void:
-	_hit_claim.notify_local_hit(hitter_peer_id, victim, impulse_magnitude)
+	if _hit_claim.notify_local_hit(hitter_peer_id, victim, impulse_magnitude):
+		_cue_predicted_check(hitter_peer_id, victim, impulse_magnitude, hit_dir)
 	# Only the local player's own deliveries drive the "you landed a hit" feedback,
 	# and this signal fires on the deliverer's machine, so gate on local peer.
 	if hitter_peer_id == NetworkManager.local_peer_id():
@@ -4893,6 +4942,35 @@ func _on_body_check_landed(hitter_peer_id: int, victim_peer_id: int,
 		force: float, hit_dir: Vector3) -> void:
 	if _registry == null:
 		return
+	# The host calls a pair once a cooldown, so its next call on this victim
+	# inside one is the check already cued.
+	if victim_peer_id == _local_check_victim and hitter_peer_id == NetworkManager.local_peer_id() \
+			and NetworkManager.local_time() - _local_check_cue_at < HitTracker.HIT_COOLDOWN_S:
+		_local_check_victim = -1
+		return
+	_play_body_check(hitter_peer_id, victim_peer_id, force, hit_dir)
+
+
+# Client: the local player's own check, cued as its predicted contact lands
+# rather than on the host's call. Only the case the host calls without anything
+# this client cannot see: a committed check, claimed, on the man it draws with
+# the puck. The grace after a release is the host's to judge, and cues on its call.
+func _cue_predicted_check(hitter_peer_id: int, victim: Skater, force: float,
+		hit_dir: Vector3) -> void:
+	if hitter_peer_id != NetworkManager.local_peer_id():
+		return
+	var victim_peer_id: int = _registry.resolve_peer_id(victim)
+	if puck_controller == null or puck_controller.drawn_carrier() != victim:
+		return
+	if _registry.resolve_team_id(victim) == _registry.resolve_team_id_for_peer(hitter_peer_id):
+		return
+	_local_check_cue_at = NetworkManager.local_time()
+	_local_check_victim = victim_peer_id
+	_play_body_check(hitter_peer_id, victim_peer_id, force, hit_dir)
+
+
+func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
+		force: float, hit_dir: Vector3) -> void:
 	var victim_rec: PlayerRecord = _registry.get_record(victim_peer_id)
 	if victim_rec == null or victim_rec.skater == null:
 		return
@@ -5856,6 +5934,14 @@ func _post_pitch(speed: float) -> float:
 func _cue_is_echo(local_cue_at: float) -> bool:
 	var window: float = clampf(NetworkManager.get_latest_rtt_ms() / 1000.0 + 0.05, 0.08, 0.5)
 	return NetworkManager.local_time() - local_cue_at < window
+
+
+# The echo of the local player's own touch, strip or block. The broadcast names no
+# player, so the window is wide enough to take a late one of the touch already
+# cued, and another player's touch inside it goes unheard with it.
+func _own_touch_cue_is_echo(local_cue_at: float) -> bool:
+	return NetworkManager.local_time() - local_cue_at \
+			< NetworkManager.get_latest_rtt_ms() / 1000.0 + _OWN_TOUCH_ECHO_SLACK_S
 
 
 # Pitch for a blade deflection cue. A low-speed result is a bobble (the blade

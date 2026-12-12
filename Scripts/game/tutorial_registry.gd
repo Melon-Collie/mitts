@@ -42,6 +42,8 @@ const STEP_STICK_LIFT:  int = 20
 const STEP_SHOT_BLOCK:  int = 21
 # Rules
 const STEP_OFFSIDES:    int = 22
+# Stick Basics, numbered after the rest: ids are saved nowhere, but stay stable.
+const STEP_HIT:         int = 23   # shoot held without the puck — strike a feed
 
 # ── Tutorial identifiers ──────────────────────────────────────────────────────
 const MOVEMENT_ID: String = "movement"
@@ -62,7 +64,7 @@ static func get_step_ids(tutorial_id: String) -> Array[int]:
 		MOVEMENT_ID:
 			return [STEP_SKATE, STEP_STANCE, STEP_BRAKE]
 		STICK_ID:
-			return [STEP_STICKHANDLE, STEP_DEFLECT, STEP_BLADE_LIFT, STEP_DROP_PUCK]
+			return [STEP_STICKHANDLE, STEP_DEFLECT, STEP_HIT, STEP_BLADE_LIFT, STEP_DROP_PUCK]
 		SHOOTING_ID:
 			return [STEP_SHOOT_WRIST, STEP_SHOOT_BACKHAND, STEP_SHOOT_TARGETS,
 					STEP_SHOOT_SLAP, STEP_ONE_TIMER, STEP_SHOOT_FINISH]
