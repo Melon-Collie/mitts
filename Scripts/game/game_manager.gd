@@ -974,6 +974,11 @@ func _whistle_and_faceoff(dot: Vector2) -> void:
 	# puck drop they trigger must not arm hit grace off a dead-ball release.
 	_on_stoppage_flush_stat_trackers(GamePhase.Phase.FACEOFF_PREP)
 	_state_machine.begin_faceoff_prep(dot)
+	# A whistle can find the puck on a stick (an offside carry-in, a delayed
+	# penalty's touch), and the prep's puck reset sends only CARRIER_CHANGED(-1),
+	# which leaves the carrier's own client pinned. After the phase change, so
+	# the release arms no hit grace.
+	_drop_puck_if_carried()
 	_phase_coord.handle_phase_entered()
 
 
