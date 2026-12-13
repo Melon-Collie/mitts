@@ -7,8 +7,8 @@ extends CanvasLayer
 #
 # Layout:
 #   - Top-center: compact scoreboard (HOME score / period · clock / score AWAY)
-#   - Bottom: play/pause + seek bar with goal-jump tick marks + current /
-#     total time + speed dropdown
+#   - Bottom: step back / play-pause / step forward + seek bar with goal-jump
+#     tick marks + current / total time + speed dropdown, over a row of key hints
 #   - Top-right: × back-to-menu button (also bound to Escape)
 
 const _DARK_BG: Color    = Color(0.07, 0.07, 0.09, 0.92)
@@ -21,6 +21,9 @@ const _SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0]
 # ugly trailing zeros (1.000×).
 const _SPEED_LABELS: Array[String] = ["0.25×", "0.5×", "1×", "2×", "4×"]
 const _DEFAULT_SPEED_IDX: int = 2  # 1×
+# Seconds of recorded time a step button or an arrow key moves, and with Shift.
+const _STEP_S: float = 1.0
+const _LONG_STEP_S: float = 5.0
 
 var _driver: FileReplayDriver = null
 var _director: CameraDirector = null
@@ -314,6 +317,8 @@ func _build_bottom_bar(root: Control) -> void:
 	controls.add_theme_constant_override("separation", 12)
 	vbox.add_child(controls)
 
+	controls.add_child(_step_button("−1s", -_STEP_S))
+
 	_play_pause_btn = Button.new()
 	_play_pause_btn.text = "▶"
 	_play_pause_btn.custom_minimum_size = Vector2(48, 36)
@@ -325,6 +330,7 @@ func _build_bottom_bar(root: Control) -> void:
 	_play_pause_btn.focus_mode = Control.FOCUS_NONE
 	_play_pause_btn.pressed.connect(_on_play_pause_pressed)
 	controls.add_child(_play_pause_btn)
+	controls.add_child(_step_button("+1s", _STEP_S))
 
 	_seek_bar_root = Control.new()
 	_seek_bar_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -336,7 +342,7 @@ func _build_bottom_bar(root: Control) -> void:
 	_seek_slider.max_value = 1.0
 	_seek_slider.step = 0.0001
 	_seek_slider.value = 0.0
-	# FOCUS_NONE: a focused slider consumes the arrow keys (bound to ±5 s seek)
+	# FOCUS_NONE: a focused slider consumes the arrow keys (bound to the step)
 	# and can swallow Space — see the play/pause note. Dragging still works.
 	_seek_slider.focus_mode = Control.FOCUS_NONE
 	_seek_slider.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -367,8 +373,23 @@ func _build_bottom_bar(root: Control) -> void:
 	_speed_btn.item_selected.connect(_on_speed_changed)
 	controls.add_child(_speed_btn)
 
-	# Row 2: event tick markers drawn under the seek bar (goals + period ends).
+	# Event tick markers drawn under the seek bar (goals + period ends).
 	_seek_bar_root.draw.connect(_draw_event_ticks)
+
+	var hints: Label = _label(tr("REPLAY_TRANSPORT_HINTS"), 11, _DIM)
+	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(hints)
+
+
+func _step_button(text: String, seconds: float) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(48, 36)
+	btn.add_theme_font_size_override("font_size", 13)
+	# FOCUS_NONE for the play/pause button's reason: Space stays the pause key.
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.pressed.connect(func() -> void: _driver.step_seconds(seconds))
+	return btn
 
 
 # ── Signal handlers ──────────────────────────────────────────────────────────
@@ -493,10 +514,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _pause_menu_container != null and _pause_menu_container.visible:
 		return
 	var key: InputEventKey = event as InputEventKey
-	# Skip OS auto-repeat so holding period/bracket doesn't spam frame-steps or
-	# speed changes — one tap = one action. The user re-taps to step again.
-	if key.echo:
+	# The arrows repeat while held, which scrubs; everything else skips OS
+	# auto-repeat so one tap is one frame-step or speed change.
+	if key.echo and key.keycode != KEY_LEFT and key.keycode != KEY_RIGHT:
 		return
+	var step_s: float = _LONG_STEP_S if key.shift_pressed else _STEP_S
 	match key.keycode:
 		KEY_TAB:
 			# Toggle the full stats scoreboard. Works while playing or paused;
@@ -514,10 +536,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_step_speed(1)
 			get_viewport().set_input_as_handled()
 		KEY_LEFT:
-			_driver.seek(_driver.get_virtual_clock() - 5.0)
+			_driver.step_seconds(-step_s)
 			get_viewport().set_input_as_handled()
 		KEY_RIGHT:
-			_driver.seek(_driver.get_virtual_clock() + 5.0)
+			_driver.step_seconds(step_s)
 			get_viewport().set_input_as_handled()
 		KEY_COMMA:
 			if _driver.is_paused():

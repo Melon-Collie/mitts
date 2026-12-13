@@ -13,10 +13,9 @@ extends Node
 # "player_joined", "player_left", …) replay through event_emitted at their
 # host_ts so the viewer can update HUD banners and roster on the fly.
 #
-# Testing: integration-only. This drives LIVE scene actors through the
-# actor-driven ReplayPlaybackEngine, so there is no headless unit test; the
-# pieces it composes are covered instead (test_replay_file_format,
-# test_replay_file_index, test_world_state_codec).
+# Testing: the clock, seek and event contract run actor-less in
+# test_file_replay_driver_seeks; posing LIVE scene actors through
+# ReplayPlaybackEngine is integration-only.
 
 @export var playback_speed: float = 1.0
 
@@ -34,15 +33,22 @@ const _GAP_THRESHOLD_S: float = 0.5
 # speed multiplies everything.
 const _GAP_DWELL_S: float = 0.5
 
+# Events the clock crosses while PLAYING. A seek emits none of the events it
+# jumps over, in either direction: their sounds and bursts belong to moments
+# the viewer never showed.
 signal event_emitted(event: Dictionary)
-# Fires after a backward seek so the viewer can rebuild the roster snapshot
-# at the new clock. Forward play / forward seek don't need this — the
-# event_emitted stream catches up by re-firing events between old and new
-# clock. Backward goes the other way: events whose side effects already
-# applied (a despawn, say) need to be undone. Cleanest fix is "tear down,
-# rebuild from header, replay events ≤ t," and the viewer owns the spawn
-# logic so the driver hands it the events list and lets it run the rebuild.
+# Fires after a seek that jumped over a player_joined / player_left, either
+# way, so the viewer can rebuild the roster as of the new clock: tear down,
+# respawn the header roster, apply the roster events ≤ t (the list handed
+# over, which carries every event kind up to the clock). A seek that crosses
+# none leaves the actors standing, which is what keeps a short step from
+# respawning them.
 signal roster_rebuild_requested(events_through_t: Array)
+# Fires after every seek (each step of a slider drag included), once the frame
+# at the new clock is posed when paused. Whatever was still sounding or drifting
+# from the old clock is the listener's to cut.
+signal seeked
+signal paused_changed(paused: bool)
 signal game_state_changed(game_state: Dictionary)
 signal playback_ended
 # Fires right after a frame is applied whose world state jumped discontinuously
@@ -79,10 +85,11 @@ var _last_emitted_game_state: Dictionary = {}
 # the forward-scan hint, so a normally-advancing clock costs O(1) per lookup.
 var _cursor := ReplayFrameCursor.new()
 
-# Set by any backward seek; cleared by commit_drag (or by a same-call seek
-# when allow_rebuild=true). The viewer's roster rebuild queue_frees and
-# respawns every actor, so doing it per-pixel during a slider drag produces
-# a visible strobe. seek_drag() defers the rebuild until drag_ended.
+# Set by a seek that crosses a roster event; cleared by commit_drag (or by a
+# same-call seek when allow_rebuild=true). The viewer's roster rebuild
+# queue_frees and respawns every actor, so doing it per-pixel during a slider
+# drag produces a visible strobe. seek_drag() defers the rebuild until
+# drag_ended.
 var _has_pending_rebuild: bool = false
 
 # Armed by seeks, gap skips, and the faceoff-reset bracket advance; consumed
@@ -141,11 +148,18 @@ func play() -> void:
 	if _virtual_clock >= _end_ts:
 		# End-of-replay restart — full backward seek with immediate rebuild.
 		_seek_internal(_start_ts, true)
-	_paused = false
+	_set_paused(false)
 
 
 func pause() -> void:
-	_paused = true
+	_set_paused(true)
+
+
+func _set_paused(paused: bool) -> void:
+	if _paused == paused:
+		return
+	_paused = paused
+	paused_changed.emit(paused)
 
 
 func toggle_pause() -> void:
@@ -161,6 +175,13 @@ func is_paused() -> bool:
 
 func seek(t: float) -> void:
 	_seek_internal(clampf(t, _start_ts, _end_ts), true)
+
+
+# Seconds of recorded time, signed. Unlike step_frame this is a fixed delta, so
+# it lands inside a recording gap as readily as on a frame; playback's own gap
+# skip carries the clock out of it.
+func step_seconds(seconds: float) -> void:
+	seek(_virtual_clock + seconds)
 
 
 # Frame-step while paused. direction>0 jumps to the next recorded world-state
@@ -201,9 +222,7 @@ func commit_drag() -> void:
 
 
 func _seek_internal(t: float, allow_rebuild: bool) -> void:
-	var was_backward: bool = t < _virtual_clock
-	if was_backward:
-		_cursor.reset()  # backward seek invalidates the cached bracket and scan hint
+	if roster_changes_between(_events, _virtual_clock, t):
 		_has_pending_rebuild = true
 	_pending_discontinuity = true
 	_virtual_clock = t
@@ -214,9 +233,25 @@ func _seek_internal(t: float, allow_rebuild: bool) -> void:
 	# early-returning while paused, so the apply has to be inline here.
 	if _paused:
 		_apply_current_frame(0.0)
-		_emit_due_events()
 	if allow_rebuild:
 		_maybe_emit_pending_rebuild()
+	seeked.emit()
+
+
+# Whether a player joined or left between two clocks, in either order: the
+# roster standing at one is then not the roster at the other.
+static func roster_changes_between(events: Array[Dictionary], a: float, b: float) -> bool:
+	var lo: float = minf(a, b)
+	var hi: float = maxf(a, b)
+	for event: Dictionary in events:
+		if event.host_ts <= lo:
+			continue
+		if event.host_ts > hi:
+			break
+		var kind: String = (event.data as Dictionary).get("kind", "")
+		if kind == "player_joined" or kind == "player_left":
+			return true
+	return false
 
 
 func _maybe_emit_pending_rebuild() -> void:
@@ -266,9 +301,9 @@ func _process(delta: float) -> void:
 	var sim_delta: float = delta * playback_speed
 	if _virtual_clock >= _end_ts:
 		_virtual_clock = _end_ts
-		_paused = true
 		_apply_current_frame(sim_delta)
 		_emit_due_events()
+		_set_paused(true)
 		playback_ended.emit()
 		return
 	_apply_current_frame(sim_delta)
@@ -361,6 +396,8 @@ func _emit_due_events() -> void:
 	while _next_event_idx < _events.size() and _events[_next_event_idx].host_ts <= _virtual_clock:
 		event_emitted.emit(_events[_next_event_idx].data)
 		_next_event_idx += 1
+
+
 func _find_next_event_idx(t: float) -> int:
 	for i: int in _events.size():
 		if _events[i].host_ts > t:

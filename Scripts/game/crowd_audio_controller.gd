@@ -184,6 +184,19 @@ func cheer() -> void:
 	_cheer()
 
 
+func set_cheer_paused(paused: bool) -> void:
+	for p: AudioStreamPlayer in _cheer_pool:
+		p.stream_paused = paused
+
+
+# Cuts the cheer and hands the bed back from its duck at once.
+func stop_cheer() -> void:
+	for p: AudioStreamPlayer in _cheer_pool:
+		p.stop()
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+
+
 func _cheer() -> void:
 	if _cheer_stream != null:
 		for p: AudioStreamPlayer in _cheer_pool:
