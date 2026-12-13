@@ -788,6 +788,7 @@ func apply_profile(profile: BotSkillProfile) -> void:
 	_ties_sticks = profile.ties_sticks
 	_blocks_shots = profile.blocks_shots
 	_one_touches = profile.one_touches
+	_one_touch.set_hands(_rng, profile.strike_aim_error_rad, profile.strike_timing_error_s)
 	# The shot error is the tier's scoring dial; the pass error stays small so
 	# passes keep connecting.
 	_shot_aim_error_rad = profile.shot_aim_error_rad

@@ -41,6 +41,12 @@ var _sweeping: bool = false
 var _follow_rel: Vector3 = Vector3.ZERO
 var _left_s: float = 0.0
 var _pressed: bool = false
+# His hands' error (BotSkillProfile.strike_aim_error_rad, strike_timing_error_s)
+# and this strike's draw of the second.
+var _rng: RandomNumberGenerator = null
+var _aim_error_rad: float = 0.0
+var _timing_error_s: float = 0.0
+var _late_s: float = 0.0
 
 
 func setup(peer_id: int, team_id: int, team_id_by_peer: Dictionary,
@@ -49,6 +55,14 @@ func setup(peer_id: int, team_id: int, team_id_by_peer: Dictionary,
 	_team_id = team_id
 	_team_id_by_peer = team_id_by_peer
 	_caps_by_peer = caps_by_peer
+
+
+# `rng` is the bot's own, so his strikes replay with the rest of him.
+func set_hands(rng: RandomNumberGenerator, aim_error_rad: float,
+		timing_error_s: float) -> void:
+	_rng = rng
+	_aim_error_rad = aim_error_rad
+	_timing_error_s = timing_error_s
 
 
 func reset() -> void:
@@ -96,7 +110,7 @@ func update(snapshot: WorldSnapshot, chasing: bool, own_goal_dir: float, reach: 
 	var strike_rel: Vector3 = rel + rel_vel * strike_s
 	# The sweep starts when the blade's own pace brings it to the touch as the
 	# puck gets to the strike point.
-	if strike_s * blade_speed <= BACKSWING_M - TOUCH_M:
+	if (strike_s + _late_s) * blade_speed <= BACKSWING_M - TOUCH_M:
 		_sweeping = true
 		_follow_rel = strike_rel + _line * FOLLOW_M
 		_left_s = strike_s + FOLLOW_S
@@ -126,6 +140,12 @@ func _commits(snapshot: WorldSnapshot, me: SkaterNetworkState, puck: PuckNetwork
 	if going.length() > 1.0 and going.normalized().dot(line) > ALREADY_GOING_COS:
 		return false
 	_line = line
+	_late_s = 0.0
+	# A zero budget draws nothing, so a bot without a profile stays exact.
+	if _rng != null and _aim_error_rad > 0.0:
+		_line = line.rotated(Vector3.UP, _rng.randf_range(-1.0, 1.0) * _aim_error_rad)
+	if _rng != null and _timing_error_s > 0.0:
+		_late_s = _rng.randf_range(-1.0, 1.0) * _timing_error_s
 	return true
 
 

@@ -105,9 +105,9 @@ var deflect_max_turn_deg: float = 25.0
 @export var bobble_cooldown: float = 0.12
 # The hit (PuckCollisionRules.hit_velocity). The swung face throws the puck off
 # harder than a held one gives it back, since the hands drive through it: a
-# still puck leaves a full swing (the build's max_blade_speed, 10 m/s) at 17
-# m/s, between the quick pass and a loaded wrister.
-var hit_restitution: float = 0.7
+# still puck leaves a full swing (the build's max_blade_speed, 10 m/s) at 13
+# m/s, a touch under the quick pass: no wind-up and no stance buys no more.
+var hit_restitution: float = 0.3
 # Share of a feed's pace across the swing a hit keeps, as a one-timer's does.
 var hit_feed_grip: float = 0.25
 # The hands' swing pace (m/s, over the body's) from which the swing's face
@@ -115,8 +115,9 @@ var hit_feed_grip: float = 0.25
 # a blade is only held out; a deliberate swing is well past the second.
 var hit_swing_min_speed: float = 1.5
 var hit_swing_full_speed: float = 4.0
-# The most pace a hit gives (m/s), however hard the feed it met.
-var hit_max_speed: float = 26.0
+# The most pace a hit gives (m/s), however hard the feed it met: well short of
+# a wrister's, so the one-timer stays the hard finish off a feed.
+var hit_max_speed: float = 20.0
 # Poke exit speed scales with the blade-contest momentum (see
 # PuckCollisionRules.poke_strip_velocity): a soft poke floors at min, a hard sweep
 # squirts the puck up to max.

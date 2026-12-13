@@ -169,6 +169,14 @@ var ties_up_arms: bool = true
 # before he could catch it and move it strikes it instead (AIOneTouchRead).
 # False = he always goes to catch it.
 var one_touches: bool = true
+# Execution error on the one-touch's swing, sampled once a strike: its line
+# turned by up to this (radians, uniform ±), far wider than a set shot's since
+# nothing is settled first.
+var strike_aim_error_rad: float = 0.0
+# And its sweep begun up to this early or late (seconds, uniform ±). A puck at
+# rest is struck all the same; a feed has moved on by its pace times the error,
+# so it is met off the blade's pace, glanced or missed.
+var strike_timing_error_s: float = 0.0
 
 
 func _init(p_carrier_reaction_delay_s: float,
@@ -216,9 +224,12 @@ func _init(p_carrier_reaction_delay_s: float,
 #
 # Tune carrier_reaction_delay_s UP if it matches passes too readily.
 static func hard() -> BotSkillProfile:
-	return BotSkillProfile.new(0.05, 1.0 / 60.0, 0.01, 0.01, 0.10, 0.0, 0.25,
+	var p := BotSkillProfile.new(0.05, 1.0 / 60.0, 0.01, 0.01, 0.10, 0.0, 0.25,
 			0.0, 1.0, 1.0, 1.0,
 			true, true, true, true, true, true, true, true, true, true)
+	p.strike_aim_error_rad = 0.09
+	p.strike_timing_error_s = 0.025
+	return p
 
 
 # Normal is the beatable tier, pushed firmly off the Hard ceiling: a ~220 ms
@@ -239,9 +250,12 @@ static func hard() -> BotSkillProfile:
 # own motion brings the puck transiently into contest range while the human
 # still gets his beat.
 static func normal() -> BotSkillProfile:
-	return BotSkillProfile.new(0.22, 0.05, 0.04, 0.015, 0.16, 0.60, 0.30,
+	var p := BotSkillProfile.new(0.22, 0.05, 0.04, 0.015, 0.16, 0.60, 0.30,
 			0.75, 0.85, 0.65, 0.6,
 			true, true, true, true, true, true, true, true, true, true)
+	p.strike_aim_error_rad = 0.17
+	p.strike_timing_error_s = 0.05
+	return p
 
 
 # Easy is the newcomer floor: a ~340 ms reaction (visibly human-slow) and a slow
