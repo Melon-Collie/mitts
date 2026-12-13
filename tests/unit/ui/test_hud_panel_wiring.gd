@@ -93,13 +93,34 @@ func test_the_penalty_panel_shows_the_call_then_the_manpower() -> void:
 	ledger.call_foul(7, 1, PenaltyRules.Foul.BOARDING)
 	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
 	assert_eq(panel.banner_title(), tr(&"PENALTY_DELAYED_TITLE"), "the referee's arm is up")
-	assert_eq(panel.strip_text(), "", "nobody is short until it is assessed")
+	assert_eq(panel.strip_text(), tr(&"PENALTY_DELAYED_TITLE"),
+			"nobody is short until it is assessed; the strip holds the call")
 	ledger.assess(24.0, 2)
 	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
 	assert_eq(panel.banner_title(), "", "the call is in; the local player is not the one sitting")
 	assert_eq(panel.strip_text(), "%s   0:24" % (tr(&"PENALTY_STRENGTH") % [5, 4]))
 	panel.show_ledger(ledger, 5, 7, 1, Vector2(8.0, 80.0))
 	assert_eq(panel.banner_title(), tr(&"PENALTY_BOX_TITLE"), "the boxed player sees his own clock")
+
+
+# A delayed call stands for as long as the fouled team keeps the puck, and its
+# banner sits over the play.
+func test_the_delayed_call_banner_gives_way_to_the_strip() -> void:
+	var panel: HudPenalties = _panel(&"_penalties") as HudPenalties
+	var ledger := PenaltyLedger.new()
+	ledger.call_foul(7, 1, PenaltyRules.Foul.BOARDING)
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	assert_not_null(panel._banner_fade, "the banner is on its way out from the start")
+	panel._banner_fade.custom_step(HudPenalties._DELAYED_HOLD_S + HudPenalties._DELAYED_FADE_S + 0.1)
+	assert_eq(panel.banner_title(), "")
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	assert_eq(panel.banner_title(), "", "the same call is not announced twice")
+	assert_eq(panel.strip_text(), tr(&"PENALTY_DELAYED_TITLE"))
+	ledger.clear()
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	ledger.call_foul(3, 0, PenaltyRules.Foul.BOARDING)
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	assert_eq(panel.banner_title(), tr(&"PENALTY_DELAYED_TITLE"), "a new call is")
 
 
 # From the box the camera looks across the ice, so the play crosses the band

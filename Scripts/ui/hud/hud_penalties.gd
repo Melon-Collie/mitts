@@ -2,9 +2,9 @@ class_name HudPenalties
 extends Node
 
 # Penalties as every peer sees them: a strip under the scorebug with the
-# manpower and the minor nearest its end, and a banner for the moments a
-# player has to read — the referee's arm going up, his own time in the box,
-# and a penalty shot being taken.
+# manpower and the minor nearest its end (or the call still to come), and a
+# banner for the moments a player has to read — the referee's arm going up,
+# his own time in the box, and a penalty shot being taken.
 
 # Under the icing race's band, so a race and a delayed call can show at once.
 const _BANNER_TOP: float = 336.0
@@ -12,6 +12,11 @@ const _BANNER_TOP: float = 336.0
 # the banner otherwise sits; the band above it is clear of the far boards.
 const _BOX_BANNER_TOP: float = 96.0
 const _BANNER_HEIGHT: float = 94.0
+# A delayed call can stand for as long as the fouled team keeps the puck, and
+# the banner sits over the play: it announces the call, then leaves it to the
+# strip.
+const _DELAYED_HOLD_S: float = 3.0
+const _DELAYED_FADE_S: float = 0.6
 
 var _strip_wrap: Control = null
 var _strip_label: Label = null
@@ -26,6 +31,9 @@ var _local_team_id: int = -1
 var _shooter_name: String = ""
 # The clock second on screen, so the text is rebuilt once a second, not a frame.
 var _shown_second: int = -1
+# Whether the standing delayed call has had its banner; cleared with the call.
+var _delayed_announced: bool = false
+var _banner_fade: Tween = null
 
 
 func build(scale_root: Control) -> void:
@@ -141,7 +149,11 @@ func _refresh() -> void:
 
 func _refresh_strip() -> void:
 	var soonest: float = _soonest_remaining() if _ledger != null else -1.0
-	_strip_wrap.visible = soonest >= 0.0
+	var delayed: bool = soonest < 0.0 and _ledger != null and _ledger.has_pending()
+	_strip_wrap.visible = soonest >= 0.0 or delayed
+	if delayed:
+		_strip_label.text = tr(&"PENALTY_DELAYED_TITLE")
+		_strip_label.add_theme_color_override("font_color", MenuStyle.GOLD)
 	if soonest < 0.0:
 		return
 	var home: int = _ledger.strength(0, _team_size)
@@ -155,6 +167,9 @@ func _refresh_strip() -> void:
 
 
 func _refresh_banner() -> void:
+	var pending: bool = _ledger != null and _ledger.has_pending()
+	if not pending:
+		_delayed_announced = false
 	var boxed: bool = _ledger != null and _ledger.shooter_peer_id() == -1 \
 			and _ledger.is_boxed(_local_peer_id)
 	_banner_root.offset_top = _BOX_BANNER_TOP if boxed else _BANNER_TOP
@@ -162,14 +177,17 @@ func _refresh_banner() -> void:
 	if _ledger != null and _ledger.shooter_peer_id() != -1:
 		_title_label.text = tr(&"PENALTY_SHOT_TITLE")
 		_detail_label.text = _shooter_name
-		_banner_root.visible = true
+		_hold_banner(true)
 	elif boxed:
 		_title_label.text = tr(&"PENALTY_BOX_TITLE")
 		var remaining: float = _ledger.remaining_for(_local_peer_id)
 		var foul: String = tr(PenaltyRules.name_key(_ledger.foul_of(_local_peer_id)))
 		_detail_label.text = tr(&"PENALTY_BOX_LINE") % [foul, HudChrome.format_clock(remaining)]
-		_banner_root.visible = true
-	elif _ledger != null and _ledger.has_pending():
+		_hold_banner(true)
+	elif pending:
+		if _delayed_announced:
+			return
+		_delayed_announced = true
 		_title_label.text = tr(&"PENALTY_DELAYED_TITLE")
 		if _local_team_id == -1:
 			_detail_label.text = ""
@@ -177,6 +195,19 @@ func _refresh_banner() -> void:
 			_detail_label.text = tr(&"PENALTY_DELAYED_OFFENDING")
 		else:
 			_detail_label.text = tr(&"PENALTY_DELAYED_FOULED")
-		_banner_root.visible = true
+		_hold_banner(true)
+		_banner_fade = create_tween()
+		_banner_fade.tween_interval(_DELAYED_HOLD_S)
+		_banner_fade.tween_property(_banner_root, "modulate:a", 0.0, _DELAYED_FADE_S)
+		_banner_fade.tween_callback(_banner_root.hide)
 	else:
-		_banner_root.visible = false
+		_hold_banner(false)
+
+
+# Up at full strength, or down, with any fade under way ended.
+func _hold_banner(shown: bool) -> void:
+	if _banner_fade != null and _banner_fade.is_valid():
+		_banner_fade.kill()
+	_banner_fade = null
+	_banner_root.modulate.a = 1.0
+	_banner_root.visible = shown
