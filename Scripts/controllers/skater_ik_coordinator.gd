@@ -326,6 +326,7 @@ func apply_blade_from_mouse(input: InputState, delta: float, hold_blade: bool = 
 # (a slapshot's set-up taking the puck to the strike spot).
 func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = false,
 		hold_seat: bool = false) -> void:
+	_skater.step_close_choke(_controller.lone_hand())
 	# The pass drives the two kernels it was bound to; with either taken away it
 	# would keep driving the stale one.
 	if _native_pass != null and native_pass_enabled and _native_top != null \
@@ -1686,7 +1687,7 @@ func blade_y_lean_corrected(blade_local_x: float, blade_local_z: float) -> float
 	return numerator / (cp * cr)
 
 # The stick length every arm solve must use THIS instant: the rigid shaft minus
-# however far the top hand has slid down it (zero outside a check commit). One
+# however far the top hand has slid down it (Skater.grip_choke). One
 # accessor, because two sites solving one frame from different lengths draw two
 # different sticks — and the shot poses do overlap a commit (a one-timer can be
 # charged empty-handed with the Hit button down).

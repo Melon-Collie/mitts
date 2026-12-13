@@ -73,17 +73,23 @@ func _span() -> float:
 	return _skater.get_top_hand_position().distance_to(_skater.get_blade_position())
 
 
+# The shaft as drawn, from the blade to what a choked grip gives back out of the
+# butt (SkaterStickRig).
+func _drawn_length() -> float:
+	return _span() + _skater.grip_choke()
+
+
 func test_raised_stick_keeps_its_length_through_the_window() -> void:
 	_spawn(SkaterController.new())
 	for _i: int in 30:
 		_tick()
-	var stick: float = _controller._ik.solve_stick_length()
-	var resting_span: float = _span()
+	var stick: float = _controller.stick_length
+	var resting_span: float = _drawn_length()
 	_controller.start_celebration(WINDOW_S)
 	var shortest: float = INF
 	for i: int in int(WINDOW_S / DT):
 		_tick()
-		shortest = minf(shortest, _span())
+		shortest = minf(shortest, _drawn_length())
 		if i == int(WINDOW_S / DT) / 2:
 			assert_almost_eq(_span(), stick, 0.01,
 					"held up, the stick is drawn at its own length")

@@ -365,6 +365,22 @@ thing that measures how far the arm is out, the reach lean.
   pole. A pickup folds the chest in one tick (`chest_fold`), so until the grip
   has come on the hand is the one the empty stick had, through the solve's
   inverse off the unfolded shoulder (`_free_hand`). `test_empty_stick_hold.gd`.
+- **A blade inside the stick's span chokes the grip** (`Skater.grip_choke`,
+  `TopHandIK.close_choke`). The solve's own answer to a blade in close is to
+  raise the hand, which at 0.75 m stands the full stick up with the fist at
+  the shoulder and the arm folded shut on it. The top hand slides down the
+  shaft instead, by half of what would leave it at its rest height, and the
+  shaft stands up for the rest; the butt comes out above the hand
+  (`SkaterStickRig`). The blade and the shoulder's line are the solve's, so
+  nothing a claim reads of the blade moves. It is read off the `Blade` marker
+  as the last tick left it, the same on every peer, and stepped before the
+  tick places the stick (`Skater.step_close_choke`), so the shaft drawn is the
+  length the tick solved. It is the lone top hand's: the carrier's grip takes
+  it off, and whoever else poses the stick (a shot, the block, the commit, the
+  address, a celebration, a fight) takes none. It is gone by the blade's inner
+  bound (`hand_y_max`): never let
+  a choke reach a blade in closer than the full stick does, the long stick's
+  inner bound is its cost. `test_top_hand_ik.gd`.
 - **A defender's bottom hand is off the stick** (`_defends_one_handed`, drawn
   only): the other team has the puck on a stick, and nothing he is doing asks
   for both hands (a lift, a tie, the commit, the address). A loose puck, or his

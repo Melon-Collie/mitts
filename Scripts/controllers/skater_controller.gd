@@ -299,6 +299,9 @@ var hand_y_max: float = 0.40
 # The least the top hand reaches off its shoulder toward a blade held round the
 # forehand, gone as the blade comes in tight (TopHandIK.Config.hand_forward):
 # the stick runs from in front of the belly, not the far hip.
+# The most of the stick the top hand slides down for a blade drawn inside the
+# stick's span (TopHandIK.close_choke): past it the hand rises instead.
+var close_choke_frac: float = 0.2
 var top_hand_forward_m: float = 0.22
 var top_hand_forward_none_m: float = 0.3
 var top_hand_forward_full_m: float = 0.9
@@ -1263,6 +1266,11 @@ func celebration_share() -> float:
 			_celebration_total - _celebration_timer, _celebration_timer)
 
 
+# How much of the tracked stick is the top hand's alone (Skater.step_close_choke).
+func lone_hand() -> float:
+	return (1.0 - _ik.hold.grip()) * (1.0 - celebration_share())
+
+
 # 0..1 progress through the celebration window (0 when idle).
 func celebration_progress() -> float:
 	if not is_celebrating():
@@ -1566,6 +1574,9 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	# metres here rather than being re-derived at the two sites that read it.
 	skater.commit_grip_choke_m = stick_length * hit_commit_choke_frac
 	skater.faceoff_choke_m = stick_length * faceoff_center_choke_frac
+	skater.close_choke_max_m = stick_length * close_choke_frac
+	skater.close_choke_stick_m = stick_length
+	skater.close_choke_blade_height = blade_height
 	# The CURVE gear's visual half — regenerates the blade mesh to the picked
 	# pattern (gameplay half is PlayerAttributes' loft/backhand leans).
 	skater.apply_blade_pattern(attrs.curve)
@@ -1589,6 +1600,8 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	# almost exactly 1:1, so blade rim reach barely moves.
 	hand_rest_y = _base_hand_rest_y * m_height
 	hand_y_max  = _base_hand_y_max  * m_height
+	skater.close_choke_rest_y = hand_rest_y
+	skater.close_choke_ceiling_y = hand_y_max
 	carry_reach_min_m = _base_carry_reach_min_m * m_height
 	carry_reach_fold_m = _base_carry_reach_fold_m * m_height
 	# The gait's crouch drop rides the same leg scale the appearance pass

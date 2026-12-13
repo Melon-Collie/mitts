@@ -853,3 +853,57 @@ func test_the_floored_reconstruction_inverts_the_solve() -> void:
 					Vector2(r.blade.x, r.blade.z), r.blade.y, -1.0, cfg)
 			assert_almost_eq((hand - r.hand).length(), 0.0, 0.002,
 					"%.0f° at %.1f m" % [bearing, d])
+
+
+# ── The close choke ──────────────────────────────────────────────────────────
+
+const _REST_DROP: float = HAND_REST_Y - BLADE_Y
+const _CEILING_DROP: float = HAND_Y_MAX - BLADE_Y
+const _CHOKE_MOST: float = 0.3
+
+
+func _choke(d: float) -> float:
+	return TopHandIK.close_choke(d, _REST_DROP, _CEILING_DROP, STICK_LENGTH, _CHOKE_MOST)
+
+
+func test_a_blade_past_the_sticks_span_is_held_at_full_length() -> void:
+	assert_eq(_choke(STICK_HORIZ_AT_REST + 2.0 * TopHandIK.CLOSE_CHOKE_BAND_M), 0.0)
+	assert_eq(_choke(STICK_HORIZ_AT_REST + 1.0), 0.0)
+
+
+func test_a_blade_in_close_lowers_the_hand_it_would_have_raised() -> void:
+	var d: float = 1.0
+	var full: TopHandIK.Result = TopHandIK.solve(
+			Vector3(SHOULDER_OFFSET, 0.0, 0.0), Vector2(SHOULDER_OFFSET, -d), -1.0, _cfg())
+	var cfg: TopHandIK.Config = _cfg()
+	cfg.stick_length = STICK_LENGTH - _choke(d)
+	var choked: TopHandIK.Result = TopHandIK.solve(
+			Vector3(SHOULDER_OFFSET, 0.0, 0.0), Vector2(SHOULDER_OFFSET, -d), -1.0, cfg)
+	assert_gt(_choke(d), 0.02, "a blade 0.16 m inside the span chokes the grip")
+	assert_almost_eq(choked.blade, full.blade, Vector3.ONE * 0.0001,
+			"the blade is where the full stick put it")
+	assert_lt(choked.hand.y, full.hand.y - 0.02, "and the hand is lower for it")
+	assert_gt(choked.hand.y, HAND_REST_Y, "but still above its rest: the shaft stands up too")
+
+
+func test_the_choke_is_gone_by_the_blades_inner_bound() -> void:
+	assert_eq(_choke(STICK_HORIZ_AT_MAX - 0.001), 0.0)
+	assert_eq(_choke(STICK_HORIZ_AT_MAX - 0.2), 0.0)
+	var cfg: TopHandIK.Config = _cfg()
+	var d: float = STICK_HORIZ_AT_MAX + 0.01
+	cfg.stick_length = STICK_LENGTH - _choke(d)
+	var solved: TopHandIK.Result = TopHandIK.solve(
+			Vector3(SHOULDER_OFFSET, 0.0, 0.0), Vector2(SHOULDER_OFFSET, -d), -1.0, cfg)
+	assert_almost_eq(solved.blade.z, -d, 0.0001, "the choked stick reaches no closer")
+
+
+func test_the_choke_has_no_step_and_never_passes_its_cap() -> void:
+	var last: float = _choke(0.0)
+	var d: float = 0.0
+	while d < STICK_HORIZ_AT_REST + 0.2:
+		d += 0.005
+		var now: float = _choke(d)
+		assert_lt(absf(now - last), 0.005 * TopHandIK.CLOSE_CHOKE_PER_M + 0.0001,
+				"no step at %.3f" % d)
+		assert_between(now, 0.0, _CHOKE_MOST)
+		last = now
