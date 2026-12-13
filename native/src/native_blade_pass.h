@@ -283,7 +283,6 @@ private:
 	double back_depth_at_height(double y) const;
 	double back_plane_norm() const { return std::sqrt(1.0 + back_slope * back_slope); }
 	double back_plane_distance(const godot::Vector3 &p) const;
-	godot::Vector3 back_plane_normal(double end_sign) const;
 	bool interior_or_mouth(const godot::Vector3 &p) const;
 	double post_top_y() const { return net_height - net_mouth_corner_radius; }
 	godot::Vector3 closest_point_on_bend(const godot::Vector3 &p, double end_z) const;
@@ -299,8 +298,10 @@ private:
 			double half_thickness, double mesh_give, godot::Vector3 &r_offset) const;
 	bool resolve_bend(const godot::Vector3 &heel, const godot::Vector3 &toe, double end_z,
 			double half_thickness, godot::Vector3 &r_offset) const;
-	godot::Vector3 twine_offset(const godot::Vector3 &prev, const godot::Vector3 &point, bool interior,
-			double mesh_give, double end_z) const;
+	godot::Vector3 interior_offset(const godot::Vector3 &point, double mesh_give, double end_z) const;
+	double back_stop(double y, double mesh_give) const;
+	godot::Vector3 exterior_offset(const godot::Vector3 &prev, const godot::Vector3 &a,
+			const godot::Vector3 &b, double mesh_give, double end_z) const;
 	godot::Vector3 side_anchor(const godot::Vector3 &anchor, const godot::Vector3 &contact) const;
 
 protected:
