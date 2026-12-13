@@ -3415,6 +3415,10 @@ func update_bottom_arm_mesh(delta: float = -1.0) -> void:
 	_arms.update_bottom_arm(delta)
 
 
+func collar() -> Vector3:
+	return _arms.collar()
+
+
 func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
 	_arms.set_trunk_texture(pitch_add, roll_add)
 

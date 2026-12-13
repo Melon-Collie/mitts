@@ -342,6 +342,7 @@ func _report() -> void:
 	var ub_inv: Basis = _skater.drawn_upper_body().basis.inverse()
 	var body: Skeleton3D = _skater._arms._skeleton
 	_report_hold()
+	_report_neck()
 	var top_back: Vector3 = ub_inv * body.get_bone_global_pose(
 			SkaterMeshBuilder.UpperBone.TOP_HAND).basis.z.normalized()
 	var bottom_back: Vector3 = ub_inv * body.get_bone_global_pose(
@@ -389,6 +390,24 @@ func _report_hold() -> void:
 					SkaterMeshBuilder.UpperBone.TOP_FOREARM),
 			_elbow_bend(SkaterMeshBuilder.UpperBone.BOTTOM_UPPER_ARM,
 					SkaterMeshBuilder.UpperBone.BOTTOM_FOREARM)])
+
+
+# The neck as drawn: its length from the collar's lip (on its foot) to its top
+# (in the head) against the length it is built at, how far the head is carried
+# off the collar's own line (m, the foot's frame) and tipped off it.
+func _report_neck() -> void:
+	var body: Skeleton3D = _skater._arms._skeleton
+	var head: Transform3D = body.get_bone_global_pose(SkaterMeshBuilder.UpperBone.HELMET)
+	var foot: Transform3D = body.get_bone_global_pose(
+			SkaterBodySkeleton.deform_bone(SkaterConnectedMesh.Deform.NECK_FOOT))
+	var profile: Array[Vector2] = SkaterMeshBuilder.NECK_PROFILE
+	var top := Vector3(0.0, profile[0].x, 0.0)
+	var lip := Vector3(0.0, profile[SkaterMeshBuilder.NECK_COLLAR_STATION].x, 0.0)
+	var built: float = (foot * top).distance_to(foot * lip)
+	var carried: Vector3 = foot.basis.orthonormalized().inverse() * (head * top - foot * top)
+	print("  f%02d neck %.3f m long (built %.3f) | head carried %+.3f ahead %+.3f out %+.3f up off the collar, tipped %2.0f°" % [
+			_frame, (head * top).distance_to(foot * lip), built, -carried.z, carried.x, carried.y,
+			rad_to_deg(head.basis.y.angle_to(foot.basis.y))])
 
 
 # How far the drawn blade's top edge leans toward the carried puck off

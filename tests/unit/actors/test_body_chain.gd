@@ -101,6 +101,7 @@ func test_past_the_spine_s_range_the_hips_come_round() -> void:
 # The symptom the chain exists to fix, measured the way it was found: skate
 # forward at speed and sweep the cursor across the body. The head has to stay
 # over the pelvis across the line of travel. Measured before the chain: ±0.18 m.
+# It rides the collar, so the stride's own shoulder sway is in the measure.
 # The reach lean is held out: it tips the torso toward the hand on purpose
 # (test_top_hand_reaches_its_rim.gd), and it is the chain being measured here.
 func _live_controller() -> SkaterController:
@@ -161,7 +162,7 @@ func test_sweeping_the_cursor_at_speed_keeps_the_head_over_the_pelvis() -> void:
 			worst = maxf(worst, absf(_head_across_travel(skater)))
 	assert_gt(Vector2(skater.velocity.x, skater.velocity.z).length(), 7.0,
 			"the sweep has to happen at speed to mean anything")
-	assert_lt(worst, 0.05,
+	assert_lt(worst, 0.08,
 			"the head drifted %.2f m across the line of travel off the pelvis" % worst)
 
 
