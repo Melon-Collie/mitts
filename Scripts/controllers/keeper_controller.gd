@@ -751,8 +751,10 @@ func _place_on_motor() -> void:
 # onto it from, `came_from`, where he was before this tick's move.
 func _stop_on_the_iron(came_from: Vector2) -> void:
 	motor.post.iron.mirrored = _keeper.skeleton.mirrored
-	var push: Vector2 = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false,
-			KeeperIron.PARTS, false, motor.off_a_post_toward(came_from))
+	var push := Vector2.ZERO
+	if motor.meets_the_posts():
+		push = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false,
+				KeeperIron.PARTS, false, motor.off_a_post_toward(came_from))
 	var was := Vector2(motor.x, motor.z)
 	motor.shove(push)
 	if was != Vector2(motor.x, motor.z):

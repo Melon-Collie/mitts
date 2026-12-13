@@ -132,8 +132,9 @@ func _step(motor: KeeperMotor) -> void:
 	motor.pose(_pose)
 	_skel.pose(_pose)
 	KeeperGear.boxes(_skel, _boxes)
-	motor.shove(KeeperIron.out(_boxes, Vector2(motor.x, motor.z), motor.yaw, false, KeeperIron.PARTS, false,
-			motor.off_a_post_toward(came_from)))
+	if motor.meets_the_posts():
+		motor.shove(KeeperIron.out(_boxes, Vector2(motor.x, motor.z), motor.yaw, false, KeeperIron.PARTS, false,
+				motor.off_a_post_toward(came_from)))
 
 
 func test_a_slide_that_would_carry_a_pad_through_a_post_stops_on_it() -> void:
@@ -162,7 +163,8 @@ func test_a_slide_that_would_carry_a_pad_through_a_post_stops_on_it() -> void:
 		assert_lt(motor.z, 0.0, what + ": in front of his goal line")
 
 
-func test_sent_through_a_post_on_his_feet_he_stops_against_it() -> void:
+# On his feet the posts do not stop him: a stance set against a post laps it.
+func test_sent_onto_a_post_on_his_feet_he_stands_where_he_was_sent() -> void:
 	for side: float in [-1.0, 1.0]:
 		var what: String = "%+.0f" % side
 		var motor := KeeperMotor.new()
@@ -170,16 +172,18 @@ func test_sent_through_a_post_on_his_feet_he_stops_against_it() -> void:
 		motor.z = -0.6
 		var spot := Vector2(side * 0.9, -0.02)
 		motor.go_to(spot, 0.0, KeeperRoute.Rest.FEET, Vector2.ZERO, true)
-		assert_ne(motor.route.spot, spot, what + ": his goal moved off the post")
-		var deepest: float = 0.0
+		assert_eq(motor.route.spot, spot, what + ": his goal where it was asked")
 		var t: float = 0.0
 		while t < 2.0:
 			_step(motor)
-			deepest = maxf(deepest, _in_iron(motor))
+			assert_false(motor.meets_the_posts(), what + ": skating or standing, the posts let him by")
 			t += DT
-		assert_lt(deepest, 0.02, what + ": his gear never in the post")
-		assert_almost_eq(Vector2(motor.x, motor.z), motor.route.spot, Vector2.ONE * 0.03, what + ": there")
+		assert_almost_eq(Vector2(motor.x, motor.z), spot, Vector2.ONE * 0.03, what + ": there")
 		assert_true(motor.is_idle(), what + ": at rest")
+		assert_gt(_in_iron(motor), 0.0, what + ": his stance lapping the post")
+		motor.drop_down()
+		motor.step(DT)
+		assert_true(motor.meets_the_posts(), what + ": going down, the post stops him")
 
 
 # The deepest his body gets into a post over `seconds` of `motor` stepped.

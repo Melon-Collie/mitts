@@ -103,26 +103,18 @@ func _init() -> void:
 # Be on his feet at `spot` facing `facing`, or down at `spot` (`on` Rest.DOWN);
 # on his feet, the spot moving at `velocity`, or skated to however far it is
 # (`skate`: he goes at once, whichever way it lies, turning as he goes, and
-# stops on it). A spot on his feet is moved clear of the posts; one off his feet
-# is not, since cleared from where he is it would move as he does.
+# stops on it).
 func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector2.ZERO,
 		skate: bool = false) -> void:
 	_queue.clear()
 	_goal = true
 	route.rest = on
-	route.spot = post.iron.clear(spot, facing, _stance_at(on), Vector2(x, z)) if on == Rest.FEET else spot
+	route.spot = spot
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
 	_skate = skate and on == Rest.FEET
 	_spot_since = 0.0
 	_retarget()
-
-
-# The stance he comes to rest in for a goal on `on` (Rest), for the iron.
-func _stance_at(on: int) -> int:
-	if on != Rest.FEET:
-		return KeeperIron.Stance.BUTTERFLY
-	return KeeperIron.Stance.LOW_READY if low_ready.asked else KeeperIron.Stance.READY
 
 
 # Moved bodily by `push`, off a post his gear ran onto (KeeperIron.out): the
@@ -286,17 +278,21 @@ func save(low: int, side: float) -> void:
 	_mover = Mover.SAVE
 
 
+# Whether the posts stop him: not while he stands or skates on his feet, where
+# his stance is set against a post with its pad and skate lapping it.
+func meets_the_posts() -> bool:
+	return rest != Rest.FEET or not (_mover == Mover.NONE or _mover == Mover.PIVOT
+			or _mover == Mover.FOOTWORK or _mover == Mover.GLIDE)
+
+
 # The place a post he runs onto moves him toward (KeeperIron.out's `from`):
 # where he was, `was`, so he comes off it on the side he came onto it from;
-# on his feet with a spot to be on, that spot, so turning into a post beside
-# it gives way toward where he is going; going down into a low save, the nearest place its stance lies clear of the
+# going down into a low save, the nearest place its stance lies clear of the
 # posts, so a pad coming down onto one slides him along to where it lies
 # inside it, not out from his net.
 func off_a_post_toward(was: Vector2) -> Vector2:
 	if _mover == Mover.SAVE and save_move.state == KeeperSaveMove.State.GOING:
 		return _lands_at
-	if _goal and rest == Rest.FEET and route.rest == Rest.FEET:
-		return route.spot
 	return was
 
 
