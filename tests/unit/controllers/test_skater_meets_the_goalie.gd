@@ -4,10 +4,10 @@ extends GutTest
 # SkaterIKCoordinator.resolve_blade_against_goalies, _pinned_puck_off_goalies,
 # Skater.clamp_body_to_goalies): a carrier skating at a goalie set in front of
 # his net, the cursor swept across him and driven through him. His gear is a
-# wall: the blade never goes into it, the carried puck is held off it, and
-# touching him strips nothing, however long it is pressed there. Without the
-# puck the blade stops on him the same way, and the body skated into him stops
-# on his gear and slides along it.
+# wall: the blade never goes into it and the carried puck is held off it; a
+# puck brushed along it is still carried, and one pressed into it comes off
+# the blade, out from his gear. Without the puck the blade stops on him the
+# same way, and the body skated into him stops on his gear and slides along it.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
@@ -16,6 +16,8 @@ const TICKS: int = 300
 # How far into his gear the blade or the puck may sit: the blade's own
 # thickness rounds, no more.
 const SINK_M: float = 0.02
+# A step along the way a pressed puck is sent off his gear.
+const RELEASE_STEP_M: float = 0.02
 # How near him the skater's body comes, from his centre.
 const STOP_M: float = 1.3
 
@@ -35,15 +37,26 @@ class GameStateStub:
 		return boxes
 
 
-func test_carrying_into_him_the_stick_and_puck_stop_on_his_gear_and_he_strips_nothing() -> void:
+func test_carrying_into_him_the_stick_and_puck_stop_on_his_gear_and_a_press_strips_it() -> void:
 	for down: bool in [false, true]:
 		var run: Dictionary = _skate_into_him(true, down)
 		var what: String = "him %s" % ("down" if down else "standing")
 		assert_gt(run["touching"], 0, what + ": the blade met him")
 		assert_lt(run["blade_in"], SINK_M, what + ": the blade never into his gear")
 		assert_lt(run["puck_in"], SINK_M, what + ": the puck held off his gear")
-		assert_eq(run["releases"], 0, what + ": nothing stripped")
-		assert_true(run["has_puck"], what + ": still carrying")
+		assert_eq(run["releases"], 1, what + ": pressed into him, the puck came off the blade")
+		assert_false(run["has_puck"], what + ": no longer carrying")
+		assert_gte(run["off_him"], 0.0, what + ": sent no further into his gear")
+
+
+# The press is what strips it: with no depth that counts as one, the same
+# carry into him is held on his gear for as long as it is pressed there.
+func test_his_gear_alone_takes_nothing() -> void:
+	var run: Dictionary = _skate_into_him(true, true, INF)
+	assert_gt(run["touching"], 0, "the blade met him")
+	assert_lt(run["puck_in"], SINK_M, "the puck held off his gear")
+	assert_eq(run["releases"], 0, "nothing stripped")
+	assert_true(run["has_puck"], "still carrying")
 
 
 func test_without_the_puck_the_stick_stops_on_him_too() -> void:
@@ -55,7 +68,7 @@ func test_without_the_puck_the_stick_stops_on_him_too() -> void:
 # A carrier (or not) skating at a goalie in front of the net, the cursor swept
 # across and through him. The deepest the blade and the puck sat in his gear,
 # the ticks the blade lay against it, and the releases.
-func _skate_into_him(carry: bool, down: bool) -> Dictionary:
+func _skate_into_him(carry: bool, down: bool, press_depth: float = -1.0) -> Dictionary:
 	var skater: Skater = SKATER_SCENE.instantiate() as Skater
 	add_child_autofree(skater)
 	skater.set_process(false)
@@ -71,12 +84,25 @@ func _skate_into_him(carry: bool, down: bool) -> Dictionary:
 	add_child_autofree(c)
 	c.setup(skater, puck, gs)
 	c.apply_attributes(PlayerAttributes.neutral())
+	if press_depth >= 0.0:
+		c.goalie_press_strip_depth = press_depth
 	skater.global_position = Vector3(0.3, GameRules.FACEOFF_SPAWN_HEIGHT, GameRules.GOAL_LINE_Z - 4.0)
 	if carry:
 		c.has_puck = true
 		c._sm.set_state(SkaterStateMachine.State.SKATING_WITH_PUCK)
+	# A release takes the puck off his stick, as the game's own handler does;
+	# how much less of the puck is in his gear a step along the way it was sent.
 	var releases := PackedVector3Array()
-	c.puck_release_requested.connect(func(dir: Vector3, _power: float, _slapper: bool) -> void: releases.append(dir))
+	var off_him: Array[float] = [0.0]
+	c.puck_release_requested.connect(func(dir: Vector3, _power: float, _slapper: bool) -> void:
+		releases.append(dir)
+		var r: float = GameRules.PUCK_COLLISION_RADIUS
+		var pin: Vector3 = skater.get_carry_target_raw()
+		var on: Vector3 = pin + dir * RELEASE_STEP_M
+		off_him[0] = GoalieGearCollision.resolve(pin, pin, pin, r, gs.boxes).length() \
+				- GoalieGearCollision.resolve(on, on, on, r, gs.boxes).length()
+		c.has_puck = false
+		c._sm.set_state(SkaterStateMachine.State.SKATING_WITHOUT_PUCK))
 	var blade_in: float = 0.0
 	var puck_in: float = 0.0
 	var touching: int = 0
@@ -101,12 +127,12 @@ func _skate_into_him(carry: bool, down: bool) -> Dictionary:
 		blade_in = maxf(blade_in, held.length())
 		if GoalieGearCollision.resolve(mid, heel, toe, c.net_blade_half_thickness + 0.01, gs.boxes) != Vector3.ZERO:
 			touching += 1
-		if carry:
+		if c.has_puck:
 			var pin: Vector3 = skater.get_carry_target_global()
 			puck_in = maxf(puck_in, GoalieGearCollision.resolve(pin, pin, pin, 0.0, gs.boxes).length())
 		skater._physics_process(DT)
 	return {"blade_in": blade_in, "puck_in": puck_in, "touching": touching, "releases": releases.size(),
-			"has_puck": c.has_puck}
+			"has_puck": c.has_puck, "off_him": off_him[0]}
 
 
 # The keeper's save boxes standing ready or down in the butterfly, at `at`

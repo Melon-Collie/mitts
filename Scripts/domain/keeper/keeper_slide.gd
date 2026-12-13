@@ -229,6 +229,24 @@ func _start(spot: Vector2, top: float, from: int) -> Vector2:
 	return _origin + _heading * _target
 
 
+# Moved bodily by `push` (the iron's, KeeperMotor.shove): a post his gear ran
+# onto. It takes off the speed he had into it, so a slide that lands a pad on
+# a post stops there, and one that glances off it slides on along it.
+func shove(push: Vector2) -> void:
+	_origin += push
+	x += push.x
+	z += push.y
+	var into: float = -_heading.dot(push.normalized())
+	if speed <= 0.0 or into <= 0.0:
+		return
+	var kept: float = 1.0 - into * into
+	speed *= kept
+	_peak *= kept
+	var carries: float = glide_reach(_peak) if phase == Phase.PUSH or phase == Phase.DROP \
+			else speed * speed / (2.0 * friction)
+	_target = minf(_target, _along + carries)
+
+
 # Rotate on his knees from the butterfly to face `turn`: the push skate on
 # the side he turns away from drives him round, the pads swinging over the ice
 # about him.

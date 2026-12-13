@@ -1,13 +1,12 @@
 class_name GoalieGearCollision
 
 # The stick's and the skater's collision with the goalie: his gear is solid to
-# the blade and the body, a wall neither goes through, and touching it
-# confiscates nothing. The boxes are
+# the blade and the body, a wall neither goes through. The boxes are
 # his save boxes, the ones a loose puck meets (GoalieContactDetector's packed
 # layout: three basis columns, the origin, the half extents, 15 floats a box),
-# so the stick stops on exactly what the puck stops on. A carried puck pressed
-# into him meets the same wall on its pin (SkaterController
-# ._pinned_puck_off_goalies), held off his gear as the twine holds it.
+# so the stick stops on exactly what the puck stops on. A carried puck meets
+# the same wall on its pin (SkaterController._pinned_puck_off_goalies), which
+# is how far it is held off his gear: its caller's measure of a press.
 #
 # The blade is a SEGMENT (heel → toe), sampled along its length, each sample
 # swept from where it was at the start of the tick: a sample that came in
