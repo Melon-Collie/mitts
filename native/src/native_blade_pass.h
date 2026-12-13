@@ -165,6 +165,8 @@ private:
 	double hold_draw_from_hi = 0.0;
 	double hold_reaching_from = 0.0;
 	double hold_reaching_to = 0.0;
+	double hold_crowded_from = 0.0;
+	double hold_crowded_to = 0.0;
 	double hold_reach_band = 0.0;
 
 	// The settle's held reach target, in the skater root's frame.
@@ -242,6 +244,8 @@ private:
 			double length, double own_side) const;
 	godot::Vector3 hold_reaching(const godot::Vector3 &p_hand, const godot::Vector3 &reaching_hand,
 			const godot::Vector3 &blade, const godot::Vector3 &shoulder, double from, double to) const;
+	godot::Vector3 hold_crowded(const godot::Vector3 &p_hand, const godot::Vector3 &reaching_hand,
+			const godot::Vector3 &blade, const godot::Vector3 &shoulder, double from, double to) const;
 	godot::Vector3 hold_within_reach(const godot::Vector3 &p_hand, const godot::Vector3 &blade,
 			const godot::Vector3 &shoulder, double arm, double band) const;
 	double hold_reach(const godot::Vector2 &dir, double own_side) const;
@@ -258,8 +262,8 @@ private:
 	void commit_hand_pose(godot::Vector3 &r_hand, godot::Vector3 &r_blade, double commit_t) const;
 	godot::Vector3 clamp_blade_to_walls(const godot::Vector3 &local_pos);
 	godot::Vector3 resolve_goalies(const godot::Vector3 &heel) const;
-	godot::Vector3 resolve_net(const godot::Vector3 &heel_world);
-	godot::Vector3 blade_toe_for(const godot::Vector3 &heel_world) const;
+	godot::Vector3 net_push(const godot::Vector3 &heel_world);
+	bool in_net(const godot::Vector3 &heel_world, godot::Vector3 &r_offset) const;
 	void release(const godot::Vector3 &dir, double power);
 	// The pass from the wall-pin release on: the goalies, the net, the rebuild.
 	void continue_pass();
