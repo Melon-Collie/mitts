@@ -2369,6 +2369,8 @@ func _wire_subsystems() -> void:
 	# _spawn_world — without the guard a second match double-connects.
 	if not phase_changed.is_connected(_on_phase_changed_for_replay_event):
 		phase_changed.connect(_on_phase_changed_for_replay_event)
+	if not penalties_changed.is_connected(_record_penalties_for_replay):
+		penalties_changed.connect(_record_penalties_for_replay)
 	_phase_coord.period_break_started.connect(_on_period_break_for_intermission)
 	_phase_coord.faceoff_prep_announced.connect(_on_faceoff_prep_announced_from_coord)
 	_phase_coord.period_break_started.connect(period_break_started.emit)
@@ -3457,6 +3459,10 @@ func _on_goal_for_replay_event(scoring_team: Team, scorer: String,
 # the bar and needs no tick. current_period at this edge is the period that just
 # ended. Recorded on every peer, like goals.
 func _on_phase_changed_for_replay_event(new_phase: GamePhase.Phase) -> void:
+	# ReplayPenaltyTrack runs a snapshot's clocks down by the game clock, which
+	# only holds within one stretch of play.
+	if new_phase == GamePhase.Phase.PLAYING:
+		_record_penalties_for_replay()
 	if new_phase != GamePhase.Phase.END_OF_PERIOD:
 		return
 	if not _replay_file.is_open() or _state_machine == null:
@@ -3468,6 +3474,18 @@ func _on_phase_changed_for_replay_event(new_phase: GamePhase.Phase) -> void:
 		"period": _state_machine.current_period,
 	}).to_utf8_buffer()
 	_replay_file.record_event(ts, payload)
+
+
+# The penalty ledger rides a reliable channel of its own, not the world state,
+# so the viewer only has what is written here. Recorded on every peer.
+func _record_penalties_for_replay() -> void:
+	if not _replay_file.is_open() or _state_machine == null or _penalties == null:
+		return
+	var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
+			else NetworkManager.estimated_host_time()
+	_replay_file.record_event(ts, JSON.stringify(ReplayPenaltyTrack.event(
+			_penalties.ledger, _state_machine.current_period,
+			_state_machine.time_remaining)).to_utf8_buffer())
 
 
 # Roster events for the .mreplay viewer. Header captures the initial roster;

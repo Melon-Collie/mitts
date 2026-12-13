@@ -52,6 +52,13 @@ var _header_roster: Array = []
 # matches no peer, so the director keeps its own default.
 var _recording_peer_id: int = 0
 var _recording_skater: Skater = null
+# The ledger as of the playback clock, refilled from the file's snapshots
+# (ReplayPenaltyTrack); the HUD holds this same object.
+var _penalty_ledger := PenaltyLedger.new()
+var _penalty_snaps: Array[Dictionary] = []
+var _team_size: int = GameRules.DEFAULT_TEAM_SIZE
+var _replay_period: int = 1
+var _replay_time_remaining: float = 0.0
 
 
 func _ready() -> void:
@@ -153,6 +160,7 @@ func _spawn_actors_from_header(header: Dictionary) -> void:
 	_apply_crowd_colors()
 
 	_recording_peer_id = _entry_int(header, "recorded_by_peer_id", 0)
+	_team_size = _entry_int(header, "team_size", GameRules.DEFAULT_TEAM_SIZE)
 	_header_roster = header.get("roster", []) as Array
 	for entry: Variant in _header_roster:
 		_spawn_skater_from_roster(entry as Dictionary)
@@ -326,6 +334,7 @@ func _start_playback(frames: Array) -> void:
 	_driver = FileReplayDriver.new()
 	add_child(_driver)
 	_driver.setup(_codec, _records, _puck, _goalie_controllers, frames)
+	_penalty_snaps = ReplayPenaltyTrack.snapshots(_driver.get_events())
 	_driver.event_emitted.connect(_on_replay_event)
 	_driver.roster_rebuild_requested.connect(_on_roster_rebuild)
 	# Track the recorded phase for the is_faceoff_prep() stub below — the
@@ -344,6 +353,9 @@ func _start_playback(frames: Array) -> void:
 
 func _on_replay_game_state(gs: Dictionary) -> void:
 	_replay_phase = int(gs.get("phase", -1))
+	_replay_period = int(gs.get("period", 1))
+	_replay_time_remaining = float(gs.get("time_remaining", 0.0))
+	_refill_penalties()
 	# Drive the arena scoreboard from the recorded game state — score, clock,
 	# period, and the phase-selected page (GOAL during celebrations, BREAK
 	# between periods, FINAL at game over) all track the playback clock.
@@ -358,6 +370,7 @@ func _on_seeked() -> void:
 	SoundManager.stop_playback()
 	if _crowd != null:
 		_crowd.stop_cheer()
+	_refill_penalties()
 	ReplayEffectClock.clear(_effect_emitters())
 	# A rebuild's respawned emitters start at full rate.
 	_hold_effects(_driver.is_paused())
@@ -378,6 +391,11 @@ static func last_goal_before(events: Array[Dictionary], clock: float) -> Diction
 		if data.get("kind", "") == "goal":
 			found = data
 	return found
+
+
+func _refill_penalties() -> void:
+	ReplayPenaltyTrack.fill(_penalty_ledger, _penalty_snaps, _driver.get_virtual_clock(),
+			_replay_period, _replay_time_remaining)
 
 
 func _on_paused_changed(paused: bool) -> void:
@@ -407,6 +425,11 @@ func _effect_emitters() -> Array[Node]:
 # event replayed onto the actors.
 func _on_replay_event(event: Dictionary) -> void:
 	if _apply_roster_event(event):
+		return
+	# A call assessed at a whistle changes the ledger with the game clock
+	# stopped, so the game state alone would not refill it.
+	if event.get("kind", "") == ReplayPenaltyTrack.KIND:
+		_refill_penalties()
 		return
 	# Audio + body-check VFX events. Goal events flow through too — the
 	# replayer ignores kinds it has no handler for.
@@ -471,6 +494,14 @@ func _mount_hud(header: Dictionary) -> void:
 		_home_color_slot, _away_color_slot, _num_periods,
 		Callable(self, "_scoreboard_players"),
 		Callable(self, "_scoreboard_period_scores"))
+	_hud.show_penalties(_penalty_ledger, _team_size, _peer_name,
+			ReplayPenaltyTrack.spans(_penalty_snaps, _team_size,
+					_driver.get_start_ts() + _driver.get_duration()))
+
+
+func _peer_name(peer_id: int) -> String:
+	var record: PlayerRecord = _records.get(peer_id)
+	return record.display_name() if record != null else ""
 
 
 # ── Tab-scoreboard data providers ────────────────────────────────────────────
