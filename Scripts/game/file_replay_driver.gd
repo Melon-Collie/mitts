@@ -228,11 +228,9 @@ func _seek_internal(t: float, allow_rebuild: bool) -> void:
 	_virtual_clock = t
 	_cursor.reset()
 	_next_event_idx = _find_next_event_idx(_virtual_clock)
-	# Refresh the visible frame immediately when paused so the world snaps
-	# to the new clock instead of waiting for the next play. _process is
-	# early-returning while paused, so the apply has to be inline here.
-	if _paused:
-		_apply_current_frame(0.0)
+	# Posed inline, playing or paused: a paused _process never would, and a
+	# frame drawn before the next one must not show the old clock's world.
+	_apply_current_frame(0.0)
 	if allow_rebuild:
 		_maybe_emit_pending_rebuild()
 	seeked.emit()
@@ -262,6 +260,9 @@ func _maybe_emit_pending_rebuild() -> void:
 	for i: int in _next_event_idx:
 		snapshot.append(_events[i].data)
 	roster_rebuild_requested.emit(snapshot)
+	# The rebuild spawns every skater on his faceoff spot; pose them before a
+	# frame can draw them there.
+	_apply_current_frame(0.0)
 
 
 # ── Read accessors for the viewer HUD ────────────────────────────────────────
