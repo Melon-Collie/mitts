@@ -57,6 +57,17 @@ const SCENARIOS: Array[Dictionary] = [
 		"puck": true, "hold": true, "stance": true},
 	{"name": "empty_sweep", "r": 1.6, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
 		"puck": false, "hold": true},
+	# The empty stick with the cursor in close and at his skates, where a bot
+	# turning by a near cursor and a player looking at his own feet put it:
+	# standing and skating.
+	{"name": "empty_tight_sweep", "r": 0.75, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true},
+	{"name": "empty_feet_sweep", "r": 0.4, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true},
+	{"name": "empty_skate_tight", "r": 0.75, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true, "skate": true},
+	{"name": "empty_skate_feet", "r": 0.4, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true, "skate": true},
 	# The body following the cursor round: standing, and skating up-ice with the
 	# puck swept round the forehand and the backhand.
 	{"name": "stand_spin", "r": 1.5, "a0": 0.0, "rate": 120.0, "frames": 12, "step": 30,
