@@ -3,8 +3,9 @@ extends Node
 
 # Penalties as every peer sees them: a strip under the scorebug with the
 # manpower and the minor nearest its end (or the call still to come), and a
-# banner for the moments a player has to read — the referee's arm going up,
-# his own time in the box, and a penalty shot being taken.
+# banner for the moments a player has to read — the referee's arm going up
+# and the minor it becomes, each naming the man and the foul, his own time in
+# the box, and a penalty shot being taken.
 
 # Under the icing race's band, so a race and a delayed call can show at once.
 const _BANNER_TOP: float = 336.0
@@ -13,10 +14,10 @@ const _BANNER_TOP: float = 336.0
 const _BOX_BANNER_TOP: float = 96.0
 const _BANNER_HEIGHT: float = 94.0
 # A delayed call can stand for as long as the fouled team keeps the puck, and
-# the banner sits over the play: it announces the call, then leaves it to the
-# strip.
-const _DELAYED_HOLD_S: float = 3.0
-const _DELAYED_FADE_S: float = 0.6
+# the banner sits over the play: it announces a call or a minor, then leaves
+# it to the strip.
+const _ANNOUNCE_HOLD_S: float = 3.0
+const _ANNOUNCE_FADE_S: float = 0.6
 
 var _strip_wrap: Control = null
 var _strip_label: Label = null
@@ -31,8 +32,10 @@ var _local_team_id: int = -1
 var _shooter_name: String = ""
 # The clock second on screen, so the text is rebuilt once a second, not a frame.
 var _shown_second: int = -1
-# Whether the standing delayed call has had its banner; cleared with the call.
-var _delayed_announced: bool = false
+var _peer_name: Callable = Callable()
+# Peer id -> the PenaltyLedger.State his entry was last announced in, so a call
+# gets one banner and the minor it becomes gets another.
+var _announced: Dictionary[int, int] = {}
 var _banner_fade: Tween = null
 
 
@@ -95,9 +98,11 @@ func build(scale_root: Control) -> void:
 
 # GameManager.penalties_changed. `strip_top_left` is where the strip sits, just
 # under the scorebug. `local_team_id` is -1 for a spectator; `shooter_name` is
-# who is taking the penalty shot on, if one is.
+# who is taking the penalty shot on, if one is; `peer_name` is peer id -> name.
 func show_ledger(ledger: PenaltyLedger, team_size: int, local_peer_id: int,
-		local_team_id: int, strip_top_left: Vector2, shooter_name: String = "") -> void:
+		local_team_id: int, strip_top_left: Vector2, shooter_name: String = "",
+		peer_name: Callable = Callable()) -> void:
+	_peer_name = peer_name
 	_ledger = ledger
 	_team_size = team_size
 	_local_peer_id = local_peer_id
@@ -167,13 +172,11 @@ func _refresh_strip() -> void:
 
 
 func _refresh_banner() -> void:
-	var pending: bool = _ledger != null and _ledger.has_pending()
-	if not pending:
-		_delayed_announced = false
 	var boxed: bool = _ledger != null and _ledger.shooter_peer_id() == -1 \
 			and _ledger.is_boxed(_local_peer_id)
 	_banner_root.offset_top = _BOX_BANNER_TOP if boxed else _BANNER_TOP
 	_banner_root.offset_bottom = _banner_root.offset_top + _BANNER_HEIGHT
+	var fresh: PenaltyLedger.Entry = _take_unannounced()
 	if _ledger != null and _ledger.shooter_peer_id() != -1:
 		_title_label.text = tr(&"PENALTY_SHOT_TITLE")
 		_detail_label.text = _shooter_name
@@ -184,24 +187,56 @@ func _refresh_banner() -> void:
 		var foul: String = tr(PenaltyRules.name_key(_ledger.foul_of(_local_peer_id)))
 		_detail_label.text = tr(&"PENALTY_BOX_LINE") % [foul, HudChrome.format_clock(remaining)]
 		_hold_banner(true)
-	elif pending:
-		if _delayed_announced:
-			return
-		_delayed_announced = true
-		_title_label.text = tr(&"PENALTY_DELAYED_TITLE")
-		if _local_team_id == -1:
-			_detail_label.text = ""
-		elif _ledger.has_pending_against(_local_team_id):
-			_detail_label.text = tr(&"PENALTY_DELAYED_OFFENDING")
-		else:
-			_detail_label.text = tr(&"PENALTY_DELAYED_FOULED")
+	elif fresh != null:
+		_title_label.text = tr(&"PENALTY_DELAYED_TITLE") \
+				if fresh.state == PenaltyLedger.State.PENDING else _minor_title(fresh.remaining)
+		_detail_label.text = _call_line(fresh)
 		_hold_banner(true)
 		_banner_fade = create_tween()
-		_banner_fade.tween_interval(_DELAYED_HOLD_S)
-		_banner_fade.tween_property(_banner_root, "modulate:a", 0.0, _DELAYED_FADE_S)
+		_banner_fade.tween_interval(_ANNOUNCE_HOLD_S)
+		_banner_fade.tween_property(_banner_root, "modulate:a", 0.0, _ANNOUNCE_FADE_S)
 		_banner_fade.tween_callback(_banner_root.hide)
-	else:
+	elif _banner_fade == null or not _banner_fade.is_valid():
 		_hold_banner(false)
+
+
+# The newest entry not yet announced in the state it stands in, with every
+# entry marked announced; null when there is nothing new. A penalty shot's
+# entry has its own banner.
+func _take_unannounced() -> PenaltyLedger.Entry:
+	if _ledger == null or _ledger.is_empty():
+		_announced.clear()
+		return null
+	for peer_id: int in _announced.keys():
+		if not _ledger.names(peer_id):
+			_announced.erase(peer_id)
+	var fresh: PenaltyLedger.Entry = null
+	for entry: PenaltyLedger.Entry in _ledger.entries:
+		# Serving and queued are one announcement: he has been sent off.
+		var stage: int = PenaltyLedger.State.PENDING \
+				if entry.state == PenaltyLedger.State.PENDING else PenaltyLedger.State.SERVING
+		if _announced.get(entry.peer_id, -1) == stage:
+			continue
+		_announced[entry.peer_id] = stage
+		if entry.state != PenaltyLedger.State.SHOT:
+			fresh = entry
+	return fresh
+
+
+# "30 SECOND MINOR", or in minutes where it is a whole number of them.
+func _minor_title(minor_s: float) -> String:
+	var seconds: int = roundi(minor_s)
+	if seconds >= 60 and seconds % 60 == 0:
+		@warning_ignore("integer_division")
+		return tr(&"PENALTY_MINOR_MINUTES") % (seconds / 60)
+	return tr(&"PENALTY_MINOR_SECONDS") % seconds
+
+
+# "JENKINS FOR BOARDING"; the foul alone where the man has no name to give.
+func _call_line(entry: PenaltyLedger.Entry) -> String:
+	var foul: String = tr(PenaltyRules.name_key(entry.foul))
+	var who: String = _peer_name.call(entry.peer_id) if _peer_name.is_valid() else ""
+	return foul if who.is_empty() else tr(&"PENALTY_CALL_LINE") % [who, foul]
 
 
 # Up at full strength, or down, with any fade under way ended.

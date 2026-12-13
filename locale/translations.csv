@@ -598,3 +598,6 @@ TOURNAMENT_INTRO_TITLE,TOURNAMENT · %s,TORNEO · %s
 BOOT_KERNEL_FALLBACK_WARNING,Native acceleration failed to load. Expect low frame rates; please report this.,La aceleración nativa no se cargó. El rendimiento será bajo; por favor repórtalo.
 REPLAY_TRANSPORT_HINTS,"SPACE play/pause  ·  ← → 1 s  ·  SHIFT + ← → 5 s  ·  , . frame  ·  [ ] speed","ESPACIO reproducir/pausar  ·  ← → 1 s  ·  MAYÚS + ← → 5 s  ·  , . fotograma  ·  [ ] velocidad"
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s
+PENALTY_MINOR_SECONDS,%d SECOND MINOR,PENALIZACIÓN MENOR DE %d SEGUNDOS
+PENALTY_MINOR_MINUTES,%d MINUTE MINOR,PENALIZACIÓN MENOR DE %d MINUTOS
+PENALTY_CALL_LINE,%s FOR %s,%s POR %s
