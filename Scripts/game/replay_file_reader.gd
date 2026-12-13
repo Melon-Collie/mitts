@@ -22,6 +22,9 @@ const _MAX_FRAME_BYTES: int = 64 * 1024         # 64 KB
 # is a backstop, and clearing wholesale is fine — the cost of a miss is one walk.
 static var _meta_cache: Dictionary = {}
 const _META_CACHE_MAX: int = 64
+# One physics tick: a frame and an event of the same tick can be stamped this
+# far out of order.
+const _DISORDER_TOLERANCE_S: float = 1.0 / float(Constants.PHYSICS_TICK)
 #
 # Returns:
 #   {
@@ -100,11 +103,11 @@ static func read(path: String) -> Dictionary:
 			payload = file.get_buffer(payload_size)
 		else:
 			payload = PackedByteArray()
-		# Defensive monotone check: ReplayFrameCursor.find_index assumes
-		# timestamps increase. A maliciously-crafted or corrupted file with
-		# out-of-order frames would silently break seek behavior. Warn once
-		# so the issue surfaces in the log.
-		if host_ts < prev_host_ts and not warned_non_monotone:
+		# FileReplayDriver raises a late stamp to the one before it, which is
+		# right for the sub-tick disorder a recording made before the recorder
+		# ordered its stamps can hold. A record out of place by more is a
+		# corrupted or crafted file, and worth a line in the log.
+		if host_ts < prev_host_ts - _DISORDER_TOLERANCE_S and not warned_non_monotone:
 			push_warning("ReplayFileReader: non-monotone host_ts in %s (frame %d: %f < prev %f)" % [path, frames.size(), host_ts, prev_host_ts])
 			warned_non_monotone = true
 		prev_host_ts = host_ts

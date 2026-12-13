@@ -165,3 +165,18 @@ func test_clearing_leaves_each_emitter_running_or_spent_as_it_was() -> void:
 	assert_true(running.emitting)
 	assert_false(burst.emitting, "a burst from before the jump must not fire again")
 	assert_false(idle.emitting)
+
+
+# A recording made before the recorder ordered its stamps holds a few frames
+# and events a fraction of a millisecond out of order.
+func test_a_late_stamp_is_raised_to_the_one_before_it() -> void:
+	var late := FileReplayDriver.new()
+	add_child_autofree(late)
+	late.setup(WorldStateCodec.new(), {}, null, [], [
+		_world(1.0), _world(1.0005), _world(1.0002), _world(1.1),
+		_event(2.0, {"kind": "shot"}), _event(1.9996, {"kind": "goal"}),
+	])
+	assert_eq(late._timestamps, [1.0, 1.0005, 1.0005, 1.1] as Array[float])
+	assert_eq(late.get_events()[1].host_ts, 2.0)
+	late.seek(1.0003)
+	assert_almost_eq(late.get_virtual_clock(), 1.0003, 1e-6)

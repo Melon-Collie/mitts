@@ -117,16 +117,23 @@ func setup(codec: WorldStateCodec,
 	_frames.clear()
 	_timestamps.clear()
 	_events.clear()
+	# Each stream is read as sorted (the cursor's scan, the event index), and a
+	# file may hold records a fraction of a millisecond out of order: a late
+	# stamp is raised to the one before it.
+	var frame_ts: float = -INF
+	var event_ts: float = -INF
 	for entry: Dictionary in decoded_frames:
 		var kind: int = entry.kind
 		if kind == ReplayFileWriter.KIND_WORLD_STATE:
+			frame_ts = maxf(entry.host_ts, frame_ts)
 			_frames.append(entry.payload)
-			_timestamps.append(entry.host_ts)
+			_timestamps.append(frame_ts)
 		elif kind == ReplayFileWriter.KIND_EVENT:
 			var parsed: Variant = JSON.parse_string(
 					(entry.payload as PackedByteArray).get_string_from_utf8())
 			if parsed is Dictionary:
-				_events.append({"host_ts": entry.host_ts, "data": parsed as Dictionary})
+				event_ts = maxf(entry.host_ts, event_ts)
+				_events.append({"host_ts": event_ts, "data": parsed as Dictionary})
 	if _frames.is_empty():
 		return
 	_start_ts = _timestamps[0]
@@ -284,9 +291,11 @@ func get_progress() -> float:
 	return (_virtual_clock - _start_ts) / dur if dur > 0.0 else 0.0
 
 
-# Goal events sorted by host_ts. Caller can build jump-to-goal buttons.
+# Every recorded event as { host_ts, data }, sorted by host_ts. The driver's
+# own list, handed out uncopied because the HUD reads it every frame: read it,
+# never write it.
 func get_events() -> Array[Dictionary]:
-	return _events.duplicate()
+	return _events
 
 
 # ── Driving ──────────────────────────────────────────────────────────────────

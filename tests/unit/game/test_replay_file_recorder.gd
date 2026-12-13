@@ -100,6 +100,14 @@ func test_a_phase_transition_bypasses_the_throttle() -> void:
 
 # ── Lifecycle ────────────────────────────────────────────────────────────────
 
+# A broadcast frame carries its tick's start and an event the moment within the
+# tick, so a frame can reach the file after an event stamped later than it.
+func test_a_record_is_never_stamped_before_the_one_written_ahead_of_it() -> void:
+	assert_eq(ReplayFileRecorder.ordered_stamp(5.0, -INF), 5.0, "the first record keeps its own")
+	assert_eq(ReplayFileRecorder.ordered_stamp(5.0, 4.0), 5.0)
+	assert_eq(ReplayFileRecorder.ordered_stamp(4.9995, 5.0), 5.0)
+
+
 func test_a_closed_recorder_is_inert() -> void:
 	# The common case: recording disabled, free play, tutorial, drills. Every
 	# call site is unguarded on purpose, so all of them have to be safe.
