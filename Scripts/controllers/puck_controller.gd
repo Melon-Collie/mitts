@@ -781,11 +781,17 @@ func _check_interactions() -> void:
 				# withdrawal gates and the claim/provisional paths.
 				if skater.hit_committed:
 					continue
-				# A committed shot block is the same bargain: the blade is
+				# A committed shot block is the same bargain for the blade: it is
 				# choreographed flat across the lane and stops tracking the cursor,
-				# so it takes nothing off a carrier who skates into it. Blocking
-				# buys the body cylinder and the lane, not a free strip.
+				# so it pokes and lifts nothing. The body is what the block buys, and
+				# a puck carried into it comes off the stick.
 				if skater.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING:
+					if _body_blocks(skater, _prev_puck_pos, puck_curr):
+						puck.apply_block_strip(skater,
+								PuckInteractionRules.body_block_contact_normal(
+										_prev_puck_pos, puck_curr,
+										_body_block_axis(skater, _prev_puck_pos, puck_curr)))
+						break
 					continue
 				var blade_curr: Vector3 = skater.get_blade_contact_global()
 				# Stick lift: a hooking blade under the carrier's shaft pops their
