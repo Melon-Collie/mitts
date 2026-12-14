@@ -1204,7 +1204,7 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 	# after: until it has, the top hand alone is the one the empty stick had.
 	var folded: bool = chest_fold() > 0.0
 	if share <= 0.0 and not folded:
-		return reach_hand
+		return _front_hand(reach_hand, blade_local)
 	var tilt: Basis = _level_tilt()
 	var blade: Vector3 = tilt * blade_local
 	var reached: Vector3 = tilt * reach_hand
@@ -1223,6 +1223,27 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 	held = StickHoldRules.within_reach(held, blade, shoulder, arm, _HOLD_REACH_BAND)
 	if share < 1.0:
 		held = blade + ((free - blade) / length).slerp((held - blade) / length, share) * length
+	return tilt.transposed() * held
+
+
+# TRIAL: the lone top hand for a blade drawn in under its shoulder: out ahead
+# of the chest, the shaft leaning back to the skates.
+func _front_hand(reach_hand: Vector3, blade_local: Vector3) -> Vector3:
+	var tilt: Basis = _level_tilt()
+	var blade: Vector3 = tilt * blade_local
+	var reached: Vector3 = tilt * reach_hand
+	var shoulder: Vector3 = tilt * arm_shoulder()
+	var d: float = Vector2(blade.x - shoulder.x, blade.z - shoulder.z).length()
+	var w: float = 1.0 - smoothstep(0.35, 0.8, d)
+	var length: float = reached.distance_to(blade)
+	if w <= 0.0 or length < 0.01:
+		return reach_hand
+	var own: float = signf(_skater.shoulder.position.x)
+	var at := Vector2(shoulder.x + own * 0.04, shoulder.z - 0.42)
+	var span: float = minf(at.distance_to(Vector2(blade.x, blade.z)), length * 0.95)
+	var front := Vector3(at.x, blade.y + sqrt(length * length - span * span), at.y)
+	var held: Vector3 = blade + ((reached - blade) / length).slerp(
+			(front - blade).normalized(), w) * length
 	return tilt.transposed() * held
 
 
