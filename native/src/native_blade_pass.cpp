@@ -275,6 +275,7 @@ bool NativeBladePass::configure(const Dictionary &t) {
 	blade_lift_height = read(t, "blade_lift_height", ok);
 	hit_commit_blade_lift_m = read(t, "hit_commit_blade_lift_m", ok);
 	bh_release_angle_deg = read(t, "bh_release_angle_deg", ok);
+	legs_footprint_m = read(t, "legs_footprint_m", ok);
 	reach_purpose_lookahead_s = read(t, "reach_purpose_lookahead_s", ok);
 	reach_purpose_near_m = read(t, "reach_purpose_near_m", ok);
 	reach_purpose_far_m = read(t, "reach_purpose_far_m", ok);
@@ -539,6 +540,7 @@ void NativeBladePass::release(const Vector3 &dir, double power) {
 
 void NativeBladePass::continue_pass() {
 	// The goalie (resolve_blade_against_goalies), a wall that never strips.
+	wall_clamped = out_of_the_legs(wall_clamped);
 	heel_world = ub_xf.xform(wall_clamped);
 	clamped_heel = heel_world + resolve_goalies(heel_world);
 	finish();
@@ -654,6 +656,23 @@ Vector2 NativeBladePass::blade_target_along(const Vector2 &cursor_xz, const Vect
 				* (real_t)s[S_CARRY_BLADE_OFFSET];
 	}
 	return target;
+}
+
+// SkaterIKCoordinator._out_of_the_legs.
+Vector3 NativeBladePass::out_of_the_legs(const Vector3 &blade_local) const {
+	const double footprint = legs_footprint_m * (1.0 - s[S_COMMIT_BLEND]);
+	if (footprint <= 0.0) {
+		return blade_local;
+	}
+	const Vector3 world = ub_xf.xform(blade_local);
+	const Vector3 local = skater_xf.affine_inverse().xform(world);
+	Vector2 held(local.x, local.z);
+	const double out = held.length();
+	if (out >= footprint) {
+		return blade_local;
+	}
+	held = out < 0.001 ? Vector2(0.0, -footprint) : held * (real_t)(footprint / out);
+	return ub_inv.xform(skater_xf.xform(Vector3(held.x, local.y, held.y)));
 }
 
 // SkaterIKCoordinator._held_out through CarryPostureRules.held_out: the cursor

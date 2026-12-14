@@ -131,6 +131,7 @@ private:
 	double blade_lift_height = 0.0;
 	double hit_commit_blade_lift_m = 0.0;
 	double bh_release_angle_deg = 0.0;
+	double legs_footprint_m = 0.0;
 	double reach_purpose_lookahead_s = 0.0;
 	double reach_purpose_near_m = 0.0;
 	double reach_purpose_far_m = 0.0;
@@ -243,6 +244,7 @@ private:
 	double lean_corrected_y(double x, double z) const;
 	godot::Vector2 blade_target_along(const godot::Vector2 &cursor_xz, const godot::Vector2 &shaft) const;
 	godot::Vector3 held_out(const godot::Vector3 &cursor_world) const;
+	godot::Vector3 out_of_the_legs(const godot::Vector3 &blade_local) const;
 	godot::Vector3 folded(const godot::Vector3 &marker, double fold) const;
 	godot::Vector3 held_hand(const godot::Vector3 &p_reach_hand, const godot::Vector3 &blade_local,
 			double fold, double grip) const;

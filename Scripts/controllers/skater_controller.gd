@@ -483,6 +483,9 @@ var ready_fold_deg: float = 24.0
 # to the chest: at this floor the shaft is ~12° past its lie, and closer the
 # stick cannot be held as a stick is.
 var carry_reach_min_m: float = 0.97
+# How near his centre the blade's heel comes across the ice (m): his skates
+# stand inside it, and a blade between them has its shaft through a leg.
+var legs_footprint_m: float = 0.36
 # And this much further out with his chest folded over his skating by
 # velocity_lean_forward_max_deg: the fold brings his shoulder down to the
 # hands, and held as close as standing, the top hand rises level with it, the

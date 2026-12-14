@@ -214,6 +214,7 @@ func _sync_pass_config() -> void:
 		"blade_height": c.blade_height, "blade_lift_height": c.blade_lift_height,
 		"hit_commit_blade_lift_m": c.hit_commit_blade_lift_m,
 		"bh_release_angle_deg": c.bh_release_angle_deg,
+		"legs_footprint_m": c.legs_footprint_m,
 		"reach_purpose_lookahead_s": c.reach_purpose_lookahead_s,
 		"reach_purpose_near_m": c.reach_purpose_near_m,
 		"reach_purpose_far_m": c.reach_purpose_far_m,
@@ -617,6 +618,8 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 					back = -_skater.global_transform.basis.z
 				_controller._do_release(back.normalized(), 3.0, true)
 
+	wall_clamped = _out_of_the_legs(wall_clamped, commit_t)
+
 	# The goalie, then the net, both pure collision: neither strips.
 	# All work in world space; convert back once at the end.
 	var heel_world: Vector3 = _skater.upper_body_to_global(wall_clamped)
@@ -812,6 +815,23 @@ func _held_out(cursor_world: Vector3) -> Vector3:
 	var world: Vector3 = facing * Vector3(held.x, local.y, held.y)
 	world.y = 0.0
 	return world
+
+
+# The blade (UpperBody's frame) out of the footprint his skates stand in
+# (legs_footprint_m), along its bearing from his centre across the ice in the
+# facing's frame. The check commit poses its own blade in tight.
+func _out_of_the_legs(blade_local: Vector3, commit_t: float) -> Vector3:
+	var footprint: float = _controller.legs_footprint_m * (1.0 - commit_t)
+	if footprint <= 0.0:
+		return blade_local
+	var facing: Transform3D = _skater.global_transform
+	var world: Vector3 = _skater.upper_body_to_global(blade_local)
+	var local: Vector3 = facing.affine_inverse() * world
+	var across := Vector2(local.x, local.z)
+	if across.length() >= footprint:
+		return blade_local
+	var held: Vector2 = CarryPostureRules.held_out(across, footprint)
+	return _skater.upper_body_to_local(facing * Vector3(held.x, local.y, held.y))
 
 
 # An empty stick, the top hand's alone, comes in as close as its solve lets it.
