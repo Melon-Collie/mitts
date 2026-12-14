@@ -170,8 +170,10 @@ const TRUNK_PASSES: int = 2
 # Ahead, because the two ways round a body are not one: the line from a
 # shoulder to a blade off the far hip runs through the belly, and pushed out
 # along it the hand would stop at its own hip with the shaft through him.
+# `butt` is the shaft past the hand that a choked grip leaves (m), kept ahead
+# with it: the hand moves the butt by more than itself, turning about the blade.
 static func ahead_of_trunk(hand: Vector3, blade: Vector3, spine_top: Vector3,
-		half: Vector2, own_side: float) -> Vector3:
+		half: Vector2, own_side: float, butt: float = 0.0) -> Vector3:
 	var length: float = hand.distance_to(blade)
 	if length < 0.0001 or half.x <= 0.0:
 		return hand
@@ -184,6 +186,10 @@ static func ahead_of_trunk(hand: Vector3, blade: Vector3, spine_top: Vector3,
 		held.z -= behind_trunk(held.lerp(blade, TRUNK_GRIP_SHARE), spine_top, half, own_side) \
 				/ (1.0 - TRUNK_GRIP_SHARE)
 		held = blade + (held - blade).normalized() * length
+		if butt > 0.0:
+			var past: float = 1.0 + butt / length
+			held.z -= behind_trunk(blade + (held - blade) * past, spine_top, half, own_side) / past
+			held = blade + (held - blade).normalized() * length
 	return held
 
 

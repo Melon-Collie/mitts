@@ -198,3 +198,18 @@ func test_a_left_shots_trunk_is_the_right_shots_mirror() -> void:
 	var other: Vector3 = StickHoldRules.ahead_of_trunk(hand * mirror, HIP_BLADE * mirror,
 			SPINE_TOP, TRUNK_HALF, -OWN)
 	assert_almost_eq(other, held * mirror, Vector3.ONE * 0.0001)
+
+
+func test_a_choked_sticks_butt_comes_ahead_of_the_trunk_with_the_hand() -> void:
+	# A hand clear of the belly whose shaft runs back into it past the grip.
+	var hand := Vector3(-0.05, 0.1, -0.24)
+	var blade := Vector3(-0.05, -1.05, -0.9)
+	var butt: float = 0.3
+	var plain: Vector3 = StickHoldRules.ahead_of_trunk(hand, blade, SPINE_TOP, TRUNK_HALF, OWN)
+	var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, blade, SPINE_TOP, TRUNK_HALF, OWN,
+			butt)
+	assert_lt(held.z, plain.z - 0.02, "the hand comes further ahead for the butt")
+	var end: Vector3 = held + (held - blade).normalized() * butt
+	assert_almost_eq(StickHoldRules.behind_trunk(end, SPINE_TOP, TRUNK_HALF, OWN), 0.0, 0.02,
+			"and the butt is clear of the trunk's front")
+	assert_almost_eq(held.distance_to(blade), hand.distance_to(blade), 0.0001)

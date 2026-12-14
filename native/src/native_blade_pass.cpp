@@ -736,6 +736,14 @@ Vector3 NativeBladePass::ahead_of_trunk(const Vector3 &p_hand, const Vector3 &bl
 								   own_side)
 				/ (1.0 - trunk_grip_share));
 		held = blade + (held - blade).normalized() * (real_t)length;
+		const double butt = s[S_CLOSE_CHOKE];
+		if (butt > 0.0) {
+			const double past = 1.0 + butt / length;
+			held.z -= (real_t)(hold_behind_trunk(blade + (held - blade) * (real_t)past, spine_top,
+									   own_side)
+					/ past);
+			held = blade + (held - blade).normalized() * (real_t)length;
+		}
 	}
 	if (held == p_hand) {
 		return p_hand;

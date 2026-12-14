@@ -1261,7 +1261,7 @@ func _ahead_of_trunk(tilt: Basis, hand: Vector3, blade: Vector3) -> Vector3:
 	var shoulder: Vector3 = tilt * _trunk_shoulder()
 	var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, blade,
 			Vector3(0.0, shoulder.y, shoulder.z), _trunk_half(),
-			signf(_skater.shoulder.position.x))
+			signf(_skater.shoulder.position.x), _skater.close_choke())
 	if held == hand:
 		return hand
 	# Ahead of a body square to the boards is through them: the hand stops at

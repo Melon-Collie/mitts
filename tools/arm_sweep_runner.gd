@@ -108,7 +108,9 @@ const AUDIT_STEP_DEG: float = 15.0
 const AUDIT_STEP_TICKS: int = 30
 # What the audit calls a pose no arm holds. A forearm or fist inside the
 # jersey, and an upper arm inside it past the armhole's own overlap (m; a fist
-# resting on the hip reads about -0.085, an upper arm hanging clean -0.13); an
+# resting on the hip reads about -0.085, the bottom forearm across the belly
+# to a stick held ready ahead -0.135, an upper arm hanging clean -0.13 and
+# one reached across the chest -0.167); an
 # elbow folded past what one flexes (degrees off straight); an elbow ahead of
 # its own hand (m), which reads as bent backward; an upper arm raised above
 # level, or carried back past a shoulder's extension (the shoulder→elbow
@@ -118,8 +120,8 @@ const AUDIT_STEP_TICKS: int = 30
 # held out ahead has it level with the shoulder along its own spine, which is
 # a reach); and the shaft inside the jersey
 # (m; the butt beside the hip reads about -0.05).
-const AUDIT_FOREARM_IN_BODY_M: float = -0.11
-const AUDIT_UPPER_ARM_IN_BODY_M: float = -0.16
+const AUDIT_FOREARM_IN_BODY_M: float = -0.14
+const AUDIT_UPPER_ARM_IN_BODY_M: float = -0.175
 const AUDIT_ELBOW_SHUT_DEG: float = 150.0
 const AUDIT_ELBOW_AHEAD_M: float = 0.05
 const AUDIT_UPPER_ARM_UP: float = 0.0
@@ -665,10 +667,17 @@ func _audit_frame() -> void:
 				flags.append(tag + " wrist past its range")
 	if bottom_on and bottom_ub.distance_to(hand_ub) < 0.9 * _controller._ik._glove_spacing():
 		flags.append("gloves stacked")
+	# The stick as drawn: from its butt, out of the back of the top fist.
 	var shaft_in: float = INF
-	for k: int in 11:
-		var p: Vector3 = hand_ub.lerp(blade_ub, float(k - 2) / 10.0)
-		shaft_in = minf(shaft_in, _skater._arms.torso_clearance(chest * p))
+	var shaft_at: float = 0.0
+	var span: float = hand_ub.distance_to(blade_ub)
+	var butt: float = SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()
+	for k: int in 13:
+		var from_hand: float = lerpf(-butt, span, float(k) / 12.0)
+		var clear: float = _skater._arms.torso_clearance(chest * (hand_ub + along * from_hand))
+		if clear < shaft_in:
+			shaft_in = clear
+			shaft_at = from_hand
 	var ik: SkaterIKCoordinator = _controller._ik
 	var tilt: Basis = ik._level_tilt()
 	var trunk: Vector3 = tilt * ik._trunk_shoulder()
@@ -682,7 +691,7 @@ func _audit_frame() -> void:
 			marker_blade.z - trunk.z])
 	raw.append("choke=%.3f" % _skater.grip_choke())
 	raw.append("len=%.2f" % marker_hand.distance_to(marker_blade))
-	raw.append("shaft=%.3f" % shaft_in)
+	raw.append("shaft=%.3f@%.2f" % [shaft_in, shaft_at])
 	raw.append("apart=%.2f" % bottom_ub.distance_to(hand_ub))
 	raw.append("on=%d" % int(bottom_on))
 	if OS.get_environment("ARM_AUDIT_RAW") != "":

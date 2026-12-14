@@ -389,7 +389,8 @@ thing that measures how far the arm is out, the reach lean.
   turned about the blade until it and the shaft where the other hand takes it
   are ahead of the trunk's front; it goes back only round its own hip. The
   trunk is as wide as the shoulders, so a hand hanging under its own is clear
-  and an ordinary reach moves nothing. Ahead of a body square to the boards is
+  and an ordinary reach moves nothing. The butt a choked grip leaves past the
+  hand is kept ahead with it. Ahead of a body square to the boards is
   through them, so the hand stops at their face. `test_stick_hold_rules.gd`.
 - **The drawn bottom hand lets go of a shaft inside the trunk**
   (`update_bottom_hand`, `_behind_trunk`): where its grip point lies behind
