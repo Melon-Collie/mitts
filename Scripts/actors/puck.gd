@@ -161,6 +161,9 @@ var body_block_cor_scale: float = 0.40
 var body_block_active_cor_scale: float = 0.25
 var body_block_friction: float = 0.50
 @export var body_block_cooldown: float = 0.1
+# How fast a puck carried into a shot-blocker's body leaves it: a trickle, as
+# one pressed into the goalie's gear leaves his (goalie_press_release_speed).
+var block_strip_speed: float = 1.5
 # Vertical clamp: PuckAuthorityRules.advance_loose_puck caps the puck's Y at
 # ice_height + max_height and kills any remaining upward velocity. 3 m clears the
 # side glass (HockeyRink wall_height 1.07 + glass_height 1.52 ≈ 2.6 m), so a hard
@@ -779,6 +782,24 @@ func poke_exit(checker_skater: Skater, ex_carrier: Skater) -> Vector3:
 			checker_skater.get_prev_blade_contact_global(),
 			ex_carrier.get_blade_contact_global())
 	return exit
+
+
+# A puck carried into a shot-blocker's body (PuckController._check_interactions)
+# is squeezed off the stick and left beside him, leaving along `contact_normal`,
+# the outward horizontal normal of the contact. His cooldown lasts until it has
+# slid clear of his body, which would otherwise block it on its way out.
+func apply_block_strip(blocker: Skater, contact_normal: Vector3) -> void:
+	var ex_carrier: Skater = carrier
+	clear_carrier()
+	linear_velocity = Vector3(contact_normal.x, 0.0, contact_normal.z).normalized() \
+			* block_strip_speed
+	var from_axis: Vector3 = global_position - blocker.global_position
+	var depth: float = blocker.get_body_block_radius() + GameRules.PUCK_COLLISION_RADIUS \
+			- Vector2(from_axis.x, from_axis.z).length()
+	_set_cooldown(ex_carrier, reattach_cooldown)
+	_set_cooldown(blocker, body_block_cooldown + maxf(depth, 0.0) / block_strip_speed)
+	puck_stripped.emit(ex_carrier, blocker)
+	puck_released.emit()
 
 
 # A carrier crashed into the boards hard enough to lose it

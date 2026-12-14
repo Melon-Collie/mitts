@@ -7,8 +7,8 @@ extends CanvasLayer
 #
 # Layout:
 #   - Top-center: compact scoreboard (HOME score / period · clock / score AWAY)
-#   - Bottom: play/pause + seek bar with goal-jump tick marks + current /
-#     total time + speed dropdown
+#   - Bottom: step back / play-pause / step forward + seek bar with goal-jump
+#     tick marks + current / total time + speed dropdown, over a row of key hints
 #   - Top-right: × back-to-menu button (also bound to Escape)
 
 const _DARK_BG: Color    = Color(0.07, 0.07, 0.09, 0.92)
@@ -21,12 +21,22 @@ const _SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0]
 # ugly trailing zeros (1.000×).
 const _SPEED_LABELS: Array[String] = ["0.25×", "0.5×", "1×", "2×", "4×"]
 const _DEFAULT_SPEED_IDX: int = 2  # 1×
+# Seconds of recorded time a step button or an arrow key moves, and with Shift.
+# Under the scorebug, clear of it.
+const _PENALTY_BOX_TOP: float = 72.0
+# The band along the seek bar's foot that a served minor shades.
+const _PENALTY_SPAN_HEIGHT: float = 4.0
+const _STEP_S: float = 1.0
+const _LONG_STEP_S: float = 5.0
 
 var _driver: FileReplayDriver = null
 var _director: CameraDirector = null
 var _header: Dictionary = {}
 var _home_color: Color = Color(0.4, 0.4, 0.4)
 var _away_color: Color = Color(0.4, 0.4, 0.4)
+# The primaries lifted to read as text and bars on the dark panels.
+var _home_ink: Color = _WHITE
+var _away_ink: Color = _WHITE
 
 var _score_label_home: Label = null
 var _score_label_away: Label = null
@@ -54,6 +64,16 @@ var _away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var _num_periods: int = 3
 var _players_provider: Callable = Callable()
 var _period_scores_provider: Callable = Callable()
+# The viewer's ledger as of the playback clock; it refills this same object.
+var _penalty_ledger: PenaltyLedger = null
+var _penalty_team_size: int = GameRules.DEFAULT_TEAM_SIZE
+var _peer_name: Callable = Callable()
+# ReplayPenaltyTrack.spans: the stretches a minor was served through.
+var _penalty_spans: Array[Dictionary] = []
+var _penalty_box: VBoxContainer = null
+var _penalty_strength_label: Label = null
+var _penalty_lines_label: Label = null
+var _penalty_text: String = ""
 # Remember whether playback was paused before the user opened the pause menu
 # so closing the menu doesn't auto-resume if they had already paused.
 var _was_paused_before_menu: bool = false
@@ -80,9 +100,14 @@ func setup(driver: FileReplayDriver, header: Dictionary, director: CameraDirecto
 	# color bug.
 	_home_color = TeamColorRegistry.get_colors(_home_color_slot, 0).primary
 	_away_color = TeamColorRegistry.get_colors(_away_color_slot, 1).primary
+	var inks: Dictionary = TeamColorRegistry.get_score_ink_pair(
+			_home_color_slot, _away_color_slot, _DARK_BG)
+	_home_ink = inks.home
+	_away_ink = inks.away
 	_build_ui()
 	_driver.game_state_changed.connect(_on_game_state_changed)
 	_driver.playback_ended.connect(_on_playback_ended)
+	_driver.paused_changed.connect(func(_paused: bool) -> void: _update_play_pause_text())
 	_update_play_pause_text()
 
 
@@ -97,6 +122,7 @@ func _build_ui() -> void:
 	_chrome_root = root
 
 	_build_scoreboard(root)
+	_build_penalty_box(root)
 	_build_back_button(root)
 	_build_camera_label(root)
 	_build_bottom_bar(root)
@@ -150,6 +176,74 @@ func _build_scoreboard(root: Control) -> void:
 	_score_label_away.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hbox.add_child(_score_label_away)
 	hbox.add_child(_team_badge("AWAY", _away_color))
+
+
+# Who is serving what, under the scorebug. `peer_name` is peer id -> display
+# name; `spans` shade the seek bar.
+func show_penalties(ledger: PenaltyLedger, team_size: int, peer_name: Callable,
+		spans: Array[Dictionary]) -> void:
+	_penalty_ledger = ledger
+	_penalty_team_size = team_size
+	_peer_name = peer_name
+	_penalty_spans = spans
+
+
+func _build_penalty_box(root: Control) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = _DARK_BG
+	style.set_corner_radius_all(3)
+	style.set_content_margin_all(8)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.offset_top = _PENALTY_BOX_TOP
+	root.add_child(panel)
+	_penalty_box = VBoxContainer.new()
+	_penalty_box.add_theme_constant_override("separation", 2)
+	panel.add_child(_penalty_box)
+	_penalty_strength_label = _label("", 15, _WHITE)
+	_penalty_strength_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_penalty_box.add_child(_penalty_strength_label)
+	_penalty_lines_label = _label("", 12, _DIM)
+	_penalty_lines_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_penalty_box.add_child(_penalty_lines_label)
+	panel.visible = false
+
+
+# One line a man: his name, the foul, and his clock or where the call stands.
+func _refresh_penalties() -> void:
+	var panel: Control = _penalty_box.get_parent() as Control
+	if _penalty_ledger == null or _penalty_ledger.is_empty():
+		panel.visible = false
+		return
+	var home: int = _penalty_ledger.strength(0, _penalty_team_size)
+	var away: int = _penalty_ledger.strength(1, _penalty_team_size)
+	var lines: PackedStringArray = []
+	for entry: PenaltyLedger.Entry in _penalty_ledger.entries:
+		var standing: String
+		match entry.state:
+			PenaltyLedger.State.SERVING:
+				standing = HudChrome.format_clock(entry.remaining)
+			PenaltyLedger.State.PENDING:
+				standing = tr(&"PENALTY_DELAYED_TITLE")
+			PenaltyLedger.State.SHOT:
+				standing = tr(&"PENALTY_SHOT_TITLE")
+			_:
+				standing = tr(&"PENALTY_BOX_TITLE")
+		lines.append(tr(&"REPLAY_PENALTY_LINE") % [_peer_name.call(entry.peer_id),
+				tr(PenaltyRules.name_key(entry.foul)), standing])
+	var text: String = "%d|%d|%s" % [home, away, "\n".join(lines)]
+	panel.visible = true
+	if text == _penalty_text:
+		return
+	_penalty_text = text
+	_penalty_strength_label.text = tr(&"PENALTY_STRENGTH") % [maxi(home, away), mini(home, away)]
+	_penalty_strength_label.add_theme_color_override("font_color", MenuStyle.GOLD
+			if home == away else (_home_ink if home > away else _away_ink))
+	_penalty_lines_label.text = "\n".join(lines)
 
 
 # Full Tab scoreboard. Reuses the live Scoreboard (its own CanvasLayer sits
@@ -314,6 +408,8 @@ func _build_bottom_bar(root: Control) -> void:
 	controls.add_theme_constant_override("separation", 12)
 	vbox.add_child(controls)
 
+	controls.add_child(_step_button("−1s", -_STEP_S))
+
 	_play_pause_btn = Button.new()
 	_play_pause_btn.text = "▶"
 	_play_pause_btn.custom_minimum_size = Vector2(48, 36)
@@ -325,6 +421,7 @@ func _build_bottom_bar(root: Control) -> void:
 	_play_pause_btn.focus_mode = Control.FOCUS_NONE
 	_play_pause_btn.pressed.connect(_on_play_pause_pressed)
 	controls.add_child(_play_pause_btn)
+	controls.add_child(_step_button("+1s", _STEP_S))
 
 	_seek_bar_root = Control.new()
 	_seek_bar_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -336,7 +433,7 @@ func _build_bottom_bar(root: Control) -> void:
 	_seek_slider.max_value = 1.0
 	_seek_slider.step = 0.0001
 	_seek_slider.value = 0.0
-	# FOCUS_NONE: a focused slider consumes the arrow keys (bound to ±5 s seek)
+	# FOCUS_NONE: a focused slider consumes the arrow keys (bound to the step)
 	# and can swallow Space — see the play/pause note. Dragging still works.
 	_seek_slider.focus_mode = Control.FOCUS_NONE
 	_seek_slider.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -367,8 +464,23 @@ func _build_bottom_bar(root: Control) -> void:
 	_speed_btn.item_selected.connect(_on_speed_changed)
 	controls.add_child(_speed_btn)
 
-	# Row 2: event tick markers drawn under the seek bar (goals + period ends).
+	# Event tick markers drawn under the seek bar (goals + period ends).
 	_seek_bar_root.draw.connect(_draw_event_ticks)
+
+	var hints: Label = _label(tr("REPLAY_TRANSPORT_HINTS"), 11, _DIM)
+	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(hints)
+
+
+func _step_button(text: String, seconds: float) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(48, 36)
+	btn.add_theme_font_size_override("font_size", 13)
+	# FOCUS_NONE for the play/pause button's reason: Space stays the pause key.
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.pressed.connect(func() -> void: _driver.step_seconds(seconds))
+	return btn
 
 
 # ── Signal handlers ──────────────────────────────────────────────────────────
@@ -413,6 +525,7 @@ func _process(_delta: float) -> void:
 		_format_seconds(_driver.get_duration()),
 	]
 	_seek_bar_root.queue_redraw()
+	_refresh_penalties()
 	if _camera_label != null and _director != null:
 		_camera_label.text = "CAMERA: %s  ·  [C] cycle  ·  [↑↓] player  ·  RMB drag look" % _director.get_mode_label()
 
@@ -438,6 +551,13 @@ func _draw_event_ticks() -> void:
 			grab_w = float(grabber.get_width())
 	var usable: float = maxf(rect.size.x - grab_w, 1.0)
 	var start_ts: float = _driver.get_start_ts()
+	for span: Dictionary in _penalty_spans:
+		var from_x: float = grab_w * 0.5 + clampf((span.from - start_ts) / dur, 0.0, 1.0) * usable
+		var to_x: float = grab_w * 0.5 + clampf((span.to - start_ts) / dur, 0.0, 1.0) * usable
+		var ink: Color = MenuStyle.GOLD if span.team == -1 \
+				else (_home_ink if span.team == 0 else _away_ink)
+		_seek_bar_root.draw_rect(Rect2(from_x, rect.size.y - _PENALTY_SPAN_HEIGHT,
+				maxf(to_x - from_x, 1.0), _PENALTY_SPAN_HEIGHT), ink)
 	for event: Dictionary in _driver.get_events():
 		if not event.data.has("kind"):
 			continue
@@ -493,10 +613,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _pause_menu_container != null and _pause_menu_container.visible:
 		return
 	var key: InputEventKey = event as InputEventKey
-	# Skip OS auto-repeat so holding period/bracket doesn't spam frame-steps or
-	# speed changes — one tap = one action. The user re-taps to step again.
-	if key.echo:
+	# The arrows repeat while held, which scrubs; everything else skips OS
+	# auto-repeat so one tap is one frame-step or speed change.
+	if key.echo and key.keycode != KEY_LEFT and key.keycode != KEY_RIGHT:
 		return
+	var step_s: float = _LONG_STEP_S if key.shift_pressed else _STEP_S
 	match key.keycode:
 		KEY_TAB:
 			# Toggle the full stats scoreboard. Works while playing or paused;
@@ -514,10 +635,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_step_speed(1)
 			get_viewport().set_input_as_handled()
 		KEY_LEFT:
-			_driver.seek(_driver.get_virtual_clock() - 5.0)
+			_driver.step_seconds(-step_s)
 			get_viewport().set_input_as_handled()
 		KEY_RIGHT:
-			_driver.seek(_driver.get_virtual_clock() + 5.0)
+			_driver.step_seconds(step_s)
 			get_viewport().set_input_as_handled()
 		KEY_COMMA:
 			if _driver.is_paused():

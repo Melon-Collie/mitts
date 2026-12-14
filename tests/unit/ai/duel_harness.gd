@@ -85,6 +85,9 @@ const RELEASE_GRACE_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 2
 const POKE_STRIP_MIN_M_S: float = 3.0
 const POKE_STRIP_MAX_M_S: float = 9.0
 const POKE_CARRIER_VEL_BLEND: float = 0.5
+# Skater.block_body_radius and Puck.block_strip_speed.
+const BLOCK_BODY_RADIUS_M: float = 0.9
+const BLOCK_STRIP_M_S: float = 1.5
 const STRIP_REATTACH_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 2
 const STRIP_CHECKER_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 10
 # A puck too fast to hold comes off the face (Puck.apply_blade_deflect) keeping
@@ -243,6 +246,10 @@ class SimSkater:
 	var arm: DuelRig.Arm = DuelRig.Arm.new()
 	var blade_reach: float = INF
 	var input_override: Callable = Callable()
+	# True: down in a shot block (SHOT_BLOCKING on the wire). His stick plays no
+	# puck and an opponent's puck carried into his body comes off the stick
+	# (PuckController's block strip). The fixture plants him.
+	var blocking: bool = false
 
 
 var skaters: Array[SimSkater] = []
@@ -325,6 +332,8 @@ const BOARD_RESTITUTION: float = 0.5
 
 # ── Outcome telemetry (scenario assertions read these) ──────────────────────
 var strips: int = 0
+# Pucks carried into a blocker's body (SimSkater.blocking), counted apart.
+var block_strips: int = 0
 # One entry per fired release: { "tick": int, "peer": int, ... } — pass/shot
 # events (the carrier's compete at the moment of firing rides along).
 var releases: Array[Dictionary] = []
@@ -641,6 +650,18 @@ func step() -> void:
 			if not c2.script_path.is_empty() and not c2.script_strippable:
 				break
 			if s.team_id == c2.team_id or not s.puppet_can_strip:
+				continue
+			if s.blocking:
+				if PuckInteractionRules.check_body_block(prev_puck, puck_pos,
+						Vector2(s.pos.x, s.pos.z),
+						BLOCK_BODY_RADIUS_M + GameRules.PUCK_COLLISION_RADIUS,
+						0.0, INF):
+					block_strips += 1
+					carrier_id = -1
+					puck_vel = PuckInteractionRules.body_block_contact_normal(
+							prev_puck, puck_pos, Vector2(s.pos.x, s.pos.z)) * BLOCK_STRIP_M_S
+					_release_grace[c2.peer_id] = ticks + STRIP_REATTACH_TICKS
+					break
 				continue
 			# Down, or committed to a check, the stick is off the ice
 			# (PuckController's poke gates).
@@ -1486,6 +1507,8 @@ func skater_facing(peer_id: int) -> Vector2:
 # what the harness plays of it.
 func _shot_state(s: SimSkater) -> int:
 	var carrying: bool = carrier_id == s.peer_id
+	if s.blocking:
+		return SkaterStateMachine.State.SHOT_BLOCKING
 	if s.wrister_active:
 		return SkaterStateMachine.State.WRISTER_AIM
 	if s.input.slap_held:

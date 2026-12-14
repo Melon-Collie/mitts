@@ -384,6 +384,14 @@ thing that measures how far the arm is out, the reach lean.
   a few ticks). Never search for the hold and never filter it: a searched hand
   hops between answers, and a filtered one lags the blade it holds, so the
   drawn stick stops being the tick's.
+- **The hand never passes over the blade** (`StickHoldRules.crowded`). The
+  blade lies along the shaft from the hand, so a blade brought in under the
+  pocket (pushed back by the net with the body close on it) would face about.
+  As the blade's lead over the hand runs out the hand turns about the blade
+  toward the reach solve's own, which is behind it on the shoulder's line. The
+  net's push stops short for the same reason (`_net_push`): the least of it
+  that clears the blade as it lies from this tick's hand.
+  `test_blade_keeps_its_facing_at_the_net.gd`.
 - **A carrier's blade is laid along the held shaft.** The cursor names
   mid-blade, so the target steps half a blade back along the shaft
   (`_blade_target_along`): solved once along the shoulder's aim, then laid
@@ -489,7 +497,7 @@ Change `apply_blade_toward` or anything it calls (`_solve_top_hand` and its
 reach limits, `_board_reach_limit`, `_blade_target_along`, `_held_hand` (and
 `StickHoldRules` under it), `_carry_backhand_stop`, `_commit_hand_pose`, `resolve_blade_against_goalies` (and
 `GoalieGearCollision` under it),
-`resolve_blade_against_net`, `Skater.clamp_blade_to_walls`, and the
+`_net_push`, `Skater.clamp_blade_to_walls`, and the
 `TopHandIK`, `NetGeometry`, `NetBladeCollision`, `ReachPurposeRules` and
 rink functions under them) and the port changes with it, or
 `test_native_blade_pass_parity.gd` fails. A tunable the pass newly reads goes

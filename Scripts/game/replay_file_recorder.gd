@@ -22,6 +22,8 @@ extends RefCounted
 # movement-locked gap) and the goal moment, which comes through force_frame.
 var _writer: ReplayFileWriter = null
 var _last_frame_ts: float = -INF
+# The stamp of the newest record written, frame or event.
+var _last_written_ts: float = -INF
 # Phase of the most recent frame written, so a movement-locked phase records its
 # transition frame and skips the duplicate static frames after it. -1 = nothing
 # recorded yet this game.
@@ -99,6 +101,7 @@ func open(game_id: String, header: Dictionary) -> void:
 		return
 	_writer = writer
 	_last_frame_ts = -INF
+	_last_written_ts = -INF
 
 
 # The caller must flush anything it has queued for the event stream FIRST —
@@ -170,8 +173,9 @@ func record_frame(host_ts: float, data: PackedByteArray, phase: int) -> void:
 		return
 	if not admits_frame(host_ts, _last_frame_ts, phase, _last_phase):
 		return
-	_writer.enqueue_frame(host_ts, data)
-	_last_frame_ts = host_ts
+	_last_written_ts = ordered_stamp(host_ts, _last_written_ts)
+	_writer.enqueue_frame(_last_written_ts, data)
+	_last_frame_ts = _last_written_ts
 	if phase >= 0:
 		_last_phase = phase
 
@@ -184,7 +188,11 @@ func record_frame(host_ts: float, data: PackedByteArray, phase: int) -> void:
 func force_frame(host_ts: float, data: PackedByteArray, phase: int) -> void:
 	if _writer == null or not should_record(phase):
 		return
-	_writer.enqueue_frame(host_ts, data)
+	_last_written_ts = ordered_stamp(host_ts, _last_written_ts)
+	_writer.enqueue_frame(_last_written_ts, data)
+	# The throttle measures from this frame too, or the broadcast of the same
+	# tick, stamped a moment earlier, follows it into the file.
+	_last_frame_ts = _last_written_ts
 	if phase >= 0:
 		_last_phase = phase
 
@@ -192,4 +200,14 @@ func force_frame(host_ts: float, data: PackedByteArray, phase: int) -> void:
 func record_event(host_ts: float, payload: PackedByteArray) -> void:
 	if _writer == null:
 		return
-	_writer.enqueue_event(host_ts, payload)
+	_last_written_ts = ordered_stamp(host_ts, _last_written_ts)
+	_writer.enqueue_event(_last_written_ts, payload)
+
+
+# The stamp a record is written under: its own, or the last one written where
+# its own is older. A broadcast frame is stamped when its tick began and an
+# event when it happened within the tick, so the two reach the file a fraction
+# of a millisecond out of order, and the viewer's lookups read the file as
+# sorted.
+static func ordered_stamp(host_ts: float, last_written_ts: float) -> float:
+	return maxf(host_ts, last_written_ts)

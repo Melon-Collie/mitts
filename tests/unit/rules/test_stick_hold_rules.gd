@@ -140,3 +140,19 @@ func test_soft_cap_is_the_value_below_and_the_cap_beyond() -> void:
 	assert_almost_eq(StickHoldRules.soft_cap(0.9, 0.5, 0.05), 0.5, 0.000001)
 	assert_between(StickHoldRules.soft_cap(0.47, 0.5, 0.05), 0.45, 0.5, "rounded into the cap")
 	assert_almost_eq(StickHoldRules.soft_cap(0.3, 0.0, 0.05), 0.0, 0.000001, "no room, no travel")
+
+
+func test_a_crowded_hand_never_passes_over_the_blade() -> void:
+	var shoulder := Vector3(0.0, 1.4, 0.0)
+	var reaching := Vector3(0.0, 1.2, -0.05)
+	var pocket := Vector3(0.0, 0.95, -0.35)
+	var clear := Vector3(0.0, 0.0, -1.2)
+	assert_eq(StickHoldRules.crowded(pocket, reaching, clear, shoulder, 0.1, 0.3), pocket,
+			"a blade well out ahead of the hand leaves the pocket alone")
+	for i: int in 60:
+		var blade := Vector3(0.0, 0.0, -0.7 + 0.01 * float(i))
+		var hand: Vector3 = StickHoldRules.crowded(pocket, reaching, blade, shoulder, 0.1, 0.3)
+		var lead: float = hand.z - blade.z
+		assert_gt(lead, 0.0, "the hand stays behind a blade at %.2f" % blade.z)
+		assert_almost_eq((hand - blade).length(), (pocket - blade).length(), 0.0001,
+				"and the stick keeps its length")

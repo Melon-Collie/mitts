@@ -750,7 +750,7 @@ func _on_penalties_changed() -> void:
 	_penalties.show_ledger(ledger, GameManager.get_team_size(),
 			NetworkManager.local_peer_id(),
 			local.team.team_id if local != null and local.team != null else -1, strip_at,
-			_peer_name(ledger.shooter_peer_id()) if ledger != null else "")
+			_peer_name(ledger.shooter_peer_id()) if ledger != null else "", _peer_name)
 
 
 func _peer_name(peer_id: int) -> String:
