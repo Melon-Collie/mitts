@@ -578,8 +578,9 @@ void NativeBladePass::arm_for_clamped_blade() {
 			Vector2(clamped_level.x, clamped_level.z),
 			clamped_level.y,
 			level_config(tilt.xform(trunk_shoulder).y, blade_y_local, INFINITY)));
-	enforce_rigid_stick(arm_shoulder, reach_hand, wall_clamped,
-			ik_config(wall_clamped.y, INFINITY));
+	Cfg rigid = ik_config(wall_clamped.y, INFINITY);
+	rigid.stick_length += s[S_CLOSE_CHOKE];
+	enforce_rigid_stick(arm_shoulder, reach_hand, wall_clamped, rigid);
 	hand = held_hand(reach_hand, wall_clamped, s[S_READY_FOLD], s[S_GRIP]);
 }
 

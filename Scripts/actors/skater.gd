@@ -2177,11 +2177,6 @@ func _close_choke_now() -> float:
 func _tracks_its_stick() -> bool:
 	if fight_role != FightRules.Role.NONE:
 		return false
-	# A puck held off the net by its pin is carried at the stick's whole
-	# length: the pin is laid on the pose the tick before the carry's side can
-	# change, and a hand sliding on the shaft there changes it.
-	if carry_pin_correction != Vector3.ZERO:
-		return false
 	match current_shot_state:
 		SkaterStateMachine.State.SKATING_WITHOUT_PUCK, \
 				SkaterStateMachine.State.SKATING_WITH_PUCK, \
@@ -2997,8 +2992,17 @@ func get_carry_target_raw() -> Vector3:
 	return _carry_target_raw()
 
 
+# Where the corrected pin lay off the body (world axes) on the tick the net
+# resolved it. The carry's seat on the blade moves after that, in this tick's
+# own _update_carry_contact, and a correction laid on a pin that has since
+# moved puts the puck in the twine.
+var carry_pin_from_body: Vector3 = Vector3.ZERO
+
+
 func get_carry_target_global() -> Vector3:
-	return _carry_target_raw() + carry_pin_correction
+	if carry_pin_correction != Vector3.ZERO:
+		return global_position + carry_pin_from_body
+	return _carry_target_raw()
 
 
 # Where the puck pins while carrying: contact − face_normal × forehand_factor ×

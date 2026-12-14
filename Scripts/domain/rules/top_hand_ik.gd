@@ -93,7 +93,7 @@ const _FLOOR_ITERATIONS: int = 12
 
 # The share of the choke that would leave the hand at its rest height that the
 # close choke takes: the shaft stands up for the rest, as a stick drawn in does.
-const CLOSE_CHOKE_SHARE: float = 0.5
+const CLOSE_CHOKE_SHARE: float = 0.75
 # Half-width of the corner the close choke's onset and its cap are rounded
 # over (m).
 const CLOSE_CHOKE_BAND_M: float = 0.03

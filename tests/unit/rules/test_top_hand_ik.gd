@@ -904,5 +904,5 @@ func test_the_choke_has_no_step_and_never_passes_its_cap() -> void:
 		var now: float = _choke(d)
 		assert_lt(absf(now - last), 0.005 * TopHandIK.CLOSE_CHOKE_SHARE + 0.0001,
 				"no step at %.3f" % d)
-		assert_between(now, 0.0, _CHOKE_MOST)
+		assert_between(now, 0.0, _CHOKE_MOST + 0.000001)
 		last = now

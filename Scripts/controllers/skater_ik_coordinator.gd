@@ -1641,7 +1641,13 @@ func _arm_for_clamped_blade(blade_local: Vector3, blade_side_sign: float) -> Top
 			clamped_level.y,
 			blade_side_sign,
 			_level_config((tilt * _trunk_shoulder()).y, blade_y_local(), INF))
-	return rigid_stick(hand_local, blade_local, blade_side_sign)
+	# The blade is the whole stick's (see _solve_top_hand): the close choke
+	# never draws it in.
+	var cfg: TopHandIK.Config = _ik_config(blade_local.y)
+	cfg.stick_length += _skater.close_choke()
+	TopHandIK.enforce_rigid_stick(arm_shoulder(), hand_local, blade_local, blade_side_sign,
+			cfg, _rigid_result)
+	return _rigid_result
 
 
 func rigid_stick(hand_local: Vector3, blade_local: Vector3,

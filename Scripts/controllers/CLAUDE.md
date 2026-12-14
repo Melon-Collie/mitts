@@ -381,8 +381,8 @@ thing that measures how far the arm is out, the reach lean.
   before the tick places the stick (`Skater.step_close_choke`). It is the
   tracked stick's, with the puck or without; whoever else poses the stick (a
   shot, the block, the commit, the address, a celebration, a fight) takes
-  none, and it comes off while a carried puck is pinned off the net
-  (`carry_pin_correction`). `test_top_hand_ik.gd`.
+  none. A blade a clamp moved (boards, net, goalie) is held to the whole
+  stick too (`_arm_for_clamped_blade`). `test_top_hand_ik.gd`.
 - **The hand stays ahead of the trunk** (`StickHoldRules.ahead_of_trunk`,
   `_ahead_of_trunk`). The line from a shoulder to a blade off the far hip
   runs through the belly, so the held hand, with the puck or without, is

@@ -301,7 +301,7 @@ var hand_y_max: float = 0.40
 # the stick runs from in front of the belly, not the far hip.
 # The most of the stick the top hand slides down for a blade drawn inside the
 # stick's span (TopHandIK.close_choke): past it the hand rises instead.
-var close_choke_frac: float = 0.2
+var close_choke_frac: float = 0.3
 var top_hand_forward_m: float = 0.22
 var top_hand_forward_none_m: float = 0.3
 var top_hand_forward_full_m: float = 0.9
@@ -2807,8 +2807,8 @@ func _collide_pinned_puck_with_net(delta: float) -> void:
 		_has_prev_carry_pin = false
 		skater.carry_pin_correction = Vector3.ZERO
 		return
-	var raw: Vector3 = skater.get_carry_target_raw() \
-			+ Vector3(skater.velocity.x, 0.0, skater.velocity.z) * delta
+	var step: Vector3 = Vector3(skater.velocity.x, 0.0, skater.velocity.z) * delta
+	var raw: Vector3 = skater.get_carry_target_raw() + step
 	# On the first carry tick the sweep starts at the spot the puck was picked up
 	# from. Starting from the pin itself would classify the twine from the blade's
 	# side, so a puck picked up across the mesh would be held on the far side of
@@ -2871,6 +2871,7 @@ func _collide_pinned_puck_with_net(delta: float) -> void:
 		return
 	resolved += off_him
 	skater.carry_pin_correction = resolved - raw
+	skater.carry_pin_from_body = resolved - step - skater.global_position
 	_prev_carry_pin = resolved
 	_has_prev_carry_pin = true
 
