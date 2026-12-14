@@ -16,9 +16,9 @@ const G: float = GameRules.GOAL_LINE_Z
 const MAX_TURN: float = 0.5
 # How far past the side twine's stop either end may be.
 const MAX_INTRUSION_M: float = 0.03
-# The approach speed (m/s) above which the jammed carrier's hand creeps in over
-# the side twine within the run, and the blade is pushed out of the cage's back.
-const JAMMED_HAND_CREEPS_ABOVE: float = 4.0
+# Ticks skated. Stopped against the cage his hand goes on creeping in over the
+# side twine for a second and more, so the run outlasts it settling.
+const TICKS: int = 300
 
 
 class GameStateStub:
@@ -60,7 +60,7 @@ func _skate_at_the_side(speed: float, native: bool) -> void:
 	var worst_intrusion: float = 0.0
 	var deepest: float = 0.0
 	var ticks: int = 0
-	for i: int in 120:
+	for i: int in TICKS:
 		input.delta = DT
 		input.host_timestamp += DT
 		input.move_vector = Vector2(-1.0, 0.0)
@@ -90,10 +90,7 @@ func _skate_at_the_side(speed: float, native: bool) -> void:
 	assert_gt(ticks, 60, "he carries it in " + who)
 	assert_lt(worst_turn, MAX_TURN, "the blade never faces about " + who)
 	assert_lt(worst_intrusion, MAX_INTRUSION_M, "neither end goes through the side twine " + who)
-	if speed > JAMMED_HAND_CREEPS_ABOVE:
-		pending("the blade goes round behind the cage %s: Melon-Collie/mitts#1023" % who)
-	else:
-		assert_lt(deepest, depth + 0.1, "and the blade is not carried round behind the cage " + who)
+	assert_lt(deepest, depth + 0.1, "and the blade is not carried round behind the cage " + who)
 
 
 func test_a_carrier_closing_on_the_side_of_the_cage_keeps_his_blade_facing() -> void:

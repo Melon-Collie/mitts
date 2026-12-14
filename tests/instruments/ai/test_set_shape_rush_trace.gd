@@ -1,10 +1,10 @@
 extends GutTest
 
 # test_five_on_five_set_shape's 3-on-2 off a failed forecheck, traced for the
-# starts #899 was about: every few ticks, each of ours with his
-# slot, where he is and how fast, his distance off our net, and each of theirs
-# with how many of ours are goal-side of him (by distance to our net, the test's
-# own count) and whether he has the puck. Staged exactly as that test stages it.
+# starts #899 and #1015 were about: every few ticks, the puck, each of ours
+# with his slot, where he is and how fast, his distance off our net, and each of
+# theirs with how many of ours are goal-side of him (by distance to our net, the
+# test's own count) and whether he has the puck. Staged exactly as that test stages it.
 # Team 0 (them) attacks -Z; team 1 (us) defends it.
 
 const Duel := preload("res://tests/unit/ai/duel_harness.gd")
@@ -12,7 +12,8 @@ const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 const NET := Vector3(0.0, 0.0, -GameRules.GOAL_LINE_Z)
 const THEM: Array[int] = [1, 2, 3]
 const US: Array[int] = [11, 12, 13, 14, 15]
-const RUSH_Z: float = 16.0
+const D: Array[int] = [14, 15]
+const RUSH_Z: float = GameRules.BLUE_LINE_Z + 8.71
 const EVERY_TICKS: int = 18
 
 
@@ -31,16 +32,23 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 	duel.add_skater(11, 1, Vector3(0.0, 0.0, fwd_z), BotSkillProfile.hard())
 	duel.add_skater(12, 1, Vector3(_side(duel, 12) * 6.0, 0.0, fwd_z - 2.0), BotSkillProfile.hard())
 	duel.add_skater(13, 1, Vector3(_side(duel, 13) * 6.0, 0.0, fwd_z + 2.0), BotSkillProfile.hard())
-	duel.add_skater(14, 1, Vector3(_side(duel, 14) * 6.0, 0.0, GameRules.BLUE_LINE_Z + 1.0),
-			BotSkillProfile.hard())
-	duel.add_skater(15, 1, Vector3(_side(duel, 15) * 6.0, 0.0, GameRules.BLUE_LINE_Z + 1.0),
-			BotSkillProfile.hard())
+	var since_s: float = maxf((fwd_z - RUSH_Z) / speed
+			- BotSkillProfile.hard().carrier_reaction_delay_s, 0.0)
+	var back_m_s: float = AIStrideRamp.speed_at(0.0, since_s,
+			GameRules.DEFAULT_SKATER_MAX_SPEED_M_S, GameRules.DEFAULT_SKATER_THRUST_M_S2)
+	var back_m: float = AIStrideRamp.distance_in(0.0, since_s,
+			GameRules.DEFAULT_SKATER_MAX_SPEED_M_S, GameRules.DEFAULT_SKATER_THRUST_M_S2)
+	for d: int in D:
+		duel.add_skater(d, 1, Vector3(_side(duel, d) * 6.0, 0.0,
+				GameRules.BLUE_LINE_Z + 1.0 - back_m), BotSkillProfile.hard(),
+				Vector3(0.0, 0.0, -back_m_s))
 	duel.start(1)
 	for pid: int in THEM:
 		duel._skater(pid).facing = Vector2(0.0, -1.0)
 	for pid: int in US:
-		duel._skater(pid).facing = Vector2(0.0, 1.0)
+		duel._skater(pid).facing = Vector2(0.0, -1.0 if pid in D else 1.0)
 	var entered: bool = false
+	var stood_at: Dictionary[int, Vector3] = {}
 	for t: int in int(secs / DT):
 		var released: int = duel.releases.size()
 		duel.step()
@@ -55,6 +63,19 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 		if c != -1 and duel.team_map[c] == 1:
 			gut.p("   >>> %.2f ours has it (%d)" % [t * DT, c])
 			return
+		if c == -1 and duel.puck_pos.z < -GameRules.BLUE_LINE_Z and not entered:
+			entered = true
+			for pid: int in THEM + US:
+				stood_at[pid] = duel._skater(pid).pos
+			gut.p("   >>> %.2f the puck is sent in loose" % (t * DT))
+		if c != -1 and not stood_at.is_empty():
+			var behind: int = 0
+			for pid: int in US:
+				if stood_at[pid].distance_to(NET) < stood_at[c].distance_to(NET):
+					behind += 1
+			gut.p("   >>> %.2f taken by %d, who stood at %s as it crossed with %d of ours goal-side"
+					% [t * DT, c, str(stood_at[c]), behind])
+			stood_at.clear()
 		var entering: bool = not entered and c != -1 \
 				and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z
 		if entering:
@@ -62,8 +83,9 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 		if t % EVERY_TICKS != 0 and not entering:
 			continue
 		var brain: TeamBrain = duel.brains[1]
-		var line: String = "%5.2f%s state %-8s |" % [t * DT, " ENTRY" if entering else "      ",
-				AIPossessionState.State.keys()[brain.state]]
+		var line: String = "%5.2f%s state %-8s puck (%5.1f %5.1f) |" % [t * DT,
+				" ENTRY" if entering else "      ", AIPossessionState.State.keys()[brain.state],
+				duel.puck_pos.x, duel.puck_pos.z]
 		for pid: int in US:
 			var s: Object = duel._skater(pid)
 			line += " %d %-7s (%5.1f %5.1f) v(%4.1f %4.1f) %4.1fm |" % [pid,
@@ -75,7 +97,9 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 					a.x, a.z, a.distance_to(NET), _goal_side_of(duel, a)]
 		gut.p(line)
 		_targets_at(duel)
-		if entering or (entered and t % 6 == 0 and t * DT < 4.2):
+		if c != -1 and duel.team_map[c] == 0:
+			_owner_at(duel, c)
+		if c != -1 and (entering or (entered and t % 6 == 0 and t * DT < 4.2)):
 			_election_at(duel, c)
 
 
@@ -148,3 +172,47 @@ func test_trace_v7_z20_c0() -> void:
 	# The start beside them that sets three back, to read against.
 	_trace(0.0, RUSH_Z + 4.0, 7.0, 6.0)
 	assert_true(true)
+
+
+# The start #1015 names: nobody goal-side of the carrier at our line.
+func test_trace_v85_z20_c6_lane_nudged() -> void:
+	_trace(6.3, RUSH_Z + 4.0, 8.5, 6.0)
+	assert_true(true)
+
+
+# Who the brain names the carrier's and by which read (AIRoleSlots.
+# back_line_owner): the cut-off while he comes at our net at pace with his lead
+# between the pair (each back-line D's cut-off on his line, metres along it,
+# less is farther out), else his lane (each D's distance across the ice from
+# his lead).
+func _owner_at(duel: Object, carrier: int) -> void:
+	var brain: TeamBrain = duel.brains[1]
+	var snap: WorldSnapshot = duel._build_snapshot()
+	var cs: SkaterNetworkState = snap.skater_states[carrier]
+	var to_net := Vector3(-cs.position.x, 0.0, NET.z - cs.position.z)
+	var dist: float = to_net.length()
+	var dir: Vector3 = to_net / dist
+	var closing: float = cs.velocity.x * dir.x + cs.velocity.z * dir.z
+	var at_pace: bool = closing >= AIRoleRushD.GAP_UP_CLOSING_M_S
+	var i: int = brain.rush_read.attackers.find(carrier)
+	var lead: Vector3 = brain.rush_read.attacker_leads[i] if i != -1 else cs.position
+	var pair: Array[int] = []
+	for pid: int in US:
+		if AIRoleSlots.is_back_line_d(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)):
+			pair.append(pid)
+	var splits: bool = AIRoleSlots.lead_splits(snap, NET.z, pair, cs.position, lead)
+	var row: String = "        owner is %d by %s (closing %.1f m/s, lead x %.1f%s) |" % [
+			brain._pressure_owner_peer, "cut-off" if at_pace and splits else "lane", closing,
+			lead.x, ", between the pair" if splits else ""]
+	for pid: int in US:
+		if not AIRoleSlots.is_back_line_d(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)):
+			continue
+		var s: SkaterNetworkState = snap.skater_states[pid]
+		var caps: AISkaterCaps = duel.caps_by_peer.get(pid)
+		var cut: float = AIDefensiveVerbs.cut_off_m(s.position, s.velocity, caps.max_speed,
+				caps.max_accel, caps.max_blade_reach, cs.position, cs.velocity, dir,
+				maxf(dist - AIRoleRushD.RETREAT_FINISH_M, 0.0), duel.caps_by_peer.get(carrier),
+				true)
+		row += " %d cut-off %.1f m, off his lead %.1f m |" % [pid, cut,
+				absf(s.position.x - lead.x)]
+	gut.p(row)

@@ -312,15 +312,19 @@ brake out, and the carrier went to the slower man in the middle while he
 drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
 
 - `BACK_STRONG` owns the carrier — in 5v5, unless the brain names `BACK_MID`
-  (`AIRoleSlots.owns_back_line_carrier`): while a carrier comes at our net at pace the
-  back-line D whose stick gets onto his line farthest out owns him
-  (`AIRoleSlots.carrier_owner`, the election DZONE keeps), so a carrier up the
-  middle is the D in front of him, and the strong D keeps the strong lane as
-  `BACK_WEAK` keeps the weak one (`AIRoleNeutralZone.decide_back_lane`). A
-  carrier not coming at pace is the D's whose lane his skating takes him into
-  (`AIRoleSlots.lane_owner`, off his lead): the D-to-D switch, the D on the side
-  he picks taking him and the other sliding behind; with the puck in flight the
-  D who had him keeps him. Never `BACK_STRONG`'s label: the posts mirror
+  (`AIRoleSlots.owns_back_line_carrier`, `AIRoleSlots.back_line_owner`).
+  A carrier in a lane, his lead outside both D, is the D's on that side
+  (`AIRoleSlots.lane_owner`, off his lead), at any pace: the D-to-D switch, the
+  D on the side he picks taking him and the other sliding behind. While his
+  lead runs between the pair (`AIRoleSlots.lead_splits`) and he comes at our
+  net at pace, the back-line D whose stick gets onto his line farthest out owns
+  him (`AIRoleSlots.carrier_owner`, the election DZONE keeps), so a carrier up
+  the middle is the D in front of him, and the strong D keeps the strong lane
+  as `BACK_WEAK` keeps the weak one (`AIRoleNeutralZone.decide_back_lane`).
+  Never the cut-off for a man in a lane: the higher D of the pair is farthest
+  out on any line, so a winger down the wall drew the middle D across above
+  his partner, and the man driving the middle went through the ice he left
+  (`test_team_brain.gd`). With the puck in flight the D who had him keeps him. Never `BACK_STRONG`'s label: the posts mirror
   whenever the strong side flips, and a carrier drifting through the middle
   turned the man on him away and sent his partner across, while keeping him
   with whoever had him lost the switch. Until the carrier picks a side, while
@@ -353,6 +357,15 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   back instead — holding the line from there brakes him flat-footed in front of
   a carrier at speed (`test_speed_rush_defence.gd`); a stalled carrier is still
   stepped up on.
+- The D of the pair who does not own the carrier holds the middle, whatever
+  his label: `BACK_MID`, and `BACK_STRONG` too while his partner's carrier is
+  down a wing (`AIBackLineStands.carrier_in_a_wing`, his lead outside the band
+  a middle driver is picked up in). Only with the carrier in the middle
+  himself does a `BACK_STRONG` who is not on him keep the strong lane. Never
+  give the middle to the label: the pair's labels follow their posts, so a D
+  who took a winger at the wall as `BACK_MID` left `BACK_STRONG` at the strong
+  post beside him, and the man driving the middle went by on his far side
+  (`test_role_rush_d.gd`, `test_five_on_five_set_shape.gd`).
 - `BACK_MID` holds the middle of our line behind him and the feed across is HIS:
   `BACK_STRONG` plays the pass (the odd-man lane fan) only while nobody holds the
   middle. Two bodies reading one pass leaves the carrier walking in. The man he

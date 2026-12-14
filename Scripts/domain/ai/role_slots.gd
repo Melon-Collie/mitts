@@ -412,6 +412,43 @@ static func lane_owner(snapshot: WorldSnapshot, own_goal_z: float, peers: Array,
 	return best_pid
 
 
+# Whether `lead` (where a carrier at `carrier_pos` is going) runs between two of
+# `peers` goal-side of him: he has picked neither one's side. Outside them all
+# he is in a lane, and is the D's on that side (lane_owner).
+static func lead_splits(snapshot: WorldSnapshot, own_goal_z: float, peers: Array,
+		carrier_pos: Vector3, lead: Vector3) -> bool:
+	var own_dir: float = signf(own_goal_z)
+	var left: bool = false
+	var right: bool = false
+	for pid: int in peers:
+		var s: SkaterNetworkState = snapshot.skater_states.get(pid)
+		if s == null or own_dir * s.position.z <= own_dir * carrier_pos.z:
+			continue
+		if s.position.x < lead.x:
+			left = true
+		else:
+			right = true
+	return left and right
+
+
+# Of the back-line D `peers`, the one who owns their carrier, going to `lead`:
+# the cut-off's pick only while he comes at pace with his lead between two of
+# them, else his lane's D. The higher D of a pair is farthest out on any line,
+# so the cut-off sends him across to a man in his partner's lane.
+static func back_line_owner(snapshot: WorldSnapshot, team_id: int, own_goal_z: float,
+		team_id_by_peer: Dictionary, peers: Array, caps_by_peer: Dictionary,
+		prev_owner: int, lead: Vector3) -> int:
+	var carrier_pos: Vector3 = snapshot.skater_states[
+			snapshot.puck_state.carrier_peer_id].position
+	var owner: int = -1
+	if lead_splits(snapshot, own_goal_z, peers, carrier_pos, lead):
+		owner = carrier_owner(snapshot, team_id, own_goal_z, team_id_by_peer, peers,
+				caps_by_peer, prev_owner)
+	if owner == -1:
+		owner = lane_owner(snapshot, own_goal_z, peers, carrier_pos, lead, prev_owner)
+	return owner
+
+
 # Last tick's holder of `slot`'s continuity class (_hysteresis_class), or -1.
 static func prev_holder(prev_assignments: Dictionary, slot: int) -> int:
 	var cls: int = _hysteresis_class(slot)

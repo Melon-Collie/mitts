@@ -367,15 +367,11 @@ func _elect_zone_carrier_owner(snapshot: WorldSnapshot, prev_assignments: Dictio
 			_zone_peers.append(pid)
 	if _zone_peers.is_empty():
 		return
-	_pressure_owner_peer = AIRoleSlots.carrier_owner(snapshot, team_id, _own_goal_z,
-			_team_id_by_peer, _zone_peers, _caps_by_peer, prev_owner)
-	# On the back line, with no carrier coming at pace, he is the D's whose lane
-	# he is skating into (AIRoleSlots.lane_owner); with the puck in flight, the
-	# D who had him keeps him. Never BACK_STRONG's label: the posts mirror
-	# whenever the strong side flips, and a carrier drifting through the middle
-	# would turn the man already on him away and send his partner across.
-	if _pressure_owner_peer == -1 and state == AIPossessionState.State.TRANS_DEFENSE:
-		_pressure_owner_peer = _back_line_lane_owner(snapshot, prev_owner)
+	if state == AIPossessionState.State.TRANS_DEFENSE:
+		_pressure_owner_peer = _back_line_carrier_owner(snapshot, prev_owner)
+	else:
+		_pressure_owner_peer = AIRoleSlots.carrier_owner(snapshot, team_id, _own_goal_z,
+				_team_id_by_peer, _zone_peers, _caps_by_peer, prev_owner)
 	if _pressure_owner_peer == -1 and state == AIPossessionState.State.DZONE and not _man_down:
 		_pressure_owner_peer = AIZoneCoverage.on_carrier(snapshot, team_id, _team_id_by_peer,
 				_strong_x, _own_goal_z, slot_assignments, _zone_peers, prev_owner)
@@ -383,16 +379,18 @@ func _elect_zone_carrier_owner(snapshot: WorldSnapshot, prev_assignments: Dictio
 		_pressure_slot_override = slot_assignments[_pressure_owner_peer]
 
 
-func _back_line_lane_owner(snapshot: WorldSnapshot, prev_owner: int) -> int:
+# The back-line D who owns the carrier (Scripts/domain/ai/CLAUDE.md, the set
+# shape's BACK_STRONG): the cut-off only while his lead splits the pair, else
+# his lane's D; with the puck in flight, the D who had him.
+func _back_line_carrier_owner(snapshot: WorldSnapshot, prev_owner: int) -> int:
 	var carrier: int = snapshot.puck_state.carrier_peer_id \
 			if snapshot != null and snapshot.puck_state != null else -1
-	if carrier == -1 or _team_id_by_peer.get(carrier, team_id) == team_id:
-		return prev_owner if _zone_peers.has(prev_owner) else -1
 	var i: int = rush_read.attackers.find(carrier)
-	if i == -1 or not snapshot.skater_states.has(carrier):
+	if carrier == -1 or i == -1 or _team_id_by_peer.get(carrier, team_id) == team_id \
+			or not snapshot.skater_states.has(carrier):
 		return prev_owner if _zone_peers.has(prev_owner) else -1
-	return AIRoleSlots.lane_owner(snapshot, _own_goal_z, _zone_peers,
-			snapshot.skater_states[carrier].position, rush_read.attacker_leads[i], prev_owner)
+	return AIRoleSlots.back_line_owner(snapshot, team_id, _own_goal_z, _team_id_by_peer,
+			_zone_peers, _caps_by_peer, prev_owner, rush_read.attacker_leads[i])
 
 
 func pressure_slot_override() -> int:

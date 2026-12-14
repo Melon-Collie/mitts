@@ -323,7 +323,8 @@ private:
 	double back_stop(double y, double mesh_give) const;
 	godot::Vector3 exterior_offset(const godot::Vector3 &prev, const godot::Vector3 &a,
 			const godot::Vector3 &b, double mesh_give, double end_z, bool from_beside) const;
-	bool reaches_from_beside(const godot::Vector3 &p_hand, double mesh_give) const;
+	bool reaches_from_beside(const godot::Vector3 &p_hand, const godot::Vector3 &p_body,
+			double mesh_give) const;
 	godot::Vector3 side_anchor(const godot::Vector3 &anchor, const godot::Vector3 &contact) const;
 
 protected:
