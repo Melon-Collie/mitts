@@ -190,6 +190,7 @@ var _grab: bool = false
 var _images: Array[Image] = []
 var _start := Vector3.ZERO
 var _audit: bool = false
+var _leg_joints := PackedVector3Array()
 # Per condition ("skating, no puck"), one entry a grid cell: its radius, its
 # bearing and what was wrong there.
 var _audit_cells: Dictionary = {}
@@ -743,9 +744,17 @@ func _audit_frame() -> void:
 	var shaft_at: float = 0.0
 	var span: float = hand_ub.distance_to(blade_ub)
 	var butt: float = SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()
+	# Below the hem the jersey's section runs on down at the hem's girth, which
+	# stands for the pants and no further: under the knees it is the ice
+	# between his skates.
+	_skater.drawn_leg_joints(_leg_joints)
+	var knees: float = minf(_leg_joints[1].y, _leg_joints[4].y)
 	for k: int in 13:
 		var from_hand: float = lerpf(-butt, span, float(k) / 12.0)
-		var clear: float = _skater._arms.torso_clearance(chest * (hand_ub + along * from_hand))
+		var at: Vector3 = chest * (hand_ub + along * from_hand)
+		if at.y < knees:
+			continue
+		var clear: float = _skater._arms.torso_clearance(at)
 		if clear < shaft_in:
 			shaft_in = clear
 			shaft_at = from_hand
