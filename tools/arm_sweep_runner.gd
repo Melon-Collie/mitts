@@ -119,6 +119,9 @@ const SCENARIOS: Array[Dictionary] = [
 	# Skating backward, the empty stick round his front and the puck carried.
 	{"name": "empty_backward", "r": 0.6, "a0": -15.0, "rate": 45.0, "frames": 8, "step": 30,
 		"puck": false, "hold": true, "skate": true, "backward": true},
+	# The audit's own steps for a cursor at his heels, skating backward.
+	{"name": "empty_backward_heels", "r": 0.3, "a0": -180.0, "rate": 45.0, "frames": 4,
+		"step": 30, "puck": false, "hold": true, "skate": true, "backward": true},
 	{"name": "backward_carry", "r": 0.8, "a0": -150.0, "rate": 45.0, "frames": 8, "step": 30,
 		"puck": true, "hold": true, "skate": true, "backward": true},
 	{"name": "skate_dangle", "r": 1.6, "a0": 5.0, "rate": 0.0, "swing": 22.0, "swing_hz": 1.8,
