@@ -75,6 +75,8 @@ var _purpose_rim: float = -1.0
 var _bh_release: float = 0.0
 var _bh_release_vel: float = 0.0
 var _bh_wrist_slide: float = 0.0
+var _bh_wrist_off: bool = false
+var _bh_wrist_off_share: float = 0.0
 var _bh_wrist_slide_vel: float = 0.0
 # A pose that takes the free hand off the stick (the celebration's fist pump):
 # where, and by how much.
@@ -1069,6 +1071,11 @@ const BH_WRIST_SLIDE_GAP: float = 1.4
 # The slide's spring (1/s): softer than the release's, since it moves a hand
 # that stays on the stick.
 const BH_WRIST_SLIDE_OMEGA: float = 8.0
+# How far past its range the slid grip's wrist is when the bottom hand lets go
+# of the shaft, and when it takes it again (radians).
+const _BH_WRIST_LET_GO_RAD: float = deg_to_rad(24.0)
+const _BH_WRIST_RETAKE_RAD: float = deg_to_rad(12.0)
+const _BH_WRIST_OFF_S: float = 0.25
 # How far short of the bottom arm's reach a posed stick starts coming in to it (m).
 const _BOTH_HANDS_BAND_M: float = 0.06
 # The drawn shaft held out of the body: where along it from the top hand it is
@@ -1108,10 +1115,13 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	# slide takes, so a grip the reach draws up the shaft takes the slide with it.
 	var room: float = held.x - _glove_spacing() * BH_WRIST_SLIDE_GAP \
 			/ maxf(hand_local.distance_to(blade_local), 0.001)
+	var open_min: float = deg_to_rad(_skater.bottom_grip_angle_deg - _skater.wrist_ulnar_max_deg)
 	var slid: float = held.x - BottomHandIK.wrist_grip(shoulder, hand_local, blade_local,
-			held.x, _skater.upper_arm_length, _skater.forearm_length,
-			deg_to_rad(_skater.bottom_grip_angle_deg - _skater.wrist_ulnar_max_deg),
+			held.x, _skater.upper_arm_length, _skater.forearm_length, open_min,
 			_glove_spacing() * BH_WRIST_SLIDE_GAP, BH_GRIP_SLIDE_BAND)
+	var wrist_short: float = open_min - BottomHandIK.wrist_opening(shoulder, hand_local,
+			blade_local - hand_local, held.x - maxf(room, 0.0), _skater.upper_arm_length,
+			_skater.forearm_length)
 	var grip: float = held.x - maxf(room, 0.0) * _ease_wrist_slide(delta,
 			_hold_share() * clampf(slid / room, 0.0, 1.0) if room > 0.0001 else 0.0)
 	var grip_target_xz := Vector2(
@@ -1130,6 +1140,7 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 				* (1.0 - smoothstep(0.0, _controller.bh_reach_release_band_m, held.y))
 	release = maxf(release, smoothstep(_BH_IN_TRUNK_M.x, _BH_IN_TRUNK_M.y, _behind_trunk(
 			Vector3(grip_target_xz.x, grip_y, grip_target_xz.y), side)))
+	release = maxf(release, _hold_share() * _wrist_lets_go(delta, wrist_short, _shooting()))
 	if _defends_one_handed():
 		release = 1.0
 	# The spring carries its state frame to frame: a non-finite frame lands the
@@ -1160,6 +1171,28 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	if span.length() > reach:
 		bh = shoulder + span.normalized() * reach
 	_skater.set_bottom_hand_position(_inside_the_boards(bh))
+
+# How far off the shaft the bottom hand is for its wrist (0..1): `short` is how
+# far past its range (radians) the wrist is with the grip slid as far up the
+# shaft as it goes, and a shot (`both_hands`) keeps the hand on. Latched between
+# two angles, so the hand settles on the stick or off it and never beside it,
+# and ramped over _BH_WRIST_OFF_S, since the release's spring would take a
+# step as a jolt.
+func _wrist_lets_go(delta: float, short: float, both_hands: bool) -> float:
+	if both_hands:
+		_bh_wrist_off = false
+	elif is_finite(short):
+		if short > _BH_WRIST_LET_GO_RAD:
+			_bh_wrist_off = true
+		elif short < _BH_WRIST_RETAKE_RAD:
+			_bh_wrist_off = false
+	var target: float = 1.0 if _bh_wrist_off else 0.0
+	if delta < 0.0 or not is_finite(_bh_wrist_off_share):
+		_bh_wrist_off_share = target
+	else:
+		_bh_wrist_off_share = move_toward(_bh_wrist_off_share, target, delta / _BH_WRIST_OFF_S)
+	return smoothstep(0.0, 1.0, _bh_wrist_off_share)
+
 
 # How much of its room up the shaft the wrist's range has slid the drawn grip
 # (0..1), eased as the release is: the shaft swings past the shoulder's

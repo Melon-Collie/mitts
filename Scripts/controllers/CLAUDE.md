@@ -409,8 +409,13 @@ thing that measures how far the arm is out, the reach lean.
   glove at the nearest, until a bent elbow can square the forearm to the
   wrist's range; the slide is eased as a share of its room, so a grip the
   reach draws up the shaft takes it along. The elbow's swivel cannot do this:
-  a straight arm has none. `test_bottom_hand_ik.gd`, and the audit's `bottom
-  wrist past its range`.
+  a straight arm has none. Where the slid grip still leaves the wrist far past
+  its range (a carry held out wide on the top hand's side through a turn) the
+  hand comes off the stick to its rest (`_wrist_lets_go`): latched between two
+  angles, so it settles on the shaft or off it, and ramped, since the
+  release's spring takes a step as a jolt. A shot keeps both hands on.
+  `test_bottom_hand_ik.gd`, `test_bottom_hand_lets_go_for_its_wrist.gd`, and
+  the audit's `bottom wrist past its range`.
 - **A defender's bottom hand is off the stick** (`_defends_one_handed`, drawn
   only): the other team has the puck on a stick, and nothing he is doing asks
   for both hands (a lift, a tie, the commit, the address). A loose puck, or his
