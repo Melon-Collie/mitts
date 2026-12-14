@@ -1137,7 +1137,8 @@ func _ready() -> void:
 	add_child(vfx)
 
 
-func _process(delta: float) -> void:
+func _process(frame_delta: float) -> void:
+	var delta: float = frame_delta * RenderClock.rate
 	_frame_dt = delta
 	# Cosmetic mesh pass at render rate. The stick and arm meshes are pure
 	# write-only functions of the marker positions (top_hand, blade, shoulder,
@@ -1161,7 +1162,8 @@ func _process(delta: float) -> void:
 		# due; any other frame is off camera to the rig, which still runs the
 		# gait for the part of it that is not mesh.
 		var seen: bool = SkaterCameraCull.sees(self)
-		_on_camera = seen and _anim_lod.due(delta, SkaterCameraCull.distance(self), is_local_skater)
+		_on_camera = seen and _anim_lod.due(delta, SkaterCameraCull.distance(self),
+				is_local_skater, frame_delta)
 		if render_pose_update.is_valid():
 			render_pose_update.call(delta)
 		# Neither the spine, the trunk texture nor the blade's elevation moves a
@@ -1260,9 +1262,12 @@ func _physics_process(delta: float) -> void:
 	clamp_body_to_goalies()
 	if BoardWallRules.is_slam(_board_into_speed):
 		boards_slammed.emit(_board_into_speed, _board_out, _board_travel)
-	_update_blade_elevation(delta)
-	step_tick_state(delta)
-	_update_carry_contact(delta)
+	if _posed_by_replay():
+		_step_check_timers(delta)
+	else:
+		_update_blade_elevation(delta)
+		step_tick_state(delta)
+		_update_carry_contact(delta)
 	_latch_press_read()
 	# Position + velocity are now fully settled for this tick (integration,
 	# body-check resolution, and the containment clamps above have all run).
@@ -2194,10 +2199,39 @@ func _tracks_its_stick() -> bool:
 # the twist follows it). LocalController's reconcile replay steps it too, from
 # the values its prediction history recorded at the ack (adopt_tick_state).
 func step_tick_state(delta: float) -> void:
-	_forced_lift_timer = maxf(_forced_lift_timer - delta, 0.0)
-	_stick_check_cooldown = maxf(_stick_check_cooldown - delta, 0.0)
+	_step_check_timers(delta)
 	_update_blade_lift(delta)
 	_update_commit_stance(delta)
+
+
+func _step_check_timers(delta: float) -> void:
+	_forced_lift_timer = maxf(_forced_lift_timer - delta, 0.0)
+	_stick_check_cooldown = maxf(_stick_check_cooldown - delta, 0.0)
+
+
+# The process frame a replay last stepped the drawn eases on (step_posed_state).
+var _replay_stepped_frame: int = -2
+
+
+# The eases this tick draws from the replicated pose (the blade's scoop and
+# lift, the commit stance, the carry's contact: which face pushes the puck, the
+# hop over it, the cup), stepped by a replay as it poses the skater, by the
+# clip's own time: `delta` is slowed with a slow motion and 0 on a held frame.
+# The physics tick leaves them alone on any frame a replay stepped them.
+func step_posed_state(delta: float) -> void:
+	_replay_stepped_frame = Engine.get_process_frames()
+	if delta <= 0.0:
+		# The next frame may be a seek's: its pin is not this one's moved on.
+		_pin_prev_valid = false
+		return
+	_update_blade_elevation(delta)
+	_update_blade_lift(delta)
+	_update_commit_stance(delta)
+	_update_carry_contact(delta)
+
+
+func _posed_by_replay() -> bool:
+	return Engine.get_process_frames() - _replay_stepped_frame <= 1
 
 
 func forced_lift_remaining() -> float:

@@ -69,11 +69,19 @@ func set_sources(head_mms: Array[MultiMesh]) -> void:
 		_total_heads += head_mms[k].instance_count
 
 
+var _clock_rate: float = 1.0
+
+
 func set_excitement(v: float) -> void:
 	_excitement = v
 
 
+func set_clock_rate(rate: float) -> void:
+	_clock_rate = rate
+
+
 func _process(delta: float) -> void:
+	delta *= _clock_rate
 	var any_alive: bool = false
 	for i: int in FLASH_POOL:
 		if _life[i] > 0.0:

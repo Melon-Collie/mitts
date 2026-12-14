@@ -30,6 +30,12 @@ var _crowd: CrowdAudioController = null
 # Fed the recorded game state / goal events directly — its live GameManager
 # signals never fire during offline playback.
 var _jumbotron: Jumbotron = null
+# The arena's bowl, which reacts to the recorded play and runs on the playback
+# clock (_sync_clock_rate).
+var _stands: ArenaStands = null
+# Whether the file has a fight's start and end as events, which then turn the
+# bowl to it; an older file's fights are read off its frames' phase.
+var _fights_recorded: bool = false
 # Recorded game phase of the currently-applied frame (GamePhase.Phase; −1
 # before the first frame lands). Backs the is_faceoff_prep() stub.
 var _replay_phase: int = -1
@@ -93,6 +99,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	# Restore the global flag so a subsequent live game / lobby session works.
 	NetworkManager.stop_replay_mode()
+	RenderClock.rate = 1.0
 	# The pools are the autoload's and outlive this scene: left held, the next
 	# session's cues would never sound.
 	SoundManager.stop_playback()
@@ -285,13 +292,14 @@ static func _entry_int(entry: Dictionary, key: String, fallback: int) -> int:
 # set_team_colors the live signal would call. find_child returns Node, so type
 # the results for member access.
 func _apply_crowd_colors() -> void:
-	var stands: ArenaStands = find_child("ArenaStands", true, false) as ArenaStands
-	if stands == null:
+	_stands = find_child("ArenaStands", true, false) as ArenaStands
+	if _stands == null:
 		push_warning("ReplayViewer: ArenaStands not found; crowd keeps default colors")
 		return
-	stands.setup(
+	_stands.setup(
 		_home_colors.primary, _home_colors.secondary,
 		_away_colors.primary, _away_colors.secondary)
+	_stands.reactions().set_fight_focus(_fight_focus)
 	_jumbotron = find_child("Jumbotron", true, false) as Jumbotron
 	if _jumbotron == null:
 		push_warning("ReplayViewer: Jumbotron not found; board stays on attract")
@@ -335,6 +343,7 @@ func _start_playback(frames: Array) -> void:
 	add_child(_driver)
 	_driver.setup(_codec, _records, _puck, _goalie_controllers, frames)
 	_penalty_snaps = ReplayPenaltyTrack.snapshots(_driver.get_events())
+	_fights_recorded = ReplayCrowdTrack.records_fights(_driver.get_events())
 	_driver.event_emitted.connect(_on_replay_event)
 	_driver.roster_rebuild_requested.connect(_on_roster_rebuild)
 	# Track the recorded phase for the is_faceoff_prep() stub below — the
@@ -351,8 +360,30 @@ func _start_playback(frames: Array) -> void:
 	_driver.play()
 
 
+# The drawn world runs on the playback clock: the bodies' cloth and eases and
+# the bowl's sway and reactions go at the playback speed, and hold on a pause.
+# Polled because the HUD writes the driver's speed directly.
+func _process(_delta: float) -> void:
+	if _driver == null:
+		return
+	var rate: float = 0.0 if _driver.is_paused() else _driver.playback_speed
+	RenderClock.rate = rate
+	if _stands != null:
+		_stands.reactions().set_clock_rate(rate)
+
+
+func _fight_focus(near: Vector3) -> Vector3:
+	var skaters: Array[Skater] = []
+	for record: PlayerRecord in _records.values():
+		if record.skater != null and is_instance_valid(record.skater):
+			skaters.append(record.skater)
+	return FightFocus.nearest(skaters, near)
+
+
 func _on_replay_game_state(gs: Dictionary) -> void:
 	_replay_phase = int(gs.get("phase", -1))
+	if _stands != null and not _fights_recorded:
+		_stands.reactions().watch_fight(_replay_phase == GamePhase.Phase.FIGHT)
 	_replay_period = int(gs.get("period", 1))
 	_replay_time_remaining = float(gs.get("time_remaining", 0.0))
 	_refill_penalties()
@@ -370,8 +401,12 @@ func _on_seeked() -> void:
 	SoundManager.stop_playback()
 	if _crowd != null:
 		_crowd.stop_cheer()
+	_reseed_crowd()
 	_refill_penalties()
 	ReplayEffectClock.clear(_effect_emitters())
+	var boards: BoardCheckVFX = find_child("BoardCheckVFX", true, false) as BoardCheckVFX
+	if boards != null:
+		boards.stop_rattle()
 	# A rebuild's respawned emitters start at full rate.
 	_hold_effects(_driver.is_paused())
 	if _jumbotron != null:
@@ -379,6 +414,52 @@ func _on_seeked() -> void:
 		if not goal.is_empty():
 			_jumbotron.show_goal(str(goal.get("scorer", "")),
 					clampi(int(goal.get("scoring_team_id", 0)), 0, 1))
+
+
+# The bowl as the new clock has it: whatever it was doing dropped, then the
+# reactions still playing out at the clock played up to it, in the order and at
+# the spacing the recording has them.
+func _reseed_crowd() -> void:
+	if _stands == null:
+		return
+	var bowl: ArenaCrowdReactions = _stands.reactions()
+	bowl.reset()
+	var clock: float = _driver.get_virtual_clock()
+	var span: float = ArenaCrowdReactions.EXCITE_SPAN_S
+	var events: Array[Dictionary] = _driver.get_events()
+	if ReplayCrowdTrack.fighting_before(events, clock - span):
+		bowl.watch_fight(true)
+		bowl.advance(span)
+	var cues: Array[Dictionary] = ReplayCrowdTrack.recent(events, clock, span)
+	for i: int in cues.size():
+		var cue: Dictionary = cues[i].data as Dictionary
+		_crowd_reacts(cue)
+		# In playback the boards' own signal raises this (play_boards_check).
+		bowl.boards_hit(ReplayCrowdTrack.board_contact(cue), float(cue.get("speed", 0.0)))
+		var until: float = cues[i + 1].host_ts if i + 1 < cues.size() else clock
+		bowl.advance(until - float(cues[i].host_ts))
+	if not _fights_recorded and _replay_phase == GamePhase.Phase.FIGHT \
+			and not bowl.is_watching_fight():
+		bowl.watch_fight(true)
+		bowl.advance(span)
+
+
+# The stands' reaction to a recorded event, as the live game's signals raise it.
+func _crowd_reacts(event: Dictionary) -> void:
+	if _stands == null:
+		return
+	var bowl: ArenaCrowdReactions = _stands.reactions()
+	match event.get("kind", ""):
+		"goal":
+			bowl.excite(ArenaCrowdReactions.GOAL_EXCITEMENT)
+		ReplayCrowdTrack.PERIOD_END, ReplayCrowdTrack.GAME_OVER:
+			bowl.excite(ArenaCrowdReactions.PERIOD_END_EXCITEMENT)
+		ReplayCrowdTrack.FIGHT_START:
+			bowl.watch_fight(true)
+		ReplayCrowdTrack.FIGHT_END:
+			bowl.watch_fight(false)
+		"body_check":
+			bowl.check_landed(float(event.get("speed", 0.0)))
 
 
 # The newest goal event at or before `clock`, or {} when there is none.
@@ -434,6 +515,11 @@ func _on_replay_event(event: Dictionary) -> void:
 	# Audio + body-check VFX events. Goal events flow through too — the
 	# replayer ignores kinds it has no handler for.
 	ReplayEventReplayer.dispatch_with_records(event, _records)
+	_crowd_reacts(event)
+	# The boards' thud and rattle, the snow off them and the fans behind them.
+	var contact: Vector3 = ReplayEventReplayer.board_contact(event, _records)
+	if contact != BoardCheckRules.NONE:
+		GameManager.play_boards_check(contact, float(event.get("speed", 0.0)))
 	# Crowd cheer + ambient duck on replayed goals — the live
 	# GameManager.goal_scored that drives this in a real game doesn't
 	# fire offline, so trigger it off the recorded goal event here.

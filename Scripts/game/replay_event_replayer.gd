@@ -41,13 +41,14 @@ const _PAD_SAVE_VOLUME_BUMP_DB: float = 2.0
 
 
 # Where a recorded body met the boards: a skater's own crash at its recorded
-# contact, or where a check drove its victim into them (BoardCheckRules), from
-# the victim as the replay has him posed; NONE for any other event.
+# contact, or where a check drove its victim into them (BoardCheckRules); NONE
+# for any other event. A check recorded before the contact was written is read
+# off the victim as the replay has him posed.
 static func board_contact(event: Dictionary, records: Dictionary) -> Vector3:
-	var kind: String = event.get("kind", "")
-	if kind == "board_slam":
-		return _pos_from_array(event.get("pos", []))
-	if kind != "body_check":
+	var recorded: Vector3 = ReplayCrowdTrack.board_contact(event)
+	if recorded != BoardCheckRules.NONE:
+		return recorded
+	if event.get("kind", "") != "body_check":
 		return BoardCheckRules.NONE
 	var victim_rec: PlayerRecord = records.get(int(event.get("victim_peer_id", -1)))
 	if victim_rec == null or victim_rec.skater == null:

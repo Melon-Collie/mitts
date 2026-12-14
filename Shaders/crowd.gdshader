@@ -1,6 +1,6 @@
 // Spectator crowd animation and shading. Both crowd MultiMeshes (bodies +
 // heads) share one material with this shader, so the whole bowl animates off a
-// single `excitement` uniform with zero per-frame CPU work.
+// single `excitement` uniform and one clock write a frame.
 //
 // Per-instance INSTANCE_CUSTOM (set once at build time in ArenaCrowd):
 //   .x = phase (0..1)      — de-syncs motion between neighbours, and seeds the
@@ -22,6 +22,12 @@
 // on a material nobody excites, with no wall written and no sway or hop rolled.
 shader_type spatial;
 render_mode cull_disabled;
+
+// The clock the sway, hop and pounding run on: the engine's, until ArenaStands
+// takes it over (engine_time 0) and writes `clock` itself, which is what lets a
+// paused replay hold the bowl still.
+uniform float engine_time = 1.0;
+uniform float clock = 0.0;
 
 // 0 = idle murmur sway, 1 = goal celebration. Tweened by ArenaStands.
 uniform float excitement : hint_range(0.0, 1.0) = 0.0;
@@ -144,6 +150,10 @@ varying float v_x;
 
 // 1 inside the box of half-size `half_size` about `centre`, 0 outside, with an
 // edge `aa` wide.
+float crowd_clock() {
+	return TIME * engine_time + clock;
+}
+
 float box(vec2 p, vec2 centre, vec2 half_size, float aa) {
 	vec2 d = abs(p - centre) - half_size;
 	return 1.0 - smoothstep(-aa * 0.5, aa * 0.5, max(d.x, d.y));
@@ -282,7 +292,7 @@ void vertex() {
 					- from_shoulder.y * sin(spread_at);
 			float glass = (wall_d + wall_n.x * palm_x) / wall_n.z - PALM_STANDOFF;
 			// One hand a half beat behind the other for half the fans.
-			float beat = TIME * hop_freq * 2.0 + phase
+			float beat = crowd_clock() * hop_freq * 2.0 + phase
 					+ (side > 0.0 ? 0.0 : 1.5708 * step(0.5, roll(seed, 17.413)));
 			float press = smoothstep(PRESS_FROM, 1.0, cheer) * (1.0 - startle);
 			float reach = mix(-hand.z * (1.0 - STARTLE_PULL * startle),
@@ -291,7 +301,7 @@ void vertex() {
 		} else {
 			cheer = roused * step(roll(seed, 5.731), CHEER_SHARE)
 					* mix(0.75, 1.0, roll(seed, 9.137));
-			float pump = ARM_PUMP * sin(TIME * hop_freq + phase);
+			float pump = ARM_PUMP * sin(crowd_clock() * hop_freq + phase);
 			turns = vec2(cheer * (ARM_RAISE + pump), elbow_unbend * cheer);
 		}
 		float spread = -side * cheer * ARM_SPREAD;
@@ -334,10 +344,10 @@ void vertex() {
 	float sway_amp = INSTANCE_CUSTOM.y;
 	float hop_amp = INSTANCE_CUSTOM.z;
 	// Sway: lean grows with height, so heads move more than hips.
-	float sway = sin(TIME * 1.4 + phase) * mix(0.03, 0.10, roused) * sway_amp;
+	float sway = sin(crowd_clock() * 1.4 + phase) * mix(0.03, 0.10, roused) * sway_amp;
 	VERTEX.x += sway * VERTEX.y;
 	// Celebration hop: whole spectator bounces, frequency de-synced per fan.
-	float hop = abs(sin(TIME * hop_freq + phase)) * 0.18 * hop_amp * roused;
+	float hop = abs(sin(crowd_clock() * hop_freq + phase)) * 0.18 * hop_amp * roused;
 	VERTEX.y += hop;
 
 	// The wall itself, last: whatever of an arm the turn to a fight or the sway

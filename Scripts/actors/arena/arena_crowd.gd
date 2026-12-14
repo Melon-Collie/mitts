@@ -44,6 +44,7 @@ var _rake: ArenaBowlRake
 # with is_instance_valid during the free→re-add window.
 var _flashbulbs: CrowdFlashbulbs = null
 var _instances: Array[MultiMeshInstance3D] = []
+var _clock_rate: float = 1.0
 
 
 func _init(spec: ArenaBowlSpec, path: ArenaBowlPath, rake: ArenaBowlRake) -> void:
@@ -96,6 +97,18 @@ func set_excitement(v: float) -> void:
 	shared_material().set_shader_parameter("excitement", v)
 	if _flashbulbs != null and is_instance_valid(_flashbulbs):
 		_flashbulbs.set_excitement(v)
+
+
+# The time the sway, the hop and the pounding are at (s); the owner's clock.
+func set_clock(t: float) -> void:
+	shared_material().set_shader_parameter("clock", t)
+
+
+# The rate the flashbulbs pop and fade at against the frame's time.
+func set_clock_rate(rate: float) -> void:
+	_clock_rate = rate
+	if _flashbulbs != null and is_instance_valid(_flashbulbs):
+		_flashbulbs.set_clock_rate(rate)
 
 
 # The fans behind the glass at `at` (world space) jump up, `amount` 0..1, and
@@ -363,6 +376,7 @@ func attach(root: Node3D, layout: Dictionary) -> void:
 	_flashbulbs = CrowdFlashbulbs.new()
 	_flashbulbs.name = "CrowdFlashbulbs"
 	_flashbulbs.set_sources(head_mms)
+	_flashbulbs.set_clock_rate(_clock_rate)
 	root.add_child(_flashbulbs)
 
 

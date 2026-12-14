@@ -569,6 +569,8 @@ var _replay_evt_ts := PackedFloat64Array()
 var _replay_evt_to_file := PackedByteArray()
 var _replay_evt_extra: Array[Dictionary] = []
 var _replay_evt_count: int = 0
+# Whether the last phase the replay file's phase events saw was a fight.
+var _replay_event_fighting: bool = false
 
 
 func _ready() -> void:
@@ -2166,7 +2168,7 @@ func _wire_subsystems() -> void:
 	_goal_replay_driver.replay_started.connect(_on_goal_replay_started_capture)
 	_goal_replay_driver.replay_frame_changed.connect(goal_replay_frame_changed.emit)
 	_goal_replay_driver.body_check_replayed.connect(replay_body_check.emit)
-	_goal_replay_driver.boards_check_replayed.connect(_on_boards_checked)
+	_goal_replay_driver.boards_check_replayed.connect(play_boards_check)
 	_post_game_replay_driver = PostGameReplayDriver.new()
 	add_child(_post_game_replay_driver)
 	_post_game_replay_driver.replay_frame_changed.connect(highlight_frame_changed.emit)
@@ -2201,7 +2203,7 @@ func _wire_subsystems() -> void:
 		_goal_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
 		_goal_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
 		_goal_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
-		_goal_clip_exporter.stored_replay_boards_check.connect(_on_boards_checked)
+		_goal_clip_exporter.stored_replay_boards_check.connect(play_boards_check)
 		_goal_clip_exporter.state_changed.connect(
 				func(_state: GoalClipExporter.State) -> void: goal_gif_saving_changed.emit())
 		_goal_clip_exporter.set_goal_label_provider(
@@ -3056,11 +3058,18 @@ func _record_body_check_replay_event(checker_peer_id: int, victim: Skater,
 		var rec: PlayerRecord = _registry.get_record(checker_peer_id)
 		if rec != null and rec.skater != null:
 			checker_pos = rec.skater.global_position
-	_record_replay_audio_event("body_check", checker_pos, force, {
+	var extra: Dictionary = {
 		"checker_peer_id": checker_peer_id,
 		"victim_peer_id": victim_peer_id,
 		"hit_dir": [hit_dir.x, hit_dir.y, hit_dir.z],
-	})
+	}
+	# Where it drove him into the boards, if it did: a viewer that seeks into
+	# the reaction has no posed victim to read it off.
+	if victim != null:
+		var contact: Vector3 = BoardCheckRules.contact(victim.global_position, hit_dir)
+		if contact != BoardCheckRules.NONE:
+			extra[ReplayCrowdTrack.BOARD_CONTACT] = [contact.x, contact.y, contact.z]
+	_record_replay_audio_event("body_check", checker_pos, force, extra)
 
 
 # Local peer is a spectator. Set the flag so HUD chrome can hide local-only
@@ -3459,26 +3468,27 @@ func _on_goal_for_replay_event(scoring_team: Team, scorer: String,
 	_replay_file.record_event(ts, payload)
 
 
-# Record a period-end marker for the .mreplay viewer's timeline. END_OF_PERIOD
-# marks a regulation period boundary (the buzzer point); GAME_OVER is the end of
-# the bar and needs no tick. current_period at this edge is the period that just
-# ended. Recorded on every peer, like goals.
+# Record the phase edges the .mreplay viewer cannot read off a frame it has
+# seeked past (ReplayCrowdTrack.phase_kinds): a period's end, which is also the
+# timeline's tick, the game's end, and a fight's start and end. current_period
+# at a period's end is the period that just ended. Recorded on every peer, like
+# goals.
 func _on_phase_changed_for_replay_event(new_phase: GamePhase.Phase) -> void:
 	# ReplayPenaltyTrack runs a snapshot's clocks down by the game clock, which
 	# only holds within one stretch of play.
 	if new_phase == GamePhase.Phase.PLAYING:
 		_record_penalties_for_replay()
-	if new_phase != GamePhase.Phase.END_OF_PERIOD:
-		return
+	var was_fighting: bool = _replay_event_fighting
+	_replay_event_fighting = new_phase == GamePhase.Phase.FIGHT
 	if not _replay_file.is_open() or _state_machine == null:
 		return
 	var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
 			else NetworkManager.estimated_host_time()
-	var payload: PackedByteArray = JSON.stringify({
-		"kind": "period_end",
-		"period": _state_machine.current_period,
-	}).to_utf8_buffer()
-	_replay_file.record_event(ts, payload)
+	for kind: String in ReplayCrowdTrack.phase_kinds(new_phase, was_fighting):
+		_replay_file.record_event(ts, JSON.stringify({
+			"kind": kind,
+			"period": _state_machine.current_period,
+		}).to_utf8_buffer())
 
 
 # The penalty ledger rides a reliable channel of its own, not the world state,
@@ -5014,7 +5024,7 @@ func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
 		SoundManager.play_world(SoundManager.Sound.BODY_CHECK, victim_rec.skater.global_position,
 				SkaterVFX.check_sound_volume_db(force), 0.08, SkaterVFX.check_sound_pitch_scale(force))
 	body_check_broadcast.emit(force)
-	_on_boards_checked(BoardCheckRules.contact(victim_rec.skater.global_position, hit_dir), force)
+	play_boards_check(BoardCheckRules.contact(victim_rec.skater.global_position, hit_dir), force)
 	# The hitter's check-delivery body pose (shoulder drive through the contact)
 	# rides the same broadcast as the burst/thud so all three land the identical
 	# frame on every machine. Intensity shares the VFX hardness curve.
@@ -5032,7 +5042,7 @@ func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
 # A body into the boards (`contact`, NONE when a check did not drive him
 # there): a heavy thud and the glass's rattle under it, then the cosmetic
 # listeners. Only contact hard enough to be heard reaches the boards.
-func _on_boards_checked(contact: Vector3, force: float) -> void:
+func play_boards_check(contact: Vector3, force: float) -> void:
 	if contact == BoardCheckRules.NONE or not SkaterVFX.check_sound_audible(force):
 		return
 	var level: float = SkaterVFX.check_sound_volume_db(force)
@@ -5050,7 +5060,7 @@ func _on_skater_crashed_into_boards(contact: Vector3, force: float, wall_out: Ve
 	if NetworkManager.is_host:
 		NetworkManager.send_board_slam_to_all(peer_id, contact, force)
 		_record_replay_audio_event("board_slam", contact, force, {"peer_id": peer_id})
-	_on_boards_checked(contact, force)
+	play_boards_check(contact, force)
 	if is_local:
 		# The wall shoves him back off it, from nothing at his brace to full at a
 		# full crash.
@@ -5061,7 +5071,7 @@ func _on_skater_crashed_into_boards(contact: Vector3, force: float, wall_out: Ve
 func _on_board_slam_received(peer_id: int, contact: Vector3, force: float) -> void:
 	if peer_id == NetworkManager.local_peer_id():
 		return
-	_on_boards_checked(contact, force)
+	play_boards_check(contact, force)
 
 
 func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float,
@@ -6306,35 +6316,11 @@ func is_in_fight() -> bool:
 	return _state_machine != null and _state_machine.current_phase == GamePhase.Phase.FIGHT
 
 
-# Every peer: the middle of the fight nearest `near` (each fighter and the
-# nearest fighter of the other team, from the replicated roles), on the ice;
-# Vector3.INF with no one fighting. The fight camera centres on it.
+# Every peer: FightFocus.nearest over the roster. The fight camera centres on it.
 func fight_focus(near: Vector3) -> Vector3:
 	if _registry == null:
 		return Vector3.INF
-	var best := Vector3.INF
-	var best_d2: float = INF
-	for a: Skater in _registry.skaters():
-		if a.fight_role != FightRules.Role.FIGHTING:
-			continue
-		var partner: Skater = null
-		var partner_d2: float = INF
-		for b: Skater in _registry.skaters():
-			if b == a or b.fight_role != FightRules.Role.FIGHTING or b.get_team_id() == a.get_team_id():
-				continue
-			var d2: float = a.global_position.distance_squared_to(b.global_position)
-			if d2 < partner_d2:
-				partner_d2 = d2
-				partner = b
-		if partner == null:
-			continue
-		var mid: Vector3 = (a.global_position + partner.global_position) * 0.5
-		mid.y = 0.0
-		var d: float = mid.distance_squared_to(Vector3(near.x, 0.0, near.z))
-		if d < best_d2:
-			best_d2 = d
-			best = mid
-	return best
+	return FightFocus.nearest(_registry.skaters(), near)
 
 
 # True during the FACEOFF_PREP countdown. Read by SkaterController's gait
