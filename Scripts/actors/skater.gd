@@ -840,6 +840,21 @@ var commit_grip_choke_m: float = 0.0
 # folded this far, which is not an address, it is a man being pulled over by his
 # own stick.
 var faceoff_choke_m: float = 0.0
+# The most a blade drawn in close slides the top hand down the shaft, and what
+# sizes that choke (TopHandIK.close_choke): the stick, and the hand's resting
+# height in UpperBody's frame. SkaterController.apply_attributes.
+var close_choke_max_m: float = 0.0
+var close_choke_stick_m: float = 0.0
+var close_choke_rest_y: float = 0.0
+# The blade's height on the ice (m, world), and how far off it (m) the close
+# choke fades out over.
+var close_choke_blade_height: float = 0.0
+const _CLOSE_CHOKE_LIFT_M := Vector2(0.1, 0.3)
+# How much of that choke is on (0..1): off while something other than the reach
+# solve poses the stick, eased so a change of owner does not jump the hand.
+var _close_choke_share: float = 1.0
+const _CLOSE_CHOKE_EASE_S: float = 0.15
+var _close_choke_m: float = 0.0
 var _faceoff_address: float = 0.0
 # Counts down while an opponent's stick-lift has forcibly popped this skater's
 # blade up. Set host-side by the stick-lift claim path; decremented every tick.
@@ -2094,6 +2109,8 @@ func _update_commit_stance(delta: float) -> void:
 				Vector2(body.x.x, body.x.z),
 				-1.0 if is_left_handed else 1.0)
 	_check_lead = move_toward(_check_lead, lead, _CHECK_LEAD_SPEED * delta)
+	_close_choke_share = move_toward(_close_choke_share,
+			1.0 if _tracks_its_stick() else 0.0, delta / _CLOSE_CHOKE_EASE_S)
 
 
 # Eased 0→1 commit-stance stick-raise factor consumed by
@@ -2106,8 +2123,8 @@ func get_check_lead() -> float:
 	return _check_lead
 
 
-# How far down the shaft the top hand has slid, in metres — a real choke-up, and
-# zero outside a check commit.
+# How far down the shaft the top hand has slid, in metres — a real choke-up:
+# a check commit's, the centre's address, and a tracked blade drawn in close.
 #
 # The commit stance poses the hand and derives the blade one stick along the
 # loaded bearing (SkaterIKCoordinator._commit_hand_pose), so this is what decides
@@ -2116,7 +2133,56 @@ func get_check_lead() -> float:
 # rigid — SkaterStickRig gives back out of the butt whatever the grip takes.
 func grip_choke() -> float:
 	return _commit_lift_blend * commit_grip_choke_m \
-			+ _faceoff_address * faceoff_choke_m
+			+ _faceoff_address * faceoff_choke_m + _close_choke_m
+
+
+# The choke of a tracked stick whose blade is inside the stick's span of its
+# shoulder (TopHandIK.close_choke), read off the Blade marker as the last tick
+# left it, so it is the same on every peer. `lone_hand` is how much of the
+# stick is the top hand's alone to track with (1 less the carrier's grip, and
+# less a celebration's raised stick): a carrier's hold places its own hand.
+# The commit and the address pose their own hands and take none, and it is
+# the choke of a blade on the ice: a raised stick is held by its end. Stepped once a tick before the stick is placed
+# (the blade pass; a remote's wire pose), so the stick the tick solves and the
+# shaft drawn from it are one length.
+func close_choke() -> float:
+	return _close_choke_m
+
+
+func step_close_choke(lone_hand: float) -> void:
+	_close_choke_m = lone_hand * _close_choke_now()
+
+
+func _close_choke_now() -> float:
+	var share: float = _close_choke_share * (1.0 - _commit_lift_blend) * (1.0 - _faceoff_address)
+	if share <= 0.0 or close_choke_max_m <= 0.0:
+		return 0.0
+	var lift: float = blade.global_position.y - close_choke_blade_height
+	share *= 1.0 - smoothstep(_CLOSE_CHOKE_LIFT_M.x, _CLOSE_CHOKE_LIFT_M.y, lift)
+	if share <= 0.0:
+		return 0.0
+	var at: Vector3 = blade.position
+	var from: Vector3 = shoulder.position
+	# The hand's drop to the blade on the ice: a blade hopping over a carried
+	# puck is no nearer the hand across it, and a choke that read the hop
+	# would pump the grip with every stroke.
+	return share * TopHandIK.close_choke(
+			Vector2(at.x - from.x, at.z - from.z).length(),
+			close_choke_rest_y - (at.y - maxf(lift, 0.0)),
+			close_choke_stick_m, close_choke_max_m)
+
+
+# The reach solve places the hand and blade: skating or aiming a wrister,
+# gloves on. A shot's swing, the block and a fighter's fists pose their own.
+func _tracks_its_stick() -> bool:
+	if fight_role != FightRules.Role.NONE:
+		return false
+	match current_shot_state:
+		SkaterStateMachine.State.SKATING_WITHOUT_PUCK, \
+				SkaterStateMachine.State.SKATING_WITH_PUCK, \
+				SkaterStateMachine.State.WRISTER_AIM:
+			return true
+	return false
 
 
 # Forcibly pop this skater's blade up for `duration` seconds (opponent stick
@@ -2926,8 +2992,17 @@ func get_carry_target_raw() -> Vector3:
 	return _carry_target_raw()
 
 
+# Where the corrected pin lay off the body (world axes) on the tick the net
+# resolved it. The carry's seat on the blade moves after that, in this tick's
+# own _update_carry_contact, and a correction laid on a pin that has since
+# moved puts the puck in the twine.
+var carry_pin_from_body: Vector3 = Vector3.ZERO
+
+
 func get_carry_target_global() -> Vector3:
-	return _carry_target_raw() + carry_pin_correction
+	if carry_pin_correction != Vector3.ZERO:
+		return global_position + carry_pin_from_body
+	return _carry_target_raw()
 
 
 # Where the puck pins while carrying: contact − face_normal × forehand_factor ×
@@ -3417,6 +3492,10 @@ func stick_grip_axis(point: Vector3) -> Vector3:
 func update_bottom_arm_mesh(delta: float = -1.0) -> void:
 	_spine.update()
 	_arms.update_bottom_arm(delta)
+
+
+func collar() -> Vector3:
+	return _arms.collar()
 
 
 func set_trunk_texture(pitch_add: float, roll_add: float) -> void:

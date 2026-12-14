@@ -840,6 +840,7 @@ func _apply_state_to_skater(state: SkaterNetworkState) -> void:
 	# lands before the blade.
 	_pose.apply_wire_lean(state)
 	skater.set_blade_position(state.blade_position)
+	skater.step_close_choke(lone_hand())
 	skater.set_ghost(state.is_ghost)
 	# Replicated from the host so the loft-level blade scoop (Skater
 	# ._update_blade_elevation) shows on spectated remotes, not just locally.

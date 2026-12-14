@@ -108,3 +108,14 @@ func test_a_defender_carries_his_stick_in_the_top_hand() -> void:
 	defender.skater.set_team_id_resolver(func() -> int: return 1)
 	_hold(defender, cursor)
 	assert_lt(defender._ik._bh_release, 0.05, "his own team's, and it is back on")
+
+
+func test_the_blade_stays_out_from_between_his_skates() -> void:
+	var c: SkaterController = _make(Vector3.ZERO, 0)
+	var sk: Skater = c.skater
+	for cursor: Vector3 in [Vector3(0.0, 0.0, 0.05), Vector3(0.1, 0.0, 0.25),
+			Vector3(-0.2, 0.0, -0.1), Vector3(0.15, 0.0, -0.2), Vector3(0.0, 0.0, 0.3)]:
+		_hold(c, cursor)
+		var blade: Vector3 = sk.global_transform.affine_inverse() \
+				* sk.upper_body_to_global(sk.get_blade_position())
+		assert_gt(Vector2(blade.x, blade.z).length(), c.legs_footprint_m - 0.01, str(cursor))

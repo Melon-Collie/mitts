@@ -145,6 +145,12 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   bends the neck over the collar; rigid to the helmet, its column swings out
   through the back of the collar and hides it. The foot turns about its own
   axis as far as the head is turned, or the column is wrung between them.
+  The head only ever TIPS off the trunk, and about the collar: the share of
+  the trunk texture it holds back (`SkaterArmRig.repose_bone`), the lean the
+  neck takes back (`SkaterSpineRig`, about `Skater.collar()`) and the nod.
+  Never turn the head about the hips by less than the torso: the difference
+  times the trunk's height slides it off the collar (6 cm in a skating fold)
+  and the neck is drawn out long and slanted to follow.
   `test_neck_stands_in_the_collar.gd`.
 - **The gloves are a right and a left.** The back of the hand is padded and
   the fingers are four chunky rolls with grooves between them, each bent over
@@ -282,7 +288,7 @@ shoulders meet the glass (`BalanceRules.wall_held_tilt`), and a body that goes
 down at them is held off by the figure lying on the ice, not its standing disc
 (`Skater.board_clearance_radius`); `test_bodies_stay_inside_the_boards.gd`. Both the gameplay frame's shift and the spine read that
 one tilt, so the visible shoulders stay on the frame the hands hang from. The
-neck takes back `head_level_share` of the trunk's lean. The spring is what
+neck takes back `head_level_share` of the trunk's lean, about the collar. The spring is what
 tells a steering correction from a turn, and gives the lean its weight: a held
 arc arrives in ~1 s, side-to-side steering shows as a few degrees.
 `test_lean_pivots_at_the_skates.gd`, `test_balance_rules.gd`.

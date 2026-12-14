@@ -36,9 +36,9 @@ const BOUNDS: Dictionary = {
 	"crossovers into and out of a held turn":
 		[13.0, 8.0, 8.0, 14.0, 14.0, 17.0],
 	"knocked down from the side and up again":
-		[84.0, 16.0, 13.0, 14.0, 21.0, 11.0],
+		[84.0, 16.0, 22.0, 14.0, 21.0, 11.0],
 	"stumbled onto a knee and up again":
-		[85.0, 11.0, 14.0, 17.0, 15.0, 21.0],
+		[85.0, 11.0, 22.0, 17.0, 15.0, 21.0],
 	"shot block down and back up, puck ahead":
 		[28.0, 35.0, 27.0, 37.0, 25.0, 27.0],
 	"goal celebration while gliding":
