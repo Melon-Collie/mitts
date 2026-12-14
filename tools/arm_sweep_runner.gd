@@ -24,6 +24,17 @@ const BUILD_WEIGHT_LB: int = 201
 const SETTLE_TICKS: int = 60
 const SKATE_SETTLE_TICKS: int = 180
 const SKATE_START_Z: float = 26.0
+# A turning scenario starts this far to the outside of its circle (m), so the
+# circle it skates sits round centre ice.
+const TURN_START_X: float = 4.5
+const STOP_START_Z: float = 5.0
+# The audit's turns (°/s): at a full stride a bank near the edge's grip.
+const AUDIT_TURN_DEG_S: float = 80.0
+# A `stop` scenario skates a length, turns round and skates back, braking over
+# the last STOP_BRAKE_TICKS of each STOP_CYCLE_TICKS: a frame taken at a cycle's
+# end is mid-stop, the legs across travel and the body still sliding.
+const STOP_CYCLE_TICKS: int = 150
+const STOP_BRAKE_TICKS: int = 36
 # The armhole's own seam: the sleeve's first stretch below the shoulder is
 # skinned into the torso by design, so it is not measured.
 const ARMHOLE_M: float = 0.12
@@ -57,6 +68,25 @@ const SCENARIOS: Array[Dictionary] = [
 		"puck": true, "hold": true, "stance": true},
 	{"name": "empty_sweep", "r": 1.6, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
 		"puck": false, "hold": true},
+	# The empty stick with the cursor in close and at his skates, where a bot
+	# turning by a near cursor and a player looking at his own feet put it:
+	# standing and skating.
+	{"name": "empty_tight_sweep", "r": 0.75, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true},
+	{"name": "empty_feet_sweep", "r": 0.4, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true},
+	{"name": "empty_skate_tight", "r": 0.75, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true, "skate": true},
+	{"name": "empty_skate_feet", "r": 0.4, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
+		"puck": false, "hold": true, "skate": true},
+	# The audit's own steps for a cursor at his heels, standing: the blade comes
+	# in under him.
+	{"name": "empty_heels", "r": 0.3, "a0": -180.0, "rate": 60.0, "frames": 12, "step": 30,
+		"puck": false, "hold": true},
+	# The audit's own steps round the forehand, skating, for a look at a cell
+	# it flags.
+	{"name": "empty_skate_forehand", "r": 0.8, "a0": 0.0, "rate": 60.0, "frames": 12, "step": 30,
+		"puck": false, "hold": true, "skate": true},
 	# The body following the cursor round: standing, and skating up-ice with the
 	# puck swept round the forehand and the backhand.
 	{"name": "stand_spin", "r": 1.5, "a0": 0.0, "rate": 120.0, "frames": 12, "step": 30,
@@ -80,9 +110,52 @@ const SCENARIOS: Array[Dictionary] = [
 		"frames": 24, "step": 4, "puck": true, "hold": true},
 	{"name": "dangle_tight", "r": 0.9, "a0": 5.0, "rate": 0.0, "swing": 40.0, "swing_hz": 1.8,
 		"frames": 24, "step": 4, "puck": true, "hold": true},
+	# Round a hard turn with the puck on the backhand and round the forehand:
+	# the bank's share of the hold.
+	{"name": "turn_left_backhand", "r": 0.8, "a0": -165.0, "rate": 80.0, "frames": 8, "step": 30,
+		"puck": true, "hold": true, "skate": true, "turn": 80.0},
+	{"name": "turn_right_forehand", "r": 0.8, "a0": 15.0, "rate": 80.0, "frames": 8, "step": 30,
+		"puck": true, "hold": true, "skate": true, "turn": -80.0},
+	# Skating backward, the empty stick round his front and the puck carried.
+	{"name": "empty_backward", "r": 0.6, "a0": -15.0, "rate": 45.0, "frames": 8, "step": 30,
+		"puck": false, "hold": true, "skate": true, "backward": true},
+	{"name": "backward_carry", "r": 0.8, "a0": -150.0, "rate": 45.0, "frames": 8, "step": 30,
+		"puck": true, "hold": true, "skate": true, "backward": true},
 	{"name": "skate_dangle", "r": 1.6, "a0": 5.0, "rate": 0.0, "swing": 22.0, "swing_hz": 1.8,
 		"frames": 24, "step": 4, "puck": true, "skate": true},
 ]
+
+
+# The audit's grid: the cursor at each of these distances (m) from the body,
+# every AUDIT_STEP_DEG round it, standing and skating, with the puck and
+# without. A ring is walked in two halves so a skating one ends inside the rink.
+const AUDIT_RADII: Array[float] = [0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.7]
+const AUDIT_STEP_DEG: float = 15.0
+const AUDIT_STEP_TICKS: int = 30
+# What the audit calls a pose no arm holds. A forearm or fist inside the
+# jersey, and an upper arm inside it past the armhole's own overlap (m; a fist
+# resting on the hip reads about -0.085, the bottom forearm across the belly
+# to a stick held ready ahead -0.135, an upper arm hanging clean -0.13 and
+# one reached across the chest -0.167); an
+# elbow folded past what one flexes (degrees off straight); an elbow ahead of
+# its own hand (m), which reads as bent backward; an upper arm raised above
+# level, or carried back past a shoulder's extension (the shoulder→elbow
+# line's up and back components in the chest's frame: 0.87 is 60° behind the
+# hang); a wrist past its range (degrees the shaft sits off the grip); the top
+# fist up at its own shoulder (m below it, plumb: a chest leaned over a hand
+# held out ahead has it level with the shoulder along its own spine, which is
+# a reach); and the shaft inside the jersey
+# (m; the butt beside the hip reads about -0.05).
+const AUDIT_FOREARM_IN_BODY_M: float = -0.14
+const AUDIT_UPPER_ARM_IN_BODY_M: float = -0.175
+const AUDIT_ELBOW_SHUT_DEG: float = 150.0
+const AUDIT_ELBOW_AHEAD_M: float = 0.05
+const AUDIT_UPPER_ARM_UP: float = 0.0
+const AUDIT_UPPER_ARM_BACK: float = 0.87
+const AUDIT_WRIST_OFF_DEG: float = 25.0
+const AUDIT_FIST_BELOW_SHOULDER_M: float = 0.1
+const AUDIT_SHAFT_IN_BODY_M: float = -0.09
+const AUDIT_ON_SHAFT_M: float = 0.08
 
 
 class StubGameState extends Node:
@@ -113,16 +186,23 @@ var _view: int = 0
 var _grab: bool = false
 var _images: Array[Image] = []
 var _start := Vector3.ZERO
+var _audit: bool = false
+# Per condition ("skating, no puck"), one entry a grid cell: its radius, its
+# bearing and what was wrong there.
+var _audit_cells: Dictionary = {}
 
 
-func begin(only: String, list: bool) -> void:
+func begin(only: String, list: bool, audit: bool = false) -> void:
 	if list:
 		for s: Dictionary in SCENARIOS:
 			print(String(s["name"]))
 		get_tree().quit()
 		return
+	_audit = audit
+	if audit:
+		_scenarios = _audit_scenarios(only)
 	for s: Dictionary in SCENARIOS:
-		if only == "" or only.split(",").has(String(s["name"])):
+		if not audit and (only == "" or only.split(",").has(String(s["name"]))):
 			_scenarios.append(s)
 	if _scenarios.is_empty():
 		push_error("no scenario matches --only=%s" % only)
@@ -172,6 +252,8 @@ func _scenario() -> Dictionary:
 
 
 func _settle_ticks() -> int:
+	if bool(_scenario().get("stop", false)):
+		return STOP_CYCLE_TICKS
 	return SKATE_SETTLE_TICKS if bool(_scenario().get("skate", false)) else SETTLE_TICKS
 
 
@@ -184,6 +266,8 @@ func _next_scenario() -> void:
 		_skater = null
 	_index += 1
 	if _index >= _scenarios.size():
+		if _audit:
+			_audit_summary()
 		get_tree().quit()
 		return
 	_build_actor()
@@ -192,7 +276,8 @@ func _next_scenario() -> void:
 	_frame = 0
 	_view = 0
 	_images.clear()
-	print("── %s" % String(_scenario()["name"]))
+	if not _audit:
+		print("── %s" % String(_scenario()["name"]))
 	_drive(_settle_ticks())
 
 
@@ -205,7 +290,15 @@ func _build_actor() -> void:
 	_skater.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_skater)
 	var start_z: float = SKATE_START_Z if bool(_scenario().get("skate", false)) else 0.0
-	_skater.global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, start_z)
+	var turn: float = float(_scenario().get("turn", 0.0))
+	if turn != 0.0:
+		start_z = 0.0
+	elif bool(_scenario().get("stop", false)):
+		start_z = STOP_START_Z
+	elif bool(_scenario().get("backward", false)):
+		start_z = -SKATE_START_Z
+	_skater.global_position = Vector3(signf(turn) * TURN_START_X, GameRules.FACEOFF_SPAWN_HEIGHT,
+			start_z)
 	_start = _skater.global_position
 	_skater.set_process(false)
 	_skater.set_physics_process(false)
@@ -227,10 +320,31 @@ func _build_actor() -> void:
 	_skater.set_facing(Vector2(0.0, -1.0))
 
 
+# The way he skates and faces (radians off up-ice, + toward world −X): up-ice,
+# or round a circle at the scenario's `turn` °/s.
+func _heading() -> float:
+	if bool(_scenario().get("stop", false)):
+		return PI * float((_tick / STOP_CYCLE_TICKS) % 2)
+	return deg_to_rad(float(_scenario().get("turn", 0.0))) * float(_tick) * DT
+
+
+# The stick he skates by: along the heading, or against it skating `backward`.
+func _move() -> Vector2:
+	var s: Dictionary = _scenario()
+	if not bool(s.get("skate", false)):
+		return Vector2.ZERO
+	return -_heading_dir() if bool(s.get("backward", false)) else _heading_dir()
+
+
+func _heading_dir() -> Vector2:
+	var h: float = _heading()
+	return Vector2(-sin(h), -cos(h))
+
+
 func _cursor_angle() -> float:
 	var s: Dictionary = _scenario()
 	var t: float = maxf(float(_tick - _settle_ticks()), 0.0) * DT
-	return deg_to_rad(float(s["a0"]) + float(s["rate"]) * t
+	return _heading() + deg_to_rad(float(s["a0"]) + float(s["rate"]) * t
 			+ float(s.get("swing", 0.0)) * sin(TAU * float(s.get("swing_hz", 0.0)) * t))
 
 
@@ -244,11 +358,13 @@ func _cursor() -> Vector3:
 func _drive(ticks: int) -> void:
 	var s: Dictionary = _scenario()
 	for _t: int in ticks:
-		_input.move_vector = Vector2(0.0, -1.0) if bool(s.get("skate", false)) else Vector2.ZERO
+		_input.move_vector = _move()
+		_input.brake = bool(s.get("stop", false)) \
+				and _tick % STOP_CYCLE_TICKS >= STOP_CYCLE_TICKS - STOP_BRAKE_TICKS
 		_input.stance_held = bool(s.get("stance", false))
 		if bool(s.get("hold", false)):
-			_controller._pose.facing = Vector2(0.0, -1.0)
-			_skater.set_facing(Vector2(0.0, -1.0))
+			_controller._pose.facing = _heading_dir()
+			_skater.set_facing(_heading_dir())
 		_input.mouse_world_pos = _cursor()
 		_input.mouse_world_pos.y = 0.0
 		_input.delta = DT
@@ -342,6 +458,7 @@ func _report() -> void:
 	var ub_inv: Basis = _skater.drawn_upper_body().basis.inverse()
 	var body: Skeleton3D = _skater._arms._skeleton
 	_report_hold()
+	_report_neck()
 	var top_back: Vector3 = ub_inv * body.get_bone_global_pose(
 			SkaterMeshBuilder.UpperBone.TOP_HAND).basis.z.normalized()
 	var bottom_back: Vector3 = ub_inv * body.get_bone_global_pose(
@@ -389,6 +506,24 @@ func _report_hold() -> void:
 					SkaterMeshBuilder.UpperBone.TOP_FOREARM),
 			_elbow_bend(SkaterMeshBuilder.UpperBone.BOTTOM_UPPER_ARM,
 					SkaterMeshBuilder.UpperBone.BOTTOM_FOREARM)])
+
+
+# The neck as drawn: its length from the collar's lip (on its foot) to its top
+# (in the head) against the length it is built at, how far the head is carried
+# off the collar's own line (m, the foot's frame) and tipped off it.
+func _report_neck() -> void:
+	var body: Skeleton3D = _skater._arms._skeleton
+	var head: Transform3D = body.get_bone_global_pose(SkaterMeshBuilder.UpperBone.HELMET)
+	var foot: Transform3D = body.get_bone_global_pose(
+			SkaterBodySkeleton.deform_bone(SkaterConnectedMesh.Deform.NECK_FOOT))
+	var profile: Array[Vector2] = SkaterMeshBuilder.NECK_PROFILE
+	var top := Vector3(0.0, profile[0].x, 0.0)
+	var lip := Vector3(0.0, profile[SkaterMeshBuilder.NECK_COLLAR_STATION].x, 0.0)
+	var built: float = (foot * top).distance_to(foot * lip)
+	var carried: Vector3 = foot.basis.orthonormalized().inverse() * (head * top - foot * top)
+	print("  f%02d neck %.3f m long (built %.3f) | head carried %+.3f ahead %+.3f out %+.3f up off the collar, tipped %2.0f°" % [
+			_frame, (head * top).distance_to(foot * lip), built, -carried.z, carried.x, carried.y,
+			rad_to_deg(head.basis.y.angle_to(foot.basis.y))])
 
 
 # How far the drawn blade's top edge leans toward the carried puck off
@@ -462,6 +597,14 @@ func _place_camera(view: int) -> void:
 func _process(_delta: float) -> void:
 	if _index >= _scenarios.size():
 		return
+	if _audit:
+		for f: int in int(_scenario()["frames"]):
+			if f > 0:
+				_drive(int(_scenario()["step"]))
+			_frame = f
+			_audit_frame()
+		_next_scenario()
+		return
 	if _grab:
 		_grab = false
 		_images.append(get_viewport().get_texture().get_image())
@@ -481,6 +624,8 @@ func _process(_delta: float) -> void:
 
 
 func _save_sheet() -> void:
+	if _audit:
+		return
 	var frames: int = _images.size() / VIEWS
 	var cols: int = mini(frames, SHEET_COLS)
 	var rows: int = ceili(float(frames) / float(cols))
@@ -495,3 +640,187 @@ func _save_sheet() -> void:
 	var path: String = "%s/%s.png" % [OUT_DIR, String(_scenario()["name"])]
 	sheet.save_png(path)
 	print("  saved %s" % ProjectSettings.globalize_path(path))
+
+
+# ── The audit ────────────────────────────────────────────────────────────────
+
+# `only` narrows it to the conditions whose name contains it ("skating",
+# "no puck").
+func _audit_scenarios(only: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var half: int = int(180.0 / AUDIT_STEP_DEG)
+	for motion: String in ["standing", "skating", "turning left", "turning right", "backward",
+			"stopping"]:
+		for puck: bool in [false, true]:
+			var cond: String = "%s, %s" % [motion, "with the puck" if puck else "no puck"]
+			if only != "" and not cond.contains(only):
+				continue
+			var turn: float = 0.0
+			if motion.begins_with("turning"):
+				turn = AUDIT_TURN_DEG_S * (1.0 if motion.ends_with("left") else -1.0)
+			var step: int = STOP_CYCLE_TICKS if motion == "stopping" else AUDIT_STEP_TICKS
+			for r: float in AUDIT_RADII:
+				for a0: float in [-180.0, 0.0]:
+					out.append({"name": cond, "r": r, "a0": a0,
+							"rate": AUDIT_STEP_DEG / (float(step) * DT),
+							"frames": half, "step": step, "puck": puck,
+							"hold": true, "skate": motion != "standing", "turn": turn,
+							"backward": motion == "backward", "stop": motion == "stopping"})
+	return out
+
+
+func _audit_frame() -> void:
+	var s: Dictionary = _scenario()
+	var body: Skeleton3D = _skater._arms._skeleton
+	var chest: Transform3D = _skater.drawn_upper_body()
+	var to_chest: Basis = chest.basis.orthonormalized().inverse()
+	var hand_ub: Vector3 = _skater.drawn_top_hand()
+	var blade_ub: Vector3 = _skater.drawn_blade().origin
+	var bottom_ub: Vector3 = _skater.bottom_hand.position
+	var along: Vector3 = (blade_ub - hand_ub).normalized()
+	var bottom_on: bool = (bottom_ub - hand_ub).cross(along).length() < AUDIT_ON_SHAFT_M
+	var flags: PackedStringArray = []
+	var raw: PackedStringArray = []
+	for arm: int in 2:
+		var tag: String = "top" if arm == 0 else "bottom"
+		var upper: int = SkaterMeshBuilder.UpperBone.TOP_UPPER_ARM if arm == 0 \
+				else SkaterMeshBuilder.UpperBone.BOTTOM_UPPER_ARM
+		var fore: int = SkaterMeshBuilder.UpperBone.TOP_FOREARM if arm == 0 \
+				else SkaterMeshBuilder.UpperBone.BOTTOM_FOREARM
+		var hand: int = SkaterMeshBuilder.UpperBone.TOP_HAND if arm == 0 \
+				else SkaterMeshBuilder.UpperBone.BOTTOM_HAND
+		var upper_clear: float = _segment_clearance(upper, ARMHOLE_M)
+		var fore_clear: float = minf(_segment_clearance(fore, 0.0),
+				_skater._arms.torso_clearance(body.get_bone_global_pose(hand).origin)
+				- _skater.hand_sphere_radius)
+		raw.append("%s_upper=%.3f" % [tag, upper_clear])
+		raw.append("%s_fore=%.3f" % [tag, fore_clear])
+		raw.append("%s_bend=%.0f" % [tag, _elbow_bend(upper, fore)])
+		raw.append("%s_ahead=%.3f" % [tag, _elbow_ahead(fore, hand)])
+		if fore_clear < AUDIT_FOREARM_IN_BODY_M:
+			flags.append(tag + " forearm in the body")
+		if upper_clear < AUDIT_UPPER_ARM_IN_BODY_M:
+			flags.append(tag + " upper arm in the body")
+		if _elbow_bend(upper, fore) > AUDIT_ELBOW_SHUT_DEG:
+			flags.append(tag + " elbow shut")
+		if _elbow_ahead(fore, hand) > AUDIT_ELBOW_AHEAD_M:
+			flags.append(tag + " elbow ahead of its hand")
+		var upper_pose: Transform3D = body.get_bone_global_pose(upper)
+		var to_elbow: Vector3 = to_chest * (-upper_pose.basis.z).normalized()
+		raw.append("%s_up=%.2f" % [tag, to_elbow.y])
+		raw.append("%s_back=%.2f" % [tag, to_elbow.z])
+		raw.append("%s_out=%.2f" % [tag, to_elbow.x])
+		if to_elbow.y > AUDIT_UPPER_ARM_UP:
+			flags.append(tag + " elbow above its shoulder")
+		if to_elbow.z > AUDIT_UPPER_ARM_BACK:
+			flags.append(tag + " upper arm behind the back")
+		var shoulder: Vector3 = upper_pose.origin + upper_pose.basis.z * 0.5
+		var fist: Vector3 = body.get_bone_global_pose(hand).origin
+		var fist_rel: Vector3 = to_chest * (fist - shoulder)
+		raw.append("%s_fist=%.2f/%.2f/%.2f" % [tag, fist_rel.x, fist_rel.y, fist_rel.z])
+		var fist_under: float = (body.global_transform * shoulder).y \
+				- (body.global_transform * fist).y
+		raw.append("%s_under=%.2f" % [tag, fist_under])
+		if arm == 0 and fist_under < AUDIT_FIST_BELOW_SHOULDER_M:
+			flags.append("top fist at its shoulder")
+		if arm == 0 or bottom_on:
+			var grip: Vector2 = _grip(fore, hand, hand_ub if arm == 0 else bottom_ub,
+					_skater.top_grip_angle_deg if arm == 0 else _skater.bottom_grip_angle_deg)
+			raw.append("%s_wrist=%.0f" % [tag, grip.y])
+			if grip.y > AUDIT_WRIST_OFF_DEG:
+				flags.append(tag + " wrist past its range")
+	if bottom_on and bottom_ub.distance_to(hand_ub) < 0.9 * _controller._ik._glove_spacing():
+		flags.append("gloves stacked")
+	# The stick as drawn: from its butt, out of the back of the top fist.
+	var shaft_in: float = INF
+	var shaft_at: float = 0.0
+	var span: float = hand_ub.distance_to(blade_ub)
+	var butt: float = SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()
+	for k: int in 13:
+		var from_hand: float = lerpf(-butt, span, float(k) / 12.0)
+		var clear: float = _skater._arms.torso_clearance(chest * (hand_ub + along * from_hand))
+		if clear < shaft_in:
+			shaft_in = clear
+			shaft_at = from_hand
+	var ik: SkaterIKCoordinator = _controller._ik
+	var tilt: Basis = ik._level_tilt()
+	var trunk: Vector3 = tilt * ik._trunk_shoulder()
+	var marker_hand: Vector3 = tilt * _skater.top_hand.position
+	var marker_blade: Vector3 = tilt * _skater.blade.position
+	raw.append("lvl_sh=%.2f/%.2f/%.2f" % [trunk.x, trunk.y, trunk.z])
+	raw.append("speed=%.1f at=%.1f/%.1f lean=%.0f/%.0f" % [_skater.velocity.length(),
+			_skater.global_position.x, _skater.global_position.z,
+			rad_to_deg(chest.basis.get_euler().x), rad_to_deg(chest.basis.get_euler().z)])
+	raw.append("mk_sh_y=%.2f" % _skater.shoulder.position.y)
+	raw.append("lvl_hand=%.2f/%.2f/%.2f" % [marker_hand.x - trunk.x, marker_hand.y - trunk.y,
+			marker_hand.z - trunk.z])
+	raw.append("lvl_blade=%.2f/%.2f/%.2f" % [marker_blade.x - trunk.x, marker_blade.y - trunk.y,
+			marker_blade.z - trunk.z])
+	raw.append("choke=%.3f" % _skater.grip_choke())
+	raw.append("len=%.2f" % marker_hand.distance_to(marker_blade))
+	raw.append("shaft=%.3f@%.2f" % [shaft_in, shaft_at])
+	raw.append("apart=%.2f" % bottom_ub.distance_to(hand_ub))
+	raw.append("on=%d" % int(bottom_on))
+	if OS.get_environment("ARM_AUDIT_RAW") != "":
+		print("RAW|%s|%.2f|%.0f|%s" % [String(s["name"]), float(s["r"]),
+				float(s["a0"]) + AUDIT_STEP_DEG * float(_frame), " ".join(raw)])
+	if shaft_in < AUDIT_SHAFT_IN_BODY_M:
+		flags.append("shaft in the body")
+	var cells: Array = _audit_cells.get_or_add(String(s["name"]), [])
+	cells.append([float(s["r"]), float(s["a0"]) + AUDIT_STEP_DEG * float(_frame), flags])
+
+
+# The sleeve's deepest point inside the jersey along one arm bone, past its
+# first `skip` metres.
+func _segment_clearance(bone: int, skip: float) -> float:
+	var pose: Transform3D = _skater._arms._skeleton.get_bone_global_pose(bone)
+	var length: float = pose.basis.z.length()
+	var worst: float = INF
+	for k: int in 9:
+		var along: float = float(k) / 8.0
+		if along * length < skip:
+			continue
+		worst = minf(worst, _skater._arms.torso_clearance(
+				pose.origin + pose.basis.z * (0.5 - along)) - SkaterMeshBuilder.SLEEVE_RADIUS_M)
+	return worst
+
+
+func _audit_summary() -> void:
+	var columns: int = int(360.0 / AUDIT_STEP_DEG)
+	var grand: Dictionary = {}
+	for cond: String in _audit_cells:
+		var cells: Array = _audit_cells[cond]
+		var bad: int = 0
+		var counts: Dictionary = {}
+		print("\n══ %s" % cond)
+		print("   cursor's bearing off the facing, + round the forehand; a cell is how many things are wrong there")
+		var head: String = "   r \\ °  "
+		for c: int in columns:
+			head += "%5d" % int(-180.0 + AUDIT_STEP_DEG * float(c))
+		print(head)
+		for r: float in AUDIT_RADII:
+			var row: String = "   %.2f m  " % r
+			for c: int in columns:
+				var bearing: float = -180.0 + AUDIT_STEP_DEG * float(c)
+				var found: String = "    ?"
+				for cell: Array in cells:
+					if is_equal_approx(float(cell[0]), r) and is_equal_approx(float(cell[1]), bearing):
+						var flags: PackedStringArray = cell[2]
+						found = "    ." if flags.is_empty() else "%5d" % flags.size()
+				row += found
+			print(row)
+		for cell: Array in cells:
+			var flags: PackedStringArray = cell[2]
+			if flags.is_empty():
+				continue
+			bad += 1
+			for f: String in flags:
+				counts[f] = int(counts.get(f, 0)) + 1
+				grand[f] = int(grand.get(f, 0)) + 1
+			print("   %.2f m %+5.0f°: %s" % [float(cell[0]), float(cell[1]), ", ".join(flags)])
+		print("   %d of %d cells have something wrong" % [bad, cells.size()])
+		for f: String in counts:
+			print("     %3d  %s" % [int(counts[f]), f])
+	print("\n══ all conditions")
+	for f: String in grand:
+		print("     %3d  %s" % [int(grand[f]), f])

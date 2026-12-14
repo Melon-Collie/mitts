@@ -75,6 +75,8 @@ public:
 		S_GRIP,
 		// SkaterIKCoordinator._reach_behind.
 		S_REACH_BEHIND,
+		// Skater.close_choke.
+		S_CLOSE_CHOKE,
 		S_COUNT,
 	};
 	// run()'s vector inputs, by index.
@@ -129,6 +131,7 @@ private:
 	double blade_lift_height = 0.0;
 	double hit_commit_blade_lift_m = 0.0;
 	double bh_release_angle_deg = 0.0;
+	double legs_footprint_m = 0.0;
 	double reach_purpose_lookahead_s = 0.0;
 	double reach_purpose_near_m = 0.0;
 	double reach_purpose_far_m = 0.0;
@@ -168,6 +171,14 @@ private:
 	double hold_crowded_from = 0.0;
 	double hold_crowded_to = 0.0;
 	double hold_reach_band = 0.0;
+	// StickHoldRules.ahead_of_trunk's, and SkaterIKCoordinator._trunk_half.
+	double trunk_half_x = 0.0;
+	double trunk_half_y = 0.0;
+	double trunk_band = 0.0;
+	double trunk_own_slope = 0.0;
+	double trunk_own_side = 0.0;
+	double trunk_grip_share = 0.0;
+	int trunk_passes = 0;
 
 	// The settle's held reach target, in the skater root's frame.
 	godot::Vector3 held_seat_local;
@@ -235,6 +246,7 @@ private:
 	double lean_corrected_y(double x, double z) const;
 	godot::Vector2 blade_target_along(const godot::Vector2 &cursor_xz, const godot::Vector2 &shaft) const;
 	godot::Vector3 held_out(const godot::Vector3 &cursor_world) const;
+	godot::Vector3 out_of_the_legs(const godot::Vector3 &blade_local) const;
 	godot::Vector3 folded(const godot::Vector3 &marker, double fold) const;
 	godot::Vector3 held_hand(const godot::Vector3 &p_reach_hand, const godot::Vector3 &blade_local,
 			double fold, double grip) const;
@@ -249,6 +261,10 @@ private:
 	godot::Vector3 hold_within_reach(const godot::Vector3 &p_hand, const godot::Vector3 &blade,
 			const godot::Vector3 &shoulder, double arm, double band) const;
 	double hold_reach(const godot::Vector2 &dir, double own_side) const;
+	double hold_behind_trunk(const godot::Vector3 &point, const godot::Vector3 &spine_top,
+			double own_side) const;
+	// SkaterIKCoordinator._ahead_of_trunk, in and out of the level frame.
+	godot::Vector3 ahead_of_trunk(const godot::Vector3 &p_hand, const godot::Vector3 &blade) const;
 
 	void place_arm_shoulder();
 	double board_reach_limit(const godot::Vector2 &target_xz, const godot::Vector3 &shoulder_world) const;
@@ -261,7 +277,7 @@ private:
 			godot::Vector3 &r_hand, godot::Vector3 &r_blade);
 	void commit_hand_pose(godot::Vector3 &r_hand, godot::Vector3 &r_blade, double commit_t) const;
 	godot::Vector3 clamp_blade_to_walls(const godot::Vector3 &local_pos);
-	godot::Vector3 resolve_goalies(const godot::Vector3 &heel) const;
+	godot::Vector3 resolve_goalies(const godot::Vector3 &heel, double skin = 0.0) const;
 	godot::Vector3 net_push(const godot::Vector3 &heel_world);
 	bool in_net(const godot::Vector3 &heel_world, godot::Vector3 &r_offset) const;
 	bool held_in_net(const godot::Vector3 &heel_world);

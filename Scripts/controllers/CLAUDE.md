@@ -351,7 +351,7 @@ stick. The solve's hand is kept beside it (`reach_hand_local`) for the one
 thing that measures how far the arm is out, the reach lean.
 
 - **Without the puck the stick is the top hand's alone, and that is the
-  solve's own hand.** Off the puck a player carries his stick in one hand, on
+  solve's own hand, kept ahead of the trunk (below).** Off the puck a player carries his stick in one hand, on
   the line from its shoulder to the blade, out along it to reach: the reach
   the coaching asks of a defender, and exactly what `TopHandIK` solves. So the
   two-handed hold below is a carrier's, and how much of it is on is the
@@ -365,6 +365,42 @@ thing that measures how far the arm is out, the reach lean.
   pole. A pickup folds the chest in one tick (`chest_fold`), so until the grip
   has come on the hand is the one the empty stick had, through the solve's
   inverse off the unfolded shoulder (`_free_hand`). `test_empty_stick_hold.gd`.
+- **A blade inside the stick's span chokes the grip** (`Skater.grip_choke`,
+  `TopHandIK.close_choke`). The solve's own answer to a blade in close is to
+  raise the hand, which at 0.75 m stands the full stick up with the fist at
+  the shoulder and the arm folded shut on it. The top hand slides down the
+  shaft instead, by half of what would leave it at its rest height, and the
+  shaft stands up for the rest; the butt comes out above the hand
+  (`SkaterStickRig`). **The choke seats the hand and never the blade**: the
+  blade is solved with the whole stick (`_solve_top_hand`) and the hand
+  re-seated on the choked one, so nothing a claim reads of the blade moves
+  and the long stick's inner bound stays its cost. Never place the blade by
+  the choked stick: a blade placed by it moves the choke that placed it, and
+  the two chase each other. It is read off the `Blade` marker as the last
+  tick left it, on the ice under it, the same on every peer, and stepped
+  before the tick places the stick (`Skater.step_close_choke`). It is the
+  tracked stick's, with the puck or without; whoever else poses the stick (a
+  shot, the block, the commit, the address, a celebration, a fight) takes
+  none. A blade a clamp moved (boards, net, goalie) is held to the whole
+  stick too (`_arm_for_clamped_blade`). `test_top_hand_ik.gd`.
+- **The hand stays ahead of the trunk** (`StickHoldRules.ahead_of_trunk`,
+  `_ahead_of_trunk`). The line from a shoulder to a blade off the far hip
+  runs through the belly, so the held hand, with the puck or without, is
+  turned about the blade until it and the shaft where the other hand takes it
+  are ahead of the trunk's front; it goes back only round its own hip. The
+  trunk is as wide as the shoulders, so a hand hanging under its own is clear
+  and an ordinary reach moves nothing. The butt a choked grip leaves past the
+  hand is kept ahead with it. Ahead of a body square to the boards is
+  through them, so the hand stops at their face. `test_stick_hold_rules.gd`.
+- **The blade stays out from between his skates** (`legs_footprint_m`,
+  `_out_of_the_legs`). A blade under the body has its shaft through a leg, so
+  the tracked blade, with the puck or without, is held out to the footprint
+  along its bearing from the body's centre, across the ice in the facing's
+  frame as the carrier's floor is. The check commit, which poses its own
+  blade in tight, fades it out. `test_empty_stick_hold.gd`.
+- **The drawn bottom hand lets go of a shaft inside the trunk**
+  (`update_bottom_hand`, `_behind_trunk`): where its grip point lies behind
+  the trunk's front it comes off the stick to its rest, as it does for reach.
 - **A defender's bottom hand is off the stick** (`_defends_one_handed`, drawn
   only): the other team has the puck on a stick, and nothing he is doing asks
   for both hands (a lift, a tie, the commit, the address). A loose puck, or his
@@ -429,8 +465,9 @@ thing that measures how far the arm is out, the reach lean.
   the puck, standing; `SkaterController.ready_sit`).
 - **A carrier gives up the tight range for it.** No two hands can be drawn
   holding a stick whose blade is at its skates, so a carrier's cursor is held
-  out to a floor (`carry_reach_min_m`, below). An empty stick keeps the range:
-  it is more restricted with the puck than without.
+  out to a floor (`carry_reach_min_m`, below). An empty stick keeps the range
+  down to the legs' footprint: it is more restricted with the puck than
+  without.
 - **A shot's stick hangs from the same shoulder.** The wrister's finish and
   the slapper's wind-up and finish place the hand themselves, off the shoulder
   the body is drawn with (`SkaterShotPoseCoordinator._drawn_shoulder`: the
@@ -497,8 +534,8 @@ Where the extension is built, `NativeBladePass` runs the whole of
 `SkaterIKCoordinator.apply_blade_toward`: everything from the cursor to the two
 markers, the clamps included. The GDScript is the reference and the fallback.
 Change `apply_blade_toward` or anything it calls (`_solve_top_hand` and its
-reach limits, `_board_reach_limit`, `_blade_target_along`, `_held_hand` (and
-`StickHoldRules` under it), `_carry_backhand_stop`, `_commit_hand_pose`, `resolve_blade_against_goalies` (and
+reach limits, `_board_reach_limit`, `_out_of_the_legs`, `_blade_target_along`, `_held_hand` and `_ahead_of_trunk` (and
+`StickHoldRules` under them), `_carry_backhand_stop`, `_commit_hand_pose`, `resolve_blade_against_goalies` (and
 `GoalieGearCollision` under it),
 `_net_push`, `Skater.clamp_blade_to_walls`, and the
 `TopHandIK`, `NetGeometry`, `NetBladeCollision`, `ReachPurposeRules` and
@@ -508,7 +545,7 @@ into `_sync_pass_config` too, and the hold's config and bands go over each
 time the config is rebuilt (`_sync_hold_config`). What the pass reads live from
 the controller and the skater mid-tick comes in as a scalar the GDScript
 computes (`chest_fold`, `_reach_floor`, `_hand_forward`, `_hold_share`,
-`_lay_fold`, `ready_fold`, the grip, `_reach_behind`), so the two paths share one definition; the one the GDScript re-reads after a release — the chest's
+`_lay_fold`, `ready_fold`, the grip, `_reach_behind`, `Skater.close_choke`), so the two paths share one definition; the one the GDScript re-reads after a release — the chest's
 fold, on `has_puck` — the port drops when it resumes without the puck.
 
 ### Pose the hand, not the blade
@@ -653,8 +690,8 @@ leaves it past the little finger — a dagger, not a sword. Never answer that
 with a lower hand ceiling on the carrier's target: a ceiling lands the target
 past the cursor along the shoulder's aim, the shoulder twists toward the blade,
 and the puck creeps on its own for seconds. An empty stick keeps the tight
-range; reaching for a loose puck at its skates it is the top hand's alone and
-nothing crosses the body. `test_carry_blade_rests_on_puck.gd` and `test_carry_posture_rules.gd`.
+range, down to the legs' footprint; reaching for a loose puck at its skates
+it is the top hand's alone and nothing crosses the body. `test_carry_blade_rests_on_puck.gd` and `test_carry_posture_rules.gd`.
 
 "Hold the shaft" means a glove's width below the top hand
 (`SkaterIKCoordinator._glove_spacing`, the drawn fist's width), never on it.

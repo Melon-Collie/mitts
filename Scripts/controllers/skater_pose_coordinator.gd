@@ -77,26 +77,36 @@ func apply_velocity_lean(delta: float) -> void:
 			_skater.velocity, _skater.global_transform.basis,
 			_controller.gait_full_speed * leg_scale,
 			_controller.velocity_lean_forward_max_deg,
-			_controller.velocity_lean_back_max_deg)
+			_controller.velocity_lean_backward_max_deg)
 	velocity_lean_x = lerpf(velocity_lean_x, target, _controller.velocity_lean_speed * delta)
 
 
-# The lean is INTO travel: forward skating folds the trunk forward (the
-# skating posture — negative rotation.x pitches the torso top toward local
-# −Z), backward skating sits slightly back. Pitch only, radians: sideways
-# travel is not a lean — a strafe doesn't bank, and the facing leads travel
-# through a carve, so a roll toward body-frame lateral velocity would lean OUT
-# of the turn. The turn's bank is the balance lean's (SkaterSpineRig).
+# How far back along the facing the travel runs (as a share of full pace)
+# before the backward fold is coming on at its full rate.
+const _BACK_FOLD_ROUND: float = 0.6
+
+# The skating posture: travel along the facing folds the trunk forward over
+# the skates, whichever way it runs (negative rotation.x pitches the torso top
+# toward local −Z). Backward the skates lead the hips and the chest comes
+# forward over them; it never sits back. Pitch only, radians: sideways travel
+# is not a lean — a strafe doesn't bank, and the facing leads travel through a
+# carve, so a roll toward body-frame lateral velocity would lean OUT of the
+# turn. The turn's bank is the balance lean's (SkaterSpineRig).
 static func compute_velocity_lean_target(
 		world_velocity: Vector3, body_basis: Basis, full_speed: float,
-		fwd_lean_max_deg: float, back_lean_max_deg: float) -> float:
+		fwd_fold_max_deg: float, back_fold_max_deg: float) -> float:
 	if full_speed <= 0.0:
 		return 0.0
 	var local_vel: Vector3 = body_basis.inverse() * world_velocity
 	# −Z is the body's forward axis, so negate for a "how forward" fraction.
 	var fwd_t: float = clampf(-local_vel.z / full_speed, -1.0, 1.0)
-	var pitch_max_deg: float = fwd_lean_max_deg if fwd_t >= 0.0 else back_lean_max_deg
-	return -fwd_t * deg_to_rad(pitch_max_deg)
+	if fwd_t >= 0.0:
+		return -fwd_t * deg_to_rad(fwd_fold_max_deg)
+	# Rounded in from standing: a pivot at speed swings the travel from ahead
+	# to behind, and the fold coming straight back on is a corner in the head.
+	return -(sqrt(fwd_t * fwd_t + _BACK_FOLD_ROUND * _BACK_FOLD_ROUND) - _BACK_FOLD_ROUND) \
+			/ (sqrt(1.0 + _BACK_FOLD_ROUND * _BACK_FOLD_ROUND) - _BACK_FOLD_ROUND) \
+			* deg_to_rad(back_fold_max_deg)
 
 
 # Directional reach lean: the torso tips TOWARD the hand's reach direction

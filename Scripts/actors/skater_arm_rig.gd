@@ -43,10 +43,10 @@ var _head_pieces: Array[MeshInstance3D] = []
 
 # The gait's trunk texture (stride sway, weight shift, stance and check leans,
 # the stagger wobble), applied to the shell bones on top of the spine. The
-# helmet rides only part of it — players hold the head steady while the
-# shoulders work under it — roll hard-damped because it is the oscillating
-# channel, pitch nearly full because a low follow there detaches the helmet
-# from the torso top at deep folds. 1.0 / 1.0 is rigid coupling.
+# helmet tips by only part of it, about the collar the whole of it carries
+# (repose_bone) — players hold the head level while the shoulders work under
+# it — roll hard-damped because it is the oscillating channel. 1.0 / 1.0 is
+# rigid coupling.
 var helmet_pitch_follow: float = 0.85
 var helmet_roll_follow: float = 0.4
 
@@ -505,6 +505,13 @@ const _NOD_PIVOT_DROP_M: float = 0.17
 var _head_nod_shift: Vector3 = Vector3.ZERO
 
 
+# The collar in the spine's frame, as the trunk texture carries it: where the
+# head tips from.
+func collar() -> Vector3:
+	return _trunk_texture * (_pos[SkaterMeshBuilder.UpperBone.HELMET]
+			- Vector3(0.0, _NOD_PIVOT_DROP_M, 0.0))
+
+
 func set_head_angle(angle: float, nod: float = 0.0) -> void:
 	if absf(angle - _head_angle_written) < HEAD_ANGLE_EPS_RAD \
 			and absf(nod - _head_nod_written) < HEAD_ANGLE_EPS_RAD:
@@ -529,12 +536,16 @@ func repose_bone(bone: int) -> void:
 		_skeleton.set_bone_pose(SkaterBodySkeleton.TAIL_BONE, pose)
 	# The trunk texture rotates the upper-body SHELL about the trunk pivot (the
 	# shell is posed in the spine's frame, so a zero-origin premultiply is that
-	# pivot). Arm bones are excluded — they follow the hands; the helmet takes
-	# the stabilized head share instead of the full texture.
+	# pivot). Arm bones are excluded — they follow the hands. The helmet takes
+	# the stabilized head share of the turn, about the collar the full texture
+	# carries: turned about the trunk pivot instead, the share it holds back
+	# slides the head off the collar by that angle times the trunk's height.
 	if bone == SkaterMeshBuilder.UpperBone.TORSO:
 		pose = Transform3D(_trunk_texture, Vector3.ZERO) * pose
 	elif bone == SkaterMeshBuilder.UpperBone.HELMET:
-		pose = Transform3D(_trunk_texture_head, Vector3.ZERO) * pose
+		var rest: Vector3 = _pos[bone] - Vector3(0.0, _NOD_PIVOT_DROP_M, 0.0)
+		pose = Transform3D(_trunk_texture_head * pose.basis,
+				collar() + _trunk_texture_head * (pose.origin - rest))
 	_skeleton.set_bone_pose(bone, pose)
 
 
