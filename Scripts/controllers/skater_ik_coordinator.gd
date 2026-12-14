@@ -856,10 +856,11 @@ func _solve_top_hand(desired_blade_xz: Vector2, blade_side_sign: float,
 	var target: Vector3 = tilt * Vector3(desired_blade_xz.x,
 			blade_y_lean_corrected(desired_blade_xz.x, desired_blade_xz.y), desired_blade_xz.y)
 	var cfg: TopHandIK.Config = _level_config(hang_y, blade_y_local(), max_blade_reach)
-	if limits:
-		# Where the blade may go is the whole stick's to say: the close choke
-		# moves the hand on the shaft and never the blade's target.
-		cfg.stick_length += _skater.close_choke()
+	# Where the blade goes is the whole stick's to say: the close choke moves
+	# the hand on the shaft and never the blade. A blade placed by the choked
+	# stick moves the choke that placed it, and the two chase each other.
+	var choke: float = _skater.close_choke()
+	cfg.stick_length += choke
 	if limits and _controller.has_puck:
 		max_blade_reach = minf(max_blade_reach, _two_hand_reach(
 				tilt, shoulder, Vector2(target.x, target.z), blade_side_sign, cfg))
@@ -877,6 +878,10 @@ func _solve_top_hand(desired_blade_xz: Vector2, blade_side_sign: float,
 		ik.blade = _native_top.get_blade()
 	else:
 		TopHandIK.solve(shoulder, Vector2(target.x, target.z), blade_side_sign, cfg, ik)
+	if choke > 0.0 and not limits:
+		cfg.stick_length -= choke
+		ik.hand = TopHandIK.hand_for_clamped_blade(shoulder, Vector2(ik.blade.x, ik.blade.z),
+				ik.blade.y, blade_side_sign, cfg)
 	var untilt: Basis = tilt.transposed()
 	ik.hand = untilt * ik.hand
 	ik.blade = untilt * ik.blade

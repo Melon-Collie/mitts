@@ -2157,14 +2157,18 @@ func _close_choke_now() -> float:
 	var share: float = _close_choke_share * (1.0 - _commit_lift_blend) * (1.0 - _faceoff_address)
 	if share <= 0.0 or close_choke_max_m <= 0.0:
 		return 0.0
-	share *= 1.0 - smoothstep(_CLOSE_CHOKE_LIFT_M.x, _CLOSE_CHOKE_LIFT_M.y,
-			blade.global_position.y - close_choke_blade_height)
+	var lift: float = blade.global_position.y - close_choke_blade_height
+	share *= 1.0 - smoothstep(_CLOSE_CHOKE_LIFT_M.x, _CLOSE_CHOKE_LIFT_M.y, lift)
 	if share <= 0.0:
 		return 0.0
 	var at: Vector3 = blade.position
 	var from: Vector3 = shoulder.position
+	# The hand's drop to the blade on the ice: a blade hopping over a carried
+	# puck is no nearer the hand across it, and a choke that read the hop
+	# would pump the grip with every stroke.
 	return share * TopHandIK.close_choke(
-			Vector2(at.x - from.x, at.z - from.z).length(), close_choke_rest_y - at.y,
+			Vector2(at.x - from.x, at.z - from.z).length(),
+			close_choke_rest_y - (at.y - maxf(lift, 0.0)),
 			close_choke_stick_m, close_choke_max_m)
 
 
@@ -2172,6 +2176,11 @@ func _close_choke_now() -> float:
 # gloves on. A shot's swing, the block and a fighter's fists pose their own.
 func _tracks_its_stick() -> bool:
 	if fight_role != FightRules.Role.NONE:
+		return false
+	# A puck held off the net by its pin is carried at the stick's whole
+	# length: the pin is laid on the pose the tick before the carry's side can
+	# change, and a hand sliding on the shaft there changes it.
+	if carry_pin_correction != Vector3.ZERO:
 		return false
 	match current_shot_state:
 		SkaterStateMachine.State.SKATING_WITHOUT_PUCK, \
