@@ -196,6 +196,8 @@ func begin(only: String, list: bool, audit: bool = false) -> void:
 	if list:
 		for s: Dictionary in SCENARIOS:
 			print(String(s["name"]))
+		# quit() lands at the end of the frame, with no scenario begun.
+		set_process(false)
 		get_tree().quit()
 		return
 	_audit = audit
@@ -206,6 +208,7 @@ func begin(only: String, list: bool, audit: bool = false) -> void:
 			_scenarios.append(s)
 	if _scenarios.is_empty():
 		push_error("no scenario matches --only=%s" % only)
+		set_process(false)
 		get_tree().quit()
 		return
 	SkaterAnimationLod.detail = SkaterAnimationLod.DETAIL_FULL
