@@ -3095,6 +3095,8 @@ func tick_faceoff_approach(delta: float) -> bool:
 # exactly onto the dot, clears the approach, and returns false so the caller
 # hands back to the normal prep freeze (letting humans pre-aim the draw).
 func apply_approach(delta: float) -> bool:
+	# The glide and its arrival place the stick; none of it is the centre's draw.
+	skater.ignore_draw_swipe_this_tick()
 	_approach_elapsed += delta
 	var t: float = clampf(_approach_elapsed / _approach_duration, 0.0, 1.0)
 	if t >= 1.0:
