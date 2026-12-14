@@ -1075,11 +1075,14 @@ const _BOTH_HANDS_BAND_M: float = 0.06
 # measured (below the top fist, which sits on it, to above the blade, which the
 # hand's swing barely moves), at how many points, over how many passes, how
 # far clear of the pants and the jersey (m), the swing's most (m) and its
-# spring (rad/s).
+# spring (rad/s). The butt behind the fist is measured too, at its own points,
+# and let this far into the jersey (m): a fist at the hip has it in the cloth.
 const _CLEAR_FROM: float = 0.12
 const _CLEAR_TO: float = 0.85
 const _CLEAR_SAMPLES: int = 10
-const _CLEAR_PASSES: int = 4
+const _CLEAR_BUTT_SAMPLES: int = 5
+const _CLEAR_BUTT_IN_M: float = 0.07
+const _CLEAR_PASSES: int = 8
 const _CLEAR_MARGIN_M: float = 0.01
 const _CLEAR_MAX_M: float = 0.4
 const _CLEAR_OMEGA: float = 12.0
@@ -1425,10 +1428,22 @@ func _shaft_clearance(hand_local: Vector3, blade_local: Vector3, delta: float) -
 	if length > 0.001:
 		_skater.drawn_leg_joints(_leg_joints)
 		var girth: Vector2 = _skater.leg_girth()
+		var butt_t: float = -(SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()) / length
 		for _pass: int in _CLEAR_PASSES:
 			var worst: float = 0.0
 			var push := Vector3.ZERO
 			var at: float = 0.0
+			# The butt leaves the way the fist is already out: deep in the
+			# jersey its own way out turns over from front to back.
+			for k: int in _CLEAR_BUTT_SAMPLES:
+				var t: float = butt_t * float(k + 1) / float(_CLEAR_BUTT_SAMPLES)
+				var depth: float = -_CLEAR_BUTT_IN_M \
+						- _skater.torso_clearance(blade + (hand - blade) * (1.0 - t))
+				if depth > worst:
+					worst = depth
+					at = t
+			if worst > 0.0:
+				push = _out_of_jersey(hand)
 			for k: int in _CLEAR_SAMPLES:
 				var t: float = lerpf(_CLEAR_FROM, _CLEAR_TO, float(k) / float(_CLEAR_SAMPLES - 1))
 				var out: Vector4 = _into_body(hand.lerp(blade, t), girth)
@@ -1464,16 +1479,10 @@ func _shaft_clearance(hand_local: Vector3, blade_local: Vector3, delta: float) -
 # deepest of the jersey and each thigh and shin.
 func _into_body(point: Vector3, girth: Vector2) -> Vector4:
 	var reach: float = _SHAFT_RADIUS_M + _CLEAR_MARGIN_M
-	var clear: float = _skater.torso_clearance(point)
-	var best := Vector4(0.0, 0.0, 0.0, reach - clear)
+	var best := Vector4(0.0, 0.0, 0.0, reach - _skater.torso_clearance(point))
 	if best.w > 0.0:
-		var e: float = 0.01
-		var grad := Vector3(
-				_skater.torso_clearance(point + Vector3(e, 0.0, 0.0)) - clear,
-				_skater.torso_clearance(point + Vector3(0.0, e, 0.0)) - clear,
-				_skater.torso_clearance(point + Vector3(0.0, 0.0, e)) - clear)
-		grad = grad.normalized() if grad.length_squared() > 1e-12 else Vector3.BACK
-		best = Vector4(grad.x, grad.y, grad.z, best.w)
+		var out: Vector3 = _out_of_jersey(point)
+		best = Vector4(out.x, out.y, out.z, best.w)
 	for leg: int in 2:
 		for seg: int in 2:
 			var a: Vector3 = _leg_joints[leg * 3 + seg]
@@ -1486,6 +1495,17 @@ func _into_body(point: Vector3, girth: Vector2) -> Vector4:
 				var n: Vector3 = off / d if d > 1e-5 else Vector3.BACK
 				best = Vector4(n.x, n.y, n.z, depth)
 	return best
+
+
+# The way out of the jersey from `point` (the skeleton's space), unit.
+func _out_of_jersey(point: Vector3) -> Vector3:
+	var clear: float = _skater.torso_clearance(point)
+	var e: float = 0.01
+	var grad := Vector3(
+			_skater.torso_clearance(point + Vector3(e, 0.0, 0.0)) - clear,
+			_skater.torso_clearance(point + Vector3(0.0, e, 0.0)) - clear,
+			_skater.torso_clearance(point + Vector3(0.0, 0.0, e)) - clear)
+	return grad.normalized() if grad.length_squared() > 1e-12 else Vector3.BACK
 
 
 # ── The shoulder the top hand works from ───────────────────────────────────────
