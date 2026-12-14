@@ -18,8 +18,10 @@ extends GutTest
 # first two asserted:
 #   formed — ours goal-side of the carrier as he carries it over our blue
 #            line; under two is a thin back line. A puck sent in ahead of him
-#            is no reading: whoever takes it does so deep in our end, where
-#            nearer the net than him says nothing of a line;
+#            is read as it crosses the line, about whichever of theirs then
+#            takes it: a pass to a man behind our line reads thin, and a
+#            dump's retriever, taking it deep in our end seconds later, is
+#            read where he stood with our line still ahead of him;
 #   open   — share of ticks with one of theirs inside our blue line and none of
 #            ours goal-side of him (an odd man behind the layer);
 #   shot   — where their first shot comes from (metres off our net), if any
@@ -29,8 +31,8 @@ extends GutTest
 #
 # Team 0 (them) attacks -Z; team 1 (us) defends it.
 #
-# Reference readings over the 96: 55 carried over our line, none of them thin,
-# and an open share of 0.03 to 0.05. A start whose line does not form is thin at most of its eight
+# Reference readings over the 96: one thin back line, and an open share of
+# 0.03 to 0.05. A start whose line does not form is thin at most of its eight
 # nudges, so the thin ceiling sits under one start's worth and well over the
 # one-in-96 the shape gives up; the open ceiling is twice its reading.
 const MAX_THIN_RUSHES: int = 4
@@ -61,9 +63,12 @@ const RUSH_Z: float = GameRules.BLUE_LINE_Z + 8.71
 
 class Rush:
 	var formed: int = -1
-	# The puck crossed our line on its own (a dump, a rim, a pass over it): the
-	# first of theirs to carry it inside took it there, with no line to cross.
+	# The puck crossed our line on its own (a dump, a rim, a pass over it), and
+	# where everyone stood as it did, by peer id.
 	var sent_in: bool = false
+	var stood_at: Dictionary[int, Vector3] = {}
+	# `formed` is that reading rather than a carrier's crossing.
+	var read_sent_in: bool = false
 	var open_ticks: int = 0
 	var zone_ticks: int = 0
 	var shot_at: Vector3 = Vector3.INF
@@ -130,10 +135,14 @@ func _rush(cx: float, fwd_z: float, speed: float) -> Rush:
 			r.outcome = "ours"
 			r.won_z = duel.puck_pos.z
 			return r
-		if c == -1 and duel.puck_pos.z < -GameRules.BLUE_LINE_Z:
+		if c == -1 and not r.sent_in and duel.puck_pos.z < -GameRules.BLUE_LINE_Z:
 			r.sent_in = true
-		if c != -1 and r.formed == -1 and not r.sent_in \
-				and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z:
+			for pid: int in THEM + US:
+				r.stood_at[pid] = duel._skater(pid).pos
+		if c != -1 and r.formed == -1 and r.sent_in:
+			r.formed = _stood_goal_side_of(r.stood_at, c)
+			r.read_sent_in = true
+		elif c != -1 and r.formed == -1 and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z:
 			r.formed = _goal_side_of(duel, duel._skater(c).pos)
 		var any_in: bool = false
 		var open: bool = false
@@ -167,10 +176,21 @@ static func _goal_side_of(duel: Object, pos: Vector3) -> int:
 	return n
 
 
+# How many of ours stood nearer our net than their `peer` did, in `stood_at`.
+static func _stood_goal_side_of(stood_at: Dictionary[int, Vector3], peer: int) -> int:
+	var n: int = 0
+	var d: float = stood_at[peer].distance_to(NET)
+	for pid: int in US:
+		if stood_at[pid].distance_to(NET) < d:
+			n += 1
+	return n
+
+
 func test_a_failed_forecheck_sets_the_1_1_3_and_it_holds() -> void:
 	var thin: Array[String] = []
 	var slot_shots: Array[String] = []
 	var rushes: int = 0
+	var sent: int = 0
 	var open_sum: int = 0
 	var zone_sum: int = 0
 	for speed: float in [7.0, 8.5]:
@@ -188,6 +208,7 @@ func test_a_failed_forecheck_sets_the_1_1_3_and_it_holds() -> void:
 					open_ticks += r.open_ticks
 					zone_ticks += r.zone_ticks
 					formed += "-" if r.formed == -1 else str(r.formed)
+					sent += 1 if r.read_sent_in else 0
 					if r.formed != -1 and r.formed < 2:
 						thin.append(label)
 					if r.in_slot():
@@ -197,8 +218,8 @@ func test_a_failed_forecheck_sets_the_1_1_3_and_it_holds() -> void:
 				row += "  c%+2.0f formed %s open %4d/%4d" % [cx, formed, open_ticks, zone_ticks]
 			gut.p(row)
 	var open_share: float = float(open_sum) / maxf(float(zone_sum), 1.0)
-	gut.p("  → %d rushes | back line thin at entry %d %s | open %.1f%% of zone ticks | slot shots %d %s"
-			% [rushes, thin.size(), str(thin), open_share * 100.0, slot_shots.size(),
+	gut.p("  → %d rushes, %d read off a puck sent in | back line thin at entry %d %s | open %.1f%% of zone ticks | slot shots %d %s"
+			% [rushes, sent, thin.size(), str(thin), open_share * 100.0, slot_shots.size(),
 			str(slot_shots)])
 	assert_lte(thin.size(), MAX_THIN_RUSHES,
 			"the back line was not set when he got there: %s" % str(thin))

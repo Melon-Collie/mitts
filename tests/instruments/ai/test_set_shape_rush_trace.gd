@@ -48,6 +48,7 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 	for pid: int in US:
 		duel._skater(pid).facing = Vector2(0.0, -1.0 if pid in D else 1.0)
 	var entered: bool = false
+	var stood_at: Dictionary[int, Vector3] = {}
 	for t: int in int(secs / DT):
 		var released: int = duel.releases.size()
 		duel.step()
@@ -64,7 +65,17 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 			return
 		if c == -1 and duel.puck_pos.z < -GameRules.BLUE_LINE_Z and not entered:
 			entered = true
-			gut.p("   >>> %.2f the puck is sent in loose: no entry to read" % (t * DT))
+			for pid: int in THEM + US:
+				stood_at[pid] = duel._skater(pid).pos
+			gut.p("   >>> %.2f the puck is sent in loose" % (t * DT))
+		if c != -1 and not stood_at.is_empty():
+			var behind: int = 0
+			for pid: int in US:
+				if stood_at[pid].distance_to(NET) < stood_at[c].distance_to(NET):
+					behind += 1
+			gut.p("   >>> %.2f taken by %d, who stood at %s as it crossed with %d of ours goal-side"
+					% [t * DT, c, str(stood_at[c]), behind])
+			stood_at.clear()
 		var entering: bool = not entered and c != -1 \
 				and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z
 		if entering:
@@ -86,7 +97,7 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 					a.x, a.z, a.distance_to(NET), _goal_side_of(duel, a)]
 		gut.p(line)
 		_targets_at(duel)
-		if entering or (entered and t % 6 == 0 and t * DT < 4.2):
+		if c != -1 and (entering or (entered and t % 6 == 0 and t * DT < 4.2)):
 			_election_at(duel, c)
 
 
