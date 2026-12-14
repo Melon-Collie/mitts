@@ -184,12 +184,14 @@ static func solve(
 	# Reconstruct the hand from the blade. Hand and blade are colinear from the
 	# shoulder with a rigid stick, so the blade's distance from the shoulder
 	# fully determines the hand — no need to re-derive the clamped angle/regime:
-	#   FAR  (d ≥ stick_horiz_at_rest): hand at rest Y, stick_horiz_at_rest
-	#         closer to the shoulder along the same direction.
-	#   CLOSE (d < stick_horiz_at_rest): hand at the shoulder XZ; its Y is fixed
-	#         by the rigid stick (drop = sqrt(stick_length² − d²)). This inverts
-	#         exactly even when the close-regime hand_y was clamped, since the
-	#         blade distance already reflects the clamped stick_horiz.
+	#   FAR:   hand at rest Y, stick_horiz_at_rest closer to the shoulder along
+	#          the same direction.
+	#   CLOSE: hand its floor out along that direction (forward_floor; at the
+	#          shoulder XZ where there is none); its Y is what the rigid stick
+	#          leaves over the span from there to the blade. This inverts exactly
+	#          even when the close-regime hand_y was clamped, since the blade
+	#          distance already reflects the clamped stick_horiz.
+	# floored_reach joins the two across REGIME_BAND_M.
 	var shoulder_xz := Vector2(shoulder.x, shoulder.z)
 	var from_shoulder: Vector2 = Vector2(blade.x, blade.z) - shoulder_xz
 	var d: float = from_shoulder.length()
