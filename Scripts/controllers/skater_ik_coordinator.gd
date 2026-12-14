@@ -628,7 +628,7 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 	# OFF the blade. The blade is a segment here, so heel and toe are tested
 	# directly rather than through a mid-blade contact-point proxy.
 	_advance_net_anchor()
-	clamped_heel += _net_push(clamped_heel, hand_world)
+	clamped_heel += _net_push(clamped_heel, hand_world, blade_side_sign)
 	if clamped_heel != heel_world:
 		wall_clamped = _skater.upper_body_to_local(clamped_heel)
 
@@ -1635,23 +1635,35 @@ func _advance_net_anchor() -> void:
 # and the push turns it about that hand as it brings the heel in: a body close
 # on the net has its hand nearer the twine than the blade is long, and the
 # whole of the push carries the heel back past the hand, which faces the blade
-# about. So the least of the push that clears the blade as it then lies,
-# found by halving.
-func _net_push(heel_world: Vector3, hand_world: Vector3) -> Vector3:
+# about. So the least of the push that clears the blade as the pass will leave
+# it (_held_in_net), found by halving.
+func _net_push(heel_world: Vector3, hand_world: Vector3, blade_side_sign: float) -> Vector3:
 	if not _in_net(heel_world, hand_world, _net_result):
 		return Vector3.ZERO
 	var full: Vector3 = _net_result.offset
-	if _in_net(heel_world + full, hand_world, _net_probe):
+	if _held_in_net(heel_world + full, blade_side_sign):
 		return full
 	var clear: float = 1.0
 	var held: float = 0.0
 	for _step: int in NET_PUSH_STEPS:
 		var mid: float = (clear + held) * 0.5
-		if _in_net(heel_world + full * mid, hand_world, _net_probe):
+		if _held_in_net(heel_world + full * mid, blade_side_sign):
 			held = mid
 		else:
 			clear = mid
 	return full * clear
+
+
+# Whether the net holds the stick as the pass will leave it with its heel moved
+# to `heel_world`: the arm rebuilt for that blade and the hand held on it, which
+# is the hand the blade then lies from.
+func _held_in_net(heel_world: Vector3, blade_side_sign: float) -> bool:
+	var arm: TopHandIK.Result = _arm_for_clamped_blade(
+			_skater.upper_body_to_local(heel_world), blade_side_sign)
+	var blade_local: Vector3 = arm.blade
+	var hand_local: Vector3 = _held_hand(arm.hand, blade_local, ready_fold(), hold.grip())
+	return _in_net(_skater.upper_body_to_global(blade_local),
+			_skater.upper_body_to_global(hand_local), _net_probe)
 
 
 # Whether the net holds a blade whose heel is at `heel_world`, lying along the
@@ -1662,7 +1674,8 @@ func _in_net(heel_world: Vector3, hand_world: Vector3, result: NetBladeCollision
 	var toe: Vector3 = heel_world + along.normalized() * _skater.blade_length \
 			if along.length_squared() > 0.000001 else heel_world
 	return NetBladeCollision.resolve(_net_side_anchor, heel_world, toe,
-			_controller.net_blade_half_thickness, GameRules.NET_BLADE_MESH_GIVE, result)
+			_controller.net_blade_half_thickness, GameRules.NET_BLADE_MESH_GIVE, result,
+			NetBladeCollision.reaches_from_beside(hand_world, GameRules.NET_BLADE_MESH_GIVE))
 
 
 # The blade's far end for a hypothetical heel, using the blade node's CURRENT

@@ -440,3 +440,23 @@ func test_the_near_net_distance_bounds_every_ray() -> void:
 			fail_test("a ray from %s meets the net at %.4f inside the bound %.4f" % [origin, t, d])
 			return
 	assert_gt(hits, 500, "the fuzz hit the net")
+
+
+# A blade lying along the side twine, toe at the back corner, its heel driven
+# into the cage: mid-blade is within half a blade of behind, and the back's
+# push is the shorter one.
+func test_a_stick_held_beside_the_cage_is_never_pushed_out_the_back() -> void:
+	var side: float = NetGeometry.cavity_half_width()
+	var back: float = GL + GameRules.NET_DEPTH
+	var prev := Vector3(side + EPS, ICE, back - 0.15)
+	var heel := Vector3(side - 0.45, ICE, back - 0.30)
+	var toe := Vector3(side - 0.45, ICE, back)
+	assert_gt(absf(_resolve(prev, heel, toe).offset.z), 0.1,
+			"with nothing said of the hand the shorter push is the back's")
+	var hand := Vector3(side + 0.1, 1.0, back - 0.4)
+	assert_true(NetBladeCollision.reaches_from_beside(hand, GIVE), "a hand beside the cage")
+	assert_false(NetBladeCollision.reaches_from_beside(
+			Vector3(side + 0.1, 1.0, back + 0.4), GIVE), "and one behind it")
+	NetBladeCollision.resolve(prev, heel, toe, THICK, GIVE, _r, true)
+	assert_almost_eq(_r.offset.z, 0.0, 0.0001, "held from beside, it goes back out the side")
+	assert_gt(_r.offset.x, 0.3, "by the whole of the side's push")

@@ -54,7 +54,8 @@ static func resolve(
 		toe: Vector3,
 		half_thickness: float,
 		mesh_give: float,
-		result: Result) -> bool:
+		result: Result,
+		from_beside: bool = false) -> bool:
 	result.offset = Vector3.ZERO
 	result.pipe_normal = Vector3.ZERO
 	# A stick above the crossbar is over the net, not in it — the roof twine is
@@ -124,7 +125,7 @@ static func resolve(
 		if toe_offset.length_squared() > offset.length_squared():
 			offset = toe_offset
 	else:
-		offset = _exterior_offset(prev, low_heel, low_toe, mesh_give, end_z)
+		offset = _exterior_offset(prev, low_heel, low_toe, mesh_give, end_z, from_beside)
 	if offset == Vector3.ZERO:
 		return false
 	result.offset = offset
@@ -151,7 +152,7 @@ static func side_anchor(anchor: Vector3, contact: Vector3) -> Vector3:
 	var end_z: float = NetGeometry.near_end_z(contact.z)
 	if NetGeometry.interior_or_mouth(anchor):
 		return contact + _interior_offset(contact, -SIDE_EPS_M, end_z)
-	return contact + _exterior_offset(anchor, contact, contact, -SIDE_EPS_M, end_z)
+	return contact + _exterior_offset(anchor, contact, contact, -SIDE_EPS_M, end_z, false)
 
 
 # Blade vs a mouth-corner bend. Samples the blade at its closest approach to the
@@ -202,6 +203,14 @@ static func _interior_offset(point: Vector3, mesh_give: float, end_z: float) -> 
 	return out
 
 
+# Whether a stick held at `hand` comes at the cage from beside it: the hand
+# outside a side twine and short of the back, seen from above.
+static func reaches_from_beside(hand: Vector3, mesh_give: float) -> bool:
+	var depth: float = absf(hand.z) - GameRules.GOAL_LINE_Z
+	return absf(hand.x) >= NetGeometry.cavity_half_width() - mesh_give \
+			and depth < _back_stop(0.0, mesh_give)
+
+
 # Depth past the goal line at which the back twine stops a stick pressing on it
 # from behind at height `y`: the slanted plane, `mesh_give` in along its normal.
 static func _back_stop(y: float, mesh_give: float) -> float:
@@ -228,10 +237,16 @@ const _REGION_SLACK_M: float = SIDE_EPS_M * 0.5
 # so it is beside or behind when it is within half the blade of being so. That
 # is what stops a reach driven deep in from beside the cage leaving by the back.
 #
+# `from_beside` (reaches_from_beside) is a stick whose hand is beside the cage:
+# its blade lying along the side twine with the toe at the back corner is
+# within half a blade of behind, and the back's push would carry the blade
+# through the cage with the shaft across its corner.
+#
 # Horizontal: a blade on the ice pressed into the leaning back twine stays on
 # the ice. The front is the open mouth and is never pushed out through.
 static func _exterior_offset(
-		prev: Vector3, a: Vector3, b: Vector3, mesh_give: float, end_z: float) -> Vector3:
+		prev: Vector3, a: Vector3, b: Vector3, mesh_give: float, end_z: float,
+		from_beside: bool) -> Vector3:
 	var end_sign: float = signf(end_z)
 	var depth_a: float = a.z * end_sign - GameRules.GOAL_LINE_Z
 	var depth_b: float = b.z * end_sign - GameRules.GOAL_LINE_Z
@@ -268,7 +283,7 @@ static func _exterior_offset(
 			return Vector3.ZERO
 	var reach: float = 0.5 * length + _REGION_SLACK_M
 	var beside: bool = absf(prev.x) >= side_stop - reach
-	var behind: bool = prev.z * end_sign - GameRules.GOAL_LINE_Z \
+	var behind: bool = not from_beside and prev.z * end_sign - GameRules.GOAL_LINE_Z \
 			- _back_stop(prev.y, mesh_give) >= -reach
 	var best: float = INF
 	var out := Vector3.ZERO
