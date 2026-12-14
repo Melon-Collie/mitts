@@ -138,6 +138,25 @@ func test_the_incumbent_owner_keeps_a_tie_he_holds() -> void:
 	assert_eq(_two_back_owner(100, 110, 110), 110)
 
 
+func test_a_lead_between_two_back_men_splits_them() -> void:
+	var skaters: Array = [
+			[100, 0, Vector3(-4.0, 0.0, 9.0)],
+			[110, 0, Vector3(3.0, 0.0, 12.0)],
+			[200, 1, Vector3(0.0, 0.0, 2.0)],
+	]
+	var snap := _make_snapshot(skaters, 200)
+	var carrier := Vector3(0.0, 0.0, 2.0)
+	for x: float in [-3.9, 0.0, 2.9]:
+		assert_true(AIRoleSlots.lead_splits(snap, OUR_NET_Z, [100, 110], carrier,
+				Vector3(x, 0.0, 6.0)), "a lead at x %.1f runs between them" % x)
+	for x: float in [-9.0, -4.1, 3.1, 9.0]:
+		assert_false(AIRoleSlots.lead_splits(snap, OUR_NET_Z, [100, 110], carrier,
+				Vector3(x, 0.0, 6.0)), "a lead at x %.1f is outside them both" % x)
+	assert_false(AIRoleSlots.lead_splits(snap, OUR_NET_Z, [100, 110],
+			Vector3(0.0, 0.0, 10.0), Vector3(0.0, 0.0, 12.0)),
+			"a man he is already past is not one of the two")
+
+
 func test_assign_dzone_distributes_slots() -> void:
 	# PRESSURE = closest to the puck; the other two MARK a man each. Which
 	# marker ends up net-front vs. weak-side is decided downstream by the threat

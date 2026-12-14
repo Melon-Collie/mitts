@@ -861,6 +861,36 @@ func test_a_carrier_cutting_across_is_switched_to_the_d_on_that_side() -> void:
 					AIRoleSlots.label(brain.pressure_slot_override())])
 
 
+func test_a_carrier_down_the_wall_is_the_d_on_that_side_not_the_higher_one() -> void:
+	# Their winger carries down 130's wall at pace. 140, in the middle, is the
+	# higher of the pair, so his stick gets onto the winger's line farther out;
+	# crossing to him leaves the middle to the man driving it.
+	var brain: TeamBrain = _entry_brain()
+	var wall: WorldSnapshot = _middle_rush_snapshot()
+	wall.skater_states[200].position = Vector3(1.0, 0.0, -1.5)
+	wall.skater_states[220].position = Vector3(8.5, 0.0, 0.0)
+	wall.skater_states[220].velocity = Vector3(-1.5, 0.0, 6.0)
+	wall.skater_states[140].position = Vector3(0.0, 0.0, 4.0)
+	wall.skater_states[130].position = Vector3(5.0, 0.0, 10.0)
+	wall.puck_state.carrier_peer_id = 220
+	wall.puck_state.position = wall.skater_states[220].position
+	brain.force_retick()
+	brain.tick(0.001, wall)
+	assert_eq(brain.state, AIPossessionState.State.TRANS_DEFENSE, "fixture sanity")
+	var dir: Vector3 = (Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z)
+			- wall.skater_states[220].position).normalized()
+	assert_gt(wall.skater_states[220].velocity.dot(dir), AIRoleRushD.GAP_UP_CLOSING_M_S,
+			"fixture sanity: he comes at our net at pace")
+	assert_eq(AIRoleSlots.carrier_owner(wall, 0, GameRules.GOAL_LINE_Z, brain._team_id_by_peer,
+			[130, 140], brain._caps_by_peer, -1), 140,
+			"fixture sanity: the cut-off alone names the higher D")
+	assert_true(AIRoleSlots.owns_back_line_carrier(brain, brain.slot_assignments[130]),
+			"the D on his side has him; slots %s, owner %s" % [str(brain.slot_assignments),
+					AIRoleSlots.label(brain.pressure_slot_override())])
+	assert_false(AIRoleSlots.owns_back_line_carrier(brain, brain.slot_assignments[140]),
+			"and the D in the middle stays there")
+
+
 func test_zone_coverage_takes_no_man_still_up_the_ice() -> void:
 	# His trailers are in the neutral zone: escorting them walks the coverage
 	# away from the puck. A third man already in front of our net gives the

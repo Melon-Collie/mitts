@@ -31,8 +31,8 @@ extends GutTest
 #
 # Team 0 (them) attacks -Z; team 1 (us) defends it.
 #
-# Reference readings over the 96: one thin back line, and an open share of
-# 0.03 to 0.05. A start whose line does not form is thin at most of its eight
+# Reference readings over the 96: no thin back line, and an open share of
+# 0.04 to 0.06. A start whose line does not form is thin at most of its eight
 # nudges, so the thin ceiling sits under one start's worth and well over the
 # one-in-96 the shape gives up; the open ceiling is twice its reading.
 const MAX_THIN_RUSHES: int = 4

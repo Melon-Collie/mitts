@@ -312,15 +312,19 @@ brake out, and the carrier went to the slower man in the middle while he
 drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
 
 - `BACK_STRONG` owns the carrier — in 5v5, unless the brain names `BACK_MID`
-  (`AIRoleSlots.owns_back_line_carrier`): while a carrier comes at our net at pace the
-  back-line D whose stick gets onto his line farthest out owns him
-  (`AIRoleSlots.carrier_owner`, the election DZONE keeps), so a carrier up the
-  middle is the D in front of him, and the strong D keeps the strong lane as
-  `BACK_WEAK` keeps the weak one (`AIRoleNeutralZone.decide_back_lane`). A
-  carrier not coming at pace is the D's whose lane his skating takes him into
-  (`AIRoleSlots.lane_owner`, off his lead): the D-to-D switch, the D on the side
-  he picks taking him and the other sliding behind; with the puck in flight the
-  D who had him keeps him. Never `BACK_STRONG`'s label: the posts mirror
+  (`AIRoleSlots.owns_back_line_carrier`, `AIRoleSlots.back_line_owner`).
+  A carrier in a lane, his lead outside both D, is the D's on that side
+  (`AIRoleSlots.lane_owner`, off his lead), at any pace: the D-to-D switch, the
+  D on the side he picks taking him and the other sliding behind. While his
+  lead runs between the pair (`AIRoleSlots.lead_splits`) and he comes at our
+  net at pace, the back-line D whose stick gets onto his line farthest out owns
+  him (`AIRoleSlots.carrier_owner`, the election DZONE keeps), so a carrier up
+  the middle is the D in front of him, and the strong D keeps the strong lane
+  as `BACK_WEAK` keeps the weak one (`AIRoleNeutralZone.decide_back_lane`).
+  Never the cut-off for a man in a lane: the higher D of the pair is farthest
+  out on any line, so a winger down the wall drew the middle D across above
+  his partner, and the man driving the middle went through the ice he left
+  (`test_team_brain.gd`). With the puck in flight the D who had him keeps him. Never `BACK_STRONG`'s label: the posts mirror
   whenever the strong side flips, and a carrier drifting through the middle
   turned the man on him away and sent his partner across, while keeping him
   with whoever had him lost the switch. Until the carrier picks a side, while
