@@ -46,5 +46,7 @@ func test_the_skate_in_ignores_every_tick_it_poses() -> void:
 			"res://Scripts/controllers/skater_controller.gd")
 	var start: int = src.find("func apply_approach(")
 	var body: String = src.substr(start, src.find("\nfunc ", start + 1) - start)
-	assert_lt(body.find("ignore_draw_swipe_this_tick()"), body.find("if t >= 1.0"),
+	var ignores: int = body.find("ignore_draw_swipe_this_tick()")
+	assert_gt(ignores, -1, "the skate-in ignores its ticks")
+	assert_lt(ignores, body.find("if t >= 1.0"),
 			"before the arrival branch, whose snap onto the dot is the largest jump")
