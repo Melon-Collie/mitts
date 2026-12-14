@@ -95,6 +95,8 @@ speed, for everything drawn and not only the poses the file gives:
 - **The bowl** runs its sway, reactions, flashbulbs and ribbon at
   `ArenaCrowdReactions.set_clock_rate`, written the same way. The crowd shader reads a
   clock the stands write, never the engine's `TIME`, which nothing can hold.
+- **The glass's rattle** after a body meets the boards is stepped on
+  `RenderClock` too (`BoardCheckVFX`), and a seek stills it.
 - **Particles and the puck's spin** are held by `ReplayEffectClock` and the
   puck's own tick (`ReplayViewer._hold_effects`).
 

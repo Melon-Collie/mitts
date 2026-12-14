@@ -400,6 +400,9 @@ func _on_seeked() -> void:
 	_reseed_crowd()
 	_refill_penalties()
 	ReplayEffectClock.clear(_effect_emitters())
+	var boards: BoardCheckVFX = find_child("BoardCheckVFX", true, false) as BoardCheckVFX
+	if boards != null:
+		boards.stop_rattle()
 	# A rebuild's respawned emitters start at full rate.
 	_hold_effects(_driver.is_paused())
 	if _jumbotron != null:

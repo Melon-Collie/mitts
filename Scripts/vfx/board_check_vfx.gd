@@ -20,13 +20,17 @@ const PUFF_LIFT: float = 0.7
 
 var _glass: ShaderMaterial = null
 var _puff: CPUParticles3D = null
-var _rattle_tween: Tween = null
+# The rattle under way: how far through it is (0..1, done at 1) and how long it
+# lasts. Stepped on RenderClock, so a held replay frame holds the glass too.
+var _rattle_t: float = 1.0
+var _rattle_span: float = RATTLE_TIME_HARD
 
 
 func setup(glass: ShaderMaterial) -> void:
 	_glass = glass
 	_puff = _make_puff()
 	add_child(_puff)
+	set_process(false)
 
 
 # `contact` is where he met the glass, in this node's frame (the rink's), and
@@ -46,14 +50,30 @@ func fire(contact: Vector3, t: float) -> void:
 func _rattle(contact: Vector3, t: float) -> void:
 	if _glass == null:
 		return
-	if _rattle_tween != null and _rattle_tween.is_running():
-		_rattle_tween.kill()
 	_glass.set_shader_parameter(&"rattle_pos", contact)
 	_glass.set_shader_parameter(&"rattle_strength", lerpf(RATTLE_STRENGTH_SOFT, 1.0, t))
-	_rattle_tween = create_tween()
-	_rattle_tween.tween_method(func(v: float) -> void:
-			_glass.set_shader_parameter(&"rattle_t", v),
-			0.0, 1.0, lerpf(RATTLE_TIME_SOFT, RATTLE_TIME_HARD, t))
+	_rattle_span = lerpf(RATTLE_TIME_SOFT, RATTLE_TIME_HARD, t)
+	_set_rattle(0.0)
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_set_rattle(minf(_rattle_t + delta * RenderClock.rate / _rattle_span, 1.0))
+	if _rattle_t >= 1.0:
+		set_process(false)
+
+
+# The glass still at once: a replay's seek lands on a moment the rattle is not of.
+func stop_rattle() -> void:
+	if _glass == null:
+		return
+	_set_rattle(1.0)
+	set_process(false)
+
+
+func _set_rattle(v: float) -> void:
+	_rattle_t = v
+	_glass.set_shader_parameter(&"rattle_t", v)
 
 
 func _make_puff() -> CPUParticles3D:
