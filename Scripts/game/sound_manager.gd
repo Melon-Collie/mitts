@@ -354,6 +354,28 @@ func fade_out_crowd(seconds: float) -> void:
 			fade.tween_callback(p.stop)
 
 
+# Holds every gameplay and arena voice mid-clip, or lets them run on. UI cues
+# are not held: the menus over a paused replay still click.
+func set_playback_paused(paused: bool) -> void:
+	for p: AudioStreamPlayer in _pool_sfx_2d:
+		p.stream_paused = paused
+	for p: AudioStreamPlayer3D in _pool_3d:
+		p.stream_paused = paused
+	for p: AudioStreamPlayer in _pool_crowd:
+		p.stream_paused = paused
+
+
+# Cuts every gameplay and arena voice where it is. For a jump in time: a fade
+# would carry the horn into a moment it was never part of.
+func stop_playback() -> void:
+	for p: AudioStreamPlayer in _pool_sfx_2d:
+		p.stop()
+	for p: AudioStreamPlayer3D in _pool_3d:
+		p.stop()
+	for p: AudioStreamPlayer in _pool_crowd:
+		p.stop()
+
+
 # A full pool steals the voice furthest into its clip rather than dropping the
 # new cue: in a scramble the fresh contact is the one the player is watching,
 # and the oldest voice is mostly tail by then.
