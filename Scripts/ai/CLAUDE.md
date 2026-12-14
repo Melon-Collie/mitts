@@ -327,7 +327,11 @@ host's touch radius and starts its sweep so that it is at pace when the puck
 comes into that radius: a blade parked on the puck's line touches it standing
 still, which is a bounce and not a strike. The blade's target goes through the
 chase's own cursor (`_chase_reception_aim_target`), so the swing is at the
-bot's real blade speed. `test_bot_one_touch.gd` drives the real controller and
+bot's real blade speed. His tier's error is in his hands, drawn once a strike
+from his own RNG (`set_hands`): the swing's line is turned and the sweep begun
+early or late, so a still puck goes near where he meant and a feed, which has
+moved on by its pace times the timing error, is glanced or missed. Nothing is
+added to the puck. `test_bot_one_touch.gd` drives the real controller and
 the host's touch detection through it.
 
 ## Who may play the puck
