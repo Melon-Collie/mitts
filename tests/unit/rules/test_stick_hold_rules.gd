@@ -140,3 +140,61 @@ func test_soft_cap_is_the_value_below_and_the_cap_beyond() -> void:
 	assert_almost_eq(StickHoldRules.soft_cap(0.9, 0.5, 0.05), 0.5, 0.000001)
 	assert_between(StickHoldRules.soft_cap(0.47, 0.5, 0.05), 0.45, 0.5, "rounded into the cap")
 	assert_almost_eq(StickHoldRules.soft_cap(0.3, 0.0, 0.05), 0.0, 0.000001, "no room, no travel")
+
+
+# ── The hand ahead of the trunk ──────────────────────────────────────────────
+const SPINE_TOP := Vector3(0.0, 0.47, 0.0)
+const TRUNK_HALF := Vector2(0.18, 0.2)
+const HIP_BLADE := Vector3(-0.2, -1.05, -0.3)
+
+
+func test_a_hand_across_the_belly_comes_ahead_of_it() -> void:
+	var hand := Vector3(-0.1, 0.1, 0.0)
+	var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, HIP_BLADE, SPINE_TOP, TRUNK_HALF, OWN)
+	assert_almost_eq(StickHoldRules.behind_trunk(held, SPINE_TOP, TRUNK_HALF, OWN), 0.0, 0.01,
+			"the hand is clear of the trunk's front")
+	assert_lt(held.z, hand.z, "by coming ahead")
+
+
+func test_the_stick_keeps_its_length_ahead_of_the_trunk() -> void:
+	for x: float in [-0.3, -0.1, 0.0, 0.1]:
+		var hand := Vector3(x, 0.1, 0.05)
+		var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, HIP_BLADE, SPINE_TOP,
+				TRUNK_HALF, OWN)
+		assert_almost_eq(held.distance_to(HIP_BLADE), hand.distance_to(HIP_BLADE), 0.0001,
+				"hand at x %.1f" % x)
+
+
+func test_a_hand_beside_its_own_hip_is_left_where_it_is() -> void:
+	var hand := Vector3(TRUNK_HALF.x + 0.05, 0.0, 0.0)
+	var blade := Vector3(0.5, -1.05, -1.0)
+	assert_almost_eq(StickHoldRules.ahead_of_trunk(hand, blade, SPINE_TOP, TRUNK_HALF, OWN),
+			hand, Vector3.ONE * 0.0001)
+
+
+func test_a_hand_well_ahead_is_left_where_it_is() -> void:
+	var hand := Vector3(0.0, 0.2, -0.5)
+	var blade := Vector3(0.0, -1.05, -1.4)
+	assert_almost_eq(StickHoldRules.ahead_of_trunk(hand, blade, SPINE_TOP, TRUNK_HALF, OWN),
+			hand, Vector3.ONE * 0.0001)
+
+
+func test_the_trunks_front_has_no_step_across_it() -> void:
+	var last: float = StickHoldRules.behind_trunk(Vector3(-0.4, 0.1, 0.0), SPINE_TOP,
+			TRUNK_HALF, OWN)
+	var x: float = -0.4
+	while x < 0.4:
+		x += 0.005
+		var now: float = StickHoldRules.behind_trunk(Vector3(x, 0.1, 0.0), SPINE_TOP,
+				TRUNK_HALF, OWN)
+		assert_lt(absf(now - last), 0.03, "at x %.3f" % x)
+		last = now
+
+
+func test_a_left_shots_trunk_is_the_right_shots_mirror() -> void:
+	var hand := Vector3(-0.1, 0.1, 0.0)
+	var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, HIP_BLADE, SPINE_TOP, TRUNK_HALF, OWN)
+	var mirror := Vector3(-1.0, 1.0, 1.0)
+	var other: Vector3 = StickHoldRules.ahead_of_trunk(hand * mirror, HIP_BLADE * mirror,
+			SPINE_TOP, TRUNK_HALF, -OWN)
+	assert_almost_eq(other, held * mirror, Vector3.ONE * 0.0001)
