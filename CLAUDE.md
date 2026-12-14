@@ -169,8 +169,8 @@ tick — where a turn that catches shows (`tools/arm_sweep_runner.gd`; `--list`
 prints the names). The `dangle` scenarios swing the cursor across his front a
 frame every 1/30 s, which is where the wrist's roll shows; `--tile=512` draws
 each view that many pixels square. `--audit` draws nothing: it puts the cursor
-on a grid round him (seven distances, every 15°, standing and skating, with the
-puck and without) and prints a map of the cells where an arm does what no arm
+on a grid round him (seven distances, every 15°, standing, skating and round a
+hard turn each way, with the puck and without) and prints a map of the cells where an arm does what no arm
 does — a forearm or the shaft in the jersey, an elbow shut or ahead of its
 hand, the top fist up at its shoulder, a wrist past its range
 (`ARM_AUDIT_RAW=1` adds every measurement a cell).
