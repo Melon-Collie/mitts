@@ -144,6 +144,63 @@ static func within_reach(hand: Vector3, blade: Vector3, shoulder: Vector3, arm: 
 	return blade + from.slerp(toward, (off - held) / off) * length
 
 
+# Half-width of the corner the hand's way round the trunk's front is rounded
+# over (m).
+const TRUNK_BAND_M: float = 0.03
+# How fast the trunk's front falls away behind the hand's own hip (m back a
+# metre out past TRUNK_OWN_SIDE of the half-width): the hand swings back beside
+# its hip and never behind the back.
+const TRUNK_OWN_SLOPE: float = 3.0
+const TRUNK_OWN_SIDE: float = 0.7
+# Where along the shaft from the hand the other hand takes it, which is kept
+# ahead of the trunk with the hand: a stick whose blade is off the far skate
+# lies across the belly from a hand at its own hip.
+const TRUNK_GRIP_SHARE: float = 0.25
+const TRUNK_PASSES: int = 2
+
+
+# `hand` kept ahead of the trunk, turned there about `blade` so the stick keeps
+# its length. The trunk is a rounded front across the ice, `half` wide and deep (the
+# fist's own half-width in it), about the spine's line from the hips (x and z
+# zero) up to `spine_top` between the shoulders; the hand stays ahead of its
+# front on its own side, by the whole of its depth from the spine across and
+# past the far hip, and goes back only round its own side (`own_side`, the
+# sign of the hand's own shoulder's x); so does the shaft where the other hand
+# takes it.
+# Ahead, because the two ways round a body are not one: the line from a
+# shoulder to a blade off the far hip runs through the belly, and pushed out
+# along it the hand would stop at its own hip with the shaft through him.
+static func ahead_of_trunk(hand: Vector3, blade: Vector3, spine_top: Vector3,
+		half: Vector2, own_side: float) -> Vector3:
+	var length: float = hand.distance_to(blade)
+	if length < 0.0001 or half.x <= 0.0:
+		return hand
+	var held: Vector3 = hand
+	for _pass: int in TRUNK_PASSES:
+		held.z -= behind_trunk(held, spine_top, half, own_side)
+		held = blade + (held - blade).normalized() * length
+		# The shaft where the other hand takes it turns about the blade with
+		# the hand, by its share of the way up from the blade.
+		held.z -= behind_trunk(held.lerp(blade, TRUNK_GRIP_SHARE), spine_top, half, own_side) \
+				/ (1.0 - TRUNK_GRIP_SHARE)
+		held = blade + (held - blade).normalized() * length
+	return held
+
+
+# How far `point` is to come ahead (m) to clear the trunk's front, the corner
+# at the front rounded over TRUNK_BAND_M.
+static func behind_trunk(point: Vector3, spine_top: Vector3, half: Vector2,
+		own_side: float) -> float:
+	var up: float = clampf(point.y / spine_top.y, 0.0, 1.0) if spine_top.y > 0.0 else 0.0
+	var own: float = maxf(own_side * point.x, 0.0)
+	# The front's outline falls to the side with no corner at its edge: the
+	# hand slides round it, and a corner there is a jerk in the arm.
+	var edge: float = maxf(1.0 - (own / half.x) * (own / half.x), 0.0)
+	var front: float = spine_top.z * up - half.y * edge * edge \
+			+ TRUNK_OWN_SLOPE * eased_in(own - TRUNK_OWN_SIDE * half.x, TRUNK_BAND_M)
+	return eased_in(point.z - front, TRUNK_BAND_M)
+
+
 # How far the hand reaches off the pocket's middle along `dir` (unit, across
 # the ice, ahead of it): two quarter-ellipses, which meet with no seam.
 static func reach(dir: Vector2, own_side: float, cfg: Config) -> float:

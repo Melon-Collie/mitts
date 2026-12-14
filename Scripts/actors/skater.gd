@@ -842,11 +842,10 @@ var commit_grip_choke_m: float = 0.0
 var faceoff_choke_m: float = 0.0
 # The most a blade drawn in close slides the top hand down the shaft, and what
 # sizes that choke (TopHandIK.close_choke): the stick, and the hand's resting
-# height and ceiling in UpperBody's frame. SkaterController.apply_attributes.
+# height in UpperBody's frame. SkaterController.apply_attributes.
 var close_choke_max_m: float = 0.0
 var close_choke_stick_m: float = 0.0
 var close_choke_rest_y: float = 0.0
-var close_choke_ceiling_y: float = 0.0
 # The blade's height on the ice (m, world), and how far off it (m) the close
 # choke fades out over.
 var close_choke_blade_height: float = 0.0
@@ -2146,6 +2145,10 @@ func grip_choke() -> float:
 # the choke of a blade on the ice: a raised stick is held by its end. Stepped once a tick before the stick is placed
 # (the blade pass; a remote's wire pose), so the stick the tick solves and the
 # shaft drawn from it are one length.
+func close_choke() -> float:
+	return _close_choke_m
+
+
 func step_close_choke(lone_hand: float) -> void:
 	_close_choke_m = lone_hand * _close_choke_now()
 
@@ -2162,7 +2165,7 @@ func _close_choke_now() -> float:
 	var from: Vector3 = shoulder.position
 	return share * TopHandIK.close_choke(
 			Vector2(at.x - from.x, at.z - from.z).length(), close_choke_rest_y - at.y,
-			close_choke_ceiling_y - at.y, close_choke_stick_m, close_choke_max_m)
+			close_choke_stick_m, close_choke_max_m)
 
 
 # The reach solve places the hand and blade: skating or aiming a wrister,

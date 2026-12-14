@@ -91,9 +91,8 @@ const REGIME_BAND_M: float = 0.08
 # ~0.63 at the defaults, so twelve steps take the error under a millimetre.
 const _FLOOR_ITERATIONS: int = 12
 
-# How fast the close choke comes on past the blade's inner bound (m of choke
-# a metre of blade): the whole of it within ~0.15 m.
-const CLOSE_CHOKE_PER_M: float = 2.0
+# The share of the choke that would leave the hand at its rest height that the
+# close choke takes: the shaft stands up for the rest, as a stick drawn in does.
 const CLOSE_CHOKE_SHARE: float = 0.5
 # Half-width of the corner the close choke's onset and its cap are rounded
 # over (m).
@@ -101,19 +100,14 @@ const CLOSE_CHOKE_BAND_M: float = 0.03
 
 
 # How far down the shaft the top hand slides (m) for a blade `d` across the ice
-# from its shoulder, inside the stick's span: the choke that leaves the hand
-# at its resting height, `rest_drop` over the blade, where the full stick would
-# stand on end with the hand at the chest. At most `most`, past which the hand
-# rises; and none by the blade's inner bound, where the full stick has the
-# hand at its ceiling (`ceiling_drop` over the blade), so the choke never lets
-# a blade in closer than that stick reaches.
-static func close_choke(d: float, rest_drop: float, ceiling_drop: float,
-		stick_length: float, most: float) -> float:
+# from its shoulder, inside the stick's span: CLOSE_CHOKE_SHARE of the choke
+# that leaves the hand at its resting height, `rest_drop` over the blade, where
+# the full stick would stand on end with the hand at the chest. At most `most`,
+# past which the hand rises.
+static func close_choke(d: float, rest_drop: float, stick_length: float, most: float) -> float:
 	var at_rest: float = stick_length - sqrt(d * d + rest_drop * rest_drop)
-	var inner: float = sqrt(maxf(stick_length * stick_length - ceiling_drop * ceiling_drop, 0.0))
-	var room: float = maxf(d - inner, 0.0) * CLOSE_CHOKE_PER_M
 	return StickHoldRules.soft_cap(
-			minf(StickHoldRules.eased_in(at_rest, CLOSE_CHOKE_BAND_M) * CLOSE_CHOKE_SHARE, room),
+			StickHoldRules.eased_in(at_rest, CLOSE_CHOKE_BAND_M) * CLOSE_CHOKE_SHARE,
 			most, CLOSE_CHOKE_BAND_M)
 
 

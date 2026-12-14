@@ -1268,7 +1268,7 @@ func celebration_share() -> float:
 
 # How much of the tracked stick is the top hand's alone (Skater.step_close_choke).
 func lone_hand() -> float:
-	return (1.0 - _ik.hold.grip()) * (1.0 - celebration_share())
+	return 1.0 - celebration_share()
 
 
 # 0..1 progress through the celebration window (0 when idle).
@@ -1601,7 +1601,6 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	hand_rest_y = _base_hand_rest_y * m_height
 	hand_y_max  = _base_hand_y_max  * m_height
 	skater.close_choke_rest_y = hand_rest_y
-	skater.close_choke_ceiling_y = hand_y_max
 	carry_reach_min_m = _base_carry_reach_min_m * m_height
 	carry_reach_fold_m = _base_carry_reach_fold_m * m_height
 	# The gait's crouch drop rides the same leg scale the appearance pass

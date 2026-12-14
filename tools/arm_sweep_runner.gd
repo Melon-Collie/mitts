@@ -110,7 +110,9 @@ const AUDIT_STEP_TICKS: int = 30
 # level, or carried back past a shoulder's extension (the shoulder→elbow
 # line's up and back components in the chest's frame: 0.87 is 60° behind the
 # hang); a wrist past its range (degrees the shaft sits off the grip); the top
-# fist up at its own shoulder (m below it); and the shaft inside the jersey
+# fist up at its own shoulder (m below it, plumb: a chest leaned over a hand
+# held out ahead has it level with the shoulder along its own spine, which is
+# a reach); and the shaft inside the jersey
 # (m; the butt beside the hip reads about -0.05).
 const AUDIT_FOREARM_IN_BODY_M: float = -0.11
 const AUDIT_UPPER_ARM_IN_BODY_M: float = -0.16
@@ -646,7 +648,10 @@ func _audit_frame() -> void:
 		var fist: Vector3 = body.get_bone_global_pose(hand).origin
 		var fist_rel: Vector3 = to_chest * (fist - shoulder)
 		raw.append("%s_fist=%.2f/%.2f/%.2f" % [tag, fist_rel.x, fist_rel.y, fist_rel.z])
-		if arm == 0 and fist_rel.y > -AUDIT_FIST_BELOW_SHOULDER_M:
+		var fist_under: float = (body.global_transform * shoulder).y \
+				- (body.global_transform * fist).y
+		raw.append("%s_under=%.2f" % [tag, fist_under])
+		if arm == 0 and fist_under < AUDIT_FIST_BELOW_SHOULDER_M:
 			flags.append("top fist at its shoulder")
 		if arm == 0 or bottom_on:
 			var grip: Vector2 = _grip(fore, hand, hand_ub if arm == 0 else bottom_ub,
@@ -660,6 +665,19 @@ func _audit_frame() -> void:
 	for k: int in 11:
 		var p: Vector3 = hand_ub.lerp(blade_ub, float(k - 2) / 10.0)
 		shaft_in = minf(shaft_in, _skater._arms.torso_clearance(chest * p))
+	var ik: SkaterIKCoordinator = _controller._ik
+	var tilt: Basis = ik._level_tilt()
+	var trunk: Vector3 = tilt * ik._trunk_shoulder()
+	var marker_hand: Vector3 = tilt * _skater.top_hand.position
+	var marker_blade: Vector3 = tilt * _skater.blade.position
+	raw.append("lvl_sh=%.2f/%.2f/%.2f" % [trunk.x, trunk.y, trunk.z])
+	raw.append("mk_sh_y=%.2f" % _skater.shoulder.position.y)
+	raw.append("lvl_hand=%.2f/%.2f/%.2f" % [marker_hand.x - trunk.x, marker_hand.y - trunk.y,
+			marker_hand.z - trunk.z])
+	raw.append("lvl_blade=%.2f/%.2f/%.2f" % [marker_blade.x - trunk.x, marker_blade.y - trunk.y,
+			marker_blade.z - trunk.z])
+	raw.append("choke=%.3f" % _skater.grip_choke())
+	raw.append("len=%.2f" % marker_hand.distance_to(marker_blade))
 	raw.append("shaft=%.3f" % shaft_in)
 	raw.append("apart=%.2f" % bottom_ub.distance_to(hand_ub))
 	raw.append("on=%d" % int(bottom_on))

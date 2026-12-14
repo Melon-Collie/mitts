@@ -856,6 +856,10 @@ func _solve_top_hand(desired_blade_xz: Vector2, blade_side_sign: float,
 	var target: Vector3 = tilt * Vector3(desired_blade_xz.x,
 			blade_y_lean_corrected(desired_blade_xz.x, desired_blade_xz.y), desired_blade_xz.y)
 	var cfg: TopHandIK.Config = _level_config(hang_y, blade_y_local(), max_blade_reach)
+	if limits:
+		# Where the blade may go is the whole stick's to say: the close choke
+		# moves the hand on the shaft and never the blade's target.
+		cfg.stick_length += _skater.close_choke()
 	if limits and _controller.has_puck:
 		max_blade_reach = minf(max_blade_reach, _two_hand_reach(
 				tilt, shoulder, Vector2(target.x, target.z), blade_side_sign, cfg))
@@ -1053,13 +1057,21 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var grip_y: float = lerpf(hand_local.y, blade_local.y, grip) + _controller.bh_hand_y
 	var cfg: BottomHandIK.Config = _bottom_hand_ik_config()
 	var release: float = BottomHandIK.release_weight(cfg)
+	var side: float = signf(_skater.bottom_shoulder.position.x)
 	# A shot is both hands' work: short of its grip the arm reaches as far as it
 	# goes rather than letting go.
 	if held.y > 0.0 and not _shooting():
 		release = 1.0 - (1.0 - release) \
 				* (1.0 - smoothstep(0.0, _controller.bh_reach_release_band_m, held.y))
+	release = maxf(release, smoothstep(_BH_IN_TRUNK_M.x, _BH_IN_TRUNK_M.y, _behind_trunk(
+			Vector3(grip_target_xz.x, grip_y, grip_target_xz.y), side)))
 	if _defends_one_handed():
 		release = 1.0
+	# The spring carries its state frame to frame: a non-finite frame lands the
+	# hand on the shaft rather than holding it undrawn.
+	if not (is_finite(release) and is_finite(_bh_release) and is_finite(_bh_release_vel)):
+		release = 0.0
+		delta = -1.0
 	if delta < 0.0:
 		_bh_release = release
 		_bh_release_vel = 0.0
@@ -1069,7 +1081,6 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 				_controller.bh_release_omega, delta)
 		_bh_release = clampf(eased.x, 0.0, 1.0)
 		_bh_release_vel = eased.z if _bh_release == eased.x else 0.0
-	var side: float = signf(_skater.bottom_shoulder.position.x)
 	var rest_arm: Vector3 = _controller.bh_free_hand_rest_arm + _free_hand_swing(side)
 	var rest: Vector3 = shoulder + Vector3(rest_arm.x * side, rest_arm.y, rest_arm.z) * arm
 	var bh: Vector3 = Vector3(grip_target_xz.x, grip_y, grip_target_xz.y).lerp(rest, _bh_release)
@@ -1083,7 +1094,7 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var span: Vector3 = bh - shoulder
 	if span.length() > reach:
 		bh = shoulder + span.normalized() * reach
-	_skater.set_bottom_hand_position(bh)
+	_skater.set_bottom_hand_position(_inside_the_boards(bh))
 
 # The off hand's share of its fight fist, eased toward the replicated role
 # over FightGuardRules.EASE_S; landed at once with no clock.
@@ -1187,6 +1198,12 @@ const _HOLD_REACHING_OF_ARM := Vector2(0.5, 0.9)
 # The corner (radians of the stick's turn about its blade) over which a held
 # hand at the arm's reach starts coming round toward its shoulder.
 const _HOLD_REACH_BAND: float = 0.1
+# The trunk the hand is held ahead of (StickHoldRules.ahead_of_trunk): its
+# half-width and half-depth, of the shoulder marker's offset from the spine.
+const _TRUNK_OF_SHOULDER := Vector2(1.0, 0.75)
+# How far behind the trunk's front (m) the shaft is where the bottom hand would
+# take it as that hand lets go: none of it to all of it.
+const _BH_IN_TRUNK_M := Vector2(0.0, 0.06)
 
 # Where the top hand holds a tracked stick whose blade the reach solve put at
 # `blade_local` with its own hand at `reach_hand` (both UpperBody's frame),
@@ -1203,8 +1220,6 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 	# The chest folds over a carried stick the tick the puck arrives, the grip
 	# after: until it has, the top hand alone is the one the empty stick had.
 	var folded: bool = chest_fold() > 0.0
-	if share <= 0.0 and not folded:
-		return _front_hand(reach_hand, blade_local)
 	var tilt: Basis = _level_tilt()
 	var blade: Vector3 = tilt * blade_local
 	var reached: Vector3 = tilt * reach_hand
@@ -1213,7 +1228,7 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 		return reach_hand
 	var free: Vector3 = _free_hand(tilt, blade, length) if folded else reached
 	if share <= 0.0:
-		return tilt.transposed() * free
+		return tilt.transposed() * _ahead_of_trunk(tilt, free, blade)
 	var shoulder: Vector3 = tilt * CarryPostureRules.folded_shoulder(_trunk_shoulder(), fold)
 	var arm: float = _arm_reach()
 	var held: Vector3 = StickHoldRules.top_hand(shoulder, blade, length,
@@ -1223,28 +1238,47 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 	held = StickHoldRules.within_reach(held, blade, shoulder, arm, _HOLD_REACH_BAND)
 	if share < 1.0:
 		held = blade + ((free - blade) / length).slerp((held - blade) / length, share) * length
-	return tilt.transposed() * held
+	return tilt.transposed() * _ahead_of_trunk(tilt, held, blade)
 
 
-# TRIAL: the lone top hand for a blade drawn in under its shoulder: out ahead
-# of the chest, the shaft leaning back to the skates.
-func _front_hand(reach_hand: Vector3, blade_local: Vector3) -> Vector3:
+# `hand` (the level frame `tilt` turns into) kept ahead of the trunk
+# (StickHoldRules.ahead_of_trunk): the trunk as wide as the shoulders, so a
+# hand hanging under its own is clear of it, and as deep as _TRUNK_OF_SHOULDER
+# of that with the fist's own half-width.
+func _ahead_of_trunk(tilt: Basis, hand: Vector3, blade: Vector3) -> Vector3:
+	var shoulder: Vector3 = tilt * _trunk_shoulder()
+	var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, blade,
+			Vector3(0.0, shoulder.y, shoulder.z), _trunk_half(),
+			signf(_skater.shoulder.position.x))
+	if held == hand:
+		return hand
+	# Ahead of a body square to the boards is through them: the hand stops at
+	# the boards' face and the stick reads that much shorter.
+	return tilt * _inside_the_boards(tilt.transposed() * held)
+
+
+# `point` (UpperBody's frame) brought in to the boards' inner face.
+func _inside_the_boards(point: Vector3) -> Vector3:
+	var world: Vector3 = _skater.upper_body_to_global(point)
+	var inside: Vector2 = GameRules.clamp_to_rink_inner(Vector2(world.x, world.z))
+	if inside.x == world.x and inside.y == world.z:
+		return point
+	return _skater.upper_body_to_local(Vector3(inside.x, world.y, inside.y))
+
+
+func _trunk_half() -> Vector2:
+	var wide: float = absf(_skater.shoulder.position.x)
+	return Vector2(wide * _TRUNK_OF_SHOULDER.x,
+			wide * _TRUNK_OF_SHOULDER.y + _skater.hand_sphere_radius)
+
+
+# How far `point` (UpperBody's frame) on the shaft is behind the trunk's front
+# (m), for a hand of the `side` shoulder taking it there.
+func _behind_trunk(point: Vector3, side: float) -> float:
 	var tilt: Basis = _level_tilt()
-	var blade: Vector3 = tilt * blade_local
-	var reached: Vector3 = tilt * reach_hand
-	var shoulder: Vector3 = tilt * arm_shoulder()
-	var d: float = Vector2(blade.x - shoulder.x, blade.z - shoulder.z).length()
-	var w: float = 1.0 - smoothstep(0.35, 0.8, d)
-	var length: float = reached.distance_to(blade)
-	if w <= 0.0 or length < 0.01:
-		return reach_hand
-	var own: float = signf(_skater.shoulder.position.x)
-	var at := Vector2(shoulder.x + own * 0.04, shoulder.z - 0.42)
-	var span: float = minf(at.distance_to(Vector2(blade.x, blade.z)), length * 0.95)
-	var front := Vector3(at.x, blade.y + sqrt(length * length - span * span), at.y)
-	var held: Vector3 = blade + ((reached - blade) / length).slerp(
-			(front - blade).normalized(), w) * length
-	return tilt.transposed() * held
+	var shoulder: Vector3 = tilt * _trunk_shoulder()
+	return StickHoldRules.behind_trunk(tilt * point, Vector3(0.0, shoulder.y, shoulder.z),
+			_trunk_half(), side)
 
 
 # The top hand alone on a stick `length` long whose blade is at `blade` (the

@@ -858,12 +858,11 @@ func test_the_floored_reconstruction_inverts_the_solve() -> void:
 # ── The close choke ──────────────────────────────────────────────────────────
 
 const _REST_DROP: float = HAND_REST_Y - BLADE_Y
-const _CEILING_DROP: float = HAND_Y_MAX - BLADE_Y
 const _CHOKE_MOST: float = 0.3
 
 
 func _choke(d: float) -> float:
-	return TopHandIK.close_choke(d, _REST_DROP, _CEILING_DROP, STICK_LENGTH, _CHOKE_MOST)
+	return TopHandIK.close_choke(d, _REST_DROP, STICK_LENGTH, _CHOKE_MOST)
 
 
 func test_a_blade_past_the_sticks_span_is_held_at_full_length() -> void:
@@ -886,15 +885,15 @@ func test_a_blade_in_close_lowers_the_hand_it_would_have_raised() -> void:
 	assert_gt(choked.hand.y, HAND_REST_Y, "but still above its rest: the shaft stands up too")
 
 
-func test_the_choke_is_gone_by_the_blades_inner_bound() -> void:
-	assert_eq(_choke(STICK_HORIZ_AT_MAX - 0.001), 0.0)
-	assert_eq(_choke(STICK_HORIZ_AT_MAX - 0.2), 0.0)
+func test_a_choked_stick_at_the_blades_inner_bound_has_its_hand_under_the_ceiling() -> void:
+	var d: float = STICK_HORIZ_AT_MAX
+	assert_gt(_choke(d), 0.1, "the closest blade chokes the most")
 	var cfg: TopHandIK.Config = _cfg()
-	var d: float = STICK_HORIZ_AT_MAX + 0.01
 	cfg.stick_length = STICK_LENGTH - _choke(d)
 	var solved: TopHandIK.Result = TopHandIK.solve(
 			Vector3(SHOULDER_OFFSET, 0.0, 0.0), Vector2(SHOULDER_OFFSET, -d), -1.0, cfg)
-	assert_almost_eq(solved.blade.z, -d, 0.0001, "the choked stick reaches no closer")
+	assert_almost_eq(solved.blade.z, -d, 0.0001, "the blade is where the full stick's bound is")
+	assert_lt(solved.hand.y, HAND_Y_MAX - 0.1, "and the hand well under the ceiling")
 
 
 func test_the_choke_has_no_step_and_never_passes_its_cap() -> void:
@@ -903,7 +902,7 @@ func test_the_choke_has_no_step_and_never_passes_its_cap() -> void:
 	while d < STICK_HORIZ_AT_REST + 0.2:
 		d += 0.005
 		var now: float = _choke(d)
-		assert_lt(absf(now - last), 0.005 * TopHandIK.CLOSE_CHOKE_PER_M + 0.0001,
+		assert_lt(absf(now - last), 0.005 * TopHandIK.CLOSE_CHOKE_SHARE + 0.0001,
 				"no step at %.3f" % d)
 		assert_between(now, 0.0, _CHOKE_MOST)
 		last = now
