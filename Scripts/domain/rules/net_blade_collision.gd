@@ -248,7 +248,8 @@ const _REGION_SLACK_M: float = SIDE_EPS_M * 0.5
 # `from_beside` (reaches_from_beside) is a stick held from beside the cage:
 # its blade lying along the side twine with the toe at the back corner is
 # within half a blade of behind, and the back's push would carry the blade
-# through the cage with the shaft across its corner.
+# through the cage with the shaft across its corner. It settles only that
+# corner: a blade behind the cage and not beside it is held by the back.
 #
 # Horizontal: a blade on the ice pressed into the leaning back twine stays on
 # the ice. The front is the open mouth and is never pushed out through.
@@ -291,8 +292,8 @@ static func _exterior_offset(
 			return Vector3.ZERO
 	var reach: float = 0.5 * length + _REGION_SLACK_M
 	var beside: bool = absf(prev.x) >= side_stop - reach
-	var behind: bool = not from_beside and prev.z * end_sign - GameRules.GOAL_LINE_Z \
-			- _back_stop(prev.y, mesh_give) >= -reach
+	var behind: bool = not (from_beside and beside) and prev.z * end_sign \
+			- GameRules.GOAL_LINE_Z - _back_stop(prev.y, mesh_give) >= -reach
 	var best: float = INF
 	var out := Vector3.ZERO
 	if beside:
