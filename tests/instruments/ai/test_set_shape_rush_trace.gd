@@ -180,10 +180,11 @@ func test_trace_v85_z20_c6_lane_nudged() -> void:
 	assert_true(true)
 
 
-# Who the brain names the carrier's and by which read: whether he comes at our
-# net at pace (AIRoleSlots.carrier_owner, each back-line D's cut-off on his
-# line, metres off our net, less is farther out) or not (lane_owner, each D's
-# distance across the ice from his lead).
+# Who the brain names the carrier's and by which read (AIRoleSlots.
+# back_line_owner): the cut-off while he comes at our net at pace with his lead
+# between the pair (each back-line D's cut-off on his line, metres along it,
+# less is farther out), else his lane (each D's distance across the ice from
+# his lead).
 func _owner_at(duel: Object, carrier: int) -> void:
 	var brain: TeamBrain = duel.brains[1]
 	var snap: WorldSnapshot = duel._build_snapshot()
@@ -195,8 +196,14 @@ func _owner_at(duel: Object, carrier: int) -> void:
 	var at_pace: bool = closing >= AIRoleRushD.GAP_UP_CLOSING_M_S
 	var i: int = brain.rush_read.attackers.find(carrier)
 	var lead: Vector3 = brain.rush_read.attacker_leads[i] if i != -1 else cs.position
-	var row: String = "        owner is %d by %s (closing %.1f m/s, lead x %.1f) |" % [
-			brain._pressure_owner_peer, "cut-off" if at_pace else "lane", closing, lead.x]
+	var pair: Array[int] = []
+	for pid: int in US:
+		if AIRoleSlots.is_back_line_d(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)):
+			pair.append(pid)
+	var splits: bool = AIRoleSlots.lead_splits(snap, NET.z, pair, cs.position, lead)
+	var row: String = "        owner is %d by %s (closing %.1f m/s, lead x %.1f%s) |" % [
+			brain._pressure_owner_peer, "cut-off" if at_pace and splits else "lane", closing,
+			lead.x, ", between the pair" if splits else ""]
 	for pid: int in US:
 		if not AIRoleSlots.is_back_line_d(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)):
 			continue
