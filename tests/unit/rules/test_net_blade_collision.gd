@@ -235,6 +235,62 @@ func test_a_stick_inside_pulled_wholly_past_the_footprint_is_held_by_the_side_tw
 			"toe back at the twine's give")
 
 
+# ── Round the back: the stick slides, it does not hang ───────────────────────
+# From outside, the cage is one solid seen from above, and a blade leaves it by
+# the shortest push that clears heel and toe together.
+
+func test_a_blade_behind_the_cage_is_not_held_by_the_side_panels_plane() -> void:
+	# The side panel ends at the back of the cage. A stick that came round the
+	# corner sunk in the twine, its blade now behind the cage, is past it.
+	var back: float = GL + NetGeometry.back_depth_at_height(ICE)
+	var prev := Vector3(-HW - EPS, ICE, back - 0.02)
+	var heel := Vector3(-HW + 0.3, ICE, back + 0.05)
+	assert_false(_resolve(prev, heel, heel).hit(), "nothing stands behind the cage")
+
+
+func test_the_back_twine_holds_a_blade_on_the_ice() -> void:
+	var prev := Vector3(0.0, ICE, GL + 1.6)
+	var heel := Vector3(0.0, ICE, GL + 0.6)
+	assert_almost_eq(_resolve(prev, heel, heel).offset.y, 0.0, EPS,
+			"pushed back, not up the slant")
+
+
+func test_a_blade_swept_across_a_back_corner_slides_round_it() -> void:
+	# A stick reached in from behind, its toe ahead of its heel and past the
+	# back twine, dragged across the corner a centimetre a step. The anchor is
+	# kept the way SkaterIKCoordinator keeps it, from the blade's middle.
+	var back: float = GL + NetGeometry.back_depth_at_height(ICE)
+	var blade := Vector3(-0.20, 0.0, -0.22)
+	var step_m: float = 0.01
+	var held := Vector3(-HW - 0.5, ICE, back)
+	var anchor: Vector3 = held + blade * 0.5
+	var worst_step: float = 0.0
+	var worst_lag: float = 0.0
+	for i: int in range(1, 140):
+		var heel := Vector3(-HW - 0.5 + step_m * i, ICE, back)
+		anchor = NetBladeCollision.side_anchor(anchor, held + blade * 0.5)
+		var now: Vector3 = heel + _resolve(anchor, heel, heel + blade).offset
+		worst_step = maxf(worst_step, now.distance_to(held))
+		worst_lag = maxf(worst_lag, heel.x - now.x)
+		held = now
+		for end: Vector3 in [held, held + blade]:
+			assert_false(absf(end.x) < HW - GIVE - EPS and end.z > GL
+					and NetGeometry.back_plane_distance(end) < -GIVE - EPS,
+					"step %d: an end is through the twine at %s" % [i, end])
+	assert_lt(worst_step, 0.10, "no hop: the blade moves with the drag")
+	assert_lt(worst_lag, 0.15, "and it is never left hanging on the corner")
+	assert_gt(held.x, -HW + 0.8, "it ends up across the back of the cage")
+
+
+func test_a_reach_driven_deep_in_from_beside_never_leaves_by_the_back() -> void:
+	# Nearer the back stop than the side one, but the stick is beside the cage.
+	var prev := Vector3(HW + 0.4, ICE, GL + 0.6)
+	var heel := Vector3(HW - 0.5, ICE, GL + 0.6)
+	var res: NetBladeCollision.Result = _resolve(prev, heel, heel)
+	assert_almost_eq(res.offset.z, 0.0, EPS, "not out through the back")
+	assert_almost_eq(heel.x + res.offset.x, HW - GIVE, EPS, "back out the side it came in by")
+
+
 # ── side_anchor: which side of the mesh the stick is on ──────────────────────
 # A blade pressed into compliant twine sits on either side of the plane, so the
 # next resolve must classify from the contact as a RIGID mesh would have stopped
@@ -384,3 +440,23 @@ func test_the_near_net_distance_bounds_every_ray() -> void:
 			fail_test("a ray from %s meets the net at %.4f inside the bound %.4f" % [origin, t, d])
 			return
 	assert_gt(hits, 500, "the fuzz hit the net")
+
+
+# A blade lying along the side twine, toe at the back corner, its heel driven
+# into the cage: mid-blade is within half a blade of behind, and the back's
+# push is the shorter one.
+func test_a_stick_held_beside_the_cage_is_never_pushed_out_the_back() -> void:
+	var side: float = NetGeometry.cavity_half_width()
+	var back: float = GL + GameRules.NET_DEPTH
+	var prev := Vector3(side + EPS, ICE, back - 0.15)
+	var heel := Vector3(side - 0.45, ICE, back - 0.30)
+	var toe := Vector3(side - 0.45, ICE, back)
+	assert_gt(absf(_resolve(prev, heel, toe).offset.z), 0.1,
+			"with nothing said of the hand the shorter push is the back's")
+	var hand := Vector3(side + 0.1, 1.0, back - 0.4)
+	assert_true(NetBladeCollision.reaches_from_beside(hand, GIVE), "a hand beside the cage")
+	assert_false(NetBladeCollision.reaches_from_beside(
+			Vector3(side + 0.1, 1.0, back + 0.4), GIVE), "and one behind it")
+	NetBladeCollision.resolve(prev, heel, toe, THICK, GIVE, _r, true)
+	assert_almost_eq(_r.offset.z, 0.0, 0.0001, "held from beside, it goes back out the side")
+	assert_gt(_r.offset.x, 0.3, "by the whole of the side's push")

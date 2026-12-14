@@ -28,6 +28,7 @@ var _peak_host_time: float = 0.0      # shared host-time of the retained crest
 var _drop_host_time: float = -1.0     # shared host-time of the drop, -1 until marked
 var _peak_decay: float = 0.0          # m/s per second (set by begin)
 var _valid_window_s: float = 0.0      # auto-end this long after the drop
+var _stick_posed: bool = false        # this tick's blade motion is not a swing
 
 
 # Start retaining the blade-swipe crest for this skater's draw. Called by the
@@ -47,6 +48,14 @@ func begin(peak_decay: float, valid_window_s: float) -> void:
 	_drop_host_time = -1.0
 	_peak_decay = peak_decay
 	_valid_window_s = valid_window_s
+	_stick_posed = false
+
+
+# The game placed the stick this tick (the skate-in to the dot poses it, and
+# squares it up on arrival), so the next update reads the blade as still: a
+# pose jump of a metre in a tick is not a swipe.
+func ignore_tick() -> void:
+	_stick_posed = true
 
 
 # Feed the current input's shared host-clock stamp so the crest is timed by when
@@ -91,6 +100,9 @@ func update(delta: float, blade_world_velocity: Vector3) -> void:
 		_tracking = false
 		return
 	var horiz := Vector3(blade_world_velocity.x, 0.0, blade_world_velocity.z)
+	if _stick_posed:
+		_stick_posed = false
+		horiz = Vector3.ZERO
 	var cur_speed: float = horiz.length()
 	var new_peak: float = FaceoffDrawRules.decay_peak_speed(
 			_peak_speed, cur_speed, _peak_decay, delta)

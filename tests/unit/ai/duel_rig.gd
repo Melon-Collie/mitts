@@ -335,6 +335,8 @@ func _held_hand(arm: Arm, reach_hand: Vector3, blade_local: Vector3, fold: float
 	held = StickHoldRules.reaching(held, reached, blade, sh,
 			length + bottom_reach * SkaterIKCoordinator._HOLD_REACHING_OF_ARM.x,
 			length + bottom_reach * SkaterIKCoordinator._HOLD_REACHING_OF_ARM.y)
+	held = StickHoldRules.crowded(held, reached, blade, sh,
+			SkaterIKCoordinator._HOLD_CROWDED_M.x, SkaterIKCoordinator._HOLD_CROWDED_M.y)
 	held = StickHoldRules.within_reach(held, blade, sh, bottom_reach,
 			SkaterIKCoordinator._HOLD_REACH_BAND)
 	if puck_grip < 1.0:

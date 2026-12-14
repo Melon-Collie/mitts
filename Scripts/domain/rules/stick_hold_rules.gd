@@ -118,6 +118,29 @@ static func reaching(hand: Vector3, reaching_hand: Vector3, blade: Vector3, shou
 	return blade + (stick / length).slerp(reached.normalized(), share) * length
 
 
+# The hand of a stick crowded in on the body. `hand` (from top_hand) turned
+# about the blade toward `reaching_hand` as the blade comes in on it: by how
+# far the blade leads `hand` across the ice along the line from the shoulder
+# to the blade, all of it at `from` (m) and none past `to`. The pocket is out
+# ahead of the hip, and a blade a wall holds in nearer than it would otherwise
+# pass under the hand: the shaft then points back at the body and the blade,
+# which lies along it, faces about. The reach solve's hand is over its
+# shoulder, behind any blade ahead of it.
+static func crowded(hand: Vector3, reaching_hand: Vector3, blade: Vector3, shoulder: Vector3,
+		from: float, to: float) -> Vector3:
+	var aim := Vector2(blade.x - shoulder.x, blade.z - shoulder.z)
+	var away: float = aim.length()
+	var lead: float = Vector2(blade.x - hand.x, blade.z - hand.z).dot(aim / away) \
+			if away > 0.0001 else 0.0
+	var share: float = 1.0 - smoothstep(from, to, lead)
+	var stick: Vector3 = hand - blade
+	var reached: Vector3 = reaching_hand - blade
+	var length: float = stick.length()
+	if share <= 0.0 or length < 0.0001 or reached.length_squared() < 0.00000001:
+		return hand
+	return blade + (stick / length).slerp(reached.normalized(), share) * length
+
+
 # The hand at `hand`, on a stick from the blade at `blade`, brought within
 # `arm` of the shoulder it hangs from where it lies past it: turned about the
 # blade toward the shoulder, so the stick keeps its length, by as little as

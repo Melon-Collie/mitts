@@ -52,6 +52,13 @@ var _header_roster: Array = []
 # matches no peer, so the director keeps its own default.
 var _recording_peer_id: int = 0
 var _recording_skater: Skater = null
+# The ledger as of the playback clock, refilled from the file's snapshots
+# (ReplayPenaltyTrack); the HUD holds this same object.
+var _penalty_ledger := PenaltyLedger.new()
+var _penalty_snaps: Array[Dictionary] = []
+var _team_size: int = GameRules.DEFAULT_TEAM_SIZE
+var _replay_period: int = 1
+var _replay_time_remaining: float = 0.0
 
 
 func _ready() -> void:
@@ -86,6 +93,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	# Restore the global flag so a subsequent live game / lobby session works.
 	NetworkManager.stop_replay_mode()
+	# The pools are the autoload's and outlive this scene: left held, the next
+	# session's cues would never sound.
+	SoundManager.stop_playback()
+	SoundManager.set_playback_paused(false)
 	# Restore mouse mode if the user left free-cam with RMB captured — the
 	# next scene's UI needs a visible cursor. Director.teardown() handles
 	# this via FreeCamera.deactivate() when free is the active mode.
@@ -149,6 +160,7 @@ func _spawn_actors_from_header(header: Dictionary) -> void:
 	_apply_crowd_colors()
 
 	_recording_peer_id = _entry_int(header, "recorded_by_peer_id", 0)
+	_team_size = _entry_int(header, "team_size", GameRules.DEFAULT_TEAM_SIZE)
 	_header_roster = header.get("roster", []) as Array
 	for entry: Variant in _header_roster:
 		_spawn_skater_from_roster(entry as Dictionary)
@@ -322,6 +334,7 @@ func _start_playback(frames: Array) -> void:
 	_driver = FileReplayDriver.new()
 	add_child(_driver)
 	_driver.setup(_codec, _records, _puck, _goalie_controllers, frames)
+	_penalty_snaps = ReplayPenaltyTrack.snapshots(_driver.get_events())
 	_driver.event_emitted.connect(_on_replay_event)
 	_driver.roster_rebuild_requested.connect(_on_roster_rebuild)
 	# Track the recorded phase for the is_faceoff_prep() stub below — the
@@ -333,11 +346,16 @@ func _start_playback(frames: Array) -> void:
 	# instead of panning across the rink from wherever play stopped.
 	_driver.playback_discontinuity.connect(
 			func() -> void: _camera_director.on_playback_discontinuity())
+	_driver.seeked.connect(_on_seeked)
+	_driver.paused_changed.connect(_on_paused_changed)
 	_driver.play()
 
 
 func _on_replay_game_state(gs: Dictionary) -> void:
 	_replay_phase = int(gs.get("phase", -1))
+	_replay_period = int(gs.get("period", 1))
+	_replay_time_remaining = float(gs.get("time_remaining", 0.0))
+	_refill_penalties()
 	# Drive the arena scoreboard from the recorded game state — score, clock,
 	# period, and the phase-selected page (GOAL during celebrations, BREAK
 	# between periods, FINAL at game over) all track the playback clock.
@@ -345,30 +363,100 @@ func _on_replay_game_state(gs: Dictionary) -> void:
 		_jumbotron.apply_replay_game_state(gs)
 
 
+# A jump in time: nothing sounding or drifting from the old clock belongs to
+# the new one. The scoreboard's goal page is the one thing a crossed goal
+# leaves behind, so it is refilled from the last goal before the clock.
+func _on_seeked() -> void:
+	SoundManager.stop_playback()
+	if _crowd != null:
+		_crowd.stop_cheer()
+	_refill_penalties()
+	ReplayEffectClock.clear(_effect_emitters())
+	# A rebuild's respawned emitters start at full rate.
+	_hold_effects(_driver.is_paused())
+	if _jumbotron != null:
+		var goal: Dictionary = last_goal_before(_driver.get_events(), _driver.get_virtual_clock())
+		if not goal.is_empty():
+			_jumbotron.show_goal(str(goal.get("scorer", "")),
+					clampi(int(goal.get("scoring_team_id", 0)), 0, 1))
+
+
+# The newest goal event at or before `clock`, or {} when there is none.
+static func last_goal_before(events: Array[Dictionary], clock: float) -> Dictionary:
+	var found: Dictionary = {}
+	for event: Dictionary in events:
+		if event.host_ts > clock:
+			break
+		var data: Dictionary = event.data
+		if data.get("kind", "") == "goal":
+			found = data
+	return found
+
+
+func _refill_penalties() -> void:
+	ReplayPenaltyTrack.fill(_penalty_ledger, _penalty_snaps, _driver.get_virtual_clock(),
+			_replay_period, _replay_time_remaining)
+
+
+func _on_paused_changed(paused: bool) -> void:
+	SoundManager.set_playback_paused(paused)
+	if _crowd != null:
+		_crowd.set_cheer_paused(paused)
+	_hold_effects(paused)
+
+
+# A paused frame is one instant: the particles hang where they are and the
+# puck's spin (stepped from its own tick, off its drawn position) stops with it.
+func _hold_effects(paused: bool) -> void:
+	ReplayEffectClock.set_held(_effect_emitters(), paused)
+	if _puck != null:
+		_puck.set_physics_process(not paused)
+
+
+# Collected on each use rather than kept: the roster respawns on a seek and
+# the arena rebuilds its own emitters, and a pause or a seek is rare enough to
+# pay for the walk.
+func _effect_emitters() -> Array[Node]:
+	return ReplayEffectClock.collect(self)
+
+
 # Dispatch on event kind so the viewer stays in sync with mid-game roster
 # changes (player_joined / player_left); everything else is an audio / VFX
 # event replayed onto the actors.
 func _on_replay_event(event: Dictionary) -> void:
+	if _apply_roster_event(event):
+		return
+	# A call assessed at a whistle changes the ledger with the game clock
+	# stopped, so the game state alone would not refill it.
+	if event.get("kind", "") == ReplayPenaltyTrack.KIND:
+		_refill_penalties()
+		return
+	# Audio + body-check VFX events. Goal events flow through too — the
+	# replayer ignores kinds it has no handler for.
+	ReplayEventReplayer.dispatch_with_records(event, _records)
+	# Crowd cheer + ambient duck on replayed goals — the live
+	# GameManager.goal_scored that drives this in a real game doesn't
+	# fire offline, so trigger it off the recorded goal event here.
+	if event.get("kind", "") == "goal":
+		if _crowd != null:
+			_crowd.cheer()
+		# Fill the jumbotron's GOAL page (scorer name + team flash); the
+		# page itself is selected by the recorded phase.
+		if _jumbotron != null:
+			_jumbotron.show_goal(str(event.get("scorer", "")),
+					clampi(int(event.get("scoring_team_id", 0)), 0, 1))
+
+
+# True when `event` was a join or a leave, which is then applied.
+func _apply_roster_event(event: Dictionary) -> bool:
 	var kind: String = event.get("kind", "")
 	if kind == "player_joined":
 		_spawn_skater_from_roster(event)
-	elif kind == "player_left":
+		return true
+	if kind == "player_left":
 		_despawn_skater(int(event.get("peer_id", -1)))
-	else:
-		# Audio + body-check VFX events. Goal events flow through too — the
-		# replayer ignores kinds it has no handler for.
-		ReplayEventReplayer.dispatch_with_records(event, _records)
-		# Crowd cheer + ambient duck on replayed goals — the live
-		# GameManager.goal_scored that drives this in a real game doesn't
-		# fire offline, so trigger it off the recorded goal event here.
-		if kind == "goal":
-			if _crowd != null:
-				_crowd.cheer()
-			# Fill the jumbotron's GOAL page (scorer name + team flash); the
-			# page itself is selected by the recorded phase.
-			if _jumbotron != null:
-				_jumbotron.show_goal(str(event.get("scorer", "")),
-						clampi(int(event.get("scoring_team_id", 0)), 0, 1))
+		return true
+	return false
 
 
 func _despawn_skater(peer_id: int) -> void:
@@ -384,9 +472,9 @@ func _despawn_skater(peer_id: int) -> void:
 		_recording_skater = null
 
 
-# Backward seek: tear down every actor, respawn the header roster, replay
-# the events stream up to the new clock so any mid-game joins/leaves that
-# happened before the seek target are reflected in the visible roster.
+# A seek across a join or a leave: tear down every skater, respawn the header
+# roster, then apply the joins and leaves up to the new clock. Only those: the
+# other events are sounds and bursts of moments the seek jumped over.
 func _on_roster_rebuild(events_through_t: Array) -> void:
 	# Snapshot keys before iterating — _despawn_skater erases from _records.
 	var current_peers: Array = _records.keys()
@@ -395,7 +483,7 @@ func _on_roster_rebuild(events_through_t: Array) -> void:
 	for entry: Variant in _header_roster:
 		_spawn_skater_from_roster(entry as Dictionary)
 	for event: Variant in events_through_t:
-		_on_replay_event(event as Dictionary)
+		_apply_roster_event(event as Dictionary)
 
 
 func _mount_hud(header: Dictionary) -> void:
@@ -406,6 +494,14 @@ func _mount_hud(header: Dictionary) -> void:
 		_home_color_slot, _away_color_slot, _num_periods,
 		Callable(self, "_scoreboard_players"),
 		Callable(self, "_scoreboard_period_scores"))
+	_hud.show_penalties(_penalty_ledger, _team_size, _peer_name,
+			ReplayPenaltyTrack.spans(_penalty_snaps, _team_size,
+					_driver.get_start_ts() + _driver.get_duration()))
+
+
+func _peer_name(peer_id: int) -> String:
+	var record: PlayerRecord = _records.get(peer_id)
+	return record.display_name() if record != null else ""
 
 
 # ── Tab-scoreboard data providers ────────────────────────────────────────────

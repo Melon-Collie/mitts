@@ -229,6 +229,8 @@ Plumbing: `skater_agent_state_machine.gd:apply_profile` → SM field → (roles)
 | `ties_sticks` | cognition | F / T / T | `skater_agent_stick_play.gd:tie_aim`, `tie_yank_aim` |
 | `blocks_shots` | cognition | F / T / T | `apply_shot_block` |
 | `one_touches` | cognition | F / T / T | `skater_agent_one_touch.gd:update` |
+| `strike_aim_error_rad` | precision | 0 / 0.17 / 0.09 | `skater_agent_one_touch.gd:_commits` (the swing's line) |
+| `strike_timing_error_s` | precision | 0 / 0.05 / 0.025 | `skater_agent_one_touch.gd:update` (when the sweep starts) |
 | `ties_up_arms` | cognition | F / T / T | `ai_fight_brain.gd:decide` (catching his punch, swapping out of a tie) |
 
 Not tier knobs: aim slew (`apply_capabilities` → `_apply_aim_slew`, real blade speed); every `AISkaterCaps` build number.

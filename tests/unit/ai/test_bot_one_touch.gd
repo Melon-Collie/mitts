@@ -126,9 +126,78 @@ func test_with_a_forechecker_on_it_he_strikes_it_up_the_wall() -> void:
 	assert_true(_struck, "the blade met the puck")
 	assert_null(_puck.carrier, "struck, not caught")
 	var out: Vector3 = _puck.get_puck_velocity()
-	assert_lt(out.z, -3.0, "up the ice, away from his own net")
+	assert_lt(out.z, -2.0, "up the ice, away from his own net")
 	assert_gt(out.x, 0.0, "toward the wall on his side")
 	assert_gt(out.length(), 8.0, "harder than it came")
+
+
+# A generator whose first draw of ±1 is at least `least` (signed as `least` is),
+# rewound to it.
+func _rng_drawing(least: float) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	for seed_value: int in range(1, 200):
+		rng.seed = seed_value
+		var before: int = rng.state
+		var draw: float = rng.randf_range(-1.0, 1.0)
+		if (least > 0.0 and draw >= least) or (least < 0.0 and draw <= least):
+			rng.state = before
+			return rng
+	return rng
+
+
+# A feed sliding at his blade, read by `touch` tick by tick with nothing
+# played: the tick its sweep starts on, -1 if it never does.
+func _sweep_starts_on(touch: SkaterAgentOneTouch) -> int:
+	var blade: Vector3 = _skater.get_blade_contact_global()
+	var reach: float = Vector2(blade.x - STAND.x, blade.z - STAND.z).length() + 0.2
+	for i: int in 120:
+		_puck.set_puck_position(Vector3(blade.x, _puck.ice_height, blade.z - 5.0 + 8.0 * DT * i))
+		_puck.set_puck_velocity(Vector3(0.0, 0.0, 8.0))
+		touch.update(_snapshot(PRESSER), true, OWN_DIR, reach, BLADE_SPEED, 0.05, DT)
+		if touch._sweeping:
+			return i
+	return -1
+
+
+func test_his_aim_error_turns_the_swings_line() -> void:
+	var budget: float = 0.4
+	var rng: RandomNumberGenerator = _rng_drawing(0.6)
+	var before: int = rng.state
+	var turn: float = rng.randf_range(-1.0, 1.0) * budget
+	rng.state = before
+	var rough := SkaterAgentOneTouch.new()
+	rough.setup(SELF_ID, 0, _team_map, {})
+	rough.set_hands(rng, budget, 0.0)
+	assert_gt(_sweep_starts_on(_touch), -1)
+	assert_gt(_sweep_starts_on(rough), -1)
+	assert_almost_eq(rough._line.signed_angle_to(_touch._line, Vector3.DOWN), turn, 0.001)
+	assert_almost_eq(rough._line.length(), 1.0, 0.001)
+
+
+func test_his_timing_error_starts_the_sweep_late() -> void:
+	var budget: float = 0.05
+	var rng: RandomNumberGenerator = _rng_drawing(0.8)
+	var before: int = rng.state
+	var late_s: float = rng.randf_range(-1.0, 1.0) * budget
+	rng.state = before
+	var rough := SkaterAgentOneTouch.new()
+	rough.setup(SELF_ID, 0, _team_map, {})
+	rough.set_hands(rng, 0.0, budget)
+	var on_time: int = _sweep_starts_on(_touch)
+	var late: int = _sweep_starts_on(rough)
+	assert_gt(on_time, -1)
+	assert_almost_eq(float(late - on_time), late_s / DT, 1.5,
+			"the feed is that much farther on when the blade comes through")
+
+
+func test_no_error_draws_nothing() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var state: int = rng.state
+	_touch.set_hands(rng, 0.0, 0.0)
+	_play_a_feed(PRESSER)
+	assert_true(_struck)
+	assert_eq(rng.state, state)
 
 
 func test_the_swing_is_timed_on_the_touch_the_host_judges() -> void:

@@ -172,6 +172,16 @@ func test_cognition_gates_close_down_the_tiers() -> void:
 	assert_false(easy.one_touches, "Easy always goes to catch it")
 
 
+func test_the_strike_is_rougher_than_a_set_shot_and_rougher_down_the_tiers() -> void:
+	var hard: BotSkillProfile = BotSkillProfile.hard()
+	var normal: BotSkillProfile = BotSkillProfile.normal()
+	assert_gt(hard.strike_aim_error_rad, hard.shot_aim_error_rad)
+	assert_gt(normal.strike_aim_error_rad, normal.shot_aim_error_rad)
+	assert_gt(normal.strike_aim_error_rad, hard.strike_aim_error_rad)
+	assert_gt(hard.strike_timing_error_s, 0.0)
+	assert_gt(normal.strike_timing_error_s, hard.strike_timing_error_s)
+
+
 func test_pass_error_never_exceeds_shot_error() -> void:
 	# The split's whole point: completed passes are fun to play against, every
 	# shot going in is not — so a tier may never spray its passes harder than

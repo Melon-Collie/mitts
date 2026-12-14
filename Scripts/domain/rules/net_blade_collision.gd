@@ -39,10 +39,10 @@ class Result:
 
 
 # Resolve the blade segment against the near end's net. `prev` is used only to
-# classify which side of the two-sided twine the stick is on, and must be a
-# side_anchor rather than a raw contact (SkaterIKCoordinator keeps it): a contact
-# pressed into the twine sits on either side of the plane, and classifying from
-# that flips the face holding the stick.
+# classify where the stick is (inside the cage, beside it, behind it), and must
+# be a side_anchor rather than a raw contact (SkaterIKCoordinator keeps it): a
+# contact pressed into the twine sits on either side of the plane, and
+# classifying from that flips the face holding the stick.
 #
 # `half_thickness` is the blade's own reach perpendicular to the segment;
 # `mesh_give` is how deep the twine lets it sink before stopping.
@@ -54,7 +54,8 @@ static func resolve(
 		toe: Vector3,
 		half_thickness: float,
 		mesh_give: float,
-		result: Result) -> bool:
+		result: Result,
+		from_beside: bool = false) -> bool:
 	result.offset = Vector3.ZERO
 	result.pipe_normal = Vector3.ZERO
 	# A stick above the crossbar is over the net, not in it — the roof twine is
@@ -108,19 +109,23 @@ static func resolve(
 	# ── Twine: compliant, and two-sided like the mesh it models ──────────────
 	# The surface the blade stops at is the twine pushed back by `mesh_give`, so
 	# the stick visibly sinks into the mesh instead of skidding along an invisible
-	# hard wall standing off it.
-	# Each end measured on its own, and the larger correction adopted, exactly as
-	# the board clamp does across heel and toe — one translation has to satisfy
-	# both ends. Measuring the toe after the heel's shift instead reports only the
-	# toe's REMAINING overrun, which then loses to the heel's and leaves the toe
-	# that far through the mesh.
-	var offset := Vector3.ZERO
-	if heel.y <= GameRules.NET_HEIGHT:
-		offset = _twine_offset(prev, heel, interior, mesh_give, end_z)
-	if toe.y <= GameRules.NET_HEIGHT:
-		var toe_offset: Vector3 = _twine_offset(prev, toe, interior, mesh_give, end_z)
+	# hard wall standing off it. An end over the bar is over the net: the other
+	# end stands in for it.
+	var low_heel: Vector3 = heel if heel.y <= GameRules.NET_HEIGHT else toe
+	var low_toe: Vector3 = toe if toe.y <= GameRules.NET_HEIGHT else heel
+	var offset: Vector3
+	if interior:
+		# Each end measured on its own, and the larger correction adopted, exactly
+		# as the board clamp does across heel and toe — one translation has to
+		# satisfy both ends. Measuring the toe after the heel's shift instead
+		# reports only the toe's REMAINING overrun, which then loses to the heel's
+		# and leaves the toe that far through the mesh.
+		offset = _interior_offset(low_heel, mesh_give, end_z)
+		var toe_offset: Vector3 = _interior_offset(low_toe, mesh_give, end_z)
 		if toe_offset.length_squared() > offset.length_squared():
 			offset = toe_offset
+	else:
+		offset = _exterior_offset(prev, low_heel, low_toe, mesh_give, end_z, from_beside)
 	if offset == Vector3.ZERO:
 		return false
 	result.offset = offset
@@ -144,8 +149,10 @@ static func side_anchor(anchor: Vector3, contact: Vector3) -> Vector3:
 	if anchor.distance_squared_to(contact) > TELEPORT_M * TELEPORT_M \
 			or contact.y > GameRules.NET_HEIGHT:
 		return contact
-	return contact + _twine_offset(anchor, contact, NetGeometry.interior_or_mouth(anchor),
-			-SIDE_EPS_M, NetGeometry.near_end_z(contact.z))
+	var end_z: float = NetGeometry.near_end_z(contact.z)
+	if NetGeometry.interior_or_mouth(anchor):
+		return contact + _interior_offset(contact, -SIDE_EPS_M, end_z)
+	return contact + _exterior_offset(anchor, contact, contact, -SIDE_EPS_M, end_z, false)
 
 
 # Blade vs a mouth-corner bend. Samples the blade at its closest approach to the
@@ -178,52 +185,114 @@ static func _resolve_bend(
 	return true
 
 
-# Correction that puts a single blade point back outside the compliant twine.
-# Interior and exterior faces come from ONE plane per surface (the slanted back,
-# the straight sides), so a stick pressing from either side is stopped at the
-# mesh rather than pulled through it.
-static func _twine_offset(
-		prev: Vector3,
-		point: Vector3,
-		interior: bool,
-		mesh_give: float,
-		end_z: float) -> Vector3:
+# Correction that holds a single blade point of a stick INSIDE the cage within
+# the compliant twine: the back and the sides each stop it `mesh_give` past
+# their plane.
+static func _interior_offset(point: Vector3, mesh_give: float, end_z: float) -> Vector3:
+	var az: float = absf(point.z)
+	if az <= GameRules.GOAL_LINE_Z:
+		return Vector3.ZERO  # in the open mouth — nothing to collide with
+	var out := Vector3.ZERO
+	var back_limit: float = GameRules.GOAL_LINE_Z \
+			+ NetGeometry.back_depth_at_height(point.y) + mesh_give
+	if az > back_limit:
+		out.z = signf(end_z) * back_limit - point.z
+	var side_limit: float = NetGeometry.cavity_half_width() + mesh_give
+	if absf(point.x) > side_limit:
+		out.x = signf(point.x) * side_limit - point.x
+	return out
+
+
+# Whether a stick held at `hand` comes at the cage from beside it: the hand
+# outside a side twine and short of the back, seen from above.
+static func reaches_from_beside(hand: Vector3, mesh_give: float) -> bool:
+	var depth: float = absf(hand.z) - GameRules.GOAL_LINE_Z
+	return absf(hand.x) >= NetGeometry.cavity_half_width() - mesh_give \
+			and depth < _back_stop(0.0, mesh_give)
+
+
+# Depth past the goal line at which the back twine stops a stick pressing on it
+# from behind at height `y`: the slanted plane, `mesh_give` in along its normal.
+static func _back_stop(y: float, mesh_give: float) -> float:
+	return GameRules.NET_DEPTH + NetGeometry.BACK_SLOPE * y \
+			- mesh_give * NetGeometry.back_plane_norm()
+
+
+# Room the anchor's region tests allow for roundoff: side_anchor leaves the
+# anchor exactly on a stop.
+const _REGION_SLACK_M: float = SIDE_EPS_M * 0.5
+
+
+# Correction that puts the blade segment `a` → `b` of a stick OUTSIDE the cage
+# back outside its twine. Seen from above the cage is a box, the side and back
+# stops `mesh_give` inside the twine, and the blade leaves it by the shortest
+# horizontal push that clears the WHOLE segment: off a side, off the back, or
+# along the blade's own normal off a back corner. That third one is the blade
+# sliding round the corner: it starts from nothing as the corner touches the
+# blade and hands over to a face as an end reaches the corner, where a blade
+# held to one face at a time hangs on the corner until it jumps to the other.
+#
+# `prev` (a side_anchor) says which pushes a stick could have come in by: off a
+# side only from beside it, off the back only from behind it. It is mid-blade,
+# so it is beside or behind when it is within half the blade of being so. That
+# is what stops a reach driven deep in from beside the cage leaving by the back.
+#
+# `from_beside` (reaches_from_beside) is a stick whose hand is beside the cage:
+# its blade lying along the side twine with the toe at the back corner is
+# within half a blade of behind, and the back's push would carry the blade
+# through the cage with the shaft across its corner.
+#
+# Horizontal: a blade on the ice pressed into the leaning back twine stays on
+# the ice. The front is the open mouth and is never pushed out through.
+static func _exterior_offset(
+		prev: Vector3, a: Vector3, b: Vector3, mesh_give: float, end_z: float,
+		from_beside: bool) -> Vector3:
 	var end_sign: float = signf(end_z)
-	# Twine depth is measured on the blade's own line. half_thickness is a pipe
-	# concern — iron is 3 cm across and the millimetres matter there; against a
-	# compliant panel that gives 12 cm they are noise, and folding them in would
-	# only make `mesh_give` mean something other than what it says.
-	var give: float = mesh_give
-	if interior:
-		var az: float = absf(point.z)
-		if az <= GameRules.GOAL_LINE_Z:
-			return Vector3.ZERO  # in the open mouth — nothing to collide with
-		var out := Vector3.ZERO
-		var back_limit: float = GameRules.GOAL_LINE_Z \
-				+ NetGeometry.back_depth_at_height(point.y) + give
-		if az > back_limit:
-			out.z = end_sign * back_limit - point.z
-		var side_limit: float = NetGeometry.cavity_half_width() + give
-		if absf(point.x) > side_limit:
-			out.x = signf(point.x) * side_limit - point.x
-		return out
-	# EXTERIOR. Which face applies is read from the side the segment START was on,
-	# mirroring PuckGeometryCollision.resolve_net_panels — without that, a stick
-	# reaching in from BESIDE the cage (in front of the back plane, but laterally
-	# outside) is mistaken for one pressing the back mesh and gets shoved along the
-	# slant instead of stopping in the side twine.
-	if NetGeometry.back_plane_distance(prev) >= 0.0 \
-			and NetGeometry.within_back_panel(point.x, give):
-		# Behind the back twine, pressing on it. Ejected along the mesh's own
-		# leaning normal, so the stick stops on the VISIBLE twine at its own height
-		# rather than being pulled through into the cavity.
-		var back_dist: float = NetGeometry.back_plane_distance(point)
-		if back_dist < -give:
-			return NetGeometry.back_plane_normal(end_sign) * (-give - back_dist)
+	var depth_a: float = a.z * end_sign - GameRules.GOAL_LINE_Z
+	var depth_b: float = b.z * end_sign - GameRules.GOAL_LINE_Z
+	if depth_a <= 0.0 and depth_b <= 0.0:
 		return Vector3.ZERO
-	var surface: float = NetGeometry.cavity_half_width()
-	var side_stop: float = surface - give
-	if absf(prev.x) >= surface and absf(point.x) < side_stop \
-			and absf(point.z) > GameRules.GOAL_LINE_Z:
-		return Vector3(signf(prev.x) * side_stop - point.x, 0.0, 0.0)
-	return Vector3.ZERO
+	var side_stop: float = NetGeometry.cavity_half_width() - mesh_give
+	var x_lo: float = minf(a.x, b.x)
+	var x_hi: float = maxf(a.x, b.x)
+	if x_lo >= side_stop or x_hi <= -side_stop:
+		return Vector3.ZERO
+	# Each end's distance behind the back stop at its own height, negative in
+	# front of it. With x it is the frame the box is square in.
+	var behind_a: float = depth_a - _back_stop(a.y, mesh_give)
+	var behind_b: float = depth_b - _back_stop(b.y, mesh_give)
+	var back_push: float = -minf(behind_a, behind_b)
+	if back_push <= 0.0:
+		return Vector3.ZERO
+	var span := Vector2(b.x - a.x, behind_b - behind_a)
+	var length: float = span.length()
+	# The blade's normal, turned to face out of the back.
+	var normal := Vector2.ZERO
+	var corner_push: float = INF
+	if length > 0.000001:
+		normal = Vector2(-span.y, span.x) / length
+		if normal.y < 0.0:
+			normal = -normal
+		var along: float = normal.x * a.x + normal.y * behind_a
+		# The box's reach along the normal is a back corner one way and a front
+		# corner the other; a blade past either touches nothing.
+		corner_push = side_stop * absf(normal.x) - along
+		var front: float = -side_stop * absf(normal.x) \
+				- normal.y * _back_stop(minf(a.y, b.y), mesh_give)
+		if corner_push <= 0.0 or along <= front:
+			return Vector3.ZERO
+	var reach: float = 0.5 * length + _REGION_SLACK_M
+	var beside: bool = absf(prev.x) >= side_stop - reach
+	var behind: bool = not from_beside and prev.z * end_sign - GameRules.GOAL_LINE_Z \
+			- _back_stop(prev.y, mesh_give) >= -reach
+	var best: float = INF
+	var out := Vector3.ZERO
+	if beside:
+		best = side_stop - x_lo if prev.x > 0.0 else x_hi + side_stop
+		out = Vector3(signf(prev.x) * best, 0.0, 0.0)
+	if behind and back_push < best:
+		best = back_push
+		out = Vector3(0.0, 0.0, end_sign * back_push)
+	if beside and behind and normal.y > 0.000001 and corner_push < best:
+		out = Vector3(normal.x * corner_push, 0.0, end_sign * normal.y * corner_push)
+	return out

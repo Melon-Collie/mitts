@@ -213,3 +213,19 @@ func test_a_choked_sticks_butt_comes_ahead_of_the_trunk_with_the_hand() -> void:
 	assert_almost_eq(StickHoldRules.behind_trunk(end, SPINE_TOP, TRUNK_HALF, OWN), 0.0, 0.02,
 			"and the butt is clear of the trunk's front")
 	assert_almost_eq(held.distance_to(blade), hand.distance_to(blade), 0.0001)
+
+
+func test_a_crowded_hand_never_passes_over_the_blade() -> void:
+	var shoulder := Vector3(0.0, 1.4, 0.0)
+	var reaching := Vector3(0.0, 1.2, -0.05)
+	var pocket := Vector3(0.0, 0.95, -0.35)
+	var clear := Vector3(0.0, 0.0, -1.2)
+	assert_eq(StickHoldRules.crowded(pocket, reaching, clear, shoulder, 0.1, 0.3), pocket,
+			"a blade well out ahead of the hand leaves the pocket alone")
+	for i: int in 60:
+		var blade := Vector3(0.0, 0.0, -0.7 + 0.01 * float(i))
+		var hand: Vector3 = StickHoldRules.crowded(pocket, reaching, blade, shoulder, 0.1, 0.3)
+		var lead: float = hand.z - blade.z
+		assert_gt(lead, 0.0, "the hand stays behind a blade at %.2f" % blade.z)
+		assert_almost_eq((hand - blade).length(), (pocket - blade).length(), 0.0001,
+				"and the stick keeps its length")

@@ -23,6 +23,13 @@ const PUMP_HANDOFF_S: float = 0.15
 # Times the goalie is resolved again against the arm rebuilt for a clamped
 # blade: each rebuild turns the toe, so the hold settles over a few.
 const GOALIE_SETTLE_PASSES: int = 4
+# How much thinner (m) the blade each of those passes tests is than the one
+# the resolve before it held off him: a resolve leaves the blade on a face of
+# his gear, where rounding alone would say which side of the face it is on.
+const GOALIE_SETTLE_SKIN_M: float = 0.0001
+# Halvings of the net's push (_net_push): the last is under a centimetre of
+# the deepest push a blade takes.
+const NET_PUSH_STEPS: int = 6
 
 # ── References ────────────────────────────────────────────────────────────────
 var _skater: Skater = null
@@ -102,6 +109,8 @@ var _cached_bottom_cfg: BottomHandIK.Config = null
 var _two_hand_scratch := TopHandIK.Result.new()
 var _ik_result := TopHandIK.Result.new()
 var _net_result := NetBladeCollision.Result.new()
+# Scratch for _net_push's trials.
+var _net_probe := NetBladeCollision.Result.new()
 # See resolve_blade_against_net.
 var _net_side_anchor: Vector3 = Vector3.ZERO
 var _has_net_side_anchor: bool = false
@@ -248,6 +257,7 @@ func _sync_hold_config() -> void:
 		"edge_band": StickHoldRules.EDGE_BAND_M, "rest_band": StickHoldRules.REST_BAND_M,
 		"draw_from_lo": StickHoldRules.DRAW_FROM.x, "draw_from_hi": StickHoldRules.DRAW_FROM.y,
 		"reaching_from": _HOLD_REACHING_OF_ARM.x, "reaching_to": _HOLD_REACHING_OF_ARM.y,
+		"crowded_from": _HOLD_CROWDED_M.x, "crowded_to": _HOLD_CROWDED_M.y,
 		"reach_band": _HOLD_REACH_BAND,
 		"trunk_half_x": _trunk_half().x, "trunk_half_y": _trunk_half().y,
 		"trunk_band": StickHoldRules.TRUNK_BAND_M,
@@ -623,15 +633,16 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 	# The goalie, then the net, both pure collision: neither strips.
 	# All work in world space; convert back once at the end.
 	var heel_world: Vector3 = _skater.upper_body_to_global(wall_clamped)
-	var clamped_heel: Vector3 = heel_world + resolve_blade_against_goalies(heel_world,
-			_skater.upper_body_to_global(hand_local))
+	var hand_world: Vector3 = _skater.upper_body_to_global(hand_local)
+	var clamped_heel: Vector3 = heel_world + resolve_blade_against_goalies(heel_world, hand_world)
 	# The net is pure collision here — no strip, no legality. The blade stops on
 	# iron and sinks into twine; whether the PUCK survives that is the puck's own
 	# collision to resolve (SkaterController._collide_pinned_puck_with_net), which
 	# is the only place that can answer it correctly since the puck rides a pin
 	# OFF the blade. The blade is a segment here, so heel and toe are tested
 	# directly rather than through a mid-blade contact-point proxy.
-	clamped_heel += resolve_blade_against_net(clamped_heel).offset
+	_advance_net_anchor()
+	clamped_heel += _net_push(clamped_heel, hand_world, blade_side_sign)
 	if clamped_heel != heel_world:
 		wall_clamped = _skater.upper_body_to_local(clamped_heel)
 
@@ -648,10 +659,11 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 		hand_local = _held_hand(arm.hand, arm.blade, ready_fold(), hold.grip())
 		# The rebuilt hand turns the blade along its new shaft, and the toe with it,
 		# which can swing it into the goalie the first resolve held it off.
-		for _settle: int in GOALIE_SETTLE_PASSES:
+		for settle: int in GOALIE_SETTLE_PASSES:
 			var settled_heel: Vector3 = _skater.upper_body_to_global(arm.blade)
-			var more: Vector3 = resolve_blade_against_goalies(settled_heel,
-					_skater.upper_body_to_global(hand_local))
+			var settled_hand: Vector3 = _skater.upper_body_to_global(hand_local)
+			var more: Vector3 = resolve_blade_against_goalies(settled_heel, settled_hand,
+					GOALIE_SETTLE_SKIN_M * float(settle + 1))
 			if more == Vector3.ZERO:
 				break
 			arm = _arm_for_clamped_blade(_skater.upper_body_to_local(settled_heel + more),
@@ -1227,6 +1239,11 @@ const _HOLD_LIFT_M := Vector2(0.1, 0.3)
 # (StickHoldRules.reaching): both hands' carry ends about half out, and the
 # one-handed reach is all of it.
 const _HOLD_REACHING_OF_ARM := Vector2(0.5, 0.9)
+# How far the blade leads the pocket's hand across the ice (m) as the hand
+# gives the pocket up for the reach solve's own (StickHoldRules.crowded): a
+# carry's blade leads it by half a metre and more, so only a blade a wall or
+# the net holds in under the hands comes this near.
+const _HOLD_CROWDED_M := Vector2(0.1, 0.3)
 # The corner (radians of the stick's turn about its blade) over which a held
 # hand at the arm's reach starts coming round toward its shoulder.
 const _HOLD_REACH_BAND: float = 0.1
@@ -1267,6 +1284,8 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 			signf(_skater.shoulder.position.x), _hold_config())
 	held = StickHoldRules.reaching(held, reached, blade, shoulder,
 			length + arm * _HOLD_REACHING_OF_ARM.x, length + arm * _HOLD_REACHING_OF_ARM.y)
+	held = StickHoldRules.crowded(held, reached, blade, shoulder,
+			_HOLD_CROWDED_M.x, _HOLD_CROWDED_M.y)
 	held = StickHoldRules.within_reach(held, blade, shoulder, arm, _HOLD_REACH_BAND)
 	if share < 1.0:
 		held = blade + ((free - blade) / length).slerp((held - blade) / length, share) * length
@@ -1703,6 +1722,61 @@ func resolve_blade_against_net(heel_world: Vector3) -> NetBladeCollision.Result:
 			_net_result)
 	return _net_result
 
+func _advance_net_anchor() -> void:
+	var prev: Vector3 = _skater.get_prev_blade_contact_global()
+	_net_side_anchor = NetBladeCollision.side_anchor(_net_side_anchor, prev) \
+			if _has_net_side_anchor else prev
+	_has_net_side_anchor = true
+
+
+# The tracked stick's push out of the net for a heel at `heel_world` under the
+# hand at `hand_world`. The blade lies along the shaft from this tick's hand,
+# and the push turns it about that hand as it brings the heel in: a body close
+# on the net has its hand nearer the twine than the blade is long, and the
+# whole of the push carries the heel back past the hand, which faces the blade
+# about. So the least of the push that clears the blade as the pass will leave
+# it (_held_in_net), found by halving.
+func _net_push(heel_world: Vector3, hand_world: Vector3, blade_side_sign: float) -> Vector3:
+	if not _in_net(heel_world, hand_world, _net_result):
+		return Vector3.ZERO
+	var full: Vector3 = _net_result.offset
+	if _held_in_net(heel_world + full, blade_side_sign):
+		return full
+	var clear: float = 1.0
+	var held: float = 0.0
+	for _step: int in NET_PUSH_STEPS:
+		var mid: float = (clear + held) * 0.5
+		if _held_in_net(heel_world + full * mid, blade_side_sign):
+			held = mid
+		else:
+			clear = mid
+	return full * clear
+
+
+# Whether the net holds the stick as the pass will leave it with its heel moved
+# to `heel_world`: the arm rebuilt for that blade and the hand held on it, which
+# is the hand the blade then lies from.
+func _held_in_net(heel_world: Vector3, blade_side_sign: float) -> bool:
+	var arm: TopHandIK.Result = _arm_for_clamped_blade(
+			_skater.upper_body_to_local(heel_world), blade_side_sign)
+	var blade_local: Vector3 = arm.blade
+	var hand_local: Vector3 = _held_hand(arm.hand, blade_local, ready_fold(), hold.grip())
+	return _in_net(_skater.upper_body_to_global(blade_local),
+			_skater.upper_body_to_global(hand_local), _net_probe)
+
+
+# Whether the net holds a blade whose heel is at `heel_world`, lying along the
+# shaft from `hand_world`; `result` takes the push.
+func _in_net(heel_world: Vector3, hand_world: Vector3, result: NetBladeCollision.Result) -> bool:
+	var along: Vector3 = heel_world - hand_world
+	along.y = 0.0
+	var toe: Vector3 = heel_world + along.normalized() * _skater.blade_length \
+			if along.length_squared() > 0.000001 else heel_world
+	return NetBladeCollision.resolve(_net_side_anchor, heel_world, toe,
+			_controller.net_blade_half_thickness, GameRules.NET_BLADE_MESH_GIVE, result,
+			NetBladeCollision.reaches_from_beside(hand_world, GameRules.NET_BLADE_MESH_GIVE))
+
+
 # The blade's far end for a hypothetical heel, using the blade node's CURRENT
 # forward. Same approximation Skater.clamp_blade_to_walls makes for the boards:
 # this tick's orientation applied to the position the solve is proposing.
@@ -1716,11 +1790,13 @@ func _blade_toe_for(heel_world: Vector3) -> Vector3:
 # ── The goalie ────────────────────────────────────────────────────────────────
 # The translation that holds the blade at `heel_world` out of every goalie's
 # gear (GoalieGearCollision): a wall it slides along, carrying or not, that
-# never strips. Swept from the blade's middle at the start of the tick. The
+# never strips. Swept from the blade's middle at the start of the tick, the
+# blade `skin` thinner than it is. The
 # blade lies along the shaft from this tick's hand at `hand_world`, as
 # Skater.set_blade_position will turn it, not along last tick's facing: a stick
 # swept across him turns a long way in a tick, and its toe with it.
-func resolve_blade_against_goalies(heel_world: Vector3, hand_world: Vector3) -> Vector3:
+func resolve_blade_against_goalies(heel_world: Vector3, hand_world: Vector3,
+		skin: float = 0.0) -> Vector3:
 	var boxes: PackedFloat32Array = _goalie_boxes()
 	if boxes.is_empty():
 		return Vector3.ZERO
@@ -1729,7 +1805,7 @@ func resolve_blade_against_goalies(heel_world: Vector3, hand_world: Vector3) -> 
 	var toe: Vector3 = heel_world + along.normalized() * _skater.blade_length \
 			if along.length_squared() > 0.000001 else heel_world
 	return GoalieGearCollision.resolve(_skater.get_prev_blade_contact_global(), heel_world, toe,
-			_controller.net_blade_half_thickness, boxes)
+			_controller.net_blade_half_thickness - skin, boxes)
 
 
 func _goalie_boxes() -> PackedFloat32Array:

@@ -904,7 +904,12 @@ func _target_screen() -> int:
 
 func apply_video() -> void:
 	_apply_window_mode()
-	DisplayServer.window_set_vsync_mode(vsync_mode as DisplayServer.VSyncMode)
+	# Every scene's _ready calls this, and setting the V-Sync mode rebuilds the
+	# swap chain even to the mode it already has; a rebuild that fails mid scene
+	# change takes the process down.
+	var vsync: DisplayServer.VSyncMode = vsync_mode as DisplayServer.VSyncMode
+	if DisplayServer.window_get_vsync_mode() != vsync:
+		DisplayServer.window_set_vsync_mode(vsync)
 	Engine.max_fps = FPS_CAP_VALUES[fps_cap_index]
 	var root: Window = get_tree().root
 	root.scaling_3d_mode = scaling_3d_mode as Viewport.Scaling3DMode
@@ -969,22 +974,31 @@ func _apply_window_mode() -> void:
 	var screen: int = _target_screen()
 	if DisplayServer.window_get_current_screen() != screen:
 		DisplayServer.window_set_current_screen(screen)
+	# Each branch leaves a window that already matches alone: a re-apply on a
+	# scene change must not resize the surface under the renderer, nor re-centre
+	# a window the player has dragged.
+	var current: DisplayServer.WindowMode = DisplayServer.window_get_mode()
 	match window_mode:
 		WINDOW_MODE_BORDERLESS:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			if current != DisplayServer.WINDOW_MODE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		WINDOW_MODE_EXCLUSIVE:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			if current != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 		_:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			# project.godot ships window/size/borderless=true; clear it in true
-			# windowed mode so the player gets a movable, titled window. Then
-			# size it (clamped to the monitor) and center it on that screen.
-			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			var size: Vector2i = _fit_resolution(resolution, screen)
-			DisplayServer.window_set_size(size)
-			var screen_pos: Vector2i = DisplayServer.screen_get_position(screen)
-			var screen_size: Vector2i = DisplayServer.screen_get_size(screen)
-			DisplayServer.window_set_position(screen_pos + (screen_size - size) / 2)
+			var borderless: bool = DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_BORDERLESS)
+			if current != DisplayServer.WINDOW_MODE_WINDOWED or borderless \
+					or DisplayServer.window_get_size() != size:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				# project.godot ships window/size/borderless=true; clear it in true
+				# windowed mode so the player gets a movable, titled window. Then
+				# size it (clamped to the monitor) and center it on that screen.
+				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+				DisplayServer.window_set_size(size)
+				var screen_pos: Vector2i = DisplayServer.screen_get_position(screen)
+				var screen_size: Vector2i = DisplayServer.screen_get_size(screen)
+				DisplayServer.window_set_position(screen_pos + (screen_size - size) / 2)
 	# Re-baseline the screen-change watcher: a deliberate apply just placed the
 	# window, so this screen is the new "no move yet" reference and the watcher
 	# shouldn't treat it as an OS-driven monitor change.

@@ -41,8 +41,8 @@ static func cavity_half_width() -> float:
 # belonged to the SIDE mesh — so the side mesh never got asked and the puck kept
 # creeping in.
 #
-# `slack` is the caller's own reach — a puck radius, a blade half-thickness plus
-# the mesh give — so a body grazing the panel's edge still counts as on it.
+# `slack` is the caller's own reach (a puck radius), so a body grazing the
+# panel's edge still counts as on it.
 static func within_back_panel(x: float, slack: float) -> bool:
 	return absf(x) <= cavity_half_width() + slack
 
