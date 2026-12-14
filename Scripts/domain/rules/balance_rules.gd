@@ -31,6 +31,21 @@ static func balance_tilt(accel: Vector2, cap: float) -> Vector2:
 	return accel / a * cap * tanh(atan2(a, GRAVITY) / cap)
 
 
+# The acceleration a skater balances against by leaning, for one he is pushing
+# himself backward with. Travelling backward he sits into the push with his
+# chest over his skates rather than tipping back over them, so the part of
+# `accel` toward his back (`back`, unit XZ) counts by `share` once he is moving
+# that way at `full_speed`, eased in from rest. Braking out of forward travel
+# is toward his back too, with him still moving forward: that one stays whole.
+static func backpedal_accel(accel: Vector2, back: Vector2, back_speed: float,
+		full_speed: float, share: float) -> Vector2:
+	var toward: float = accel.dot(back)
+	if toward <= 0.0 or back_speed <= 0.0:
+		return accel
+	var on: float = smoothstep(0.0, maxf(full_speed, 0.001), back_speed)
+	return accel - back * (toward * on * (1.0 - share))
+
+
 # One step of a critically damped spring toward a target held over the step,
 # solved exactly rather than integrated, so the result does not depend on how
 # the interval is chopped (render frames come at any rate). Returns

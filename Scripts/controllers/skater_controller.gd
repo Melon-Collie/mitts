@@ -460,11 +460,15 @@ var reach_intent_far_m: float = 1.5
 # machine (SkaterPoseCoordinator.compute_velocity_lean_target) and replicated
 # as SkaterNetworkState.posture_lean. Forward
 # skating folds the torso forward into the attack posture that makes skating
-# read as skating; backward skating sits slightly back. The lower body follows
+# read as skating; backward skating folds it forward too, less deeply. The lower body follows
 # the pitch only fractionally — the legs stay under the hips while the trunk
 # folds.
 var velocity_lean_forward_max_deg: float = 20.0
-var velocity_lean_back_max_deg: float = 6.0
+var velocity_lean_backward_max_deg: float = 16.0
+# A push into backward travel leans him back by this share of its balancing
+# angle, from this backward speed (m/s) up (BalanceRules.backpedal_accel).
+var backpedal_lean_share: float = 0.25
+var backpedal_lean_speed: float = 1.5
 var velocity_lean_speed: float = 6.0
 # How far a carrier's chest folds over a stick held in front of him (CarryPostureRules),
 # standing or skating — its shoulders, and with them his hands, out in front of
@@ -2562,8 +2566,11 @@ func _advance_balance(tick_start_velocity: Vector3, delta: float) -> void:
 	var dv: Vector3 = skater.velocity - tick_start_velocity
 	var target := Vector2.ZERO
 	if knockdown_timer <= 0.0:
-		target = BalanceRules.balance_tilt(Vector2(dv.x, dv.z) / delta,
-				deg_to_rad(skater.balance_lean_cap_deg))
+		var back: Vector2 = -_pose.facing
+		var accel: Vector2 = BalanceRules.backpedal_accel(Vector2(dv.x, dv.z) / delta, back,
+				Vector2(skater.velocity.x, skater.velocity.z).dot(back),
+				backpedal_lean_speed, backpedal_lean_share)
+		target = BalanceRules.balance_tilt(accel, deg_to_rad(skater.balance_lean_cap_deg))
 	var s: Vector4 = BalanceRules.spring_step(skater.balance_tilt(), balance_tilt_vel,
 			target, skater.balance_omega, delta)
 	var tilt := Vector2(s.x, s.y)

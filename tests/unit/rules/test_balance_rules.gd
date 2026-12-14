@@ -121,3 +121,35 @@ func test_the_boards_never_tip_a_body() -> void:
 func test_a_body_on_the_boards_stands_up_against_them() -> void:
 	var held: Vector2 = BalanceRules.wall_held_tilt(Vector2(0.0, 0.3), Vector2(0.0, 1.0), 0.0, 1.4)
 	assert_almost_eq(held.y, 0.0, 1e-6, "no room, no lean into the boards")
+
+
+func test_a_push_into_backward_travel_counts_by_its_share() -> void:
+	var back := Vector2(0.0, 1.0)
+	var push := Vector2(2.0, 6.0)
+	var eased: Vector2 = BalanceRules.backpedal_accel(push, back, 4.0, 1.5, 0.25)
+	assert_almost_eq(eased.y, 1.5, 0.0001, "the part toward his back, by the share")
+	assert_almost_eq(eased.x, 2.0, 0.0001, "the part across him is whole")
+
+
+func test_braking_out_of_forward_travel_leans_whole() -> void:
+	var back := Vector2(0.0, 1.0)
+	var brake := Vector2(0.0, 9.0)
+	assert_eq(BalanceRules.backpedal_accel(brake, back, -6.0, 1.5, 0.25), brake)
+	assert_eq(BalanceRules.backpedal_accel(brake, back, 0.0, 1.5, 0.25), brake)
+
+
+func test_slowing_a_backward_skate_leans_whole() -> void:
+	var back := Vector2(0.0, 1.0)
+	var slow := Vector2(0.0, -9.0)
+	assert_eq(BalanceRules.backpedal_accel(slow, back, 6.0, 1.5, 0.25), slow)
+
+
+func test_the_backward_share_eases_in_from_rest() -> void:
+	var back := Vector2(0.0, 1.0)
+	var push := Vector2(0.0, 6.0)
+	var last: float = 6.0
+	for speed: float in [0.2, 0.6, 1.0, 1.5, 3.0]:
+		var now: float = BalanceRules.backpedal_accel(push, back, speed, 1.5, 0.25).y
+		assert_lte(now, last, "never more lean the faster he goes back")
+		last = now
+	assert_almost_eq(last, 1.5, 0.0001)

@@ -110,7 +110,7 @@ static func capture(skater: Skater, ctrl: SkaterController) -> RefCounted:
 	rig.fist_radius = skater.hand_sphere_radius
 	rig.posture_full_speed = ctrl.gait_full_speed * ctrl._skating.leg_scale
 	rig.posture_forward_max_deg = ctrl.velocity_lean_forward_max_deg
-	rig.posture_back_max_deg = ctrl.velocity_lean_back_max_deg
+	rig.posture_back_max_deg = ctrl.velocity_lean_backward_max_deg
 	rig.posture_speed = ctrl.velocity_lean_speed
 	rig.ub_offset = skater.upper_body.position
 	rig.blade_y = ctrl.blade_height - (GameRules.FACEOFF_SPAWN_HEIGHT + skater.upper_body.position.y)
