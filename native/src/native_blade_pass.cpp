@@ -1028,15 +1028,14 @@ Vector3 NativeBladePass::net_push(const Vector3 &heel) {
 	if (!in_net(heel, full)) {
 		return Vector3();
 	}
-	Vector3 probe;
-	if (in_net(heel + full, probe)) {
+	if (held_in_net(heel + full)) {
 		return full;
 	}
 	double clear = 1.0;
 	double held = 0.0;
 	for (int i = 0; i < NET_PUSH_STEPS; i++) {
 		const double mid = (clear + held) * 0.5;
-		if (in_net(heel + full * (real_t)mid, probe)) {
+		if (held_in_net(heel + full * (real_t)mid)) {
 			held = mid;
 		} else {
 			clear = mid;
@@ -1045,14 +1044,32 @@ Vector3 NativeBladePass::net_push(const Vector3 &heel) {
 	return full * (real_t)clear;
 }
 
+// SkaterIKCoordinator._held_in_net: the arm rebuilt for the trial blade, then
+// the pass's own put back.
+bool NativeBladePass::held_in_net(const Vector3 &heel) {
+	const Vector3 kept_reach_hand = reach_hand;
+	const Vector3 kept_blade = wall_clamped;
+	const Vector3 kept_hand = hand;
+	wall_clamped = ub_inv.xform(heel);
+	arm_for_clamped_blade();
+	Vector3 probe;
+	const bool held = in_net(ub_xf.xform(wall_clamped), probe);
+	reach_hand = kept_reach_hand;
+	wall_clamped = kept_blade;
+	hand = kept_hand;
+	return held;
+}
+
 // SkaterIKCoordinator._in_net.
 bool NativeBladePass::in_net(const Vector3 &heel, Vector3 &r_offset) const {
-	Vector3 along = heel - ub_xf.xform(hand);
+	const Vector3 hand_world = ub_xf.xform(hand);
+	Vector3 along = heel - hand_world;
 	along.y = 0.0;
 	const Vector3 toe = along.length_squared() > 0.000001
 			? heel + along.normalized() * (real_t)s[S_BLADE_LENGTH]
 			: heel;
-	return net_resolve(net_anchor, heel, toe, net_blade_half_thickness, net_mesh_give, r_offset);
+	return net_resolve(net_anchor, heel, toe, net_blade_half_thickness, net_mesh_give, r_offset,
+			reaches_from_beside(hand_world, net_mesh_give));
 }
 
 // ── TopHandIK ──────────────────────────────────────────────────────────────────
@@ -1359,7 +1376,7 @@ Vector3 NativeBladePass::post_overlap_xz(const Vector2 &a, const Vector2 &b, dou
 // ── NetBladeCollision ──────────────────────────────────────────────────────────
 
 bool NativeBladePass::net_resolve(const Vector3 &prev, const Vector3 &heel, const Vector3 &toe,
-		double half_thickness, double mesh_give, Vector3 &r_offset) const {
+		double half_thickness, double mesh_give, Vector3 &r_offset, bool from_beside) const {
 	r_offset = Vector3();
 	if ((double)heel.y > net_height && (double)toe.y > net_height) {
 		return false;
@@ -1399,7 +1416,7 @@ bool NativeBladePass::net_resolve(const Vector3 &prev, const Vector3 &heel, cons
 			offset = toe_offset;
 		}
 	} else {
-		offset = exterior_offset(prev, low_heel, low_toe, mesh_give, end_z);
+		offset = exterior_offset(prev, low_heel, low_toe, mesh_give, end_z, from_beside);
 	}
 	if (offset == Vector3()) {
 		return false;
@@ -1417,7 +1434,7 @@ Vector3 NativeBladePass::side_anchor(const Vector3 &anchor, const Vector3 &conta
 	if (interior_or_mouth(anchor)) {
 		return contact + interior_offset(contact, -SIDE_EPS_M, end_z);
 	}
-	return contact + exterior_offset(anchor, contact, contact, -SIDE_EPS_M, end_z);
+	return contact + exterior_offset(anchor, contact, contact, -SIDE_EPS_M, end_z, false);
 }
 
 bool NativeBladePass::resolve_bend(const Vector3 &heel, const Vector3 &toe, double end_z,
@@ -1468,8 +1485,15 @@ double NativeBladePass::back_stop(double y, double mesh_give) const {
 	return net_depth + back_slope * y - mesh_give * back_plane_norm();
 }
 
+// NetBladeCollision.reaches_from_beside.
+bool NativeBladePass::reaches_from_beside(const Vector3 &p_hand, double mesh_give) const {
+	const double depth = Math::abs((double)p_hand.z) - goal_line_z;
+	return Math::abs((double)p_hand.x) >= net_half_width - mesh_give
+			&& depth < back_stop(0.0, mesh_give);
+}
+
 Vector3 NativeBladePass::exterior_offset(const Vector3 &prev, const Vector3 &a, const Vector3 &b,
-		double mesh_give, double end_z) const {
+		double mesh_give, double end_z, bool from_beside) const {
 	const double end_sign = sgn(end_z);
 	const double depth_a = (double)a.z * end_sign - goal_line_z;
 	const double depth_b = (double)b.z * end_sign - goal_line_z;
@@ -1507,7 +1531,8 @@ Vector3 NativeBladePass::exterior_offset(const Vector3 &prev, const Vector3 &a, 
 	}
 	const double reach = 0.5 * length + REGION_SLACK_M;
 	const bool beside = Math::abs((double)prev.x) >= side_stop - reach;
-	const bool behind = (double)prev.z * end_sign - goal_line_z - back_stop(prev.y, mesh_give) >= -reach;
+	const bool behind = !from_beside
+			&& (double)prev.z * end_sign - goal_line_z - back_stop(prev.y, mesh_give) >= -reach;
 	double best = INFINITY;
 	Vector3 out;
 	if (beside) {

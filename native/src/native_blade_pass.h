@@ -264,6 +264,7 @@ private:
 	godot::Vector3 resolve_goalies(const godot::Vector3 &heel) const;
 	godot::Vector3 net_push(const godot::Vector3 &heel_world);
 	bool in_net(const godot::Vector3 &heel_world, godot::Vector3 &r_offset) const;
+	bool held_in_net(const godot::Vector3 &heel_world);
 	void release(const godot::Vector3 &dir, double power);
 	// The pass from the wall-pin release on: the goalies, the net, the rebuild.
 	void continue_pass();
@@ -299,13 +300,14 @@ private:
 
 	// NetBladeCollision.
 	bool net_resolve(const godot::Vector3 &prev, const godot::Vector3 &heel, const godot::Vector3 &toe,
-			double half_thickness, double mesh_give, godot::Vector3 &r_offset) const;
+			double half_thickness, double mesh_give, godot::Vector3 &r_offset, bool from_beside) const;
 	bool resolve_bend(const godot::Vector3 &heel, const godot::Vector3 &toe, double end_z,
 			double half_thickness, godot::Vector3 &r_offset) const;
 	godot::Vector3 interior_offset(const godot::Vector3 &point, double mesh_give, double end_z) const;
 	double back_stop(double y, double mesh_give) const;
 	godot::Vector3 exterior_offset(const godot::Vector3 &prev, const godot::Vector3 &a,
-			const godot::Vector3 &b, double mesh_give, double end_z) const;
+			const godot::Vector3 &b, double mesh_give, double end_z, bool from_beside) const;
+	bool reaches_from_beside(const godot::Vector3 &p_hand, double mesh_give) const;
 	godot::Vector3 side_anchor(const godot::Vector3 &anchor, const godot::Vector3 &contact) const;
 
 protected:
