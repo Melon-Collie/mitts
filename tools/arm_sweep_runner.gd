@@ -24,6 +24,11 @@ const BUILD_WEIGHT_LB: int = 201
 const SETTLE_TICKS: int = 60
 const SKATE_SETTLE_TICKS: int = 180
 const SKATE_START_Z: float = 26.0
+# A turning scenario starts this far to the outside of its circle (m), so the
+# circle it skates sits round centre ice.
+const TURN_START_X: float = 4.5
+# The audit's turns (°/s): at a full stride a bank near the edge's grip.
+const AUDIT_TURN_DEG_S: float = 80.0
 # The armhole's own seam: the sleeve's first stretch below the shoulder is
 # skinned into the torso by design, so it is not measured.
 const ARMHOLE_M: float = 0.12
@@ -99,6 +104,12 @@ const SCENARIOS: Array[Dictionary] = [
 		"frames": 24, "step": 4, "puck": true, "hold": true},
 	{"name": "dangle_tight", "r": 0.9, "a0": 5.0, "rate": 0.0, "swing": 40.0, "swing_hz": 1.8,
 		"frames": 24, "step": 4, "puck": true, "hold": true},
+	# Round a hard turn with the puck on the backhand and round the forehand:
+	# the bank's share of the hold.
+	{"name": "turn_left_backhand", "r": 0.8, "a0": -165.0, "rate": 80.0, "frames": 8, "step": 30,
+		"puck": true, "hold": true, "skate": true, "turn": 80.0},
+	{"name": "turn_right_forehand", "r": 0.8, "a0": 15.0, "rate": 80.0, "frames": 8, "step": 30,
+		"puck": true, "hold": true, "skate": true, "turn": -80.0},
 	{"name": "skate_dangle", "r": 1.6, "a0": 5.0, "rate": 0.0, "swing": 22.0, "swing_hz": 1.8,
 		"frames": 24, "step": 4, "puck": true, "skate": true},
 ]
@@ -266,7 +277,11 @@ func _build_actor() -> void:
 	_skater.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_skater)
 	var start_z: float = SKATE_START_Z if bool(_scenario().get("skate", false)) else 0.0
-	_skater.global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, start_z)
+	var turn: float = float(_scenario().get("turn", 0.0))
+	if turn != 0.0:
+		start_z = 0.0
+	_skater.global_position = Vector3(signf(turn) * TURN_START_X, GameRules.FACEOFF_SPAWN_HEIGHT,
+			start_z)
 	_start = _skater.global_position
 	_skater.set_process(false)
 	_skater.set_physics_process(false)
@@ -288,10 +303,21 @@ func _build_actor() -> void:
 	_skater.set_facing(Vector2(0.0, -1.0))
 
 
+# The way he skates and faces (radians off up-ice, + toward world −X): up-ice,
+# or round a circle at the scenario's `turn` °/s.
+func _heading() -> float:
+	return deg_to_rad(float(_scenario().get("turn", 0.0))) * float(_tick) * DT
+
+
+func _heading_dir() -> Vector2:
+	var h: float = _heading()
+	return Vector2(-sin(h), -cos(h))
+
+
 func _cursor_angle() -> float:
 	var s: Dictionary = _scenario()
 	var t: float = maxf(float(_tick - _settle_ticks()), 0.0) * DT
-	return deg_to_rad(float(s["a0"]) + float(s["rate"]) * t
+	return _heading() + deg_to_rad(float(s["a0"]) + float(s["rate"]) * t
 			+ float(s.get("swing", 0.0)) * sin(TAU * float(s.get("swing_hz", 0.0)) * t))
 
 
@@ -305,11 +331,11 @@ func _cursor() -> Vector3:
 func _drive(ticks: int) -> void:
 	var s: Dictionary = _scenario()
 	for _t: int in ticks:
-		_input.move_vector = Vector2(0.0, -1.0) if bool(s.get("skate", false)) else Vector2.ZERO
+		_input.move_vector = _heading_dir() if bool(s.get("skate", false)) else Vector2.ZERO
 		_input.stance_held = bool(s.get("stance", false))
 		if bool(s.get("hold", false)):
-			_controller._pose.facing = Vector2(0.0, -1.0)
-			_skater.set_facing(Vector2(0.0, -1.0))
+			_controller._pose.facing = _heading_dir()
+			_skater.set_facing(_heading_dir())
 		_input.mouse_world_pos = _cursor()
 		_input.mouse_world_pos.y = 0.0
 		_input.delta = DT
@@ -594,18 +620,20 @@ func _save_sheet() -> void:
 func _audit_scenarios(only: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var half: int = int(180.0 / AUDIT_STEP_DEG)
-	for skate: bool in [false, true]:
+	for motion: String in ["standing", "skating", "turning left", "turning right"]:
 		for puck: bool in [false, true]:
-			var cond: String = "%s, %s" % ["skating" if skate else "standing",
-					"with the puck" if puck else "no puck"]
+			var cond: String = "%s, %s" % [motion, "with the puck" if puck else "no puck"]
 			if only != "" and not cond.contains(only):
 				continue
+			var turn: float = 0.0
+			if motion.begins_with("turning"):
+				turn = AUDIT_TURN_DEG_S * (1.0 if motion.ends_with("left") else -1.0)
 			for r: float in AUDIT_RADII:
 				for a0: float in [-180.0, 0.0]:
 					out.append({"name": cond, "r": r, "a0": a0,
 							"rate": AUDIT_STEP_DEG / (float(AUDIT_STEP_TICKS) * DT),
 							"frames": half, "step": AUDIT_STEP_TICKS, "puck": puck,
-							"hold": true, "skate": skate})
+							"hold": true, "skate": motion != "standing", "turn": turn})
 	return out
 
 
@@ -688,6 +716,9 @@ func _audit_frame() -> void:
 	var marker_hand: Vector3 = tilt * _skater.top_hand.position
 	var marker_blade: Vector3 = tilt * _skater.blade.position
 	raw.append("lvl_sh=%.2f/%.2f/%.2f" % [trunk.x, trunk.y, trunk.z])
+	raw.append("speed=%.1f at=%.1f/%.1f lean=%.0f/%.0f" % [_skater.velocity.length(),
+			_skater.global_position.x, _skater.global_position.z,
+			rad_to_deg(chest.basis.get_euler().x), rad_to_deg(chest.basis.get_euler().z)])
 	raw.append("mk_sh_y=%.2f" % _skater.shoulder.position.y)
 	raw.append("lvl_hand=%.2f/%.2f/%.2f" % [marker_hand.x - trunk.x, marker_hand.y - trunk.y,
 			marker_hand.z - trunk.z])
