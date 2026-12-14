@@ -58,6 +58,19 @@ static func held_out(target: Vector2, min_out: float) -> Vector2:
 	return target * (min_out / out)
 
 
+# Where the stick reaches for a cursor behind him (`target`, m across the ice
+# from his centre in the facing frame, +y behind): out to `rest_out` along its
+# bearing however close in it is, eased in over the first `band` (m) behind his
+# side line. The blade does not follow a cursor behind him, so one close in
+# there would only stand the stick up at his heel.
+static func reached_out_behind(target: Vector2, rest_out: float, band: float) -> Vector2:
+	var out: float = target.length()
+	if target.y <= 0.0 or out >= rest_out:
+		return target
+	var share: float = smoothstep(0.0, band, target.y) if band > 0.0 else 1.0
+	return target * (lerpf(out, rest_out, share) / out)
+
+
 # held_out in any frame: `offset` and `facing` (unit) share one, and a cursor on
 # his centre reaches out along `facing`.
 static func held_out_along(offset: Vector2, facing: Vector2, min_out: float) -> Vector2:

@@ -132,6 +132,8 @@ private:
 	double hit_commit_blade_lift_m = 0.0;
 	double bh_release_angle_deg = 0.0;
 	double legs_footprint_m = 0.0;
+	double behind_reach_m = 0.0;
+	double behind_reach_band_m = 0.0;
 	double reach_purpose_lookahead_s = 0.0;
 	double reach_purpose_near_m = 0.0;
 	double reach_purpose_far_m = 0.0;

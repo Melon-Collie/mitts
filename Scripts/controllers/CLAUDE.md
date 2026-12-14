@@ -398,6 +398,14 @@ thing that measures how far the arm is out, the reach lean.
   along its bearing from the body's centre, across the ice in the facing's
   frame as the carrier's floor is. The check commit, which poses its own
   blade in tight, fades it out. `test_empty_stick_hold.gd`.
+- **A cursor behind him does not bring the stick in**
+  (`CarryPostureRules.reached_out_behind`, `_held_out`, `behind_reach_m`). The
+  blade's range stops at his side line, so a cursor close in behind him parked
+  it at the legs' footprint beside his hip with the shaft stood on end. Behind
+  the side line the cursor's distance is raised to the stick's span along its
+  bearing, eased in over the first quarter metre back, with the puck or
+  without; ahead of and beside him it is as it was.
+  `test_carry_posture_rules.gd`.
 - **The drawn bottom hand lets go of a shaft inside the trunk**
   (`update_bottom_hand`, `_behind_trunk`): where its grip point lies behind
   the trunk's front it comes off the stick to its rest, as it does for reach.

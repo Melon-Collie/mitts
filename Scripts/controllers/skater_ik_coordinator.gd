@@ -228,6 +228,7 @@ func _sync_pass_config() -> void:
 		"hit_commit_blade_lift_m": c.hit_commit_blade_lift_m,
 		"bh_release_angle_deg": c.bh_release_angle_deg,
 		"legs_footprint_m": c.legs_footprint_m,
+		"behind_reach_m": c.behind_reach_m, "behind_reach_band_m": c.behind_reach_band_m,
 		"reach_purpose_lookahead_s": c.reach_purpose_lookahead_s,
 		"reach_purpose_near_m": c.reach_purpose_near_m,
 		"reach_purpose_far_m": c.reach_purpose_far_m,
@@ -822,12 +823,15 @@ func _board_reach_limit(target_blade_xz: Vector2, shoulder_world: Vector3) -> fl
 					_controller.net_blade_half_thickness))
 
 # The cursor (on the ice) no closer in than a carried puck is held
-# (_reach_floor), measured across the ice in the facing's frame: the chest's
+# (_reach_floor), and behind him no closer than the stick's span
+# (behind_reach_m), measured across the ice in the facing's frame: the chest's
 # pitches with a lean, and reads a cursor at his skates as one well out.
 func _held_out(cursor_world: Vector3) -> Vector3:
 	var facing: Transform3D = _skater.global_transform
 	var local: Vector3 = facing.affine_inverse() * cursor_world
-	var held: Vector2 = CarryPostureRules.held_out(Vector2(local.x, local.z), _reach_floor())
+	var held: Vector2 = CarryPostureRules.reached_out_behind(
+			CarryPostureRules.held_out(Vector2(local.x, local.z), _reach_floor()),
+			_controller.behind_reach_m, _controller.behind_reach_band_m)
 	var world: Vector3 = facing * Vector3(held.x, local.y, held.y)
 	world.y = 0.0
 	return world
