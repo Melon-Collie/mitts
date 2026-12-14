@@ -68,6 +68,10 @@ const SCENARIOS: Array[Dictionary] = [
 		"puck": false, "hold": true, "skate": true},
 	{"name": "empty_skate_feet", "r": 0.4, "a0": -150.0, "rate": 60.0, "frames": 24, "step": 25,
 		"puck": false, "hold": true, "skate": true},
+	# The audit's own steps for a cursor at his heels, standing: the blade comes
+	# in under him.
+	{"name": "empty_heels", "r": 0.3, "a0": -180.0, "rate": 60.0, "frames": 12, "step": 30,
+		"puck": false, "hold": true},
 	# The audit's own steps round the forehand, skating, for a look at a cell
 	# it flags.
 	{"name": "empty_skate_forehand", "r": 0.8, "a0": 0.0, "rate": 60.0, "frames": 12, "step": 30,
