@@ -2998,6 +2998,10 @@ func set_draw_input_time(host_time: float) -> void:
 	_draw.set_input_time(host_time)
 
 
+func ignore_draw_swipe_this_tick() -> void:
+	_draw.ignore_tick()
+
+
 func mark_draw_drop(host_time: float) -> void:
 	_draw.mark_drop(host_time)
 
