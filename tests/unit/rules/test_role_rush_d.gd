@@ -876,6 +876,24 @@ func test_a_strong_d_whose_carrier_is_the_middles_keeps_his_lane() -> void:
 			"wider than the carrier's stand; got %s vs %s" % [d.target_position, on_carrier])
 
 
+func test_a_strong_d_whose_partner_has_a_carrier_on_the_wing_holds_the_middle() -> void:
+	# BACK_MID has the winger at the wall: the middle is the other D's whatever
+	# his label, with the man driving it, not the strong post beside his partner.
+	var ctx: RoleContext = _ctx(Vector3(3.0, 0.0, 14.0), [
+		[10, 1, Vector3(11.0, 0.0, 8.0), Vector3(0.0, 0.0, 8.0)],
+		[11, 1, Vector3(-1.0, 0.0, 9.0), Vector3(0.0, 0.0, 8.0)],
+	], 10)
+	ctx.team_size = 5
+	ctx.strong_x = 1.0
+	var strategy := StubStrategy.new()
+	strategy.carrier_slot = AIRoleSlots.Slot.BACK_MID
+	ctx.team_brain = strategy
+	assert_true(AIBackLineStands.carrier_in_a_wing(ctx), "fixture sanity")
+	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
+	assert_lt(d.target_position.x, 1.0,
+			"in the middle on the driver, not at the strong post; got %s" % d.target_position)
+
+
 func test_with_no_election_the_strong_d_owns_the_carrier() -> void:
 	var strategy := StubStrategy.new()
 	assert_true(AIRoleSlots.owns_back_line_carrier(strategy, AIRoleSlots.Slot.BACK_STRONG))

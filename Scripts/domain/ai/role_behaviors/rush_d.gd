@@ -58,10 +58,10 @@ static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 	return _decide_off_carrier(ctx, slot)
 
 
-# The back-line D the carrier is not: BACK_MID holds the middle; BACK_STRONG with
-# the carrier BACK_MID's keeps the strong lane, as BACK_WEAK keeps the weak one.
+# The back-line D the carrier is not holds the middle. BACK_STRONG keeps the
+# strong lane instead while his partner's carrier is in the middle himself.
 static func _decide_off_carrier(ctx: RoleContext, slot: int) -> RoleDecision:
-	if slot == AIRoleSlots.Slot.BACK_MID:
+	if slot == AIRoleSlots.Slot.BACK_MID or AIBackLineStands.carrier_in_a_wing(ctx):
 		return _decide_d2(ctx)
 	return AIRoleNeutralZone.decide_back_lane(ctx, ctx.strong_x)
 

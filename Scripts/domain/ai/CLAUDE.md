@@ -357,6 +357,15 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   back instead — holding the line from there brakes him flat-footed in front of
   a carrier at speed (`test_speed_rush_defence.gd`); a stalled carrier is still
   stepped up on.
+- The D of the pair who does not own the carrier holds the middle, whatever
+  his label: `BACK_MID`, and `BACK_STRONG` too while his partner's carrier is
+  down a wing (`AIBackLineStands.carrier_in_a_wing`, his lead outside the band
+  a middle driver is picked up in). Only with the carrier in the middle
+  himself does a `BACK_STRONG` who is not on him keep the strong lane. Never
+  give the middle to the label: the pair's labels follow their posts, so a D
+  who took a winger at the wall as `BACK_MID` left `BACK_STRONG` at the strong
+  post beside him, and the man driving the middle went by on his far side
+  (`test_role_rush_d.gd`, `test_five_on_five_set_shape.gd`).
 - `BACK_MID` holds the middle of our line behind him and the feed across is HIS:
   `BACK_STRONG` plays the pass (the odd-man lane fan) only while nobody holds the
   middle. Two bodies reading one pass leaves the carrier walking in. The man he

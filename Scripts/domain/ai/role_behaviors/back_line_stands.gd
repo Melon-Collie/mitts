@@ -51,6 +51,15 @@ static func line_ride(ctx: RoleContext, ap: AICarrierApproach,
 			0.0, 0.0)
 
 
+# Whether their carrier is going down a wing: his lead outside the mid-lane band
+# a man driving the middle is picked up in. False with no carrier read.
+static func carrier_in_a_wing(ctx: RoleContext) -> bool:
+	var read: AIRushRead = ctx.rush_read
+	var i: int = read.attackers.find(read.carrier_peer) if read != null else -1
+	return i != -1 \
+			and absf(read.attacker_leads[i].x) >= AIRoleRushD.D2_MID_LANE_HALF_WIDTH_M
+
+
 # 5v5: while the carrier's lead runs between the two back-line D, both goal-side
 # of him, he has not picked a side, and the pair plays him together, each a
 # stick off his line on his own side: no seam between them and no lane left by

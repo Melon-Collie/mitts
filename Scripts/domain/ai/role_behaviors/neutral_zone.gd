@@ -14,8 +14,8 @@ class_name AIRoleNeutralZone
 #
 # BACK_STRONG and BACK_MID are AIRoleRushD's: the man who stands the carrier up
 # and the man who holds the middle behind him — unless BACK_MID owns the carrier
-# (AIRoleSlots.owns_back_line_carrier), when BACK_STRONG keeps the strong lane as BACK_WEAK
-# keeps the weak one.
+# (AIRoleSlots.owns_back_line_carrier), when BACK_STRONG holds the middle for a
+# carrier down a wing and keeps the strong lane for one in the middle.
 
 # Our line's stand: this far on the neutral-zone side of the blue line, so the
 # back line meets a carrier AT the line rather than inside it.
