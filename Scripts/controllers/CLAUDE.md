@@ -369,7 +369,7 @@ thing that measures how far the arm is out, the reach lean.
   `TopHandIK.close_choke`). The solve's own answer to a blade in close is to
   raise the hand, which at 0.75 m stands the full stick up with the fist at
   the shoulder and the arm folded shut on it. The top hand slides down the
-  shaft instead, by half of what would leave it at its rest height, and the
+  shaft instead, by three quarters of what would leave it at its rest height, and the
   shaft stands up for the rest; the butt comes out above the hand
   (`SkaterStickRig`). **The choke seats the hand and never the blade**: the
   blade is solved with the whole stick (`_solve_top_hand`) and the hand
