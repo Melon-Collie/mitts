@@ -128,6 +128,10 @@ func on_phase_changed(new_phase: int) -> void:
 
 # The gloves are off: the bowl gets up, arms raised, and turns to the fight
 # (followed in _process), held there until the stoppage ends, then settles.
+func is_watching_fight() -> bool:
+	return _watching_fight
+
+
 func watch_fight(on: bool) -> void:
 	if on == _watching_fight:
 		return
@@ -271,8 +275,10 @@ func check_landed(force: float) -> void:
 
 
 # A body into the boards: the fans behind that glass jump, and those at it are
-# startled back and then pound on it.
+# startled back and then pound on it. Only contact hard enough to be heard.
 func boards_hit(contact: Vector3, force: float) -> void:
+	if contact == BoardCheckRules.NONE or not SkaterVFX.check_sound_audible(force):
+		return
 	_bang_at = contact
 	var peak: float = lerpf(_BANG_SOFT, 1.0, SkaterVFX.check_intensity(force))
 	if _bang_tween != null and _bang_tween.is_valid():

@@ -569,6 +569,8 @@ var _replay_evt_ts := PackedFloat64Array()
 var _replay_evt_to_file := PackedByteArray()
 var _replay_evt_extra: Array[Dictionary] = []
 var _replay_evt_count: int = 0
+# Whether the last phase the replay file's phase events saw was a fight.
+var _replay_event_fighting: bool = false
 
 
 func _ready() -> void:
@@ -3056,11 +3058,18 @@ func _record_body_check_replay_event(checker_peer_id: int, victim: Skater,
 		var rec: PlayerRecord = _registry.get_record(checker_peer_id)
 		if rec != null and rec.skater != null:
 			checker_pos = rec.skater.global_position
-	_record_replay_audio_event("body_check", checker_pos, force, {
+	var extra: Dictionary = {
 		"checker_peer_id": checker_peer_id,
 		"victim_peer_id": victim_peer_id,
 		"hit_dir": [hit_dir.x, hit_dir.y, hit_dir.z],
-	})
+	}
+	# Where it drove him into the boards, if it did: a viewer that seeks into
+	# the reaction has no posed victim to read it off.
+	if victim != null:
+		var contact: Vector3 = BoardCheckRules.contact(victim.global_position, hit_dir)
+		if contact != BoardCheckRules.NONE:
+			extra[ReplayCrowdTrack.BOARD_CONTACT] = [contact.x, contact.y, contact.z]
+	_record_replay_audio_event("body_check", checker_pos, force, extra)
 
 
 # Local peer is a spectator. Set the flag so HUD chrome can hide local-only
@@ -3459,26 +3468,27 @@ func _on_goal_for_replay_event(scoring_team: Team, scorer: String,
 	_replay_file.record_event(ts, payload)
 
 
-# Record a period-end marker for the .mreplay viewer's timeline. END_OF_PERIOD
-# marks a regulation period boundary (the buzzer point); GAME_OVER is the end of
-# the bar and needs no tick. current_period at this edge is the period that just
-# ended. Recorded on every peer, like goals.
+# Record the phase edges the .mreplay viewer cannot read off a frame it has
+# seeked past (ReplayCrowdTrack.phase_kinds): a period's end, which is also the
+# timeline's tick, the game's end, and a fight's start and end. current_period
+# at a period's end is the period that just ended. Recorded on every peer, like
+# goals.
 func _on_phase_changed_for_replay_event(new_phase: GamePhase.Phase) -> void:
 	# ReplayPenaltyTrack runs a snapshot's clocks down by the game clock, which
 	# only holds within one stretch of play.
 	if new_phase == GamePhase.Phase.PLAYING:
 		_record_penalties_for_replay()
-	if new_phase != GamePhase.Phase.END_OF_PERIOD:
-		return
+	var was_fighting: bool = _replay_event_fighting
+	_replay_event_fighting = new_phase == GamePhase.Phase.FIGHT
 	if not _replay_file.is_open() or _state_machine == null:
 		return
 	var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
 			else NetworkManager.estimated_host_time()
-	var payload: PackedByteArray = JSON.stringify({
-		"kind": "period_end",
-		"period": _state_machine.current_period,
-	}).to_utf8_buffer()
-	_replay_file.record_event(ts, payload)
+	for kind: String in ReplayCrowdTrack.phase_kinds(new_phase, was_fighting):
+		_replay_file.record_event(ts, JSON.stringify({
+			"kind": kind,
+			"period": _state_machine.current_period,
+		}).to_utf8_buffer())
 
 
 # The penalty ledger rides a reliable channel of its own, not the world state,

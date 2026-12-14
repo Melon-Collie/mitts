@@ -33,6 +33,9 @@ var _jumbotron: Jumbotron = null
 # The arena's bowl, which reacts to the recorded play and runs on the playback
 # clock (_sync_clock_rate).
 var _stands: ArenaStands = null
+# Whether the file has a fight's start and end as events, which then turn the
+# bowl to it; an older file's fights are read off its frames' phase.
+var _fights_recorded: bool = false
 # Recorded game phase of the currently-applied frame (GamePhase.Phase; −1
 # before the first frame lands). Backs the is_faceoff_prep() stub.
 var _replay_phase: int = -1
@@ -340,6 +343,7 @@ func _start_playback(frames: Array) -> void:
 	add_child(_driver)
 	_driver.setup(_codec, _records, _puck, _goalie_controllers, frames)
 	_penalty_snaps = ReplayPenaltyTrack.snapshots(_driver.get_events())
+	_fights_recorded = ReplayCrowdTrack.records_fights(_driver.get_events())
 	_driver.event_emitted.connect(_on_replay_event)
 	_driver.roster_rebuild_requested.connect(_on_roster_rebuild)
 	# Track the recorded phase for the is_faceoff_prep() stub below — the
@@ -378,7 +382,7 @@ func _fight_focus(near: Vector3) -> Vector3:
 
 func _on_replay_game_state(gs: Dictionary) -> void:
 	_replay_phase = int(gs.get("phase", -1))
-	if _stands != null:
+	if _stands != null and not _fights_recorded:
 		_stands.reactions().watch_fight(_replay_phase == GamePhase.Phase.FIGHT)
 	_replay_period = int(gs.get("period", 1))
 	_replay_time_remaining = float(gs.get("time_remaining", 0.0))
@@ -413,25 +417,31 @@ func _on_seeked() -> void:
 
 
 # The bowl as the new clock has it: whatever it was doing dropped, then the
-# reactions still playing out at the clock played up to it. A body into the
-# boards is not among them, since where it landed is read off the posed victim
-# as the event is crossed.
+# reactions still playing out at the clock played up to it, in the order and at
+# the spacing the recording has them.
 func _reseed_crowd() -> void:
 	if _stands == null:
 		return
 	var bowl: ArenaCrowdReactions = _stands.reactions()
 	bowl.reset()
 	var clock: float = _driver.get_virtual_clock()
-	if _replay_phase == GamePhase.Phase.FIGHT:
+	var span: float = ArenaCrowdReactions.EXCITE_SPAN_S
+	var events: Array[Dictionary] = _driver.get_events()
+	if ReplayCrowdTrack.fighting_before(events, clock - span):
 		bowl.watch_fight(true)
-		bowl.advance(ArenaCrowdReactions.EXCITE_SPAN_S)
-		return
-	var cues: Array[Dictionary] = ReplayCrowdTrack.recent(
-			_driver.get_events(), clock, ArenaCrowdReactions.EXCITE_SPAN_S)
+		bowl.advance(span)
+	var cues: Array[Dictionary] = ReplayCrowdTrack.recent(events, clock, span)
 	for i: int in cues.size():
-		_crowd_reacts(cues[i].data as Dictionary)
+		var cue: Dictionary = cues[i].data as Dictionary
+		_crowd_reacts(cue)
+		# In playback the boards' own signal raises this (play_boards_check).
+		bowl.boards_hit(ReplayCrowdTrack.board_contact(cue), float(cue.get("speed", 0.0)))
 		var until: float = cues[i + 1].host_ts if i + 1 < cues.size() else clock
 		bowl.advance(until - float(cues[i].host_ts))
+	if not _fights_recorded and _replay_phase == GamePhase.Phase.FIGHT \
+			and not bowl.is_watching_fight():
+		bowl.watch_fight(true)
+		bowl.advance(span)
 
 
 # The stands' reaction to a recorded event, as the live game's signals raise it.
@@ -442,8 +452,12 @@ func _crowd_reacts(event: Dictionary) -> void:
 	match event.get("kind", ""):
 		"goal":
 			bowl.excite(ArenaCrowdReactions.GOAL_EXCITEMENT)
-		"period_end":
+		ReplayCrowdTrack.PERIOD_END, ReplayCrowdTrack.GAME_OVER:
 			bowl.excite(ArenaCrowdReactions.PERIOD_END_EXCITEMENT)
+		ReplayCrowdTrack.FIGHT_START:
+			bowl.watch_fight(true)
+		ReplayCrowdTrack.FIGHT_END:
+			bowl.watch_fight(false)
 		"body_check":
 			bowl.check_landed(float(event.get("speed", 0.0)))
 

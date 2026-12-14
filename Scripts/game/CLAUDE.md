@@ -101,12 +101,17 @@ speed, for everything drawn and not only the poses the file gives:
   puck's own tick (`ReplayViewer._hold_effects`).
 
 The crowd reacts as the playback crosses a goal, a check, a body into the
-boards, a period's end or a fight, through the handlers the live signals call.
-A seek drops every reaction and plays the ones still running at the new clock
-up to it (`ReplayCrowdTrack`, `ArenaCrowdReactions.advance`), so a frame a
-second past a goal has the bowl on its feet. The fans at the glass are the
-exception: where a body met the boards is read off the posed victim as the
-event is crossed, so a seek into the middle of one shows none.
+boards, a period's or the game's end or a fight's start and end, through the
+handlers the live signals call. Each is an event in the file, the phase edges
+among them (`ReplayCrowdTrack.phase_kinds`) and where a check drove its victim
+into the boards (`board_contact`), because a seek lands past the frame a
+reaction could have been read off. A seek drops every reaction and plays the
+ones still running at the new clock up to it (`ReplayCrowdTrack`,
+`ArenaCrowdReactions.advance`), so a frame a second past a goal has the bowl on
+its feet. Every one of those fields is optional: a file without fight events
+turns the bowl to a fight by its frames' phase, and a check without a recorded
+contact is read off the posed victim as playback crosses it, so a seek into the
+middle of that one shows no fans at the glass.
 
 ## A replayed carry is the host's puck and this peer's blade
 
