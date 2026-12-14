@@ -278,46 +278,15 @@ extends Node3D
 		_layout_cache.clear()
 		_request_rebuild()
 
-# Crowd animation (Shaders/crowd.gdshader): how long a burst of excitement
-# holds at peak and how long it takes to settle back to the idle murmur sway.
-const _EXCITE_RISE_TIME: float = 0.25
-const _EXCITE_HOLD_TIME: float = 3.5
-const _EXCITE_DECAY_TIME: float = 3.0
-# Through a fight's stoppage the bowl is on its feet the whole time, arms up,
-# turned to the fight; it turns there quicker than it settles back after.
-const _FIGHT_EXCITEMENT: float = 0.9
-# A body into the boards brings the fans behind that glass up at once, holds
-# them there, then lets them settle; the softest heard check still rouses them
-# this much. The ones at the glass are startled back from it first.
-const _BANG_RISE_TIME: float = 0.12
-const _BANG_HOLD_TIME: float = 0.7
-const _BANG_DECAY_TIME: float = 1.6
-const _BANG_SOFT: float = 0.45
-const _STARTLE_RISE_TIME: float = 0.05
-const _STARTLE_DECAY_TIME: float = 0.4
-const _LOOK_TURN_TIME: float = 0.6
-
 # The ceiling rig's housings and its intro cue. Outlives rebuilds (see _ready).
 const _HOUSE_LIGHTS_NAME: StringName = &"ArenaHouseLights"
 # The bowl's reflection probe. Outlives rebuilds too, so the Reflections setting
 # PlayerPrefs.apply_video writes onto it survives one; each rebuild refits it.
 const _REFLECTION_NAME: StringName = &"ArenaReflection"
+const _REACTIONS_NAME: StringName = &"ArenaCrowdReactions"
 
-var _excitement: float = 0.0
-var _excite_tween: Tween = null
-var _bang_tween: Tween = null
-var _bang_at: Vector3 = Vector3.ZERO
-var _bang: float = 0.0
-var _startle: float = 0.0
-# The look at a fight: how far the bowl has turned to it, and where it is.
-var _look_weight: float = 0.0
-var _look_tween: Tween = null
-var _look_at: Vector3 = Vector3.ZERO
-var _watching_fight: bool = false
-var _gm: Node = null
-# Whether a replay is on screen, and whether its frame has reached the goal.
-var _replaying: bool = false
-var _replay_after_goal: bool = false
+# The crowd's reactions and its clock. Runtime-only; outlives rebuilds.
+var _reactions: ArenaCrowdReactions = null
 var _house_lights: ArenaHouseLights = null
 var _reflection: ArenaReflection = null
 var _render_targets_freed: bool = false
@@ -392,36 +361,38 @@ func _ready() -> void:
 		_reflection.setup(get_parent())
 		_fit_reflection()
 		_house_lights.attach_reflection(_reflection)
-	# The crowd material is static (see ArenaCrowd.shared_material): a bowl
-	# mid-celebration when the scene changed would otherwise carry its excitement
-	# into the fresh arena. New bowls start at the idle murmur.
-	_set_excitement(0.0)
-	_set_look_weight(0.0)
-	_wire_game_signals()
+	# An editor preview has no reactions and sways on the engine's clock.
+	if not Engine.is_editor_hint():
+		_reactions = ArenaCrowdReactions.new()
+		_reactions.name = _REACTIONS_NAME
+		add_child(_reactions)
+		_reactions.set_crowd(_crowd)
+		_wire_game_signals()
 
 
 func _wire_game_signals() -> void:
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm == null:
 		return
-	_gm = gm if gm.has_method("fight_focus") else null
+	if gm.has_method("fight_focus"):
+		_reactions.set_fight_focus(gm.fight_focus)
 	if gm.has_signal("team_colors_ready"):
 		gm.team_colors_ready.connect(setup)
 	if gm.has_signal("goal_scored"):
-		gm.goal_scored.connect(_on_goal_scored)
+		gm.goal_scored.connect(_reactions.on_goal_scored)
 	if gm.has_signal("phase_changed"):
-		gm.phase_changed.connect(_on_phase_changed)
+		gm.phase_changed.connect(_reactions.on_phase_changed)
 	for check_sig: String in ["body_check_broadcast", "replay_body_check"]:
 		if gm.has_signal(check_sig):
-			gm.connect(check_sig, _on_body_check)
+			gm.connect(check_sig, _reactions.check_landed)
 	if gm.has_signal("boards_checked"):
-		gm.boards_checked.connect(_on_boards_checked)
+		gm.boards_checked.connect(_reactions.boards_hit)
 	for frame_sig: String in ["goal_replay_frame_changed", "highlight_frame_changed"]:
 		if gm.has_signal(frame_sig):
-			gm.connect(frame_sig, _on_replay_frame)
+			gm.connect(frame_sig, _reactions.on_replay_frame)
 	for stop_sig: String in ["replay_stopped", "highlight_stopped"]:
 		if gm.has_signal(stop_sig):
-			gm.connect(stop_sig, _on_replay_stopped)
+			gm.connect(stop_sig, _reactions.on_replay_stopped)
 	if gm.has_signal("faceoff_prep_announced"):
 		# The cue is timed against an announced window, but a skipped intro or a
 		# late joiner never reaches the end of it. Faceoff prep is the intro's
@@ -484,20 +455,6 @@ func bench_seat_center(team_id: int) -> Vector3:
 	return _rinkside.bench_seat_center(team_id)
 
 
-# Ramp the bowl to at least `level` (0..1), hold, then settle back to the idle
-# sway. A stronger burst always wins over a fading weaker one.
-func excite(level: float) -> void:
-	var target: float = clampf(maxf(level, _excitement), 0.0, 1.0)
-	if target <= 0.0:
-		return
-	if _excite_tween != null and _excite_tween.is_valid():
-		_excite_tween.kill()
-	_excite_tween = create_tween()
-	_excite_tween.tween_method(_set_excitement, _excitement, target, _EXCITE_RISE_TIME)
-	_excite_tween.tween_interval(_EXCITE_HOLD_TIME * target)
-	_excite_tween.tween_method(_set_excitement, target, 0.0, _EXCITE_DECAY_TIME)
-
-
 # ── Rebuild ──────────────────────────────────────────────────────────────────
 
 # One immutable snapshot of every export that describes the bowl, handed to each
@@ -550,6 +507,8 @@ func _build_collaborators() -> void:
 	_rake = ArenaBowlRake.new(spec, _path)
 	_deck = ArenaDeckMesh.new(spec, _path, _rake)
 	_crowd = ArenaCrowd.new(spec, _path, _rake)
+	if _reactions != null:
+		_reactions.set_crowd(_crowd)
 	_seating = ArenaSeating.new(spec, _path, _rake)
 	_rinkside = ArenaRinkside.new(spec, _rake)
 	_signage = ArenaSignage.new(spec, _path, _rake)
@@ -563,7 +522,8 @@ func _rebuild() -> void:
 	# clear it so a genuine later teardown still frees what this build creates.
 	_render_targets_freed = false
 	for child: Node in get_children():
-		if child.name == _HOUSE_LIGHTS_NAME or child.name == _REFLECTION_NAME:
+		if child.name == _HOUSE_LIGHTS_NAME or child.name == _REFLECTION_NAME \
+				or child.name == _REACTIONS_NAME:
 			continue   # survives rebuilds — see _ready
 		child.queue_free()
 	var layout: Dictionary = _get_or_build_layout()
@@ -630,125 +590,20 @@ func _get_or_build_layout() -> Dictionary:
 	return layout
 
 
+# The ribbon scrolls at the crowd's rate, so a held replay frame holds it too.
 func _process(delta: float) -> void:
 	if _signage != null:
-		_signage.scroll_ribbon(delta, ribbon_scroll_speed)
-	if _watching_fight and _gm != null:
-		var at: Vector3 = _gm.fight_focus(_look_at)
-		if at.is_finite():
-			_look_at = at
-			_set_look_weight(_look_weight)
+		_signage.scroll_ribbon(delta * _reactions.clock_rate(), ribbon_scroll_speed)
 
 
-# ── Crowd excitement ─────────────────────────────────────────────────────────
-
-func _set_excitement(v: float) -> void:
-	_excitement = v
-	if _crowd != null:
-		_crowd.set_excitement(v)
-
-
-func _on_goal_scored(_team: Variant, _scorer: String, _a1: String, _a2: String) -> void:
-	excite(1.0)
-
-
-func _on_phase_changed(new_phase: int) -> void:
-	var fight: bool = new_phase == GamePhase.Phase.FIGHT
-	if fight != _watching_fight:
-		_watch_fight(fight)
-	if new_phase == GamePhase.Phase.END_OF_PERIOD or new_phase == GamePhase.Phase.GAME_OVER:
-		excite(0.7)
-
-
-# The gloves are off: the bowl gets up, arms raised, and turns to the fight
-# (followed in _process), held there until the stoppage ends, then settles.
-func _watch_fight(on: bool) -> void:
-	_watching_fight = on
-	if _excite_tween != null and _excite_tween.is_valid():
-		_excite_tween.kill()
-	_excite_tween = create_tween()
-	_excite_tween.tween_method(_set_excitement, _excitement,
-			_FIGHT_EXCITEMENT if on else 0.0, _EXCITE_RISE_TIME if on else _EXCITE_DECAY_TIME)
-	if _look_tween != null and _look_tween.is_valid():
-		_look_tween.kill()
-	_look_tween = create_tween()
-	_look_tween.tween_method(_set_look_weight, _look_weight, 1.0 if on else 0.0,
-			_LOOK_TURN_TIME if on else _EXCITE_DECAY_TIME)
-
-
-func _set_look_weight(w: float) -> void:
-	_look_weight = w
-	if _crowd != null:
-		_crowd.set_look(_look_at, w)
-
-
-# A replay plays the crowd as it was: idle through the play it re-runs, on its
-# feet from the goal frame. The live goal's burst is still running when the
-# replay takes over, so the first frame before the goal cuts it — under the
-# stinger, which covers the screen when that frame is posed.
-func _on_replay_frame(game_state: Dictionary, _carrier_team: int) -> void:
-	var after_goal: bool = PhaseRules.is_after_goal(
-			int(game_state.get("phase", GamePhase.Phase.PLAYING)))
-	if _replaying and after_goal == _replay_after_goal:
-		return
-	_replaying = true
-	_replay_after_goal = after_goal
-	if after_goal:
-		excite(1.0)
-	else:
-		_calm()
-
-
-func _on_replay_stopped() -> void:
-	_replaying = false
-
-
-func _calm() -> void:
-	if _excite_tween != null and _excite_tween.is_valid():
-		_excite_tween.kill()
-	_set_excitement(0.0)
-
-
-# Big hits, live or replayed, get a rumble out of the crowd, scaled by the same
-# intensity curve the impact burst/sound use. Soft contact barely registers.
-func _on_body_check(force: float) -> void:
-	excite(SkaterVFX.check_intensity(force) * 0.45)
-
-
-# A body into the boards: the fans behind that glass jump, and those at it are
-# startled back and then pound on it.
-func _on_boards_checked(contact: Vector3, force: float) -> void:
-	_bang_at = contact
-	var peak: float = lerpf(_BANG_SOFT, 1.0, SkaterVFX.check_intensity(force))
-	if _bang_tween != null and _bang_tween.is_valid():
-		_bang_tween.kill()
-	_bang_tween = create_tween().set_parallel()
-	_bang_tween.tween_method(_set_bang, 0.0, peak, _BANG_RISE_TIME)
-	_bang_tween.tween_method(_set_bang, peak, 0.0, _BANG_DECAY_TIME) \
-			.set_delay(_BANG_RISE_TIME + _BANG_HOLD_TIME)
-	_bang_tween.tween_method(_set_startle, 0.0, peak, _STARTLE_RISE_TIME)
-	_bang_tween.tween_method(_set_startle, peak, 0.0, _STARTLE_DECAY_TIME) \
-			.set_delay(_STARTLE_RISE_TIME)
-
-
-func _set_bang(amount: float) -> void:
-	_bang = amount
-	_write_bang()
-
-
-func _set_startle(amount: float) -> void:
-	_startle = amount
-	_write_bang()
-
-
-func _write_bang() -> void:
-	if _crowd != null:
-		_crowd.set_bang(_bang_at, _bang, _startle)
+# The crowd's reactions and the clock they run on; null in an editor preview.
+func reactions() -> ArenaCrowdReactions:
+	return _reactions
 
 
 # Pre-game buzz: the bowl comes alive under the opening camera sweep.
 func _on_pregame_intro_started(duration: float) -> void:
-	excite(0.55)
+	_reactions.excite(ArenaCrowdReactions.PREGAME_EXCITEMENT)
 	if is_instance_valid(_house_lights):
 		_house_lights.play_intro(duration)
 

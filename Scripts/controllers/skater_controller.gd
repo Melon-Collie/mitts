@@ -2726,6 +2726,7 @@ func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	skater.set_top_hand_position(state.top_hand_position)
 	_pose.apply_wire_lean(state)
 	skater.set_blade_position(state.blade_position)
+	skater.step_posed_state(delta)
 	_ik.update_bottom_hand(delta)
 	# Procedural leg gait — derived from the velocity just applied, exactly as in
 	# live play, so replayed skaters stride instead of gliding rigidly. `delta` is

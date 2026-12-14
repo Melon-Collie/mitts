@@ -104,8 +104,9 @@ func test_the_build_order_is_the_child_order() -> void:
 		# Added by _ready after the rebuild, and deliberately outside it: the
 		# house lights hold a tween and the scene's captured light energies, so a
 		# rebuild mid-cue would drop both and leave the bowl dark. The probe
-		# survives too, so the Reflections setting written onto it does.
-		"ArenaHouseLights", "ArenaReflection",
+		# survives too, so the Reflections setting written onto it does, and the
+		# crowd's reactions, mid-burst or held on a replay's clock.
+		"ArenaHouseLights", "ArenaReflection", "ArenaCrowdReactions",
 	], "the rebuild's stage order moved")
 
 
@@ -375,14 +376,14 @@ func _shown_excitement() -> float:
 
 
 func _replay_frame(stands: ArenaStands, phase: int) -> void:
-	stands._on_replay_frame({"phase": phase}, -1)
+	stands.reactions().on_replay_frame({"phase": phase}, -1)
 
 
 # The live goal's burst is still running when the replay takes over; the play
 # the replay re-runs happened before anyone cheered.
 func test_a_replay_before_its_goal_shows_the_crowd_idle() -> void:
 	var stands: ArenaStands = _make_stands(3, 2)
-	stands.excite(1.0)
+	stands.reactions().excite(1.0)
 	await wait_seconds(0.3)
 	assert_gt(_shown_excitement(), 0.9, "the live goal brings the bowl up")
 	_replay_frame(stands, GamePhase.Phase.PLAYING)
@@ -424,14 +425,14 @@ func _shown_look() -> float:
 # not a burst that fades while the fighters are still going.
 func test_the_crowd_stands_and_watches_a_fight_until_it_is_over() -> void:
 	var stands: ArenaStands = _make_stands(3, 2)
-	stands._on_phase_changed(GamePhase.Phase.FIGHT)
-	await wait_seconds(ArenaStands._LOOK_TURN_TIME + 0.1)
-	assert_almost_eq(_shown_excitement(), ArenaStands._FIGHT_EXCITEMENT, 1e-3)
+	stands.reactions().on_phase_changed(GamePhase.Phase.FIGHT)
+	await wait_seconds(ArenaCrowdReactions._LOOK_TURN_TIME + 0.1)
+	assert_almost_eq(_shown_excitement(), ArenaCrowdReactions._FIGHT_EXCITEMENT, 1e-3)
 	assert_almost_eq(_shown_look(), 1.0, 1e-3, "turned to it")
-	await wait_seconds(ArenaStands._EXCITE_HOLD_TIME * ArenaStands._FIGHT_EXCITEMENT + 0.5)
-	assert_almost_eq(_shown_excitement(), ArenaStands._FIGHT_EXCITEMENT, 1e-3,
+	await wait_seconds(ArenaCrowdReactions._EXCITE_HOLD_TIME * ArenaCrowdReactions._FIGHT_EXCITEMENT + 0.5)
+	assert_almost_eq(_shown_excitement(), ArenaCrowdReactions._FIGHT_EXCITEMENT, 1e-3,
 			"still up after a goal's burst would have faded")
-	stands._on_phase_changed(GamePhase.Phase.FACEOFF_PREP)
-	await wait_seconds(ArenaStands._EXCITE_DECAY_TIME + 0.1)
+	stands.reactions().on_phase_changed(GamePhase.Phase.FACEOFF_PREP)
+	await wait_seconds(ArenaCrowdReactions._EXCITE_DECAY_TIME + 0.1)
 	assert_eq(_shown_excitement(), 0.0)
 	assert_eq(_shown_look(), 0.0, "and back to the game")

@@ -148,6 +148,9 @@ func test_a_replayed_carry_keeps_the_recorded_side() -> void:
 		controller.apply_replay_state(state, 1.0 / 60.0)
 		skater._physics_process(1.0 / 120.0)
 		assert_eq(skater.wire_blade_side(state.shot_state), side, "the replay carries on the recorded side (%d)" % side)
+	# The tick steps the carry again once a frame has gone by without the replay.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	for _i: int in 3:
 		skater._physics_process(1.0 / 120.0)
 	assert_eq(skater._wire_carry_age, Skater._WIRE_SIDE_LAPSE_TICKS,

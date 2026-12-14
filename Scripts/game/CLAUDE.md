@@ -84,6 +84,40 @@ driver's loop hold them; the file viewer parks its own actors as it spawns them
   integrating the replayed velocity whatever drives the skater, so a frame the
   driver stops writing (an outro hold, the gap between reel clips) slides.
 
+## The file viewer's world runs on the playback clock
+
+A paused frame is one instant, and a frame at quarter speed moves at quarter
+speed, for everything drawn and not only the poses the file gives:
+
+- **The figures** run their render-rate time (cloth, stick flex, the rigs'
+  eases) at `RenderClock.rate`, which `ReplayViewer._process` writes: the
+  playback speed, 0 while paused, 1 again as the viewer leaves.
+- **The bowl** runs its sway, reactions, flashbulbs and ribbon at
+  `ArenaCrowdReactions.set_clock_rate`, written the same way. The crowd shader reads a
+  clock the stands write, never the engine's `TIME`, which nothing can hold.
+- **Particles and the puck's spin** are held by `ReplayEffectClock` and the
+  puck's own tick (`ReplayViewer._hold_effects`).
+
+The crowd reacts as the playback crosses a goal, a check, a body into the
+boards, a period's end or a fight, through the handlers the live signals call.
+A seek drops every reaction and plays the ones still running at the new clock
+up to it (`ReplayCrowdTrack`, `ArenaCrowdReactions.advance`), so a frame a
+second past a goal has the bowl on its feet. The fans at the glass are the
+exception: where a body met the boards is read off the posed victim as the
+event is crossed, so a seek into the middle of one shows none.
+
+## A replayed carry is the host's puck and this peer's blade
+
+A carried puck is drawn where the recording had it off its carrier's body
+(`ReplayPlaybackEngine._place_carried_puck`): beside the face that pushed it,
+trailing a quick blade. Never on the blade's own middle, which is a blade the
+push model has already moved to one side of the puck. The blade's dressing
+(which face, the hop over the puck, the cup, the scoop and the lift) is eased
+state the physics tick steps in a match; a replay steps it as it poses, by the
+clip's time (`Skater.step_posed_state`), and the tick leaves it alone on those
+frames, so a slow motion slows it and a pause holds it.
+`test_replay_holds_a_pinned_puck.gd`.
+
 ## The goal cinematic takes the world over at full cover
 
 The incoming wipe sweeps over live play, never a frozen frame:
