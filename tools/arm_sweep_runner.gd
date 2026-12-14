@@ -727,6 +727,7 @@ func _audit_frame() -> void:
 			var grip: Vector2 = _grip(fore, hand, hand_ub if arm == 0 else bottom_ub,
 					_skater.top_grip_angle_deg if arm == 0 else _skater.bottom_grip_angle_deg)
 			raw.append("%s_wrist=%.0f" % [tag, grip.y])
+			raw.append("%s_open=%.0f" % [tag, grip.x])
 			if grip.y > AUDIT_WRIST_OFF_DEG:
 				flags.append(tag + " wrist past its range")
 	if bottom_on and bottom_ub.distance_to(hand_ub) < 0.9 * _controller._ik._glove_spacing():

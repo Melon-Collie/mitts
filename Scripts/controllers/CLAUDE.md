@@ -401,6 +401,16 @@ thing that measures how far the arm is out, the reach lean.
 - **The drawn bottom hand lets go of a shaft inside the trunk**
   (`update_bottom_hand`, `_behind_trunk`): where its grip point lies behind
   the trunk's front it comes off the stick to its rest, as it does for reach.
+- **The drawn bottom hand holds where its wrist can**
+  (`BottomHandIK.wrist_grip`, `update_bottom_hand`). On the backhand the
+  shaft's butt points at the bottom shoulder, and a hand held at the far end
+  of its reach is on a straight arm lying along the stick, the shaft 10–20°
+  off the forearm. The grip slides up the shaft, to a fist's gap off the top
+  glove at the nearest, until a bent elbow can square the forearm to the
+  wrist's range; the slide is eased as a share of its room, so a grip the
+  reach draws up the shaft takes it along. The elbow's swivel cannot do this:
+  a straight arm has none. `test_bottom_hand_ik.gd`, and the audit's `bottom
+  wrist past its range`.
 - **A defender's bottom hand is off the stick** (`_defends_one_handed`, drawn
   only): the other team has the puck on a stick, and nothing he is doing asks
   for both hands (a lift, a tie, the commit, the address). A loose puck, or his

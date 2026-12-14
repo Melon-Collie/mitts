@@ -74,6 +74,8 @@ var _purpose_rim: float = -1.0
 # The bottom hand's eased release off the shaft, 0 held to 1 at rest, and its rate.
 var _bh_release: float = 0.0
 var _bh_release_vel: float = 0.0
+var _bh_wrist_slide: float = 0.0
+var _bh_wrist_slide_vel: float = 0.0
 # A pose that takes the free hand off the stick (the celebration's fist pump):
 # where, and by how much.
 var _held_free_hand := Vector3.ZERO
@@ -1061,6 +1063,12 @@ func _level_config(hang_y: float, blade_y: float, max_blade_reach: float) -> Top
 # crosses the release bands in a tick or two and the hand jumped ~0.4 m between
 # shaft and rest. A let-go hand swings with the stride.
 const BH_GRIP_SLIDE_BAND: float = 0.08
+# The nearest the top hand the wrist's range slides the drawn grip, in
+# glove spacings: a fist's gap short of stacking the gloves.
+const BH_WRIST_SLIDE_GAP: float = 1.4
+# The slide's spring (1/s): softer than the release's, since it moves a hand
+# that stays on the stick.
+const BH_WRIST_SLIDE_OMEGA: float = 8.0
 # How far short of the bottom arm's reach a posed stick starts coming in to it (m).
 const _BOTH_HANDS_BAND_M: float = 0.06
 # The drawn shaft held out of the body: where along it from the top hand it is
@@ -1092,7 +1100,17 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var reach: float = arm * _skater.arm_working_extension + _skater.shoulder_reach_m
 	var held: Vector2 = BottomHandIK.soft_reachable_grip(shoulder, hand_local, blade_local,
 			_grip_fraction(), reach, _glove_spacing(), BH_GRIP_SLIDE_BAND)
-	var grip: float = held.x
+	# The tracked stick's: whoever else poses the hands spaces them himself. What
+	# is eased is the share of the shaft down to the glove's spacing that the
+	# slide takes, so a grip the reach draws up the shaft takes the slide with it.
+	var room: float = held.x - _glove_spacing() * BH_WRIST_SLIDE_GAP \
+			/ maxf(hand_local.distance_to(blade_local), 0.001)
+	var slid: float = held.x - BottomHandIK.wrist_grip(shoulder, hand_local, blade_local,
+			held.x, _skater.upper_arm_length, _skater.forearm_length,
+			deg_to_rad(_skater.bottom_grip_angle_deg - _skater.wrist_ulnar_max_deg),
+			_glove_spacing() * BH_WRIST_SLIDE_GAP, BH_GRIP_SLIDE_BAND)
+	var grip: float = held.x - maxf(room, 0.0) * _ease_wrist_slide(delta,
+			_hold_share() * clampf(slid / room, 0.0, 1.0) if room > 0.0001 else 0.0)
 	var grip_target_xz := Vector2(
 			lerpf(hand_local.x, blade_local.x, grip),
 			lerpf(hand_local.z, blade_local.z, grip))
@@ -1139,6 +1157,22 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	if span.length() > reach:
 		bh = shoulder + span.normalized() * reach
 	_skater.set_bottom_hand_position(_inside_the_boards(bh))
+
+# How much of its room up the shaft the wrist's range has slid the drawn grip
+# (0..1), eased as the release is: the shaft swings past the shoulder's
+# line in a few frames at a pickup, and the slide it asks for with it.
+func _ease_wrist_slide(delta: float, target: float) -> float:
+	if delta < 0.0 or not (is_finite(_bh_wrist_slide) and is_finite(_bh_wrist_slide_vel)):
+		_bh_wrist_slide = target
+		_bh_wrist_slide_vel = 0.0
+	elif delta > 0.0:
+		var eased: Vector4 = BalanceRules.spring_step(Vector2(_bh_wrist_slide, 0.0),
+				Vector2(_bh_wrist_slide_vel, 0.0), Vector2(target, 0.0),
+				BH_WRIST_SLIDE_OMEGA, delta)
+		_bh_wrist_slide = eased.x
+		_bh_wrist_slide_vel = eased.z
+	return _bh_wrist_slide
+
 
 # The off hand's share of its fight fist, eased toward the replicated role
 # over FightGuardRules.EASE_S; landed at once with no clock.
