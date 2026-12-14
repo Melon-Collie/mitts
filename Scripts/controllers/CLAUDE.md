@@ -427,9 +427,10 @@ thing that measures how far the arm is out, the reach lean.
   toward the reach solve's own, which is behind it on the shoulder's line. The
   net's push stops short for the same reason (`_net_push`): the least of it
   that clears the blade as the pass will leave it, the arm rebuilt for the
-  pushed blade and the hand held on it (`_held_in_net`). A stick whose hand is
+  pushed blade and the hand held on it (`_held_in_net`). A stick held from
   beside the cage is never pushed out of its back
-  (`NetBladeCollision.reaches_from_beside`).
+  (`NetBladeCollision.reaches_from_beside`): by its hand, and by the body
+  once the hand has come in over the twine after a blade in the cage.
   `test_blade_keeps_its_facing_at_the_net.gd`.
 - **A carrier's blade is laid along the held shaft.** The cursor names
   mid-blade, so the target steps half a blade back along the shaft

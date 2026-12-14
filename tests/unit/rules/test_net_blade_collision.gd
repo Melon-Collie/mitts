@@ -454,9 +454,31 @@ func test_a_stick_held_beside_the_cage_is_never_pushed_out_the_back() -> void:
 	assert_gt(absf(_resolve(prev, heel, toe).offset.z), 0.1,
 			"with nothing said of the hand the shorter push is the back's")
 	var hand := Vector3(side + 0.1, 1.0, back - 0.4)
-	assert_true(NetBladeCollision.reaches_from_beside(hand, GIVE), "a hand beside the cage")
+	var body := Vector3(side + 0.5, 1.0, back - 0.4)
+	assert_true(NetBladeCollision.reaches_from_beside(hand, body, GIVE), "a hand beside the cage")
 	assert_false(NetBladeCollision.reaches_from_beside(
-			Vector3(side + 0.1, 1.0, back + 0.4), GIVE), "and one behind it")
+			Vector3(side + 0.1, 1.0, back + 0.4), body, GIVE), "and one behind it")
 	NetBladeCollision.resolve(prev, heel, toe, THICK, GIVE, _r, true)
 	assert_almost_eq(_r.offset.z, 0.0, 0.0001, "held from beside, it goes back out the side")
 	assert_gt(_r.offset.x, 0.3, "by the whole of the side's push")
+
+
+# A hand reaching in after a blade in the cage comes in over the twine's line;
+# the body the cage stops is still where the stick came from.
+func test_a_hand_over_the_cage_comes_from_where_its_body_is() -> void:
+	var side: float = NetGeometry.cavity_half_width()
+	var back: float = GL + GameRules.NET_DEPTH
+	var beside := Vector3(side + 0.4, 1.0, back - 0.4)
+	var behind := Vector3(side - 0.4, 1.0, back + 0.4)
+	var last: bool = true
+	for step: int in 40:
+		var over := Vector3(side + 0.1 - 0.01 * step, 1.0, back - 0.4)
+		var now: bool = NetBladeCollision.reaches_from_beside(over, beside, GIVE)
+		assert_eq(now, last, "a hand %.2f m in from the side twine, its body beside" % (0.01 * step - 0.1))
+		last = now
+	assert_false(NetBladeCollision.reaches_from_beside(
+			Vector3(side - 0.4, 1.0, back - 0.1), behind, GIVE),
+			"in over the back twine from a body behind, it comes from behind")
+	assert_false(NetBladeCollision.reaches_from_beside(
+			Vector3(side - 0.4, 1.0, GL - 0.2), beside, GIVE),
+			"and a hand out in front of the mouth is its own word")

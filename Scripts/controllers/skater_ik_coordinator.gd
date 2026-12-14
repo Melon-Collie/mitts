@@ -1774,7 +1774,8 @@ func _in_net(heel_world: Vector3, hand_world: Vector3, result: NetBladeCollision
 			if along.length_squared() > 0.000001 else heel_world
 	return NetBladeCollision.resolve(_net_side_anchor, heel_world, toe,
 			_controller.net_blade_half_thickness, GameRules.NET_BLADE_MESH_GIVE, result,
-			NetBladeCollision.reaches_from_beside(hand_world, GameRules.NET_BLADE_MESH_GIVE))
+			NetBladeCollision.reaches_from_beside(hand_world, _skater.global_position,
+					GameRules.NET_BLADE_MESH_GIVE))
 
 
 # The blade's far end for a hypothetical heel, using the blade node's CURRENT

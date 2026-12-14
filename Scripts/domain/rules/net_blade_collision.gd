@@ -203,12 +203,20 @@ static func _interior_offset(point: Vector3, mesh_give: float, end_z: float) -> 
 	return out
 
 
-# Whether a stick held at `hand` comes at the cage from beside it: the hand
-# outside a side twine and short of the back, seen from above.
-static func reaches_from_beside(hand: Vector3, mesh_give: float) -> bool:
+# Whether a stick held at `hand` by a skater at `body` comes at the cage from
+# beside it: seen from above, outside a side twine and short of the back. A
+# hand reaching in for a blade in the cage comes over the twine's line while
+# the body, which the cage stops, stays where the stick came from; so over
+# the cage it is the body that says.
+static func reaches_from_beside(hand: Vector3, body: Vector3, mesh_give: float) -> bool:
+	var side_stop: float = NetGeometry.cavity_half_width() - mesh_give
+	var back_stop: float = _back_stop(0.0, mesh_give)
 	var depth: float = absf(hand.z) - GameRules.GOAL_LINE_Z
-	return absf(hand.x) >= NetGeometry.cavity_half_width() - mesh_give \
-			and depth < _back_stop(0.0, mesh_give)
+	var x: float = absf(hand.x)
+	if x < side_stop and depth > 0.0 and depth < back_stop:
+		depth = absf(body.z) - GameRules.GOAL_LINE_Z
+		x = absf(body.x)
+	return x >= side_stop and depth < back_stop
 
 
 # Depth past the goal line at which the back twine stops a stick pressing on it
@@ -237,7 +245,7 @@ const _REGION_SLACK_M: float = SIDE_EPS_M * 0.5
 # so it is beside or behind when it is within half the blade of being so. That
 # is what stops a reach driven deep in from beside the cage leaving by the back.
 #
-# `from_beside` (reaches_from_beside) is a stick whose hand is beside the cage:
+# `from_beside` (reaches_from_beside) is a stick held from beside the cage:
 # its blade lying along the side twine with the toe at the back corner is
 # within half a blade of behind, and the back's push would carry the blade
 # through the cage with the shaft across its corner.

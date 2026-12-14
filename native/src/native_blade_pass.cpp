@@ -1154,7 +1154,7 @@ bool NativeBladePass::in_net(const Vector3 &heel, Vector3 &r_offset) const {
 			? heel + along.normalized() * (real_t)s[S_BLADE_LENGTH]
 			: heel;
 	return net_resolve(net_anchor, heel, toe, net_blade_half_thickness, net_mesh_give, r_offset,
-			reaches_from_beside(hand_world, net_mesh_give));
+			reaches_from_beside(hand_world, skater_xf.origin, net_mesh_give));
 }
 
 // ── TopHandIK ──────────────────────────────────────────────────────────────────
@@ -1571,10 +1571,17 @@ double NativeBladePass::back_stop(double y, double mesh_give) const {
 }
 
 // NetBladeCollision.reaches_from_beside.
-bool NativeBladePass::reaches_from_beside(const Vector3 &p_hand, double mesh_give) const {
-	const double depth = Math::abs((double)p_hand.z) - goal_line_z;
-	return Math::abs((double)p_hand.x) >= net_half_width - mesh_give
-			&& depth < back_stop(0.0, mesh_give);
+bool NativeBladePass::reaches_from_beside(const Vector3 &p_hand, const Vector3 &p_body,
+		double mesh_give) const {
+	const double side_stop = net_half_width - mesh_give;
+	const double stop = back_stop(0.0, mesh_give);
+	double depth = Math::abs((double)p_hand.z) - goal_line_z;
+	double x = Math::abs((double)p_hand.x);
+	if (x < side_stop && depth > 0.0 && depth < stop) {
+		depth = Math::abs((double)p_body.z) - goal_line_z;
+		x = Math::abs((double)p_body.x);
+	}
+	return x >= side_stop && depth < stop;
 }
 
 Vector3 NativeBladePass::exterior_offset(const Vector3 &prev, const Vector3 &a, const Vector3 &b,
