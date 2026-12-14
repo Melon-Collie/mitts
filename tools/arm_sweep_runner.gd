@@ -27,8 +27,14 @@ const SKATE_START_Z: float = 26.0
 # A turning scenario starts this far to the outside of its circle (m), so the
 # circle it skates sits round centre ice.
 const TURN_START_X: float = 4.5
+const STOP_START_Z: float = 5.0
 # The audit's turns (°/s): at a full stride a bank near the edge's grip.
 const AUDIT_TURN_DEG_S: float = 80.0
+# A `stop` scenario skates a length, turns round and skates back, braking over
+# the last STOP_BRAKE_TICKS of each STOP_CYCLE_TICKS: a frame taken at a cycle's
+# end is mid-stop, the legs across travel and the body still sliding.
+const STOP_CYCLE_TICKS: int = 150
+const STOP_BRAKE_TICKS: int = 36
 # The armhole's own seam: the sleeve's first stretch below the shoulder is
 # skinned into the torso by design, so it is not measured.
 const ARMHOLE_M: float = 0.12
@@ -110,6 +116,11 @@ const SCENARIOS: Array[Dictionary] = [
 		"puck": true, "hold": true, "skate": true, "turn": 80.0},
 	{"name": "turn_right_forehand", "r": 0.8, "a0": 15.0, "rate": 80.0, "frames": 8, "step": 30,
 		"puck": true, "hold": true, "skate": true, "turn": -80.0},
+	# Skating backward, the empty stick round his front and the puck carried.
+	{"name": "empty_backward", "r": 0.6, "a0": -15.0, "rate": 45.0, "frames": 8, "step": 30,
+		"puck": false, "hold": true, "skate": true, "backward": true},
+	{"name": "backward_carry", "r": 0.8, "a0": -150.0, "rate": 45.0, "frames": 8, "step": 30,
+		"puck": true, "hold": true, "skate": true, "backward": true},
 	{"name": "skate_dangle", "r": 1.6, "a0": 5.0, "rate": 0.0, "swing": 22.0, "swing_hz": 1.8,
 		"frames": 24, "step": 4, "puck": true, "skate": true},
 ]
@@ -241,6 +252,8 @@ func _scenario() -> Dictionary:
 
 
 func _settle_ticks() -> int:
+	if bool(_scenario().get("stop", false)):
+		return STOP_CYCLE_TICKS
 	return SKATE_SETTLE_TICKS if bool(_scenario().get("skate", false)) else SETTLE_TICKS
 
 
@@ -280,6 +293,10 @@ func _build_actor() -> void:
 	var turn: float = float(_scenario().get("turn", 0.0))
 	if turn != 0.0:
 		start_z = 0.0
+	elif bool(_scenario().get("stop", false)):
+		start_z = STOP_START_Z
+	elif bool(_scenario().get("backward", false)):
+		start_z = -SKATE_START_Z
 	_skater.global_position = Vector3(signf(turn) * TURN_START_X, GameRules.FACEOFF_SPAWN_HEIGHT,
 			start_z)
 	_start = _skater.global_position
@@ -306,7 +323,17 @@ func _build_actor() -> void:
 # The way he skates and faces (radians off up-ice, + toward world −X): up-ice,
 # or round a circle at the scenario's `turn` °/s.
 func _heading() -> float:
+	if bool(_scenario().get("stop", false)):
+		return PI * float((_tick / STOP_CYCLE_TICKS) % 2)
 	return deg_to_rad(float(_scenario().get("turn", 0.0))) * float(_tick) * DT
+
+
+# The stick he skates by: along the heading, or against it skating `backward`.
+func _move() -> Vector2:
+	var s: Dictionary = _scenario()
+	if not bool(s.get("skate", false)):
+		return Vector2.ZERO
+	return -_heading_dir() if bool(s.get("backward", false)) else _heading_dir()
 
 
 func _heading_dir() -> Vector2:
@@ -331,7 +358,9 @@ func _cursor() -> Vector3:
 func _drive(ticks: int) -> void:
 	var s: Dictionary = _scenario()
 	for _t: int in ticks:
-		_input.move_vector = _heading_dir() if bool(s.get("skate", false)) else Vector2.ZERO
+		_input.move_vector = _move()
+		_input.brake = bool(s.get("stop", false)) \
+				and _tick % STOP_CYCLE_TICKS >= STOP_CYCLE_TICKS - STOP_BRAKE_TICKS
 		_input.stance_held = bool(s.get("stance", false))
 		if bool(s.get("hold", false)):
 			_controller._pose.facing = _heading_dir()
@@ -571,7 +600,7 @@ func _process(_delta: float) -> void:
 	if _audit:
 		for f: int in int(_scenario()["frames"]):
 			if f > 0:
-				_drive(AUDIT_STEP_TICKS)
+				_drive(int(_scenario()["step"]))
 			_frame = f
 			_audit_frame()
 		_next_scenario()
@@ -620,7 +649,8 @@ func _save_sheet() -> void:
 func _audit_scenarios(only: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var half: int = int(180.0 / AUDIT_STEP_DEG)
-	for motion: String in ["standing", "skating", "turning left", "turning right"]:
+	for motion: String in ["standing", "skating", "turning left", "turning right", "backward",
+			"stopping"]:
 		for puck: bool in [false, true]:
 			var cond: String = "%s, %s" % [motion, "with the puck" if puck else "no puck"]
 			if only != "" and not cond.contains(only):
@@ -628,12 +658,14 @@ func _audit_scenarios(only: String) -> Array[Dictionary]:
 			var turn: float = 0.0
 			if motion.begins_with("turning"):
 				turn = AUDIT_TURN_DEG_S * (1.0 if motion.ends_with("left") else -1.0)
+			var step: int = STOP_CYCLE_TICKS if motion == "stopping" else AUDIT_STEP_TICKS
 			for r: float in AUDIT_RADII:
 				for a0: float in [-180.0, 0.0]:
 					out.append({"name": cond, "r": r, "a0": a0,
-							"rate": AUDIT_STEP_DEG / (float(AUDIT_STEP_TICKS) * DT),
-							"frames": half, "step": AUDIT_STEP_TICKS, "puck": puck,
-							"hold": true, "skate": motion != "standing", "turn": turn})
+							"rate": AUDIT_STEP_DEG / (float(step) * DT),
+							"frames": half, "step": step, "puck": puck,
+							"hold": true, "skate": motion != "standing", "turn": turn,
+							"backward": motion == "backward", "stop": motion == "stopping"})
 	return out
 
 
