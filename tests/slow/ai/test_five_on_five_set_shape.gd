@@ -16,8 +16,10 @@ extends GutTest
 # starts is run at NUDGES (lane, our forwards' depth, speed), and what is held
 # is a share of the 96 rushes, never one rush. Per rush, three readings, the
 # first two asserted:
-#   formed — ours goal-side of the carrier as he crosses our blue line; under
-#            two is a thin back line;
+#   formed — ours goal-side of the carrier as he carries it over our blue
+#            line; under two is a thin back line. A puck sent in ahead of him
+#            is no reading: whoever takes it does so deep in our end, where
+#            nearer the net than him says nothing of a line;
 #   open   — share of ticks with one of theirs inside our blue line and none of
 #            ours goal-side of him (an odd man behind the layer);
 #   shot   — where their first shot comes from (metres off our net), if any
@@ -27,8 +29,8 @@ extends GutTest
 #
 # Team 0 (them) attacks -Z; team 1 (us) defends it.
 #
-# Reference readings over the 96: one thin back line, and an open share of
-# 0.03 to 0.05. A start whose line does not form is thin at most of its eight
+# Reference readings over the 96: 55 carried over our line, none of them thin,
+# and an open share of 0.03 to 0.05. A start whose line does not form is thin at most of its eight
 # nudges, so the thin ceiling sits under one start's worth and well over the
 # one-in-96 the shape gives up; the open ceiling is twice its reading.
 const MAX_THIN_RUSHES: int = 4
@@ -59,6 +61,9 @@ const RUSH_Z: float = GameRules.BLUE_LINE_Z + 8.71
 
 class Rush:
 	var formed: int = -1
+	# The puck crossed our line on its own (a dump, a rim, a pass over it): the
+	# first of theirs to carry it inside took it there, with no line to cross.
+	var sent_in: bool = false
 	var open_ticks: int = 0
 	var zone_ticks: int = 0
 	var shot_at: Vector3 = Vector3.INF
@@ -125,7 +130,10 @@ func _rush(cx: float, fwd_z: float, speed: float) -> Rush:
 			r.outcome = "ours"
 			r.won_z = duel.puck_pos.z
 			return r
-		if c != -1 and r.formed == -1 and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z:
+		if c == -1 and duel.puck_pos.z < -GameRules.BLUE_LINE_Z:
+			r.sent_in = true
+		if c != -1 and r.formed == -1 and not r.sent_in \
+				and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z:
 			r.formed = _goal_side_of(duel, duel._skater(c).pos)
 		var any_in: bool = false
 		var open: bool = false
