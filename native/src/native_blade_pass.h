@@ -75,6 +75,8 @@ public:
 		S_GRIP,
 		// SkaterIKCoordinator._reach_behind.
 		S_REACH_BEHIND,
+		// Skater.close_choke.
+		S_CLOSE_CHOKE,
 		S_COUNT,
 	};
 	// run()'s vector inputs, by index.
@@ -166,6 +168,14 @@ private:
 	double hold_reaching_from = 0.0;
 	double hold_reaching_to = 0.0;
 	double hold_reach_band = 0.0;
+	// StickHoldRules.ahead_of_trunk's, and SkaterIKCoordinator._trunk_half.
+	double trunk_half_x = 0.0;
+	double trunk_half_y = 0.0;
+	double trunk_band = 0.0;
+	double trunk_own_slope = 0.0;
+	double trunk_own_side = 0.0;
+	double trunk_grip_share = 0.0;
+	int trunk_passes = 0;
 
 	// The settle's held reach target, in the skater root's frame.
 	godot::Vector3 held_seat_local;
@@ -245,6 +255,10 @@ private:
 	godot::Vector3 hold_within_reach(const godot::Vector3 &p_hand, const godot::Vector3 &blade,
 			const godot::Vector3 &shoulder, double arm, double band) const;
 	double hold_reach(const godot::Vector2 &dir, double own_side) const;
+	double hold_behind_trunk(const godot::Vector3 &point, const godot::Vector3 &spine_top,
+			double own_side) const;
+	// SkaterIKCoordinator._ahead_of_trunk, in and out of the level frame.
+	godot::Vector3 ahead_of_trunk(const godot::Vector3 &p_hand, const godot::Vector3 &blade) const;
 
 	void place_arm_shoulder();
 	double board_reach_limit(const godot::Vector2 &target_xz, const godot::Vector3 &shoulder_world) const;

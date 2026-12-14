@@ -136,7 +136,7 @@ enum PassS {
 	CHECK_LEAD, HAS_PUCK_NODE, PURPOSE_RIM, BLADE_LENGTH, CARRY_BLADE_OFFSET,
 	CARRY_TRANSIT_LIFT, WALL_SQUEEZE_THRESHOLD, WALL_PIN_INWARD_BIAS, BOTTOM_REACH,
 	GLOVE_SPACING, HAS_NET_ANCHOR, REACH_PURPOSE, CHEST_FOLD, REACH_FLOOR, HAND_FORWARD,
-	HOLD_SHARE, LAY_FOLD, READY_FOLD, GRIP, REACH_BEHIND, COUNT,
+	HOLD_SHARE, LAY_FOLD, READY_FOLD, GRIP, REACH_BEHIND, CLOSE_CHOKE, COUNT,
 }
 enum PassV {
 	TARGET, SHOULDER, BOTTOM_SHOULDER, BLADE_MARKER, BLADE_FORWARD, PREV_CONTACT,
@@ -248,6 +248,12 @@ func _sync_hold_config() -> void:
 		"draw_from_lo": StickHoldRules.DRAW_FROM.x, "draw_from_hi": StickHoldRules.DRAW_FROM.y,
 		"reaching_from": _HOLD_REACHING_OF_ARM.x, "reaching_to": _HOLD_REACHING_OF_ARM.y,
 		"reach_band": _HOLD_REACH_BAND,
+		"trunk_half_x": _trunk_half().x, "trunk_half_y": _trunk_half().y,
+		"trunk_band": StickHoldRules.TRUNK_BAND_M,
+		"trunk_own_slope": StickHoldRules.TRUNK_OWN_SLOPE,
+		"trunk_own_side": StickHoldRules.TRUNK_OWN_SIDE,
+		"trunk_grip_share": StickHoldRules.TRUNK_GRIP_SHARE,
+		"trunk_passes": StickHoldRules.TRUNK_PASSES,
 	})
 
 
@@ -717,6 +723,7 @@ func _native_blade_toward(target_world: Vector3, delta: float, hold_blade: bool,
 	s[PassS.READY_FOLD] = ready_fold()
 	s[PassS.GRIP] = hold.grip()
 	s[PassS.REACH_BEHIND] = _reach_behind
+	s[PassS.CLOSE_CHOKE] = _skater.close_choke()
 	if _native_hold_cfg != _hold_config():
 		_sync_hold_config()
 	var v: PackedVector3Array = _pass_vectors
