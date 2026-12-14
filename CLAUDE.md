@@ -173,7 +173,9 @@ on a grid round him (seven distances, every 15°, standing, skating, round a har
 turn each way, backward and mid-stop, with the puck and without) and prints a map of the cells where an arm does what no arm
 does — a forearm or the shaft in the jersey, an elbow shut or ahead of its
 hand, the top fist up at its shoulder, a wrist past its range
-(`ARM_AUDIT_RAW=1` adds every measurement a cell).
+(`ARM_AUDIT_RAW=1` adds every measurement a cell; `ARM_AUDIT_JUMPS=1` a line
+for every tick the blade marker jumps across the ice, which a stick swapping
+sides of him does).
 
 **To see the PUCK's tilt and spin, render a strip.** `.claude/hooks/render-puck.sh
 [scenarios]` drives the real `Puck` through the host's analytic drive (a board

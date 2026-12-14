@@ -135,6 +135,7 @@ const SCENARIOS: Array[Dictionary] = [
 const AUDIT_RADII: Array[float] = [0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.7]
 const AUDIT_STEP_DEG: float = 15.0
 const AUDIT_STEP_TICKS: int = 30
+const AUDIT_JUMP_M: float = 0.08
 # What the audit calls a pose no arm holds. A forearm or fist inside the
 # jersey, and an upper arm inside it past the armhole's own overlap (m; a fist
 # resting on the hip reads about -0.085, the bottom forearm across the belly
@@ -190,6 +191,8 @@ var _grab: bool = false
 var _images: Array[Image] = []
 var _start := Vector3.ZERO
 var _audit: bool = false
+var _jumps: bool = OS.get_environment("ARM_AUDIT_JUMPS") != ""
+var _jump_prev := Vector2.ZERO
 var _leg_joints := PackedVector3Array()
 # Per condition ("skating, no puck"), one entry a grid cell: its radius, its
 # bearing and what was wrong there.
@@ -382,8 +385,25 @@ func _drive(ticks: int) -> void:
 		if bool(s["puck"]):
 			_puck.global_position = _skater.get_carry_target_global()
 		_tick += 1
+		if _jumps:
+			_note_jump()
 		if bool(s.get("trace", false)) and _tick > _settle_ticks() and _tick % 6 == 0:
 			_trace()
+
+
+# ARM_AUDIT_JUMPS=1: a line for every tick the blade marker moves further across
+# the ice in his facing's frame than AUDIT_JUMP_M, which a stick swapping sides
+# of him does.
+func _note_jump() -> void:
+	var local: Vector3 = _skater.global_transform.affine_inverse() \
+			* _skater.upper_body_to_global(_skater.blade.position)
+	var at := Vector2(local.x, local.z)
+	if _tick > _settle_ticks() + 1 and at.distance_to(_jump_prev) > AUDIT_JUMP_M:
+		print("JUMP|%s|%.2f|cursor %.0f|%.2f m|from %.2f/%.2f to %.2f/%.2f" % [
+				String(_scenario()["name"]), float(_scenario()["r"]),
+				_off_facing(_input.mouse_world_pos), at.distance_to(_jump_prev),
+				_jump_prev.x, _jump_prev.y, at.x, at.y])
+	_jump_prev = at
 
 
 # Degrees off the facing, + toward the forehand.
