@@ -96,6 +96,34 @@ const SCENARIOS: Array[Dictionary] = [
 ]
 
 
+# The audit's grid: the cursor at each of these distances (m) from the body,
+# every AUDIT_STEP_DEG round it, standing and skating, with the puck and
+# without. A ring is walked in two halves so a skating one ends inside the rink.
+const AUDIT_RADII: Array[float] = [0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.7]
+const AUDIT_STEP_DEG: float = 15.0
+const AUDIT_STEP_TICKS: int = 30
+# What the audit calls a pose no arm holds. A forearm or fist inside the
+# jersey, and an upper arm inside it past the armhole's own overlap (m; a fist
+# resting on the hip reads about -0.085, an upper arm hanging clean -0.13); an
+# elbow folded past what one flexes (degrees off straight); an elbow ahead of
+# its own hand (m), which reads as bent backward; an upper arm raised above
+# level, or carried back past a shoulder's extension (the shoulder→elbow
+# line's up and back components in the chest's frame: 0.87 is 60° behind the
+# hang); a wrist past its range (degrees the shaft sits off the grip); the top
+# fist up at its own shoulder (m below it); and the shaft inside the jersey
+# (m; the butt beside the hip reads about -0.05).
+const AUDIT_FOREARM_IN_BODY_M: float = -0.11
+const AUDIT_UPPER_ARM_IN_BODY_M: float = -0.16
+const AUDIT_ELBOW_SHUT_DEG: float = 150.0
+const AUDIT_ELBOW_AHEAD_M: float = 0.05
+const AUDIT_UPPER_ARM_UP: float = 0.0
+const AUDIT_UPPER_ARM_BACK: float = 0.87
+const AUDIT_WRIST_OFF_DEG: float = 25.0
+const AUDIT_FIST_BELOW_SHOULDER_M: float = 0.1
+const AUDIT_SHAFT_IN_BODY_M: float = -0.09
+const AUDIT_ON_SHAFT_M: float = 0.08
+
+
 class StubGameState extends Node:
 	func is_host() -> bool:
 		return true
@@ -124,16 +152,23 @@ var _view: int = 0
 var _grab: bool = false
 var _images: Array[Image] = []
 var _start := Vector3.ZERO
+var _audit: bool = false
+# Per condition ("skating, no puck"), one entry a grid cell: its radius, its
+# bearing and what was wrong there.
+var _audit_cells: Dictionary = {}
 
 
-func begin(only: String, list: bool) -> void:
+func begin(only: String, list: bool, audit: bool = false) -> void:
 	if list:
 		for s: Dictionary in SCENARIOS:
 			print(String(s["name"]))
 		get_tree().quit()
 		return
+	_audit = audit
+	if audit:
+		_scenarios = _audit_scenarios(only)
 	for s: Dictionary in SCENARIOS:
-		if only == "" or only.split(",").has(String(s["name"])):
+		if not audit and (only == "" or only.split(",").has(String(s["name"]))):
 			_scenarios.append(s)
 	if _scenarios.is_empty():
 		push_error("no scenario matches --only=%s" % only)
@@ -195,6 +230,8 @@ func _next_scenario() -> void:
 		_skater = null
 	_index += 1
 	if _index >= _scenarios.size():
+		if _audit:
+			_audit_summary()
 		get_tree().quit()
 		return
 	_build_actor()
@@ -203,7 +240,8 @@ func _next_scenario() -> void:
 	_frame = 0
 	_view = 0
 	_images.clear()
-	print("── %s" % String(_scenario()["name"]))
+	if not _audit:
+		print("── %s" % String(_scenario()["name"]))
 	_drive(_settle_ticks())
 
 
@@ -492,6 +530,14 @@ func _place_camera(view: int) -> void:
 func _process(_delta: float) -> void:
 	if _index >= _scenarios.size():
 		return
+	if _audit:
+		for f: int in int(_scenario()["frames"]):
+			if f > 0:
+				_drive(AUDIT_STEP_TICKS)
+			_frame = f
+			_audit_frame()
+		_next_scenario()
+		return
 	if _grab:
 		_grab = false
 		_images.append(get_viewport().get_texture().get_image())
@@ -511,6 +557,8 @@ func _process(_delta: float) -> void:
 
 
 func _save_sheet() -> void:
+	if _audit:
+		return
 	var frames: int = _images.size() / VIEWS
 	var cols: int = mini(frames, SHEET_COLS)
 	var rows: int = ceili(float(frames) / float(cols))
@@ -525,3 +573,156 @@ func _save_sheet() -> void:
 	var path: String = "%s/%s.png" % [OUT_DIR, String(_scenario()["name"])]
 	sheet.save_png(path)
 	print("  saved %s" % ProjectSettings.globalize_path(path))
+
+
+# ── The audit ────────────────────────────────────────────────────────────────
+
+# `only` narrows it to the conditions whose name contains it ("skating",
+# "no puck").
+func _audit_scenarios(only: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var half: int = int(180.0 / AUDIT_STEP_DEG)
+	for skate: bool in [false, true]:
+		for puck: bool in [false, true]:
+			var cond: String = "%s, %s" % ["skating" if skate else "standing",
+					"with the puck" if puck else "no puck"]
+			if only != "" and not cond.contains(only):
+				continue
+			for r: float in AUDIT_RADII:
+				for a0: float in [-180.0, 0.0]:
+					out.append({"name": cond, "r": r, "a0": a0,
+							"rate": AUDIT_STEP_DEG / (float(AUDIT_STEP_TICKS) * DT),
+							"frames": half, "step": AUDIT_STEP_TICKS, "puck": puck,
+							"hold": true, "skate": skate})
+	return out
+
+
+func _audit_frame() -> void:
+	var s: Dictionary = _scenario()
+	var body: Skeleton3D = _skater._arms._skeleton
+	var chest: Transform3D = _skater.drawn_upper_body()
+	var to_chest: Basis = chest.basis.orthonormalized().inverse()
+	var hand_ub: Vector3 = _skater.drawn_top_hand()
+	var blade_ub: Vector3 = _skater.drawn_blade().origin
+	var bottom_ub: Vector3 = _skater.bottom_hand.position
+	var along: Vector3 = (blade_ub - hand_ub).normalized()
+	var bottom_on: bool = (bottom_ub - hand_ub).cross(along).length() < AUDIT_ON_SHAFT_M
+	var flags: PackedStringArray = []
+	var raw: PackedStringArray = []
+	for arm: int in 2:
+		var tag: String = "top" if arm == 0 else "bottom"
+		var upper: int = SkaterMeshBuilder.UpperBone.TOP_UPPER_ARM if arm == 0 \
+				else SkaterMeshBuilder.UpperBone.BOTTOM_UPPER_ARM
+		var fore: int = SkaterMeshBuilder.UpperBone.TOP_FOREARM if arm == 0 \
+				else SkaterMeshBuilder.UpperBone.BOTTOM_FOREARM
+		var hand: int = SkaterMeshBuilder.UpperBone.TOP_HAND if arm == 0 \
+				else SkaterMeshBuilder.UpperBone.BOTTOM_HAND
+		var upper_clear: float = _segment_clearance(upper, ARMHOLE_M)
+		var fore_clear: float = minf(_segment_clearance(fore, 0.0),
+				_skater._arms.torso_clearance(body.get_bone_global_pose(hand).origin)
+				- _skater.hand_sphere_radius)
+		raw.append("%s_upper=%.3f" % [tag, upper_clear])
+		raw.append("%s_fore=%.3f" % [tag, fore_clear])
+		raw.append("%s_bend=%.0f" % [tag, _elbow_bend(upper, fore)])
+		raw.append("%s_ahead=%.3f" % [tag, _elbow_ahead(fore, hand)])
+		if fore_clear < AUDIT_FOREARM_IN_BODY_M:
+			flags.append(tag + " forearm in the body")
+		if upper_clear < AUDIT_UPPER_ARM_IN_BODY_M:
+			flags.append(tag + " upper arm in the body")
+		if _elbow_bend(upper, fore) > AUDIT_ELBOW_SHUT_DEG:
+			flags.append(tag + " elbow shut")
+		if _elbow_ahead(fore, hand) > AUDIT_ELBOW_AHEAD_M:
+			flags.append(tag + " elbow ahead of its hand")
+		var upper_pose: Transform3D = body.get_bone_global_pose(upper)
+		var to_elbow: Vector3 = to_chest * (-upper_pose.basis.z).normalized()
+		raw.append("%s_up=%.2f" % [tag, to_elbow.y])
+		raw.append("%s_back=%.2f" % [tag, to_elbow.z])
+		raw.append("%s_out=%.2f" % [tag, to_elbow.x])
+		if to_elbow.y > AUDIT_UPPER_ARM_UP:
+			flags.append(tag + " elbow above its shoulder")
+		if to_elbow.z > AUDIT_UPPER_ARM_BACK:
+			flags.append(tag + " upper arm behind the back")
+		var shoulder: Vector3 = upper_pose.origin + upper_pose.basis.z * 0.5
+		var fist: Vector3 = body.get_bone_global_pose(hand).origin
+		var fist_rel: Vector3 = to_chest * (fist - shoulder)
+		raw.append("%s_fist=%.2f/%.2f/%.2f" % [tag, fist_rel.x, fist_rel.y, fist_rel.z])
+		if arm == 0 and fist_rel.y > -AUDIT_FIST_BELOW_SHOULDER_M:
+			flags.append("top fist at its shoulder")
+		if arm == 0 or bottom_on:
+			var grip: Vector2 = _grip(fore, hand, hand_ub if arm == 0 else bottom_ub,
+					_skater.top_grip_angle_deg if arm == 0 else _skater.bottom_grip_angle_deg)
+			raw.append("%s_wrist=%.0f" % [tag, grip.y])
+			if grip.y > AUDIT_WRIST_OFF_DEG:
+				flags.append(tag + " wrist past its range")
+	if bottom_on and bottom_ub.distance_to(hand_ub) < 0.9 * _controller._ik._glove_spacing():
+		flags.append("gloves stacked")
+	var shaft_in: float = INF
+	for k: int in 11:
+		var p: Vector3 = hand_ub.lerp(blade_ub, float(k - 2) / 10.0)
+		shaft_in = minf(shaft_in, _skater._arms.torso_clearance(chest * p))
+	raw.append("shaft=%.3f" % shaft_in)
+	raw.append("apart=%.2f" % bottom_ub.distance_to(hand_ub))
+	raw.append("on=%d" % int(bottom_on))
+	if OS.get_environment("ARM_AUDIT_RAW") != "":
+		print("RAW|%s|%.2f|%.0f|%s" % [String(s["name"]), float(s["r"]),
+				float(s["a0"]) + AUDIT_STEP_DEG * float(_frame), " ".join(raw)])
+	if shaft_in < AUDIT_SHAFT_IN_BODY_M:
+		flags.append("shaft in the body")
+	var cells: Array = _audit_cells.get_or_add(String(s["name"]), [])
+	cells.append([float(s["r"]), float(s["a0"]) + AUDIT_STEP_DEG * float(_frame), flags])
+
+
+# The sleeve's deepest point inside the jersey along one arm bone, past its
+# first `skip` metres.
+func _segment_clearance(bone: int, skip: float) -> float:
+	var pose: Transform3D = _skater._arms._skeleton.get_bone_global_pose(bone)
+	var length: float = pose.basis.z.length()
+	var worst: float = INF
+	for k: int in 9:
+		var along: float = float(k) / 8.0
+		if along * length < skip:
+			continue
+		worst = minf(worst, _skater._arms.torso_clearance(
+				pose.origin + pose.basis.z * (0.5 - along)) - SkaterMeshBuilder.SLEEVE_RADIUS_M)
+	return worst
+
+
+func _audit_summary() -> void:
+	var columns: int = int(360.0 / AUDIT_STEP_DEG)
+	var grand: Dictionary = {}
+	for cond: String in _audit_cells:
+		var cells: Array = _audit_cells[cond]
+		var bad: int = 0
+		var counts: Dictionary = {}
+		print("\n══ %s" % cond)
+		print("   cursor's bearing off the facing, + round the forehand; a cell is how many things are wrong there")
+		var head: String = "   r \\ °  "
+		for c: int in columns:
+			head += "%5d" % int(-180.0 + AUDIT_STEP_DEG * float(c))
+		print(head)
+		for r: float in AUDIT_RADII:
+			var row: String = "   %.2f m  " % r
+			for c: int in columns:
+				var bearing: float = -180.0 + AUDIT_STEP_DEG * float(c)
+				var found: String = "    ?"
+				for cell: Array in cells:
+					if is_equal_approx(float(cell[0]), r) and is_equal_approx(float(cell[1]), bearing):
+						var flags: PackedStringArray = cell[2]
+						found = "    ." if flags.is_empty() else "%5d" % flags.size()
+				row += found
+			print(row)
+		for cell: Array in cells:
+			var flags: PackedStringArray = cell[2]
+			if flags.is_empty():
+				continue
+			bad += 1
+			for f: String in flags:
+				counts[f] = int(counts.get(f, 0)) + 1
+				grand[f] = int(grand.get(f, 0)) + 1
+			print("   %.2f m %+5.0f°: %s" % [float(cell[0]), float(cell[1]), ", ".join(flags)])
+		print("   %d of %d cells have something wrong" % [bad, cells.size()])
+		for f: String in counts:
+			print("     %3d  %s" % [int(counts[f]), f])
+	print("\n══ all conditions")
+	for f: String in grand:
+		print("     %3d  %s" % [int(grand[f]), f])
