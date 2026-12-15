@@ -80,8 +80,8 @@ static func league_config() -> MovementConfig:
 	var cfg := MovementConfig.new()
 	cfg.thrust = GameRules.DEFAULT_SKATER_THRUST_M_S2
 	cfg.power_knee_speed = GameRules.DEFAULT_SKATER_POWER_KNEE_M_S
-	cfg.friction = 0.35
-	cfg.friction_drag = 0.09
+	cfg.friction = 0.20
+	cfg.friction_drag = 0.045
 	cfg.max_speed = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 	cfg.move_deadzone = 0.1
 	cfg.stop_decel = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2

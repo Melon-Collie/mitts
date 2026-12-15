@@ -11,10 +11,11 @@ var _sm: SkaterStateMachine = SkaterStateMachine.new()
 var thrust: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
 # Push power runs out above this speed — 0→5 m/s in ~0.6 s, top speed in ~2 s.
 var power_knee_speed: float = GameRules.DEFAULT_SKATER_POWER_KNEE_M_S
-# Glide: ~12 s to coast down from top speed. Real ice glides several times
-# longer; this keeps momentum a thing to manage without making the rink skid.
-var friction: float = 0.35
-var friction_drag: float = 0.09
+# Glide: ~26 s to coast down from top speed, 10 to 7 m/s over ~44 m. Real ice
+# glides further still; speed built is speed kept until a cut or a stop spends
+# it.
+var friction: float = 0.20
+var friction_drag: float = 0.045
 var max_speed: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 var move_deadzone: float = 0.1
 var stop_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2

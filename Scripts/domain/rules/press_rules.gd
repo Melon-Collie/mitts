@@ -20,7 +20,7 @@ extends RefCounted
 # × this, where both rates fall with weight): an equal man's drive held on any
 # skate, 170 lb never moving 235 lb, and 235 lb creeping 170 lb unless the
 # light man is on Stability skates (test_press.gd).
-const SET_ANCHOR: float = 1.5
+const SET_ANCHOR: float = 1.14
 # What edges that have broken loose hold of what set ones do, the way sliding
 # friction is under static: a set man holds an equal drive, a sliding one is
 # moved by it until he pushes back.

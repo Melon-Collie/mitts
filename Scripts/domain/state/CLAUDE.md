@@ -70,7 +70,7 @@ the 20–25 mph burst band. Every body skates the same ~22.4 mph on Stability
 skates. `carry_speed_mult` rises with the same band position, plus Shifty's
 edge (it keeps the most of its top end with the puck), and is the whole cost of
 carrying at speed. Drag never sets top speed either: the thrust against
-drag equilibrium (~15.6 m/s) sits well past the cap, so glide shapes only the
+drag equilibrium (~17.7 m/s) sits well past the cap, so glide shapes only the
 coast and the approach to it.
 
 So size trades things with no single right answer. Small and lean wins the
