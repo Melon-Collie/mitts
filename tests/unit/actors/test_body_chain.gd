@@ -216,9 +216,19 @@ func test_the_head_leans_less_than_the_trunk() -> void:
 	var c: SkaterController = _live_controller()
 	c.upper_body_lean_max_deg = 0.0
 	c.upper_body_lean_forward_max_deg = 0.0
+	# From the far end: the build to speed covers most of the rink's length.
+	c.skater.global_position.z = GameRules.INNER_HALF_LENGTH - 3.0
 	var input := InputState.new()
 	input.delta = DT
 	_skate_up_the_ice(c, input)
+	# The lean is the turn's, and the turn's is the speed's: carried in near the
+	# top of the body's speed, so the trunk has a lean to take back.
+	var entry_speed: float = c.max_speed * 0.9
+	var ticks_left: int = 600
+	while c.skater.velocity.length() < entry_speed and ticks_left > 0:
+		_tick(c, input, Vector2(0.0, -1.0), Vector3(0.0, 0.0, -3.0))
+		ticks_left -= 1
+	assert_gt(ticks_left, 0, "the body must reach its entry speed")
 	for _i: int in 120:
 		_tick(c, input, Vector2(1.0, 0.0), Vector3(2.2, 0.0, -2.2))
 	var rig: Skeleton3D = _rig(c.skater)

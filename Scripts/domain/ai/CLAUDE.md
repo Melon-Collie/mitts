@@ -1462,8 +1462,8 @@ reaches back into what remains.
     quarter and half way through the horizon (transit) and at its end (dwell).
     Never price a cut at its end alone: a cut through the man, or past him
     inside his stick, then reads as the ice beyond him, and a closer man read
-    safer than a farther one (#777). The stop is one of the cuts (the hockey
-    stop is gentler than the envelope's thrust), so it is not read apart.
+    safer than a farther one (#777). The stop is one of the cuts (the envelope
+    spends the greater of the push and the hockey stop), so it is not read apart.
     Where the body goes to beat a
     man is not a seam read: it is the carry's rolled moves, each priced at its
     own end (`docs/hybrid-carry-plan.md`).

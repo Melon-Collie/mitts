@@ -443,16 +443,24 @@ func test_assign_speed_cap_feeds_election() -> void:
 	# arrives sooner and takes the slot. Distances long enough for top
 	# speed to engage — the calibrated ETA charges both builds the same
 	# power-limited stride, so the cap only pays once the reference build
-	# is cruising (~9 m in) and the faster one is still building.
+	# has topped out and the faster one is still building.
+	var carrier := Vector3(5.0, 0.0, 22.0)
+	var ref_from := Vector3(5.0, 0.0, -16.0)
+	var fast_from := Vector3(5.0, 0.0, -17.0)
+	var fast_cap_m_s: float = 20.0
+	assert_lt(AIArrival.time_to_arrive(fast_from, carrier, Vector3.ZERO, fast_cap_m_s,
+					GameRules.DEFAULT_SKATER_THRUST_M_S2),
+			AIArrival.time_to_arrive(ref_from, carrier, Vector3.ZERO),
+			"precondition: the faster build's cap buys back its extra metre")
 	var skaters: Array = [
-			[100, 0, Vector3(5.0, 0.0, -8.0)],   # 30 m from puck at ref 9
-			[110, 0, Vector3(5.0, 0.0, -10.0)],  # 32 m from puck at cap 20
+			[100, 0, ref_from],
+			[110, 0, fast_from],
 			[120, 0, Vector3(-10.0, 0.0, -18.0)],  # far — out of the race
-			[200, 1, Vector3(5.0, 0.0, 22.0)],
+			[200, 1, carrier],
 	]
 	var snap := _make_snapshot(skaters, 200)
 	var fast_caps := AISkaterCaps.new()
-	fast_caps.max_speed = 20.0
+	fast_caps.max_speed = fast_cap_m_s
 	var assignments: Dictionary[int, int] = AIRoleSlots.assign(
 			snap, TEAM_ID, OUR_NET_Z, AIPossessionState.State.DZONE,
 			_resolver(skaters), {}, 1.0, {110: fast_caps})

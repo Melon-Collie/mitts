@@ -142,13 +142,16 @@ func test_a_standing_defender_gives_a_flying_carrier_the_ramp() -> void:
 	# The other half: the same carrier at 9 m/s against a defender standing
 	# still. He concedes the stride ramp's head start before he can travel with
 	# the rush, so the stand sits that much deeper than the riding one. The
-	# carrier is close enough to our line that neither stand is held out at it.
-	var carrier := Vector3(0.0, 0.0, 5.0)
+	# carrier is far enough out that the deeper stand is still up-ice of the
+	# defender and of the house gate, and the defender holds more depth than the
+	# ramp eats (inside that he steps up instead, should_gap_up).
+	var carrier := Vector3(0.0, 0.0, 2.0)
 	var vel := Vector3(0.0, 0.0, 9.0)
-	var riding: RoleContext = _ctx(Vector3(0.0, 0.0, 16.0),
+	var self_pos := Vector3(0.0, 0.0, 16.0)
+	var riding: RoleContext = _ctx(self_pos,
 			[[10, 1, carrier, vel]], 10, AIRushRead.Numbers.DOWN_ONE)
 	riding.self_velocity = vel
-	var standing: RoleContext = _ctx(Vector3(0.0, 0.0, 16.0),
+	var standing: RoleContext = _ctx(self_pos,
 			[[10, 1, carrier, vel]], 10, AIRushRead.Numbers.DOWN_ONE)
 	var ice_to_gate: float = OUR_NET_Z - carrier.z - AIRoleRushD.RETREAT_FINISH_M
 	var ramp: float = minf(AIStrideRamp.head_start(9.0,
@@ -160,8 +163,14 @@ func test_a_standing_defender_gives_a_flying_carrier_the_ramp() -> void:
 					AIArrival.SKATER_REF_SPEED_M_S,
 					AIArrival.SHED_ACCEL_DEFAULT_M_S2)), ice_to_gate)
 	assert_gt(ramp, STICK, "a flat start against 9 m/s concedes real ice")
-	var deeper: float = \
-			_gap(AIRoleRushD.decide(standing, AIRoleSlots.Slot.BACK_STRONG), carrier, vel) \
+	assert_gt(self_pos.z - carrier.z, ramp + STICK,
+			"precondition: he holds more depth than the ramp eats, so he retreats")
+	var standing_gap: float = \
+			_gap(AIRoleRushD.decide(standing, AIRoleSlots.Slot.BACK_STRONG), carrier, vel)
+	assert_lt(carrier.z + standing_gap,
+			minf(self_pos.z, OUR_NET_Z - AIZoneCoverage.HOUSE_TOP_DEPTH_M),
+			"precondition: the standing stand is up-ice of him and of the house gate")
+	var deeper: float = standing_gap \
 			- _gap(AIRoleRushD.decide(riding, AIRoleSlots.Slot.BACK_STRONG), carrier, vel)
 	assert_almost_eq(deeper, ramp, 0.3,
 			"the standing defender's stand is deeper by the ramp's head start")
@@ -483,11 +492,15 @@ func test_the_shade_is_mirror_symmetric() -> void:
 # meant a lone second attacker on the boards read as "the mid-lane drive" and
 # pulled him off the lane the layered defense keeps him in.
 
+# D2 travels with the rush, so his post carries no ramp cushion: it is on our
+# line, and the second man is in his ice.
 func _d2_target(second_x: float) -> Vector3:
+	var rush_vel := Vector3(0.0, 0.0, 7.0)
 	var ctx: RoleContext = _ctx(Vector3(-2.0, 0.0, 16.0), [
-		[10, 1, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 7.0)],       # carrier
-		[11, 1, Vector3(second_x, 0.0, 5.0), Vector3(0.0, 0.0, 7.0)],  # second man
+		[10, 1, Vector3(0.0, 0.0, 0.0), rush_vel],       # carrier
+		[11, 1, Vector3(second_x, 0.0, 5.0), rush_vel],  # second man
 	], 10)
+	ctx.self_velocity = rush_vel
 	return AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID).target_position
 
 
@@ -546,8 +559,10 @@ func test_the_line_stand_stays_inside_the_dots() -> void:
 	# outside — the stand on the line does not follow him out to the boards.
 	var carrier := Vector3(GameRules.INNER_HALF_WIDTH - 1.0, 0.0, 0.0)
 	var ctx: RoleContext = _ctx(Vector3(5.0, 0.0, GameRules.BLUE_LINE_Z - 0.29),
-			[[10, 1, carrier, Vector3(0.0, 0.0, 5.0)]], 10)
+			[[10, 1, carrier, Vector3(0.0, 0.0, 3.0)]], 10)
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
+	assert_almost_eq(OUR_NET_Z - d.target_position.z, AIRoleNeutralZone.line_depth_m(),
+			0.05, "precondition: the line is held; got %s" % d.target_position)
 	assert_lte(absf(d.target_position.x), GameRules.END_ZONE_FACEOFF_DOT_X + 0.01,
 			"the line stand is inside the dots; got %s" % d.target_position)
 
@@ -623,13 +638,40 @@ func test_the_middle_is_held_by_the_d_who_is_not_on_the_carrier() -> void:
 	assert_false(AIRoleRushD.middle_held(ctx), "and not while that partner is still coming back")
 
 
-func test_back_mid_does_not_leave_the_line_for_a_man_up_the_ice() -> void:
-	# A man driving the middle still at centre ice is not his yet: covering him
-	# there would walk the middle of our line out into the neutral zone.
-	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, 8.0), [
-		[10, 1, Vector3(-8.0, 0.0, -6.0), Vector3(0.0, 0.0, 6.0)],   # carrier, wide
-		[11, 1, Vector3(0.5, 0.0, -4.0), Vector3(0.0, 0.0, 6.0)],    # middle, far
+# BACK_MID standing on our line, a wide carrier and a man driving the middle
+# whose body is `man_z` down the ice.
+func _far_middle_ctx(man_z: float) -> RoleContext:
+	var vel := Vector3(0.0, 0.0, 6.0)
+	return _ctx(Vector3(0.0, 0.0, 8.0), [
+		[10, 1, Vector3(-8.0, 0.0, man_z - 2.0), vel],   # carrier, wide
+		[11, 1, Vector3(0.5, 0.0, man_z), vel],          # middle
 	], 10)
+
+
+# How far the middle man's lead is from our net past where BACK_MID picks him
+# up: his ice (the post plus a cover envelope) and what the man gains on him.
+func _past_pickup_m(ctx: RoleContext) -> float:
+	var ap := AICarrierApproach.new()
+	AIDefensiveVerbs.read_carrier_approach(ctx, ap)
+	var man: SkaterNetworkState = ctx.snapshot.skater_states[11]
+	var lead: Vector3 = ctx.rush_read.attacker_leads[ctx.rush_read.attackers.find(11)]
+	var to_net: Vector3 = ctx.defending_goal_pos - lead
+	var dist: float = to_net.length()
+	return dist - AIRoleReads.xz_distance(AIRoleNeutralZone.back_post(ctx, ap, 0.0),
+			ctx.defending_goal_pos) - AIRushRead.cover_envelope_m() \
+			- AIRoleRushD.head_start_on_me(ctx, to_net / dist, man.velocity, dist, 11,
+					AIRoleRushD.RETREAT_FINISH_M)
+
+
+func test_back_mid_does_not_leave_the_line_for_a_man_up_the_ice() -> void:
+	# A man driving the middle still farther up the ice than his ice and the
+	# ground the man would gain on him is not his yet: covering him there would
+	# walk the middle of our line out into the neutral zone.
+	var margin_m: float = 1.0
+	var probe_z: float = -OUR_NET_Z
+	var ctx: RoleContext = _far_middle_ctx(probe_z + _past_pickup_m(_far_middle_ctx(probe_z))
+			- margin_m)
+	assert_gt(_past_pickup_m(ctx), 0.0, "precondition: the man is outside his pickup")
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID)
 	assert_almost_eq(OUR_NET_Z - d.target_position.z, AIRoleNeutralZone.line_depth_m(),
 			0.05, "the middle holds our line; got %s" % d.target_position)
@@ -825,18 +867,26 @@ func test_on_stability_skates_he_can_backpedal_the_same_rush() -> void:
 
 
 func test_a_route_mostly_across_the_ice_stays_square_to_the_man() -> void:
-	# A turnover the carrier drifts wide from (test_nz_turnover_recovery's 8 m
-	# start, 2 m off his lane, the tick he was turning): the backward race is lost,
-	# but the route to the stand runs mostly across, which that race (priced down
-	# the line to the net) says nothing about — and turned, a cut back costs him a
-	# turn to undo.
-	var ctx: RoleContext = _ctx(Vector3(1.0, 0.0, 5.4),
-			[[10, 1, Vector3(-1.5, 0.0, -0.3), Vector3(-4.7, 0.0, 5.2)]], 10,
+	# A turnover the carrier drifts wide from, the defender off his lane and
+	# near the stand's depth: the backward race is lost, but the route to the
+	# stand runs mostly across, which that race (priced down the line to the net)
+	# says nothing about — and turned, a cut back costs him a turn to undo.
+	var self_pos := Vector3(2.0, 0.0, 7.4)
+	var carrier := Vector3(-1.5, 0.0, -0.3)
+	var carrier_vel := Vector3(-4.7, 0.0, 5.2)
+	var ctx: RoleContext = _ctx(self_pos, [[10, 1, carrier, carrier_vel]], 10,
 			AIRushRead.Numbers.EVEN_OR_UP, INF, false)
 	ctx.snapshot.skater_states[1].facing = Vector2(-1.0, -0.1)
 	ctx.self_velocity = Vector3(-3.8, 0.0, 1.5)
+	var ap := AICarrierApproach.new()
+	AIDefensiveVerbs.fill_approach(ctx, carrier, carrier_vel, ap)
+	var gains: Vector2 = AIRoleRushD.retreat_gains(ctx, ap.dir_net, carrier_vel,
+			ap.net_dist, 10, AIRoleRushD.RETREAT_FINISH_M)
+	assert_gt(gains.x, (self_pos - carrier).dot(ap.dir_net) - STICK,
+			"precondition: backpedalling loses the race down the line")
+	assert_lt(gains.y, gains.x, "precondition: and turned to skate concedes less")
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
-	assert_gt(absf(d.target_position.x - 1.0), absf(d.target_position.z - 5.4),
+	assert_gt(absf(d.target_position.x - self_pos.x), absf(d.target_position.z - self_pos.z),
 			"precondition: the stand is more across than goal-side")
 	assert_false(d.face_travel, "covering sideways he faces the play")
 

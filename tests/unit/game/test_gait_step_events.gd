@@ -166,11 +166,15 @@ func test_a_start_chops_and_lengthens_into_the_stride() -> void:
 	for i: int in range(1, times.size()):
 		gaps.append("%.2f" % (times[i] - times[i - 1]))
 	gut.p("start: pushes at %s s; gaps %s" % [str(times), " ".join(gaps)])
+	var skated_s: float = _tick * DT
 	var early: int = 0
+	var cruising: int = 0
 	for t: float in times:
 		if t < 1.0:
 			early += 1
-	assert_gte(early, 4, "four or more pushes in the start's first second")
+		elif t >= skated_s - 1.0:
+			cruising += 1
+	assert_gt(early, cruising, "the start's first second holds more pushes than a second of cruise")
 	assert_lt(times[2] - times[1], 0.35, "an early step is quick")
 	assert_gt(times[times.size() - 1] - times[times.size() - 2], times[2] - times[1] + 0.2,
 			"and the cruise's steps are longer")

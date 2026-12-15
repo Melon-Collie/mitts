@@ -447,19 +447,22 @@ func test_a_body_in_his_lane_takes_the_drive_standing_or_riding() -> void:
 
 func test_a_loose_puck_keeps_the_last_man_bound() -> void:
 	# No man to ride means the route is a point seek again, and the trip to the
-	# stand genuinely needs bounding.
-	var alone: Dictionary = _rush_ctx(false, 7.0)
-	alone["ctx"].snapshot.puck_state.carrier_peer_id = -1
-	alone["ctx"].snapshot.puck_state.position = alone["carrier"]
-	alone["ctx"].snapshot.puck_state.velocity = Vector3(0.0, 0.0, 7.0)
-	var layered: Dictionary = _rush_ctx(true, 7.0)
-	layered["ctx"].snapshot.puck_state.carrier_peer_id = -1
-	layered["ctx"].snapshot.puck_state.position = layered["carrier"]
-	layered["ctx"].snapshot.puck_state.velocity = Vector3(0.0, 0.0, 7.0)
+	# stand genuinely needs bounding. The puck is far enough out that the stand
+	# the ladder and its ramp cushion name is a step up from where he is.
+	var puck_from := Vector3(0.0, 0.0, -6.0)
+	var puck_vel := Vector3(0.0, 0.0, 7.0)
+	var alone: Dictionary = _rush_ctx_at(puck_from, puck_vel.z, false)
+	var layered: Dictionary = _rush_ctx_at(puck_from, puck_vel.z, true)
+	for staged: Dictionary in [alone, layered]:
+		staged["ctx"].snapshot.puck_state.carrier_peer_id = -1
+		staged["ctx"].snapshot.puck_state.position = puck_from
+		staged["ctx"].snapshot.puck_state.velocity = puck_vel
 	var bounded: float = _stand_depth(
 			AIRolePressure.decide(alone["ctx"]), alone["carrier"])
 	var free: float = _stand_depth(
 			AIRolePressure.decide(layered["ctx"]), layered["carrier"])
+	assert_lt(free, alone["ctx"].self_pos.z - puck_from.z,
+			"precondition: the unbounded stand is a step up; %.2f" % free)
 	assert_gt(bounded, free,
 			"the last man still holds ice he cannot cover set; %.2f vs %.2f"
 			% [bounded, free])

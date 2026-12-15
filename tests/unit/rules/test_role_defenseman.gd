@@ -468,9 +468,12 @@ func test_dp_keeps_their_wall_clear_in_at_the_line() -> void:
 
 func test_weak_dp_keeps_a_clear_in_on_his_own_wall() -> void:
 	# A clear up the weak wall is the weak D's to keep in — it is still the line.
-	var ctx: RoleContext = _make_ctx(Vector3(-5.0, 0.0, -8.29),
+	# His lane is further off the boards than his partner's, so the rim starts
+	# deep enough in the corner for him to win the race to the crossing.
+	var ctx: RoleContext = _make_ctx(
+			Vector3(-AIRoleDefenseman.DP_WEAK_LANE_X_M, 0.0, -8.29),
 			[[10, 1, Vector3(-8.0, 0.0, -24.0)]], -1,
-			Vector3(-11.8, 0.0, -22.0))
+			Vector3(-11.8, 0.0, -25.0))
 	ctx.snapshot.puck_state.velocity = Vector3(0.0, 0.0, 10.0)
 	var d: RoleDecision = AIRoleDefenseman.decide(ctx, AIRoleSlots.Slot.DP_WEAK)
 	assert_lt(d.target_position.x, -9.0, "the weak D kills it on his wall")
