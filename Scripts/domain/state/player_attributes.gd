@@ -138,7 +138,8 @@ const _HEAD_BULK: Array[float] = [0.935, 0.98, 1.00, 1.03, 1.07]
 #              stance's grip, side-step and the speed a cut in it keeps, and
 #              the most of its top end kept with the puck. Pays the top end
 #              and the coast.
-#   STABILITY  backward: thrust and top speed skating backward (gap control).
+#   STABILITY  backward: thrust and top speed skating backward (gap control),
+#              and the ground held in a press (the net front, the wall).
 #              Pays the crossover push across its facing.
 #   POWER      open ice: top speed, glide, and the crossover push across its
 #              facing (building speed wide with the shoulders squared to the
@@ -161,6 +162,9 @@ const _PROFILE_SIDESTEP_LEAN: Array[float] = [1.17, 1.00, 0.92]
 # lean is the one that cancels that (0.167 a radian, as Stability); Shifty's
 # makes its harder cut the cheapest too (0.136).
 const _PROFILE_STANCE_SCRAPE_LEAN: Array[float] = [0.70, 1.00, 1.125]
+# The edges a press is held on (PressRules.hold), over the body's own: a
+# Stability skate's flat profile is the one a set man stands on.
+const _PROFILE_PRESS_HOLD_LEAN: Array[float] = [0.87, 1.00, 0.87]
 # Carry retention added to the speed band's: Shifty gives up the least of its
 # top end with the puck (~0.983, against ~0.958 and ~0.967).
 const _PROFILE_CARRY_EDGE: Array[float] = [0.035, 0.0, 0.0]
@@ -356,6 +360,14 @@ func agility_mult() -> float:
 # lean applies too, since blade contact length is the glide surface.
 func glide_drag_mult() -> float:
 	return _PROFILE_GLIDE_LEAN[profile] / girth_mult()
+
+
+# What a press is held with, over the stop's base rate: the body's share of
+# agility (a heavy man's edges give sooner per pound, as in a stop) × the
+# profile's hold. The profile's agility lean is not in it: quick edges are not
+# set ones.
+func press_hold_mult() -> float:
+	return _h(_AGILITY_H, height) * _f(_AGILITY_F) * _PROFILE_PRESS_HOLD_LEAN[profile]
 
 
 func accel_mult() -> float:

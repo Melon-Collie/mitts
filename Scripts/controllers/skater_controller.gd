@@ -18,6 +18,9 @@ var friction_drag: float = 0.09
 var max_speed: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 var move_deadzone: float = 0.1
 var stop_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
+# m/s² the edges hold a press at (PressRules.hold); per build,
+# PlayerAttributes.press_hold_mult.
+var press_hold_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 var reverse_skid_fraction: float = GameRules.DEFAULT_SKATER_REVERSE_SKID_FRACTION
 # The shuffle (Space + stick, SkaterMovementRules.is_shuffle): its pace, m/s,
 # and the ground one step-together covers, m.
@@ -1406,6 +1409,7 @@ var _base_max_speed:                    float = 0.0
 var _base_facing_drag_speed:            float = 0.0
 var _base_facing_drag_speed_braking:    float = 0.0
 var _base_stop_decel:                   float = 0.0
+var _base_press_hold_decel:             float = 0.0
 var _base_friction_drag:                float = 0.0
 var _base_lateral_grip:                 float = 0.0
 var _base_max_wrister_power:            float = 0.0
@@ -1449,6 +1453,7 @@ func build_ai_caps() -> AISkaterCaps:
 	var caps := AISkaterCaps.new()
 	caps.max_speed = max_speed
 	caps.max_accel = thrust
+	caps.press_hold_decel = press_hold_decel
 	caps.blade_span = stick_length + GameRules.DEFAULT_BLADE_LENGTH_M
 	caps.stick_reach = stick_length
 	# This build's real full reach (AISkaterCaps.max_blade_reach, the claim clamp).
@@ -1534,6 +1539,7 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	facing_drag_speed           = _base_facing_drag_speed           * m_agility
 	facing_drag_speed_braking   = _base_facing_drag_speed_braking   * m_agility
 	stop_decel                  = _base_stop_decel                  * m_agility
+	press_hold_decel            = _base_press_hold_decel            * attrs.press_hold_mult()
 	# Lateral grip is where agility's turn promise physically lands: it scales the
 	# turn authority in the movement core, so the emergent turn radius
 	# v²/(turn_accel·grip) genuinely widens for a heavy/tall build and tightens for a
@@ -1685,6 +1691,7 @@ func _capture_attribute_bases() -> void:
 	_base_facing_drag_speed            = facing_drag_speed
 	_base_facing_drag_speed_braking    = facing_drag_speed_braking
 	_base_stop_decel                   = stop_decel
+	_base_press_hold_decel             = press_hold_decel
 	_base_friction_drag                = friction_drag
 	_base_lateral_grip                 = lateral_grip
 	_base_max_wrister_power            = max_wrister_power
@@ -4131,6 +4138,7 @@ class PressPartner:
 	var weight: float = 1.0
 	var cfg: SkaterMovementRules.MovementConfig = null
 	var thrust: float = 0.0
+	var hold_decel: float = 0.0
 	var facing: Vector2 = Vector2(0.0, -1.0)
 	var intent: Vector2 = Vector2.ZERO
 	var braking: bool = false
@@ -4170,9 +4178,9 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 			WorldStateCodec.quantize_move_intent(p.intent), -n, -u)
 	if not PressRules.pressing(drive_self, drive_other):
 		return
-	var hold_self: float = PressRules.hold(cfg, posture, skater.brake_intent, false,
+	var hold_self: float = PressRules.hold(cfg, press_hold_decel, posture, skater.brake_intent, false,
 			BodyCheckRules.grip_mult(stagger_timer, bc), facing, n, u)
-	var hold_other: float = PressRules.hold(p.cfg, p.posture, p.braking, p.planted,
+	var hold_other: float = PressRules.hold(p.cfg, p.hold_decel, p.posture, p.braking, p.planted,
 			BodyCheckRules.grip_mult(p.stagger, bc), p.facing, n, u)
 	var u_new: float = u + delta * PressRules.pair_accel(skater.weight, drive_self, hold_self,
 			p.weight, drive_other, hold_other, u, delta)
@@ -4216,6 +4224,7 @@ func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
 	out.weight = best.weight
 	out.cfg = best.press_cfg
 	out.thrust = best.press_thrust
+	out.hold_decel = best.press_hold_decel
 	out.facing = best.latched_facing
 	out.intent = best.latched_intent
 	out.braking = best.latched_braking
@@ -4258,6 +4267,7 @@ func _movement_config() -> SkaterMovementRules.MovementConfig:
 		if skater != null:
 			skater.press_cfg = _cached_move_cfg
 			skater.press_thrust = thrust
+			skater.press_hold_decel = press_hold_decel
 		if ClassDB.class_exists(&"NativeSkaterMovement"):
 			_native_move = ClassDB.instantiate(&"NativeSkaterMovement")
 			var missing: String = _native_move.configure(_cached_move_cfg)

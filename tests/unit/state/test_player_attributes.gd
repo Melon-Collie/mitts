@@ -366,7 +366,8 @@ func test_stability_is_the_base_skate() -> void:
 	var a := PlayerAttributes.neutral()
 	assert_eq(a.profile, PlayerAttributes.PROFILE_STABILITY)
 	for lean: float in [a.speed_mult(), a.crossover_mult(), a.backward_mult(),
-			a.stance_grip_mult(), a.stance_scrape_mult(), a.sidestep_mult()]:
+			a.stance_grip_mult(), a.stance_scrape_mult(), a.sidestep_mult(),
+			a.press_hold_mult()]:
 		assert_almost_eq(lean, 1.0, 1e-6)
 
 
@@ -380,9 +381,12 @@ func test_each_profile_wins_one_ice_and_pays_another() -> void:
 		assert_gt(shifty.accel_mult(), other.accel_mult(), "shifty owns the first step")
 		assert_gt(shifty.stance_grip_mult(), other.stance_grip_mult(), "shifty owns the stance")
 		assert_gt(shifty.sidestep_mult(), other.sidestep_mult(), "shifty owns the side-step")
-	# Stability owns skating backward.
+	# Stability owns skating backward and the ground held in a press.
 	for other: PlayerAttributes in [shifty, power]:
 		assert_gt(stable.backward_mult(), other.backward_mult(), "stability owns backward")
+		assert_gt(stable.press_hold_mult(), other.press_hold_mult(), "stability owns the press")
+	assert_almost_eq(shifty.press_hold_mult(), power.press_hold_mult(), 1e-6,
+			"quick edges are not set ones")
 	# Power owns open ice.
 	for other: PlayerAttributes in [shifty, stable]:
 		assert_gt(power.top_speed_mult(), other.top_speed_mult(), "power owns the top end")

@@ -34,7 +34,7 @@ func _drive(posture: int, intent: Vector2, n: Vector2, braking: bool = false,
 
 
 func _hold(posture: int, braking: bool, n: Vector2, stagger: float = 1.0, u: float = 0.0) -> float:
-	return PressRules.hold(_cfg(), posture, braking, false, stagger, AHEAD, n, u)
+	return PressRules.hold(_cfg(), _cfg().stop_decel, posture, braking, false, stagger, AHEAD, n, u)
 
 
 func test_an_engaged_body_drives_harder_than_one_skating_in() -> void:

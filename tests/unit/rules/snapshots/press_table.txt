@@ -6,12 +6,12 @@
 201 on 201, behind, man brake, skate commit	0.7698
 201 on 201, behind, man commit back, skate commit	0.5730
 201 on 201, behind, man commit back facing, skate commit	-0.0002
-201 on 201, behind, man commit brake, skate commit	0.0006
-201 on 201, behind, man commit brake, skate commit shove	0.5118
+201 on 201, behind, man commit brake, skate commit	0.0004
+201 on 201, behind, man commit brake, skate commit shove	0.4011
 201 on 201, beside, man nothing, skate commit	1.0018
-201 on 201, beside, man commit brake, skate commit	0.0006
-235 on 170, behind, man commit brake, skate commit	0.0414
-170 on 235, behind, man commit brake, skate commit	0.0004
+201 on 201, beside, man commit brake, skate commit	0.0004
+235 on 170, behind, man commit brake, skate commit	0.0009
+170 on 235, behind, man commit brake, skate commit	0.0003
 235 on 170, behind, man commit back facing, skate commit	0.0668
 235 on 170, behind, man nothing, skate commit	1.0357
 170 on 235, behind, man nothing, skate commit	0.9807
