@@ -722,7 +722,7 @@ var stance_stride_gain: float = -0.3     # stride amplitude change at full stanc
 var stance_sit_gain: float = 0.35        # extra stroke crouch in the stance
 var stance_crouch: float = 1.7           # crouch floor in the stance (× stance_hip_deg)
 var stance_width_m: float = 0.125        # each skate set out from under its hip
-var stance_chest_deg: float = 26.0       # chest folded over the knees (trunk texture)
+var stance_chest_deg: float = 10.0       # chest folded over the knees (trunk texture)
 var carry_crouch: float = 2.3            # crouch floor carrying, standing (× stance_hip_deg): the hips ~0.12 m under rest
 var ready_crouch: float = 1.2            # and off the puck with the stick on the ice, short of the loaded stance's
 # Cadence "gears" — grounded in on-ice biomechanics: from acceleration to
