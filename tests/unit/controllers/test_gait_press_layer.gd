@@ -3,7 +3,8 @@ extends GutTest
 # The press reads (GaitPressLayer) from replicated state: touching another body,
 # the one committed and skating into him leans into him and sets a lunge; the one
 # braking sits deeper than his stance and leans back into the push. Skating away
-# from him, or nobody touching, is no press.
+# from him, or nobody touching, is no press. A body out of it, skating off a man
+# who leans on him, is held: he strains the way he skates, on his own legs.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
@@ -85,3 +86,51 @@ func test_braking_without_the_button_is_no_dig_in() -> void:
 	_place_other(Vector3(0.0, 0.0, 1.0))
 	_settle()
 	assert_true(_coord._press.is_quiet())
+
+
+# The other body behind us (+z), engaged and skating into us.
+func _leaned_on() -> void:
+	_other.hit_committed = true
+	_other.move_intent = Vector2(0.0, -1.0)
+	_place_other(Vector3(0.0, 0.0, 1.0))
+
+
+func test_a_held_man_strains_the_way_he_skates() -> void:
+	_skater.move_intent = Vector2(0.0, -1.0)
+	_place_other(Vector3(0.0, 0.0, 1.0))
+	_settle()
+	var free_pitch: float = _coord.trunk_pitch_add
+	var free_drop: float = _coord.crouch_drop
+	_leaned_on()
+	_settle()
+	assert_eq(_coord._press._role, GaitPressLayer.Role.HELD)
+	assert_lt(_coord.trunk_pitch_add, free_pitch - deg_to_rad(_controller.press_held_lean_deg) * 0.9,
+			"folded the way he skates by the held lean")
+	assert_gt(_coord.crouch_drop, free_drop, "and sat lower")
+	assert_eq(_coord._press.stride_hold(), 0.0, "his legs are still his own")
+
+
+func test_nobody_is_held_by_a_man_who_does_not_lean_on_him() -> void:
+	_skater.move_intent = Vector2(0.0, -1.0)
+	_leaned_on()
+	_other.hit_committed = false
+	_settle()
+	assert_true(_coord._press.is_quiet(), "skating into him without the button")
+	_leaned_on()
+	_other.brake_intent = true
+	_settle()
+	assert_true(_coord._press.is_quiet(), "set, he leans on nobody")
+	_leaned_on()
+	_other.move_intent = Vector2(1.0, 0.0)
+	_settle()
+	assert_true(_coord._press.is_quiet(), "skating past him")
+
+
+func test_a_man_going_nowhere_or_engaged_himself_is_not_held() -> void:
+	_leaned_on()
+	_settle()
+	assert_true(_coord._press.is_quiet(), "standing, he is only pushed")
+	_skater.hit_committed = true
+	_skater.move_intent = Vector2(1.0, 0.0)
+	_settle()
+	assert_true(_coord._press.is_quiet(), "engaged, he is in the press and out of the hold")

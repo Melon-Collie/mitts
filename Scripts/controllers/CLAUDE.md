@@ -270,7 +270,8 @@ stroke's path rather than rolling the solved legs off it.
 
 Everything the gait lays on the stroke — the faceoff stance, the loaded skating
 stance (Shift), the shot loads and kick, the check commit and drive, the fight
-stance, the press (a driver's lunge into the man, a dug-in man sat back into it),
+stance, the press (a driver's lunge into the man, a dug-in man sat back into it, a held
+man straining along his own skate),
 the stick lift, the celebration bounce, the stagger, the block and the
 knockdown — is a `GaitLayer`
 (`Scripts/controllers/gait/`). The coordinator runs them lowest priority first

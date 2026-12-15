@@ -1005,13 +1005,16 @@ var fight_stance_crouch: float = 1.2
 var fight_stance_width_m: float = 0.09
 var fight_chest_deg: float = 12.0
 # Press pose (GaitPressLayer): the driver sits into a lunge and leans into the
-# man; the man dug in sits deep and wide and leans back into the push.
+# man; the man dug in sits deep and wide and leans back into the push; the man
+# held by a lean sits lower and leans along his own skate.
 var press_drive_stance: float = 0.7
 var press_drive_lean_deg: float = 20.0
 var press_drive_split_deg: float = 18.0
 var press_anchor_stance: float = 2.0
 var press_anchor_lean_deg: float = 22.0
 var press_anchor_width_m: float = 0.06
+var press_held_stance: float = 0.8
+var press_held_lean_deg: float = 16.0
 var press_pose_speed: float = 6.0
 var celebration_leg_stance: float = 0.6   # knee-pump depth of the celebration bounce, below standing
 

@@ -4,8 +4,8 @@ Status: **phases 1 to 5 built** (the press, the bots' press and dig-in, the
 press's poses and scrape, the cross-check retired, Phase 4's rework of who
 pushes and who holds, which supersedes Phase 1's controls and table, and
 Phase 5's hold on the boards, which retires the pin), playtest pending.
-**Phase 6, the lean's grip, has its rules, bots and tests; its poses are not
-built.** Amends the physicality
+**Phase 6, the lean's grip, has its rules, bots, the held man's pose and
+tests; the holder's hand on the man is not drawn.** Amends the physicality
 paragraph of `docs/gameplay-design.md` and Phase B of
 `docs/physicality-plan.md` (the cross-check). The stick half of the battle is
 `docs/defensive-play-plan.md`'s tie; the crease itself (jams, stuffs, wraps)
@@ -486,7 +486,7 @@ skater block (v101).
 - `test_bot_board_play.gd`: the hold and when it is worth it, the push back,
   the repeat shove, the carrier's answer.
 
-## Phase 6 — the lean grips (rules and bots built; poses to come)
+## Phase 6 — the lean grips (rules, bots and the held pose built)
 
 ### Why
 
@@ -559,10 +559,20 @@ the press: the forward prediction of a held remote, which skates his intent.
   his own skate kept.
 - Easy bots do neither.
 
+### Pose
+
+`GaitPressLayer` has a third role, HELD: a man skating, not engaged, touching
+an engaged body whose intent is into him (within 60°, not braking). He leans
+along his own skate (`press_held_lean_deg`) and sits lower
+(`press_held_stance`), and his legs keep striding, since the stride is what he
+is straining with. The holder is the DRIVE pose already. Engaging to get out
+turns him into a driver or leaves him unposed, by where he skates. Tiles:
+`press_hold`, `press_held`, `press_held_front`.
+
 ### Not built
 
-- **Poses.** Nothing draws a man held or the pair straining; `GaitPressLayer`
-  draws the driver and the anchor as before.
+- **The holder's hand on the man.** Both of the holder's hands stay on his
+  stick; nothing reaches for the held man's body.
 
 ### Tests
 
@@ -575,6 +585,9 @@ the press: the forward prediction of a held remote, which skates his intent.
 - `test_duel_press_mirrors.gd`: the duel harness lays the same grip.
 - `test_bot_press.gd`: the hold and when it is worth the stick; the held bot's
   way out and when he keeps his stick instead.
+- `test_gait_press_layer.gd`: who reads as held, which way he leans, and that
+  his stride is left running; `test_body_stays_smooth.gd` bounds the blend in
+  and out of it.
 
 ## Docs that change when each phase lands
 

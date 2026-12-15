@@ -329,6 +329,24 @@ const POSES: Array = [
 		"partner": {"offset": Vector3(0.72, 0.0, 0.0), "face": Vector2(0.0, -1.0),
 			"input": {"brake": true, "stance": true}},
 		"steps": [[70, {"hit": true, "move": Vector2(1.0, 0.0), "aim": Vector3(3.0, 0.0, 0.0)}]]},
+	# The lean's grip: the posed skater leans on a man who skates off across
+	# him and is dragged along, from the side and from above; then the posed
+	# skater is the man, held by one leaning on him from behind.
+	{"name": "press_hold", "puck": false, "readout": true, "cam": Vector3(3.2, 0.6, -0.36),
+		"cam_aim": Vector3(0.0, -0.1, -0.36),
+		"partner": {"offset": Vector3(0.0, 0.0, -0.72), "face": Vector2(0.0, -1.0),
+			"input": {"move": Vector2(1.0, 0.0), "aim": Vector3(3.0, 0.0, 0.0)}},
+		"steps": [[45, {"hit": true, "move": Vector2(0.0, -1.0)}]]},
+	{"name": "press_held", "puck": false, "readout": true, "cam": Vector3(3.2, 0.6, 0.36),
+		"cam_aim": Vector3(0.0, -0.1, 0.36),
+		"partner": {"offset": Vector3(0.0, 0.0, 0.72), "face": Vector2(0.0, -1.0),
+			"input": {"hit": true, "move": Vector2(0.0, -1.0)}},
+		"steps": [[45, {"move": Vector2(1.0, 0.0), "aim": Vector3(3.0, 0.0, 0.0)}]]},
+	{"name": "press_held_front", "puck": false, "cam": Vector3(0.0, 0.6, -3.4),
+		"cam_aim": Vector3(0.0, -0.1, 0.36),
+		"partner": {"offset": Vector3(0.0, 0.0, 0.72), "face": Vector2(0.0, -1.0),
+			"input": {"hit": true, "move": Vector2(0.0, -1.0)}},
+		"steps": [[45, {"move": Vector2(1.0, 0.0), "aim": Vector3(3.0, 0.0, 0.0)}]]},
 	# ── Jersey ──────────────────────────────────────────────────────────────
 	# The sweater over the pants: loose, each corner (one from its own front
 	# three-quarter, one head-on, where the hem's slope off it reads), all the

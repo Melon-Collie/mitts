@@ -49,6 +49,8 @@ const BOUNDS: Dictionary = {
 		[16.0, 20.0, 8.0, 50.0, 72.0, 79.0],
 	"press: dug in against a driver, and off":
 		[12.0, 8.0, 8.0, 8.0, 8.0, 8.0],
+	"press: held by a man leaning on us, skating off across him, and let go":
+		[13.0, 8.0, 8.0, 8.0, 15.0, 8.0],
 }
 
 
