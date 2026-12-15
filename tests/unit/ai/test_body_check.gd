@@ -162,3 +162,23 @@ func test_a_hit_inside_his_control_speed_leaves_him_on_his_stick() -> void:
 			Vector3(-6.0, 0.0, 0.0), CONTACT, AIBodyCheck.COMMIT_IMPULSE_M_S, LIGHT_W)
 	assert_true(r.commit, "the carrier skating into him makes the hit")
 	assert_eq(r.rocked_s, 0.0)
+
+
+func _at(pos: Vector3) -> SkaterNetworkState:
+	var s := SkaterNetworkState.new()
+	s.position = pos
+	return s
+
+
+func test_the_loose_puck_is_raced_by_everyone_but_the_two_in_the_hit() -> void:
+	# Checker 1 and carrier 9 stand on the puck; our 2 is 3 m off, their 8 is 5 m.
+	var states: Dictionary = {1: _at(Vector3.ZERO), 9: _at(Vector3.ZERO),
+			2: _at(Vector3(3, 0, 0)), 8: _at(Vector3(-5, 0, 0))}
+	var teams: Dictionary = {1: 0, 2: 0, 8: 1, 9: 1}
+	assert_true(AIBodyCheck.support_wins_the_puck(states, teams, {}, 1, 9, Vector3.ZERO))
+	states[8].position = Vector3(-1, 0, 0)
+	assert_false(AIBodyCheck.support_wins_the_puck(states, teams, {}, 1, 9, Vector3.ZERO))
+	states.erase(2)
+	states.erase(8)
+	assert_false(AIBodyCheck.support_wins_the_puck(states, teams, {}, 1, 9, Vector3.ZERO),
+			"with nobody of ours to collect it, the two in the hit do not win it")

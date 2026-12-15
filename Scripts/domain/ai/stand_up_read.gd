@@ -32,3 +32,19 @@ static func meets(me_pos: Vector3, me_vel: Vector3, my_weight: float,
 	var closing: float = Vector2(me_vel.x - man_vel.x, me_vel.z - man_vel.z).dot(to_man / dist)
 	return SkaterCollisionRules.victim_kick(closing, my_weight, man_weight, transfer) \
 			+ CheckDriveRules.kick_dv(my_thrust, my_weight, man_weight) >= ref_impulse
+
+
+# How long (s) meeting him with the shoulder leaves the defender himself
+# rocked (AIBodyCheck.own_rocked_s): his share of the contact, at the speed he
+# is skating into it. The drive's kick is taken by his skates, so it is not in it.
+static func rocks_me(me_pos: Vector3, me_vel: Vector3, my_weight: float,
+		man_pos: Vector3, man_vel: Vector3, man_weight: float, transfer: float) -> float:
+	var to_man := Vector2(man_pos.x - me_pos.x, man_pos.z - me_pos.z)
+	var dist: float = to_man.length()
+	if dist < 1e-4:
+		return 0.0
+	var dir: Vector2 = to_man / dist
+	var closing: float = Vector2(me_vel.x - man_vel.x, me_vel.z - man_vel.z).dot(dir)
+	var own_dv: float = SkaterCollisionRules.victim_kick(closing, my_weight, man_weight, transfer) \
+			* man_weight / maxf(my_weight, 0.001)
+	return AIBodyCheck.own_rocked_s(own_dv, Vector2(me_vel.x, me_vel.z).dot(dir))

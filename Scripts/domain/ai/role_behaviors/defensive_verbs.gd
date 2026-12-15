@@ -458,26 +458,8 @@ static func evaluate_body_check(ctx: RoleContext,
 			ctx.self_weight, ctx.self_body_check_transfer, ctx.self_stagger_timer,
 			carrier.position, carrier.velocity, contact_m, commit_threshold, victim_weight)
 	if check.commit and check.rocked_s > 0.0 and not beaten_without_it \
-			and not _support_wins_the_puck(ctx, carrier_pid, check.target):
+			and not AIBodyCheck.support_wins_the_puck(ctx.snapshot.skater_states,
+					ctx.team_id_by_peer, ctx.caps_by_peer, ctx.peer_id, carrier_pid, check.target):
 		check.commit = false
 	return check
 
-
-# A hit that rocks its checker takes him out of the play with his man, so the
-# puck it knocks loose at `at` is raced by the rest: ours when a teammate is on
-# it no later than their soonest man, each on the arrival clock.
-static func _support_wins_the_puck(ctx: RoleContext, carrier_pid: int, at: Vector3) -> bool:
-	var ours: float = INF
-	var theirs: float = INF
-	for pid: int in ctx.snapshot.skater_states:
-		if pid == ctx.peer_id or pid == carrier_pid:
-			continue
-		var s: SkaterNetworkState = ctx.snapshot.skater_states[pid]
-		var caps: AISkaterCaps = ctx.caps_by_peer.get(pid)
-		var t: float = AIArrival.time_to_arrive(s.position, at, s.velocity,
-				AILoosePuckChase.race_vmax(caps)) + AILoosePuckChase.out_of_play_s(s)
-		if ctx.team_id_by_peer.get(pid, -1) == ctx.team_id:
-			ours = minf(ours, t)
-		else:
-			theirs = minf(theirs, t)
-	return ours <= theirs and is_finite(ours)
