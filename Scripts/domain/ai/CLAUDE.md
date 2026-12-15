@@ -992,6 +992,34 @@ his burst, which he starts the moment the defender commits: the cap prices what
 he builds along his stride ramp while the defender brakes, so a stalled carrier
 is closed on at a pace the defender can turn out of, never charged.
 
+### The wall squeeze
+
+A carrier on the boards has no dodge away from the man inside him: the only
+ice away from that man is the room between the carrier and the wall. In open
+ice that room is the rest of the rink, so a D who steps across is skated
+round, which is why a D off the carrier's lane otherwise keeps retreating. At
+the wall it ends. So the back-line D who owns the carrier leaves the ladder
+for the squeeze (`AIBackLineSqueeze`) while all of these hold:
+
+- the room outside where the carrier's skating takes him (the rush read's
+  lead) is inside the D's stick, so his blade covers it from the carrier's hip;
+- he can be at contact inside the carrier's OUTERMOST lane, somewhere short of
+  the goal line, no later than the carrier gets down to it at his top speed
+  (`pins_him`): the race is priced against the widest the carrier can go, so a
+  step outside does not beat it;
+- he is inside the carrier and still ahead of him;
+- a teammate holds the middle behind him (`AIRoleRushD.middle_held`), whose
+  man the carrier is if he cuts in. The last man back keeps the ladder.
+
+He angles to the first ice in the carrier's lane he is on no later than the
+carrier, turned down the ice and no further up it than our line, then rides
+his hip at contact (plus the tier's standoff, so a lower tier concedes the
+space). The finish is what any defender has there: the check when the read
+commits one, the stand-up, the board hold, the stick on the puck. Never gate it
+on the lane alone: a carrier in the dot lane has six metres outside him, the D
+who went to his hip was skating at the wall when he cut back, and the set
+shape's open share went from 1.2% to 5.1% (`test_five_on_five_set_shape.gd`).
+
 ### Facing the play, or turned to skate with him
 
 A skater backward has 90% of his stride and 90% of his top speed
