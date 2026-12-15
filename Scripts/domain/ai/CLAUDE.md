@@ -1553,7 +1553,10 @@ reaches back into what remains.
     intercept, incumbent hysteresis, per-build top-speed caps, and the friction +
     board-aware path walk for every loose puck. Race times are solved to the
     sub-step, so bots inside one walk step of each other resolve on geometry
-    rather than the peer-id tie-break. A puck in the AIR is raced from where it
+    rather than the peer-id tie-break. A man down or rocked races from when
+    he can play a puck again (`out_of_play_s`): the man who threw a check
+    is beside the puck it knocked loose with his stick off the ice, and read as
+    nearest he held the election while he slid away from it. A puck in the AIR is raced from where it
     lands: no point on the path before `AITrajectory.time_until_on_blade_plane`
     is makeable, in the election, the race-lost decline, the chaser's steer and
     the reach band alike. A puck coming to a teammate's stick is his in the
