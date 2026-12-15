@@ -4,8 +4,8 @@ Status: **phases 1 to 5 built** (the press, the bots' press and dig-in, the
 press's poses and scrape, the cross-check retired, Phase 4's rework of who
 pushes and who holds, which supersedes Phase 1's controls and table, and
 Phase 5's hold on the boards, which retires the pin), playtest pending.
-**Phase 6, the lean's grip, has its rules and tests; its bots and poses are
-not built.** Amends the physicality
+**Phase 6, the lean's grip, has its rules, bots and tests; its poses are not
+built.** Amends the physicality
 paragraph of `docs/gameplay-design.md` and Phase B of
 `docs/physicality-plan.md` (the cross-check). The stick half of the battle is
 `docs/defensive-play-plan.md`'s tie; the crease itself (jams, stuffs, wraps)
@@ -486,7 +486,7 @@ skater block (v101).
 - `test_bot_board_play.gd`: the hold and when it is worth it, the push back,
   the repeat shove, the carrier's answer.
 
-## Phase 6 — the lean grips (rules built; bots and poses to come)
+## Phase 6 — the lean grips (rules and bots built; poses to come)
 
 ### Why
 
@@ -546,10 +546,21 @@ partner as the tick found him, so a held pair's velocities trail each other by
 half a tick of stride: a creep of centimetres a second. Not modelled, as for
 the press: the forward prediction of a held remote, which skates his intent.
 
+### Bots (`SkaterAgentPress`)
+
+- **Hold:** the man our role covers, in our end, off the puck and not engaged,
+  leaned on and skating off us while they carry the puck: Ctrl and into him,
+  when the grip our lean lays reaches what his stride off us needs
+  (`AIPressRead.grip_m_s2` against `leaving_m_s2`). Never with a tie or a lift
+  under way, or the puck loose. A bot's first press from a re-armed drive is a
+  shove, as anyone's is.
+- **Held:** skating somewhere with an engaged opponent's lean gripping it, and
+  the stick with no work (off the puck, not set for a feed or a tip): Ctrl,
+  his own skate kept.
+- Easy bots do neither.
+
 ### Not built
 
-- **Bots.** A coverer's press already leans on his man and so holds him. No
-  bot engages to get out of a hold, and none prices a hold it could take.
 - **Poses.** Nothing draws a man held or the pair straining; `GaitPressLayer`
   draws the driver and the anchor as before.
 
@@ -562,6 +573,8 @@ the press: the forward prediction of a held remote, which skates his intent.
   away and drags his holder; an unengaged or a set body holds nobody; engaging
   gets him out; skating away from a push is not held to a walk.
 - `test_duel_press_mirrors.gd`: the duel harness lays the same grip.
+- `test_bot_press.gd`: the hold and when it is worth the stick; the held bot's
+  way out and when he keeps his stick instead.
 
 ## Docs that change when each phase lands
 

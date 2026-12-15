@@ -13,10 +13,17 @@ extends RefCounted
 #   rebound) with their man standing on it: drive into him (Ctrl, the stick
 #   toward him) when the press moves him off it;
 # - carrying into a man who stands us up: put the body into it (Ctrl, which a
-#   carrier holds as the brace, the stick staying on the puck).
+#   carrier holds as the brace, the stick staying on the puck);
+# - covering a man at our net who skates off us, leaned on him: hold him (Ctrl,
+#   skating into him), when the lean's grip keeps him (AIPressRead.grip_m_s2);
+# - going somewhere with an engaged opponent's lean holding us: engage (Ctrl),
+#   which gets a body out of the hold, unless the stick has work.
 # A held tie keeps its stick through the press: the commit takes the stick off
 # the ice, and the tie holds while the button does. Owns nothing between ticks.
 
+# A man skating this much of a full stride off us is leaving, not shifting his
+# feet. A starting value.
+const LEAVING_SHARE: float = 0.3
 # A man within 45° of the carrier's skate is one he is skating into.
 const DRIVE_THROUGH_COS: float = 0.7071
 # How far off a man standing on our spot we skate straight into him rather
@@ -44,11 +51,12 @@ func setup(peer_id: int, team_id: int, team_id_by_peer: Dictionary,
 # ice our role holds in front of their net (INF for none); `check_aggression`
 # the tier's PACE physicality knob (0 never presses); `digs_in` the cognition
 # gate on the screener's and the carrier's answers; `carrying` whether we are
-# skating the puck (not winding up a release with it). True when it took the
-# body this tick.
+# skating the puck (not winding up a release with it); `stick_is_free` whether
+# our stick has no puck to play (off the puck, not set for a feed or a tip).
+# True when it took the body this tick.
 func apply(input: InputState, snapshot: WorldSnapshot, own_goal_dir: float,
 		locked_man_pid: int, check_aggression: float, digs_in: bool, carrying: bool,
-		battle_spot: Vector3 = Vector3.INF) -> bool:
+		battle_spot: Vector3 = Vector3.INF, stick_is_free: bool = false) -> bool:
 	if snapshot == null or snapshot.puck_state == null:
 		return false
 	var me: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
@@ -57,10 +65,11 @@ func apply(input: InputState, snapshot: WorldSnapshot, own_goal_dir: float,
 		return false
 	if snapshot.puck_state.carrier_peer_id == _peer_id:
 		return carrying and digs_in and _drive_through(input, snapshot, me)
-	if check_aggression > 0.0 and _press_the_screen(input, snapshot, me, own_goal_dir,
-			locked_man_pid):
+	if check_aggression > 0.0 and (_press_the_screen(input, snapshot, me, own_goal_dir,
+			locked_man_pid) or _hold_the_man(input, snapshot, me, own_goal_dir, locked_man_pid)):
 		return true
-	if digs_in and _dig_in(input, snapshot, me, own_goal_dir):
+	if digs_in and (_dig_in(input, snapshot, me, own_goal_dir)
+			or (stick_is_free and _break_the_hold(input, snapshot, me))):
 		return true
 	return check_aggression > 0.0 and _win_the_spot(input, snapshot, me, own_goal_dir,
 			battle_spot)
@@ -145,6 +154,62 @@ func _press_the_screen(input: InputState, snapshot: WorldSnapshot, me: SkaterNet
 	input.stance_held = false
 	input.move_vector = n
 	return true
+
+
+# The man we cover, at our net, off the puck and not engaged, leaned on and
+# skating off us while they have the puck: hold him, when the grip our lean
+# lays reaches what his stride off us needs. A tie or a lift under way keeps
+# the stick instead.
+func _hold_the_man(input: InputState, snapshot: WorldSnapshot, me: SkaterNetworkState,
+		own_goal_dir: float, man_pid: int) -> bool:
+	var carrier_pid: int = snapshot.puck_state.carrier_peer_id
+	if man_pid == -1 or man_pid == carrier_pid or input.stick_lift_held \
+			or carrier_pid == -1 or _team_id_by_peer.get(carrier_pid, -1) == _team_id:
+		return false
+	var man: SkaterNetworkState = snapshot.skater_states.get(man_pid)
+	if man == null or man.is_ghost or man.knockdown_timer > 0.0 or man.hit_committed \
+			or own_goal_dir * man.position.z < GameRules.BLUE_LINE_Z \
+			or AIPressRead.gap_m(me.position, man.position) > AIPressRead.STEP_IN_M:
+		return false
+	var my_caps: AISkaterCaps = _caps_by_peer.get(_peer_id)
+	var man_caps: AISkaterCaps = _caps_by_peer.get(man_pid)
+	if AIPressRead.leaving_share(me, man, man.move_intent) < LEAVING_SHARE:
+		return false
+	var n := Vector2(man.position.x - me.position.x, man.position.z - me.position.z).normalized()
+	if AIPressRead.grip_m_s2(me, my_caps, SkaterMovementRules.Posture.COMMIT, n, n, man,
+			man_caps, man.move_intent, false) \
+			< AIPressRead.leaving_m_s2(me, my_caps, man, man_caps, man.move_intent):
+		return false
+	input.hit_held = true
+	input.brake = false
+	input.stance_held = false
+	input.move_vector = n
+	return true
+
+
+# Skating somewhere with an engaged opponent leaned on us whose grip holds any
+# of it: engage, which the grip does not hold.
+func _break_the_hold(input: InputState, snapshot: WorldSnapshot, me: SkaterNetworkState) -> bool:
+	if input.hit_held or input.stick_lift_held or input.brake \
+			or input.move_vector.length_squared() <= 0.01:
+		return false
+	var my_caps: AISkaterCaps = _caps_by_peer.get(_peer_id)
+	for pid: int in snapshot.skater_states:
+		if _team_id_by_peer.get(pid, -1) == _team_id:
+			continue
+		var opp: SkaterNetworkState = snapshot.skater_states[pid]
+		if opp.is_ghost or opp.knockdown_timer > 0.0 or not opp.hit_committed \
+				or AIPressRead.gap_m(me.position, opp.position) > AIPressRead.STEP_IN_M:
+			continue
+		var opp_caps: AISkaterCaps = _caps_by_peer.get(pid)
+		if AIPressRead.leaving_share(opp, me, input.move_vector) <= 0.0 \
+				or AIPressRead.grip_m_s2(opp, opp_caps, SkaterMovementRules.Posture.COMMIT,
+						opp.move_intent, opp.facing, me, my_caps, input.move_vector, false) <= 0.0:
+			continue
+		input.hit_held = true
+		input.stance_held = false
+		return true
+	return false
 
 
 # Screening their goalie, slow, with an engaged opponent on us: set the edges.

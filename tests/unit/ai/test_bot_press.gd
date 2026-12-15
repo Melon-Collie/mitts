@@ -3,8 +3,9 @@ extends GutTest
 # The bots' press (SkaterAgentStateMachine.apply_press): a coverer leaned on the
 # man screening our goalie drives into him when the press moves him off the
 # sightline; a screener with a defender on him digs in; a carrier skating into a
-# man who stands him up puts the body into it. Never from a step away, against a
-# man who holds it, or on the beginner tier.
+# man who stands him up puts the body into it; a coverer holds the man who
+# skates off him, and a held bot engages to get out. Never from a step away,
+# against a man who holds it, or on the beginner tier.
 
 const Agent := preload("res://Scripts/ai/skater_agent_state_machine.gd")
 
@@ -269,3 +270,118 @@ func test_a_man_on_the_spot_out_of_reach_is_skated_into() -> void:
 	assert_false(input.hit_held, "no Ctrl short of him")
 	var to_him := Vector2(0.0, -1.0)
 	assert_almost_eq(input.move_vector.angle_to(to_him), 0.0, 1e-3, "into him")
+
+
+# ── The lean's grip ──────────────────────────────────────────────────────────
+
+# Their puck at the point; OPP, the man we cover, stands in front of our net
+# off the puck and we are beside him, touching.
+func _cover_snap(man_intent: Vector2) -> WorldSnapshot:
+	var s := WorldSnapshot.new()
+	s.puck_state = PuckNetworkState.new()
+	s.puck_state.position = Vector3(8.0, 0.02, _goal_z - 12.0)
+	s.puck_state.carrier_peer_id = OPP_MATE_ID
+	s.skater_states[OPP_MATE_ID] = _state(s.puck_state.position, Vector2(0.0, 1.0))
+	s.skater_states[OPP_ID] = _state(Vector3(4.0, 0.85, _goal_z - 4.0), Vector2(0.0, -1.0))
+	s.skater_states[OPP_ID].move_intent = man_intent
+	s.skater_states[SELF_ID] = _state(Vector3(4.0 - TOUCHING_M, 0.85, _goal_z - 4.0),
+			Vector2(1.0, 0.0))
+	s.goalie_states[0] = _goalie(_goal_z - 0.6)
+	var cover := RoleDecision.new()
+	cover.locked_man_pid = OPP_ID
+	sm._cached_role_decision = cover
+	return s
+
+
+func test_a_coverer_holds_the_man_who_skates_off_him() -> void:
+	for off_him: Vector2 in [Vector2(0.0, -1.0), Vector2(1.0, 0.0)]:
+		var input := InputState.new()
+		assert_true(sm.apply_press(input, _cover_snap(off_him)), str(off_him))
+		assert_true(input.hit_held, "Ctrl: the lean")
+		assert_almost_eq(input.move_vector.angle_to(Vector2(1.0, 0.0)), 0.0, 1e-3, "into him")
+
+
+func test_no_hold_on_a_man_who_stays_or_leans_back() -> void:
+	assert_false(sm.apply_press(InputState.new(), _cover_snap(Vector2.ZERO)), "he is going nowhere")
+	assert_false(sm.apply_press(InputState.new(), _cover_snap(Vector2(-1.0, 0.0))),
+			"skating into us is not leaving")
+
+
+func test_no_hold_on_an_engaged_man_or_with_the_stick_at_work() -> void:
+	var s: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	s.skater_states[OPP_ID].hit_committed = true
+	assert_false(sm.apply_press(InputState.new(), s), "the grip does not hold an engaged man")
+	var tying := InputState.new()
+	tying.stick_lift_held = true
+	assert_false(sm.apply_press(tying, _cover_snap(Vector2(0.0, -1.0))), "the tie keeps the stick")
+	assert_false(tying.hit_held)
+
+
+func test_no_hold_with_the_puck_loose_or_ours_or_from_a_step_away() -> void:
+	var loose: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	loose.puck_state.carrier_peer_id = -1
+	assert_false(sm.apply_press(InputState.new(), loose), "a loose puck wants the stick")
+	var ours: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	ours.puck_state.carrier_peer_id = MATE_ID
+	ours.skater_states[MATE_ID] = _state(ours.puck_state.position, Vector2(0.0, -1.0))
+	assert_false(sm.apply_press(InputState.new(), ours))
+	var off: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	off.skater_states[SELF_ID].position.x -= AIPressRead.STEP_IN_M + 0.1
+	assert_false(sm.apply_press(InputState.new(), off))
+
+
+func test_no_hold_on_the_beginner_tier() -> void:
+	sm._check_aggression = 0.0
+	assert_false(sm.apply_press(InputState.new(), _cover_snap(Vector2(0.0, -1.0))))
+
+
+# We are off the puck in neutral ice, skating across OPP, who leans on us with
+# the button down.
+func _held_snap() -> WorldSnapshot:
+	var s := WorldSnapshot.new()
+	s.puck_state = PuckNetworkState.new()
+	s.puck_state.position = Vector3(-8.0, 0.02, 2.0)
+	s.puck_state.carrier_peer_id = MATE_ID
+	s.skater_states[MATE_ID] = _state(s.puck_state.position, Vector2(0.0, -1.0))
+	s.skater_states[SELF_ID] = _state(Vector3(0.0, 0.85, 0.0), Vector2(0.0, -1.0))
+	s.skater_states[OPP_ID] = _state(Vector3(-TOUCHING_M, 0.85, 0.0), Vector2(1.0, 0.0))
+	s.skater_states[OPP_ID].hit_committed = true
+	s.skater_states[OPP_ID].move_intent = Vector2(1.0, 0.0)
+	sm._cached_role_decision = RoleDecision.new()
+	return s
+
+
+func _skating_off() -> InputState:
+	var input := InputState.new()
+	input.move_vector = Vector2(0.0, -1.0)
+	return input
+
+
+func test_a_held_bot_engages_to_get_out() -> void:
+	var input: InputState = _skating_off()
+	assert_true(sm.apply_press(input, _held_snap()))
+	assert_true(input.hit_held, "Ctrl: out of the hold")
+	assert_almost_eq(input.move_vector.angle_to(Vector2(0.0, -1.0)), 0.0, 1e-3, "still going his way")
+	assert_false(input.brake)
+
+
+func test_a_bot_nobody_holds_keeps_his_stick() -> void:
+	var unengaged: WorldSnapshot = _held_snap()
+	unengaged.skater_states[OPP_ID].hit_committed = false
+	assert_false(sm.apply_press(_skating_off(), unengaged), "a man skating into him grips nothing")
+	var idle: WorldSnapshot = _held_snap()
+	idle.skater_states[OPP_ID].move_intent = Vector2.ZERO
+	assert_false(sm.apply_press(_skating_off(), idle), "nor one who only stands there")
+	assert_false(sm.apply_press(InputState.new(), _held_snap()), "going nowhere, he is not held")
+
+
+func test_a_held_bot_keeps_his_stick_for_a_feed_or_a_tip() -> void:
+	var s: WorldSnapshot = _held_snap()
+	sm._cached_role_decision.is_one_timer_ready = true
+	assert_false(sm.apply_press(_skating_off(), s))
+	sm._cached_role_decision.is_one_timer_ready = false
+	sm._cached_role_decision.tips_shot = true
+	assert_false(sm.apply_press(_skating_off(), s))
+	sm._cached_role_decision.tips_shot = false
+	sm._protects_the_puck = false
+	assert_false(sm.apply_press(_skating_off(), s), "the beginner tier does not read it")

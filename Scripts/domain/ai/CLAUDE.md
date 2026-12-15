@@ -570,6 +570,17 @@ who stands him up holds Ctrl, the brace, when the pair moves his way harder
 with his body in it (`AIPressRead.pair_accel`, with against without). Both ride
 the `protects_the_puck` gate.
 
+**The lean's grip is read the same way** (`PressRules.grip_force`, through
+`AIPressRead.grip_m_s2`). A coverer leaned on his man at our net holds him (Ctrl,
+skating into him) when the man is off the puck, not engaged and skating off him
+(`leaving_share`), they have the puck, and the grip his lean lays reaches what
+the man's stride off him needs (`leaving_m_s2`): a hold that does not reach
+gives up the stick for a man who slips anyway. A tie or a lift under way keeps
+the stick instead. It rides `check_aggression`. A bot skating somewhere with an
+engaged opponent's lean holding him holds Ctrl himself, which the grip does not
+hold, only while his stick has no work (off the puck, not set for a feed or a
+tip); it rides `protects_the_puck`.
+
 **In their end the net front is fought for.** FINISHER / NET_FRONT price a
 station in front of each shot of ours (the carrier's now, and each teammate's
 off a feed, at the lane to him) by what a body there adds to the shot the keeper

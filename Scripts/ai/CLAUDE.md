@@ -26,7 +26,7 @@ passed per call, and only its own fields written.
 | `SkaterAgentBoardPlay` | holding a man on the wall with the body, pushing back out of a hold, a carrier's answer to a square checker |
 | `SkaterAgentShotBlock` | the shot block and the 2-on-1 dive |
 | `SkaterAgentOneTouch` | the one-touch: the swing through a loose puck he has no time to catch, its line, its timing and the shoot button |
-| `SkaterAgentPress` | the press on a screen we are leaned on, a screener setting his edges (Ctrl and the brake) against an engaged defender on him, and a carrier putting his body into a man who stands him up |
+| `SkaterAgentPress` | the press on a screen we are leaned on, a screener setting his edges (Ctrl and the brake) against an engaged defender on him, a carrier putting his body into a man who stands him up, a coverer leaning on his man to hold him as he skates off, and a held bot engaging to get out |
 | `SkaterAgentDiscipline` | letting Ctrl up on a check that would be a foul (`AIFoulRead`): a man who neither has the puck, just lost it, nor is playing a loose one, or a carrier with his back turned at the boards |
 | `SkaterAgentReception` | reading an incoming feed: is it ours, the blade gate, the squared or wall-kill stance, and whether it is a shot reception |
 | `SkaterAgentOneTimer` | the ready finisher's settle anchor on the feed line, the slapper zone, the feed's remaining flight, the press square-up |

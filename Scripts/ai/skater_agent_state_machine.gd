@@ -3016,7 +3016,10 @@ func apply_press(input: InputState, snapshot: WorldSnapshot) -> bool:
 			_cached_role_decision.locked_man_pid if _cached_role_decision != null else -1,
 			_check_aggression, _protects_the_puck, _state == State.CARRY,
 			_cached_role_decision.battle_spot if _cached_role_decision != null \
-					and _state == State.OFF_PUCK else Vector3.INF)
+					and _state == State.OFF_PUCK else Vector3.INF,
+			_state == State.OFF_PUCK and (_cached_role_decision == null or not (
+					_cached_role_decision.is_one_timer_ready or _cached_role_decision.deflect
+					or _cached_role_decision.tips_shot)))
 
 
 # Holds the stick-check button for a lift or a tie the dispatch started, every
