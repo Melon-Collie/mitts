@@ -1058,6 +1058,8 @@ func _find_press_partner(host_ts: float, out: PressPartner) -> bool:
 	var best: Dictionary = others[best_i]
 	var partner: Skater = best["skater"]
 	out.position = best["position"]
+	out.velocity = best["velocity"]
+	out.radius = partner.collision_radius()
 	out.weight = partner.weight
 	out.cfg = partner.press_cfg
 	out.thrust = partner.press_thrust

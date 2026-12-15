@@ -36,7 +36,8 @@ func test_print_the_escape_table() -> void:
 		"|---|---|---|---|---|---|---|---|---|",
 	]
 	# The forward's escape, then what the defender does about it.
-	var escapes: Array[String] = ["along turns", "away turns", "along"]
+	var escapes: Array[String] = ["along turns", "away turns", "along",
+			"commit along turns", "commit away turns"]
 	var defenders: Array = [
 		["stands, not engaged", "still"],
 		["set (Ctrl + Space)", "commit brake still"],

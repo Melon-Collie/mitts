@@ -39,6 +39,13 @@ const SIDE_ON_SHARE: float = 0.4
 # A press moves a man no faster than this (m/s), a walking pace: the drive
 # fades to nothing as the pair reaches it.
 const MAX_SPEED_M_S: float = 1.5
+# What the lean grips of the net push through the contact, as the most friction
+# between the two bodies. Sliding off an equal man who is square on and leaning
+# in takes half his push (the pair's reduced mass), so at 1 he holds through a
+# slip to about 80 degrees off square and lets go side-on (SIDE_ON_SHARE), and a
+# body skating in without the button (PASSIVE_DRIVE_SHARE) grips nothing anyway.
+# A starting value.
+const LEAN_GRIP: float = 1.0
 # Discs this close count as touching: the resolver separates every overlap, so a
 # pair pushing into each other sits just apart at the tick's start.
 const CONTACT_SLACK_M: float = 0.02
@@ -59,8 +66,10 @@ static func touching(gap: float, speed_along: float, timing_s: float) -> bool:
 # The acceleration (m/s²) body X's legs push along `n` with: his whole stride
 # engaged, the unengaged share otherwise, by how squarely he faces the man, the
 # stagger's thrust penalty, and fading out as the pair nears a walking pace `u`
-# along n. Signed: negative pushes away. Braking and planted bodies drive
-# nothing. `thrust` is the build's base thrust (the config's is transient).
+# along n. Signed: negative is skating away from the man, which is his own
+# stride whole, whatever he holds and however he faces: nothing of it goes
+# through the contact. Braking and planted bodies drive nothing. `thrust` is the
+# build's base thrust (the config's is transient).
 static func drive(cfg: SkaterMovementRules.MovementConfig, thrust: float, posture: int,
 		braking: bool, planted: bool, stagger_thrust: float, facing: Vector2,
 		intent: Vector2, n: Vector2, u: float) -> float:
@@ -69,6 +78,8 @@ static func drive(cfg: SkaterMovementRules.MovementConfig, thrust: float, postur
 	var share: float = 1.0 if posture == SkaterMovementRules.Posture.COMMIT \
 			else PASSIVE_DRIVE_SHARE
 	var along: float = minf(intent.length(), 1.0) * intent.normalized().dot(n)
+	if along < 0.0:
+		return thrust * stagger_thrust * along
 	var square: float = lerpf(SIDE_ON_SHARE, 1.0, maxf(facing.dot(n) * signf(along), 0.0))
 	var pace: float = 1.0
 	if along * u > 0.0:
@@ -109,9 +120,51 @@ static func displacement(accel: float, seconds: float) -> float:
 
 # Whether the pair is pressed: their drives into each other (A's along n, B's
 # along −n) add up to a push. Contact only pushes, so a pair neither body drives
-# into is not held together.
+# into moves as two; what holds them then is the lean's grip.
 static func pressing(drive_a: float, drive_b: float) -> bool:
 	return drive_a + drive_b > 0.0
+
+
+# The most friction (mass × m/s²) the lean lays between a touching pair: the net
+# of the two pushes through the contact (each body's drive into the other, an
+# away stride counting nothing), and only an engaged body's on one who is not.
+# So a man out of the battle is held by one leaning on him with the button
+# down; engaging gets him out of the hold and into the press. `staggered` is
+# either body's: a stagger breaks it, so a shove's kick parts them. Symmetric
+# in the pair.
+static func grip_force(mass_a: float, drive_a: float, engaged_a: bool,
+		mass_b: float, drive_b: float, engaged_b: bool, staggered: bool) -> float:
+	if staggered or engaged_a == engaged_b:
+		return 0.0
+	var net: float = mass_a * maxf(drive_a, 0.0) - mass_b * maxf(drive_b, 0.0)
+	if (net > 0.0) != engaged_a:
+		return 0.0
+	return LEAN_GRIP * absf(net)
+
+
+# What the grip acts on of `w`, A's velocity relative to B (XZ), with n from A
+# toward B: the slide across the contact always, and the parting along it when
+# the pair is not pressed (a pressed pair's motion along n is pair_accel's).
+# Closing is contact's, never the grip's.
+static func gripped_part(w: Vector2, n: Vector2, pressed: bool) -> Vector2:
+	var along: float = w.dot(n)
+	if pressed or along >= 0.0:
+		return w - n * along
+	return w
+
+
+# The change in A's velocity (XZ) the grip lays this tick against `slide`
+# (gripped_part): toward the velocity the two would share, as far as `force`
+# reaches on his mass. B's is the same call with the pair swapped and the slide
+# negated, so momentum is kept: a held man who skates drags the holder with him,
+# the heavier moving less. Friction: it never reverses the slide.
+static func grip_dv(mass_a: float, mass_b: float, slide: Vector2, force: float,
+		delta: float) -> Vector2:
+	var speed: float = slide.length()
+	if speed < 0.000001 or force <= 0.0:
+		return Vector2.ZERO
+	var shared: float = speed * mass_b / maxf(mass_a + mass_b, 0.001)
+	return slide * (-minf(shared, force * delta / maxf(mass_a, 0.001)) / speed)
 
 
 # The pair's acceleration (m/s²) along n, from A toward B, for a pair moving at

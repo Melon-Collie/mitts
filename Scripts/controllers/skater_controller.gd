@@ -4117,7 +4117,9 @@ static func plants_feet(state: int) -> bool:
 # velocity the tick started with, against the partner as he stood at the tick's
 # start (Scripts/networking/CLAUDE.md). Both bodies of a pair lay the same
 # acceleration once their inputs hold, so the pair moves as one; the contact
-# resolver still separates the overlap and lands any check. Not modelled: a
+# resolver still separates the overlap and lands any check. And the lean grips:
+# friction on this body's velocity against the partner's, across the contact and
+# as they part. Not modelled: a
 # third body on the pair (the nearest partner presses), and the forward
 # prediction of a pressed remote (it integrates his own movement).
 
@@ -4125,6 +4127,8 @@ static func plants_feet(state: int) -> bool:
 # the last tick, or on a client from where the host had him (LocalController).
 class PressPartner:
 	var position: Vector3 = Vector3.ZERO
+	var velocity: Vector3 = Vector3.ZERO
+	var radius: float = 0.0
 	var weight: float = 1.0
 	var cfg: SkaterMovementRules.MovementConfig = null
 	var thrust: float = 0.0
@@ -4165,8 +4169,44 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 	var drive_other: float = PressRules.drive(p.cfg, p.thrust, p.posture, p.braking, p.planted,
 			BodyCheckRules.thrust_mult(p.stagger, bc), p.facing,
 			WorldStateCodec.quantize_move_intent(p.intent), -n, -u)
-	if not PressRules.pressing(drive_self, drive_other):
+	var pressed: bool = PressRules.pressing(drive_self, drive_other)
+	# The boards' squeeze is the hold on a pair it has: its grip counts the man
+	# leaning on him already (BoardWallRules.SQUEEZE_GRIP).
+	if pressed and _lay_pair_motion(p, n3, u, drive_self, drive_other, delta):
 		return
+	# The lean is the drive from rest: a pair the push has got moving is leaned
+	# on as hard as a still one.
+	var lean_self: float = PressRules.drive(cfg, thrust, posture, skater.brake_intent, false,
+			BodyCheckRules.thrust_mult(stagger_timer, bc), facing,
+			WorldStateCodec.quantize_move_intent(skater.move_intent), n, 0.0)
+	var lean_other: float = PressRules.drive(p.cfg, p.thrust, p.posture, p.braking, p.planted,
+			BodyCheckRules.thrust_mult(p.stagger, bc), p.facing,
+			WorldStateCodec.quantize_move_intent(p.intent), -n, 0.0)
+	var grip: float = PressRules.grip_force(skater.weight, lean_self,
+			posture == SkaterMovementRules.Posture.COMMIT, p.weight, lean_other,
+			p.posture == SkaterMovementRules.Posture.COMMIT,
+			stagger_timer > 0.0 or p.stagger > 0.0)
+	if grip <= 0.0:
+		return
+	# Against the partner as the tick found him: a held pair's velocities then
+	# trail each other by half a tick of stride, which is a creep of centimetres
+	# a second and never a phantom push from a stride something else stopped.
+	var w := Vector2(skater.velocity.x - p.velocity.x, skater.velocity.z - p.velocity.z)
+	var dv: Vector2 = PressRules.grip_dv(skater.weight, p.weight,
+			PressRules.gripped_part(w, n, pressed), grip, delta)
+	skater.velocity += Vector3(dv.x, 0.0, dv.y)
+
+
+# The pair's motion along the contact normal `n3` laid over this body's own, and
+# the boards' squeeze on it. True when the boards squeeze either body of the
+# pair.
+func _lay_pair_motion(p: PressPartner, n3: Vector3, u: float, drive_self: float,
+		drive_other: float, delta: float) -> bool:
+	var n := Vector2(n3.x, n3.z)
+	var cfg: SkaterMovementRules.MovementConfig = _movement_config()
+	var bc: BodyCheckRules.Config = _body_check_config()
+	var posture: int = SkaterMovementRules.posture_of(stance_active, hit_active)
+	var facing: Vector2 = skater.get_facing()
 	var hold_self: float = PressRules.hold(cfg, posture, skater.brake_intent, false,
 			BodyCheckRules.grip_mult(stagger_timer, bc), facing, n, u)
 	var hold_other: float = PressRules.hold(p.cfg, p.posture, p.braking, p.planted,
@@ -4185,8 +4225,14 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 			/ maxf(skater.weight, 0.001)
 	var wall_out: Vector2 = BoardWallRules.wall_normal(skater.global_position,
 			skater.collision_radius(), BoardWallRules.SQUEEZE_MARGIN_M)
-	skater.velocity = BoardWallRules.gripped(skater.velocity, wall_out,
-			BoardWallRules.squeeze_grip(pressed_in, -n, wall_out) * delta)
+	var squeeze: float = BoardWallRules.squeeze_grip(pressed_in, -n, wall_out)
+	skater.velocity = BoardWallRules.gripped(skater.velocity, wall_out, squeeze * delta)
+	if squeeze > 0.0:
+		return true
+	var his_wall: Vector2 = BoardWallRules.wall_normal(p.position, p.radius,
+			BoardWallRules.SQUEEZE_MARGIN_M)
+	return BoardWallRules.squeeze_grip(-pressed_in * skater.weight / maxf(p.weight, 0.001),
+			n, his_wall) > 0.0
 
 
 # The nearest body this one is pressed against (PressRules.touching, exact),
@@ -4210,6 +4256,8 @@ func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
 	if best == null:
 		return false
 	out.position = best.global_position
+	out.velocity = best.latched_velocity
+	out.radius = best.collision_radius()
 	out.weight = best.weight
 	out.cfg = best.press_cfg
 	out.thrust = best.press_thrust

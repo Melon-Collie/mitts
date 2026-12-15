@@ -6,7 +6,7 @@ extends RefCounted
 # drives into the man in front of him. The man faces +z (up ice); "behind" puts
 # the attacker between him and the net, pushing along his blades, "beside" off
 # his side, pushing across them — into the +x boards, with `at_boards`. Read by test_press.gd, test_press_reads_one_
-# instant.gd and the net-front press instrument.
+# instant.gd and the press instruments.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")

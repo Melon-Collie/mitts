@@ -891,8 +891,9 @@ func _latch(s: SimSkater) -> void:
 # SkaterController._apply_press: pressed against the nearest body he touches,
 # his motion along the contact normal is the pair's (PressRules), laid over the
 # move's from the velocity the tick started with, against the partner as he
-# stood at its start, and carried into this tick's step. Not modelled: the
-# squeeze against the boards (BoardWallRules), as the board pins are not.
+# stood at its start, and carried into this tick's step; and the lean's grip on
+# his velocity against the partner's. Not modelled: the squeeze against the
+# boards (BoardWallRules), as the board pins are not.
 func _press(s: SimSkater) -> void:
 	if s.knockdown > 0.0:
 		return
@@ -926,18 +927,37 @@ func _press(s: SimSkater) -> void:
 	var drive_other: float = PressRules.drive(move_cfg, _match_body.thrust, p.start_posture,
 			p.start_brake, false, BodyCheckRules.thrust_mult(p.start_stagger, bc), p.start_facing,
 			WorldStateCodec.quantize_move_intent(p.start_intent), -n, -u)
-	if not PressRules.pressing(drive_self, drive_other):
-		return
-	var hold_self: float = PressRules.hold(move_cfg, posture, s.input.brake, false,
-			BodyCheckRules.grip_mult(s.stagger, bc), s.facing, n, u)
-	var hold_other: float = PressRules.hold(move_cfg, p.start_posture, p.start_brake, false,
-			BodyCheckRules.grip_mult(p.start_stagger, bc), p.start_facing, n, u)
 	var w: float = _match_body.weight
-	var u_new: float = u + DT * PressRules.pair_accel(w, drive_self, hold_self,
-			w, drive_other, hold_other, u, DT)
-	if absf(u_new) > absf(u):
-		u_new = clampf(u_new, -maxf(move_cfg.max_speed, absf(u)), maxf(move_cfg.max_speed, absf(u)))
-	var dv: Vector3 = n3 * (u_new - s.vel.dot(n3))
+	var pressed: bool = PressRules.pressing(drive_self, drive_other)
+	var dv := Vector3.ZERO
+	if pressed:
+		var hold_self: float = PressRules.hold(move_cfg, posture, s.input.brake, false,
+				BodyCheckRules.grip_mult(s.stagger, bc), s.facing, n, u)
+		var hold_other: float = PressRules.hold(move_cfg, p.start_posture, p.start_brake, false,
+				BodyCheckRules.grip_mult(p.start_stagger, bc), p.start_facing, n, u)
+		var u_new: float = u + DT * PressRules.pair_accel(w, drive_self, hold_self,
+				w, drive_other, hold_other, u, DT)
+		if absf(u_new) > absf(u):
+			u_new = clampf(u_new, -maxf(move_cfg.max_speed, absf(u)),
+					maxf(move_cfg.max_speed, absf(u)))
+		dv = n3 * (u_new - s.vel.dot(n3))
+	var lean_self: float = PressRules.drive(move_cfg, _match_body.thrust, posture, s.input.brake,
+			false, BodyCheckRules.thrust_mult(s.stagger, bc), s.facing,
+			WorldStateCodec.quantize_move_intent(intent), n, 0.0)
+	var lean_other: float = PressRules.drive(move_cfg, _match_body.thrust, p.start_posture,
+			p.start_brake, false, BodyCheckRules.thrust_mult(p.start_stagger, bc), p.start_facing,
+			WorldStateCodec.quantize_move_intent(p.start_intent), -n, 0.0)
+	var grip: float = PressRules.grip_force(w, lean_self,
+			posture == SkaterMovementRules.Posture.COMMIT, w, lean_other,
+			p.start_posture == SkaterMovementRules.Posture.COMMIT,
+			s.stagger > 0.0 or p.start_stagger > 0.0)
+	if grip > 0.0:
+		var slide := Vector2(s.vel.x + dv.x - p.start_vel.x, s.vel.z + dv.z - p.start_vel.z)
+		var held: Vector2 = PressRules.grip_dv(w, w, PressRules.gripped_part(slide, n, pressed),
+				grip, DT)
+		dv += Vector3(held.x, 0.0, held.y)
+	if dv == Vector3.ZERO:
+		return
 	s.vel += dv
 	s.pos += dv * DT
 	_hold_on_ice(s)
