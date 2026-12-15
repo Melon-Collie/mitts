@@ -366,7 +366,7 @@ func test_stability_is_the_base_skate() -> void:
 	var a := PlayerAttributes.neutral()
 	assert_eq(a.profile, PlayerAttributes.PROFILE_STABILITY)
 	for lean: float in [a.speed_mult(), a.crossover_mult(), a.backward_mult(),
-			a.stance_grip_mult(), a.sidestep_mult()]:
+			a.stance_grip_mult(), a.stance_scrape_mult(), a.sidestep_mult()]:
 		assert_almost_eq(lean, 1.0, 1e-6)
 
 
@@ -393,6 +393,49 @@ func test_each_profile_wins_one_ice_and_pays_another() -> void:
 	assert_lt(stable.crossover_mult(), shifty.crossover_mult(), "stability pays the crossover")
 	assert_lt(power.agility_mult(), stable.agility_mult(), "power pays the corner")
 	assert_lt(power.backward_mult(), shifty.backward_mult(), "power pays backward")
+
+
+# The share of its speed a build keeps through a full-lock stance cut of 90°,
+# with no stride and no glide friction: the scrape alone.
+func _stance_cut_speed_kept(attrs: PlayerAttributes) -> float:
+	var cfg: SkaterMovementRules.MovementConfig = SkaterMovementRules.league_config()
+	cfg.thrust = 0.0
+	cfg.friction = 0.0
+	cfg.friction_drag = 0.0
+	cfg.lateral_grip *= attrs.agility_mult()
+	cfg.stance_grip_mult *= attrs.stance_grip_mult()
+	cfg.stance_scrape *= attrs.stance_scrape_mult()
+	var entry_speed: float = 8.0
+	var v := Vector3(entry_speed, 0.0, 0.0)
+	for _tick: int in 400:
+		v = SkaterMovementRules.apply_movement(v, Vector2(0.0, 1.0), -PI / 2.0, false, false,
+				1.0 / 90.0, cfg, SkaterMovementRules.Posture.STANCE)
+		if absf(v.x) < 1e-4:
+			break
+	assert_almost_eq(v.x, 0.0, 1e-3, "the cut finished")
+	return v.length() / entry_speed
+
+
+func test_a_weaker_stance_grip_buys_no_cheaper_cut() -> void:
+	var shifty := PlayerAttributes.new(73, 201, PlayerAttributes.PROFILE_SHIFTY, 1, 1, 1)
+	var power := PlayerAttributes.new(73, 201, PlayerAttributes.PROFILE_POWER, 1, 1, 1)
+	var kept_stable: float = _stance_cut_speed_kept(PlayerAttributes.neutral())
+	assert_lte(_stance_cut_speed_kept(power), kept_stable + 0.002,
+			"power's cut keeps no more than stability's")
+	assert_gt(_stance_cut_speed_kept(shifty), kept_stable + 0.01,
+			"shifty's harder cut is also the cheapest")
+
+
+func test_shifty_gives_up_the_least_with_the_puck() -> void:
+	var shifty := PlayerAttributes.new(73, 201, PlayerAttributes.PROFILE_SHIFTY, 1, 1, 1)
+	var power := PlayerAttributes.new(73, 201, PlayerAttributes.PROFILE_POWER, 1, 1, 1)
+	for other: PlayerAttributes in [PlayerAttributes.neutral(), power]:
+		assert_gt(shifty.carry_speed_mult(), other.carry_speed_mult())
+	assert_lt(shifty.carry_speed_mult(), 1.0, "the puck still costs something")
+	# A lean is an edge, not a new top end: every skate still carries slower
+	# than the next one up.
+	assert_lt(shifty.top_speed_mult() * shifty.carry_speed_mult(),
+			PlayerAttributes.neutral().top_speed_mult() * PlayerAttributes.neutral().carry_speed_mult())
 
 
 func test_stacked_agility_corners_budgeted() -> void:

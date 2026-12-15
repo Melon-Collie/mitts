@@ -1400,6 +1400,7 @@ var _base_crossover_thrust_multiplier:  float = 0.0
 var _base_backward_thrust_multiplier:   float = 0.0
 var _base_backward_max_speed_multiplier: float = 0.0
 var _base_stance_grip_mult:             float = 0.0
+var _base_stance_scrape:                float = 0.0
 var _base_shuffle_speed:                float = 0.0
 var _base_max_speed:                    float = 0.0
 var _base_facing_drag_speed:            float = 0.0
@@ -1528,6 +1529,7 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	backward_thrust_multiplier = _base_backward_thrust_multiplier * attrs.backward_mult()
 	backward_max_speed_multiplier = _base_backward_max_speed_multiplier * attrs.backward_mult()
 	stance_grip_mult = _base_stance_grip_mult * attrs.stance_grip_mult()
+	stance_scrape = _base_stance_scrape * attrs.stance_scrape_mult()
 	shuffle_speed = _base_shuffle_speed * attrs.sidestep_mult()
 	facing_drag_speed           = _base_facing_drag_speed           * m_agility
 	facing_drag_speed_braking   = _base_facing_drag_speed_braking   * m_agility
@@ -1677,6 +1679,7 @@ func _capture_attribute_bases() -> void:
 	_base_backward_thrust_multiplier   = backward_thrust_multiplier
 	_base_backward_max_speed_multiplier = backward_max_speed_multiplier
 	_base_stance_grip_mult             = stance_grip_mult
+	_base_stance_scrape                = stance_scrape
 	_base_shuffle_speed                = shuffle_speed
 	_base_max_speed                    = max_speed
 	_base_facing_drag_speed            = facing_drag_speed
