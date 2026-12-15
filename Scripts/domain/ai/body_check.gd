@@ -43,6 +43,13 @@ const LEAGUE_VICTIM_WEIGHT: float = 1.0
 class Result:
 	var commit: bool = false
 	var target: Vector3 = Vector3.ZERO
+	# How long (s) the hit leaves the checker himself rocked, his stick off the
+	# ice (BodyCheckRules.is_rocked); 0 for one he skates out of.
+	var rocked_s: float = 0.0
+
+
+static var _check_cfg := BodyCheckRules.Config.new()
+static var _balance_cfg := BodyBalanceRules.Config.new()
 
 
 # `self_*` describe the checker; `carrier_*` the puck carrier it might hit.
@@ -88,7 +95,19 @@ static func evaluate(
 		return r
 	r.commit = true
 	r.target = intercept
+	r.rocked_s = _own_rocked_s(predicted_impulse * victim_weight / maxf(self_weight, 0.001), speed)
 	return r
+
+
+# The rocked band of the checker's own share of a contact that slows him
+# `own_dv` m/s, skated into at `speed`: all of it against the way he faces, so
+# what he feels is the share his control at that speed leaves him
+# (BodyBalanceRules.leaned_into). League balance, and no boards behind him.
+static func _own_rocked_s(own_dv: float, speed: float) -> float:
+	var felt: Vector2 = BodyBalanceRules.leaned_into(Vector2(0.0, -own_dv), Vector2(0.0, 1.0),
+			maxf(speed, 0.0), _balance_cfg)
+	return maxf(BodyCheckRules.stagger_seconds_from_impulse(felt.length(), _check_cfg)
+			- _check_cfg.max_stagger_seconds, 0.0)
 
 
 # The first time (s) within MAX_LEAD_S the checker's body can be `within_m` of

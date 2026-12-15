@@ -96,6 +96,28 @@ func test_commits_exactly_when_the_hit_would_separate() -> void:
 	assert_between(committed, 1, 19, "the sweep spans both sides of the bar")
 
 
+# The head-on check at full transfer, which rocks its checker, with a man of
+# theirs standing `their_support` and ours home behind.
+func _self_rocking_check(their_support: Vector3) -> RoleDecision:
+	var self_pos := Vector3(0, 0, 16)
+	var ctx: RoleContext = _make_ctx(self_pos, 200, [
+			[1, TEAM_ID, self_pos, Vector3(0, 0, 7)],
+			[200, 1 - TEAM_ID, Vector3(0, 0, 20)],
+			[201, 1 - TEAM_ID, their_support],
+			[2, TEAM_ID, Vector3(0, 0, OUR_NET_Z - 2.0)]])
+	ctx.self_velocity = Vector3(0, 0, 7)
+	ctx.self_max_speed = 9.0
+	ctx.self_body_check_transfer = 1.0
+	return AIRolePressure.decide(ctx)
+
+
+func test_a_hit_that_rocks_him_is_thrown_only_for_a_puck_our_support_wins() -> void:
+	assert_true(_self_rocking_check(Vector3(0, 0, -10)).commit_check,
+			"our man is first to the puck it knocks loose")
+	assert_false(_self_rocking_check(Vector3(2, 0, 20)).commit_check,
+			"their man is beside the carrier: the hit takes two out and leaves it to him")
+
+
 func test_the_last_man_back_never_commits() -> void:
 	# A hit that separates with a layer home is a breakaway without one.
 	assert_true(_head_on_check(1.0).commit_check, "the fixture's hit separates")

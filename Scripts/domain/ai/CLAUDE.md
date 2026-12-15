@@ -873,6 +873,19 @@ priced (the pinch's rotation), because a committed hit loads him on
 a shoulder at half a stride, and the last man back who throws one at a carrier
 with speed is skated around (`test_speed_rush_defence.gd`).
 
+**A hit is priced on the checker too.** A checker skating in past his control
+speed takes a growing share of his own hit (`BodyBalanceRules.leaned_into`),
+and above the stagger band he is rocked as his man is: stick off the ice,
+edges gone, sliding on from a puck that lies where they met. So the commit
+reads its own rocked time (`AIBodyCheck.Result.rocked_s`), and a hit that
+rocks him is thrown only when the puck it knocks loose is ours: a teammate on
+it no later than their soonest man, on the arrival clock, neither body of the
+hit counted (`AIDefensiveVerbs._support_wins_the_puck`). A hit he skates out
+of needs no such race, and neither does the level finish, where he is beaten
+without it. Priced on the victim alone, the high forward's hit on a wall
+carrier at their line left both men rocked beside a puck whose nearest
+support was 12 m off (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
+
 **The angle has a finish.** The stand is shaded inside, so a carrier who keeps
 driving at the net — one who ignores the defender rather than respecting the
 angle — comes past the defender's outside shoulder, and a stick's gap off his
