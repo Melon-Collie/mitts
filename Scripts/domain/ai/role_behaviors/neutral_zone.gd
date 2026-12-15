@@ -120,6 +120,11 @@ static func _decide_f1(ctx: RoleContext) -> RoleDecision:
 	return d
 
 
+# Where across the ice NZ_MID stands for a puck at world-x `puck_x`.
+static func mid_x(puck_x: float) -> float:
+	return clampf(puck_x * NZ_MID_PUCK_SHADE, -NZ_MID_HALF_WIDTH_M, NZ_MID_HALF_WIDTH_M)
+
+
 # ── NZ_MID: the middle of the neutral zone, then back through it ─────────────
 
 static func _decide_mid(ctx: RoleContext) -> RoleDecision:
@@ -135,10 +140,7 @@ static func _decide_mid(ctx: RoleContext) -> RoleDecision:
 	var depth: float = clampf(carrier_depth - gap, line_depth_m() + NZ_MID_LAYER_M,
 			GameRules.GOAL_LINE_Z)
 	var d := RoleDecision.new()
-	d.target_position = Vector3(
-			clampf(ap.carrier_pos.x * NZ_MID_PUCK_SHADE, -NZ_MID_HALF_WIDTH_M,
-					NZ_MID_HALF_WIDTH_M),
-			0.0, ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
+	d.target_position = Vector3(mid_x(ap.carrier_pos.x), 0.0, ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
 	return d
 
 

@@ -396,7 +396,12 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   not take) and not past the red line — closes a carrier the boards pin ("The
   wall squeeze"), then runs him down from behind.
   `NZ_MID` (5v5) holds mid-ice a layer up from our line, then comes back through
-  the middle.
+  the middle. Of the forwards the line leaves, the high man is the soonest to
+  the puck and elects first; the middle post is raced where its holder stands
+  (`AIRoleNeutralZone.mid_x`). Never elect the middle first: the high man's
+  steer backs him toward centre ice, so he read as soonest to the middle post,
+  the two traded labels mid-carry, and the man closing on the carrier turned
+  away from him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 ## The rush fills the lanes the carrier leaves
 
@@ -707,11 +712,9 @@ perimeter has no owner, and the three hold the wedge alone.
 up" has one answer for it: set up (`TeamBrain`, before the read is even asked).
 A forecheck sends two forwards into their end, and a team already a body short
 has none to send. The set shape it falls into is the 1-1-3 with one post
-unfilled, and which post matters: `AIRoleSlots5` elects `NZ_F1` ahead of
-`NZ_MID` when it has fewer bodies than posts, so the three hold our line and
-the one is the forward who steers the carrier, with the middle layer the post
-given up. Left in list order the high man was the one dropped, and the carrier
-came through the neutral zone unsteered. A man down, NZ_F1's stand goes no
+unfilled, and which post matters: `NZ_F1` elects ahead of `NZ_MID` (above, "The
+set shape is the 1-1-3"), so the three hold our line and the one is the forward
+who steers the carrier, with the middle layer the post given up. A man down, NZ_F1's stand goes no
 deeper than their blue line (`AIRoleNeutralZone.their_line_depth_m`), where at
 even strength it follows the carrier to their circle tops.
 

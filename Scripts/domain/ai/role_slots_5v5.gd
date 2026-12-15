@@ -198,8 +198,6 @@ static func assign(
 	# pass 2 has no spare to hand out, so a D-zone post whose group is empty
 	# would be the one left open, and the lower posts would be full.
 	var short_handed: bool = teammates.size() < specs.size()
-	if short_handed and state == AIPossessionState.State.TRANS_DEFENSE:
-		_keep_the_high_man(specs)
 	_seat_the_kept(specs, kept, teammates, result, assigned)
 	var carrier_depth_z: float = NAN
 	if carrier_pid != -1 and snapshot.skater_states.has(carrier_pid):
@@ -378,7 +376,9 @@ static func _specs_for_state(state: int, own_goal_z: float, strong_x: float,
 			# The 1-1-3, filled from the back: our line's three posts elect first,
 			# each with its deadline (_apply_back_line_deadlines), so a body that
 			# can get there in time holds it whatever his position, and the
-			# forwards left over are the two "1"s up the ice.
+			# forwards left over are the two "1"s up the ice: the high man the
+			# soonest of them to the puck, so a man short the middle is the post
+			# that goes unfilled.
 			return [
 				SlotSpec.make(AIRoleSlots.Slot.BACK_STRONG, Group.D,
 						AIRoleSlots.back_post(own_goal_z, puck_pos,
@@ -392,9 +392,9 @@ static func _specs_for_state(state: int, own_goal_z: float, strong_x: float,
 						AIRoleSlots.back_post(own_goal_z, puck_pos,
 								-strong_x * AIRoleSlots.BACK_LANE_X_M),
 						_side_home_f(-strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.NZ_MID, Group.F,
-						Vector3(0.0, 0.0, 0.0), 0),
 				SlotSpec.make(AIRoleSlots.Slot.NZ_F1, Group.F, puck_pos),
+				SlotSpec.make(AIRoleSlots.Slot.NZ_MID, Group.F,
+						Vector3(AIRoleNeutralZone.mid_x(puck_pos.x), 0.0, 0.0), 0),
 			]
 
 		AIPossessionState.State.TRANS_OFFENSE:
@@ -435,23 +435,6 @@ static func _specs_for_state(state: int, own_goal_z: float, strong_x: float,
 
 	var empty: Array[SlotSpec] = []
 	return empty
-
-
-# The set shape a man short is a 1-3, and its one is the high man who steers
-# the carrier, not the middle layer in front of the line: NZ_F1 elects ahead of
-# NZ_MID, so the middle is the post that goes unfilled.
-static func _keep_the_high_man(specs: Array[SlotSpec]) -> void:
-	var mid: int = -1
-	var high: int = -1
-	for i: int in specs.size():
-		if specs[i].slot == AIRoleSlots.Slot.NZ_MID:
-			mid = i
-		elif specs[i].slot == AIRoleSlots.Slot.NZ_F1:
-			high = i
-	if mid != -1 and high > mid:
-		var middle: SlotSpec = specs[mid]
-		specs[mid] = specs[high]
-		specs[high] = middle
 
 
 # Seats each `kept` body on his slot ahead of every race, and takes the slot out
