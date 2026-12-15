@@ -57,6 +57,39 @@ func test_f1_steers_from_in_front_of_a_carrier_in_their_half() -> void:
 	assert_true(d.has_aim_override, "stick on the puck")
 
 
+# F1 a stride inside a carrier coming up the wall, skating out at him.
+func _wall_ctx(carrier: Vector3) -> RoleContext:
+	var ctx: RoleContext = _ctx(Vector3(carrier.x - 3.5, 0.0, carrier.z + 6.0),
+			[[10, 1, carrier, Vector3(0.0, 0.0, 6.0)]], 10)
+	ctx.self_velocity = Vector3(4.0, 0.0, 3.0)
+	return ctx
+
+
+func test_f1_meets_a_carrier_on_the_boards_at_the_wall() -> void:
+	var carrier := Vector3(12.0, 0.0, -14.0)
+	var ctx: RoleContext = _wall_ctx(carrier)
+	assert_true(AIWallSqueeze.is_on_high(ctx, ctx.scratch_carrier_approach))
+	var d: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.NZ_F1)
+	assert_gt(d.target_position.x, carrier.x - AIRoleRushD.stick_m(ctx),
+			"in his lane, not a steer's shade inside it")
+	assert_gt(d.target_position.z, carrier.z, "ahead of him")
+	assert_lt(d.target_position.z, 0.0, "in their half")
+
+
+func test_f1_still_steers_a_carrier_with_room_outside_him() -> void:
+	var carrier := Vector3(9.0, 0.0, -14.0)
+	var ctx: RoleContext = _wall_ctx(carrier)
+	assert_false(AIWallSqueeze.is_on_high(ctx, ctx.scratch_carrier_approach))
+	var d: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.NZ_F1)
+	assert_lt(d.target_position.x, carrier.x - AIRoleRushD.stick_m(ctx), "the angled stand")
+
+
+func test_f1_leaves_a_wall_carrier_at_the_red_line_to_the_back_line() -> void:
+	var ctx: RoleContext = _wall_ctx(Vector3(12.0, 0.0, -1.0))
+	assert_false(AIWallSqueeze.is_on_high(ctx, ctx.scratch_carrier_approach),
+			"no meeting him short of the red line")
+
+
 func test_f1_does_not_dive_into_a_forecheck_we_declined() -> void:
 	# Carrier behind his own net: F1 waits at their circle tops, not on him.
 	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, -12.0),

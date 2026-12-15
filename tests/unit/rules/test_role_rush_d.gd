@@ -933,7 +933,7 @@ func test_a_carrier_on_the_boards_is_met_at_the_wall() -> void:
 	# The boards leave him no dodge and the middle is held behind me: I angle
 	# out to his lane instead of holding the line to our net inside him.
 	var ctx: RoleContext = _wall_ctx(11.5, true)
-	assert_true(AIBackLineSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
+	assert_true(AIWallSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
 	assert_almost_eq(d.target_position.x, 11.5 - AIRolePressure.CONTACT_STAND_M
 			- ctx.pursuit_standoff_m, 0.01, "at contact inside his lane; got %s" % d.target_position)
@@ -943,7 +943,7 @@ func test_a_carrier_on_the_boards_is_met_at_the_wall() -> void:
 
 func test_with_nobody_holding_the_middle_the_wall_carrier_is_not_squeezed() -> void:
 	var ctx: RoleContext = _wall_ctx(11.5, false)
-	assert_false(AIBackLineSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
+	assert_false(AIWallSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
 	assert_lt(d.target_position.x, 10.0,
 			"the last man keeps his line to our net; got %s" % d.target_position)
@@ -952,7 +952,7 @@ func test_with_nobody_holding_the_middle_the_wall_carrier_is_not_squeezed() -> v
 func test_a_carrier_with_room_outside_him_is_not_squeezed() -> void:
 	# More than a stick of ice between him and the boards is a dodge he has.
 	var ctx: RoleContext = _wall_ctx(9.0, true)
-	assert_false(AIBackLineSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
+	assert_false(AIWallSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
 
 
 func test_a_carrier_at_top_speed_is_not_squeezed_from_a_standstill() -> void:
@@ -960,13 +960,13 @@ func test_a_carrier_at_top_speed_is_not_squeezed_from_a_standstill() -> void:
 	var ctx: RoleContext = _wall_ctx(11.5, true)
 	ctx.self_pos = Vector3(6.0, 0.0, 8.0)
 	ctx.self_velocity = Vector3.ZERO
-	assert_false(AIBackLineSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
+	assert_false(AIWallSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
 
 
 func test_a_man_already_past_me_is_not_squeezed() -> void:
 	var ctx: RoleContext = _wall_ctx(11.5, true)
 	ctx.self_pos = Vector3(8.5, 0.0, 1.0)
-	assert_false(AIBackLineSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
+	assert_false(AIWallSqueeze.is_on(ctx, ctx.scratch_carrier_approach))
 
 
 func test_with_no_election_the_strong_d_owns_the_carrier() -> void:

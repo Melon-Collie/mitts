@@ -393,7 +393,8 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   envelope): covering a man still up the ice walks the line out to escort him.
 - `NZ_F1` steers from in front while the carrier is in their half — the angled
   stand, no deeper into their zone than their circle tops (the forecheck we did
-  not take) and not past the red line — then runs him down from behind.
+  not take) and not past the red line — closes a carrier the boards pin ("The
+  wall squeeze"), then runs him down from behind.
   `NZ_MID` (5v5) holds mid-ice a layer up from our line, then comes back through
   the middle.
 
@@ -999,7 +1000,7 @@ ice away from that man is the room between the carrier and the wall. In open
 ice that room is the rest of the rink, so a D who steps across is skated
 round, which is why a D off the carrier's lane otherwise keeps retreating. At
 the wall it ends. So the back-line D who owns the carrier leaves the ladder
-for the squeeze (`AIBackLineSqueeze`) while all of these hold:
+for the squeeze (`AIWallSqueeze.decide_back_line`) while all of these hold:
 
 - the room outside where the carrier's skating takes him (the rush read's
   lead) is inside the D's stick, so his blade covers it from the carrier's hip;
@@ -1019,6 +1020,17 @@ commits one, the stand-up, the board hold, the stick on the puck. Never gate it
 on the lane alone: a carrier in the dot lane has six metres outside him, the D
 who went to his hip was skating at the wall when he cut back, and the set
 shape's open share went from 1.2% to 5.1% (`test_five_on_five_set_shape.gd`).
+
+**The set shape's high forward reads the same wall** (`decide_high`, NZ_F1):
+his steer gives the carrier the wall, and once the carrier has taken it the
+steer has nothing left to give. So while the same room, race and inside-and-
+ahead reads hold, he leaves the angled stand and meets him at the boards, in
+their half: the race must be won short of the red line, past which the carrier
+is the back line's and he is the backcheck, and the meeting point goes no
+deeper into their zone than his stand does. He needs no read of the middle:
+the four behind him are his cover. Held to the angled stand, he rode a wall
+carrier four metres inside and eight off from their circles to our line
+(`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 ### Facing the play, or turned to skate with him
 

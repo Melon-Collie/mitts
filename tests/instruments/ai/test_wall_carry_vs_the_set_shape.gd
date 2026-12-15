@@ -1,0 +1,99 @@
+extends GutTest
+
+# A carrier bringing the puck out of his own end up one wall against our set
+# 1-1-3, traced: every fifth of a second, where he is, and for NZ_F1 and
+# NZ_MID where each stands, where his role sends him and how far his body is
+# off the carrier's. The carrier is scripted down a lane (he ignores the
+# defence, and can be stripped), so what is read is what the two forwards do
+# with a man the boards leave no way round them.
+# Team 0 (them) attacks -Z; team 1 (us) defends it.
+
+const Duel := preload("res://tests/unit/ai/duel_harness.gd")
+const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
+const CARRIER: int = 1
+const US: Array[int] = [11, 12, 13, 14, 15]
+const START_Z: float = 20.0
+const END_Z: float = -22.0
+const EVERY_TICKS: int = 18
+
+
+# The run's summary: how far up the ice (z, lower is nearer our net) he got
+# with the puck, and how close each forward's body came to his.
+func _run(lane_x: float, speed: float, secs: float, trace: bool) -> String:
+	var duel := Duel.new()
+	duel.team_size = 5
+	duel.positions = {1: 0, 2: 1, 3: 2, 11: 0, 12: 1, 13: 2, 14: 3, 15: 4}
+	var path: Array[Vector3] = [Vector3(lane_x, 0.0, START_Z), Vector3(lane_x, 0.0, END_Z)]
+	duel.add_scripted_attacker(CARRIER, 0, path, speed)
+	var car: Object = duel._skater(CARRIER)
+	car.script_skates = true
+	car.script_strippable = true
+	duel.add_skater(2, 0, Vector3(0.0, 0.0, START_Z + 2.0), BotSkillProfile.hard())
+	duel.add_skater(3, 0, Vector3(-signf(lane_x) * 8.0, 0.0, START_Z), BotSkillProfile.hard())
+	duel.add_skater(11, 1, Vector3(0.0, 0.0, GameRules.BLUE_LINE_Z + 1.0), BotSkillProfile.hard())
+	duel.add_skater(12, 1, Vector3(0.0, 0.0, -1.0), BotSkillProfile.hard())
+	duel.add_skater(13, 1, Vector3(0.0, 0.0, -GameRules.BLUE_LINE_Z - 1.0), BotSkillProfile.hard())
+	for d: int in [14, 15]:
+		duel.add_skater(d, 1, Vector3(PlayerRules.home_side_x(duel.positions[d],
+				-GameRules.GOAL_LINE_Z) * 6.0, 0.0, -GameRules.BLUE_LINE_Z - 1.0),
+				BotSkillProfile.hard())
+	duel.start(CARRIER)
+	car.facing = Vector2(0.0, -1.0)
+	for pid: int in US:
+		duel._skater(pid).facing = Vector2(0.0, 1.0)
+	var nearest: Dictionary[int, float] = {}
+	var deepest_z: float = START_Z
+	var ended: String = "still his after %.1f s" % secs
+	for t: int in int(secs / DT):
+		duel.step()
+		var brain: TeamBrain = duel.brains[1]
+		var c: int = duel.carrier()
+		if c == CARRIER:
+			deepest_z = minf(deepest_z, car.pos.z)
+		for pid: int in US:
+			var slot: int = brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)
+			if slot == AIRoleSlots.Slot.NZ_F1 or slot == AIRoleSlots.Slot.NZ_MID:
+				nearest[slot] = minf(nearest.get(slot, INF),
+						duel._skater(pid).pos.distance_to(car.pos))
+		if trace and t % EVERY_TICKS == 0:
+			var line: String = "%5.2f %-13s him (%5.1f %5.1f) v %4.1f |" % [t * DT,
+					AIPossessionState.State.keys()[brain.state], car.pos.x, car.pos.z,
+					car.vel.length()]
+			for pid: int in US:
+				var s: Object = duel._skater(pid)
+				var d: RoleDecision = s.agent._cached_role_decision
+				line += " %d %-7s (%5.1f %5.1f) v %3.1f" % [pid,
+						AIRoleSlots.label(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)),
+						s.pos.x, s.pos.z, s.vel.length()]
+				if d != null:
+					line += " -> (%5.1f %5.1f)" % [d.target_position.x, d.target_position.z]
+				line += " %4.1fm |" % s.pos.distance_to(car.pos)
+			gut.p(line)
+		if c != CARRIER:
+			ended = "%s at %.2f s, the puck at (%.1f %.1f)" % [
+					"ours has it (%d)" % c if c != -1 and duel.team_map[c] == 1
+					else ("loose" if c == -1 else "passed"), t * DT,
+					duel.puck_pos.x, duel.puck_pos.z]
+			if c == -1 or duel.team_map[c] == 1:
+				break
+		if car.pos.z < END_Z + 1.0:
+			ended = "skated it to our corner"
+			break
+	return "lane %5.1f at %.1f m/s: %-40s | deepest z %6.1f | nearest F1 %4.1f m, MID %4.1f m" % [
+			lane_x, speed, ended, deepest_z, nearest.get(AIRoleSlots.Slot.NZ_F1, INF),
+			nearest.get(AIRoleSlots.Slot.NZ_MID, INF)]
+
+
+func test_sweep() -> void:
+	var rows: Array[String] = []
+	for lane: float in [12.0, 10.5, 9.0, 6.7, -12.0]:
+		for speed: float in [5.0, 7.0, 8.5]:
+			rows.append(_run(lane, speed, 9.0, false))
+	for row: String in rows:
+		gut.p(row)
+	assert_true(true)
+
+
+func test_trace_the_wall_at_seven() -> void:
+	gut.p(_run(12.0, 7.0, 9.0, true))
+	assert_true(true)

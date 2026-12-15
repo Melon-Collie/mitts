@@ -53,7 +53,7 @@ static var _league_caps := AISkaterCaps.new()
 static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 	var bracket: float = AIBackLineStands.bracket_side(ctx, slot)
 	var owner: bool = AIRoleSlots.owns_back_line_carrier(ctx.team_brain, slot)
-	var squeeze: RoleDecision = AIBackLineSqueeze.decide(ctx, owner and bracket == 0.0)
+	var squeeze: RoleDecision = AIWallSqueeze.decide_back_line(ctx, owner and bracket == 0.0)
 	if squeeze != null:
 		return squeeze
 	if bracket != 0.0 or owner:
