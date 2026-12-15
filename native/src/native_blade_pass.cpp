@@ -1632,7 +1632,7 @@ Vector3 NativeBladePass::exterior_offset(const Vector3 &prev, const Vector3 &a, 
 	}
 	const double reach = 0.5 * length + REGION_SLACK_M;
 	const bool beside = Math::abs((double)prev.x) >= side_stop - reach;
-	const bool behind = !from_beside
+	const bool behind = !(from_beside && beside)
 			&& (double)prev.z * end_sign - goal_line_z - back_stop(prev.y, mesh_give) >= -reach;
 	double best = INFINITY;
 	Vector3 out;

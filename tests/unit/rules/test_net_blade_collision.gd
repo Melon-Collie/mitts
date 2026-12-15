@@ -291,6 +291,20 @@ func test_a_reach_driven_deep_in_from_beside_never_leaves_by_the_back() -> void:
 	assert_almost_eq(heel.x + res.offset.x, HW - GIVE, EPS, "back out the side it came in by")
 
 
+func test_a_blade_behind_the_cage_is_held_by_the_back_however_its_stick_is_held() -> void:
+	# The stick's hand beside the cage settles the back corner, where the blade
+	# is both beside and behind. A blade behind the cage alone is the back's.
+	var back: float = GL + GameRules.NET_DEPTH
+	var prev := Vector3(0.2, ICE, back + 0.2)
+	var heel := Vector3(0.2, ICE, back - 0.3)
+	NetBladeCollision.resolve(prev, heel, heel, THICK, GIVE, _r, true)
+	assert_gt(_r.offset.z, 0.1, "pushed back out behind; got %s" % _r.offset)
+	var corner := Vector3(HW + 0.05, ICE, back - 0.05)
+	var in_cage := Vector3(HW - 0.4, ICE, back - 0.2)
+	NetBladeCollision.resolve(corner, in_cage, in_cage, THICK, GIVE, _r, true)
+	assert_almost_eq(_r.offset.z, 0.0, EPS, "at the corner it still leaves by the side")
+
+
 # ── side_anchor: which side of the mesh the stick is on ──────────────────────
 # A blade pressed into compliant twine sits on either side of the plane, so the
 # next resolve must classify from the contact as a RIGID mesh would have stopped

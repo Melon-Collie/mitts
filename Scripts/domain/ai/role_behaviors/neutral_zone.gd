@@ -89,6 +89,13 @@ static func _decide_f1(ctx: RoleContext) -> RoleDecision:
 			or depth_of(ctx, ctx.self_pos) + PAST_MARGIN_M > carrier_depth:
 		return AIRoleTrack.decide(ctx, AIRoleSlots.Slot.NZ_F1)
 
+	# A man down, not into their zone at all: three behind him is all there is.
+	var deepest_m: float = AIZoneCoverage.HOUSE_TOP_DEPTH_M
+	if ctx.team_brain != null and ctx.team_brain.man_down():
+		deepest_m = their_line_depth_m()
+	var squeeze: RoleDecision = AIWallSqueeze.decide_high(ctx, deepest_m)
+	if squeeze != null:
+		return squeeze
 	var d := RoleDecision.new()
 	var gap: float = ctx.pursuit_standoff_m + AIRoleRushD.ladder_gap_m(ap.carrier_pos,
 			ctx.own_goal_dir, ctx.self_blade_reach,
@@ -96,11 +103,7 @@ static func _decide_f1(ctx: RoleContext) -> RoleDecision:
 	var stand: Vector3 = AIDefensiveVerbs.carrier_stand(ap, gap)
 	# Not into their zone past their circle tops (the forecheck we did not take),
 	# nor into our half (past the red line he is the backcheck, not a second D).
-	# A man down, not into their zone at all: three behind him is all there is.
 	var their_depth: float = GameRules.GOAL_LINE_Z + ctx.own_goal_dir * stand.z
-	var deepest_m: float = AIZoneCoverage.HOUSE_TOP_DEPTH_M
-	if ctx.team_brain != null and ctx.team_brain.man_down():
-		deepest_m = their_line_depth_m()
 	var held: bool = false
 	if their_depth < deepest_m:
 		stand.z = -ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - deepest_m)
@@ -115,6 +118,11 @@ static func _decide_f1(ctx: RoleContext) -> RoleDecision:
 		d.aim_world_pos = ap.carrier_pos
 		d.has_aim_override = true
 	return d
+
+
+# Where across the ice NZ_MID stands for a puck at world-x `puck_x`.
+static func mid_x(puck_x: float) -> float:
+	return clampf(puck_x * NZ_MID_PUCK_SHADE, -NZ_MID_HALF_WIDTH_M, NZ_MID_HALF_WIDTH_M)
 
 
 # ── NZ_MID: the middle of the neutral zone, then back through it ─────────────
@@ -132,10 +140,7 @@ static func _decide_mid(ctx: RoleContext) -> RoleDecision:
 	var depth: float = clampf(carrier_depth - gap, line_depth_m() + NZ_MID_LAYER_M,
 			GameRules.GOAL_LINE_Z)
 	var d := RoleDecision.new()
-	d.target_position = Vector3(
-			clampf(ap.carrier_pos.x * NZ_MID_PUCK_SHADE, -NZ_MID_HALF_WIDTH_M,
-					NZ_MID_HALF_WIDTH_M),
-			0.0, ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
+	d.target_position = Vector3(mid_x(ap.carrier_pos.x), 0.0, ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
 	return d
 
 

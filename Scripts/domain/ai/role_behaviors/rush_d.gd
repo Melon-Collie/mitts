@@ -53,13 +53,15 @@ static var _league_caps := AISkaterCaps.new()
 static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 	var bracket: float = AIBackLineStands.bracket_side(ctx, slot)
 	var owner: bool = AIRoleSlots.owns_back_line_carrier(ctx.team_brain, slot)
+	var squeeze: RoleDecision = AIWallSqueeze.decide_back_line(ctx, owner and bracket == 0.0)
+	if squeeze != null:
+		return squeeze
 	if bracket != 0.0 or owner:
 		return _decide_d1(ctx, bracket, owner, slot)
 	return _decide_off_carrier(ctx, slot)
 
 
-# The back-line D the carrier is not holds the middle. BACK_STRONG keeps the
-# strong lane instead while his partner's carrier is in the middle himself.
+# Not on the carrier: the middle, or BACK_STRONG's lane for a middle carrier.
 static func _decide_off_carrier(ctx: RoleContext, slot: int) -> RoleDecision:
 	if slot == AIRoleSlots.Slot.BACK_MID or AIBackLineStands.carrier_in_a_wing(ctx):
 		return _decide_d2(ctx)
@@ -69,11 +71,9 @@ static func _decide_off_carrier(ctx: RoleContext, slot: int) -> RoleDecision:
 # ── The carrier's D (BACK_STRONG, or BACK_MID by election) ─────────────────────
 
 # `bracket`: ±1 while the carrier has not picked a side of the pair
-# (AIBackLineStands.bracket_side), and the pair plays him straight to its stands, with no cross
-# at his depth: the carrier's D (`owner`) on his line at the ladder's gap, his
-# partner a stick off it to that side — until the ladder steps up on him: one D
-# steps up, and the partner goes back to his own job and keeps his depth on the
-# men still at speed. 0 for the carrier's D alone.
+# (AIBackLineStands.bracket_side), the carrier's D (`owner`) on his line at the
+# ladder's gap and his partner a stick off it to that side, until the ladder
+# steps up on him: then the partner goes back to his own job. 0 otherwise.
 static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 		owner: bool = true, slot: int = AIRoleSlots.Slot.BACK_STRONG) -> RoleDecision:
 	var d := RoleDecision.new()
@@ -168,15 +168,15 @@ static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 	return d
 
 
-# True when a teammate holds the middle of our line behind me (BACK_MID, back
-# in the shape): the feed across belongs to him.
+# True when a teammate holds the middle of our line behind me, back in the
+# shape (AIBackLineStands.holds_middle): the feed across belongs to him.
 static func middle_held(ctx: RoleContext) -> bool:
 	if ctx.team_brain == null or ctx.snapshot == null:
 		return false
 	for pid: int in ctx.snapshot.skater_states:
 		if pid == ctx.peer_id or ctx.team_id_by_peer.get(pid, -1) != ctx.team_id:
 			continue
-		if ctx.team_brain.get_slot(pid) == AIRoleSlots.Slot.BACK_MID \
+		if AIBackLineStands.holds_middle(ctx, ctx.team_brain.get_slot(pid)) \
 				and ctx.rush_read.recovery_by_peer.get(pid, AIRushRead.Recovery.INSIDE) \
 						== AIRushRead.Recovery.INSIDE:
 			return true

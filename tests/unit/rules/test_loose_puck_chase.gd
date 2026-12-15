@@ -1034,3 +1034,21 @@ func test_an_order_to_a_man_who_cannot_play_the_puck_leaves_the_election() -> vo
 			"owing a tag-up")
 	assert_eq(AILoosePuckChase.with_order(100, 999, [100, 200, 300], snap), 100,
 			"not on this team's ice")
+
+
+func test_a_rocked_man_loses_the_race_to_one_a_stride_further() -> void:
+	var rocked: SkaterNetworkState = _skater(Vector3(2, 0, 0))
+	rocked.stagger_timer = BodyCheckRules.Config.new().max_stagger_seconds + 0.8
+	var states: Dictionary = {1: rocked, 2: _skater(Vector3(-3, 0, 0))}
+	var pid: int = AILoosePuckChase.elect(
+			states, [1, 2], Vector3.ZERO, Vector3.ZERO, 1)
+	assert_eq(pid, 2, "the incumbent's stick is off the ice for longer than the other man's skate")
+
+
+func test_a_stagger_inside_its_band_costs_the_race_nothing() -> void:
+	var bumped: SkaterNetworkState = _skater(Vector3(2, 0, 0))
+	bumped.stagger_timer = BodyCheckRules.Config.new().max_stagger_seconds
+	assert_eq(AILoosePuckChase.out_of_play_s(bumped), 0.0)
+	var down: SkaterNetworkState = _skater(Vector3(2, 0, 0))
+	down.knockdown_timer = 0.7
+	assert_almost_eq(AILoosePuckChase.out_of_play_s(down), 0.7, 0.0001)

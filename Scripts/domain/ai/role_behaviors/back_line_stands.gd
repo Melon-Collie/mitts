@@ -60,6 +60,15 @@ static func carrier_in_a_wing(ctx: RoleContext) -> bool:
 			and absf(read.attacker_leads[i].x) >= AIRoleRushD.D2_MID_LANE_HALF_WIDTH_M
 
 
+# Whether the back-line D in `slot` has the middle's job: the one of the pair
+# who does not own the carrier, bar a BACK_STRONG whose partner's carrier is in
+# the middle himself (he keeps the strong lane).
+static func holds_middle(ctx: RoleContext, slot: int) -> bool:
+	return AIRoleSlots.is_back_line_d(slot) \
+			and not AIRoleSlots.owns_back_line_carrier(ctx.team_brain, slot) \
+			and (slot == AIRoleSlots.Slot.BACK_MID or carrier_in_a_wing(ctx))
+
+
 # 5v5: while the carrier's lead runs between the two back-line D, both goal-side
 # of him, he has not picked a side, and the pair plays him together, each a
 # stick off his line on his own side: no seam between them and no lane left by

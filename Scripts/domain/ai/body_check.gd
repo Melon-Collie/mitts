@@ -43,6 +43,13 @@ const LEAGUE_VICTIM_WEIGHT: float = 1.0
 class Result:
 	var commit: bool = false
 	var target: Vector3 = Vector3.ZERO
+	# How long (s) the hit leaves the checker himself rocked, his stick off the
+	# ice (BodyCheckRules.is_rocked); 0 for one he skates out of.
+	var rocked_s: float = 0.0
+
+
+static var _check_cfg := BodyCheckRules.Config.new()
+static var _balance_cfg := BodyBalanceRules.Config.new()
 
 
 # `self_*` describe the checker; `carrier_*` the puck carrier it might hit.
@@ -88,7 +95,23 @@ static func evaluate(
 		return r
 	r.commit = true
 	r.target = intercept
+	# He drives at the intercept, so he faces the line he hits along.
+	var line := Vector2(dir.x, dir.z)
+	r.rocked_s = own_rocked_s(
+			-line * predicted_impulse * victim_weight / maxf(self_weight, 0.001), line, speed)
 	return r
+
+
+# The rocked band of a checker's own share of a contact that kicks him `dv`
+# (m/s), facing `facing` and skating into it at `approach`: the part against
+# the way he faces at the share his control at that speed leaves him, the part
+# across it whole (BodyBalanceRules.leaned_into). League balance, and no boards
+# behind him.
+static func own_rocked_s(dv: Vector2, facing: Vector2, approach: float) -> float:
+	var felt: Vector2 = BodyBalanceRules.leaned_into(dv, facing, maxf(approach, 0.0),
+			_balance_cfg)
+	return maxf(BodyCheckRules.stagger_seconds_from_impulse(felt.length(), _check_cfg)
+			- _check_cfg.max_stagger_seconds, 0.0)
 
 
 # The first time (s) within MAX_LEAD_S the checker's body can be `within_m` of
@@ -106,3 +129,25 @@ static func _meet_time(self_pos: Vector3, self_vel: Vector3, vmax: float, accel:
 		if AIArrival.time_to_arrive(self_pos, stop, self_vel, vmax, accel) <= t:
 			return t
 	return INF
+
+
+# A hit that rocks its checker takes him out of the play with his man, so the
+# puck it knocks loose at `at` is raced by the rest: ours when a teammate is on
+# it no later than their soonest man, each on the arrival clock.
+static func support_wins_the_puck(skater_states: Dictionary, team_id_by_peer: Dictionary,
+		caps_by_peer: Dictionary, checker_pid: int, carrier_pid: int, at: Vector3) -> bool:
+	var team: int = team_id_by_peer.get(checker_pid, -1)
+	var ours: float = INF
+	var theirs: float = INF
+	for pid: int in skater_states:
+		if pid == checker_pid or pid == carrier_pid:
+			continue
+		var s: SkaterNetworkState = skater_states[pid]
+		var t: float = AIArrival.time_to_arrive(s.position, at, s.velocity,
+				AILoosePuckChase.race_vmax(caps_by_peer.get(pid))) \
+				+ AILoosePuckChase.out_of_play_s(s)
+		if team_id_by_peer.get(pid, -1) == team:
+			ours = minf(ours, t)
+		else:
+			theirs = minf(theirs, t)
+	return ours <= theirs and is_finite(ours)

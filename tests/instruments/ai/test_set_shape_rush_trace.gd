@@ -48,6 +48,8 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 	for pid: int in US:
 		duel._skater(pid).facing = Vector2(0.0, -1.0 if pid in D else 1.0)
 	var entered: bool = false
+	# The puck's z as team 0 last released it, while nobody has played it since.
+	var iced_from_z: float = NAN
 	var stood_at: Dictionary[int, Vector3] = {}
 	for t: int in int(secs / DT):
 		var released: int = duel.releases.size()
@@ -56,10 +58,16 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 			var rel: Dictionary = duel.releases[-1]
 			gut.p("   >>> %.2f release by %d: %s at %s" % [t * DT, rel["peer"],
 					rel.get("decision", ""), str(rel["pos"])])
+			iced_from_z = duel.puck_pos.z if rel["team"] == 0 else NAN
 			if rel["team"] == 0 and (rel.get("decision", "") == "SHOOT"
 					or rel.get("decision", "") == "ONE_TIMER"):
 				return
 		var c: int = duel.carrier()
+		if c != -1:
+			iced_from_z = NAN
+		elif not is_nan(iced_from_z) and duel.puck_pos.z < -GameRules.GOAL_LINE_Z:
+			_icing_at(duel, t * DT, iced_from_z)
+			iced_from_z = NAN
 		if c != -1 and duel.team_map[c] == 1:
 			gut.p("   >>> %.2f ours has it (%d)" % [t * DT, c])
 			return
@@ -216,3 +224,32 @@ func _owner_at(duel: Object, carrier: int) -> void:
 		row += " %d cut-off %.1f m, off his lead %.1f m |" % [pid, cut,
 				absf(s.position.x - lead.x)]
 	gut.p(row)
+
+
+# The winger carries down the right wall and the first carrier drives the
+# middle: the pair's labels swap about 2.7 s in.
+func test_trace_v85_z24_c0() -> void:
+	_trace(0.0, RUSH_Z + 8.0, 8.5, 6.0)
+	assert_true(true)
+
+
+# Team 0's release from `from_z` has crossed our goal line untouched: whether
+# it left their half (InfractionRules.behind_red_line), and the race to the
+# dots as the bots read it (AIIcingRead.first_to_dots, the game's margin).
+func _icing_at(duel: Object, at_s: float, from_z: float) -> void:
+	var pos: Array = [[] as Array[Vector3], [] as Array[Vector3]]
+	var vel: Array = [[] as Array[Vector3], [] as Array[Vector3]]
+	var caps: Array = [[] as Array[AISkaterCaps], [] as Array[AISkaterCaps]]
+	for pid: int in THEM + US:
+		var team: int = duel.team_map[pid]
+		pos[team].append(duel._skater(pid).pos)
+		vel[team].append(duel._skater(pid).vel)
+		caps[team].append(duel.caps_by_peer.get(pid))
+	var theirs: float = AIIcingRead.first_to_dots(-1.0, pos[0], vel[0], caps[0])
+	var ours: float = AIIcingRead.first_to_dots(-1.0, pos[1], vel[1], caps[1])
+	var from_their_half: bool = InfractionRules.behind_red_line(from_z, -1.0)
+	gut.p("   >>> %.2f across our goal line untouched, released at z %.2f (%s the red line) |"
+			% [at_s, from_z, "behind" if from_their_half else "past"]
+			+ " to the dots: theirs %.2f s, ours %.2f s | %s" % [theirs, ours,
+			"ICING" if from_their_half and theirs + GameRules.ICING_RACE_CLEAR_MARGIN_S > ours
+			else "no icing"])

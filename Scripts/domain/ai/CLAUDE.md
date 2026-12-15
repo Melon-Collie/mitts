@@ -293,6 +293,12 @@ their line, read as a lane at a skater's pace. Never score it by the feed's
 threat to our net: from their end that is nothing for every outlet, every spot
 scores alike, and both forwards stand where the draw left them while the
 carrier skates it out between them.
+Each read is centred at its post's depth and never deeper in their zone than
+the puck (`_read_depth_m`): a breakout runs from the puck toward our end, so
+ice behind it takes nothing off it. Centred on the posts alone, a carrier our
+high forward closed at their blue line turned the shape to a forecheck that
+sent F2 to their net front and F3 to their half-wall, both skating up the ice
+past him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 **The set shape is the 1-1-3** (3v3: the 1-2), **filled from the back.** Our line's
 posts elect first, each with a deadline — the carrier's arrival there less the
@@ -393,9 +399,15 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   envelope): covering a man still up the ice walks the line out to escort him.
 - `NZ_F1` steers from in front while the carrier is in their half — the angled
   stand, no deeper into their zone than their circle tops (the forecheck we did
-  not take) and not past the red line — then runs him down from behind.
+  not take) and not past the red line — closes a carrier the boards pin ("The
+  wall squeeze"), then runs him down from behind.
   `NZ_MID` (5v5) holds mid-ice a layer up from our line, then comes back through
-  the middle.
+  the middle. Of the forwards the line leaves, the high man is the soonest to
+  the puck and elects first; the middle post is raced where its holder stands
+  (`AIRoleNeutralZone.mid_x`). Never elect the middle first: the high man's
+  steer backs him toward centre ice, so he read as soonest to the middle post,
+  the two traded labels mid-carry, and the man closing on the carrier turned
+  away from him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 ## The rush fills the lanes the carrier leaves
 
@@ -706,11 +718,9 @@ perimeter has no owner, and the three hold the wedge alone.
 up" has one answer for it: set up (`TeamBrain`, before the read is even asked).
 A forecheck sends two forwards into their end, and a team already a body short
 has none to send. The set shape it falls into is the 1-1-3 with one post
-unfilled, and which post matters: `AIRoleSlots5` elects `NZ_F1` ahead of
-`NZ_MID` when it has fewer bodies than posts, so the three hold our line and
-the one is the forward who steers the carrier, with the middle layer the post
-given up. Left in list order the high man was the one dropped, and the carrier
-came through the neutral zone unsteered. A man down, NZ_F1's stand goes no
+unfilled, and which post matters: `NZ_F1` elects ahead of `NZ_MID` (above, "The
+set shape is the 1-1-3"), so the three hold our line and the one is the forward
+who steers the carrier, with the middle layer the post given up. A man down, NZ_F1's stand goes no
 deeper than their blue line (`AIRoleNeutralZone.their_line_depth_m`), where at
 even strength it follows the carrier to their circle tops.
 
@@ -863,6 +873,25 @@ priced (the pinch's rotation), because a committed hit loads him on
 a shoulder at half a stride, and the last man back who throws one at a carrier
 with speed is skated around (`test_speed_rush_defence.gd`).
 
+**A hit is priced on the checker too.** A checker skating in past his control
+speed takes a growing share of his own hit (`BodyBalanceRules.leaned_into`),
+and above the stagger band he is rocked as his man is: stick off the ice,
+edges gone, sliding on from a puck that lies where they met. So the commit
+reads its own rocked time (`AIBodyCheck.Result.rocked_s`), and a hit that
+rocks him is thrown only when the puck it knocks loose is ours: a teammate on
+it no later than their soonest man, on the arrival clock, neither body of the
+hit counted (`AIBodyCheck.support_wins_the_puck`). The shoulder a defender meets a carrier
+with is priced the same way (`AIStandUpRead.rocks_me`), on the line the two
+bodies meet on and against the way he faces: set and square to him, he is
+never rocked by it; skating into him at speed, or taking him across his own
+facing, he is. Never read it as if he faced the man: a forward skating at the
+wall into a carrier coming down it takes most of the hit side-on, and read
+square it priced as a hit he skated out of. A hit he skates out
+of needs no such race, and neither does the level finish, where he is beaten
+without it. Priced on the victim alone, the high forward's hit on a wall
+carrier at their line left both men rocked beside a puck whose nearest
+support was 12 m off (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
+
 **The angle has a finish.** The stand is shaded inside, so a carrier who keeps
 driving at the net — one who ignores the defender rather than respecting the
 angle — comes past the defender's outside shoulder, and a stick's gap off his
@@ -991,6 +1020,45 @@ than coming, which the turn down then beats. A carrier with no speed still has
 his burst, which he starts the moment the defender commits: the cap prices what
 he builds along his stride ramp while the defender brakes, so a stalled carrier
 is closed on at a pace the defender can turn out of, never charged.
+
+### The wall squeeze
+
+A carrier on the boards has no dodge away from the man inside him: the only
+ice away from that man is the room between the carrier and the wall. In open
+ice that room is the rest of the rink, so a D who steps across is skated
+round, which is why a D off the carrier's lane otherwise keeps retreating. At
+the wall it ends. So the back-line D who owns the carrier leaves the ladder
+for the squeeze (`AIWallSqueeze.decide_back_line`) while all of these hold:
+
+- the room outside where the carrier's skating takes him (the rush read's
+  lead) is inside the D's stick, so his blade covers it from the carrier's hip;
+- he can be at contact inside the carrier's OUTERMOST lane, somewhere short of
+  the goal line, no later than the carrier gets down to it at his top speed
+  (`pins_him`): the race is priced against the widest the carrier can go, so a
+  step outside does not beat it;
+- he is inside the carrier and still ahead of him;
+- a teammate holds the middle behind him (`AIRoleRushD.middle_held`), whose
+  man the carrier is if he cuts in. The last man back keeps the ladder.
+
+He angles to the first ice in the carrier's lane he is on no later than the
+carrier, turned down the ice and no further up it than our line, then rides
+his hip at contact (plus the tier's standoff, so a lower tier concedes the
+space). The finish is what any defender has there: the check when the read
+commits one, the stand-up, the board hold, the stick on the puck. Never gate it
+on the lane alone: a carrier in the dot lane has six metres outside him, the D
+who went to his hip was skating at the wall when he cut back, and the set
+shape's open share went from 1.2% to 5.1% (`test_five_on_five_set_shape.gd`).
+
+**The set shape's high forward reads the same wall** (`decide_high`, NZ_F1):
+his steer gives the carrier the wall, and once the carrier has taken it the
+steer has nothing left to give. So while the same room, race and inside-and-
+ahead reads hold, he leaves the angled stand and meets him at the boards, in
+their half: the race must be won short of the red line, past which the carrier
+is the back line's and he is the backcheck, and the meeting point goes no
+deeper into their zone than his stand does. He needs no read of the middle:
+the four behind him are his cover. Held to the angled stand, he rode a wall
+carrier four metres inside and eight off from their circles to our line
+(`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 ### Facing the play, or turned to skate with him
 
@@ -1504,7 +1572,10 @@ reaches back into what remains.
     intercept, incumbent hysteresis, per-build top-speed caps, and the friction +
     board-aware path walk for every loose puck. Race times are solved to the
     sub-step, so bots inside one walk step of each other resolve on geometry
-    rather than the peer-id tie-break. A puck in the AIR is raced from where it
+    rather than the peer-id tie-break. A man down or rocked races from when
+    he can play a puck again (`out_of_play_s`): the man who threw a check
+    is beside the puck it knocked loose with his stick off the ice, and read as
+    nearest he held the election while he slid away from it. A puck in the AIR is raced from where it
     lands: no point on the path before `AITrajectory.time_until_on_blade_plane`
     is makeable, in the election, the race-lost decline, the chaser's steer and
     the reach band alike. A puck coming to a teammate's stick is his in the

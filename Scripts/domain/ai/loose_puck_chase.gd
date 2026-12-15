@@ -405,6 +405,16 @@ static func _segment_meet_fraction(a: Vector3, b: Vector3, pos: Vector3) -> floa
 			0.0, 1.0)
 
 
+static var _check_cfg := BodyCheckRules.Config.new()
+
+
+# How long before `s` can play a puck at all: down for his knockdown, then
+# rocked, his stick jarred off the ice and his edges gone, while his stagger
+# sits above its own band (BodyCheckRules.is_rocked).
+static func out_of_play_s(s: SkaterNetworkState) -> float:
+	return s.knockdown_timer + maxf(s.stagger_timer - _check_cfg.max_stagger_seconds, 0.0)
+
+
 # Returns the peer_id that should chase the loose puck for this team, or
 # -1 if the team has no eligible skater.
 #   skater_states  — peer_id -> SkaterNetworkState (the full snapshot map)
@@ -467,6 +477,7 @@ static func elect(
 		# it too.
 		t = minf(t, reach_meet_time(traj, puck_pos, puck_vel, s.position, s.velocity,
 				max_speed, race_reach(caps), true, true))
+		t += out_of_play_s(s)
 		if pid != prev_elected:
 			t += HYSTERESIS_S
 		# Tie-break on the lower peer_id, never iteration order.
@@ -493,7 +504,7 @@ static func _elect_to(skater_states: Dictionary, teammate_ids: Array, at: Vector
 				or (human_ids.has(pid) and not committed_to_point(s, at)):
 			continue
 		var t: float = AIArrival.time_to_arrive(s.position, at, s.velocity,
-				race_vmax(caps_by_peer.get(pid)))
+				race_vmax(caps_by_peer.get(pid))) + out_of_play_s(s)
 		if pid != prev_elected:
 			t += HYSTERESIS_S
 		if t < best_t or (t == best_t and (best_pid == -1 or pid < best_pid)):

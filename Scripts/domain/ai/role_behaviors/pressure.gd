@@ -52,7 +52,7 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 	# was keeping is lost or about to be.
 	var level: bool = is_level(ctx, ap)
 	if cover_priced or level or supported:
-		var check: AIBodyCheck.Result = AIDefensiveVerbs.evaluate_body_check(ctx)
+		var check: AIBodyCheck.Result = AIDefensiveVerbs.evaluate_body_check(ctx, level)
 		if check.commit:
 			d.commit_check = true
 			d.target_position = check.target
