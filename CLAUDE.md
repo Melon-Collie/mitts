@@ -170,7 +170,7 @@ prints the names). The `dangle` scenarios swing the cursor across his front a
 frame every 1/30 s, which is where the wrist's roll shows; `--tile=512` draws
 each view that many pixels square. `--audit` draws nothing: it puts the cursor
 on a grid round him (seven distances, every 15°, standing, skating, round a hard
-turn each way, backward and mid-stop, with the puck and without) and prints a map of the cells where an arm does what no arm
+turn each way, backward, mid-stop and in his stance, with the puck and without) and prints a map of the cells where an arm does what no arm
 does — a forearm or the shaft in the jersey, an elbow shut or ahead of its
 hand, the top fist up at its shoulder, a wrist past its range
 (`ARM_AUDIT_RAW=1` adds every measurement a cell; `ARM_AUDIT_JUMPS=1` a line
