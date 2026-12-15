@@ -677,7 +677,7 @@ func _audit_scenarios(only: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var half: int = int(180.0 / AUDIT_STEP_DEG)
 	for motion: String in ["standing", "skating", "turning left", "turning right", "backward",
-			"stopping"]:
+			"stopping", "in his stance", "skating in his stance"]:
 		for puck: bool in [false, true]:
 			var cond: String = "%s, %s" % [motion, "with the puck" if puck else "no puck"]
 			if only != "" and not cond.contains(only):
@@ -691,7 +691,9 @@ func _audit_scenarios(only: String) -> Array[Dictionary]:
 					out.append({"name": cond, "r": r, "a0": a0,
 							"rate": AUDIT_STEP_DEG / (float(step) * DT),
 							"frames": half, "step": step, "puck": puck,
-							"hold": true, "skate": motion != "standing", "turn": turn,
+							"hold": true, "turn": turn,
+							"skate": motion != "standing" and motion != "in his stance",
+							"stance": motion.ends_with("stance"),
 							"backward": motion == "backward", "stop": motion == "stopping"})
 	return out
 
