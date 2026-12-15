@@ -607,6 +607,22 @@ func test_the_pass_across_is_the_middles_while_he_holds_it() -> void:
 	assert_true(AIRoleRushD.middle_held(held), "a middle man back holds it")
 
 
+func test_the_middle_is_held_by_the_d_who_is_not_on_the_carrier() -> void:
+	# The label does not hold it: BACK_MID out on a winger at the wall leaves the
+	# middle to his partner, and BACK_MID on a carrier in the middle to nobody.
+	var ctx: RoleContext = _fan_ctx(true)
+	var strategy: StubStrategy = ctx.team_brain
+	ctx.peer_id = 99
+	strategy.carrier_slot = AIRoleSlots.Slot.BACK_MID
+	assert_false(AIRoleRushD.middle_held(ctx),
+			"his carrier in the middle: his partner has the strong lane")
+	ctx.rush_read.attacker_leads[ctx.rush_read.attackers.find(10)].x = 11.0
+	ctx.rush_read.recovery_by_peer[1] = AIRushRead.Recovery.INSIDE
+	assert_true(AIRoleRushD.middle_held(ctx), "his carrier on the wall: his partner has it")
+	ctx.rush_read.recovery_by_peer[1] = AIRushRead.Recovery.BEATEN
+	assert_false(AIRoleRushD.middle_held(ctx), "and not while that partner is still coming back")
+
+
 func test_back_mid_does_not_leave_the_line_for_a_man_up_the_ice() -> void:
 	# A man driving the middle still at centre ice is not his yet: covering him
 	# there would walk the middle of our line out into the neutral zone.

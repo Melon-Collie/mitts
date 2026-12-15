@@ -168,15 +168,15 @@ static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 	return d
 
 
-# True when a teammate holds the middle of our line behind me (BACK_MID, back
-# in the shape): the feed across belongs to him.
+# True when a teammate holds the middle of our line behind me, back in the
+# shape (AIBackLineStands.holds_middle): the feed across belongs to him.
 static func middle_held(ctx: RoleContext) -> bool:
 	if ctx.team_brain == null or ctx.snapshot == null:
 		return false
 	for pid: int in ctx.snapshot.skater_states:
 		if pid == ctx.peer_id or ctx.team_id_by_peer.get(pid, -1) != ctx.team_id:
 			continue
-		if ctx.team_brain.get_slot(pid) == AIRoleSlots.Slot.BACK_MID \
+		if AIBackLineStands.holds_middle(ctx, ctx.team_brain.get_slot(pid)) \
 				and ctx.rush_read.recovery_by_peer.get(pid, AIRushRead.Recovery.INSIDE) \
 						== AIRushRead.Recovery.INSIDE:
 			return true
