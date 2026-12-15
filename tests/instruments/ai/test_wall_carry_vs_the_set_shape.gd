@@ -84,6 +84,61 @@ func _run(lane_x: float, speed: float, secs: float, trace: bool) -> String:
 			nearest.get(AIRoleSlots.Slot.NZ_MID, INF)]
 
 
+# The same start with a bot carrying it and two bots with him (`spread`: how
+# far behind him the middle man starts), so he can cut in or move it inside.
+# Returns how it ended: "turnover", "entry" (they carry it over our line),
+# "sent in and ours / theirs" (it crosses our line loose; who plays it next)
+# or "neither".
+func _run_bots(lane_x: float, speed: float, spread: float, secs: float) -> String:
+	var duel := Duel.new()
+	duel.team_size = 5
+	duel.positions = {1: 0, 2: 1, 3: 2, 11: 0, 12: 1, 13: 2, 14: 3, 15: 4}
+	var vel := Vector3(0.0, 0.0, -speed)
+	duel.add_skater(CARRIER, 0, Vector3(lane_x, 0.0, START_Z), BotSkillProfile.hard(), vel)
+	duel.add_skater(2, 0, Vector3(0.0, 0.0, START_Z + spread), BotSkillProfile.hard(), vel)
+	duel.add_skater(3, 0, Vector3(-signf(lane_x) * 8.0, 0.0, START_Z), BotSkillProfile.hard(), vel)
+	duel.add_skater(11, 1, Vector3(0.0, 0.0, GameRules.BLUE_LINE_Z + 1.0), BotSkillProfile.hard())
+	duel.add_skater(12, 1, Vector3(0.0, 0.0, -1.0), BotSkillProfile.hard())
+	duel.add_skater(13, 1, Vector3(0.0, 0.0, -GameRules.BLUE_LINE_Z - 1.0), BotSkillProfile.hard())
+	for d: int in [14, 15]:
+		duel.add_skater(d, 1, Vector3(PlayerRules.home_side_x(duel.positions[d],
+				-GameRules.GOAL_LINE_Z) * 6.0, 0.0, -GameRules.BLUE_LINE_Z - 1.0),
+				BotSkillProfile.hard())
+	duel.start(CARRIER)
+	for pid: int in [1, 2, 3]:
+		duel._skater(pid).facing = Vector2(0.0, -1.0)
+	for pid: int in US:
+		duel._skater(pid).facing = Vector2(0.0, 1.0)
+	# When the puck crossed our line loose, or -1.
+	var sent_at: float = -1.0
+	for t: int in int(secs / DT):
+		duel.step()
+		var c: int = duel.carrier()
+		if c != -1:
+			if duel.team_map[c] == 1:
+				return "%s at %4.1f s (%5.1f %5.1f)" % ["turnover" if sent_at < 0.0
+						else "sent in and ours", t * DT, duel.puck_pos.x, duel.puck_pos.z]
+		if duel.puck_pos.z < -GameRules.BLUE_LINE_Z and c != -1:
+			return "%s at %4.1f s (%5.1f %5.1f)" % ["entry" if sent_at < 0.0
+					else "sent in and theirs", t * DT, duel.puck_pos.x, duel.puck_pos.z]
+		if duel.puck_pos.z < -GameRules.BLUE_LINE_Z and sent_at < 0.0:
+			sent_at = t * DT
+	return "neither"
+
+
+func test_bot_sweep() -> void:
+	var tally: Dictionary[String, int] = {}
+	for lane: float in [12.0, 10.5, 9.0, -12.0, -10.5]:
+		for speed: float in [5.0, 7.0, 8.5]:
+			for spread: float in [2.0, -3.0]:
+				var how: String = _run_bots(lane, speed, spread, 10.0)
+				gut.p("lane %5.1f at %.1f m/s, middle man %4.1f: %s" % [lane, speed, spread, how])
+				var kind: String = how.split(" at ")[0].strip_edges()
+				tally[kind] = tally.get(kind, 0) + 1
+	gut.p("totals: %s" % str(tally))
+	assert_true(true)
+
+
 func test_sweep() -> void:
 	var rows: Array[String] = []
 	for lane: float in [12.0, 10.5, 9.0, 6.7, -12.0]:
