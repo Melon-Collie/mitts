@@ -95,17 +95,21 @@ static func evaluate(
 		return r
 	r.commit = true
 	r.target = intercept
-	r.rocked_s = own_rocked_s(predicted_impulse * victim_weight / maxf(self_weight, 0.001), speed)
+	# He drives at the intercept, so he faces the line he hits along.
+	var line := Vector2(dir.x, dir.z)
+	r.rocked_s = own_rocked_s(
+			-line * predicted_impulse * victim_weight / maxf(self_weight, 0.001), line, speed)
 	return r
 
 
-# The rocked band of the checker's own share of a contact that slows him
-# `own_dv` m/s, skated into at `speed`: all of it against the way he faces, so
-# what he feels is the share his control at that speed leaves him
-# (BodyBalanceRules.leaned_into). League balance, and no boards behind him.
-static func own_rocked_s(own_dv: float, speed: float) -> float:
-	var felt: Vector2 = BodyBalanceRules.leaned_into(Vector2(0.0, -own_dv), Vector2(0.0, 1.0),
-			maxf(speed, 0.0), _balance_cfg)
+# The rocked band of a checker's own share of a contact that kicks him `dv`
+# (m/s), facing `facing` and skating into it at `approach`: the part against
+# the way he faces at the share his control at that speed leaves him, the part
+# across it whole (BodyBalanceRules.leaned_into). League balance, and no boards
+# behind him.
+static func own_rocked_s(dv: Vector2, facing: Vector2, approach: float) -> float:
+	var felt: Vector2 = BodyBalanceRules.leaned_into(dv, facing, maxf(approach, 0.0),
+			_balance_cfg)
 	return maxf(BodyCheckRules.stagger_seconds_from_impulse(felt.length(), _check_cfg)
 			- _check_cfg.max_stagger_seconds, 0.0)
 

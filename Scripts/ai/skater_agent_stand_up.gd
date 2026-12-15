@@ -57,7 +57,7 @@ func apply(input: InputState, snapshot: WorldSnapshot, check_aggression: float) 
 			caps.max_accel if caps != null else GameRules.DEFAULT_SKATER_THRUST_M_S2):
 		return
 	# A shoulder that rocks him too is thrown only for a puck our support wins.
-	if AIStandUpRead.rocks_me(me.position, me.velocity, my_weight,
+	if AIStandUpRead.rocks_me(me.position, me.velocity, me.facing, my_weight,
 			man.position, man.velocity, man_weight, transfer) > 0.0 \
 			and not AIBodyCheck.support_wins_the_puck(snapshot.skater_states,
 					_team_id_by_peer, _caps_by_peer, _peer_id, carrier_pid, man.position):

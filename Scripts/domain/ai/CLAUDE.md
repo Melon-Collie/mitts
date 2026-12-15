@@ -881,8 +881,12 @@ reads its own rocked time (`AIBodyCheck.Result.rocked_s`), and a hit that
 rocks him is thrown only when the puck it knocks loose is ours: a teammate on
 it no later than their soonest man, on the arrival clock, neither body of the
 hit counted (`AIBodyCheck.support_wins_the_puck`). The shoulder a defender meets a carrier
-with is priced the same way (`AIStandUpRead.rocks_me`): set, he is never
-rocked by it; skating into the man at speed, he is. A hit he skates out
+with is priced the same way (`AIStandUpRead.rocks_me`), on the line the two
+bodies meet on and against the way he faces: set and square to him, he is
+never rocked by it; skating into him at speed, or taking him across his own
+facing, he is. Never read it as if he faced the man: a forward skating at the
+wall into a carrier coming down it takes most of the hit side-on, and read
+square it priced as a hit he skated out of. A hit he skates out
 of needs no such race, and neither does the level finish, where he is beaten
 without it. Priced on the victim alone, the high forward's hit on a wall
 carrier at their line left both men rocked beside a puck whose nearest

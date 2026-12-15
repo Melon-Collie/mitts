@@ -46,8 +46,10 @@ func test_a_defender_backing_off_slower_than_him_still_meets_him() -> void:
 
 # ── What the shoulder costs the defender ─────────────────────────────────────
 
-func _rocks_me(speed: float, me_vel: Vector3) -> float:
-	return AIStandUpRead.rocks_me(Vector3(1.0, 0.0, 0.0), me_vel, 1.0,
+# The defender a body's width in front of a carrier skating +x at `speed`,
+# facing `facing`.
+func _rocks_me(speed: float, me_vel: Vector3, facing: Vector2 = Vector2(-1.0, 0.0)) -> float:
+	return AIStandUpRead.rocks_me(Vector3(1.0, 0.0, 0.0), me_vel, facing, 1.0,
 			Vector3.ZERO, Vector3(speed, 0.0, 0.0), 1.0, TRANSFER)
 
 
@@ -60,3 +62,10 @@ func test_a_defender_skating_into_him_at_speed_is_rocked_too() -> void:
 	assert_gt(_rocks_me(7.0, Vector3(-wild, 0.0, 0.0)), 0.0)
 	assert_gte(_rocks_me(7.0, Vector3(-wild, 0.0, 0.0)), _rocks_me(7.0, Vector3(-5.0, 0.0, 0.0)),
 			"the faster he skates in, the more of it is his")
+
+
+func test_a_carrier_met_side_on_rocks_a_defender_it_would_not_square() -> void:
+	# The same contact, taken square and taken across his facing: only the part
+	# against the way he faces is his to lean into.
+	assert_eq(_rocks_me(9.0, Vector3.ZERO), 0.0)
+	assert_gt(_rocks_me(9.0, Vector3.ZERO, Vector2(0.0, 1.0)), 0.0)
