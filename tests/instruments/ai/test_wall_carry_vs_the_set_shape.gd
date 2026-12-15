@@ -15,6 +15,7 @@ const US: Array[int] = [11, 12, 13, 14, 15]
 const START_Z: float = 20.0
 const END_Z: float = -22.0
 const EVERY_TICKS: int = 18
+const AFTER_S: float = 2.0
 
 
 # The run's summary: how far up the ice (z, lower is nearer our net) he got
@@ -56,25 +57,18 @@ func _run(lane_x: float, speed: float, secs: float, trace: bool) -> String:
 				nearest[slot] = minf(nearest.get(slot, INF),
 						duel._skater(pid).pos.distance_to(car.pos))
 		if trace and t % EVERY_TICKS == 0:
-			var line: String = "%5.2f %-13s him (%5.1f %5.1f) v %4.1f |" % [t * DT,
-					AIPossessionState.State.keys()[brain.state], car.pos.x, car.pos.z,
-					car.vel.length()]
-			for pid: int in US:
-				var s: Object = duel._skater(pid)
-				var d: RoleDecision = s.agent._cached_role_decision
-				line += " %d %-7s (%5.1f %5.1f) v %3.1f" % [pid,
-						AIRoleSlots.label(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)),
-						s.pos.x, s.pos.z, s.vel.length()]
-				if d != null:
-					line += " -> (%5.1f %5.1f)" % [d.target_position.x, d.target_position.z]
-				line += " %4.1fm |" % s.pos.distance_to(car.pos)
-			gut.p(line)
+			_row(duel, t)
 		if c != CARRIER:
 			ended = "%s at %.2f s, the puck at (%.1f %.1f)" % [
 					"ours has it (%d)" % c if c != -1 and duel.team_map[c] == 1
 					else ("loose" if c == -1 else "passed"), t * DT,
 					duel.puck_pos.x, duel.puck_pos.z]
 			if c == -1 or duel.team_map[c] == 1:
+				# What our shape does with the puck knocked loose.
+				for after: int in (int(AFTER_S / DT) if trace else 0):
+					duel.step()
+					if after % EVERY_TICKS == 0:
+						_row(duel, t + 1 + after)
 				break
 		if car.pos.z < END_Z + 1.0:
 			ended = "skated it to our corner"
@@ -84,12 +78,33 @@ func _run(lane_x: float, speed: float, secs: float, trace: bool) -> String:
 			nearest.get(AIRoleSlots.Slot.NZ_MID, INF)]
 
 
+# One line of the trace: our shape, the puck and who has it, and each of ours
+# with his slot, where he is, where his role sends him and how far he is off
+# the puck.
+func _row(duel: Object, t: int) -> void:
+	var brain: TeamBrain = duel.brains[1]
+	var line: String = "%5.2f %-13s puck (%5.1f %5.1f) with %2d |" % [t * DT,
+			AIPossessionState.State.keys()[brain.state], duel.puck_pos.x, duel.puck_pos.z,
+			duel.carrier()]
+	for pid: int in US:
+		var s: Object = duel._skater(pid)
+		var d: RoleDecision = s.agent._cached_role_decision
+		line += " %d %-7s (%5.1f %5.1f) v %3.1f" % [pid,
+				AIRoleSlots.label(brain.slot_assignments.get(pid, AIRoleSlots.Slot.NONE)),
+				s.pos.x, s.pos.z, s.vel.length()]
+		if d != null:
+			line += " -> (%5.1f %5.1f)" % [d.target_position.x, d.target_position.z]
+		line += " %4.1fm |" % s.pos.distance_to(duel.puck_pos)
+	gut.p(line)
+
+
 # The same start with a bot carrying it and two bots with him (`spread`: how
 # far behind him the middle man starts), so he can cut in or move it inside.
 # Returns how it ended: "turnover", "entry" (they carry it over our line),
 # "sent in and ours / theirs" (it crosses our line loose; who plays it next)
 # or "neither".
-func _run_bots(lane_x: float, speed: float, spread: float, secs: float) -> String:
+func _run_bots(lane_x: float, speed: float, spread: float, secs: float,
+		trace: bool = false) -> String:
 	var duel := Duel.new()
 	duel.team_size = 5
 	duel.positions = {1: 0, 2: 1, 3: 2, 11: 0, 12: 1, 13: 2, 14: 3, 15: 4}
@@ -113,6 +128,8 @@ func _run_bots(lane_x: float, speed: float, spread: float, secs: float) -> Strin
 	var sent_at: float = -1.0
 	for t: int in int(secs / DT):
 		duel.step()
+		if trace and t % EVERY_TICKS == 0:
+			_row(duel, t)
 		var c: int = duel.carrier()
 		if c != -1:
 			if duel.team_map[c] == 1:
@@ -151,4 +168,10 @@ func test_sweep() -> void:
 
 func test_trace_the_wall_at_seven() -> void:
 	gut.p(_run(12.0, 7.0, 9.0, true))
+	assert_true(true)
+
+
+func test_trace_a_bot_up_the_wall() -> void:
+	gut.p(_run_bots(12.0, 7.0, -3.0, 10.0, true))
+	gut.p(_run_bots(12.0, 8.5, 2.0, 10.0, true))
 	assert_true(true)
