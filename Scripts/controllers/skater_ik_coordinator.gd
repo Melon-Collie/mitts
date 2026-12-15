@@ -74,6 +74,10 @@ var _purpose_rim: float = -1.0
 # The bottom hand's eased release off the shaft, 0 held to 1 at rest, and its rate.
 var _bh_release: float = 0.0
 var _bh_release_vel: float = 0.0
+var _bh_wrist_slide: float = 0.0
+var _bh_wrist_off: bool = false
+var _bh_wrist_off_share: float = 0.0
+var _bh_wrist_slide_vel: float = 0.0
 # A pose that takes the free hand off the stick (the celebration's fist pump):
 # where, and by how much.
 var _held_free_hand := Vector3.ZERO
@@ -224,6 +228,7 @@ func _sync_pass_config() -> void:
 		"hit_commit_blade_lift_m": c.hit_commit_blade_lift_m,
 		"bh_release_angle_deg": c.bh_release_angle_deg,
 		"legs_footprint_m": c.legs_footprint_m,
+		"behind_reach_m": c.behind_reach_m, "behind_reach_band_m": c.behind_reach_band_m,
 		"reach_purpose_lookahead_s": c.reach_purpose_lookahead_s,
 		"reach_purpose_near_m": c.reach_purpose_near_m,
 		"reach_purpose_far_m": c.reach_purpose_far_m,
@@ -818,12 +823,15 @@ func _board_reach_limit(target_blade_xz: Vector2, shoulder_world: Vector3) -> fl
 					_controller.net_blade_half_thickness))
 
 # The cursor (on the ice) no closer in than a carried puck is held
-# (_reach_floor), measured across the ice in the facing's frame: the chest's
+# (_reach_floor), and behind him no closer than the stick's span
+# (behind_reach_m), measured across the ice in the facing's frame: the chest's
 # pitches with a lean, and reads a cursor at his skates as one well out.
 func _held_out(cursor_world: Vector3) -> Vector3:
 	var facing: Transform3D = _skater.global_transform
 	var local: Vector3 = facing.affine_inverse() * cursor_world
-	var held: Vector2 = CarryPostureRules.held_out(Vector2(local.x, local.z), _reach_floor())
+	var held: Vector2 = CarryPostureRules.reached_out_behind(
+			CarryPostureRules.held_out(Vector2(local.x, local.z), _reach_floor()),
+			_controller.behind_reach_m, _controller.behind_reach_band_m)
 	var world: Vector3 = facing * Vector3(held.x, local.y, held.y)
 	world.y = 0.0
 	return world
@@ -1061,17 +1069,31 @@ func _level_config(hang_y: float, blade_y: float, max_blade_reach: float) -> Top
 # crosses the release bands in a tick or two and the hand jumped ~0.4 m between
 # shaft and rest. A let-go hand swings with the stride.
 const BH_GRIP_SLIDE_BAND: float = 0.08
+# The nearest the top hand the wrist's range slides the drawn grip, in
+# glove spacings: a fist's gap short of stacking the gloves.
+const BH_WRIST_SLIDE_GAP: float = 1.4
+# The slide's spring (1/s): softer than the release's, since it moves a hand
+# that stays on the stick.
+const BH_WRIST_SLIDE_OMEGA: float = 8.0
+# How far past its range the slid grip's wrist is when the bottom hand lets go
+# of the shaft, and when it takes it again (radians).
+const _BH_WRIST_LET_GO_RAD: float = deg_to_rad(24.0)
+const _BH_WRIST_RETAKE_RAD: float = deg_to_rad(12.0)
+const _BH_WRIST_OFF_S: float = 0.25
 # How far short of the bottom arm's reach a posed stick starts coming in to it (m).
 const _BOTH_HANDS_BAND_M: float = 0.06
 # The drawn shaft held out of the body: where along it from the top hand it is
 # measured (below the top fist, which sits on it, to above the blade, which the
 # hand's swing barely moves), at how many points, over how many passes, how
 # far clear of the pants and the jersey (m), the swing's most (m) and its
-# spring (rad/s).
+# spring (rad/s). The butt behind the fist is measured too, at its own points,
+# and let this far into the jersey (m): a fist at the hip has it in the cloth.
 const _CLEAR_FROM: float = 0.12
 const _CLEAR_TO: float = 0.85
 const _CLEAR_SAMPLES: int = 10
-const _CLEAR_PASSES: int = 4
+const _CLEAR_BUTT_SAMPLES: int = 5
+const _CLEAR_BUTT_IN_M: float = 0.07
+const _CLEAR_PASSES: int = 8
 const _CLEAR_MARGIN_M: float = 0.01
 const _CLEAR_MAX_M: float = 0.4
 const _CLEAR_OMEGA: float = 12.0
@@ -1092,7 +1114,20 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var reach: float = arm * _skater.arm_working_extension + _skater.shoulder_reach_m
 	var held: Vector2 = BottomHandIK.soft_reachable_grip(shoulder, hand_local, blade_local,
 			_grip_fraction(), reach, _glove_spacing(), BH_GRIP_SLIDE_BAND)
-	var grip: float = held.x
+	# The tracked stick's: whoever else poses the hands spaces them himself. What
+	# is eased is the share of the shaft down to the glove's spacing that the
+	# slide takes, so a grip the reach draws up the shaft takes the slide with it.
+	var room: float = held.x - _glove_spacing() * BH_WRIST_SLIDE_GAP \
+			/ maxf(hand_local.distance_to(blade_local), 0.001)
+	var open_min: float = deg_to_rad(_skater.bottom_grip_angle_deg - _skater.wrist_ulnar_max_deg)
+	var slid: float = held.x - BottomHandIK.wrist_grip(shoulder, hand_local, blade_local,
+			held.x, _skater.upper_arm_length, _skater.forearm_length, open_min,
+			_glove_spacing() * BH_WRIST_SLIDE_GAP, BH_GRIP_SLIDE_BAND)
+	var wrist_short: float = open_min - BottomHandIK.wrist_opening(shoulder, hand_local,
+			blade_local - hand_local, held.x - maxf(room, 0.0), _skater.upper_arm_length,
+			_skater.forearm_length)
+	var grip: float = held.x - maxf(room, 0.0) * _ease_wrist_slide(delta,
+			_hold_share() * clampf(slid / room, 0.0, 1.0) if room > 0.0001 else 0.0)
 	var grip_target_xz := Vector2(
 			lerpf(hand_local.x, blade_local.x, grip),
 			lerpf(hand_local.z, blade_local.z, grip))
@@ -1109,6 +1144,7 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 				* (1.0 - smoothstep(0.0, _controller.bh_reach_release_band_m, held.y))
 	release = maxf(release, smoothstep(_BH_IN_TRUNK_M.x, _BH_IN_TRUNK_M.y, _behind_trunk(
 			Vector3(grip_target_xz.x, grip_y, grip_target_xz.y), side)))
+	release = maxf(release, _hold_share() * _wrist_lets_go(delta, wrist_short, _shooting()))
 	if _defends_one_handed():
 		release = 1.0
 	# The spring carries its state frame to frame: a non-finite frame lands the
@@ -1139,6 +1175,44 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	if span.length() > reach:
 		bh = shoulder + span.normalized() * reach
 	_skater.set_bottom_hand_position(_inside_the_boards(bh))
+
+# How far off the shaft the bottom hand is for its wrist (0..1): `short` is how
+# far past its range (radians) the wrist is with the grip slid as far up the
+# shaft as it goes, and a shot (`both_hands`) keeps the hand on. Latched between
+# two angles, so the hand settles on the stick or off it and never beside it,
+# and ramped over _BH_WRIST_OFF_S, since the release's spring would take a
+# step as a jolt.
+func _wrist_lets_go(delta: float, short: float, both_hands: bool) -> float:
+	if both_hands:
+		_bh_wrist_off = false
+	elif is_finite(short):
+		if short > _BH_WRIST_LET_GO_RAD:
+			_bh_wrist_off = true
+		elif short < _BH_WRIST_RETAKE_RAD:
+			_bh_wrist_off = false
+	var target: float = 1.0 if _bh_wrist_off else 0.0
+	if delta < 0.0 or not is_finite(_bh_wrist_off_share):
+		_bh_wrist_off_share = target
+	else:
+		_bh_wrist_off_share = move_toward(_bh_wrist_off_share, target, delta / _BH_WRIST_OFF_S)
+	return smoothstep(0.0, 1.0, _bh_wrist_off_share)
+
+
+# How much of its room up the shaft the wrist's range has slid the drawn grip
+# (0..1), eased as the release is: the shaft swings past the shoulder's
+# line in a few frames at a pickup, and the slide it asks for with it.
+func _ease_wrist_slide(delta: float, target: float) -> float:
+	if delta < 0.0 or not (is_finite(_bh_wrist_slide) and is_finite(_bh_wrist_slide_vel)):
+		_bh_wrist_slide = target
+		_bh_wrist_slide_vel = 0.0
+	elif delta > 0.0:
+		var eased: Vector4 = BalanceRules.spring_step(Vector2(_bh_wrist_slide, 0.0),
+				Vector2(_bh_wrist_slide_vel, 0.0), Vector2(target, 0.0),
+				BH_WRIST_SLIDE_OMEGA, delta)
+		_bh_wrist_slide = eased.x
+		_bh_wrist_slide_vel = eased.z
+	return _bh_wrist_slide
+
 
 # The off hand's share of its fight fist, eased toward the replicated role
 # over FightGuardRules.EASE_S; landed at once with no clock.
@@ -1391,10 +1465,22 @@ func _shaft_clearance(hand_local: Vector3, blade_local: Vector3, delta: float) -
 	if length > 0.001:
 		_skater.drawn_leg_joints(_leg_joints)
 		var girth: Vector2 = _skater.leg_girth()
+		var butt_t: float = -(SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()) / length
 		for _pass: int in _CLEAR_PASSES:
 			var worst: float = 0.0
 			var push := Vector3.ZERO
 			var at: float = 0.0
+			# The butt leaves the way the fist is already out: deep in the
+			# jersey its own way out turns over from front to back.
+			for k: int in _CLEAR_BUTT_SAMPLES:
+				var t: float = butt_t * float(k + 1) / float(_CLEAR_BUTT_SAMPLES)
+				var depth: float = -_CLEAR_BUTT_IN_M \
+						- _skater.torso_clearance(blade + (hand - blade) * (1.0 - t))
+				if depth > worst:
+					worst = depth
+					at = t
+			if worst > 0.0:
+				push = _out_of_jersey(hand)
 			for k: int in _CLEAR_SAMPLES:
 				var t: float = lerpf(_CLEAR_FROM, _CLEAR_TO, float(k) / float(_CLEAR_SAMPLES - 1))
 				var out: Vector4 = _into_body(hand.lerp(blade, t), girth)
@@ -1430,16 +1516,10 @@ func _shaft_clearance(hand_local: Vector3, blade_local: Vector3, delta: float) -
 # deepest of the jersey and each thigh and shin.
 func _into_body(point: Vector3, girth: Vector2) -> Vector4:
 	var reach: float = _SHAFT_RADIUS_M + _CLEAR_MARGIN_M
-	var clear: float = _skater.torso_clearance(point)
-	var best := Vector4(0.0, 0.0, 0.0, reach - clear)
+	var best := Vector4(0.0, 0.0, 0.0, reach - _skater.torso_clearance(point))
 	if best.w > 0.0:
-		var e: float = 0.01
-		var grad := Vector3(
-				_skater.torso_clearance(point + Vector3(e, 0.0, 0.0)) - clear,
-				_skater.torso_clearance(point + Vector3(0.0, e, 0.0)) - clear,
-				_skater.torso_clearance(point + Vector3(0.0, 0.0, e)) - clear)
-		grad = grad.normalized() if grad.length_squared() > 1e-12 else Vector3.BACK
-		best = Vector4(grad.x, grad.y, grad.z, best.w)
+		var out: Vector3 = _out_of_jersey(point)
+		best = Vector4(out.x, out.y, out.z, best.w)
 	for leg: int in 2:
 		for seg: int in 2:
 			var a: Vector3 = _leg_joints[leg * 3 + seg]
@@ -1452,6 +1532,17 @@ func _into_body(point: Vector3, girth: Vector2) -> Vector4:
 				var n: Vector3 = off / d if d > 1e-5 else Vector3.BACK
 				best = Vector4(n.x, n.y, n.z, depth)
 	return best
+
+
+# The way out of the jersey from `point` (the skeleton's space), unit.
+func _out_of_jersey(point: Vector3) -> Vector3:
+	var clear: float = _skater.torso_clearance(point)
+	var e: float = 0.01
+	var grad := Vector3(
+			_skater.torso_clearance(point + Vector3(e, 0.0, 0.0)) - clear,
+			_skater.torso_clearance(point + Vector3(0.0, e, 0.0)) - clear,
+			_skater.torso_clearance(point + Vector3(0.0, 0.0, e)) - clear)
+	return grad.normalized() if grad.length_squared() > 1e-12 else Vector3.BACK
 
 
 # ── The shoulder the top hand works from ───────────────────────────────────────

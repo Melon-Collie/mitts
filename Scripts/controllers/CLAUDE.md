@@ -369,7 +369,7 @@ thing that measures how far the arm is out, the reach lean.
   `TopHandIK.close_choke`). The solve's own answer to a blade in close is to
   raise the hand, which at 0.75 m stands the full stick up with the fist at
   the shoulder and the arm folded shut on it. The top hand slides down the
-  shaft instead, by half of what would leave it at its rest height, and the
+  shaft instead, by three quarters of what would leave it at its rest height, and the
   shaft stands up for the rest; the butt comes out above the hand
   (`SkaterStickRig`). **The choke seats the hand and never the blade**: the
   blade is solved with the whole stick (`_solve_top_hand`) and the hand
@@ -398,9 +398,32 @@ thing that measures how far the arm is out, the reach lean.
   along its bearing from the body's centre, across the ice in the facing's
   frame as the carrier's floor is. The check commit, which poses its own
   blade in tight, fades it out. `test_empty_stick_hold.gd`.
+- **A cursor behind him does not bring the stick in**
+  (`CarryPostureRules.reached_out_behind`, `_held_out`, `behind_reach_m`). The
+  blade's range stops at his side line, so a cursor close in behind him parked
+  it at the legs' footprint beside his hip with the shaft stood on end. Behind
+  the side line the cursor's distance is raised to the stick's span along its
+  bearing, eased in over the first quarter metre back, with the puck or
+  without; ahead of and beside him it is as it was.
+  `test_carry_posture_rules.gd`.
 - **The drawn bottom hand lets go of a shaft inside the trunk**
   (`update_bottom_hand`, `_behind_trunk`): where its grip point lies behind
   the trunk's front it comes off the stick to its rest, as it does for reach.
+- **The drawn bottom hand holds where its wrist can**
+  (`BottomHandIK.wrist_grip`, `update_bottom_hand`). On the backhand the
+  shaft's butt points at the bottom shoulder, and a hand held at the far end
+  of its reach is on a straight arm lying along the stick, the shaft 10–20°
+  off the forearm. The grip slides up the shaft, to a fist's gap off the top
+  glove at the nearest, until a bent elbow can square the forearm to the
+  wrist's range; the slide is eased as a share of its room, so a grip the
+  reach draws up the shaft takes it along. The elbow's swivel cannot do this:
+  a straight arm has none. Where the slid grip still leaves the wrist far past
+  its range (a carry held out wide on the top hand's side through a turn) the
+  hand comes off the stick to its rest (`_wrist_lets_go`): latched between two
+  angles, so it settles on the shaft or off it, and ramped, since the
+  release's spring takes a step as a jolt. A shot keeps both hands on.
+  `test_bottom_hand_ik.gd`, `test_bottom_hand_lets_go_for_its_wrist.gd`, and
+  the audit's `bottom wrist past its range`.
 - **A defender's bottom hand is off the stick** (`_defends_one_handed`, drawn
   only): the other team has the puck on a stick, and nothing he is doing asks
   for both hands (a lift, a tie, the commit, the address). A loose puck, or his

@@ -119,6 +119,9 @@ const SCENARIOS: Array[Dictionary] = [
 	# Skating backward, the empty stick round his front and the puck carried.
 	{"name": "empty_backward", "r": 0.6, "a0": -15.0, "rate": 45.0, "frames": 8, "step": 30,
 		"puck": false, "hold": true, "skate": true, "backward": true},
+	# The audit's own steps for a cursor at his heels, skating backward.
+	{"name": "empty_backward_heels", "r": 0.3, "a0": -180.0, "rate": 45.0, "frames": 4,
+		"step": 30, "puck": false, "hold": true, "skate": true, "backward": true},
 	{"name": "backward_carry", "r": 0.8, "a0": -150.0, "rate": 45.0, "frames": 8, "step": 30,
 		"puck": true, "hold": true, "skate": true, "backward": true},
 	{"name": "skate_dangle", "r": 1.6, "a0": 5.0, "rate": 0.0, "swing": 22.0, "swing_hz": 1.8,
@@ -132,6 +135,7 @@ const SCENARIOS: Array[Dictionary] = [
 const AUDIT_RADII: Array[float] = [0.3, 0.45, 0.6, 0.8, 1.0, 1.3, 1.7]
 const AUDIT_STEP_DEG: float = 15.0
 const AUDIT_STEP_TICKS: int = 30
+const AUDIT_JUMP_M: float = 0.08
 # What the audit calls a pose no arm holds. A forearm or fist inside the
 # jersey, and an upper arm inside it past the armhole's own overlap (m; a fist
 # resting on the hip reads about -0.085, the bottom forearm across the belly
@@ -187,6 +191,9 @@ var _grab: bool = false
 var _images: Array[Image] = []
 var _start := Vector3.ZERO
 var _audit: bool = false
+var _jumps: bool = OS.get_environment("ARM_AUDIT_JUMPS") != ""
+var _jump_prev := Vector2.ZERO
+var _leg_joints := PackedVector3Array()
 # Per condition ("skating, no puck"), one entry a grid cell: its radius, its
 # bearing and what was wrong there.
 var _audit_cells: Dictionary = {}
@@ -196,6 +203,8 @@ func begin(only: String, list: bool, audit: bool = false) -> void:
 	if list:
 		for s: Dictionary in SCENARIOS:
 			print(String(s["name"]))
+		# quit() lands at the end of the frame, with no scenario begun.
+		set_process(false)
 		get_tree().quit()
 		return
 	_audit = audit
@@ -206,6 +215,7 @@ func begin(only: String, list: bool, audit: bool = false) -> void:
 			_scenarios.append(s)
 	if _scenarios.is_empty():
 		push_error("no scenario matches --only=%s" % only)
+		set_process(false)
 		get_tree().quit()
 		return
 	SkaterAnimationLod.detail = SkaterAnimationLod.DETAIL_FULL
@@ -375,8 +385,25 @@ func _drive(ticks: int) -> void:
 		if bool(s["puck"]):
 			_puck.global_position = _skater.get_carry_target_global()
 		_tick += 1
+		if _jumps:
+			_note_jump()
 		if bool(s.get("trace", false)) and _tick > _settle_ticks() and _tick % 6 == 0:
 			_trace()
+
+
+# ARM_AUDIT_JUMPS=1: a line for every tick the blade marker moves further across
+# the ice in his facing's frame than AUDIT_JUMP_M, which a stick swapping sides
+# of him does.
+func _note_jump() -> void:
+	var local: Vector3 = _skater.global_transform.affine_inverse() \
+			* _skater.upper_body_to_global(_skater.blade.position)
+	var at := Vector2(local.x, local.z)
+	if _tick > _settle_ticks() + 1 and at.distance_to(_jump_prev) > AUDIT_JUMP_M:
+		print("JUMP|%s|%.2f|cursor %.0f|%.2f m|from %.2f/%.2f to %.2f/%.2f" % [
+				String(_scenario()["name"]), float(_scenario()["r"]),
+				_off_facing(_input.mouse_world_pos), at.distance_to(_jump_prev),
+				_jump_prev.x, _jump_prev.y, at.x, at.y])
+	_jump_prev = at
 
 
 # Degrees off the facing, + toward the forehand.
@@ -727,6 +754,7 @@ func _audit_frame() -> void:
 			var grip: Vector2 = _grip(fore, hand, hand_ub if arm == 0 else bottom_ub,
 					_skater.top_grip_angle_deg if arm == 0 else _skater.bottom_grip_angle_deg)
 			raw.append("%s_wrist=%.0f" % [tag, grip.y])
+			raw.append("%s_open=%.0f" % [tag, grip.x])
 			if grip.y > AUDIT_WRIST_OFF_DEG:
 				flags.append(tag + " wrist past its range")
 	if bottom_on and bottom_ub.distance_to(hand_ub) < 0.9 * _controller._ik._glove_spacing():
@@ -736,9 +764,17 @@ func _audit_frame() -> void:
 	var shaft_at: float = 0.0
 	var span: float = hand_ub.distance_to(blade_ub)
 	var butt: float = SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()
+	# Below the hem the jersey's section runs on down at the hem's girth, which
+	# stands for the pants and no further: under the knees it is the ice
+	# between his skates.
+	_skater.drawn_leg_joints(_leg_joints)
+	var knees: float = minf(_leg_joints[1].y, _leg_joints[4].y)
 	for k: int in 13:
 		var from_hand: float = lerpf(-butt, span, float(k) / 12.0)
-		var clear: float = _skater._arms.torso_clearance(chest * (hand_ub + along * from_hand))
+		var at: Vector3 = chest * (hand_ub + along * from_hand)
+		if at.y < knees:
+			continue
+		var clear: float = _skater._arms.torso_clearance(at)
 		if clear < shaft_in:
 			shaft_in = clear
 			shaft_at = from_hand

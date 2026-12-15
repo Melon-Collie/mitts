@@ -43,6 +43,8 @@ var shoulder: Vector3
 var bottom_shoulder: Vector3
 var carry_fold: float
 var carry_reach_fold: float
+var behind_reach: float
+var behind_reach_band: float
 var hold_fold: float
 var ready_fold: float
 var hold_cfg: StickHoldRules.Config
@@ -117,6 +119,8 @@ static func capture(skater: Skater, ctrl: SkaterController) -> RefCounted:
 	rig.blade_half = skater.blade_length * 0.5
 	rig.carry_offset = skater.carry_blade_offset
 	rig.reach_min = ctrl.carry_reach_min_m
+	rig.behind_reach = ctrl.behind_reach_m
+	rig.behind_reach_band = ctrl.behind_reach_band_m
 	rig.marker_y = skater.shoulder.position.y
 	rig.hand_rest_y = ctrl.hand_rest_y
 	rig.hand_y_max = ctrl.hand_y_max
@@ -265,13 +269,15 @@ func resolve(arm: Arm, ub: Transform3D, body: Basis, pos: Vector3, cursor: Vecto
 		carrying: bool, purpose: float, side: float, carry_factor: float) -> Vector3:
 	var mouse := Vector3(cursor.x, 0.0, cursor.z)
 	# SkaterIKCoordinator._held_out: a carrier's floor moved out with the skating
-	# fold (carry_reach_floor).
+	# fold (carry_reach_floor), and a cursor behind him out at the stick's span.
+	var rel: Vector3 = body.inverse() * (mouse - pos)
+	var held_out := Vector2(rel.x, rel.z)
 	if carrying:
-		var rel: Vector3 = body.inverse() * (mouse - pos)
-		var held_out: Vector2 = CarryPostureRules.held_out(Vector2(rel.x, rel.z),
+		held_out = CarryPostureRules.held_out(held_out,
 				reach_min + carry_reach_fold * clampf(
 						-arm.posture / deg_to_rad(posture_forward_max_deg), 0.0, 1.0))
-		mouse = pos + body * Vector3(held_out.x, 0.0, held_out.y)
+	held_out = CarryPostureRules.reached_out_behind(held_out, behind_reach, behind_reach_band)
+	mouse = pos + body * Vector3(held_out.x, 0.0, held_out.y)
 	var shoulder_world: Vector3 = ub * shoulder
 	shoulder_world.y = 0.0
 	if (mouse - shoulder_world).length() < 0.01:

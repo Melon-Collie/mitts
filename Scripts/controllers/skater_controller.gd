@@ -490,6 +490,12 @@ var carry_reach_min_m: float = 0.97
 # How near his centre the blade's heel comes across the ice (m): his skates
 # stand inside it, and a blade between them has its shaft through a leg.
 var legs_footprint_m: float = 0.36
+# How far out the stick reaches for a cursor behind him however close in it is
+# (m off his centre; CarryPostureRules.reached_out_behind): the stick's span of
+# the ice at its lie, as the carry's floor is. And how far behind his side
+# line the cursor is before that is all of it (m).
+var behind_reach_m: float = 0.97
+var behind_reach_band_m: float = 0.25
 # And this much further out with his chest folded over his skating by
 # velocity_lean_forward_max_deg: the fold brings his shoulder down to the
 # hands, and held as close as standing, the top hand rises level with it, the

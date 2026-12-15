@@ -282,6 +282,8 @@ bool NativeBladePass::configure(const Dictionary &t) {
 	hit_commit_blade_lift_m = read(t, "hit_commit_blade_lift_m", ok);
 	bh_release_angle_deg = read(t, "bh_release_angle_deg", ok);
 	legs_footprint_m = read(t, "legs_footprint_m", ok);
+	behind_reach_m = read(t, "behind_reach_m", ok);
+	behind_reach_band_m = read(t, "behind_reach_band_m", ok);
 	reach_purpose_lookahead_s = read(t, "reach_purpose_lookahead_s", ok);
 	reach_purpose_near_m = read(t, "reach_purpose_near_m", ok);
 	reach_purpose_far_m = read(t, "reach_purpose_far_m", ok);
@@ -683,9 +685,9 @@ Vector3 NativeBladePass::out_of_the_legs(const Vector3 &blade_local) const {
 	return ub_inv.xform(skater_xf.xform(Vector3(held.x, local.y, held.y)));
 }
 
-// SkaterIKCoordinator._held_out through CarryPostureRules.held_out: the cursor
-// no closer than the floor off his centre, across the ice in the facing's
-// frame.
+// SkaterIKCoordinator._held_out through CarryPostureRules.held_out and
+// reached_out_behind: the cursor no closer than the floor off his centre, and
+// behind him out at the stick's span, across the ice in the facing's frame.
 Vector3 NativeBladePass::held_out(const Vector3 &cursor_world) const {
 	const Vector3 local = skater_xf.affine_inverse().xform(cursor_world);
 	const double min_out = s[S_REACH_FLOOR];
@@ -693,6 +695,13 @@ Vector3 NativeBladePass::held_out(const Vector3 &cursor_world) const {
 	const double out = held.length();
 	if (out < min_out) {
 		held = out < 0.001 ? Vector2(0.0, -min_out) : held * (real_t)(min_out / out);
+	}
+	// CarryPostureRules.reached_out_behind.
+	const double floored = held.length();
+	if (held.y > 0.0 && floored < behind_reach_m) {
+		const double share = behind_reach_band_m > 0.0
+				? Math::smoothstep(0.0, behind_reach_band_m, (double)held.y) : 1.0;
+		held *= (real_t)(Math::lerp(floored, behind_reach_m, share) / floored);
 	}
 	Vector3 world = skater_xf.xform(Vector3(held.x, local.y, held.y));
 	world.y = 0.0;
