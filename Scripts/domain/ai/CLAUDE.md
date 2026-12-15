@@ -293,6 +293,12 @@ their line, read as a lane at a skater's pace. Never score it by the feed's
 threat to our net: from their end that is nothing for every outlet, every spot
 scores alike, and both forwards stand where the draw left them while the
 carrier skates it out between them.
+Each read is centred at its post's depth and never deeper in their zone than
+the puck (`_read_depth_m`): a breakout runs from the puck toward our end, so
+ice behind it takes nothing off it. Centred on the posts alone, a carrier our
+high forward closed at their blue line turned the shape to a forecheck that
+sent F2 to their net front and F3 to their half-wall, both skating up the ice
+past him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 **The set shape is the 1-1-3** (3v3: the 1-2), **filled from the back.** Our line's
 posts elect first, each with a deadline — the carrier's arrival there less the

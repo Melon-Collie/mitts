@@ -43,7 +43,8 @@ static func decide_net(ctx: RoleContext) -> RoleDecision:
 			clampf(carrier_pos.x * F2_NET_PUCK_SHADE, -F2_NET_HALF_WIDTH_M,
 					F2_NET_HALF_WIDTH_M),
 			0.0,
-			-ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - F2_NET_DEPTH_OFF_GOAL_M))
+			-ctx.own_goal_dir * (GameRules.GOAL_LINE_Z
+					- _read_depth_m(ctx, carrier_pos, F2_NET_DEPTH_OFF_GOAL_M)))
 	return _decide_read_at(ctx, carrier_pos, center)
 
 
@@ -63,8 +64,19 @@ static func decide_wall(ctx: RoleContext) -> RoleDecision:
 	var center := Vector3(
 			ctx.strong_x * (GameRules.RINK_HALF_WIDTH - F3_WALL_INSET_M),
 			0.0,
-			-ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - F3_WALL_DEPTH_OFF_GOAL_M))
+			-ctx.own_goal_dir * (GameRules.GOAL_LINE_Z
+					- _read_depth_m(ctx, carrier_pos, F3_WALL_DEPTH_OFF_GOAL_M)))
 	return _decide_read_at(ctx, carrier_pos, center)
+
+
+# How far off their goal line a second-layer read is centred: its post's
+# depth, and never deeper in their zone than the puck. A breakout runs from the
+# puck toward our end, so ice behind the puck takes nothing off it; the read
+# stays inside their line, where its candidates are.
+static func _read_depth_m(ctx: RoleContext, carrier_pos: Vector3, post_depth_m: float) -> float:
+	var puck_depth_m: float = GameRules.GOAL_LINE_Z + ctx.own_goal_dir * carrier_pos.z
+	return clampf(puck_depth_m, post_depth_m,
+			GameRules.GOAL_LINE_Z - GameRules.BLUE_LINE_Z - AIStationSearch.SEARCH_STEP_M)
 
 
 # ── F3_HIGH: high safety — hold the line only while the race home is winnable ─

@@ -186,6 +186,33 @@ func test_f3_wall_supports_on_the_near_wall() -> void:
 			"...inside their zone; got %s" % d.target_position)
 
 
+# A carrier on the strong wall just inside their line, our F1 on him: the ice
+# at their net front and half-wall is behind the puck.
+func _carrier_at_their_line(self_pos: Vector3) -> RoleContext:
+	var carrier := Vector3(12, 0, -9)
+	var skaters: Array = [
+			[1, TEAM_ID, self_pos],
+			[2, TEAM_ID, carrier + Vector3(-1.0, 0, 0.5)],
+			[200, 1, carrier],
+			[210, 1, Vector3(0, 0, -18)],
+	]
+	return _make_ctx(self_pos, 200, skaters, 1.0)
+
+
+func test_f2_is_not_sent_behind_a_puck_at_their_line() -> void:
+	var d: RoleDecision = AIRoleForecheck.decide_net(_carrier_at_their_line(Vector3(3.5, 0, 0)))
+	assert_gt(d.target_position.z, -9.0 - AIStationSearch.SEARCH_STEP_M - 0.001,
+			"no deeper in their zone than a search step past the puck; got %s" % d.target_position)
+	assert_lte(d.target_position.z, -GameRules.BLUE_LINE_Z + 0.001, "and inside their line")
+
+
+func test_f3_wall_is_not_sent_behind_a_puck_at_their_line() -> void:
+	var d: RoleDecision = AIRoleForecheck.decide_wall(_carrier_at_their_line(Vector3(-5, 0, 7)))
+	assert_gt(d.target_position.z, -9.0 - AIStationSearch.SEARCH_STEP_M - 0.001,
+			"no deeper in their zone than a search step past the puck; got %s" % d.target_position)
+	assert_lte(d.target_position.z, -GameRules.BLUE_LINE_Z + 0.001, "and inside their line")
+
+
 # ── The second layer's read: the ice the breakout has on offer ───────────────
 
 # Their centre has won the draw back into the strong corner: a D behind the net,
