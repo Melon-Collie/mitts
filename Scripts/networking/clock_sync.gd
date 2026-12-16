@@ -94,6 +94,7 @@ var _last_estimated_time: float = 0.0
 var _samples: Array = []  # Array of {rtt: float, offset: float}
 var _timer: float = 0.0
 var _pongs: int = 0
+var _quick_pings_left: int = 0
 var _kept: int = 0
 var _session_start_us: int = 0
 
@@ -107,8 +108,19 @@ func tick(delta: float) -> bool:
 	_timer -= delta
 	if _timer > 0.0:
 		return false
-	_timer = ONGOING_PING_INTERVAL if is_ready else INITIAL_PING_INTERVAL
+	var quick: bool = not is_ready or _quick_pings_left > 0
+	_quick_pings_left = maxi(_quick_pings_left - 1, 0)
+	_timer = INITIAL_PING_INTERVAL if quick else ONGOING_PING_INTERVAL
 	return true
+
+
+# After a pause the offset is off by the difference between the two notices'
+# trips. Every sample in the window measured the old one, so they go, and the
+# next window of probes goes out at the warm-up cadence.
+func resync_quickly() -> void:
+	_samples.clear()
+	_quick_pings_left = SAMPLE_WINDOW
+	_timer = 0.0
 
 func record_pong(client_send_time: float, host_time: float, recv_time: float) -> void:
 	var rtt := recv_time - client_send_time

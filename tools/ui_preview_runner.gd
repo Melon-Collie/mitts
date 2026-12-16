@@ -284,6 +284,7 @@ func _snap(shot_name: String) -> void:
 
 # Escape until the stage is back at rest — the player's own way out.
 func _dismiss(shot_name: String) -> void:
+	GameManager.set_match_paused(false)
 	for i: int in _MAX_DISMISS_PRESSES:
 		if not _overlay_open():
 			return
@@ -424,7 +425,7 @@ func _open_watch_replays() -> void:
 
 
 # The pause menu over a match its Pause button has frozen. Escape, which the
-# runner dismisses with, has to close it and resume through the pause.
+# runner dismisses with, has to close it through the pause.
 func _open_paused_menu() -> void:
 	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 	if menu == null:

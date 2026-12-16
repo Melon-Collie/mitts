@@ -604,3 +604,5 @@ PENALTY_CALL_LINE,%s FOR %s,%s POR %s
 PAUSE_MENU_PAUSE,Pause,Pausar
 PAUSE_MENU_UNPAUSE,Unpause,Reanudar
 PAUSE_MENU_PAUSED,Paused,En pausa
+PAUSE_CARD_BY_HOST,by %s,por %s
+PAUSE_CARD_RESUMING,Resuming in %d,Se reanuda en %d

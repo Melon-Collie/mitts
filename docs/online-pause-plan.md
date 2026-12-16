@@ -1,8 +1,8 @@
 # Online pause — design plan (#1037)
 
-A proposal, not yet the agreed design: the questions under *To decide* are the
-user's, and nothing is built. The solo pause it extends is described in
-`Scripts/game/CLAUDE.md` → *The pause is solo, and it is a tree pause*.
+The agreed design. Phase 1 is built; phases 2 and 3 are not. What the code
+does today is in `Scripts/game/CLAUDE.md` → *The pause is a tree pause on every
+machine* and `Scripts/networking/CLAUDE.md`.
 
 ## What it is
 
@@ -52,8 +52,9 @@ ping cadence (`INITIAL_PING_INTERVAL`) for one sample window after a resume.
 
 ## The wire
 
-One reliable authority RPC, `notify_match_pause(paused: bool, host_time: float,
-pause_seq: int)`, host to every connected peer, spectators included.
+One reliable authority RPC, `notify_match_pause(state: int, countdown_s: float,
+host_time: float, pause_seq: int)`, host to every connected peer, spectators
+included. `state` is paused, resuming (the countdown, still paused) or running.
 
 - `host_time` is the host's `local_time()` at the stop. Both edges carry the
   same value, since the clock did not move. Nothing reads it in the first
@@ -66,7 +67,7 @@ pause_seq: int)`, host to every connected peer, spectators included.
 
 ## Host side
 
-`MatchPause.allowed` becomes "is the host" (plus whatever *To decide* adds).
+`MatchPause.allowed` becomes "is the host, and the game is not over".
 `pause()` and `resume()` are unchanged; `GameManager` sends the notice from
 `_on_match_pause_changed`. The `peer_connected → resume` hook goes in phase 2
 and stays until then.
@@ -76,7 +77,7 @@ the paused host still receives. What it does with each:
 
 | Arriving while paused | Handling |
 |---|---|
-| Input batches in flight | Queued as now. `_rate_ok`'s window is on the held clock, so it must not count them against the per-second cap. |
+| Input batches in flight | Queued as now. `_rate_ok`'s window is on the held clock and does not roll, but a link's worth of batches in flight is far under the cap. |
 | Claims in flight | Always parked in `DeferredClaimQueue`, never resolved on arrival: a resolver must not mutate a stopped world. They release after the resume, by the buffer, as any parked claim. |
 | Clock-sync pings | Not answered (below). |
 | Slot swaps, ready, votes, smart pings | Refused while paused. |
@@ -131,8 +132,7 @@ predicted-strip deadline and takeback, the cue-echo stamps, `PredictedKnock`,
 - **Escape must still open the menu.** The HUD's handler is frozen, which is why
   the solo pause resumes when the menu closes. A client cannot resume, so the
   card owns `ui_cancel` while a pause holds and opens the `PauseMenu`. With
-  that in place the host no longer needs close-means-resume either; whether the
-  host keeps it is under *To decide*.
+  that in place the host no longer needs close-means-resume either.
 - A client's menu keeps Options, the bug report and Leave. The slot grid is
   disabled while paused.
 - Strings: `PAUSE_CARD_BY_HOST` and any countdown text, in
@@ -186,17 +186,13 @@ change: they stale the four generated goalie fields.
   client alt-tabbed through one; a client leaving during one; the host
   quitting during one.
 
-## To decide
+## Decided
 
-1. **Who may pause, and how often.** Proposed: the host only, no cap, no
-   cooldown, no vote to resume. The host can already kick anyone or end the
-   match, and a client can always leave. A public lobby with strangers is the
-   case for a limit (an auto-resume after some minutes, or N pauses a game).
-2. **A countdown before play resumes** ("3, 2, 1" on every peer, then the
-   resume notice). Proposed: yes. It is host-side delay and one more notice,
-   and nobody is caught off the controls.
-3. **Does closing the host's menu still resume?** Proposed: no, once the card
-   owns Escape; resume is the button only. This changes the solo pause too.
-4. **Which phases allow it.** Proposed: any, as the solo pause, bar
-   `GAME_OVER`. The goal replay and the intermission need the playtest above.
-5. **The `network_sessions` columns** in phase 3: wanted or not.
+1. **Who may pause:** the host only. No cap, no cooldown, no vote to resume.
+2. **A countdown before play resumes:** three seconds, on every peer, when
+   anyone else is in the match. A host alone resumes at once.
+3. **Closing the host's menu does not resume.** The card owns Escape and
+   resume is the button only, in the solo pause too.
+4. **Any phase but `GAME_OVER`.**
+5. **`pause_count` and `paused_seconds` on `network_sessions`:** yes, in
+   phase 3.

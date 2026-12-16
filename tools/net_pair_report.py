@@ -42,6 +42,7 @@ CLAIM_LAND_S = 0.3    # and one this long after it: the lead, the queue and a re
 CHECK_MATCH_S = 0.5  # a check felt this near the host's call is the same check
 EXIT_FROM_S = 0.15   # the exit heading is read over this stretch after the turn
 EXIT_TO_S = 0.35
+PAUSE_WINDOW_S = 2.0  # the stretch each side of a staged pause that is compared
 
 
 # What the client's own session telemetry counted over the whole run.
@@ -467,13 +468,68 @@ def goalie(host_rows, client_rows):
                   100 * offs[-1], moved))
 
 
-def clock(start, client_events):
-    """The client's estimate of the host's clock against the true one: both
-    processes read one machine's wall clock, so the host's is known."""
+def clock_errors(start, host_events, client_events):
+    """(unix, ms) for each of the client's clock samples: its estimate of the
+    host's clock against the true one. Both processes read one machine's wall
+    clock, so the host's is known, less whatever the host has spent paused."""
     samples = [e for e in client_events if e["ev"] == "clock" and e["host"] > 0.0]
-    if not samples or "epoch" not in start:
+    if "epoch" not in start:
+        return [], []
+    pauses = [e["unix"] for e in host_events if e["ev"] == "pause"]
+    resumes = [e["unix"] for e in host_events if e["ev"] == "resume"]
+
+    def held(unix):
+        return sum(min(unix, r) - p for p, r in zip(pauses, resumes) if unix > p)
+
+    return samples, [(e["host"] - (e["unix"] - start["epoch"] - held(e["unix"]))) * 1000.0
+                     for e in samples]
+
+
+def pause(start, host_rows, host_events, client_rows, client_events):
+    """A staged pause: the client's clock and its own skater against the host's,
+    in the stretch before the pause and the one after the resume."""
+    stops = [e for e in host_events if e["ev"] == "pause"]
+    goes = [e for e in host_events if e["ev"] == "resume"]
+    froze = [e for e in client_events if e["ev"] == "paused"]
+    thawed = [e for e in client_events if e["ev"] == "resumed"]
+    if not stops or not goes or not froze or not thawed:
+        print("pause: the two sides did not both pause and resume")
         return
-    errs = [(e["host"] - (e["unix"] - start["epoch"])) * 1000.0 for e in samples]
+    print("pause: the host held %.2f s, the client %.2f s (the client froze %.0f ms "
+          "after the host and resumed %.0f ms after)" % (
+              goes[0]["unix"] - stops[0]["unix"], thawed[0]["unix"] - froze[0]["unix"],
+              (froze[0]["unix"] - stops[0]["unix"]) * 1000.0,
+              (thawed[0]["unix"] - goes[0]["unix"]) * 1000.0))
+    samples, errs = clock_errors(start, host_events, client_events)
+    before = [x for e, x in zip(samples, errs) if stops[0]["unix"] - PAUSE_WINDOW_S <= e["unix"] < stops[0]["unix"]]
+    after = [x for e, x in zip(samples, errs) if goes[0]["unix"] < e["unix"] <= goes[0]["unix"] + PAUSE_WINDOW_S]
+    if before and after:
+        print("pause: the client's host time off by mean %.1f ms before, %.1f ms after "
+              "(first after: %.1f ms, worst %.1f ms)" % (
+                  sum(before) / len(before), sum(after) / len(after), after[0],
+                  max(after, key=abs)))
+    ts = [r["t"] for r in host_rows]
+    at = stops[0]["t"]
+    for label, t0, t1 in (("before", at - PAUSE_WINDOW_S, at - 0.2),
+                          ("after", at + 0.2, at + PAUSE_WINDOW_S)):
+        offs = []
+        for row in client_rows:
+            i = bisect.bisect_left(ts, row["t"])
+            if not t0 <= row["t"] < t1 or i <= 0 or i >= len(ts):
+                continue
+            a, b = host_rows[i - 1], host_rows[i]
+            k = (row["t"] - a["t"]) / max(b["t"] - a["t"], 1e-6)
+            offs.append(math.hypot(row["px"] - (a["px"] + (b["px"] - a["px"]) * k),
+                                   row["pz"] - (a["pz"] + (b["pz"] - a["pz"]) * k)))
+        if offs:
+            print("pause: his own skater off the host's by mean %.1f cm, worst %.1f cm %s" % (
+                100 * sum(offs) / len(offs), 100 * max(offs), label))
+
+
+def clock(start, host_events, client_events):
+    samples, errs = clock_errors(start, host_events, client_events)
+    if not samples:
+        return
     half = [e["rtt_ms"] for e in samples]
     leads = [e["lead_ms"] for e in samples]
     print("clock: the client's host time off by mean %.1f ms, from %.1f to %.1f; "
@@ -517,10 +573,12 @@ def main():
             end.get("interp_ms", float("nan"))))
         print()
         track(host_rows, [e for e in host_events if e["ev"] == "pattern"], client_rows, "o")
-    elif start["scenario"] == "self":
+    elif start["scenario"] in ("self", "pause"):
         kind = "self"
         steps = [e for e in client_events if e["ev"] == "pattern"]
         track(host_rows, steps + [{"t": client_rows[-1]["t"], "name": ""}], client_rows, "p")
+        if start["scenario"] == "pause":
+            pause(start, host_rows, host_events, client_rows, client_events)
     if kind == "touch":
         print("| trial | host | client | client late (ms) | gap at the blade, mean/max (cm) "
               "| gap after, mean/max (cm) | exit apart (deg) | worst jump (cm) |")
@@ -558,7 +616,7 @@ def main():
                 agreed, len(launches), median, lates[-1]))
         else:
             print("agreed %d/%d" % (agreed, len(launches)))
-    clock(start, client_events)
+    clock(start, host_events, client_events)
     host_end = next((e for e in host_events if e["ev"] == "end"), {})
     for side, counted, keys in (("client", end.get("telemetry", {}), TELEMETRY),
                                 ("host", host_end.get("telemetry", {}), HOST_TELEMETRY)):

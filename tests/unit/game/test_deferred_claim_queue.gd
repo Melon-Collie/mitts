@@ -104,3 +104,14 @@ func test_clear_drops_parked_claims_without_running_them() -> void:
 	q.drain(10.10)
 	assert_eq(fired, [] as Array[String])
 	assert_eq(q.size(), 0)
+
+
+# ── A paused host ────────────────────────────────────────────────────────────
+
+func test_a_parked_claim_waits_for_the_drain_even_when_covered() -> void:
+	q.submit(10.0, 10.05, _record, ["a"], true)
+	q.submit(NAN, 10.05, _record, ["b"], true)
+	assert_eq(fired, [] as Array[String], "nothing resolves against a stopped world")
+	q.drain(10.05)
+	assert_eq(fired.size(), 2)
+	assert_eq(q.size(), 0)

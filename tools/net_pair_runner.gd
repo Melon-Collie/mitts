@@ -49,6 +49,8 @@ const SCENARIOS: Dictionary = {
 	# The client skates the same patterns while the host's skater stands clear:
 	# its own predicted body against the host's copy of it.
 	"self": {"kind": "self"},
+	# The same, and the host pauses the match part-way and resumes it.
+	"pause": {"kind": "self", "pause": true},
 	# The host hands him the puck and he shoots it wide of the far net, a
 	# wrister or a slapshot.
 	"shot": {"kind": "shot"},
@@ -119,6 +121,10 @@ const _TRACK_CUT_EVERY_S: float = 0.5
 const _TRACK_GO_S: float = 1.2
 const _TRACK_BRAKE_S: float = 0.8
 const _TRACK_CIRCLE_M: float = 4.0
+# The staged pause: taken this long into the patterns and held this long before
+# the host asks to resume.
+const _PAUSE_AFTER_S: float = 12.0
+const _PAUSE_HOLD_S: float = 4.0
 # A shot trial lasts this long; he holds the puck this many ticks, then the
 # button this many more.
 # A lift's tap: how far down the carrier's shaft from his hand the blade goes
@@ -543,7 +549,18 @@ func _stage_self() -> void:
 	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
 	_hold_host_skater()
 	_trace_host()
-	await _play(_TRACK_PATTERN_S * _TRACK_PATTERNS.size() + 3.0)
+	var left: float = _TRACK_PATTERN_S * _TRACK_PATTERNS.size() + 3.0
+	if SCENARIOS[_opts.scenario].get("pause", false):
+		await _play(_PAUSE_AFTER_S)
+		GameManager.match_pause_changed.connect(func(paused: bool) -> void:
+			_event({"ev": "pause" if paused else "resume", "t": NetworkManager.local_time(),
+					"unix": Time.get_unix_time_from_system()}))
+		GameManager.set_match_paused(true)
+		await _play(_PAUSE_HOLD_S)
+		GameManager.set_match_paused(false)
+		await GameManager.match_pause_changed
+		left -= _PAUSE_AFTER_S
+	await _play(left)
 
 
 # Hands the client's skater the puck on his blade, a trial at a time; he shoots it.
@@ -636,6 +653,9 @@ func _client(port: int) -> void:
 	# The check's thud and burst, whichever of the two set them off.
 	GameManager.body_check_broadcast.connect(func(force: float) -> void:
 		_event({"ev": "check_cued", "t": _client_stamp(), "force": force}))
+	GameManager.match_pause_changed.connect(func(paused: bool) -> void:
+		_event({"ev": "paused" if paused else "resumed", "t": _client_stamp(),
+				"unix": Time.get_unix_time_from_system()}))
 	# What this client draws, at the instant it draws its own body and the loose
 	# puck for: host-present plus its input lead.
 	_sample_from(func() -> void:
@@ -693,6 +713,8 @@ func _touch_script(scenario: Dictionary) -> Callable:
 	var kind: String = scenario.get("kind", "touch")
 	var pc: PuckController = GameManager.puck_controller
 	var began_us: int = Time.get_ticks_usec()
+	# The patterns run on the clock a pause holds, so one resumes where it stopped.
+	var began_sim_us: int = SimClock.ticks_usec()
 	var calls: Array[int] = [0]
 	# Which way down the rink he is skating. Arrays, so the script can write them.
 	var lap: Array[float] = [1.0]
@@ -748,7 +770,7 @@ func _touch_script(scenario: Dictionary) -> Callable:
 				input.stick_check_pressed = calls[0] >= 0 and tap == 0
 			input.mouse_world_pos = rest.lerp(target, share)
 		if kind == "self":
-			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
+			var t: float = (SimClock.ticks_usec() - began_sim_us) / 1_000_000.0
 			var step: int = int(t / _TRACK_PATTERN_S)
 			var pattern: String = _TRACK_PATTERNS[step] if step < _TRACK_PATTERNS.size() else ""
 			if step != calls[0] - 1:

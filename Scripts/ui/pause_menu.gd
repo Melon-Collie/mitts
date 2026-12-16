@@ -27,7 +27,7 @@ var _leaving: bool = false
 
 func _ready() -> void:
 	layer = 20
-	# This menu is the only way out of a pause, so it runs through one.
+	# The pause's button is here, so it runs through one.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_menu()
 	_build_slot_grid_overlay()
@@ -46,6 +46,7 @@ func _ready() -> void:
 		c.visibility_changed.connect(_sync_menu_focus_wall)
 	GameManager.stats_updated.connect(_on_stats_updated)
 	GameManager.match_pause_changed.connect(func(_paused: bool) -> void: _sync_pause_chrome())
+	GameManager.match_resume_countdown.connect(func(_s: float) -> void: _sync_pause_chrome())
 	visible = false
 
 
@@ -98,9 +99,6 @@ func close() -> void:
 	_options_container.visible = false
 	_leave_container.visible = false
 	visible = false
-	# The HUD's own Escape handler is frozen by a pause, so a closed menu over
-	# a paused match could never be reopened.
-	GameManager.set_match_paused(false)
 	closed.emit()
 
 
@@ -110,6 +108,9 @@ func _sync_pause_chrome() -> void:
 	if _pause_btn != null:
 		_pause_btn.visible = paused or GameManager.can_pause_match()
 		_pause_btn.text = tr("PAUSE_MENU_UNPAUSE") if paused else tr("PAUSE_MENU_PAUSE")
+		_pause_btn.disabled = GameManager.is_match_resuming()
+	# The host refuses a seat change through a pause.
+	_spectate_btn.disabled = paused
 
 
 func apply_spectator_chrome(is_spec: bool) -> void:
@@ -369,6 +370,8 @@ func _on_spectate_pressed() -> void:
 
 
 func _on_slot_selected(team_id: int, slot: int) -> void:
+	if GameManager.is_match_paused():
+		return
 	NetworkManager.send_request_slot_swap(team_id, slot)
 	close()
 

@@ -19,24 +19,32 @@ bench, ≈44 m at `FACEOFF_SKATE_IN_SPEED` — takes ≈4.9 s and fits well insi
 20 s break, which is what lets the break length stay a constant instead of a
 measured window.
 
-## The pause is solo, and it is a tree pause
+## The pause is a tree pause on every machine
 
 `MatchPause` (owned by `GameManager`: `can_pause_match`, `set_match_paused`,
-`match_pause_changed`) sets `SceneTree.paused` and holds `SimClock`. It is
-allowed only to a host with no peer connected, because nothing tells a client
-the world stopped; a peer connecting, a session reset or a scene exit lifts it.
+`match_pause_changed`, `match_resume_countdown`) sets `SceneTree.paused` and
+holds `SimClock`. Only the host takes one, in any phase but `GAME_OVER`; every
+edge goes to the clients as a notice and each runs the same pause on its own
+machine (the clock rules: `Scripts/networking/CLAUDE.md`). A client's
+`set_match_paused` does nothing either way. A peer connecting, a rematch, a
+session reset or a scene exit lifts it.
 
+- **A resume with anyone else in the match is counted down**
+  (`RESUME_COUNTDOWN_S`): the `RESUMING` state is still the pause. A host alone
+  resumes at once.
 - **Gameplay time off the wall clock reads `SimClock`**, never `Time` directly.
-  `NetworkManager.local_time()` is built on it, so the host's time base (state
+  `NetworkManager.local_time()` is built on it, so the time base (state
   buffers, cooldowns, claim ages) stands still through a pause. A raw
   `Time.get_ticks_*` read in gameplay code sees the pause as elapsed time.
   Telemetry and cosmetic clocks stay on `Time`.
 - **What must answer through a pause opts out** with `PROCESS_MODE_ALWAYS`: the
-  `PauseMenu` (the only way out, which is why closing it resumes), the bug
-  dialog and its request, the UI sound pool, `InputDeviceTracker` and
-  `SteamManager`. Everything else, the HUD included, is frozen.
+  `PauseMenu`, `HudPauseCard` (the HUD's Escape handler is frozen, so the card
+  opens the menu), the bug dialog and its request, the UI sound pool,
+  `InputDeviceTracker`, `SteamManager` and `NetworkSimManager`. Everything
+  else, the HUD and `NetworkManager._process` included, is frozen. RPC handlers
+  are not nodes and still run.
 - **The button is in `PauseMenu`**, so free play (which opens the `SideMenu`)
-  has none.
+  has none. Closing the menu does not resume.
 
 ## Distribution
 

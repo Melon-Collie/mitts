@@ -17,6 +17,7 @@ var _scorebug: HudScorebug = null
 var _chyron: HudGoalChyron = null
 var _prompts: HudPrompts = null
 var _ghost_banner: HudGhostBanner = null
+var _pause_card: HudPauseCard = null
 var _icing_race: HudIcingRace = null
 var _penalties: HudPenalties = null
 var _stat_feed: HudStatFeed = HudStatFeed.new()
@@ -118,6 +119,12 @@ func _ready() -> void:
 	_pause_menu.bug_report_requested.connect(func() -> void:
 		_on_bug_report_pressed(_pause_menu.focus_root()))
 	add_child(_pause_menu)
+	_pause_card = HudPauseCard.new()
+	add_child(_pause_card)
+	_pause_card.build(_scale_root)
+	_pause_card.menu_requested.connect(_on_pause_card_menu_requested)
+	GameManager.match_pause_changed.connect(_on_match_pause_changed)
+	GameManager.match_resume_countdown.connect(_pause_card.show_countdown)
 	_side_menu = SideMenu.new()
 	_side_menu.opened.connect(func() -> void: GameManager.set_input_blocked(true))
 	_side_menu.closed.connect(func() -> void: GameManager.set_input_blocked(false))
@@ -219,6 +226,24 @@ func _spectator_controls_hint() -> String:
 	return ControllerGlyphs.prompt(
 			tr(&"SPECTATOR_HINT_MOUSE"),
 			tr(&"SPECTATOR_HINT_PAD") % ControllerGlyphs.joy_label(JOY_BUTTON_Y))
+
+func _on_match_pause_changed(paused: bool) -> void:
+	if not paused:
+		_pause_card.hide_card()
+		return
+	var host: PlayerRecord = GameManager.get_players().get(1) as PlayerRecord
+	var named: bool = not NetworkManager.is_host and host != null
+	_pause_card.show_paused(host.display_name() if named else "")
+
+
+# The menu is up when the event reaches it first and closes on it; opening it
+# again here would undo that.
+func _on_pause_card_menu_requested() -> void:
+	if _pause_menu.visible or _confirm_dialog.visible:
+		return
+	_pause_menu.open()
+	get_viewport().set_input_as_handled()
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	var menu_open: bool = _confirm_dialog.visible or _pause_menu.visible or _side_menu.visible

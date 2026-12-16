@@ -56,12 +56,18 @@ var _pending: Array[Entry] = []
 # parks it. `newest_ts` is `StateBufferManager.newest_host_timestamp()`; a
 # negative value means nothing has been captured yet, in which case there is no
 # timeline to wait for and the resolver's own readiness gate owns the outcome.
-func submit(due: float, newest_ts: float, resolver: Callable, args: Array) -> void:
+#
+# `park` holds a claim the buffer already covers for the next drain: a claim
+# that lands on a paused host must not resolve against a stopped world.
+func submit(due: float, newest_ts: float, resolver: Callable, args: Array,
+		park: bool = false) -> void:
 	if not resolver.is_valid():
 		return
-	if not is_finite(due) or newest_ts < 0.0 or due <= newest_ts:
+	if not park and (not is_finite(due) or newest_ts < 0.0 or due <= newest_ts):
 		resolver.callv(args)
 		return
+	if not is_finite(due):
+		due = newest_ts
 	var entry := Entry.new()
 	entry.due = minf(due, newest_ts + MAX_HOLD_S)
 	entry.resolver = resolver

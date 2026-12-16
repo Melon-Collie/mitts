@@ -206,6 +206,29 @@ func test_a_ready_clock_probes_at_the_ongoing_interval() -> void:
 	assert_almost_eq(wait, cs.ONGOING_PING_INTERVAL, step * 1.5)
 
 
+func test_a_resync_probes_a_window_at_the_warm_up_interval() -> void:
+	var cs := _make()
+	var step: float = 0.01
+	for _i in range(cs.INITIAL_PING_COUNT):
+		cs.record_pong(0.0, 0.05, 0.1)
+	cs.resync_quickly()
+	assert_true(cs.tick(step), "the first goes at once")
+	for _i in range(cs.SAMPLE_WINDOW):
+		assert_almost_eq(_ticks_until_ping(cs, step), cs.INITIAL_PING_INTERVAL, step * 1.5)
+	assert_almost_eq(_ticks_until_ping(cs, step), cs.ONGOING_PING_INTERVAL, step * 1.5)
+
+
+func test_a_resync_forgets_the_offsets_measured_before_it() -> void:
+	var cs := _make()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(0.0, 0.05, 0.1)
+	cs.resync_quickly()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(1.0, 1.07, 1.1)  # the host's clock now 20 ms further on
+	assert_almost_eq(cs._offset, 0.02, 0.002, "a window of new round trips is the new offset")
+	assert_true(cs.is_ready, "and the clock never stopped being one")
+
+
 # A probe that waits on a retransmit, or behind other reliable traffic, carries
 # that wait in its round trip and skews the offset by half of it.
 func test_every_timing_probe_is_unreliable() -> void:

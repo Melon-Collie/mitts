@@ -1,25 +1,29 @@
 extends GutTest
 
-# The solo pause freezes the tree and the sim clock together, and only a host
-# alone in its session may take one.
+# The pause freezes the tree and the sim clock together. The host takes it and
+# counts a resume down; a client holds the host's and cannot lift it.
 
 var _pause: MatchPause = null
+var _was_host: bool = false
 
 
 func before_each() -> void:
 	_pause = MatchPause.new(get_tree())
+	_was_host = NetworkManager.is_host
 
 
 func after_each() -> void:
 	_pause.resume()
+	GameManager._match_pause.resume()
+	NetworkManager.is_host = _was_host
 	get_tree().paused = false
 	SimClock.release()
 
 
-func test_only_a_host_with_no_peers_may_pause() -> void:
-	assert_true(MatchPause.allowed(true, 0))
-	assert_false(MatchPause.allowed(true, 1), "a connected human blocks it")
-	assert_false(MatchPause.allowed(false, 0), "a client never pauses")
+func test_only_the_host_may_pause_and_not_at_game_over() -> void:
+	assert_true(MatchPause.allowed(true, false))
+	assert_false(MatchPause.allowed(true, true), "the game is over")
+	assert_false(MatchPause.allowed(false, false), "a client never pauses")
 
 
 func test_pause_freezes_the_tree_and_the_sim_clock() -> void:
@@ -61,14 +65,75 @@ func test_host_time_does_not_advance_through_a_pause() -> void:
 	assert_almost_eq(NetworkManager.local_time(), before, 0.005)
 
 
-func test_the_game_manager_refuses_a_pause_it_may_not_take() -> void:
-	var was_host: bool = NetworkManager.is_host
+func test_a_countdown_keeps_the_pause() -> void:
+	watch_signals(_pause)
+	_pause.begin_countdown(3.0)
+	assert_signal_not_emitted(_pause, "resuming", "nothing to count down from live play")
+	_pause.pause()
+	_pause.begin_countdown(3.0)
+	assert_signal_emitted_with_parameters(_pause, "resuming", [3.0])
+	assert_true(_pause.is_paused())
+	assert_true(get_tree().paused)
+	assert_eq(_pause.state(), MatchPause.State.RESUMING)
+	_pause.resume()
+	assert_false(get_tree().paused)
+
+
+func test_the_sim_clock_reports_its_hold() -> void:
+	assert_false(SimClock.is_held())
+	var before: int = SimClock.ticks_usec()
+	_pause.pause()
+	assert_true(SimClock.is_held())
+	assert_almost_eq(float(SimClock.last_hold_usec()), float(before), 5000.0)
+	_pause.resume()
+	assert_false(SimClock.is_held())
+
+
+func test_a_client_holds_the_hosts_pause_and_cannot_lift_it() -> void:
 	NetworkManager.is_host = false
 	GameManager.set_match_paused(true)
+	assert_false(get_tree().paused, "a client never takes one of its own")
+	NetworkManager.match_pause_received.emit(MatchPause.State.PAUSED, 0.0)
+	assert_true(get_tree().paused)
+	GameManager.set_match_paused(false)
+	assert_true(get_tree().paused, "its menu cannot resume")
+	NetworkManager.match_pause_received.emit(MatchPause.State.RESUMING, 3.0)
+	assert_true(get_tree().paused, "the count is still the pause")
+	assert_true(GameManager.is_match_resuming())
+	NetworkManager.match_pause_received.emit(MatchPause.State.RUNNING, 0.0)
 	assert_false(get_tree().paused)
+
+
+func test_a_notice_already_passed_is_dropped() -> void:
+	NetworkManager.is_host = false
+	var seq_before: int = NetworkManager._pause_seq
+	NetworkManager._apply_match_pause(MatchPause.State.PAUSED, 0.0, seq_before + 2)
+	assert_true(get_tree().paused)
+	NetworkManager._apply_match_pause(MatchPause.State.RUNNING, 0.0, seq_before + 1)
+	assert_true(get_tree().paused, "an older edge cannot lift a newer pause")
+	NetworkManager._apply_match_pause(MatchPause.State.RUNNING, 0.0, seq_before + 3)
+	assert_false(get_tree().paused)
+	NetworkManager._pause_seq = seq_before
+
+
+# A round trip timed across a pause edge ran on a clock held for part of it.
+func test_a_probe_across_a_pause_is_discarded() -> void:
+	OS.delay_msec(2)
+	var sent_before: float = NetworkManager.local_time()
+	assert_false(NetworkManager._probe_spans_pause(sent_before + 10.0),
+			"an earlier test's pause is behind a later probe")
+	_pause.pause()
+	assert_true(NetworkManager._probe_spans_pause(sent_before), "it landed in the pause")
+	_pause.resume()
+	assert_true(NetworkManager._probe_spans_pause(sent_before), "it was sent before the pause")
+	OS.delay_msec(2)
+	assert_false(NetworkManager._probe_spans_pause(NetworkManager.local_time()),
+			"one sent after the resume counts")
+
+
+func test_the_game_manager_pauses_for_a_host_alone_and_resumes_at_once() -> void:
 	NetworkManager.is_host = true
 	GameManager.set_match_paused(true)
 	assert_true(get_tree().paused)
 	GameManager.set_match_paused(false)
-	assert_false(get_tree().paused)
-	NetworkManager.is_host = was_host
+	assert_false(get_tree().paused, "nobody to count down for")
