@@ -164,6 +164,7 @@ signal icing_race_changed(icing_team_id: int, waved_off: bool)
 # The local player earned a Game Puck (a ladder tier when `target` > 0;
 # TrophyService). HUD toasts it.
 signal game_puck_earned(puck_id: String, target: int)
+signal match_pause_changed(paused: bool)
 
 # ── Domain state ──────────────────────────────────────────────────────────────
 var _state_machine: GameStateMachine = null
@@ -377,6 +378,7 @@ var _stick_lift_claim: StickLiftClaimResolver = null
 var _stick_tie_claim: StickTieClaimResolver = null
 var _hit_claim: HitClaimResolver = null
 var _phase_coord: PhaseCoordinator = null
+var _match_pause: MatchPause = null
 var _swap_coord: SlotSwapCoordinator = null
 var _roster_announcer: RosterAnnouncer = null
 var _telemetry: NetworkTelemetry = null
@@ -593,6 +595,12 @@ func _ready() -> void:
 	_trophies = TrophyService.new(_stat_recorder.totals)
 	_trophies.puck_earned.connect(game_puck_earned.emit)
 	NetworkManager.session_reset.connect(tournament.end_session)
+	_match_pause = MatchPause.new(get_tree())
+	_match_pause.changed.connect(_on_match_pause_changed)
+	NetworkManager.session_reset.connect(_match_pause.resume)
+	# A joiner must not land in a frozen world. The tree polls the transport
+	# through a pause, so this fires while one holds.
+	multiplayer.peer_connected.connect(func(_peer_id: int) -> void: _match_pause.resume())
 	tournament.changed.connect(_broadcast_tournament)
 	tournament.cup_won.connect(_on_cup_won)
 	# End-of-tick capture + broadcast (physics priority 2, after all actor
@@ -5450,6 +5458,7 @@ func _notification(what: int) -> void:
 
 func on_scene_exit() -> void:
 	set_input_blocked(false)
+	_match_pause.resume()
 	# Drain + flush the replay file before tearing down state — close_async
 	# blocks until the worker exits, so we must call this while the registry
 	# (used to build the footer) is still intact.
@@ -5665,6 +5674,7 @@ func _apply_reset() -> void:
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
 		return
+	_match_pause.resume()
 	_drop_puck_if_carried()
 	# Rebuild pending_bot_slots from registry's bot records so the lobby
 	# reloads with the same bot configuration the host took into the game.
@@ -6384,6 +6394,27 @@ func is_input_blocked() -> bool:
 
 func set_input_blocked(blocked: bool) -> void:
 	_input_blocked = blocked
+
+
+func can_pause_match() -> bool:
+	return MatchPause.allowed(NetworkManager.is_host, NetworkManager.connected_peer_ids().size())
+
+
+func is_match_paused() -> bool:
+	return _match_pause.is_paused()
+
+
+func set_match_paused(paused: bool) -> void:
+	if not paused:
+		_match_pause.resume()
+	elif can_pause_match():
+		_match_pause.pause()
+
+
+func _on_match_pause_changed(paused: bool) -> void:
+	# The pause is not a stall: restart the host-tick gap telemetry across it.
+	_last_phys_tick_us = 0
+	match_pause_changed.emit(paused)
 
 
 func get_scorer_skater(scorer_name: String) -> Skater:

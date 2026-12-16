@@ -62,6 +62,8 @@ var _op_timer: float = 0.0
 
 
 func _ready() -> void:
+	# Callbacks are pumped through a pause: a friend can join a paused host.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_try_init()
 
 

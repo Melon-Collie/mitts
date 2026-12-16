@@ -633,7 +633,7 @@ func is_drill_mode() -> bool:
 
 
 func local_time() -> float:
-	return (Time.get_ticks_usec() - _session_start_us) / 1000000.0
+	return (SimClock.ticks_usec() - _session_start_us) / 1000000.0
 
 # Lobby-phase transport attach: turns the running offline host session into an
 # online one. Every hosted session now starts via start_offline (the unified
@@ -646,7 +646,7 @@ func local_time() -> float:
 # Host is still peer id 1, so all downstream RPC / slot / spawn code is
 # unchanged.
 func attach_online(public: bool) -> void:
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	SteamManager.lobby_created.connect(_on_steam_lobby_created, CONNECT_ONE_SHOT)
 	SteamManager.lobby_create_failed.connect(_on_steam_lobby_create_failed, CONNECT_ONE_SHOT)
 	SteamManager.create_lobby(GameRules.MAX_CONNECTIONS, public)
@@ -691,7 +691,7 @@ func _on_steam_lobby_created(_lobby_id: int) -> void:
 # place of the Steam one attach_online creates. Same preconditions as
 # attach_online. The loopback harness's way in: Steam does not run headless.
 func attach_host_transport(peer: MultiplayerPeer) -> void:
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	_install_host_peer(peer)
 
 
@@ -852,7 +852,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_connect_timer = -1.0
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	_clock_sync = _ClockSyncScript.new()
 	_clock_sync.init_session(_session_start_us)
 	var local_attrs: PlayerAttributes = PlayerPrefs.get_player_attributes()
