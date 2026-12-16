@@ -52,6 +52,16 @@ func test_braking_and_standing_still_drive_nothing() -> void:
 	assert_eq(_drive(Posture.COMMIT, Vector2.ZERO, AHEAD), 0.0)
 
 
+func test_skating_away_from_him_is_his_whole_stride() -> void:
+	var away: float = _drive(Posture.UPRIGHT, -AHEAD, AHEAD)
+	assert_almost_eq(away, -GameRules.DEFAULT_SKATER_THRUST_M_S2, 1e-6, "engaged or not")
+	assert_almost_eq(_drive(Posture.COMMIT, -AHEAD, AHEAD), away, 1e-6)
+	assert_almost_eq(_drive(Posture.UPRIGHT, -AHEAD, AHEAD, false, 1.0, Vector2(1.0, 0.0)), away,
+			1e-6, "however he faces")
+	assert_almost_eq(_drive(Posture.UPRIGHT, -AHEAD, AHEAD, false, 1.0, AHEAD, -3.0), away, 1e-6,
+			"at any pace")
+
+
 func test_a_push_away_drives_negative() -> void:
 	assert_lt(_drive(Posture.COMMIT, -AHEAD, AHEAD), 0.0)
 
@@ -169,3 +179,74 @@ func test_touching_is_the_slack_widened_by_a_reader_timing() -> void:
 	assert_true(PressRules.touching(slack + 6.0 * timing - 0.001, -6.0, timing),
 			"his travel either way")
 	assert_false(PressRules.touching(slack + 6.0 * timing + 0.001, 6.0, timing))
+
+
+# ── The lean's grip ──────────────────────────────────────────────────────────
+
+const MASS: float = 90.0
+const PUSH: float = 10.0
+
+
+func test_only_an_engaged_body_grips_and_only_a_man_who_is_not() -> void:
+	assert_gt(PressRules.grip_force(MASS, PUSH, true, MASS, 0.0, false, false), 0.0)
+	assert_eq(PressRules.grip_force(MASS, PUSH, false, MASS, 0.0, false, false), 0.0,
+			"skating into him without the button grips nothing")
+	assert_eq(PressRules.grip_force(MASS, PUSH, true, MASS, 0.0, true, false), 0.0,
+			"engaging gets a man out of the hold")
+	assert_eq(PressRules.grip_force(MASS, 0.0, true, MASS, PUSH, false, false), 0.0,
+			"nor does an engaged body the other out-pushes")
+	assert_eq(PressRules.grip_force(MASS, 0.0, true, MASS, 0.0, false, false), 0.0,
+			"nor one who only stands there")
+
+
+func test_a_stagger_breaks_the_grip() -> void:
+	assert_eq(PressRules.grip_force(MASS, PUSH, true, MASS, 0.0, false, true), 0.0)
+
+
+func test_pushing_back_unloads_the_grip() -> void:
+	var held: float = PressRules.grip_force(MASS, PUSH, true, MASS, 0.0, false, false)
+	var pushing_back: float = PressRules.grip_force(MASS, PUSH, true, MASS, 0.3 * PUSH, false, false)
+	assert_lt(pushing_back, held)
+	assert_almost_eq(PressRules.grip_force(MASS, PUSH, true, MASS, -PUSH, false, false), held, 1e-6,
+			"skating away from him unloads nothing")
+
+
+func test_the_grip_is_the_same_force_on_both_bodies() -> void:
+	assert_almost_eq(PressRules.grip_force(MASS, PUSH, true, 70.0, 2.0, false, false),
+			PressRules.grip_force(70.0, 2.0, false, MASS, PUSH, true, false), 1e-6)
+
+
+func test_a_pressed_pair_is_gripped_across_the_contact_only() -> void:
+	var toward := Vector2(0.0, 1.0)
+	var parting := Vector2(2.0, -3.0)
+	var closing := Vector2(2.0, 3.0)
+	assert_almost_eq(PressRules.across_part(parting, toward).x,
+			2.0 - PressRules.SLIDE_LEAK_M_S, 1e-6, "the slide is held, but for the leak")
+	assert_eq(PressRules.across_part(Vector2(0.5 * PressRules.SLIDE_LEAK_M_S, -3.0), toward),
+			Vector2.ZERO, "and a slide slower than the leak is let go")
+	assert_eq(PressRules.parting_part(parting, toward, true), Vector2.ZERO,
+			"a pressed pair's parting is the pair's")
+	assert_eq(PressRules.parting_part(closing, toward, false), Vector2.ZERO,
+			"closing is the contact's")
+	var held: Vector2 = PressRules.parting_part(parting, toward, false)
+	assert_almost_eq(held.y, -3.0 + PressRules.PART_LEAK_M_S, 1e-6, "parting is held, but for the leak")
+	var creep := Vector2(0.0, -0.5 * PressRules.PART_LEAK_M_S)
+	assert_eq(PressRules.parting_part(creep, toward, false), Vector2.ZERO,
+			"and parting slower than the leak is let go")
+
+
+func test_a_grip_that_reaches_brings_the_pair_to_one_velocity() -> void:
+	var slide := Vector2(1.0, 0.0)
+	var light: Vector2 = PressRules.grip_dv(70.0, MASS, slide, 1.0e6, 0.01)
+	var heavy: Vector2 = PressRules.grip_dv(MASS, 70.0, -slide, 1.0e6, 0.01)
+	assert_almost_eq((slide + light - heavy).length(), 0.0, 1e-6)
+	assert_almost_eq(70.0 * light.x + MASS * heavy.x, 0.0, 1e-4, "and keeps their momentum")
+	assert_gt(absf(light.x), absf(heavy.x), "the heavier moving less")
+
+
+func test_a_grip_that_does_not_reach_slows_the_slide_and_never_reverses_it() -> void:
+	var slide := Vector2(1.0, 0.0)
+	var dv: Vector2 = PressRules.grip_dv(MASS, MASS, slide, MASS * PUSH, 0.01)
+	assert_almost_eq(dv.x, -PUSH * 0.01, 1e-6)
+	assert_eq(PressRules.grip_dv(MASS, MASS, slide, 0.0, 0.01), Vector2.ZERO)
+	assert_eq(PressRules.grip_dv(MASS, MASS, Vector2.ZERO, MASS * PUSH, 0.01), Vector2.ZERO)

@@ -109,6 +109,67 @@ func test_chest_on_pushes_harder_than_side_on() -> void:
 	assert_lt(side_on, 0.7 * square)
 
 
+# ── The lean's grip ──────────────────────────────────────────────────────────
+
+const GRIP_S: float = 1.0
+# Bodies this far apart (edge to edge, m) have parted.
+const PARTED_M: float = 0.05
+
+
+func _slides_off(man: String, attacker: String) -> PressHarness:
+	var h := PressHarness.new(self)
+	h.run(_spec(201, 201, man, attacker), GRIP_S)
+	return h
+
+
+func _gap_m(h: PressHarness) -> float:
+	var d: Vector3 = h.man.skater.global_position - h.attacker.skater.global_position
+	return Vector2(d.x, d.z).length() - h.man.skater.collision_radius() \
+			- h.attacker.skater.collision_radius()
+
+
+func _went_m(h: PressHarness) -> float:
+	return Vector2(h.man.skater.global_position.x, h.man.skater.global_position.z).length()
+
+
+func _held_then_gone(man: String) -> void:
+	var early := PressHarness.new(self)
+	early.run(_spec(201, 201, man, "skate commit"), 0.5 * PressRules.PART_HOLD_S)
+	assert_lt(_gap_m(early), PARTED_M, "still held half way through the hold")
+	var late := PressHarness.new(self)
+	late.run(_spec(201, 201, man, "skate commit"), 2.0 * PressRules.PART_HOLD_S)
+	assert_gt(_gap_m(late), PARTED_M, "and gone by twice it")
+
+
+func test_a_man_sliding_off_is_held_a_beat_and_no_longer() -> void:
+	_held_then_gone("along turns")
+
+
+func test_a_man_pulling_away_is_held_a_beat_and_no_longer() -> void:
+	_held_then_gone("away turns")
+
+
+func test_he_drags_the_man_holding_him() -> void:
+	var free: float = _went_m(_slides_off("along turns", "still"))
+	var held: float = _went_m(_slides_off("along turns", "skate commit"))
+	assert_gt(held, 0.1 * free, "he is not stopped")
+	assert_lt(held, 0.7 * free, "he is slowed by the man he carries")
+
+
+func test_a_man_who_only_skates_into_him_or_only_sets_holds_nobody() -> void:
+	assert_gt(_gap_m(_slides_off("along turns", "skate")), PARTED_M)
+	assert_gt(_gap_m(_slides_off("along turns", "commit brake still")), PARTED_M)
+
+
+func test_engaging_gets_him_out_of_the_hold() -> void:
+	assert_gt(_gap_m(_slides_off("commit along turns", "skate commit")), PARTED_M)
+
+
+func test_skating_away_from_a_push_is_not_held_to_a_walk() -> void:
+	var h: PressHarness = _slides_off("commit away turns", "skate commit")
+	assert_gt(h.man.skater.velocity.length(), 1.5 * PressRules.MAX_SPEED_M_S)
+
+
 # ── On the boards ────────────────────────────────────────────────────────────
 # The man against the boards, the attacker square on his open-ice side
 # (BoardWallRules' squeeze).

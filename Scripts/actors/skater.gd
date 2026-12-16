@@ -580,6 +580,7 @@ var stagger_left: float = 0.0
 # instant the host's snapshot of that tick carries.
 var latched_facing: Vector2 = Vector2(0.0, -1.0)
 var latched_intent: Vector2 = Vector2.ZERO
+var latched_velocity: Vector3 = Vector3.ZERO
 var latched_braking: bool = false
 var latched_stance: bool = false
 var latched_committed: bool = false
@@ -1284,6 +1285,7 @@ func _physics_process(delta: float) -> void:
 func _latch_press_read() -> void:
 	latched_facing = get_facing()
 	latched_intent = move_intent
+	latched_velocity = velocity
 	latched_braking = brake_intent
 	latched_stance = in_stance
 	latched_committed = hit_committed

@@ -406,7 +406,8 @@ func _add_play(out: Array[Dictionary]) -> void:
 
 # The press (PressRules) from both sides: driving into a man dug in ahead, and
 # dug in with a man driving into us from behind. Each comes on at t60 and goes
-# off at t200, from a standstill in contact. Every check button is down from
+# off at t200, from a standstill in contact. Then the lean's grip: skating off
+# across a man who leans on us from t40 and lets go at t200. Every check button is down from
 # the start, its drive (CheckDriveRules) spent, so what lands is the press and
 # not a shove.
 func _add_press(out: Array[Dictionary]) -> void:
@@ -429,4 +430,13 @@ func _add_press(out: Array[Dictionary]) -> void:
 				"steer": func(inp: InputState, i: int) -> Vector3:
 					inp.hit_held = i < 220
 					inp.move_vector = Vector2(0.0, -1.0) if i >= 40 and i < 220 else Vector2.ZERO
+					return _up(2.0)})
+	_add(out, "press: held by a man leaning on us, skating off across him, and let go", 320,
+			func(inp: InputState, i: int) -> Vector3:
+		inp.move_vector = Vector2(1.0, 0.0) if i >= 60 and i < 260 else Vector2.ZERO
+		return _up(2.0), 0.0, -1.0, {"dir": Vector3(0.0, 0.0, 1.0),
+				"face": Vector2(0.0, -1.0),
+				"steer": func(inp: InputState, i: int) -> Vector3:
+					inp.hit_held = i < 200
+					inp.move_vector = Vector2(0.0, -1.0) if i >= 40 and i < 200 else Vector2.ZERO
 					return _up(2.0)})

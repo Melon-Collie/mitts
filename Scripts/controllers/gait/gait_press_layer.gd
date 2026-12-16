@@ -5,16 +5,19 @@ extends GaitLayer
 # reads the same pose: touching another body and engaged (the check button
 # held), the one skating into him drives — feet set split, the back leg pushing,
 # low, the trunk into him — and the one braking digs in — sat deep and wide on
-# the stop's edges, his trunk into the push. The lean is laid along the line to the other body in body space,
-# the same decomposition the check's drive uses. The facing is the
+# the stop's edges, his trunk into the push. A body out of it that an engaged
+# one leans on, skating off him, is held (PressRules.grip_force): he strains
+# the way he skates, sat lower, his legs still striding. The lean is laid along
+# the line to the other body (the held man's, along his own skate) in body
+# space, the same decomposition the check's drive uses. The facing is the
 # player's own.
 
-enum Role { NONE, DRIVE, ANCHOR }
+enum Role { NONE, DRIVE, ANCHOR, HELD }
 
 var _blend: float = 0.0
 var _blend_rate: float = 0.0
 var _role: int = Role.NONE
-var _toward: Vector3 = Vector3.ZERO   # world XZ, unit, toward the other body
+var _toward: Vector3 = Vector3.ZERO   # world XZ, unit: the way the trunk leans
 
 
 func stages() -> int:
@@ -49,11 +52,12 @@ func advance(delta: float) -> bool:
 func _read_role() -> int:
 	if _skater.is_knocked_down:
 		return Role.NONE
-	var driving: bool = _skater.hit_committed and not _skater.brake_intent \
-			and _skater.move_intent.length_squared() > 0.01
+	var skating: bool = not _skater.brake_intent and _skater.move_intent.length_squared() > 0.01
+	var driving: bool = _skater.hit_committed and skating
 	var braking: bool = _skater.hit_committed and _skater.brake_intent \
 			and Vector2(_skater.velocity.x, _skater.velocity.z).length() <= SkaterMovementRules.SHUFFLE_MAX_SPEED
-	if not driving and not braking:
+	var held: bool = skating and not _skater.hit_committed
+	if not driving and not braking and not held:
 		return Role.NONE
 	var my_pos: Vector3 = _skater.global_position
 	var my_radius: float = _skater.collision_radius()
@@ -66,15 +70,27 @@ func _read_role() -> int:
 		d.y = 0.0
 		var dist: float = d.length()
 		var gap: float = dist - my_radius - other.collision_radius()
-		if gap < best_gap and dist > 0.0001:
+		if gap < best_gap and dist > 0.0001 and (not held or _leans_on_us(other, d / dist)):
 			best_gap = gap
 			toward = d / dist
 	if toward == Vector3.ZERO:
 		return Role.NONE
-	if driving and _skater.move_intent.normalized().dot(Vector2(toward.x, toward.z)) <= 0.5:
+	var skate: Vector2 = _skater.move_intent.normalized()
+	if held:
+		_toward = Vector3(skate.x, 0.0, skate.y)
+		return Role.HELD
+	if driving and skate.dot(Vector2(toward.x, toward.z)) <= 0.5:
 		return Role.NONE
 	_toward = toward
 	return Role.DRIVE if driving else Role.ANCHOR
+
+
+# Whether `other`, `toward` away from us (unit, world XZ), is engaged and
+# skating into us: the lean that grips a body out of the battle.
+func _leans_on_us(other: Skater, toward: Vector3) -> bool:
+	return other.hit_committed and not other.brake_intent \
+			and other.move_intent.length_squared() > 0.01 \
+			and other.move_intent.normalized().dot(Vector2(-toward.x, -toward.z)) > 0.5
 
 
 # How much of the legs are dug in on the stop's edges against a press, 0..1:
@@ -83,14 +99,18 @@ func dig() -> float:
 	return _blend if _role == Role.ANCHOR else 0.0
 
 
-# The feet are set: what moves the pair is the press.
+# The feet are set: what moves the pair is the press. A held man's legs are
+# still his own.
 func stride_hold() -> float:
-	return _blend
+	return 0.0 if _role == Role.HELD else _blend
 
 
 func stance_floor() -> float:
-	var depth: float = _controller.press_drive_stance if _role == Role.DRIVE \
-			else _controller.press_anchor_stance
+	var depth: float = _controller.press_anchor_stance
+	if _role == Role.DRIVE:
+		depth = _controller.press_drive_stance
+	elif _role == Role.HELD:
+		depth = _controller.press_held_stance
 	return depth * _blend
 
 
@@ -111,8 +131,11 @@ func shape_legs(p: GaitPose) -> void:
 func shape_trunk(p: GaitPose) -> void:
 	if _toward == Vector3.ZERO:
 		return
-	var lean_deg: float = _controller.press_drive_lean_deg if _role == Role.DRIVE \
-			else _controller.press_anchor_lean_deg
+	var lean_deg: float = _controller.press_anchor_lean_deg
+	if _role == Role.DRIVE:
+		lean_deg = _controller.press_drive_lean_deg
+	elif _role == Role.HELD:
+		lean_deg = _controller.press_held_lean_deg
 	var local: Vector3 = _skater.global_transform.basis.inverse() * _toward
 	var mag: float = deg_to_rad(lean_deg) * _blend
 	p.trunk_pitch += mag * local.z

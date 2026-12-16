@@ -80,6 +80,72 @@ static func pair_accel(me: SkaterNetworkState, my_caps: AISkaterCaps, posture: i
 			0.0, READ_S)
 
 
+# The grip (m/s², on the man's mass) the lean from `holder` lays on `man`
+# (PressRules.grip_force, both leans from rest): `holder` in `holder_posture`
+# skating `holder_intent` facing `holder_facing`, the man skating `man_intent`,
+# engaged or not, each as staggered as he stands. Zero when nothing grips.
+static func grip_m_s2(holder: SkaterNetworkState, holder_caps: AISkaterCaps, holder_posture: int,
+		holder_intent: Vector2, holder_facing: Vector2, man: SkaterNetworkState,
+		man_caps: AISkaterCaps, man_intent: Vector2, man_engaged: bool) -> float:
+	var d := Vector2(man.position.x - holder.position.x, man.position.z - holder.position.z)
+	if d.length_squared() < 0.0001:
+		return 0.0
+	var n: Vector2 = d.normalized()
+	var holder_mass: float = holder_caps.weight if holder_caps != null else 1.0
+	var man_mass: float = man_caps.weight if man_caps != null else 1.0
+	var lean: float = PressRules.drive(_league, _thrust(holder_caps), holder_posture, false, false,
+			BodyCheckRules.thrust_mult(holder.stagger_timer, _check_cfg), holder_facing,
+			holder_intent, n, 0.0)
+	var man_posture: int = SkaterMovementRules.posture_of(man.stance_active, man_engaged)
+	var back: float = PressRules.drive(_league, _thrust(man_caps), man_posture, man.brake_intent,
+			false, BodyCheckRules.thrust_mult(man.stagger_timer, _check_cfg), man.facing,
+			man_intent, -n, 0.0)
+	return PressRules.grip_force(holder_mass, lean,
+			holder_posture == SkaterMovementRules.Posture.COMMIT, man_mass, back, man_engaged,
+			holder.stagger_timer > 0.0 or man.stagger_timer > 0.0) / man_mass
+
+
+# How much of a full stride (0..1) `man`, skating `man_intent`, puts across
+# `holder` or away from him: what of it is not into the holder. Zero braking.
+static func leaving_share(holder: SkaterNetworkState, man: SkaterNetworkState,
+		man_intent: Vector2) -> float:
+	var d := Vector2(holder.position.x - man.position.x, holder.position.z - man.position.z)
+	if d.length_squared() < 0.0001 or man.brake_intent:
+		return 0.0
+	return _stride_off(d.normalized(), man_intent).length()
+
+
+# How much of a full stride (0..1) `man` puts off `holder` toward `point`: the
+# part of his leaving that takes him there. Zero braking, or leaving the other
+# way.
+static func leaving_toward(holder: SkaterNetworkState, man: SkaterNetworkState,
+		man_intent: Vector2, point: Vector3) -> float:
+	var d := Vector2(holder.position.x - man.position.x, holder.position.z - man.position.z)
+	var to_point := Vector2(point.x - man.position.x, point.z - man.position.z)
+	if d.length_squared() < 0.0001 or to_point.length_squared() < 0.0001 or man.brake_intent:
+		return 0.0
+	return maxf(_stride_off(d.normalized(), man_intent).dot(to_point.normalized()), 0.0)
+
+
+# The stride `man_intent` less what of it goes into the holder, `to_holder`
+# (unit) away.
+static func _stride_off(to_holder: Vector2, man_intent: Vector2) -> Vector2:
+	var stride: Vector2 = man_intent.limit_length(1.0)
+	return stride - to_holder * maxf(stride.dot(to_holder), 0.0)
+
+
+# The acceleration (m/s², on the man's mass) a grip has to reach to keep `man`
+# on `holder`: the stride he puts off him (leaving_share), on the share of the
+# pair's mass the holder is (PressRules.grip_dv's shared velocity).
+static func leaving_m_s2(holder: SkaterNetworkState, holder_caps: AISkaterCaps,
+		man: SkaterNetworkState, man_caps: AISkaterCaps, man_intent: Vector2) -> float:
+	var holder_mass: float = holder_caps.weight if holder_caps != null else 1.0
+	var man_mass: float = man_caps.weight if man_caps != null else 1.0
+	return leaving_share(holder, man, man_intent) * _thrust(man_caps) \
+			* BodyCheckRules.thrust_mult(man.stagger_timer, _check_cfg) \
+			* holder_mass / maxf(holder_mass + man_mass, 0.001)
+
+
 static func _hold_decel(caps: AISkaterCaps) -> float:
 	return caps.press_hold_decel if caps != null else GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 
