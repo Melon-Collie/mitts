@@ -61,6 +61,21 @@ const float RATTLE_BEND = 0.28;
 const float RATTLE_FROST = 0.17;
 const vec3 RATTLE_SHEEN = vec3(0.2, 0.22, 0.26);
 
+// A puck driven into the glass (BoardCheckVFX.puck_struck_glass) rings the one
+// pane it struck: the pane bows in and out between its seams, which hold, and
+// frosts for a moment round the mark. `puck_rattle_pane` is that pane's middle
+// in UV.x; `puck_rattle_t` runs 0 → 1 over the ring.
+uniform vec3 puck_rattle_pos = vec3(0.0, -100.0, 0.0);
+uniform float puck_rattle_pane = -10.0;
+uniform float puck_rattle_t : hint_range(0.0, 1.0) = 1.0;
+uniform float puck_rattle_strength : hint_range(0.0, 1.0) = 0.0;
+// How many times the pane swings over the ring, and at full strength how far
+// its bow bends the normal, how much it frosts at the mark and how far round it.
+const float PUCK_SWINGS = 9.0;
+const float PUCK_BEND = 0.22;
+const float PUCK_FROST = 0.14;
+const float PUCK_MARK_REACH_M = 0.7;
+
 const float F0_GLASS = 0.04;
 
 // Mesh space, which is the rink's: the pane heights below are measured in it.
@@ -118,6 +133,23 @@ void fragment() {
 		NORMAL = normalize(NORMAL + bend * rattle * RATTLE_BEND);
 		block = min(block + life * reach * RATTLE_FROST, 1.0);
 		sheen = RATTLE_SHEEN * life * reach * (0.5 + 0.5 * swing);
+	}
+
+	float across = UV.x - puck_rattle_pane;
+	float ring = puck_rattle_strength * (1.0 - puck_rattle_t) * (1.0 - puck_rattle_t)
+			* step(abs(across), 0.5);
+	if (ring > 1e-4) {
+		float puck_swing = sin(puck_rattle_t * PUCK_SWINGS * 6.2831853);
+		// The bow is cos across the pane, so its slope, which is what turns
+		// the normal, is -sin: none at the middle, most at the seams.
+		vec3 along_pane = cross(vec3(0.0, 1.0, 0.0), v_local_normal);
+		vec3 puck_bend = (VIEW_MATRIX * MODEL_MATRIX * vec4(along_pane, 0.0)).xyz;
+		NORMAL = normalize(NORMAL
+				- puck_bend * sin(across * 3.14159265) * puck_swing * ring * PUCK_BEND);
+		float bow = cos(across * 3.14159265);
+		float mark = 1.0 - smoothstep(0.0, PUCK_MARK_REACH_M, distance(v_local, puck_rattle_pos));
+		block = min(block + ring * mark * PUCK_FROST, 1.0);
+		sheen += RATTLE_SHEEN * ring * bow * (0.5 + 0.5 * puck_swing);
 	}
 
 	ALBEDO = tint.rgb * tint.a;

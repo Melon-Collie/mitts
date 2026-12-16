@@ -258,6 +258,9 @@ var _render_targets_freed: bool = false
 var _ring_field: IceRingField = null
 var _puck_marks: BoardPuckMarks = null
 var _board_check_vfx: BoardCheckVFX = null
+# The glass band's loop and each station's place among its panes (glass_pane_uvs).
+var _glass_positions := PackedVector2Array()
+var _glass_pane_uvs := PackedVector2Array()
 
 func _ready() -> void:
 	_rebuild()
@@ -387,7 +390,9 @@ func _rebuild() -> void:
 	_add_band_instance(products.band_board, board_mat)
 	_add_band_instance(products.band_cap, cap_mat)
 	var glass: ShaderMaterial = _make_glass_material()
-	_add_band_instance(products.band_glass, glass)
+	_add_band_instance(products.glass.mesh, glass)
+	_glass_positions = products.glass.positions
+	_glass_pane_uvs = products.glass.pane_uvs
 	_add_board_check_vfx(glass)
 
 	# --- Painted stripes ---
@@ -475,7 +480,7 @@ func _get_or_build_products() -> Dictionary:
 				board_top, rail_top),
 		# Glass — transparent, narrower than the boards, lifted by GLASS_LIFT so
 		# its bottom cap doesn't z-fight the cap rail's top.
-		"band_glass": _glass_band_mesh(stations, glass_half_thick, glass_y_bot),
+		"glass": _glass_band_mesh(stations, glass_half_thick, glass_y_bot),
 		# Sponsor panels: one merged ribbon hugging the white board's inner face.
 		# Built regardless of board_ads_enabled — it is a handful of quads, and
 		# keeping it out of the cache key means toggling the ads in the editor
@@ -1036,9 +1041,13 @@ func _on_boards_checked(contact: Vector3, force: float) -> void:
 		_board_check_vfx.fire(to_local(contact), SkaterVFX.check_intensity(force))
 
 
-func _on_puck_marked_boards(world_pos: Vector3, speed: float) -> void:
+func _on_puck_marked_boards(world_pos: Vector3, speed: float, impact: float) -> void:
+	var at: Vector3 = to_local(world_pos)
 	if is_instance_valid(_puck_marks):
-		_puck_marks.add_mark(to_local(world_pos), speed)
+		_puck_marks.add_mark(at, speed)
+	if at.y > wall_height and is_instance_valid(_board_check_vfx):
+		_board_check_vfx.puck_struck_glass(at, glass_pane_at(
+				_glass_positions, _glass_pane_uvs, Vector2(at.x, at.z)), impact)
 
 
 # A rematch starts from the worn boards again; a new match loads a new rink.
@@ -1520,10 +1529,13 @@ func _perimeter_band_mesh(stations: Array,
 # height between. Each step is a station doubled on the side wall, one copy per
 # height, so the band steps straight up there.
 #
+# Returns the mesh with the loop it was built round ("positions", "pane_uvs"),
+# which is how a hit on the glass finds its pane.
+#
 # The band is cut into panes (glass_pane_uvs), a seam on every step. The loop
 # starts on a step, so the quad that closes it is the zero-length one between a
 # step's two copies and no pane coordinate is interpolated across the wrap.
-func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> ArrayMesh:
+func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dictionary:
 	var glass_stations: Array = []
 	var tops := PackedFloat32Array()
 	var run_starts := PackedInt32Array()
@@ -1564,9 +1576,33 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Array
 		loop_pos.append(glass_stations[from].pos as Vector2)
 	for i: int in run_starts.size():
 		run_starts[i] -= shift
-	return _perimeter_band_mesh(loop, half_thick, half_thick,
-			y_bot, y_bot + glass_height, true, true, loop_tops,
-			glass_pane_uvs(loop_pos, run_starts))
+	var pane_uvs: PackedVector2Array = glass_pane_uvs(loop_pos, run_starts)
+	return {
+		"mesh": _perimeter_band_mesh(loop, half_thick, half_thick,
+				y_bot, y_bot + glass_height, true, true, loop_tops, pane_uvs),
+		"positions": loop_pos,
+		"pane_uvs": pane_uvs,
+	}
+
+
+# Which pane stands nearest `at` (the rink's x, z): its number along the band,
+# the whole part of glass_pane_uvs' x across it.
+static func glass_pane_at(positions: PackedVector2Array, pane_uvs: PackedVector2Array,
+		at: Vector2) -> int:
+	var best_sq: float = INF
+	var best: float = 0.0
+	for i: int in positions.size() - 1:
+		var a: Vector2 = positions[i]
+		var b: Vector2 = positions[i + 1]
+		var span_sq: float = a.distance_squared_to(b)
+		if span_sq < 1e-8:
+			continue
+		var t: float = clampf((at - a).dot(b - a) / span_sq, 0.0, 1.0)
+		var d_sq: float = at.distance_squared_to(a.lerp(b, t))
+		if d_sq < best_sq:
+			best_sq = d_sq
+			best = lerpf(pane_uvs[i].x, pane_uvs[i + 1].x, t)
+	return floori(best)
 
 
 # Each station's place among the panes: x counts panes along the band, a seam

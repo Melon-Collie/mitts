@@ -125,7 +125,9 @@ signal pickup_claim_rejected_received
 signal poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3, blade_prev: Vector3)
 signal stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3)
 signal hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float)
-signal board_hit_received(position: Vector3, speed: float)
+# `impact` is the puck's speed square into the boards, which a glancing rim lacks
+# however fast it leaves them.
+signal board_hit_received(position: Vector3, speed: float, impact: float)
 signal goal_body_hit_received(position: Vector3, speed: float)
 signal post_hit_received(position: Vector3, speed: float)
 signal goalie_hit_received(position: Vector3, speed: float)
@@ -3027,13 +3029,15 @@ func set_input_batch_provider(provider: Callable) -> void:
 # (edge-latched per contact) and tiny, so reliable delivery costs nothing
 # measurable, and a cue arriving one retransmit late still beats one that never
 # arrives.
-func send_board_hit_to_all(position: Vector3, speed: float) -> void:
+func send_board_hit_to_all(position: Vector3, speed: float, impact: float) -> void:
 	for peer_id: int in connected_peer_ids():
-		notify_board_hit.rpc_id(peer_id, position, speed)
+		notify_board_hit.rpc_id(peer_id, position, speed, impact)
 
 @rpc("authority", "reliable")
-func notify_board_hit(position: Vector3, speed: float) -> void:
-	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: board_hit_received.emit(pos, spd), [position, speed], true)
+func notify_board_hit(position: Vector3, speed: float, impact: float) -> void:
+	NetworkSimManager.send(
+			func(pos: Vector3, spd: float, hit: float) -> void: board_hit_received.emit(pos, spd, hit),
+			[position, speed, impact], true)
 
 func send_goal_body_hit_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():

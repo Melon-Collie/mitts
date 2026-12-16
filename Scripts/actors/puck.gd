@@ -20,6 +20,10 @@ signal puck_hit_boards     # uncarried puck struck rink boards at meaningful spe
 signal puck_hit_goal_body  # uncarried puck struck net panel or skirt (non-pipe goal geometry)
 
 @export var max_speed: float = 38.0
+# How fast the puck was going square into the boards at the contact
+# puck_hit_boards last reported (m/s): a rim along them is near nothing, however
+# fast the puck. Host only.
+var board_impact_speed: float = 0.0
 @export var reattach_cooldown: float = 0.5
 @export var nudge_cooldown: float = 0.30  # short re-grab denial after a self nudge tap
 @export var ice_height: float = GameRules.PUCK_COLLISION_HALF_HEIGHT  # disc bottom rests on y=0
@@ -1181,9 +1185,9 @@ func _drive_analytic(dt: float) -> void:
 	# board, so a centre-based test would report the thud a radius late — and for a
 	# glancing rim, sometimes not at all.
 	var raw := Vector2(prev.x + incoming.x * dt, prev.z + incoming.z * dt)
-	var touched_boards: bool = raw.distance_to(
-			GameRules.clamp_to_rink_inner(raw, GameRules.PUCK_COLLISION_RADIUS)) > 0.001 \
-			and incoming_speed >= 1.0
+	var past_boards: Vector2 = raw - GameRules.clamp_to_rink_inner(
+			raw, GameRules.PUCK_COLLISION_RADIUS)
+	var touched_boards: bool = past_boards.length() > 0.001 and incoming_speed >= 1.0
 
 	# 4) Commit. The puck can never sit below the ice — pins the grounded
 	# `position.y = ice_height`, and catches a goalie eject / save whose normal drove the
@@ -1201,6 +1205,8 @@ func _drive_analytic(dt: float) -> void:
 	# Order matters — the goalie touch is queued before the catch, because the
 	# controller relies on that sequence to transition the catching goalie first.
 	if touched_boards and not _contact_latch_boards:
+		board_impact_speed = maxf(
+				Vector2(incoming.x, incoming.z).dot(past_boards.normalized()), 0.0)
 		_queue_contact_event(ContactEvent.BOARDS)
 	if touched_post and not _contact_latch_post:
 		_queue_contact_event(ContactEvent.POST)

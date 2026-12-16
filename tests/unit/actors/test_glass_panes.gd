@@ -44,6 +44,18 @@ func test_the_rinks_glass_has_a_seam_on_each_height_step() -> void:
 	assert_gt(step_verts, 0)
 
 
+func test_a_point_on_the_glass_finds_the_pane_it_stands_in() -> void:
+	var positions := PackedVector2Array([
+			Vector2(0.0, 0.0), Vector2(6.0, 0.0), Vector2(6.0, 0.0), Vector2(6.0, 6.0)])
+	var uvs: PackedVector2Array = HockeyRink.glass_pane_uvs(positions, PackedInt32Array([0, 2]))
+	var width: float = uvs[0].y
+	assert_eq(HockeyRink.glass_pane_at(positions, uvs, Vector2(width * 0.5, 0.1)), 0)
+	assert_eq(HockeyRink.glass_pane_at(positions, uvs, Vector2(width * 2.5, -0.1)), 2)
+	var first_run: int = roundi(uvs[1].x)
+	assert_eq(HockeyRink.glass_pane_at(positions, uvs, Vector2(6.1, uvs[3].y * 1.5)),
+			first_run + 1, "round the corner, in the second run")
+
+
 func _glass_arrays(rink: HockeyRink) -> Array:
 	var shader: Shader = preload("res://Shaders/rink_glass.gdshader")
 	for child: Node in rink.get_children():

@@ -5,11 +5,22 @@ extends Node3D
 # the glass rattles where he hit it (rink_glass.gdshader's rattle), and snow
 # kicks up off the foot of the boards below. One emitter and one rattle at a
 # time: a second check restarts both where it landed.
+#
+# A puck driven into the glass rattles the one pane it struck, on a rattle of
+# its own, so it never cuts a check's short.
 
 # How long the glass rattles, at full and at the softest heard check.
 const RATTLE_TIME_HARD: float = 0.9
 const RATTLE_TIME_SOFT: float = 0.5
 const RATTLE_STRENGTH_SOFT: float = 0.35
+
+# The puck's speed square into the glass (m/s) that first shakes a pane, and
+# that shakes it all it will. A rim along the glass has next to none.
+const PUCK_RATTLE_MIN_M_S: float = 9.0
+const PUCK_RATTLE_FULL_M_S: float = 30.0
+const PUCK_RATTLE_TIME_SOFT: float = 0.25
+const PUCK_RATTLE_TIME_HARD: float = 0.55
+const PUCK_RATTLE_STRENGTH_SOFT: float = 0.3
 
 const PUFF_AMOUNT_SOFT: int = 28
 const PUFF_AMOUNT_HARD: int = 70
@@ -24,6 +35,8 @@ var _puff: CPUParticles3D = null
 # lasts. Stepped on RenderClock, so a held replay frame holds the glass too.
 var _rattle_t: float = 1.0
 var _rattle_span: float = RATTLE_TIME_HARD
+var _puck_rattle_t: float = 1.0
+var _puck_rattle_span: float = PUCK_RATTLE_TIME_HARD
 
 
 func setup(glass: ShaderMaterial) -> void:
@@ -47,6 +60,27 @@ func fire(contact: Vector3, t: float) -> void:
 	_puff.restart()
 
 
+# How hard a puck shakes the pane it strikes, 0..1, from its speed square into
+# it; under zero is a touch that shakes nothing.
+static func puck_rattle_intensity(impact: float) -> float:
+	return inverse_lerp(PUCK_RATTLE_MIN_M_S, PUCK_RATTLE_FULL_M_S,
+			minf(impact, PUCK_RATTLE_FULL_M_S))
+
+
+# `contact` is where the puck met the glass, in the rink's frame, `pane` the
+# pane it met (HockeyRink.glass_pane_at) and `impact` its speed square into it.
+func puck_struck_glass(contact: Vector3, pane: int, impact: float) -> void:
+	var t: float = puck_rattle_intensity(impact)
+	if t < 0.0 or _glass == null:
+		return
+	_glass.set_shader_parameter(&"puck_rattle_pos", contact)
+	_glass.set_shader_parameter(&"puck_rattle_pane", float(pane) + 0.5)
+	_glass.set_shader_parameter(&"puck_rattle_strength", lerpf(PUCK_RATTLE_STRENGTH_SOFT, 1.0, t))
+	_puck_rattle_span = lerpf(PUCK_RATTLE_TIME_SOFT, PUCK_RATTLE_TIME_HARD, t)
+	_set_puck_rattle(0.0)
+	set_process(true)
+
+
 func _rattle(contact: Vector3, t: float) -> void:
 	if _glass == null:
 		return
@@ -58,8 +92,12 @@ func _rattle(contact: Vector3, t: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_set_rattle(minf(_rattle_t + delta * RenderClock.rate / _rattle_span, 1.0))
-	if _rattle_t >= 1.0:
+	var step: float = delta * RenderClock.rate
+	if _rattle_t < 1.0:
+		_set_rattle(minf(_rattle_t + step / _rattle_span, 1.0))
+	if _puck_rattle_t < 1.0:
+		_set_puck_rattle(minf(_puck_rattle_t + step / _puck_rattle_span, 1.0))
+	if _rattle_t >= 1.0 and _puck_rattle_t >= 1.0:
 		set_process(false)
 
 
@@ -68,12 +106,18 @@ func stop_rattle() -> void:
 	if _glass == null:
 		return
 	_set_rattle(1.0)
+	_set_puck_rattle(1.0)
 	set_process(false)
 
 
 func _set_rattle(v: float) -> void:
 	_rattle_t = v
 	_glass.set_shader_parameter(&"rattle_t", v)
+
+
+func _set_puck_rattle(v: float) -> void:
+	_puck_rattle_t = v
+	_glass.set_shader_parameter(&"puck_rattle_t", v)
 
 
 func _make_puff() -> CPUParticles3D:
