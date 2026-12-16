@@ -9,6 +9,8 @@ const PACE: float = 25.0
 
 var _puck: Puck = null
 var _hits: int = 0
+# Puck.contact_speed as the boards' signal was heard.
+var _heard_at: float = 0.0
 
 
 func before_each() -> void:
@@ -19,7 +21,9 @@ func before_each() -> void:
 	_puck.set_server_mode(true)
 	_puck.set_goalie_provider(func() -> Array: return [])
 	_hits = 0
-	_puck.puck_hit_boards.connect(func() -> void: _hits += 1)
+	_puck.puck_hit_boards.connect(func() -> void:
+		_hits += 1
+		_heard_at = _puck.contact_speed)
 
 
 # Sends the puck from beside the east boards at `angle_deg` off square to them
@@ -56,5 +60,5 @@ func test_the_contact_reports_the_pace_the_puck_met_the_boards_at() -> void:
 	for angle: float in [0.0, 80.0]:
 		_hits = 0
 		_impact_at(angle)
-		assert_between(_puck.board_contact_speed, PACE * 0.95, PACE, "%d° off square" % angle)
-		assert_lt(_puck.linear_velocity.length(), _puck.board_contact_speed)
+		assert_between(_heard_at, PACE * 0.95, PACE, "%d° off square" % angle)
+		assert_lt(_puck.linear_velocity.length(), _heard_at)

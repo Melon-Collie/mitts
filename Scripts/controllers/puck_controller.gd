@@ -1656,6 +1656,8 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 	_pred_cue_frame_ms = now_ms
 	# Span-wide contact occurrence (any tick of THIS re-predict), compared
 	# against last frame's span by the latches above to fire each cue once.
+	# Every cue carries the pace the puck met the thing at (tick_vel_in), as the
+	# host's does (Puck.contact_speed): its pace after is the rebound's.
 	var span_post: bool = false
 	var span_net: bool = false
 	var span_boards: bool = false
@@ -1671,13 +1673,13 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 		if tick_post and not span_post:
 			span_post = true
 			if not _pred_cue_post_prev:
-				predicted_post_contact.emit(pos, vel.length())
+				predicted_post_contact.emit(pos, tick_vel_in.length())
 		# Net gate mirrors the host drive: only a puck arriving with real pace
 		# (>= 1 m/s) reads as a net-frame thump.
 		if tick_net and not span_net and tick_vel_in.length() >= 1.0:
 			span_net = true
 			if not _pred_cue_net_prev:
-				predicted_net_contact.emit(pos, vel.length())
+				predicted_net_contact.emit(pos, tick_vel_in.length())
 		# Board carom: the host's own read of it.
 		if not span_boards and PuckBoardContactRules.into_boards_speed(
 				tick_prev, tick_vel_in, dt) != PuckBoardContactRules.NO_CONTACT:
@@ -1704,9 +1706,6 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 			pos = _predict_goalie_contact.point \
 					+ _predict_goalie_contact.normal * _predict_goalie_contact.depth
 			span_goalie = true
-			# Cue speed is the INCOMING pace (the hold zeroes vel, and the save
-			# outcome — deaden vs live rebound — is host-only), so a hard shot
-			# into the pads thuds like one instead of always playing the floor.
 			if not _pred_cue_goalie_prev:
 				predicted_goalie_contact.emit(pos, tick_vel_in.length())
 			vel = Vector3.ZERO

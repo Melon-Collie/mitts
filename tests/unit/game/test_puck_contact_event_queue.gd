@@ -109,3 +109,15 @@ func test_on_body_block_defers_its_signal_to_the_drain() -> void:
 	assert_eq(blocked.size(), 0, "on_body_block must not emit synchronously")
 	scene_puck.drain_contact_events()
 	assert_eq(blocked, [blocker] as Array[Skater])
+
+
+func test_each_contact_is_heard_with_the_speed_it_was_queued_at() -> void:
+	# Two contacts drained together, as after a frame of two ticks: each
+	# listener must read its own contact's pace, not the later one's.
+	var heard: Array[float] = []
+	puck.puck_touched_post.connect(func() -> void: heard.append(puck.contact_speed))
+	puck.puck_hit_boards.connect(func() -> void: heard.append(puck.contact_speed))
+	puck._queue_contact_event(Puck.ContactEvent.POST, null, null, 31.0)
+	puck._queue_contact_event(Puck.ContactEvent.BOARDS, null, null, 12.0)
+	puck.drain_contact_events()
+	assert_eq(heard, [31.0, 12.0] as Array[float])

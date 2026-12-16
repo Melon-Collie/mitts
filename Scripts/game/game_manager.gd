@@ -2428,14 +2428,14 @@ func _wire_sound_signals() -> void:
 			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	if NetworkManager.is_host:
 		puck.puck_hit_boards.connect(func() -> void:
-			var spd: float = puck.board_contact_speed
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManagerScript.board_contact_sound(puck.get_puck_position()), puck.get_puck_position(), _puck_speed_volume(spd), 0.05)
 			puck.fire_board_impact_vfx(spd)
 			puck_marked_boards.emit(puck.get_puck_position(), spd, puck.board_impact_speed)
 			NetworkManager.send_board_hit_to_all(puck.get_puck_position(), spd, puck.board_impact_speed)
 			_record_replay_audio_event("puck_boards", puck.get_puck_position(), spd))
 		puck.puck_hit_goal_body.connect(func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, puck.get_puck_position(), _puck_speed_volume(spd), 0.06)
 			NetworkManager.send_goal_body_hit_to_all(puck.get_puck_position(), spd)
 			_record_replay_audio_event("puck_goal_body", puck.get_puck_position(), spd))
@@ -2514,7 +2514,7 @@ func _wire_sound_signals() -> void:
 				_local_strip_cue_at = NetworkManager.local_time())
 	puck.puck_touched_goalie.connect(
 		func(_g: Goalie) -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, puck.get_puck_position(), _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
 			_local_goalie_cue_at = NetworkManager.local_time()
 			if NetworkManager.is_host:
@@ -2522,7 +2522,7 @@ func _wire_sound_signals() -> void:
 				_record_replay_audio_event("puck_goalie", puck.get_puck_position(), spd))
 	puck.puck_touched_post.connect(
 		func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_POST, puck.get_puck_position(), _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
 			puck.fire_post_ping_vfx(spd)
 			_local_post_cue_at = NetworkManager.local_time()

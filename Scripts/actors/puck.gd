@@ -20,10 +20,12 @@ signal puck_hit_boards     # uncarried puck struck rink boards at meaningful spe
 signal puck_hit_goal_body  # uncarried puck struck net panel or skirt (non-pipe goal geometry)
 
 @export var max_speed: float = 38.0
-# The contact puck_hit_boards last reported, host only (m/s): the puck's speed
-# as it met the boards, and how much of it was square into them. A rim along
-# them has next to none of the second, however fast the puck.
-var board_contact_speed: float = 0.0
+# The puck's speed as it met what it struck (m/s), for the boards, post, net and
+# goalie contacts, and good while that contact's signal is being emitted. Its
+# velocity by then is the rebound's, and a hard hit dies on what it strikes.
+var contact_speed: float = 0.0
+# How much of the speed it last met the boards at was square into them (m/s): a
+# rim along them has next to none, however fast the puck. Host only.
 var board_impact_speed: float = 0.0
 @export var reattach_cooldown: float = 0.5
 @export var nudge_cooldown: float = 0.30  # short re-grab denial after a self nudge tap
@@ -292,6 +294,7 @@ func drain_contact_events() -> void:
 		# also compares == null, so a shared null-or-valid check can't tell an
 		# intentionally payload-less event from a stale one).
 		var obj: Variant = _event_objs_a[i]
+		contact_speed = _event_floats[i]
 		match _event_types[i]:
 			ContactEvent.BOARDS:
 				puck_hit_boards.emit()
@@ -852,7 +855,7 @@ func apply_goalie_poke_check(blade_pos: Vector3, blade_vel: Vector3) -> void:
 # along the ice at `velocity`, a touch of his gear as any contact with it is.
 func apply_goalie_clear(goalie: Goalie, velocity: Vector3) -> void:
 	linear_velocity = Vector3(velocity.x, 0.0, velocity.z)
-	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie)
+	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie, null, linear_velocity.length())
 
 # Stick-lift strip: unlike a poke (which squirts the puck off the blade contact),
 # a lifted stick just leaves the puck where it was being carried — so it keeps
@@ -1199,16 +1202,15 @@ func _drive_analytic(dt: float) -> void:
 	# controller relies on that sequence to transition the catching goalie first.
 	if touched_boards and not _contact_latch_boards:
 		board_impact_speed = into_boards
-		board_contact_speed = incoming_speed
-		_queue_contact_event(ContactEvent.BOARDS)
+		_queue_contact_event(ContactEvent.BOARDS, null, null, incoming_speed)
 	if touched_post and not _contact_latch_post:
-		_queue_contact_event(ContactEvent.POST)
+		_queue_contact_event(ContactEvent.POST, null, null, incoming_speed)
 	if touched_net and not _contact_latch_net:
-		_queue_contact_event(ContactEvent.NET)
+		_queue_contact_event(ContactEvent.NET, null, null, incoming_speed)
 	if emit_goalie != null:
-		_queue_contact_event(ContactEvent.GOALIE_TOUCH, emit_goalie)
+		_queue_contact_event(ContactEvent.GOALIE_TOUCH, emit_goalie, null, incoming_speed)
 	if emit_caught != null:
-		_queue_contact_event(ContactEvent.GOALIE_CATCH, emit_caught)
+		_queue_contact_event(ContactEvent.GOALIE_CATCH, emit_caught, null, incoming_speed)
 	_contact_latch_boards = touched_boards
 	_contact_latch_post = touched_post
 	_contact_latch_net = touched_net
