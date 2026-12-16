@@ -131,7 +131,8 @@ signal puck_out_of_play()
 # The authoritative board hit on every peer — the host's own, a client's from the
 # host — never a client's predicted one, so a mark is left only where every peer
 # agrees the puck struck.
-# `speed` is the puck's as it left the boards, `impact` its speed square into them.
+# `speed` is the puck's as it met the boards, `impact` how much of it was square
+# into them.
 signal puck_marked_boards(position: Vector3, speed: float, impact: float)
 # Emitted on every peer when an NHL-rule stoppage fires. Same role as
 # puck_out_of_play but lets HUD differentiate the toast text. Hosts emit
@@ -2427,7 +2428,7 @@ func _wire_sound_signals() -> void:
 			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	if NetworkManager.is_host:
 		puck.puck_hit_boards.connect(func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.board_contact_speed
 			SoundManager.play_world(SoundManagerScript.board_contact_sound(puck.get_puck_position()), puck.get_puck_position(), _puck_speed_volume(spd), 0.05)
 			puck.fire_board_impact_vfx(spd)
 			puck_marked_boards.emit(puck.get_puck_position(), spd, puck.board_impact_speed)

@@ -125,8 +125,8 @@ signal pickup_claim_rejected_received
 signal poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3, blade_prev: Vector3)
 signal stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3)
 signal hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float)
-# `impact` is the puck's speed square into the boards, which a glancing rim lacks
-# however fast it leaves them.
+# `speed` is the puck's as it met the boards; `impact` is how much of it was
+# square into them, which a glancing rim lacks however fast it is.
 signal board_hit_received(position: Vector3, speed: float, impact: float)
 signal goal_body_hit_received(position: Vector3, speed: float)
 signal post_hit_received(position: Vector3, speed: float)

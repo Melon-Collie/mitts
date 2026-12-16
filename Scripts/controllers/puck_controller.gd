@@ -1678,16 +1678,12 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 			span_net = true
 			if not _pred_cue_net_prev:
 				predicted_net_contact.emit(pos, vel.length())
-		# Board carom: the host's own feedback read — the raw (un-reflected)
-		# full-tick XZ position crossing the inner boundary with into-board
-		# pace (see Puck._drive_analytic's touched_boards).
-		if not span_boards and tick_vel_in.length() >= 1.0:
-			var raw := Vector2(tick_prev.x + tick_vel_in.x * dt, tick_prev.z + tick_vel_in.z * dt)
-			if raw.distance_to(GameRules.clamp_to_rink_inner(
-					raw, GameRules.PUCK_COLLISION_RADIUS)) > 0.001:
-				span_boards = true
-				if not _pred_cue_boards_prev:
-					predicted_board_contact.emit(pos, vel.length())
+		# Board carom: the host's own read of it.
+		if not span_boards and PuckBoardContactRules.into_boards_speed(
+				tick_prev, tick_vel_in, dt) != PuckBoardContactRules.NO_CONTACT:
+			span_boards = true
+			if not _pred_cue_boards_prev:
+				predicted_board_contact.emit(pos, tick_vel_in.length())
 		# Goalie stop: tested over the tick's chord (cheaper than the host's
 		# per-sub-step interleave; the stop is cosmetic holding, not a response,
 		# so chord-level timing is enough). The goalie pose used is the client's

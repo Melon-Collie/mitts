@@ -48,3 +48,13 @@ func test_a_rim_carries_only_its_share_square_to_them() -> void:
 	assert_gt(_hits, 0, "the control: it reached the boards")
 	assert_between(impact, 0.0, PACE * cos(deg_to_rad(80.0)) * 1.05)
 	assert_lt(impact, BoardCheckVFX.PUCK_RATTLE_MIN_M_S, "a rim at a shot's pace shakes no pane")
+
+
+func test_the_contact_reports_the_pace_the_puck_met_the_boards_at() -> void:
+	# A hard square hit dies on the boards, so its pace after the bounce would
+	# make its thud the quietest.
+	for angle: float in [0.0, 80.0]:
+		_hits = 0
+		_impact_at(angle)
+		assert_between(_puck.board_contact_speed, PACE * 0.95, PACE, "%d° off square" % angle)
+		assert_lt(_puck.linear_velocity.length(), _puck.board_contact_speed)

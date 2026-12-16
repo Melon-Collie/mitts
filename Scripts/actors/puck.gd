@@ -20,9 +20,10 @@ signal puck_hit_boards     # uncarried puck struck rink boards at meaningful spe
 signal puck_hit_goal_body  # uncarried puck struck net panel or skirt (non-pipe goal geometry)
 
 @export var max_speed: float = 38.0
-# How fast the puck was going square into the boards at the contact
-# puck_hit_boards last reported (m/s): a rim along them is near nothing, however
-# fast the puck. Host only.
+# The contact puck_hit_boards last reported, host only (m/s): the puck's speed
+# as it met the boards, and how much of it was square into them. A rim along
+# them has next to none of the second, however fast the puck.
+var board_contact_speed: float = 0.0
 var board_impact_speed: float = 0.0
 @export var reattach_cooldown: float = 0.5
 @export var nudge_cooldown: float = 0.30  # short re-grab denial after a self nudge tap
@@ -1176,18 +1177,10 @@ func _drive_analytic(dt: float) -> void:
 			if _save_result.caught and emit_caught == null:
 				emit_caught = _goalie_contact.goalie as Goalie
 			touched_goalie = true
-	# Board feedback: a real carom is the raw (un-reflected) full-tick position crossing the
-	# boundary with into-board pace — a puck sliding parallel doesn't fire. Latched like the
-	# other contacts (a rim-around can re-cross the raw boundary every tick of the curve —
-	# one carom must read as one thud, not a per-tick burst).
-	# Inset by the disc's radius, matching where the carom actually resolves
-	# (AITrajectory._step's board_margin): contact is the puck's EDGE meeting the
-	# board, so a centre-based test would report the thud a radius late — and for a
-	# glancing rim, sometimes not at all.
-	var raw := Vector2(prev.x + incoming.x * dt, prev.z + incoming.z * dt)
-	var past_boards: Vector2 = raw - GameRules.clamp_to_rink_inner(
-			raw, GameRules.PUCK_COLLISION_RADIUS)
-	var touched_boards: bool = past_boards.length() > 0.001 and incoming_speed >= 1.0
+	# Latched like the other contacts: a rim-around strikes the boards on every
+	# tick of the curve, and one carom must read as one thud.
+	var into_boards: float = PuckBoardContactRules.into_boards_speed(prev, incoming, dt)
+	var touched_boards: bool = into_boards != PuckBoardContactRules.NO_CONTACT
 
 	# 4) Commit. The puck can never sit below the ice — pins the grounded
 	# `position.y = ice_height`, and catches a goalie eject / save whose normal drove the
@@ -1205,8 +1198,8 @@ func _drive_analytic(dt: float) -> void:
 	# Order matters — the goalie touch is queued before the catch, because the
 	# controller relies on that sequence to transition the catching goalie first.
 	if touched_boards and not _contact_latch_boards:
-		board_impact_speed = maxf(
-				Vector2(incoming.x, incoming.z).dot(past_boards.normalized()), 0.0)
+		board_impact_speed = into_boards
+		board_contact_speed = incoming_speed
 		_queue_contact_event(ContactEvent.BOARDS)
 	if touched_post and not _contact_latch_post:
 		_queue_contact_event(ContactEvent.POST)

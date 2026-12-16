@@ -608,6 +608,7 @@ here whenever you bump, in the same format.
 #      builds must be refused. Replay FORMAT_VERSION unchanged: the replay's
 #      new "board_slam" event is a kind an older reader skips.
 # v112: notify_board_hit carries the puck's speed square into the boards beside
-#      the speed it left them at, so every screen rattles the glass for a puck
-#      driven into it and not for one rimmed along it. RPC signature change;
-#      mixed builds must be refused. Replay FORMAT_VERSION unchanged.
+#      its speed, so every screen rattles the glass for a puck driven into it
+#      and not for one rimmed along it; and that speed is now the puck's as it
+#      met the boards, not as it left them. RPC signature change; mixed builds
+#      must be refused. Replay FORMAT_VERSION unchanged.
