@@ -30,7 +30,7 @@ var contact_speed: float = 0.0
 # rim along them has next to none, however fast the puck. Host only.
 var board_impact_speed: float = 0.0
 @export var reattach_cooldown: float = 0.5
-@export var nudge_cooldown: float = 0.30  # short re-grab denial after a self nudge tap
+@export var nudge_cooldown: float = 0.18  # short re-grab denial after a self nudge tap
 @export var ice_height: float = GameRules.PUCK_COLLISION_HALF_HEIGHT  # disc bottom rests on y=0
 @export var pickup_max_speed: float = 8.0
 # Catch ceiling in the RECEIVER'S frame (puck velocity − skater velocity): 22 ≈

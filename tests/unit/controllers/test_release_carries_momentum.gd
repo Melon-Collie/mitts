@@ -41,6 +41,7 @@ func before_each() -> void:
 	_controller.set_process(false)
 	_controller.set_physics_process(false)
 	_controller.puck_release_requested.connect(_on_release)
+	_controller.nudge_requested.connect(_on_nudge)
 	_input = InputState.new()
 	_input.host_timestamp = 10.0
 	_released.clear()
@@ -49,6 +50,11 @@ func before_each() -> void:
 
 func _on_release(direction: Vector3, power: float, _is_slapper: bool) -> void:
 	_released.append(direction * power)
+	_velocity_at_release = _skater.velocity
+
+
+func _on_nudge(velocity: Vector3) -> void:
+	_released.append(velocity)
 	_velocity_at_release = _skater.velocity
 
 
@@ -61,6 +67,7 @@ func _tick(count: int, move: Vector2) -> void:
 		_controller._process_input(_input, DT)
 		_skater._physics_process(DT)
 		_input.quick_pass_pressed = false
+		_input.stick_lift_pressed = false
 		_input.shoot_pressed = false
 
 
@@ -108,3 +115,34 @@ func test_a_tapped_wrister_in_stride_lands_no_harder_than_the_floor_or_the_strid
 			maxf(_controller.min_wrister_power, _velocity_at_release.length()) + 0.05,
 			"the hands cushion the softest touch to the standing floor, or let it ride")
 
+
+
+func _nudge_after(move: Vector2) -> Vector3:
+	_tick(120, move)
+	_input.stick_lift_pressed = true
+	_tick(1, move)
+	assert_eq(_released.size(), 1, "the nudge went")
+	return _released[0] if not _released.is_empty() else Vector3.ZERO
+
+
+func test_a_nudge_in_stride_is_the_same_tap_in_the_carriers_frame() -> void:
+	var r: Vector3 = _nudge_after(Vector2(0.0, -1.0))
+	assert_gt(_velocity_at_release.length(), 4.0, "the skater is moving")
+	var tap: Vector3 = r - Vector3(_velocity_at_release.x, 0.0, _velocity_at_release.z)
+	assert_almost_eq(tap.length(), _controller.nudge_speed, 0.01)
+	assert_eq(r.y, 0.0, "a nudge stays on the ice")
+
+
+func test_a_nudge_goes_from_the_puck_toward_the_cursor() -> void:
+	_tick(30, Vector2.ZERO)
+	var puck_at: Vector3 = _skater.get_blade_contact_global()
+	var cursor: Vector3 = _skater.global_position + AHEAD
+	_input.stick_lift_pressed = true
+	_tick(1, Vector2.ZERO)
+	assert_eq(_released.size(), 1, "the nudge went")
+	if _released.is_empty():
+		return
+	var aim := Vector2(cursor.x - puck_at.x, cursor.z - puck_at.z).normalized()
+	var r: Vector3 = _released[0]
+	assert_almost_eq(Vector2(r.x, r.z).normalized().dot(aim), 1.0, 0.001)
+	assert_almost_eq(r.length(), _controller.nudge_speed, 0.01)

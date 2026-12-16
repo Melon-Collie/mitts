@@ -361,21 +361,13 @@ var max_blade_accel: float = 250.0
 var blade_inertia_exponent: float = 1.6
 
 # ── Nudge (self-tap, nutmeg setup) ────────────────────────────────────────────
-# Tap the deflect button (Q) while carrying in plain SKATING_WITH_PUCK to push the puck a
-# tiny amount off the blade — a self-pass for threading the puck between a
-# defender's legs (the body block only covers the torso now, so a grounded puck
-# slips under). The released puck inherits the skater's horizontal velocity plus
-# a small nudge along the blade's current motion direction, so RELATIVE to the
-# carrier it's just a soft tap in the stick's sweep direction — keep skating and
-# you re-collect it. nudge_speed is that relative tap speed (m/s).
-var nudge_speed: float = 2.2
-
-# Fraction of the carrier's horizontal momentum the nudged puck inherits. Below
-# 1.0 the puck drifts back RELATIVE to the carrier while skating (faster skating
-# → bigger drift), opening the nutmeg gap instead of the puck keeping perfect
-# pace. Stationary it's a no-op (skater velocity ~ 0). Keep close to 1.0 so the
-# carrier can still re-collect after the gap opens.
-var nudge_velocity_retain: float = 0.85
+# Speed (m/s) the tapped puck leaves at in the carrier's own frame, at any
+# skating speed. A grounded puck passes under the body block's torso band, so
+# it threads a defender's legs or the carrier's own.
+var nudge_speed: float = 3.2
+# Cursor distance from the puck (m) inside which the puck→cursor line is the
+# blade's servo error, not an aim.
+const _NUDGE_AIM_DEAD_RADIUS_M: float = 0.1
 
 # ── Bottom-Hand IK Tuning ─────────────────────────────────────────────────────
 # The bottom hand is purely reactive: each tick it targets a point a short way
@@ -2098,7 +2090,7 @@ func _process_input(input: InputState, delta: float) -> void:
 	# re-emitting during reconcile (same discipline as _do_release).
 	if (input.stick_lift_pressed or _settle.unqueued == SkaterSettleGate.Press.NUDGE) \
 			and not _settle.settling and has_puck and _sm.get_state() == State.SKATING_WITH_PUCK:
-		_nudge()
+		_nudge(input)
 
 	var tick_start_velocity: Vector3 = skater.velocity
 	_apply_movement(input, delta)
@@ -2919,13 +2911,8 @@ func _pinned_puck_off_goalies(prev: Vector3, at: Vector3) -> Vector3:
 	return GoalieGearCollision.resolve(prev, at, at, GameRules.PUCK_COLLISION_RADIUS, boxes)
 
 
-# Nudge: the carrier taps the puck off the blade as a soft self-pass. The
-# released velocity is the skater's horizontal momentum plus a small push along
-# the blade's current sweep direction — so the puck keeps pace with the carrier
-# and only drifts a touch in the direction the stick was moving. Host-derived
-# from the carrier's authoritative velocity exactly like a shot (the signal
-# carries the host-computed velocity during remote-input replay, the
-# client-predicted velocity locally). Skips during reconcile replay.
+# Nudge: the carrier taps the puck off the blade as a soft self-pass. Emits the
+# release velocity; the host re-derives a remote player's from replayed input.
 signal nudge_requested(velocity: Vector3)
 # He crashed into the boards (_on_boards_slammed) at `contact` on the glass,
 # `force` on the body-check impact scale (his weight × his speed into them, as a
@@ -2934,23 +2921,19 @@ signal nudge_requested(velocity: Vector3)
 # for his own crash.
 signal crashed_into_boards(contact: Vector3, force: float, wall_out: Vector2)
 
-func _nudge() -> void:
+func _nudge(input: InputState) -> void:
 	if is_replaying:
 		return
-	var skater_vel := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
-	# Blade sweep RELATIVE to the carrier: the absolute blade world velocity minus
-	# the skater's own translation. Using the absolute velocity made the push
-	# collapse to the skating direction while moving (own velocity drowns out the
-	# sweep); subtracting it recovers the true stick-sweep direction so the cursor
-	# steers the nudge at speed exactly as it does standing still.
-	var blade_dir := skater.blade_world_velocity - Vector3(skater.velocity.x, 0.0, skater.velocity.z)
-	blade_dir.y = 0.0
-	var push := Vector3.ZERO
-	if blade_dir.length() > 0.01:
-		push = blade_dir.normalized() * nudge_speed
-	# Inherit slightly less than full momentum so the puck drifts back relative to
-	# the carrier while skating — that drift plus the sweep push is the nutmeg gap.
-	nudge_requested.emit(skater_vel * nudge_velocity_retain + push)
+	# Aimed in the carrier's frame, not on the ice: the cursor and the blade
+	# chasing it both ride with him, so the tap goes where his stick is going.
+	var puck_at: Vector3 = skater.get_blade_contact_global()
+	var aim := Vector2(input.mouse_world_pos.x - puck_at.x, input.mouse_world_pos.z - puck_at.z)
+	if aim.length() < _NUDGE_AIM_DEAD_RADIUS_M:
+		aim = Vector2(input.mouse_world_pos.x - skater.global_position.x,
+				input.mouse_world_pos.z - skater.global_position.z)
+	aim = aim.normalized()
+	nudge_requested.emit(Vector3(skater.velocity.x, 0.0, skater.velocity.z)
+			+ Vector3(aim.x, 0.0, aim.y) * nudge_speed)
 
 # ── Puck Signals ──────────────────────────────────────────────────────────────
 # `settle_until_ms`: the catch's settle deadline (settle_deadline_ms), 0 = clean.
