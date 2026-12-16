@@ -14,7 +14,8 @@ shader_type spatial;
 render_mode blend_premul_alpha, cull_disabled, specular_schlick_ggx;
 
 // rgb is the tint; a is how much it blocks head-on.
-uniform vec4 tint : source_color = vec4(0.85, 0.93, 1.0, 0.12);
+// Clear glass with the faint green its iron gives it.
+uniform vec4 tint : source_color = vec4(0.94, 0.97, 0.95, 0.1);
 // Godot's grazing reflectance is clamp(50 * F0, 0, 1), with F0 = 0.16 * SPECULAR².
 // Real glass (IOR ~1.5, F0 0.04) is SPECULAR 0.5. But in linear light the ice is
 // far brighter than the crowd behind the pane (eight spots on a white sheet,
@@ -33,11 +34,16 @@ uniform float pane_bottom_y;
 // cut edge: it is the line that tells you where the glass stops.
 uniform vec3 edge_colour : source_color = vec3(0.55, 0.85, 0.75);
 uniform float edge_strength : hint_range(0.0, 2.0) = 0.35;
+// The seam between two panes: their cut edges butted together, seen through the
+// glass as a line of the same green. Half its width, in metres.
+uniform float seam_half_width = 0.014;
+// How much of what is behind it a seam hides: two polished edges, not a post.
+uniform float seam_block : hint_range(0.0, 1.0) = 0.55;
 
 // A body driven into the boards rattles the pane (BoardCheckVFX): the glass
 // either side of where he hit it flexes back and forth, its whole height, and
 // dies away, its reflection swinging and the pane frosting and catching the
-// light as it goes. The pane is a few long flat quads, so this is drawn rather
+// light as it goes. The glass is a few long flat quads, so this is drawn rather
 // than bent. `rattle_t` runs 0 → 1 over the rattle; `rattle_pos` is where it
 // struck, in the rink's space.
 uniform vec3 rattle_pos = vec3(0.0, -100.0, 0.0);
@@ -92,6 +98,12 @@ void fragment() {
 
 	float top_edge = step(0.9, v_local_normal.y);
 
+	// UV.x counts panes along the band, UV.y is their width (HockeyRink).
+	float to_seam = abs(fract(UV.x + 0.5) - 0.5) * UV.y;
+	float seam_soft = max(fwidth(to_seam), 1e-4);
+	float seam = 1.0 - smoothstep(seam_half_width, seam_half_width + seam_soft, to_seam);
+	block = mix(block, max(block, seam_block), seam);
+
 	// The rattle: a damped swing of the pane near the hit, fading along it.
 	vec2 from_hit = v_local.xz - rattle_pos.xz;
 	float reach = 1.0 - smoothstep(0.0, RATTLE_REACH_M, length(from_hit));
@@ -113,5 +125,5 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = specular_strength;
 	ROUGHNESS = mix(roughness_clean, smudge_roughness, smudge);
-	EMISSION = edge_colour * edge_strength * top_edge + sheen;
+	EMISSION = edge_colour * edge_strength * max(top_edge, seam) + sheen;
 }

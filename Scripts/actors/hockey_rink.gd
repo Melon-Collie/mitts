@@ -80,7 +80,7 @@ extends Node3D
 	set(v):
 		glass_thickness = v
 		_rebuild()
-@export var glass_color: Color = Color(0.85, 0.93, 1.0, 0.12):
+@export var glass_color: Color = Color(0.94, 0.97, 0.95, 0.1):
 	set(v):
 		glass_color = v
 		_rebuild()
@@ -157,6 +157,9 @@ const CAP_RAIL_HEIGHT: float = 0.05
 # (renders both sides), and coplanar opaque-vs-double-sided-transparent
 # z-fights along the seam.
 const GLASS_LIFT: float = 0.001
+# The width a pane of glass is cut to: tempered rink shielding comes in 4 to 6 ft
+# panels. Each run's panes are the nearest width that divides it whole.
+const GLASS_PANE_WIDTH: float = 1.5
 # Recess the kickplate's bottom this far below the ice plane. The merged
 # perimeter band uses cull_disabled (renders both sides of every face), so
 # the bottom cap would z-fight the ice plane at y=0 if they were coplanar.
@@ -1379,12 +1382,14 @@ func _build_perimeter_stations(n: int) -> Array:
 # (both equal half-thickness for symmetric bands). Quads connect each
 # station to the next, with the last station wrapping back to stations[0]
 # so the band closes cleanly.
-# `tops`, when given, is each station's own y_top.
+# `tops`, when given, is each station's own y_top; `station_uvs` its own UV,
+# carried by every vertex the station emits.
 func _emit_perimeter_band_arrays(stations: Array,
 		inner_offset: float, outer_offset: float,
 		y_bot: float, y_top: float,
 		with_top_cap: bool, with_bottom_cap: bool,
-		tops: PackedFloat32Array = PackedFloat32Array()) -> Dictionary:
+		tops: PackedFloat32Array = PackedFloat32Array(),
+		station_uvs: PackedVector2Array = PackedVector2Array()) -> Dictionary:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -1424,8 +1429,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 		normals.append(inward_n[i])
 		normals.append(inward_n[i])
 		var u: float = float(i) / float(n)
-		uvs.append(Vector2(u, 1.0))
-		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+		uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 	for i in range(n):
 		var i_next: int = (i + 1) % n
 		var a: int = base + i * 2
@@ -1441,8 +1446,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 		normals.append(outward_n[i])
 		normals.append(outward_n[i])
 		var u: float = float(i) / float(n)
-		uvs.append(Vector2(u, 1.0))
-		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+		uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 	for i in range(n):
 		var i_next: int = (i + 1) % n
 		var a: int = base + i * 2
@@ -1459,8 +1464,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 			normals.append(Vector3.UP)
 			normals.append(Vector3.UP)
 			var u: float = float(i) / float(n)
-			uvs.append(Vector2(u, 1.0))
-			uvs.append(Vector2(u, 0.0))
+			uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+			uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 		for i in range(n):
 			var i_next: int = (i + 1) % n
 			var a: int = base + i * 2
@@ -1477,8 +1482,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 			normals.append(Vector3.DOWN)
 			normals.append(Vector3.DOWN)
 			var u: float = float(i) / float(n)
-			uvs.append(Vector2(u, 1.0))
-			uvs.append(Vector2(u, 0.0))
+			uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+			uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 		for i in range(n):
 			var i_next: int = (i + 1) % n
 			var a: int = base + i * 2
@@ -1495,10 +1500,11 @@ func _perimeter_band_mesh(stations: Array,
 		inner_offset: float, outer_offset: float,
 		y_bot: float, y_top: float,
 		with_top_cap: bool = true, with_bottom_cap: bool = true,
-		tops: PackedFloat32Array = PackedFloat32Array()) -> ArrayMesh:
+		tops: PackedFloat32Array = PackedFloat32Array(),
+		station_uvs: PackedVector2Array = PackedVector2Array()) -> ArrayMesh:
 	var data: Dictionary = _emit_perimeter_band_arrays(
 			stations, inner_offset, outer_offset, y_bot, y_top,
-			with_top_cap, with_bottom_cap, tops)
+			with_top_cap, with_bottom_cap, tops, station_uvs)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data.verts
@@ -1513,9 +1519,14 @@ func _perimeter_band_mesh(stations: Array,
 # The glass band: the end height wherever |z| is past NET_EDGE_Z, the side
 # height between. Each step is a station doubled on the side wall, one copy per
 # height, so the band steps straight up there.
+#
+# The band is cut into panes (glass_pane_uvs), a seam on every step. The loop
+# starts on a step, so the quad that closes it is the zero-length one between a
+# step's two copies and no pane coordinate is interpolated across the wrap.
 func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> ArrayMesh:
 	var glass_stations: Array = []
 	var tops := PackedFloat32Array()
+	var run_starts := PackedInt32Array()
 	var n: int = stations.size()
 	for i: int in n:
 		var a: Dictionary = stations[i]
@@ -1535,8 +1546,54 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Array
 			for side_z: float in [z - step, z + step]:
 				glass_stations.append({"pos": at, "inward": a.inward})
 				tops.append(_glass_top(side_z, y_bot))
-	return _perimeter_band_mesh(glass_stations, half_thick, half_thick,
-			y_bot, y_bot + glass_height, true, true, tops)
+			run_starts.append(glass_stations.size() - 1)
+	if run_starts.is_empty():
+		# No step to start on: close the loop on a copy of its first station.
+		glass_stations.append(glass_stations[0])
+		tops.append(tops[0])
+		run_starts.append(0)
+	var shift: int = run_starts[0]
+	var count: int = glass_stations.size()
+	var loop: Array = []
+	var loop_tops := PackedFloat32Array()
+	var loop_pos := PackedVector2Array()
+	for i: int in count:
+		var from: int = (i + shift) % count
+		loop.append(glass_stations[from])
+		loop_tops.append(tops[from])
+		loop_pos.append(glass_stations[from].pos as Vector2)
+	for i: int in run_starts.size():
+		run_starts[i] -= shift
+	return _perimeter_band_mesh(loop, half_thick, half_thick,
+			y_bot, y_bot + glass_height, true, true, loop_tops,
+			glass_pane_uvs(loop_pos, run_starts))
+
+
+# Each station's place among the panes: x counts panes along the band, a seam
+# at every whole number, and y is the width in metres of the panes in its run.
+# A run is the stretch from one entry of `run_starts` (ascending station
+# indices, the first 0) to the station before the next; it is cut into equal
+# panes as near GLASS_PANE_WIDTH as divide it whole.
+static func glass_pane_uvs(positions: PackedVector2Array,
+		run_starts: PackedInt32Array) -> PackedVector2Array:
+	var uvs := PackedVector2Array()
+	uvs.resize(positions.size())
+	var panes_before: int = 0
+	for r: int in run_starts.size():
+		var start: int = run_starts[r]
+		var end: int = (run_starts[r + 1] if r + 1 < run_starts.size() else positions.size()) - 1
+		var length: float = 0.0
+		for i: int in range(start, end):
+			length += positions[i].distance_to(positions[i + 1])
+		var panes: int = maxi(1, roundi(length / GLASS_PANE_WIDTH))
+		var along: float = 0.0
+		for i: int in range(start, end + 1):
+			if i > start:
+				along += positions[i].distance_to(positions[i - 1])
+			var share: float = along / length if length > 0.0 else 0.0
+			uvs[i] = Vector2(panes_before + share * panes, length / panes)
+		panes_before += panes
+	return uvs
 
 
 func _glass_top(z: float, y_bot: float) -> float:
