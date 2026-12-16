@@ -20,9 +20,11 @@ signal puck_hit_boards     # uncarried puck struck rink boards at meaningful spe
 signal puck_hit_goal_body  # uncarried puck struck net panel or skirt (non-pipe goal geometry)
 
 @export var max_speed: float = 38.0
-# The puck's speed as it met what it struck (m/s), for the boards, post, net and
-# goalie contacts, and good while that contact's signal is being emitted. Its
-# velocity by then is the rebound's, and a hard hit dies on what it strikes.
+# How hard the contact whose signal is being emitted was (m/s), good while it
+# is. For the boards, post, net, goalie and a body block it is the puck's speed
+# as it met them: its velocity by then is the rebound's, and a hard hit dies on
+# what it strikes. For a blade on the loose puck it is how far the blade changed
+# the puck's velocity, which is small for a tip and large for a swing.
 var contact_speed: float = 0.0
 # How much of the speed it last met the boards at was square into them (m/s): a
 # rim along them has next to none, however fast the puck. Host only.
@@ -573,11 +575,19 @@ func remove_skater_cooldown(skater: Skater) -> void:
 	_cooldown_timers.erase(skater.get_instance_id())
 
 # ── Physics ───────────────────────────────────────────────────────────────────
+# `before` is the puck's velocity as the blade met it; linear_velocity is
+# already what the blade left it with.
+func _queue_blade_touch(skater: Skater, before: Vector3) -> void:
+	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater, null,
+			(linear_velocity - before).length())
+
+
 func apply_blade_deflect(skater: Skater) -> void:
-	linear_velocity = deflect_exit(skater, linear_velocity, is_airborne())
+	var before: Vector3 = linear_velocity
+	linear_velocity = deflect_exit(skater, before, is_airborne())
 	var is_bobble: bool = linear_velocity.length() < bobble_speed_threshold
 	_set_cooldown(skater, bobble_cooldown if is_bobble else deflect_cooldown)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	_queue_blade_touch(skater, before)
 
 
 # The velocity a puck moving at `vel` leaves `skater`'s blade with on a deflect.
@@ -609,9 +619,10 @@ func _lofted(flat_vel: Vector3, skater: Skater, airborne: bool) -> Vector3:
 # A blade swung at the loose puck (Skater.hit_intent): struck off it rather
 # than caught, along the swing.
 func apply_blade_hit(skater: Skater) -> void:
-	linear_velocity = hit_exit(skater, linear_velocity, is_airborne())
+	var before: Vector3 = linear_velocity
+	linear_velocity = hit_exit(skater, before, is_airborne())
 	_set_cooldown(skater, deflect_cooldown)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	_queue_blade_touch(skater, before)
 
 
 func hit_exit(skater: Skater, vel: Vector3, airborne: bool) -> Vector3:
@@ -648,9 +659,10 @@ func _tip_face(skater: Skater, vel: Vector3) -> Vector3:
 # again for the full settle_max_s — never a shorter wait than holding the catch
 # would have cost him. Anyone else can.
 func apply_reception_bobble(skater: Skater) -> void:
-	linear_velocity = bobble_exit(skater, linear_velocity)
+	var before: Vector3 = linear_velocity
+	linear_velocity = bobble_exit(skater, before)
 	_set_cooldown(skater, settle_max_s)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	_queue_blade_touch(skater, before)
 
 
 func bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
@@ -668,9 +680,10 @@ func bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
 # StickCheckRules.TIE_BOBBLE_RETAIN of its pace, so the puck dies at the tied
 # player's feet. Deterministic — the face decides where, the tie decides how far.
 func apply_tied_bobble(skater: Skater) -> void:
-	linear_velocity = tied_bobble_exit(skater, linear_velocity)
+	var before: Vector3 = linear_velocity
+	linear_velocity = tied_bobble_exit(skater, before)
 	_set_cooldown(skater, bobble_cooldown)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	_queue_blade_touch(skater, before)
 
 
 func tied_bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
@@ -694,9 +707,10 @@ func on_body_block(blocker: Skater, contact_normal: Vector3) -> void:
 		return
 	if carrier != null:
 		return  # only deflect loose/airborne pucks, not carried ones
+	var met_at: float = linear_velocity.length()
 	linear_velocity = body_block_exit(blocker, linear_velocity, contact_normal)
 	_set_cooldown(blocker, body_block_cooldown)
-	_queue_contact_event(ContactEvent.BODY_BLOCK, blocker)
+	_queue_contact_event(ContactEvent.BODY_BLOCK, blocker, null, met_at)
 
 
 # The velocity a puck travelling at `vel` leaves `blocker`'s body with. Pure, so

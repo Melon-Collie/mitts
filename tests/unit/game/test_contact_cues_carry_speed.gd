@@ -37,8 +37,10 @@ func test_a_board_hit_also_carries_the_speed_into_the_boards() -> void:
 
 func test_the_received_speed_reaches_the_listener() -> void:
 	var heard: Array[float] = []
-	var listener := func(_pos: Vector3, spd: float) -> void: heard.append(spd)
+	var listener := func(_pos: Vector3, spd: float, left_at: float) -> void:
+		heard.append(spd)
+		heard.append(left_at)
 	NetworkManager.deflection_received.connect(listener)
-	NetworkManager.notify_deflection(Vector3.ZERO, 17.5)
+	NetworkManager.notify_deflection(Vector3.ZERO, 17.5, 4.0)
 	NetworkManager.deflection_received.disconnect(listener)
-	assert_eq(heard, [17.5] as Array[float])
+	assert_eq(heard, [17.5, 4.0] as Array[float])

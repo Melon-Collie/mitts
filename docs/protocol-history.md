@@ -609,7 +609,9 @@ here whenever you bump, in the same format.
 #      new "board_slam" event is a kind an older reader skips.
 # v112: notify_board_hit carries the puck's speed square into the boards beside
 #      its speed, so every screen rattles the glass for a puck driven into it
-#      and not for one rimmed along it. The speed the board, post, net and
-#      goalie cues carry is now the puck's as it met them, not as it left. RPC
-#      signature change; mixed builds must be refused. Replay FORMAT_VERSION
-#      unchanged.
+#      and not for one rimmed along it. The speed the board, post, net,
+#      goalie and body-block cues carry is now the puck's as it met them, not
+#      as it left. notify_deflection carries how far the blade changed the
+#      puck's velocity, and beside it the speed the puck left at, which still
+#      picks the cue's pitch. RPC signature changes; mixed builds must be
+#      refused. Replay FORMAT_VERSION unchanged.

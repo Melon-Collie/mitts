@@ -320,9 +320,12 @@ signal predicted_board_contact(position: Vector3, speed: float)
 signal predicted_goalie_contact(position: Vector3, speed: float)
 # Client: the local skater's own blade on the puck, as this client predicts it
 # (a redirect, a swing or a bobble off a loose puck; a poke off a carrier's
-# stick), with the puck's speed leaving. Each fires once, where the prediction
-# is seeded, and the host's broadcast of it is echo-suppressed the same way.
-signal predicted_blade_touch(position: Vector3, speed: float)
+# stick; his body in a shot's way). Each fires once, where the prediction is
+# seeded, and the host's broadcast of it is echo-suppressed the same way. Each
+# carries what the host's cue does (Puck.contact_speed): a blade touch how far
+# it changed the puck's velocity and the speed the puck left at, a strip the
+# speed it left at, a block the speed it arrived at.
+signal predicted_blade_touch(position: Vector3, speed: float, exit_speed: float)
 signal predicted_strip(position: Vector3, speed: float)
 signal predicted_body_block(position: Vector3, speed: float)
 signal predicted_lift(position: Vector3, speed: float)
@@ -1467,7 +1470,7 @@ func _predict_own_touch() -> bool:
 						_body_block_axis(body, prev_pos, _sim_pos)))
 		_own_touch_quiet_until = now + puck.body_block_cooldown
 		_seed_release_prediction(_sim_pos, off_body, true)
-		predicted_body_block.emit(_sim_pos, off_body.length())
+		predicted_body_block.emit(_sim_pos, _sim_vel.length())
 		return true
 	if not is_instance_valid(skater):
 		return false
@@ -1493,8 +1496,9 @@ func _predict_own_touch() -> bool:
 		Touch.BOBBLE:
 			exit_vel = puck.bobble_exit(skater, _sim_vel)
 			_own_touch_quiet_until = now + puck.settle_max_s
+	var change: float = (exit_vel - _sim_vel).length()
 	_seed_release_prediction(_sim_pos, exit_vel, true)
-	predicted_blade_touch.emit(_sim_pos, exit_vel.length())
+	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())
 	return true
 
 

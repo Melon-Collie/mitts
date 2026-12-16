@@ -131,7 +131,9 @@ signal board_hit_received(position: Vector3, speed: float, impact: float)
 signal goal_body_hit_received(position: Vector3, speed: float)
 signal post_hit_received(position: Vector3, speed: float)
 signal goalie_hit_received(position: Vector3, speed: float)
-signal deflection_received(position: Vector3, speed: float)
+# `speed` is how far the blade changed the puck's velocity (the cue's volume);
+# `exit_speed` is what the puck left at, which tells a bobble from a redirect.
+signal deflection_received(position: Vector3, speed: float, exit_speed: float)
 signal body_block_received(position: Vector3, speed: float)
 signal puck_strip_received(position: Vector3, speed: float)
 signal stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, target_peer_id: int, blade_curr: Vector3)
@@ -3063,13 +3065,16 @@ func send_goalie_hit_to_all(position: Vector3, speed: float) -> void:
 func notify_goalie_hit(position: Vector3, speed: float) -> void:
 	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: goalie_hit_received.emit(pos, spd), [position, speed], true)
 
-func send_deflection_to_all(position: Vector3, speed: float) -> void:
+func send_deflection_to_all(position: Vector3, speed: float, exit_speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
-		notify_deflection.rpc_id(peer_id, position, speed)
+		notify_deflection.rpc_id(peer_id, position, speed, exit_speed)
 
 @rpc("authority", "reliable")
-func notify_deflection(position: Vector3, speed: float) -> void:
-	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: deflection_received.emit(pos, spd), [position, speed], true)
+func notify_deflection(position: Vector3, speed: float, exit_speed: float) -> void:
+	NetworkSimManager.send(
+			func(pos: Vector3, spd: float, left_at: float) -> void:
+				deflection_received.emit(pos, spd, left_at),
+			[position, speed, exit_speed], true)
 
 func send_body_block_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
