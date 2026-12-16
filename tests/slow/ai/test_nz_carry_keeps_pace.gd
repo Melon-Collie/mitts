@@ -20,9 +20,14 @@ const Duel := preload("res://tests/unit/ai/duel_harness.gd")
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 const CARRIER := 1
 const DEFENDER := 201
-const WINDOW_S: float = 3.5
 const START_Z: float = 8.0
 const PACE_M_S: float = 7.5
+const ENTRY_PAST_LINE_M: float = 1.0
+# The trip to the line at the slowest pace the carry may bleed to: a defender
+# holding the line turns him across the ice first, and a carrier who works
+# round him without pulling up is still inside it.
+const WINDOW_S: float = (START_Z + GameRules.BLUE_LINE_Z + ENTRY_PAST_LINE_M) \
+		/ (0.5 * PACE_M_S)
 
 
 func _carry(gap: float, offset_x: float) -> Dictionary:
@@ -40,7 +45,7 @@ func _carry(gap: float, offset_x: float) -> Dictionary:
 			return out
 		var s: Object = duel._skater(CARRIER)
 		out["min_speed"] = minf(out["min_speed"], Vector2(s.vel.x, s.vel.z).length())
-		if duel.puck_pos.z < -GameRules.BLUE_LINE_Z - 1.0:
+		if duel.puck_pos.z < -GameRules.BLUE_LINE_Z - ENTRY_PAST_LINE_M:
 			out["entered"] = true
 			out["t"] = t * DT
 			return out
