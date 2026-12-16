@@ -732,8 +732,10 @@ func test_the_stand_never_closes_past_contact() -> void:
 	assert_between(onto_him, AIRolePressure.CONTACT_STAND_M - 0.001,
 			AIRolePressure.CONTACT_STAND_M + 0.3,
 			"a puck far past him: onto him, body to body; got %.2f" % onto_him)
-	assert_gte(_stand_off(away * 3.0, 0.75), AIRolePressure.CONTACT_STAND_M + 0.75 - 0.001,
-			"and a tier's standoff is still conceded")
+	assert_almost_eq(_stand_off(away * 3.0, 0.75), onto_him, 0.001,
+			"covered, a tier's standoff is not conceded: it holds the blade off a still puck")
+	assert_gte(_stand_off(away * 3.0, 0.75, true), _stand_off(away * 3.0, 0.0, true) + 0.75 - 0.001,
+			"the last man back still concedes it")
 
 
 func test_outside_our_zone_the_gap_stays_the_ladders() -> void:

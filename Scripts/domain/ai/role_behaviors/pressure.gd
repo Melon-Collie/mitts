@@ -97,7 +97,10 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 	# his, so the forechecker keeps the stick's gap beside him.
 	if covered or (forechecking and not AIStationSearch.too_close_to_teammate(
 			carrier_pos, our_team_excluding_self)):
-		gap = _gap_to_the_puck(ctx, carrier_pos, gap)
+		# Covered, the tier's standoff is not conceded: it would hold the blade
+		# off a puck he stands still with.
+		gap = _gap_to_the_puck(ctx, carrier_pos, gap,
+				0.0 if covered else ctx.pursuit_standoff_m)
 	# The stand is angled (AIDefensiveVerbs.carrier_stand), as BACK_STRONG's is.
 	var inside_dir := Vector3.ZERO
 	var inside_shade: float = 0.0
@@ -348,14 +351,15 @@ static func _off_his_line(ctx: RoleContext, ap: AICarrierApproach, depth: float)
 # (AIBotMechanics.STICK_HELD_M), from where I stand. Held to his body, a carrier with the puck
 # beside him or a carry's reach past him is a stick and more off it, and is
 # never played. Never nearer than contact, where a puck he shields is his
-# body's to play, and the tier's standoff is conceded either way.
-static func _gap_to_the_puck(ctx: RoleContext, carrier_pos: Vector3, gap: float) -> float:
+# body's to play; `standoff` is conceded on top of both.
+static func _gap_to_the_puck(ctx: RoleContext, carrier_pos: Vector3, gap: float,
+		standoff: float) -> float:
 	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
 		return gap
 	var pid: int = ctx.snapshot.puck_state.carrier_peer_id
 	if pid == -1 or ctx.team_id_by_peer.get(pid, -1) == ctx.team_id:
 		return gap
-	var onto_him: float = ctx.pursuit_standoff_m + CONTACT_STAND_M
+	var onto_him: float = standoff + CONTACT_STAND_M
 	var to_him := Vector2(carrier_pos.x - ctx.self_pos.x, carrier_pos.z - ctx.self_pos.z)
 	var dist: float = to_him.length()
 	if dist < 0.001:
@@ -367,7 +371,7 @@ static func _gap_to_the_puck(ctx: RoleContext, carrier_pos: Vector3, gap: float)
 	var beside_him: float = absf(off.x * to_him.y - off.y * to_him.x)
 	var in_reach: float = sqrt(maxf(AIBotMechanics.STICK_HELD_M * AIBotMechanics.STICK_HELD_M
 			- beside_him * beside_him, 0.0)) \
-			- past_him + ctx.pursuit_standoff_m
+			- past_him + standoff
 	return clampf(in_reach, onto_him, maxf(gap, onto_him))
 
 

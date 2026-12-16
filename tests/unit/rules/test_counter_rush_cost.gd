@@ -142,8 +142,8 @@ func test_a_lone_collector_is_no_outlet_for_himself() -> void:
 	var at_rest: Array[Vector3] = [Vector3.ZERO]
 	var league: Array = [null]
 	var lug: float = AIArrival.time_to_arrive(ahead[0], LOSS_POINT, Vector3.ZERO) \
-			+ LOSS_POINT.distance_to(AIActionScoring.counter_point_for(OUR_NET)) \
-					/ AIArrival.SKATER_REF_SPEED_M_S
+			+ AIArrival.time_to_arrive(LOSS_POINT,
+					AIActionScoring.counter_point_for(OUR_NET), Vector3.ZERO)
 	assert_almost_eq(AIActionScoring.counter_time(LOSS_POINT, OUR_NET, ahead, at_rest, league),
 			lug, 0.001, "nobody is ahead of him to feed")
 
@@ -170,7 +170,7 @@ func test_stretch_outlet_makes_the_deep_loss_dearer() -> void:
 	var with_stretch: float = _cost(partner, d1_deep, opponents_stretch)
 	var with_trailer: float = _cost(partner, d1_deep, opponents_trailer)
 	# Same covering set either way, so the whole difference is the CLOCK: the
-	# stretch counter must be at least half a second sooner (it measures ~0.83 s).
+	# stretch counter must be at least half a second sooner.
 	# Stated in time, not as a cost ratio, because the ratio is exp(dt / tau) and
 	# moves with READ_VALIDITY_TAU_S while the behavior does not.
 	assert_gt(with_stretch * AIActionScoring.delay_discount(STRETCH_LEAD_S),

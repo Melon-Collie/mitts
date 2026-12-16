@@ -2778,11 +2778,23 @@ func test_a_rim_from_our_half_that_runs_past_their_goal_line_untouched_ices() ->
 
 
 func test_a_man_of_theirs_up_the_wall_plays_the_rim_before_it_can_ice() -> void:
-	# Deep enough on the wall to get a stick on even the hardest rim: one nearer
-	# the red line is beaten by it and only catches it behind his net.
+	# On the wall beside it, he gets a stick on even the hardest rim.
 	var ctx: RoleContext = _wall_rim_ctx(12.0, [[6, 1, Vector3(-12.0, 0, -16.0)]])
 	assert_false(_rim_icings(ctx, AIRoleCarrier.new()).has(true),
 			"his touch comes first: a turnover where he meets it, not an icing")
+
+
+func test_a_man_on_the_wall_plays_the_rim_at_every_depth() -> void:
+	# The read is of the path's legs, not its samples: where along the wall he
+	# stands must not decide whether he is seen.
+	var missed: Array[float] = []
+	var z: float = 0.0
+	while z >= -22.0:
+		var ctx: RoleContext = _wall_rim_ctx(12.0, [[6, 1, Vector3(-12.0, 0, z)]])
+		if _rim_icings(ctx, AIRoleCarrier.new()).has(true):
+			missed.append(z)
+		z -= 0.5
+	assert_eq(missed, [] as Array[float], "depths the rim got by him at")
 
 
 func test_a_rim_released_past_centre_never_ices() -> void:

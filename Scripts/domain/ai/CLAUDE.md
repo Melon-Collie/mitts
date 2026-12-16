@@ -928,8 +928,10 @@ body (the cursor off the puck is a facing aim). So with the carrier inside our
 line the stand is taken where that blade is on the puck
 (`AIRolePressure._gap_to_the_puck`): no wider than the ladder's gap, which
 already reaches a puck held out toward him, and nearer for one held beside the
-carrier or past him, down to contact plus the tier's standoff, where a puck he
-shields is the body's to play. Held to his body, a carrier with the puck beside
+carrier or past him, down to contact, where a puck he shields is the body's to
+play. The tier's standoff is not conceded there (the forecheck's stand keeps
+it): it holds the blade outside the poke's radius of a puck the carrier stands
+still with, and a lower tier never played him (`test_dzone_puck_owner.gd`). Held to his body, a carrier with the puck beside
 him or a carry's reach past him is a stick and more off the blade: the defender
 held his gap and nobody played him. The inside shade is the angle taken on him
 at a stick's gap, so it shrinks with a gap closed inside one; left whole, the

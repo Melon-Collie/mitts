@@ -499,6 +499,8 @@ Twelve rules the rigs sit inside, all easy to break from in here:
   (`SkaterArmRig._raised_pole`): a raised arm's elbow points out, and on the
   hanging arm's pole a fist rising in front of the chest passes the line
   straight away from it, where the elbow turns half round in a few frames.
+  It swings back as the arm folds shut for the pole's other end: a fist drawn
+  up into its armpit hangs along the hanging pole.
 - **The top fist rolls round the shaft.** A glove holds the stick like a sword
   (`SkaterArmPoses.glove_basis`), the wrist deviating in the plane of the
   forearm and the shaft; for the top hand, a shaft running down and away from a

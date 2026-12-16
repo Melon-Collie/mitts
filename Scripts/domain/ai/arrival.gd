@@ -74,6 +74,9 @@ const ARRIVE_CONTACT_M: float = 0.5
 # Carves the TURN takes: the first onto the bearing at the start, the second
 # onto where the first left the point.
 const TURN_CARVES: int = 2
+# Bisections of the speed a braked turn comes inside the stance cut at: v / 2^6,
+# under 0.2 m/s at top speed.
+const _GATE_SPEED_HALVINGS: int = 6
 static var _STANCE_CUT_COS: float = cos(deg_to_rad(AISteering.STANCE_CUT_MAX_ANGLE_DEG))
 # The league body the carve's stance edges, scrape and glide are read from;
 # grip, thrust and top speed come in per call.
@@ -356,11 +359,11 @@ static func _carve_from(vx: float, vz: float, dx: float, dz: float, vmax: float,
 	var v: float = minf(speed, vmax)
 	# The steering cuts in the stance while the seek's stick is within
 	# STANCE_CUT_MAX_ANGLE_DEG of the travel, and stops past it.
-	var drift: float = v * sin_off / vmax
-	if (cos_off - drift * sin_off) / sqrt(1.0 + drift * drift) <= _STANCE_CUT_COS \
-			or speed * sin_off <= VM_FREE_SHED_M_S * grip \
-			or to_dest * sin_off <= ARRIVE_CONTACT_M:
+	if speed * sin_off <= VM_FREE_SHED_M_S * grip or to_dest * sin_off <= ARRIVE_CONTACT_M:
 		return Vector4(0.0, 0.0, -1.0, 0.0)
+	if _stick_along(cos_off, sin_off, v, vmax) <= _STANCE_CUT_COS:
+		return _brake_then_carve(vx / speed, vz / speed, v, dx, dz, cos_off, sin_off, vmax,
+				accel_m_s2, grip)
 	# The speed the seek's stick takes depends on the bearing, which the carve
 	# closes on a far point and opens on one it is running past: two half
 	# carves, the second bled at the bearing the first leaves him on.
@@ -377,6 +380,38 @@ static func _carve_from(vx: float, vz: float, dx: float, dz: float, vmax: float,
 	return Vector4(first.x + second.x * half_cos - second.y * half_sin,
 			first.y + second.x * half_sin + second.y * half_cos,
 			first.z + second.z, minf(second.w, vmax))
+
+
+# The seek's stick along the travel (a cosine) for a point `cos_off`, `sin_off`
+# off it at `v`: the bearing less the cross drift over vmax.
+static func _stick_along(cos_off: float, sin_off: float, v: float, vmax: float) -> float:
+	var drift: float = v * sin_off / vmax
+	return (cos_off - drift * sin_off) / sqrt(1.0 + drift * drift)
+
+
+# A turn past the stance cut's angle at `v` along (hx, hz): the hockey stop held
+# down to the speed the stick comes inside it at, then the carve from where the
+# slide leaves him, as one _carve_from result. Time < 0 when no speed brings it
+# inside (the bearing itself is past the angle) or nothing is left to carve.
+static func _brake_then_carve(hx: float, hz: float, v: float, dx: float, dz: float,
+		cos_off: float, sin_off: float, vmax: float, accel_m_s2: float,
+		grip: float) -> Vector4:
+	if cos_off <= _STANCE_CUT_COS:
+		return Vector4(0.0, 0.0, -1.0, 0.0)
+	var lo: float = 0.0
+	var hi: float = v
+	for _halving: int in _GATE_SPEED_HALVINGS:
+		var mid: float = 0.5 * (lo + hi)
+		if _stick_along(cos_off, sin_off, mid, vmax) <= _STANCE_CUT_COS:
+			hi = mid
+		else:
+			lo = mid
+	var slid: float = (v * v - lo * lo) / (2.0 * REVERSAL_BRAKE_DECEL_M_S2)
+	var c: Vector4 = _carve_from(hx * lo, hz * lo, dx - hx * slid, dz - hz * slid, vmax,
+			accel_m_s2, grip)
+	if c.z < 0.0:
+		return c
+	return Vector4(c.x + slid, c.y, c.z + (v - lo) / REVERSAL_BRAKE_DECEL_M_S2, c.w)
 
 
 # A carve at `v` through the heading change `turn` (rad), the point `bearing`
@@ -415,8 +450,7 @@ static func _spiral(v: float, turn: float, bearing: float, vmax: float, accel_m_
 # skid, ahead of it the stance's `stride`.
 static func _stick_bleed(cos_off: float, sin_off: float, v: float, vmax: float,
 		stride: float) -> float:
-	var drift: float = v * sin_off / vmax
-	var along: float = (cos_off - drift * sin_off) / sqrt(1.0 + drift * drift)
+	var along: float = _stick_along(cos_off, sin_off, v, vmax)
 	if along < 0.0:
 		return -along * REVERSAL_BRAKE_DECEL_M_S2 * _body.reverse_skid_fraction
 	return -along * stride
