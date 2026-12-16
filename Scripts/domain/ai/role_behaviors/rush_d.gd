@@ -23,6 +23,11 @@ const GAP_RUNG_STICKS: float = 1.0
 # How far off our net a ridden retreat may end: the paint plus the steering's
 # crease buffer, ice no body stands on.
 const RETREAT_FINISH_M: float = CreaseRules.ARC_RADIUS + AISteering.CREASE_REPEL_EXTENSION
+# Where a retreat has him on the carrier: his body at the top of the net-front
+# box, the carrier a stick out from it. The ladder's cushion is the race to
+# there, so a stand closes to a stick by it at whatever pace he has built.
+const MEET_DEPTH_M: float = AIZoneCoverage.NET_FRONT_DEPTH_M
+const MEET_CARRIER_M: float = MEET_DEPTH_M + GameRules.DEFAULT_STICK_LENGTH_M
 # Rounds of _retreat_until_level's fixed point; it closes on the answer from
 # below, so stopping short reads the retreat a little shorter than it is.
 const LEVEL_ROUNDS: int = 4
@@ -153,8 +158,7 @@ static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 			stand += bracket_off
 	elif not gapping_up:
 		stand = depth_first(ctx, ap, stand, d, cushion)
-	d.target_position = AILastManDiscipline.hold_out_to_house_gate(
-			ctx.defending_goal_pos, stand)
+	d.target_position = stand
 	set_retreat_floor(ctx, ap, d)
 	set_advance_cap(ctx, ap, d, gap, not gapping_up and not holding_line)
 	AIBackLineRunners.hold_depth(ctx, d)
@@ -289,24 +293,24 @@ static func ladder_gap_m(threat_pos: Vector3, own_goal_dir: float,
 			* maxf(stick, 0.5), cushion_m, threat_pos, own_goal_dir)
 
 
-# The cushion deepens the stand only as far as RETREAT_FINISH_M, where its race
+# The cushion deepens the stand only as far as MEET_CARRIER_M, where its race
 # finishes; the ladder alone still applies inside.
 static func _with_cushion(ladder_m: float, cushion_m: float,
 		threat_pos: Vector3, own_goal_dir: float) -> float:
 	var dz: float = own_goal_dir * GameRules.GOAL_LINE_Z - threat_pos.z
 	var ice_to_finish: float = sqrt(threat_pos.x * threat_pos.x + dz * dz) \
-			- RETREAT_FINISH_M
+			- MEET_CARRIER_M
 	return maxf(ladder_m, minf(ladder_m + cushion_m, ice_to_finish))
 
 
 # The ground the threat gains on this body while it builds to his speed, both
 # driving flat out down `ap.dir_net` (head_start_on_me). The race finishes where
-# a ridden retreat ends (RETREAT_FINISH_M), so the horizon is his trip there and
-# the head start never exceeds the ice he has left to it.
+# the retreat has to have him (MEET_CARRIER_M), so the horizon is his trip there
+# and the head start never exceeds the ice he has left to it.
 static func ramp_cushion_m(ctx: RoleContext, ap: AICarrierApproach,
 		threat_peer: int) -> float:
 	return head_start_on_me(ctx, ap.dir_net, ap.carrier_vel, ap.net_dist,
-			threat_peer, RETREAT_FINISH_M)
+			threat_peer, MEET_CARRIER_M)
 
 
 # The ground the threat gains on this body standing still where he is, on the
@@ -317,27 +321,20 @@ static func standing_cushion_m(ctx: RoleContext, ap: AICarrierApproach,
 	var facing: Vector2 = _self_facing(ctx, -ap.dir_net)
 	return minf(
 			_threat_gain(ctx, ap.dir_net, ap.carrier_vel, ap.net_dist, threat_peer,
-					RETREAT_FINISH_M, retreat_max_speed(ctx, false),
+					MEET_CARRIER_M, retreat_max_speed(ctx, false),
 					retreat_max_accel(ctx, false), _turn_s(ctx, facing, -ap.dir_net), 0.0),
 			_threat_gain(ctx, ap.dir_net, ap.carrier_vel, ap.net_dist, threat_peer,
-					RETREAT_FINISH_M, retreat_max_speed(ctx, true),
+					MEET_CARRIER_M, retreat_max_speed(ctx, true),
 					retreat_max_accel(ctx, true), _turn_s(ctx, facing, ap.dir_net), 0.0))
 
 
 # Ends a ridden retreat for a defender still in front of the carrier he owns,
 # or of the man he covers (`threat_peer`, with `ap` filled on that man).
-# With a gap he may back off as far as the house gate and no further — inside it,
-# backing off only walks him into his own net. Draped on the carrier — within a
-# stick, or close enough that building to the carrier's pace from here
-# (ramp_cushion_m) ends with him there — he rides him in down to
-# RETREAT_FINISH_M. Once level the floor lifts: a beaten defender has to chase.
-#
-# The gate holds him by stopping him, so once its brake has him (inside the
-# stopping distance of his retreat, at the steering's arrival brake) the drape
-# is read from a standstill there (standing_cushion_m): a man who would be
-# draped once stopped is draped now, and rides on. Read off his speed instead,
-# the gate braked a defender with a gap to a stop, the stop draped him, and he
-# rebuilt his retreat from rest while a carrier at pace came level.
+# Draped on him (within a stick, or close enough that the carrier is on him by
+# MEET_CARRIER_M however hard he retreats: ramp_cushion_m) he rides him in down
+# to RETREAT_FINISH_M. With more gap than that he goes no deeper than
+# MEET_DEPTH_M, where the retreat is timed to end (_meet_pace). Once level the
+# floor lifts: a beaten defender has to chase.
 static func set_retreat_floor(ctx: RoleContext, ap: AICarrierApproach,
 		d: RoleDecision, threat_peer: int = -1) -> void:
 	if d.target_velocity == Vector3.ZERO or ap.dir_net == Vector3.ZERO:
@@ -350,47 +347,44 @@ static func set_retreat_floor(ctx: RoleContext, ap: AICarrierApproach,
 	if threat == -1 and ctx.rush_read != null:
 		threat = ctx.rush_read.carrier_peer
 	var from_net: float = AIRoleReads.xz_distance(ctx.self_pos, ctx.defending_goal_pos)
-	var cushion: float = ramp_cushion_m(ctx, ap, threat)
-	if from_net - AIZoneCoverage.HOUSE_TOP_DEPTH_M <= _gate_brake_m(ctx, from_net):
-		cushion = maxf(cushion, standing_cushion_m(ctx, ap, threat))
-	var draped: bool = depth - stick_m(ctx) <= cushion
+	var draped: bool = depth - stick_m(ctx) <= ramp_cushion_m(ctx, ap, threat)
 	d.retreat_floor_center = ctx.defending_goal_pos
 	d.retreat_floor_radius_m = RETREAT_FINISH_M if draped \
-			else minf(AIZoneCoverage.HOUSE_TOP_DEPTH_M, from_net)
+			else minf(MEET_DEPTH_M, from_net)
 
 
-# How far short of the house gate its brake takes hold of a defender `from_net`
-# metres off our net: the stopping distance of his speed toward it at the
-# steering's arrival brake (the retreat floor's own law).
-static func _gate_brake_m(ctx: RoleContext, from_net: float) -> float:
-	if from_net < 0.001:
+# The pace down the carrier's line that has this body at MEET_DEPTH_M as the
+# carrier, at the pace he closes at, reaches MEET_CARRIER_M; 0 once either is
+# there.
+static func _meet_pace(ctx: RoleContext, ap: AICarrierApproach) -> float:
+	var my_ice: float = AIRoleReads.xz_distance(ctx.self_pos, ctx.defending_goal_pos) \
+			- MEET_DEPTH_M
+	var his_ice: float = ap.net_dist - MEET_CARRIER_M
+	if my_ice <= 0.0 or his_ice <= 0.0:
 		return 0.0
-	var to_net := Vector2(ctx.defending_goal_pos.x - ctx.self_pos.x,
-			ctx.defending_goal_pos.z - ctx.self_pos.z) / from_net
-	var v: float = maxf(0.0, ctx.self_velocity.x * to_net.x + ctx.self_velocity.z * to_net.y)
-	return v * v / (2.0 * AISteering.ARRIVAL_BRAKE_DECEL_M_S2)
+	return ap.closing * minf(my_ice / his_ice, 1.0)
 
 
 # Bounds a ridden stand's step toward the carrier, set with the retreat floor:
 # no more speed up-ice than the defender can still turn into the carrier's pace
 # before the carrier eats the depth he holds past `gap`
 # (AILastManDiscipline.approach_speed_cap), and, while a carrier coming at pace
-# gains on a retreat (`may_give_ice`: a retreat at all, not a gap-up or a held
-# line) outside the house gate, no slower down the line than his pace or the
-# retreat's top speed. Only the command is bounded; the stand keeps its place.
+# has more gap to close than a draped man's (`may_give_ice`: a retreat at all,
+# not a gap-up or a held line), no slower down the line than the pace that ends
+# the retreat with him (_meet_pace), or the retreat's top speed. Only the
+# command is bounded; the stand keeps its place.
 # Why both halves: Scripts/domain/ai/CLAUDE.md, "The gap ladder is one ladder".
 static func set_advance_cap(ctx: RoleContext, ap: AICarrierApproach,
 		d: RoleDecision, gap: float, may_give_ice: bool = true) -> void:
 	if d.retreat_floor_radius_m <= 0.0:
 		return
-	# Inside the gate, undraped, the floor holds him where he stands, and re-read
-	# each decision a least retreat would ratchet him in.
-	var at_gate: bool = d.retreat_floor_radius_m >= AIZoneCoverage.HOUSE_TOP_DEPTH_M
-	if may_give_ice and at_gate and ap.closing >= GAP_UP_CLOSING_M_S \
-			and ctx.self_velocity.x * ap.dir_net.x \
-					+ ctx.self_velocity.z * ap.dir_net.z < ap.closing:
-		d.advance_cap_m_s = -minf(ap.closing, retreat_max_speed(ctx, d.face_travel))
-		return
+	var undraped: bool = d.retreat_floor_radius_m > RETREAT_FINISH_M
+	if may_give_ice and undraped and ap.closing >= GAP_UP_CLOSING_M_S:
+		var least: float = _meet_pace(ctx, ap)
+		if least > 0.0 and ctx.self_velocity.x * ap.dir_net.x \
+				+ ctx.self_velocity.z * ap.dir_net.z < least:
+			d.advance_cap_m_s = -minf(least, retreat_max_speed(ctx, d.face_travel))
+			return
 	var depth: float = _depth_along(ctx, ap.carrier_pos, ap.dir_net)
 	var pace: float = maxf(ap.closing, Vector2(ap.carrier_vel.x, ap.carrier_vel.z).length())
 	# A pace past the retreat's top speed is one he never matches on it, so there
