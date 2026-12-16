@@ -80,7 +80,10 @@ chase reception aim, the off-puck ready stance, the pressurer's stick, lift and 
 cursor — so a catchable feed never transits a blade that only re-aims on
 dispatch ticks. Anything that re-derives on skipped ticks may only READ
 dispatch-throttled state. The press states (SHOOT / PASS / ONE_TIMER) always
-run full-rate: charge timing and pre-aim convergence are tick-sensitive. Every
+run full-rate: charge timing and pre-aim convergence are tick-sensitive. So
+does the press of a latched release (`_press_if_ready`): what it waits on is the
+blade's pull and the body's travel, and a press a dispatch late is a metre of a
+breakaway the shot was never priced over. Every
 counter sized in physics ticks (lift windows, pre-aim wait, the
 role-argmax cooldown) advances by the dispatch span, never by 1, or its
 wall-clock duration stretches with the tier.
@@ -209,12 +212,21 @@ from in front of it. `test_own_goal_guards.gd` replays the own goals
 `tools/own_goal_hunt.gd` and `.claude/hooks/stage-own-goals.sh` caught.
 
 **A charged release comes from a listed spot, and is loaded before the press.**
-A shot from a pocket, a reach to either side of its line or the snapshot out
-front on the forehand (where the carry presents the puck, so a shot in stride
-needs no pull); a pass from a pocket, or from where the puck sits when it
+A shot from where the carry left the puck, a pocket, a reach to either side of
+its line or the snapshot out front on the forehand (where the carry presents
+the puck, so a shot in stride needs no pull), and the press waits for the puck
+to be on the one that won (`_at_shot_hold`); a pass from a pocket, or from where the puck sits when it
 already carries the pass's share, since the press fires once the load is there
 and the pass search prices that release (`AIShotHolds.pass_wait`). Never from
-wherever the carry left the puck short of its load. While a shot
+wherever the carry left the puck short of its load, or short of a hold another
+spot's shot was priced from. A pre-aim's target is a spot off the body, so on
+the throttle's skipped ticks it rides him (`_cached_aim_body_at`). The load a
+shot waits for is read along the line it was priced on, from where it leaves
+and kept from the commit (`_shot_line`), not along the line from here: that one
+his skating swings round as he closes. A shot latched ahead of its planned
+point keeps skating the carry to it, and the late-release hold of a lower
+tier's hands ends at the crease or the goal line (`_hold_runs_out_of_ice`): he
+misses by shooting worse, not by skating the puck onto the keeper. While a shot
 look leads, or a pass is near the lead with nothing forcing him to evade (no
 man to beat, the shield barely on, the puck kept in the pocket as surely as
 carried), the carry cursor rests the puck in that release's hold, and it is

@@ -82,6 +82,8 @@ class SlotSpec:
 	# Our goal's z-sign for a post whose deadline only asks a body to be back
 	# (our line's): one already deeper meets it. 0 = race the target itself.
 	var deadline_own_dir: float = 0.0
+	# The z of the carrier that deadline is read off.
+	var deadline_carrier_z: float = 0.0
 
 	static func make(p_slot: int, p_group: int, p_target: Vector3,
 			p_home_slot: int = -1) -> SlotSpec:
@@ -467,6 +469,7 @@ static func _apply_back_line_deadlines(specs: Array[SlotSpec],
 			spec.deadline_s = maxf(AIArrival.time_to_arrive(
 					cs.position, spec.target, cs.velocity, c_speed) - set_margin_s, 0.0)
 			spec.deadline_own_dir = signf(spec.target.z)
+			spec.deadline_carrier_z = cs.position.z
 
 
 # The four breakout post specs: the outlets a carrier breaking out reads for.
@@ -506,11 +509,11 @@ static func _side_home_f(side_x: float, own_goal_z: float) -> int:
 # otherwise (pass 2 cross-fill). A finite `goal_side_of_z` admits only bodies
 # nearer our net (`own_goal_z`) than that z. A post on our line nobody in the
 # running can be on by its deadline is a line already lost: its holder rides the
-# carrier back rather than holding it, so a body already deeper than it races
-# only his trip across to its lane, with no identity bias (POSITION_BIAS_S,
-# the rest state's) to give way to: he is riding the carrier. Raced up to the post, the man riding
-# the carrier back hardest has the most to brake out, and loses the carrier to a
-# slower teammate.
+# carrier back rather than holding it, so a body riding him back (_rides_back)
+# meets the deadline and races only his trip across to its lane, with no
+# identity bias (POSITION_BIAS_S, the rest state's) to give way to. Raced up to
+# the post, the man riding the carrier back hardest has the most to brake out,
+# and loses the carrier to a slower teammate.
 static func _pick_soonest(
 		snapshot: WorldSnapshot,
 		teammates: Array[int],
@@ -544,11 +547,10 @@ static func _pick_soonest(
 		# than electing a body that can never do the job. Raw kinematic t;
 		# the stickiness/identity adjustments below are preferences, not
 		# physics, so they don't buy time against the deadline.
-		if group_scoped and spec.deadline_s < INF \
+		var riding_back: bool = line_lost and _rides_back(s, spec)
+		if group_scoped and spec.deadline_s < INF and not riding_back \
 				and _deadline_time(s, spec, t) > spec.deadline_s:
 			continue
-		var riding_back: bool = line_lost \
-				and spec.deadline_own_dir * s.position.z > spec.deadline_own_dir * spec.target.z
 		if riding_back:
 			t = _lane_time(s, spec, caps_by_peer.get(pid))
 		if _hysteresis_class(prev_assignments.get(pid, AIRoleSlots.Slot.NONE)) \
@@ -605,6 +607,21 @@ static func _deadline_time(s: SkaterNetworkState, spec: SlotSpec, t: float) -> f
 			and spec.deadline_own_dir * s.position.z > spec.deadline_own_dir * spec.target.z:
 		return 0.0
 	return t
+
+
+# Whether a body rides the carrier back to `spec`'s lost line: already deeper
+# than its post, or skating back goal-side of the carrier coming at it, level
+# with him a stick back at most (AIBotMechanics.BLADE_REACH_M: his stick still
+# on the carrier). Never the post's depth alone: of a pair riding a carrier
+# back, the man off his lane crosses that depth first, and would take the
+# carrier's post from the partner who is on it.
+static func _rides_back(s: SkaterNetworkState, spec: SlotSpec) -> bool:
+	var depth: float = spec.deadline_own_dir * s.position.z
+	if depth > spec.deadline_own_dir * spec.target.z:
+		return true
+	return spec.deadline_own_dir * s.velocity.z > 0.0 \
+			and depth > spec.deadline_own_dir * spec.deadline_carrier_z \
+					- AIBotMechanics.BLADE_REACH_M
 
 
 static func _group_of(pid: int, position_by_peer: Dictionary) -> int:

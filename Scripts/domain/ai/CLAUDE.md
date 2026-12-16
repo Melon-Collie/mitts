@@ -31,7 +31,11 @@ through the value seam (`AIShotValue` / `score_shoot_value`). Shots and passes
 both release from a listed spot (`AIShotHolds`), each paying its pull's time
 before the release and the odds the puck is still on the blade then; a pass
 the puck already carries where it sits is priced from there, unpulled, since
-that is where the press (`_load_ready`) fires it. Leaving one leg on
+that is where the press (`_load_ready`) fires it, and a shot's first hold is
+the puck where the carry left it, which the press fires at once, where a pulled
+hold's press waits for the puck to be on it (`_at_shot_hold`). A release priced
+at one spot and fired from another is kept, by the model's own read, less
+surely than it was priced. Leaving one leg on
 a different model makes that leg win or lose on scale alone, and a hold priced in
 the wrong model is a permanent veto on the other two. The committed shot is the
 seam's own pick (aim and loft), so what is priced is what is fired.
@@ -310,9 +314,11 @@ from any group: a man behind the play is soonest to the spot only because the
 carrier is already past it, and handing him the carrier leaves nobody on him
 (`test_five_on_five_set_shape.gd` runs the whole shape against a three-man
 break). A post nobody can be on in time is a line already lost, and its holder
-rides the carrier back rather than holding it: a body already past the line
-races only his trip across to its lane, so the man riding the carrier back in
-the strong lane keeps him, and in 5v5 such a body takes no home-side bias,
+rides the carrier back rather than holding it: a body already past the line,
+or skating back goal-side of the carrier within a stick of level with him,
+meets the deadline and races only his trip across to its lane, so the man
+riding the carrier back in the strong lane keeps him whichever of the pair
+crosses the post's depth first, and in 5v5 such a body takes no home-side bias,
 which decides the rest state. Raced up to the post, he has the most momentum to
 brake out, and the carrier went to the slower man in the middle while he
 drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:

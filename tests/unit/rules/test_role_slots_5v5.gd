@@ -445,6 +445,35 @@ func test_trans_od_a_lost_line_keeps_the_d_riding_the_strong_lane() -> void:
 				"D %d riding him back in the strong lane keeps the carrier" % rider)
 
 
+# #1029: a winger carries down the wall at our line, lost to him already. The
+# strong-side D is riding him back half a second off his lane and not yet at the
+# line's depth; his partner holds the middle, deeper. The partner crossing the
+# post's depth changes nothing about who is on the carrier: read off the post's
+# depth alone, that crossing handed him the strong post and swapped the pair's
+# labels mid-rush. (Read off test_set_shape_rush_trace's v8.5/z24/c0, mirrored.)
+func test_trans_od_a_lost_line_s_pair_keep_their_posts_as_one_passes_its_depth() -> void:
+	for partner_z: float in [7.7, 7.9]:
+		var skaters: Array = [
+			[1, 0, Vector3(1.1, 0, -9.5), Vector3(0.9, 0, 8.5)],
+			[2, 0, Vector3(7.9, 0, -7.7), Vector3(1.4, 0, 8.4)],
+			[3, 0, Vector3(-5.6, 0, -11.5), Vector3(0.3, 0, 8.5)],
+			[4, 0, Vector3(3.7, 0, 4.9), Vector3(2.9, 0, 5.8)],        # riding him back
+			[5, 0, Vector3(-1.5, 0, partner_z), Vector3(0.0, 0, 5.2)],  # the middle
+			[10, 1, Vector3(10.8, 0, 3.3), Vector3(0.0, 0, 8.5)],
+		]
+		var prev: Dictionary = {1: AIRoleSlots.Slot.NZ_MID, 2: AIRoleSlots.Slot.NZ_F1,
+				3: AIRoleSlots.Slot.BACK_WEAK, 4: AIRoleSlots.Slot.BACK_STRONG,
+				5: AIRoleSlots.Slot.BACK_MID}
+		var a: Dictionary = _assign(skaters, AIPossessionState.State.TRANS_DEFENSE, 10, 0.0,
+				0.0, prev)
+		assert_gt(GameRules.BLUE_LINE_Z, 7.7, "the fixture: the first depth is short of the post")
+		assert_lt(GameRules.BLUE_LINE_Z, 7.9, "the fixture: the second is past it")
+		assert_eq(a[4], AIRoleSlots.Slot.BACK_STRONG,
+				"partner at z %.1f: the D on the carrier keeps the strong post" % partner_z)
+		assert_eq(a[5], AIRoleSlots.Slot.BACK_MID,
+				"partner at z %.1f: the middle stays the middle's" % partner_z)
+
+
 # ── NEUTRAL: global chase, D shape behind ────────────────────────────────────
 
 func test_neutral_chase_is_global_but_shape_is_grouped() -> void:

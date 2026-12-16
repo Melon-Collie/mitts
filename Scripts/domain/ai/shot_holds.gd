@@ -8,19 +8,19 @@ extends RefCounted
 # winner. One instance per bot, configured from its own build: the carrier and
 # the state machine read the same answers.
 #
-# Every charged shot comes from a listed spot, never from wherever the carry
-# left the puck; that spot is only where each pull starts (origin), so a puck
-# already sitting in one pulls to it in no time. Shots (solve_shot): the
+# Every charged shot is priced from a listed spot, and the state machine
+# presses with the puck on the one that won. Shots (solve_shot): the puck where
+# the carry left it (origin), unpulled, at the share it carries there; the
 # best-loaded pocket (WristerPocket); a reach out to either side of the shot
 # line, which moves the whole tangent-cone geometry around a goalie in tight
 # (the pull-across, the backhand tuck) at whatever pace the load leaves there;
 # and the snapshot, out in front on the forehand where the carry presents the
 # puck, so a shot in stride or off a catch leaves without a pull, at the share
-# its load gives. A skating carrier lists no hold past his backhand stop
+# its load gives. Each of those is a pull from origin, none for a puck already
+# sitting in it. A skating carrier lists no hold past his backhand stop
 # (FacingRules pivoting). Passes go from one of the pocket's candidates
-# (solve_pass, solve_pass_kept), or from the puck where it sits when it already
-# carries the share the feed waits for: the press fires the moment the load is
-# there (LOAD_READY_SHARE_SLACK), so that is where such a pass leaves. A pull
+# (solve_pass, solve_pass_kept), or likewise from the puck where it sits when it
+# already carries the share the feed waits for. A pull
 # costs its real time (pull_time, _fill_pulled). All vectors are world XZ,
 # offsets off the body.
 
@@ -52,14 +52,18 @@ var arc_rate: float = 7.5
 
 # Where the puck sits off the body as the last solve read it: every pull's start.
 var origin: Vector2 = Vector2.ZERO
-# solve_shot's holds: offset, share of pace, pull time. A quarter-turn that is
-# the pocket itself is not listed twice.
-var offset: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
-var share: Array[float] = [1.0, 1.0, 1.0, 1.0]
-var pull_s: Array[float] = [0.0, 0.0, 0.0, 0.0]
+# solve_shot's holds: offset, share of pace, pull time. The first is the puck
+# where it sits when `sits` (it has a facing to load from). A quarter-turn that
+# is the pocket itself is not listed twice, nor is a pull to where the puck
+# already sits.
+var offset: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO,
+		Vector2.ZERO]
+var share: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+var pull_s: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
 # price_keep's odds the puck is still on the blade when each hold fires.
-var keep: Array[float] = [1.0, 1.0, 1.0, 1.0]
+var keep: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
 var count: int = 0
+var sits: bool = false
 # solve_arrival's hold for a shot from a spot a carry reaches, its share of pace
 # and its odds of keeping the puck through the charge.
 var arrival_offset: Vector2 = Vector2.ZERO
@@ -144,7 +148,7 @@ func pocket_offset() -> Vector2:
 func solve_pass(aim: Vector2, puck_offset: Vector2, velocity: Vector2, facing: Vector2,
 		needed: float) -> void:
 	origin = puck_offset
-	_read_as_is(aim, facing)
+	_pass_share_as_is = _share_as_is(aim, facing)
 	pocket(aim, velocity, facing)
 	_fill_pass(aim, velocity, facing, needed)
 
@@ -164,7 +168,7 @@ func solve_pass_kept(aim: Vector2, puck_offset: Vector2, velocity: Vector2, faci
 		opponent_vels: Array[Vector3], opponent_caps: Array,
 		lane: Callable = Callable()) -> void:
 	origin = puck_offset
-	_read_as_is(aim, facing)
+	_pass_share_as_is = _share_as_is(aim, facing)
 	var best: float = -1.0
 	pass_keep = 1.0
 	pass_keep_at = origin
@@ -204,10 +208,10 @@ func solve_pass_kept(aim: Vector2, puck_offset: Vector2, velocity: Vector2, faci
 	_fill_pass(aim, velocity, facing, needed)
 
 
-# The share a feed along `aim` carries with the puck at `origin` and the body
-# facing `facing`, into _pass_share_as_is (none with no facing to load from).
-func _read_as_is(aim: Vector2, facing: Vector2) -> void:
-	_pass_share_as_is = share_at(origin, aim, facing) \
+# The share a release along `aim` carries with the puck at `origin` and the body
+# facing `facing` (none with no facing to load from).
+func _share_as_is(aim: Vector2, facing: Vector2) -> float:
+	return share_at(origin, aim, facing) \
 			if facing.length_squared() >= 0.0001 and aim.length_squared() >= 0.000001 else 0.0
 
 
@@ -277,9 +281,16 @@ func pass_wait(needed: float) -> float:
 func solve_shot(aim: Vector2, puck_offset: Vector2, velocity: Vector2,
 		facing: Vector2) -> void:
 	origin = puck_offset
+	count = 0
+	sits = facing.length_squared() >= 0.0001 and aim.length_squared() >= 0.000001
+	if sits:
+		offset[0] = origin
+		share[0] = share_at(origin, aim, facing)
+		pull_s[0] = 0.0
+		count = 1
 	pocket(aim, velocity, facing)
-	_fill_pulled(0, pocket_result.dir, aim, pocket_result.facing, facing, velocity)
-	count = 1
+	if _fill_pulled(count, pocket_result.dir, aim, pocket_result.facing, facing, velocity):
+		count += 1
 	for side: int in 2:
 		var dir: Vector2 = aim.normalized().rotated(PI * 0.5 if side == 0 else -PI * 0.5)
 		if dir.dot(pocket_result.dir) > 0.999:
@@ -288,13 +299,12 @@ func solve_shot(aim: Vector2, puck_offset: Vector2, velocity: Vector2,
 				facing_cfg)
 		if _facing.pivoting:
 			continue
-		_fill_pulled(count, dir, aim, _facing.target, facing, velocity)
-		count += 1
+		if _fill_pulled(count, dir, aim, _facing.target, facing, velocity):
+			count += 1
 	var snap: Vector2 = snap_dir(aim)
 	FacingRules.solve(_facing, facing, snap, velocity, false, false, is_left_handed, facing_cfg)
-	if not _facing.pivoting:
-		_fill_pulled(count, snap, aim, _facing.target, facing, velocity,
-				AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M)
+	if not _facing.pivoting and _fill_pulled(count, snap, aim, _facing.target, facing,
+			velocity, AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M):
 		count += 1
 
 
@@ -454,18 +464,22 @@ static func _world(self_pos: Vector3, off: Vector2, velocity: Vector2, t: float)
 			self_pos.z + off.y + velocity.y * t)
 
 
-# A pulled hold along `dir` at `reach` (the handling reach by default). The
-# cursor on it turns the body toward `body`, but the press waits for that turn
-# only when the turn is what loads the puck.
+# A pulled hold along `dir` at `reach` (the handling reach by default), into
+# slot `k`; false when the puck sits there already and that is listed (`sits`).
+# The cursor on it turns the body toward `body`, but the press waits for that
+# turn only when the turn is what loads the puck.
 func _fill_pulled(k: int, dir: Vector2, aim: Vector2, body: Vector2,
-		facing: Vector2, velocity: Vector2, reach: float = -1.0) -> void:
+		facing: Vector2, velocity: Vector2, reach: float = -1.0) -> bool:
 	offset[k] = dir * (handle_reach if reach < 0.0 else reach)
+	if sits and offset[k].distance_to(origin) < MIN_OFFSET_M:
+		return false
 	var blade_s: float = pull_time(origin, offset[k], facing, velocity)
 	var share_now: float = share_at(offset[k], aim, facing)
 	var share_turned: float = share_at(offset[k], aim, body)
 	if share_now >= share_turned - 0.001 or facing.length_squared() < 0.0001:
 		share[k] = share_now
 		pull_s[k] = blade_s
-		return
-	share[k] = share_turned
-	pull_s[k] = maxf(blade_s, absf(facing.angle_to(body)) / maxf(facing_turn_rate, 0.1))
+	else:
+		share[k] = share_turned
+		pull_s[k] = maxf(blade_s, absf(facing.angle_to(body)) / maxf(facing_turn_rate, 0.1))
+	return true

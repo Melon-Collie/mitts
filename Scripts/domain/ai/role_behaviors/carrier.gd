@@ -112,6 +112,9 @@ var _shot_sample_is_tip: bool = false
 # fires from. Fresh every eval, so the state machine's fire-tracking carry
 # holds the puck there while a shot look is live; ZERO until a sweep scores.
 var shoot_now_hold: Vector3 = Vector3.ZERO
+# Whether that spot is the puck where it sits (AIShotHolds.sits) rather than a
+# hold to carry it to.
+var shoot_now_sits: bool = false
 # The same for the best pass this eval (AICarrierPassSearch.best_hold_offset;
 # ZERO: none), and the odds the puck is kept through the pull there and the
 # charge, so the carry can rest the puck there while a pass is near the lead.
@@ -215,11 +218,16 @@ var shot_power_t: float = 1.0
 # The state machine carries the puck to it and presses once the load is there.
 var shot_hold_offset: Vector3 = Vector3.ZERO
 var shot_hold_share: float = 1.0
+# Whether that hold is the puck where it sat as the shot was priced
+# (shoot_now_sits): there is nowhere to carry it, the press fires from there.
+var shot_hold_sits: bool = false
 # Where the body presses a committed shot: the planned release (_plan_release),
 # committed before the carrier gets there so the press waits for the spot rather
 # than for the next re-plan, which at a lower tier's cadence comes a couple of
 # metres on. INF: press as soon as the load is ready.
 var shot_press_point: Vector3 = Vector3.INF
+# The pull to shoot_now_hold (AIShotHolds.pull_s).
+var _shoot_now_pull_s: float = 0.0
 # The same for a committed pass, rim or dump-in: where the press holds it (a
 # pocket, or where the puck sits when it already carries the pace) and the
 # share it waits for there (0: no hold, aim the ring).
@@ -411,7 +419,8 @@ func decide(ctx: RoleContext) -> RoleDecision:
 
 # Keeps the planned release (_planned_release) against this re-plan's and says
 # whether it is due: 1 when the carrier reaches it before the next re-plan, the
-# last re-eval's period on (the press then waits for it: shot_press_point), 0
+# last re-eval's period on, could have the puck pulled to its hold
+# (_shoot_now_pull_s; the press then waits for the point: shot_press_point), 0
 # when it is still further on, -1 when nothing is planned. Never re-pick it
 # afresh each re-plan: on a grid that moves with the carrier the best read sits
 # a step ahead every time, and the release is carried past the keeper's window.
@@ -446,7 +455,7 @@ func _plan_release(ctx: RoleContext) -> int:
 			else PICK_ACTION_PERIOD_TICKS
 	var period_s: float = float(maxi(period_ticks, ctx.dispatch_period_ticks)) \
 			/ float(_PhysicsConstants.PHYSICS_TICK)
-	return 1 if to_point <= period_s else 0
+	return 1 if to_point <= period_s + _shoot_now_pull_s else 0
 
 
 # Post-commit cooldown from `base_ticks` (the eval period, less any dispatch a
@@ -479,8 +488,11 @@ func reset() -> void:
 	shot_power_t = 1.0
 	shot_hold_offset = Vector3.ZERO
 	shot_hold_share = 1.0
+	shot_hold_sits = false
 	shot_press_point = Vector3.INF
 	shoot_now_hold = Vector3.ZERO
+	shoot_now_sits = false
+	_shoot_now_pull_s = 0.0
 	pass_now_hold = Vector3.ZERO
 	pass_now_keep = 1.0
 	carry_keep = 1.0
@@ -751,6 +763,8 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 			_phase_shoot_score = s
 			_shot_sample_share = share
 			shoot_now_hold = hold
+			shoot_now_sits = k == 0 and _field.holds.sits
+			_shoot_now_pull_s = _field.holds.pull_s[k]
 
 	_shot_sample_is_tip = false
 	if not shot_unavailable and ctx.team_size >= 5:
@@ -1035,6 +1049,7 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 			shot_power_t = 1.0
 			shot_hold_offset = shoot_now_hold
 			shot_hold_share = _shot_sample_share
+			shot_hold_sits = shoot_now_sits
 			shot_press_point = _planned_release if due > 0 else Vector3.INF
 		elif new_intent == INTENT_SHOOT:
 			# Aim and loft are the shot field's pick the holds were solved toward
@@ -1048,6 +1063,7 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 			shot_power_t = 1.0
 			shot_hold_offset = shoot_now_hold
 			shot_hold_share = _shot_sample_share
+			shot_hold_sits = shoot_now_sits
 			shot_press_point = _planned_release if due > 0 else Vector3.INF
 	elif retention_hopeless and not staggered:
 		# Nothing to fire and nothing worth holding for: keep the puck, and the next
@@ -1103,6 +1119,8 @@ func _tip_read(ctx: RoleContext, self_pos: Vector3, horizontal_velocity: Vector3
 			_phase_shoot_score = s
 			_shot_sample_share = _field.holds.share[k]
 			shoot_now_hold = hold
+			shoot_now_sits = k == 0 and _field.holds.sits
+			_shoot_now_pull_s = _field.holds.pull_s[k]
 			_shot_sample_is_tip = true
 
 
