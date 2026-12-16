@@ -86,6 +86,8 @@ func _ready() -> void:
 	_prompts.build_skip(_scale_root)
 	_prompts.build_clip(_scale_root)
 	_bug_dialog = BugReportDialog.new()
+	# Reachable from the pause menu, which runs through a pause.
+	_bug_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_bug_dialog)
 	_game_over_popup = GameOverPopup.new()
 	_game_over_popup.rematch_toggled.connect(_on_rematch_vote_pressed)

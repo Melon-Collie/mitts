@@ -1089,7 +1089,7 @@ func _process(delta: float) -> void:
 	var shot_state: int = _local_controller.get_shot_state()
 	if shot_state == SkaterStateMachine.State.WRISTER_AIM:
 		if _wrister_aim_start < 0.0:
-			_wrister_aim_start = Time.get_ticks_msec() / 1000.0
+			_wrister_aim_start = SimClock.now_s()
 		_wrist_peak_charge = maxf(_wrist_peak_charge, _skater.shot_charge)
 	else:
 		if _wrister_aim_start >= 0.0:

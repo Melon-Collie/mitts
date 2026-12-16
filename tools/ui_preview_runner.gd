@@ -64,6 +64,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_intro", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_nothing"},
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
+	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
 	{"name": "game_over_match", "stage": _STAGE_MATCH, "open": "_open_game_over"},
@@ -420,6 +421,19 @@ func _open_watch_replays() -> void:
 		if waited > _MATCH_START_TIMEOUT_FRAMES:
 			_fail("the bands never faded off")
 			return
+
+
+# The pause menu over a match its Pause button has frozen. Escape, which the
+# runner dismisses with, has to close it and resume through the pause.
+func _open_paused_menu() -> void:
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu == null:
+		_fail("the match has no pause menu")
+		return
+	menu.open()
+	GameManager.set_match_paused(true)
+	if not get_tree().paused:
+		_fail("a solo match against bots refused to pause")
 
 
 # An ordinary match's opening matchup card. Closes the box score and the

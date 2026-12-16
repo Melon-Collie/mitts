@@ -296,6 +296,7 @@ func _build_pools() -> void:
 	for i: int in _UI_POOL_SIZE:
 		var p := AudioStreamPlayer.new()
 		p.bus = "UI"
+		p.process_mode = Node.PROCESS_MODE_ALWAYS  # the menus over a paused match still click
 		add_child(p)
 		_pool_ui.append(p)
 	for i: int in _SFX_2D_POOL_SIZE:
