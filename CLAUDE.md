@@ -244,6 +244,17 @@ after it; `FACEOFF_TRACE=1` adds every bot's slot, agent state, speed and role
 target ten times a second (`tools/faceoff_stage_runner.gd`; logs to
 `.preview/faceoff_stage/`).
 
+**To see who gets the puck after a hit, stage it.** `.claude/hooks/stage-hits.sh`
+plays an offline match of one human slot against one bot: the bot carries the
+puck on a script and the local skater, driven through
+`LocalController.input_source`, throws a timed check into him from every side
+at two paces, then goes for the puck. Each trial prints the strip, each man's
+stagger, when the thrower's stick came back down, and who had the puck next and
+when; `--fight` sends the man who was hit back for it, and `HIT_STAGE_TRACE=1`
+adds the race tick by tick (`tools/hit_stage_runner.gd`; logs to
+`.preview/hit_stage/`). The thrower's stick is scripted straight onto the puck,
+so its times are a floor, not a player's.
+
 **To play a match over a link, stage a pair.** `.claude/hooks/stage-net.sh`
 runs a host and a client as two headless processes joined over ENet on
 loopback, through the real join handshake, clock sync and lobby into a match,
