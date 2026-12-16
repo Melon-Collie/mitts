@@ -1902,7 +1902,10 @@ reaches back into what remains.
   hysteresis margin or he passes it (`AIRoleCarrier._plan_release`); the shot
   is committed once he reaches it before the next re-plan, the press waiting
   for the point (`shot_press_point`), and held back until then unless the shot
-  now beats the plan. Never re-pick the point every re-plan on a grid that
+  now beats the plan. The plan says when, never whether: reached, the shot
+  still has to clear the giveaway bar on its own read from there
+  (`planned_shot_score`), since a plan made a second ago does not see the
+  stick that has closed on him since. Never re-pick the point every re-plan on a grid that
   moves with him: the best read sat a step ahead each time, and a lower tier's
   re-plan came a couple of metres past it.
   A destination across a cage is skated at the arrival clock's waypoint round it
