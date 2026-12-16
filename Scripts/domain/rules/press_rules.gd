@@ -54,6 +54,10 @@ const CONTACT_SLACK_M: float = 0.02
 # beat and never a lock. A starting value.
 const PART_HOLD_S: float = 1.0
 const PART_LEAK_M_S: float = CONTACT_SLACK_M / PART_HOLD_S
+# The slide across the contact the grip lets through: what carries a man round
+# an equal one pushing straight on, and off his side, in about PART_HOLD_S. One
+# who turns with him holds him about twice as long. A starting value.
+const SLIDE_LEAK_M_S: float = 0.75
 # Below this pair speed (m/s) along the normal the pair is at rest, and the
 # edges hold whatever they can.
 const REST_SPEED: float = 0.01
@@ -148,9 +152,13 @@ static func grip_force(mass_a: float, drive_a: float, engaged_a: bool,
 
 
 # The slide across the contact of `w`, A's velocity relative to B (XZ), with n
-# from A toward B: what the grip holds at its whole force.
+# from A toward B, that the grip holds: what is faster than SLIDE_LEAK_M_S.
 static func across_part(w: Vector2, n: Vector2) -> Vector2:
-	return w - n * w.dot(n)
+	var across: Vector2 = w - n * w.dot(n)
+	var speed: float = across.length()
+	if speed <= SLIDE_LEAK_M_S:
+		return Vector2.ZERO
+	return across * ((speed - SLIDE_LEAK_M_S) / speed)
 
 
 # The parting along the contact of `w` that the grip holds: what is faster than

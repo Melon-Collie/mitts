@@ -501,10 +501,8 @@ walking pace and he could not leave at all (28% of a free start).
 
 - **The lean grips.** One friction model for both directions: neither free,
   neither absolute.
-- **An equal man square on him holds a man who slides across him**, until he
-  does something about it.
-- **Pulling away leaks.** A lean holds a man skating straight off it for a
-  beat, not for good: the battle is timing, staying close and then tying or
+- **The hold leaks, both ways.** A lean holds a man sliding across it or
+  skating straight off it for a beat, not for good: the battle is timing, staying close and then tying or
   lifting him when the puck comes, and the lean is what buys the beat.
 - **Only leaning in grips** (Ctrl and skating into him). Being set
   (Ctrl + Space) holds ground, not a man.
@@ -514,8 +512,10 @@ walking pace and he could not leave at all (28% of a free start).
 - **The grip** (`grip_force`, `LEAN_GRIP`): friction between a touching pair,
   as much as the net of their pushes through the contact, measured from rest so
   a pair the push has got moving is leaned on as hard as a still one. It acts
-  on one body's velocity against the other's: across the contact always
-  (`across_part`), and as they part when the pair is not pressed, less a
+  on one body's velocity against the other's: across the contact always, less a
+  slide it lets through (`across_part`, `SLIDE_LEAK_M_S`, 0.75 m/s: round an
+  equal man pushing straight on and off his side in about a second), and as
+  they part when the pair is not pressed, less a
   parting speed it lets through (`parting_part`, `PART_LEAK_M_S`: the contact
   slack opened in `PART_HOLD_S`, 1 s). A share of the force was tried for the
   leak and is a cliff, off in under half a second or never. Equal and
@@ -537,7 +537,8 @@ walking pace and he could not leave at all (28% of a free start).
 | the forward | the defender | bodies part | forward in 1 s, of a free start |
 |---|---|---|---|
 | skates off across him | stands, or is set | 0.23 s | 100% |
-| skates off across him | leans on him | never (2 s) | 35% |
+| skates off across him | leans, pushing straight on | 0.91 s, 0.19 m off at 1 s | 58% |
+| skates off across him | leans and turns with him | 1.83 s | 58% |
 | skates straight away | leans on him | 0.88 s, 0.12 m off at 1 s | 61% |
 | engages, skates off across him | leans, pushing straight on | 0.43 s | his commit stride (58% of his free one) |
 | engages, skates off across him | leans and follows him | 0.67 s, 0.2 m off at 1 s | the same |
@@ -585,8 +586,8 @@ turns him into a driver or leaves him unposed, by where he skates. Tiles:
 - `test_press_rules.gd`: who grips whom, the stagger, the push back, the same
   force on both bodies, what of the slide is gripped and the parting let through, the shared velocity and
   its momentum, friction that never reverses; skating away as a whole stride.
-- `test_press.gd` (live rig): a man leaned on does not slide off, is held a
-  beat pulling away and no longer, and drags his holder; an unengaged or a set body holds nobody; engaging
+- `test_press.gd` (live rig): a man leaned on is held a beat sliding off or
+  pulling away and no longer, and drags his holder; an unengaged or a set body holds nobody; engaging
   gets him out; skating away from a push is not held to a walk.
 - `test_duel_press_mirrors.gd`: the duel harness lays the same grip.
 - `test_bot_press.gd`: the hold and when it is worth the stick; the held bot's

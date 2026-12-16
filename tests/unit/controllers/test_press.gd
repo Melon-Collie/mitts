@@ -117,17 +117,21 @@ func _went_m(h: PressHarness) -> float:
 	return Vector2(h.man.skater.global_position.x, h.man.skater.global_position.z).length()
 
 
-func test_a_man_leaned_on_cannot_slide_off() -> void:
-	assert_lt(_gap_m(_slides_off("along turns", "skate commit")), PARTED_M)
+func _held_then_gone(man: String) -> void:
+	var early := PressHarness.new(self)
+	early.run(_spec(201, 201, man, "skate commit"), 0.5 * PressRules.PART_HOLD_S)
+	assert_lt(_gap_m(early), PARTED_M, "still held half way through the hold")
+	var late := PressHarness.new(self)
+	late.run(_spec(201, 201, man, "skate commit"), 2.0 * PressRules.PART_HOLD_S)
+	assert_gt(_gap_m(late), PARTED_M, "and gone by twice it")
+
+
+func test_a_man_sliding_off_is_held_a_beat_and_no_longer() -> void:
+	_held_then_gone("along turns")
 
 
 func test_a_man_pulling_away_is_held_a_beat_and_no_longer() -> void:
-	var early := PressHarness.new(self)
-	early.run(_spec(201, 201, "away turns", "skate commit"), 0.5 * PressRules.PART_HOLD_S)
-	assert_lt(_gap_m(early), PARTED_M, "still held half way through the hold")
-	var late := PressHarness.new(self)
-	late.run(_spec(201, 201, "away turns", "skate commit"), 2.0 * PressRules.PART_HOLD_S)
-	assert_gt(_gap_m(late), PARTED_M, "and gone by twice it")
+	_held_then_gone("away turns")
 
 
 func test_he_drags_the_man_holding_him() -> void:
