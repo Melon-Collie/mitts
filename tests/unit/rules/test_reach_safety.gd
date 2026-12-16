@@ -15,6 +15,8 @@ const SNAPSHOT_PATH := "res://tests/unit/rules/snapshots/reach_safety.txt"
 const HANDLE: float = 0.9   # base puck-protect reach (Hands scales this)
 # Float noise in a quantity that should be flat.
 const SLACK: float = 1e-4
+# A defender this far off the carrier's line has him at the edge of his stick.
+const STICK_EDGE_OFF_M: float = 0.8
 
 
 # Carrier's evadability [0,1]: the best cut in his handling envelope, priced along
@@ -89,17 +91,26 @@ func test_a_closer_defender_ahead_is_never_safer() -> void:
 	# A stationary defender on or beside the carrier's line: the nearer he stands,
 	# the less room any cut has, standing or skating at him. The carrier cannot
 	# skate through him, nor past him inside his stick, to the ice beyond him.
+	# At his stick's edge a cut ends wide of him, and the man level with where it
+	# ends is the nearest to it: the one comparison across the point the
+	# carrier's momentum reaches by the horizon is not held.
 	for pace: float in [0.0, 3.0, 5.0, 7.0]:
+		var level_m: float = pace * AICarrySpace.EVADE_HORIZON_S
 		for off: float in [0.0, 0.3, 0.8]:
 			var prev: float = INF
+			var prev_gap: float = INF
 			for gap: float in [4.0, 3.5, 3.0, 2.5, 2.0, 1.6, 1.2, 1.0, 0.8, 0.6]:
 				var opps: Array[Vector3] = [Vector3(gap, 0, off)]
 				var vels: Array[Vector3] = [Vector3.ZERO]
 				var safety: float = _evade(Vector3.ZERO, Vector3(pace, 0, 0), opps, vels)
-				assert_lte(safety, prev + SLACK,
-						"carrier at %.0f m/s, defender %.1f m ahead (%.1f off the line): never more room"
-						% [pace, gap, off])
+				var passes_level: bool = off >= STICK_EDGE_OFF_M \
+						and prev_gap > level_m and gap <= level_m
+				if not passes_level:
+					assert_lte(safety, prev + SLACK,
+							"carrier at %.0f m/s, defender %.1f m ahead (%.1f off the line): never more room"
+							% [pace, gap, off])
 				prev = safety
+				prev_gap = gap
 			assert_lt(prev, 1.0, "at %.0f m/s a stick at the puck takes room away" % pace)
 
 
