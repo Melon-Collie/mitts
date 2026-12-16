@@ -335,7 +335,6 @@ void NativeCarryRollout::roll(int m, const Vector2 &stick, const Vector2 &cursor
 		bool has_puck, int64_t step_ticks) {
 	const double drag = braking ? body.facing_drag_speed_braking : body.facing_drag_speed;
 	const double radius = body.body_radius;
-	const double dt = tick_dt * (double)step_ticks;
 	const double contain_x = inner_half_width - radius;
 	const double shield_x = inner_half_width - body.board_shield_probe;
 	const int64_t ticks_per_sample = ticks / samples_per_move;
@@ -346,7 +345,13 @@ void NativeCarryRollout::roll(int m, const Vector2 &stick, const Vector2 &cursor
 	double rate = turn_rate;
 	bool touched = false;
 	bool stance = false;
-	for (int64_t i = step_ticks - 1; i < ticks; i += step_ticks) {
+	bool held = false;
+	int64_t i = 0;
+	while (i < ticks) {
+		// AICarryRollout._roll: held on a boundary he is skated a tick at a time.
+		const int64_t n = (!held && i % step_ticks == 0) ? step_ticks : 1;
+		const double dt = tick_dt * (double)n;
+		i += n;
 		stance = !braking && stance_cuts_onto(stick, v, upright, stance);
 		// AICarryRollout._roll: a brake is skated as a stop, its stick dropped.
 		v = movement_step(move_cfg, v, braking ? Vector2() : stick,
@@ -360,17 +365,18 @@ void NativeCarryRollout::roll(int m, const Vector2 &stick, const Vector2 &cursor
 				body.facing_turn_accel_max, dt);
 		f = f.rotated((real_t)(rate * dt));
 		p += v * (real_t)dt;
-		const bool on_sample = (i + 1) % ticks_per_sample == 0;
+		const bool on_sample = i % ticks_per_sample == 0;
+		held = false;
 		if (Math::abs((double)p.z) <= corner_center_z && Math::abs((double)p.x) <= contain_x) {
 			if (on_sample) {
-				samples.set(m * samples_per_move + (i + 1) / ticks_per_sample - 1, p);
+				samples.set(m * samples_per_move + i / ticks_per_sample - 1, p);
 			}
 			continue;
 		}
 		const Vector2 xz(p.x, p.z);
-		const Vector2 held = push_out_of_net(clamp_to_rink_inner(xz, radius), radius);
-		if (xz.distance_squared_to(held) > 1e-6) {
-			const Vector2 out_dir = (held - xz).normalized();
+		const Vector2 on_ice = push_out_of_net(clamp_to_rink_inner(xz, radius), radius);
+		if (xz.distance_squared_to(on_ice) > 1e-6) {
+			const Vector2 out_dir = (on_ice - xz).normalized();
 			Vector2 vxz(v.x, v.z);
 			const double into = vxz.dot(out_dir);
 			if (into < 0.0) {
@@ -378,12 +384,13 @@ void NativeCarryRollout::roll(int m, const Vector2 &stick, const Vector2 &cursor
 				v.x = vxz.x;
 				v.z = vxz.y;
 			}
-			p.x = held.x;
-			p.z = held.y;
+			p.x = on_ice.x;
+			p.z = on_ice.y;
 			touched = true;
+			held = true;
 		}
 		if (on_sample) {
-			samples.set(m * samples_per_move + (i + 1) / ticks_per_sample - 1, p);
+			samples.set(m * samples_per_move + i / ticks_per_sample - 1, p);
 		}
 	}
 	end_pos.set(m, p);

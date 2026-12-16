@@ -328,6 +328,15 @@ func _configure_native() -> void:
 # few frames.
 const _RAISED_POLE_OUT: float = 0.45
 const _RAISED_POLE_OVER := Vector2(-0.2, 0.8)
+# What the pole takes for an arm folded shut (out, up, back), and the
+# shoulder→hand span it comes on over, as a share of the arm's length. The
+# hanging pole runs down and a little back, the line a fist drawn up into its
+# armpit hangs on from its shoulder, and a folded arm's elbow stands a whole
+# upper arm off that line: left there it turns half round as the fist passes.
+# Swung back, the pole lies behind the shoulder, and the hands are held ahead
+# of the trunk.
+const _FOLDED_POLE := Vector3(0.1, 0.8, 0.8)
+const _FOLDED_POLE_OVER := Vector2(0.65, 0.2)
 
 
 # The elbow's pole on this arm's side, tucked by a check load.
@@ -347,6 +356,8 @@ func _raised_pole(marker_local: Vector3, hand_local: Vector3) -> Vector3:
 	if length > 0.0001:
 		pole.x += _RAISED_POLE_OUT * smoothstep(_RAISED_POLE_OVER.x, _RAISED_POLE_OVER.y,
 				line.y / length)
+		pole += _FOLDED_POLE * smoothstep(_FOLDED_POLE_OVER.x, _FOLDED_POLE_OVER.y,
+				length / (_skater.upper_arm_length + _skater.forearm_length))
 	return pole
 
 

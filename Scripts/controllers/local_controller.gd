@@ -1063,6 +1063,7 @@ func _find_press_partner(host_ts: float, out: PressPartner) -> bool:
 	out.weight = partner.weight
 	out.cfg = partner.press_cfg
 	out.thrust = partner.press_thrust
+	out.hold_decel = partner.press_hold_decel
 	out.facing = best["facing"]
 	out.intent = best["intent"]
 	out.braking = best["brake"]

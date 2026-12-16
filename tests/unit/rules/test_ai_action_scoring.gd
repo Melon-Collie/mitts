@@ -799,14 +799,6 @@ func test_lane_loss_point_follows_the_caps_aware_worst_defender() -> void:
 	# the predicted pick spot must move to HIS crossing.
 	var from := Vector3(0.0, 0.0, 0.0)
 	var to := Vector3(0.0, 0.0, 16.0)
-	# Near man 2.0 m off the lane at z=5; deep man 4.3 m off at z=10 — outside
-	# league reach there, inside a long-stick sprinter's.
-	var opps: Array[Vector3] = [Vector3(2.0, 0.0, 5.0), Vector3(4.3, 0.0, 10.0)]
-	var vels: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-	var league_p: Vector3 = AIPuckLane.lane_loss_point(
-			from, to, opps, AIPuckLane.PASS_SPEED_M_S, vels)
-	assert_lt(absf(league_p.z - 5.0), absf(league_p.z - 10.0),
-			"at league reach the near defender is the interceptor")
 	var short_slow := AISkaterCaps.new()
 	short_slow.stick_reach = 1.05
 	short_slow.blade_span = 1.35
@@ -815,11 +807,41 @@ func test_lane_loss_point_follows_the_caps_aware_worst_defender() -> void:
 	long_fast.stick_reach = 1.6
 	long_fast.blade_span = 1.9
 	long_fast.max_speed = 12.0
+	var speed: float = AIPuckLane.PASS_SPEED_M_S
+	# Near man 2.0 m off the lane at z=5; the deep man at z=10, as far off it as
+	# his own build still leaves the lane half as clear as the near man's does.
+	var near := Vector3(2.0, 0.0, 5.0)
+	var near_alone: Array[Vector3] = [near]
+	var near_clear: float = AIPuckLane.lane_clear(
+			from, to, near_alone, speed, [], [short_slow], true)
+	assert_between(near_clear, 0.2, 0.9, "precondition: the near man half-blocks on his build")
+	var deep_off: float = _lane_offset_for_clear(to, 10.0, speed, 0.5 * near_clear, long_fast)
+	var opps: Array[Vector3] = [near, Vector3(deep_off, 0.0, 10.0)]
+	var vels: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var league_p: Vector3 = AIPuckLane.lane_loss_point(from, to, opps, speed, vels)
+	assert_lt(absf(league_p.z - 5.0), absf(league_p.z - 10.0),
+			"at league reach the near defender is the interceptor")
 	var caps_p: Vector3 = AIPuckLane.lane_loss_point(
-			from, to, opps, AIPuckLane.PASS_SPEED_M_S, vels,
-			[short_slow, long_fast])
+			from, to, opps, speed, vels, [short_slow, long_fast])
 	assert_lt(absf(caps_p.z - 10.0), absf(caps_p.z - 5.0),
 			"on real builds the long-stick man deeper in the lane is the pick spot")
+
+
+# How far off a lane from the origin to `to` a lone standing defender at depth
+# `z` leaves it `clear` on the accurate read (lane_clear rises with his offset).
+func _lane_offset_for_clear(to: Vector3, z: float, speed: float, clear: float,
+		caps: AISkaterCaps = null) -> float:
+	var caps_arg: Array = [caps] if caps != null else []
+	var lo: float = 0.0
+	var hi: float = 12.0
+	for _i: int in 30:
+		var mid: float = 0.5 * (lo + hi)
+		var one: Array[Vector3] = [Vector3(mid, 0.0, z)]
+		if AIPuckLane.lane_clear(Vector3.ZERO, to, one, speed, [], caps_arg, true) < clear:
+			lo = mid
+		else:
+			hi = mid
+	return 0.5 * (lo + hi)
 
 
 func test_lane_clear_blocks_close_on_line_defender() -> void:
@@ -914,23 +936,27 @@ func test_lane_clear_accurate_compounds_two_separated_defenders() -> void:
 	# compound to a much less clear lane than either alone.
 	var from := Vector3(0.0, 0.0, 0.0)
 	var to := Vector3(0.0, 0.0, 16.0)
-	var one_a: Array[Vector3] = [Vector3(4.2, 0.0, 12.0)]     # contests the middle
-	var one_b: Array[Vector3] = [Vector3(-5.0, 0.0, 14.0)]    # contests the receiver end
-	var both: Array[Vector3] = [one_a[0], one_b[0]]
 	var speed: float = 18.0
+	# Each stands as far off the lane as leaves it mostly clear to him alone.
+	var one_a: Array[Vector3] = [Vector3(                     # contests the middle
+			_lane_offset_for_clear(to, 12.0, speed, 0.7), 0.0, 12.0)]
+	var one_b: Array[Vector3] = [Vector3(                     # contests the receiver end
+			-_lane_offset_for_clear(to, 14.0, speed, 0.8), 0.0, 14.0)]
+	var both: Array[Vector3] = [one_a[0], one_b[0]]
 	var clear_a: float = AIPuckLane.lane_clear(from, to, one_a, speed, [], [], true)
 	var clear_b: float = AIPuckLane.lane_clear(from, to, one_b, speed, [], [], true)
 	var clear_both: float = AIPuckLane.lane_clear(from, to, both, speed, [], [], true)
-	# Each leaves a real gap alone (~0.7–0.8 clear); together the lane is much
-	# worse than either — the product compounds two independent, separated threats.
 	assert_gt(clear_a, 0.3)
 	assert_gt(clear_b, 0.3)
 	assert_lt(clear_both, minf(clear_a, clear_b) - 0.1,
 			"two separated defenders compound to much less clear than either alone")
+	assert_almost_eq(clear_both, clear_a * clear_b, 0.001,
+			"the puck must beat both: the survival product")
 	# Legacy max prices it as just the single worst gap — no compounding.
 	var legacy_both: float = AIPuckLane.lane_clear(from, to, both, speed)
-	assert_lt(clear_both, legacy_both - 0.1,
-			"the survival product reads a two-defender lane far less clear than legacy max")
+	assert_almost_eq(legacy_both, minf(AIPuckLane.lane_clear(from, to, one_a, speed),
+			AIPuckLane.lane_clear(from, to, one_b, speed)), 0.001,
+			"legacy max reads the two as the worse one alone")
 
 
 func test_friction_traverse_time_exceeds_frictionless() -> void:

@@ -377,7 +377,7 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   middle. Two bodies reading one pass leaves the carrier walking in. The man he
   picks up driving the middle he rides with the carrier's own retreat floor,
   read against that man (`AIRoleRushD.set_retreat_floor`'s `threat_peer`): with a
-  gap, held at the house gate; on him, in to the net front. Never hold his STAND
+  gap, held at the net-front box's top; on him, in to the net front. Never hold his STAND
   out at the gate instead: on an odd-man rush the zone coverage is not home to
   take the man there, the ride pulls him in while the stand pulls him back, and
   the driver reaches the crease a stride goal-side of him
@@ -829,6 +829,15 @@ area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
 
+The matching's switch margin (`AIThreatAssignment.HYSTERESIS_MARGIN_FRAC`) damps
+trading men, and only that. A fresh matching that keeps every man the last one
+held and adds a man it left open is taken as soon as it is the better one,
+handoff included: the margin is a fraction of the whole reward, so an open man
+held to it waits on a bar that grows with every man already covered. In the
+point-shot fixture the weak-wall man came down into the strong D's ice with the
+centre idle beside the slot man, and the handoff that covers both was worth
+less than the margin for three seconds.
+
 **The body on the carrier keeps him.** The area rule names the puck's owner by
 where the puck is, and the bodies are not always where their areas are: off a
 lost draw the dot is the strong D's low ice, while our centre stands a stride
@@ -941,8 +950,10 @@ body (the cursor off the puck is a facing aim). So with the carrier inside our
 line the stand is taken where that blade is on the puck
 (`AIRolePressure._gap_to_the_puck`): no wider than the ladder's gap, which
 already reaches a puck held out toward him, and nearer for one held beside the
-carrier or past him, down to contact plus the tier's standoff, where a puck he
-shields is the body's to play. Held to his body, a carrier with the puck beside
+carrier or past him, down to contact, where a puck he shields is the body's to
+play. The tier's standoff is not conceded there (the forecheck's stand keeps
+it): it holds the blade outside the poke's radius of a puck the carrier stands
+still with, and a lower tier never played him (`test_dzone_puck_owner.gd`). Held to his body, a carrier with the puck beside
 him or a carry's reach past him is a stick and more off the blade: the defender
 held his gap and nobody played him. The inside shade is the angle taken on him
 at a stick's gap, so it shrinks with a gap closed inside one; left whole, the
@@ -996,32 +1007,37 @@ Three things have to be true together, and each is load-bearing:
   backwards is forbidden from closing on the man walking him. A loose puck keeps
   it.
 
-A house-gate floor on the STAND is wrong: it only widens the gap past what the
-ladder asks for. The floor belongs on the ROUTE (`AIRoleRushD.set_retreat_floor`),
-and it says when a defender may give ice while he is still in front of the
-carrier: with a gap, down to the house gate and no further, because backing off
-inside it only walks him into his own net; draped on the carrier, all the way to
-the crease (`RETREAT_FINISH_M`), riding him. "Draped" is within a stick, or close
-enough that building to the carrier's pace from where he stands ends with him
-there (the ramp cushion, below), so he is at speed when they meet rather than
-reached flat-footed. The gate holds him by stopping him, so once its brake has
-him the drape is read from a standstill there (`standing_cushion_m`): a man who
-would be draped once stopped is draped now and rides on, rather than braking to
-a stop that drapes him and rebuilding his retreat from rest. It caps only the route's speed toward our net (lateral ride
-untouched), and level or beaten it lifts and he chases.
+**A retreat is timed to meet him, not braked at a line.** The ladder's cushion
+is a race to the place the retreat has to have the defender on the carrier
+(`AIRoleRushD.MEET_CARRIER_M`: the carrier a stick out from the top of the
+net-front box, the defender on it at `MEET_DEPTH_M`). So the stand itself closes
+to a stick by there, at whatever pace he has built, and a defender caught
+standing starts back in time to be moving when they meet. Finished at the
+crease instead, the stand kept a man who could not build the carrier's pace a
+cushion ahead of him all the way in, and a floor at the tops of the circles had
+to stop him: it braked a retreating defender flat, then let him go again from
+rest once the carrier was near enough to catch him anyway
+(`test_defensive_routing.gd`).
+
+The floor on the ROUTE (`AIRoleRushD.set_retreat_floor`) is the backstop: while
+he is still in front of the carrier, with more gap than the cushion and a stick
+he goes no deeper than `MEET_DEPTH_M`; draped on him (inside that) he rides him
+in to the crease (`RETREAT_FINISH_M`). It caps only the route's speed toward our
+net (lateral ride untouched), and level or beaten it lifts and he chases. A
+floor on the STAND is wrong: it only widens the gap past what the ladder asks
+for.
 
 **A carrier gaining on him buys no step-up.** While a carrier coming at pace
-(`GAP_UP_CLOSING_M_S`) beats the defender's pace down his line and the defender
-still holds a gap outside the house gate, the advance cap below turns into a floor on the
-retreat: the route commands at least that pace toward our net (or his retreat's
-top speed), under the floor's own allowance. The closing term spends spare
-depth by slowing the retreat, sized as if it could be won back at the brake's
-rate, but the stride is power-limited at speed: a backpedal from 5 m/s builds
-at ~3 m/s², so the defender rode a carrier at 9 m/s at 5–6 m/s and was caught
-flat. The stand is untouched; only the command is bounded. A gap-up
-and the line hold are exempt, and so is a defender inside the gate with a gap:
-the floor holds him where he stands, re-read each decision, so a least retreat
-would ratchet him into his net.
+(`GAP_UP_CLOSING_M_S`) is still outside that meet and the defender holds more
+gap than a draped man's, the advance cap below turns into a floor on the
+retreat: the route commands at least the pace toward our net that has him at
+`MEET_DEPTH_M` as the carrier reaches `MEET_CARRIER_M` (`_meet_pace`), or his
+retreat's top speed. The closing term spends spare depth by slowing the
+retreat, sized as if it could be won back at the brake's rate, but the stride
+is power-limited at speed, so a retreat let slow is not rebuilt in time. Never
+the carrier's whole pace: a defender with a gap then keeps it to the crease,
+and the stride it takes is the stride `depth_first` had for width. The stand is
+untouched; only the command is bounded. A gap-up and the line hold are exempt.
 
 The same route is capped the other way (`AIRoleRushD.set_advance_cap`): no more
 speed up-ice than he can still turn into the carrier's pace before the carrier
@@ -1110,8 +1126,8 @@ cushion never lets him step up on a stalled carrier.
 
 The ladder is the gap between two bodies already travelling together. Under the
 stride ramp a defender who is not yet one concedes ground while he builds speed —
-a standing body against a 9 m/s carrier gives up ~5.5 m, more than the whole
-3-stick ladder. That head start is `AIRoleRushD.ramp_cushion_m`
+a standing body against a 9 m/s carrier gives up over 10 m, more than twice the
+whole 3-stick ladder. That head start is `AIRoleRushD.ramp_cushion_m`
 (`AIStrideRamp.head_start`: both drive flat out down the line from their current
 velocities, his up-ice momentum braked out first), and every ladder reader adds
 it. It is nil for a defender riding the rush at its pace.
@@ -1122,12 +1138,10 @@ turned onto it, less the ground the arc costs at his edge-limited turn rate
 carrier crossing the ice at speed looked like a standing one, and the defender
 stepped up into the turn that took him wide.
 
-The race finishes where a ridden retreat ends (`RETREAT_FINISH_M`, the paint
-plus the crease buffer): the horizon is his trip there, the head start is capped
-at the ice he has left to it, and the cushion never pushes a stand past it
-(`_with_cushion`). BACK_STRONG's stand is still held out to the gate
-(`_clamp_to_house`); inside the zone, the pressurer's is not, and the floor above
-is what keeps a stand that deep from becoming a walk into the crease.
+The race finishes where the retreat has to have him (`MEET_CARRIER_M`): the
+horizon is the carrier's trip there, the head start is capped at the ice he has
+left to it, and the cushion never pushes a stand past it (`_with_cushion`).
+Inside it the ladder alone stands him up.
 
 The gap-up reads the same race. "His speed advantage is gone" means he is not
 coming at pace AND cannot build it past us (cushion under a stick) — the regroup
@@ -1136,7 +1150,8 @@ steps a standing defender up on a fresh receiver who then bursts past him. And
 when the retreat cannot hold a gap — the cushion eats all but a stick of the ice
 he owns — or the carrier is steered to the wall with no room outside, a defender
 IN the carrier's lane steps up to meet him rather than be reached while turning;
-off the lane he keeps retreating. A wall carrier with the defender inside him,
+off the lane he keeps retreating, across to that lane when his stick wins it
+(`depth_first`, below). A wall carrier with the defender inside him,
 off his line, still has the whole wall to skate down past a step-up, and walked
 onto the crease untouched while the defender stepped across to him
 (`test_one_on_one_to_the_crease.gd`).
@@ -1154,7 +1169,23 @@ The time his depth buys is the carrier's soonest trip down to it — from his pa
 along the line, or his whole speed turned onto it at the arc's cost — never his
 speed alone: a carrier skating across the ice at speed is not coming down it, and
 pricing him as if he were leaves no stride for width at exactly the moment he
-goes wide. And the cap is on width the defender would ADD: speed he already
+goes wide.
+
+Depth buys that time only while the retreat can hold a gap. Where it cannot
+(the gap-up's race: the cushion eats all but a stick of the carrier's depth) the
+carrier comes level with him part way down the retreat, and a defender a lane
+off his line who spends that ice backing up is level with him and has played
+nobody. So where his stick is on the carrier's line before the carrier is,
+somewhere on the ice he would back over by then
+(`AIDefensiveVerbs.cut_off_past`, `cut_off_m`'s race over that stretch), the
+width is to that line and the stride it takes to be made by the time the carrier
+is down to where he stands is spent on it. He still retreats while he crosses:
+the stand stays the depth-first one, so a carrier who swings wide of the race
+has not pulled him off his retreat. Where the carrier is first over all of it
+the width cannot be made, and depth is still first
+(`test_one_on_one_to_the_crease.gd`).
+
+And the cap is on width the defender would ADD: speed he already
 carries across, the way he is sent, he keeps, because braking it spends the push
 the depth needs.
 `tests/slow/ai/test_nz_turnover_recovery.gd` scores this against the best a body
@@ -1475,8 +1506,8 @@ reaches back into what remains.
     quarter and half way through the horizon (transit) and at its end (dwell).
     Never price a cut at its end alone: a cut through the man, or past him
     inside his stick, then reads as the ice beyond him, and a closer man read
-    safer than a farther one (#777). The stop is one of the cuts (the hockey
-    stop is gentler than the envelope's thrust), so it is not read apart.
+    safer than a farther one (#777). The stop is one of the cuts (the envelope
+    spends the greater of the push and the hockey stop), so it is not read apart.
     Where the body goes to beat a
     man is not a seam read: it is the carry's rolled moves, each priced at its
     own end (`docs/hybrid-carry-plan.md`).
@@ -1877,12 +1908,17 @@ reaches back into what remains.
   end is a spot the keeper has covered. Two full reads more a drive, not one a
   row: a receiver's drive is priced for every pass.
   A move is worth its best shot on the way as well as its end
-  (`AICarrierArrivalShot.best_on_path`): the carrier plans where he releases.
+  (`AICarrierArrivalShot.best_on_path`): the carrier plans where he releases,
+  and the drive in plans its own (`AICarrierField.drive_in_release`, the end or
+  the row its value was read at).
   The plan is a point on the ice, kept until a re-plan finds one better by the
   hysteresis margin or he passes it (`AIRoleCarrier._plan_release`); the shot
   is committed once he reaches it before the next re-plan, the press waiting
   for the point (`shot_press_point`), and held back until then unless the shot
-  now beats the plan. Never re-pick the point every re-plan on a grid that
+  now beats the plan. The plan says when, never whether: reached, the shot
+  still has to clear the giveaway bar on its own read from there
+  (`planned_shot_score`), since a plan made a second ago does not see the
+  stick that has closed on him since. Never re-pick the point every re-plan on a grid that
   moves with him: the best read sat a step ahead each time, and a lower tier's
   re-plan came a couple of metres past it.
   A destination across a cage is skated at the arrival clock's waypoint round it

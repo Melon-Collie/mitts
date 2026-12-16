@@ -162,8 +162,8 @@ FRAME_HEAVY,Heavy frame,Complexión pesada
 PLAYER_GLOVES_LABEL,Gloves,Guantes
 PLAYER_HELMET_LABEL,Helmet,Casco
 PLAYER_APPLY,Apply,Aplicar
-HINT_PROFILE_SHIFTY,Tight edges · quick first step · grippy stance — lower top speed,Cantos cerrados · primer paso rápido · postura firme — menos velocidad punta
-HINT_PROFILE_STABILITY,Strongest skating backward for gap control — weaker crossovers,El mejor patinaje hacia atrás para cerrar espacios — cruces más débiles
+HINT_PROFILE_SHIFTY,Tight edges · quick first step · stance cuts that keep their speed · quickest with the puck for its top speed — lower top speed,Cantos cerrados · primer paso rápido · recortes en postura que conservan la velocidad · pierde menos con el disco — menos velocidad punta
+HINT_PROFILE_STABILITY,Strongest skating backward for gap control · holds its ground in a battle at the net or the boards — weaker crossovers,El mejor patinaje hacia atrás para cerrar espacios · aguanta su sitio en la lucha frente a la portería o en las vallas — cruces más débiles
 HINT_PROFILE_POWER,Top speed · glide · crossovers skating wide — wider turns and weaker backward,Velocidad punta · deslizamiento · cruces abiertos — giros más amplios y peor hacia atrás
 HINT_LENGTH_SHORT,Snappier blade and the finest close control — less reach,Pala más ágil y el mejor control corto — menos alcance
 HINT_LENGTH_STANDARD,Cut to your height,Cortado a tu altura

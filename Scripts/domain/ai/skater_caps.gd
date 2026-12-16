@@ -24,6 +24,8 @@ var max_speed: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 # All-direction acceleration / thrust (Acceleration): the reachable-set ceiling on
 # how far off its momentum line a skater can pull a stick.
 var max_accel: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
+# m/s² his edges hold a press at (PressRules.hold).
+var press_hold_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 
 # Hand-to-toe blade span = stick + blade (Size, via stick length). The state
 # machine derives its reach gates (blade reach, pass-reception offset, poke reach)

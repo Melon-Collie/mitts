@@ -22,7 +22,7 @@ const REARM_S: float = 0.7
 # because the measured delivery (Skater.body_check_transfer) already has a
 # driving checker's legs in it; this is the part closing speed cannot stand in
 # for, a check thrown from matched speed.
-const PUSH_S: float = 0.08
+const PUSH_S: float = 0.105
 # What a shoulder merely held into a contact delivers of the driven check.
 const HELD_SHARE: float = 0.6
 

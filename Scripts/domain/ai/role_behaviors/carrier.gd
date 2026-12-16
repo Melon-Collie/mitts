@@ -83,6 +83,21 @@ func _shot_history() -> int:
 static func _settle_handicap(value: float, penalty: float) -> float:
 	return value - penalty * absf(value)
 
+
+
+# What the shot now competes at under a planned release (`due`: _plan_release).
+# A carry worth its best shot on the way is a plan to release there: the shot
+# goes when the carrier reaches it, at the carry's worth, and not before unless
+# the shot now beats the carry by `keep_margin`. The plan says when, never
+# whether: a shot the read from here puts under the giveaway bar stays under it.
+static func planned_shot_score(due: int, shoot_score: float, carry_score: float,
+		keep_margin: float, settle_penalty: float) -> float:
+	if due > 0 and _settle_handicap(shoot_score, settle_penalty) > SHOT_MIN_VALUE:
+		return maxf(shoot_score, carry_score)
+	if due == 0 and shoot_score <= carry_score * keep_margin:
+		return -INF
+	return shoot_score
+
 const SHOT_MIN_FORWARD_OF_LINE_M: float = AICarrierField.SHOT_MIN_FORWARD_OF_LINE_M
 
 
@@ -285,6 +300,13 @@ var _carry_plan: CarryPlan = CarryPlan.NONE
 # the carrier is past it (_plan_release). INF while no shot is planned.
 var _planned_release: Vector3 = Vector3.INF
 var _planned_release_value: float = 0.0
+# Speed squared under which _plan_release's clock to the point has no heading to
+# read ((m/s)^2).
+const _PLAN_CLOCK_MIN_SPEED_SQ: float = 0.0001
+# Where the drive-in floor lets its shot go and what it is worth
+# (AICarrierField.drive_in_release), as of the last commit phase.
+var _drive_release: Vector3 = Vector3.INF
+var _drive_release_value: float = 0.0
 # Fire-phase products consumed by the commit phase (instance fields so a
 # sliced eval hands them across the dispatch boundary):
 var _phase_current_safety: float = 0.0
@@ -398,17 +420,23 @@ func _plan_release(ctx: RoleContext) -> int:
 	var speed: float = vel.length()
 	if _planned_release.is_finite() and (_planned_release - ctx.self_pos).dot(vel) <= 0.0:
 		_planned_release = Vector3.INF
-	var fresh: Vector3 = _carry.plan_release_pos if _carry_plan == CarryPlan.ROLLED \
-			else Vector3.INF
+	var fresh: Vector3 = _carry.plan_release_pos
+	var fresh_value: float = _carry.plan_release_value
+	if _carry_plan == CarryPlan.DRIVE_IN:
+		# A drive he has not started has no release planned: the clock below is
+		# his velocity's, and reads a standing carrier as already at the point.
+		fresh = _drive_release if speed * speed > _PLAN_CLOCK_MIN_SPEED_SQ \
+				else Vector3.INF
+		fresh_value = _drive_release_value
 	if not fresh.is_finite():
 		_planned_release = Vector3.INF
 		return -1
-	if not _planned_release.is_finite() or _carry.plan_release_value \
+	if not _planned_release.is_finite() or fresh_value \
 			> _planned_release_value * (1.0 + AIActionScoring.ACTION_HYSTERESIS_MARGIN_FRAC):
 		_planned_release = fresh
-		_planned_release_value = _carry.plan_release_value
+		_planned_release_value = fresh_value
 	var to_point: float = maxf((_planned_release - ctx.self_pos).dot(vel), 0.0) \
-			/ maxf(speed * speed, 0.0001)
+			/ maxf(speed * speed, _PLAN_CLOCK_MIN_SPEED_SQ)
 	# The longest a steady re-eval takes: the open-ice period, rounded up to whole
 	# dispatches either side. Longer is the possession's first.
 	var longest: int = PICK_ACTION_PERIOD_TICKS * OPEN_ICE_LOD_PERIOD_MULT \
@@ -826,6 +854,8 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	var drive_in_value: float = _field.receiver_drive_in_value(
 			ctx, self_pos, ctx.caps_by_peer.get(ctx.peer_id), ctx.self_velocity,
 			Vector3.INF, 0.0, true)
+	_drive_release = _field.drive_in_release
+	_drive_release_value = drive_in_value
 	# The rolled carry and the drive-in are two plans for the same stick: the one
 	# being skated keeps it unless the other beats it by the hysteresis margin, or
 	# near-equal reads trade the stick every re-eval and the turns between them
@@ -868,16 +898,10 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# soft in-tight roof to a full-power rip.
 	var best_shot_score: float = shoot_score
 	var best_shot_intent: int = INTENT_SHOOT
-	# A carry worth its best shot on the way is a planned release: the shot goes
-	# when the carrier reaches it, before the next re-plan would carry him past
-	# it, and not before unless the shot now clearly beats it.
-	var due: int = _plan_release(ctx)
-	if due > 0 and shoot_score > 0.0:
-		best_shot_score = maxf(shoot_score, carry_score)
-	elif due == 0 and shoot_score <= carry_score * keep_margin:
-		best_shot_score = -INF
-
 	var settle_penalty: float = _settle_penalty(ctx)
+	var due: int = _plan_release(ctx)
+	best_shot_score = planned_shot_score(due, shoot_score, carry_score, keep_margin,
+			settle_penalty)
 
 	# Retention is hopeless only when BOTH reads of keeping the puck fail, because each is blind
 	# where the other sees: the raw carry is one beat ahead and cannot see the

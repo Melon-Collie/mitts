@@ -9,11 +9,8 @@ extends GutTest
 # a carry that cannot price a drive at the net brakes in the slot or cuts back
 # toward it facing up the ice, and stands there.
 #
-# And the shot leaves where he meant it to. Hard's hands let go where he
-# decides; a lower tier's hold lets go later, and at breakaway pace that is
-# further in. Its compete prices the shot over that hold, so across seeds few
-# of its releases may come a metre or more nearer the net than Hard's do on the
-# same breakaway — test_the_shot_leaves_before_the_keeper.
+# And the shot leaves before he is on the keeper: where each tier lets go, over
+# a grid of starts, is pinned in test_where_the_tiers_let_go.
 
 const Duel := preload("res://tests/unit/ai/duel_harness.gd")
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
@@ -111,21 +108,22 @@ func test_a_slow_breakaway_from_the_blue_line() -> void:
 			Vector3(0, 0, -5.0), Vector3(0, 0, 5.0)))
 
 
-# How much nearer the net than Hard lets go a release counts as carried in on
-# the keeper by the hands' hold.
-const CARRIED_IN_M: float = 1.0
-# Measured across the four breakaways and six seeds: Normal 0/24, each mean
-# release further out than Hard's; Easy 6/24, on the two breakaways nobody is
-# chasing.
-const NORMAL_CARRIED_IN_CEILING: float = 0.1
-const EASY_CARRIED_IN_CEILING: float = 0.5
-# Of the 24 breakaways a tier skates (4 starts × 6 seeds), how many end in a
-# shot. Easy measures 18: its slower commit glides into the chased red-line
-# start, and the backchecker on its route gets a stick on it on every seed
-# (#979).
-const NORMAL_MIN_SHOTS: int = 19
-const EASY_MIN_SHOTS: int = 18
+# ── Where the tiers let go ────────────────────────────────────────────────────
+# A release depth from one start says little: half a metre of start moves it by
+# metres, and a seed only redraws the hands' hold on the same skate in. So each
+# tier skates every start from a grid of offsets round it, a seed each, and the
+# table of what came of it is pinned: how many ended in a shot, the median depth
+# they left at, and how many left from inside the crease, on the keeper, which
+# Hard and Normal never do. That a lower tier's compete prices its shot over its
+# own hold (#943) is held where it can be resolved, in
+# test_skater_agent_state_machine.gd.
+
+const Snapshot := preload("res://tests/snapshot.gd")
+const SNAPSHOT_PATH: String = "res://tests/slow/ai/snapshots/breakaway_finish.txt"
+const JITTER_X_M: Array[float] = [-0.5, 0.0, 0.5]
+const JITTER_Z_M: Array[float] = [-0.4, 0.0, 0.4]
 const _SEEDS: Array[int] = [1, 2, 3, 4, 5, 6]
+const NET := Vector3(0.0, 0.0, -GameRules.GOAL_LINE_Z)
 
 
 # Start, velocity and chaser offset of each breakaway the tiers are held over.
@@ -138,40 +136,41 @@ func _starts() -> Array:
 	]
 
 
-# How far off the goal line each of `profile`'s breakaways from start `c` is
-# released, a seed each; a run that ends without a shot is left out.
-func _releases(c: Array, profile: BotSkillProfile) -> Array[float]:
-	var out: Array[float] = []
-	for seed_id: int in _SEEDS:
-		var r: Dictionary = _breakaway(c[0], c[1], c[2], profile, seed_id)
-		if r["shot"]:
-			out.append(r["release"].z + GameRules.GOAL_LINE_Z)
+# Where each of `profile`'s breakaways over the grid is released; a run that
+# ends without a shot is left out.
+func _releases(profile: BotSkillProfile) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var run: int = 0
+	for c: Array in _starts():
+		for dx: float in JITTER_X_M:
+			for dz: float in JITTER_Z_M:
+				var r: Dictionary = _breakaway(c[0] + Vector3(dx, 0.0, dz), c[1], c[2],
+						profile, _SEEDS[run % _SEEDS.size()])
+				run += 1
+				if r["shot"]:
+					out.append(r["release"])
 	return out
 
 
-func test_the_shot_leaves_before_the_keeper() -> void:
-	var meant: Array[float] = []
-	for c: Array in _starts():
-		var hard: Array[float] = _releases(c, BotSkillProfile.hard())
-		assert_eq(hard.size(), _SEEDS.size(), "hard: every breakaway ends in a shot")
-		var sum: float = 0.0
-		for out: float in hard:
-			sum += out
-		meant.append(sum / maxi(hard.size(), 1))
-	gut.p("hard lets go %s m off the goal line" % [meant])
-	for tier: Array in [
-			["normal", BotSkillProfile.normal(), NORMAL_CARRIED_IN_CEILING, NORMAL_MIN_SHOTS],
-			["easy", BotSkillProfile.easy(), EASY_CARRIED_IN_CEILING, EASY_MIN_SHOTS]]:
-		var shots: int = 0
-		var carried_in: int = 0
-		var starts: Array = _starts()
-		for i: int in starts.size():
-			for out: float in _releases(starts[i], tier[1]):
-				shots += 1
-				if out < meant[i] - CARRIED_IN_M:
-					carried_in += 1
-		gut.p("%s: %d of %d breakaway shots released %.1f m or more inside hard's" % [tier[0],
-				carried_in, shots, CARRIED_IN_M])
-		assert_gte(shots, tier[3], "%s: the breakaways end in shots" % tier[0])
-		assert_lt(float(carried_in) / maxi(shots, 1), tier[2],
-				"%s: the shot leaves before he is on the keeper" % tier[0])
+func test_where_the_tiers_let_go() -> void:
+	var snap := Snapshot.new(SNAPSHOT_PATH)
+	var runs: int = _starts().size() * JITTER_X_M.size() * JITTER_Z_M.size()
+	# name, profile, held to no release from inside the crease
+	for tier: Array in [["hard", BotSkillProfile.hard(), true],
+			["normal", BotSkillProfile.normal(), true],
+			["easy", BotSkillProfile.easy(), false]]:
+		var releases: Array[Vector3] = _releases(tier[1])
+		var depths: Array[float] = []
+		var in_crease: int = 0
+		for at: Vector3 in releases:
+			depths.append(at.z + GameRules.GOAL_LINE_Z)
+			if at.distance_to(NET) < CreaseRules.ARC_RADIUS:
+				in_crease += 1
+		depths.sort()
+		snap.record("%s: shots of %d" % [tier[0], runs], releases.size())
+		snap.record("%s: median release depth m" % tier[0],
+				depths[depths.size() / 2] if not depths.is_empty() else -1.0)
+		snap.record("%s: released from inside the crease" % tier[0], in_crease)
+		if tier[2]:
+			assert_eq(in_crease, 0, "%s: no shot is carried into the crease" % tier[0])
+	snap.verify(self)

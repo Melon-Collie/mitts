@@ -1704,16 +1704,17 @@ func _receive_snap(puck_pos: Vector3, puck_vel: Vector3,
 
 
 func test_receive_takes_the_feed_in_stride_when_roughly_synced() -> void:
-	# Puck closing at 20 with the crossing ~0.7 s out; bot 4 m off the line at
+	# Puck closing at 20 with the crossing ~0.6 s out; bot 3.5 m off the line at
 	# 6 m/s arrives inside its own blade window of the puck — running through
 	# the reception keeps the blade on the line when the puck gets there, so no
-	# brake: full speed through the catch (stride is the DEFAULT now).
+	# brake: full speed through the catch (stride is the default).
 	# (Coordinates kept inside the real rink — the receive geometry is
-	# board-aware now, so an out-of-rink stance would be clamped.)
+	# board-aware, so an out-of-rink stance would be clamped.)
+	var self_pos := Vector3(0, 0, 3.5)
 	var s := _receive_snap(Vector3(-14, 0, 0), Vector3(20, 0, 0),
-			Vector3(0, 0, 4), Vector3(0, 0, -6))
+			self_pos, Vector3(0, 0, -6))
 	var input := InputState.new()
-	assert_true(sm._pass_receive_aim_and_steer(input, s, Vector3(0, 0, 4)),
+	assert_true(sm._pass_receive_aim_and_steer(input, s, self_pos),
 			"scenario commits the reception")
 	assert_false(input.brake, "synced arrival → take it in stride, no arrival brake")
 

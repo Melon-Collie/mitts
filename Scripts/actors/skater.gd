@@ -566,11 +566,12 @@ var current_shot_state: int = 0:
 var move_intent: Vector2 = Vector2.ZERO
 var brake_intent: bool = false
 # What a press partner reads of this body that its controller owns: the
-# movement config and base thrust of its build (published when the config is
-# built), and its stance and stagger, mirrored every tick by whichever controller
+# movement config, base thrust and press hold of its build (published when the
+# config is built), and its stance and stagger, mirrored every tick by whichever controller
 # simulates it or decodes it (PressRules).
 var press_cfg: SkaterMovementRules.MovementConfig = null
 var press_thrust: float = 0.0
+var press_hold_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 var in_stance: bool = false
 var stagger_left: float = 0.0
 # The same body as it stood at the end of its last physics tick, which is what a

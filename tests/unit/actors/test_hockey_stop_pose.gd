@@ -59,6 +59,21 @@ func _step(input: InputState, stopping: bool) -> void:
 	_skater._process(DT)
 
 
+# Strides until the speed stops rising. The stop is measured from the body's
+# top speed: the pose lets go as the speed runs out, and the settle and measure
+# windows together shed most of a top-speed stop.
+func _skate_to_top_speed(input: InputState) -> void:
+	var last_speed: float = -1.0
+	var ticks_left: int = 1200
+	while _skater.velocity.length() > last_speed + 1e-4 and ticks_left > 0:
+		last_speed = _skater.velocity.length()
+		_step(input, false)
+		ticks_left -= 1
+	assert_gt(ticks_left, 0, "the stride must reach a top speed")
+	assert_almost_eq(_skater.velocity.length(), _controller.max_speed, 0.1,
+			"the stop is entered at top speed")
+
+
 # A boot's pose in the skater's own frame.
 func _boot(left: bool) -> Transform3D:
 	var body: Skeleton3D = _skater.mesh_root.get_node("BodyRig") as Skeleton3D
@@ -68,8 +83,7 @@ func _boot(left: bool) -> Transform3D:
 
 func test_the_stop_plants_both_skates_wide_across_travel_on_digging_edges() -> void:
 	var input := InputState.new()
-	for _i: int in WARMUP_TICKS:
-		_step(input, false)
+	_skate_to_top_speed(input)
 	for _i: int in SETTLE_TICKS:
 		_step(input, true)
 	var spread: float = INF

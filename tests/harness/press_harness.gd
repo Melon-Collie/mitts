@@ -30,6 +30,8 @@ class HostStub:
 class Spec:
 	var man_lbs: int = 201
 	var attacker_lbs: int = 201
+	var man_profile: int = PlayerAttributes.PROFILE_STABILITY
+	var attacker_profile: int = PlayerAttributes.PROFILE_STABILITY
 	var side: String = "behind"
 	var man_stance: bool = false
 	var man_commit: bool = false    # engaged: the check button held
@@ -91,7 +93,7 @@ func _init(test: GutTest) -> void:
 	_test = test
 
 
-func _make(lbs: int) -> SkaterController:
+func _make(lbs: int, profile: int) -> SkaterController:
 	var skater: Skater = SKATER_SCENE.instantiate() as Skater
 	_test.add_child_autofree(skater)
 	skater.set_physics_process(false)
@@ -105,14 +107,14 @@ func _make(lbs: int) -> SkaterController:
 	var c := SkaterController.new()
 	_test.add_child_autofree(c)
 	c.setup(skater, puck, host)
-	c.apply_attributes(PlayerAttributes.new(PlayerAttributes.HEIGHT_MEDIUM, lbs))
+	c.apply_attributes(PlayerAttributes.new(PlayerAttributes.HEIGHT_MEDIUM, lbs, profile))
 	skater.is_host_machine = true
 	return c
 
 
 func _rig(spec: Spec) -> void:
-	man = _make(spec.man_lbs)
-	attacker = _make(spec.attacker_lbs)
+	man = _make(spec.man_lbs, spec.man_profile)
+	attacker = _make(spec.attacker_lbs, spec.attacker_profile)
 	var both: Array = [man.skater, attacker.skater]
 	man.skater.set_skater_collision_provider(func() -> Array: return both)
 	attacker.skater.set_skater_collision_provider(func() -> Array: return both)

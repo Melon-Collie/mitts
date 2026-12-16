@@ -56,10 +56,25 @@ func test_pushing_back_with_his_back_to_him_only_slows_it() -> void:
 	assert_lt(back_turned, _gave("commit"))
 
 
+func _on_skates(spec: PressHarness.Spec, man_profile: int) -> PressHarness.Spec:
+	spec.man_profile = man_profile
+	return spec
+
+
 func test_weight_decides_at_the_margin() -> void:
-	assert_gt(_run(_spec(170, 235, "commit brake")).gave, HELD_M, "heavy creeps a set light man")
+	for profile: int in [PlayerAttributes.PROFILE_SHIFTY, PlayerAttributes.PROFILE_POWER]:
+		assert_gt(_run(_on_skates(_spec(170, 235, "commit brake"), profile)).gave, HELD_M,
+				"heavy creeps a set light man")
 	assert_lt(_run(_spec(235, 170, "commit brake")).gave, HELD_M, "light never moves a set heavy man")
 	assert_gt(_run(_spec(170, 235, "commit back facing")).gave, HELD_M, "and out-pushes him")
+
+
+func test_stability_skates_hold_a_press_the_others_give_ground_to() -> void:
+	var stable: float = _run(_spec(170, 235, "commit brake")).gave
+	assert_lt(stable, HELD_M, "the light man holds the heavy one on them")
+	for profile: int in [PlayerAttributes.PROFILE_SHIFTY, PlayerAttributes.PROFILE_POWER]:
+		assert_lt(_run(_on_skates(_spec(201, 201, "commit brake"), profile)).gave, HELD_M,
+				"an equal man is held on any skate")
 
 
 func test_a_press_moves_a_man_at_a_walk() -> void:

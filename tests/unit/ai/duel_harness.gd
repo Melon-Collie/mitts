@@ -931,9 +931,11 @@ func _press(s: SimSkater) -> void:
 	var pressed: bool = PressRules.pressing(drive_self, drive_other)
 	var dv := Vector3.ZERO
 	if pressed:
-		var hold_self: float = PressRules.hold(move_cfg, posture, s.input.brake, false,
+		var hold_self: float = PressRules.hold(move_cfg, move_cfg.stop_decel, posture, s.input.brake,
+				false,
 				BodyCheckRules.grip_mult(s.stagger, bc), s.facing, n, u)
-		var hold_other: float = PressRules.hold(move_cfg, p.start_posture, p.start_brake, false,
+		var hold_other: float = PressRules.hold(move_cfg, move_cfg.stop_decel, p.start_posture,
+				p.start_brake, false,
 				BodyCheckRules.grip_mult(p.start_stagger, bc), p.start_facing, n, u)
 		var u_new: float = u + DT * PressRules.pair_accel(w, drive_self, hold_self,
 				w, drive_other, hold_other, u, DT)

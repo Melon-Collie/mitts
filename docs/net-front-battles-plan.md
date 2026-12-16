@@ -514,7 +514,8 @@ walking pace and he could not leave at all (28% of a free start).
   a pair the push has got moving is leaned on as hard as a still one. It acts
   on one body's velocity against the other's: across the contact always, less a
   slide it lets through (`across_part`, `SLIDE_LEAK_M_S`, 0.75 m/s: round an
-  equal man pushing straight on and off his side in about a second), and as
+  equal man pushing straight on and off his side in 0.6 s, round one who turns
+  with him in 1.8), and as
   they part when the pair is not pressed, less a
   parting speed it lets through (`parting_part`, `PART_LEAK_M_S`: the contact
   slack opened in `PART_HOLD_S`, 1 s). A share of the force was tried for the
@@ -536,13 +537,13 @@ walking pace and he could not leave at all (28% of a free start).
 
 | the forward | the defender | bodies part | forward in 1 s, of a free start |
 |---|---|---|---|
-| skates off across him | stands, or is set | 0.23 s | 100% |
-| skates off across him | leans, pushing straight on | 0.91 s, 0.19 m off at 1 s | 58% |
-| skates off across him | leans and turns with him | 1.83 s | 58% |
-| skates straight away | leans on him | 0.88 s, 0.12 m off at 1 s | 61% |
-| engages, skates off across him | leans, pushing straight on | 0.43 s | his commit stride (58% of his free one) |
-| engages, skates off across him | leans and follows him | 0.67 s, 0.2 m off at 1 s | the same |
-| skates off across him | follows, not engaged | 0.38 s | 100% |
+| skates off across him | stands, or is set | 0.27 s | 100% |
+| skates off across him | leans, pushing straight on | 0.63 s, 1.33 m off at 1 s | 70% |
+| skates off across him | leans and turns with him | 1.78 s | 60% |
+| skates straight away | leans on him | 1.00 s, 0.05 m off at 1 s | 59% |
+| engages, skates off across him | leans, pushing straight on | 0.47 s | his commit stride (57% of his free one) |
+| engages, skates off across him | leans and follows him | 0.66 s, 0.2 m off at 1 s | the same |
+| skates off across him | follows, not engaged | 0.40 s | 100% |
 
 ### Networking
 
