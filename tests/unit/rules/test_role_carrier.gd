@@ -659,12 +659,15 @@ func test_carrier_whose_puck_has_entered_never_drops_it_back_out() -> void:
 		assert_false(AIActionScoring.in_offensive_zone(self_pos, ctx.attacking_goal_pos),
 				"precondition: the body has not crossed the line")
 		var c := AIRoleCarrier.new()
+		c._pass.trace = AICarrierPassTrace.new()
 		c.decide(ctx)
 		c.decide(ctx)
 		assert_ne(c.intended_action, AIRoleCarrier.INTENT_PASS,
 				"puck at z %.1f: no drop pass back across the line" % puck_z)
 		assert_eq(c.debug_pass_score, 0.0,
 				"puck at z %.1f: the neutral-zone trailer is not a legal receiver" % puck_z)
+		assert_eq(c._pass.trace.gate, [AICarrierPassTrace.Gate.LEAD_OUT_OF_ZONE] as Array[int],
+				"puck at z %.1f: the valve is what stops the feed to him" % puck_z)
 
 	# Control: further back the puck cannot reach the line before release, so the
 	# zone is not yet taken and the same trailer is a live drop.
@@ -679,9 +682,11 @@ func test_carrier_whose_puck_has_entered_never_drops_it_back_out() -> void:
 	back_ctx.self_velocity = v
 	back_ctx.snapshot.puck_state.position = back_pos + Vector3(0, 0, -1.1)
 	var c_back := AIRoleCarrier.new()
+	c_back._pass.trace = AICarrierPassTrace.new()
 	c_back.decide(back_ctx)
 	c_back.decide(back_ctx)
-	assert_gt(c_back.debug_pass_score, 0.0,
+	# Legal is priced: what the drop is worth beside the carry is the compete's.
+	assert_eq(c_back._pass.trace.gate, [AICarrierPassTrace.Gate.PRICED] as Array[int],
 			"before the zone is taken the trailer is a legal receiver")
 
 
@@ -2773,11 +2778,23 @@ func test_a_rim_from_our_half_that_runs_past_their_goal_line_untouched_ices() ->
 
 
 func test_a_man_of_theirs_up_the_wall_plays_the_rim_before_it_can_ice() -> void:
-	# Deep enough on the wall to get a stick on even the hardest rim: one nearer
-	# the red line is beaten by it and only catches it behind his net.
+	# On the wall beside it, he gets a stick on even the hardest rim.
 	var ctx: RoleContext = _wall_rim_ctx(12.0, [[6, 1, Vector3(-12.0, 0, -16.0)]])
 	assert_false(_rim_icings(ctx, AIRoleCarrier.new()).has(true),
 			"his touch comes first: a turnover where he meets it, not an icing")
+
+
+func test_a_man_on_the_wall_plays_the_rim_at_every_depth() -> void:
+	# The read is of the path's legs, not its samples: where along the wall he
+	# stands must not decide whether he is seen.
+	var missed: Array[float] = []
+	var z: float = 0.0
+	while z >= -22.0:
+		var ctx: RoleContext = _wall_rim_ctx(12.0, [[6, 1, Vector3(-12.0, 0, z)]])
+		if _rim_icings(ctx, AIRoleCarrier.new()).has(true):
+			missed.append(z)
+		z -= 0.5
+	assert_eq(missed, [] as Array[float], "depths the rim got by him at")
 
 
 func test_a_rim_released_past_centre_never_ices() -> void:

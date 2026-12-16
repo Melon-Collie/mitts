@@ -566,18 +566,22 @@ func test_a_puck_rimmed_into_our_own_corner_is_still_chased() -> void:
 	# but both are sitting in front of our own net, so the house is covered and
 	# leaving to pressure is free. Doctrine: a loose puck in our end is always
 	# pressured; "don't chase" is about a puck CARRIER in a low-danger area.
+	var me := Vector3(4, 0, 19)
+	var gate := Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z - AIZoneCoverage.HOUSE_TOP_DEPTH_M)
+	assert_lt(AIArrival.time_to_arrive(me, gate, Vector3.ZERO), AIRushRead.LATE_MAN_WINDOW_S,
+			"precondition: stopping, the nearest man is at the house gate in time")
 	var snap := WorldSnapshot.new()
 	snap.puck_state = PuckNetworkState.new()
 	snap.puck_state.position = Vector3(11, 0, 24)
 	snap.puck_state.velocity = Vector3.ZERO
-	snap.skater_states[1] = _skater(Vector3(6, 0, 20))              # us, nearest
+	snap.skater_states[1] = _skater(me)                             # us, nearest
 	snap.skater_states[2] = _skater(Vector3(1, 0, 21))              # mate, net front
 	snap.skater_states[3] = _skater(Vector3(-2, 0, 19))             # mate, slot
 	snap.skater_states[11] = _skater(Vector3(10, 0, 23),
 			Vector3(0, 0, 4))                                       # opponent, winning
 	var teams := {1: 0, 2: 0, 3: 0, 11: 1}
 	var lost: bool = AILoosePuckChase.loose_puck_race_lost(
-			snap, Vector3(6, 0, 20), Vector3.ZERO, REF, 0, teams, {}, 1, 1.0)
+			snap, me, Vector3.ZERO, REF, 0, teams, {}, 1, 1.0)
 	assert_false(lost,
 			"a puck behind our whole team is pressured while the house is covered")
 
@@ -589,12 +593,12 @@ func test_a_puck_rimmed_into_our_own_corner_is_still_chased() -> void:
 	alone.puck_state = PuckNetworkState.new()
 	alone.puck_state.position = Vector3(11, 0, 24)
 	alone.puck_state.velocity = Vector3.ZERO
-	alone.skater_states[1] = _skater(Vector3(6, 0, 20))
+	alone.skater_states[1] = _skater(me)
 	alone.skater_states[2] = _skater(Vector3(1, 0, -8))             # caught up-ice
 	alone.skater_states[3] = _skater(Vector3(-2, 0, -10))           # caught up-ice
 	alone.skater_states[11] = _skater(Vector3(10, 0, 23), Vector3(0, 0, 4))
 	var lost_alone: bool = AILoosePuckChase.loose_puck_race_lost(
-			alone, Vector3(6, 0, 20), Vector3.ZERO, REF, 0, teams, {}, 1, 1.0)
+			alone, me, Vector3.ZERO, REF, 0, teams, {}, 1, 1.0)
 	assert_true(lost_alone,
 			"with nobody able to hold the house the last man covers the net front")
 

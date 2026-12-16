@@ -101,6 +101,9 @@ var holds := AIShotHolds.new()
 # Where the last receiver_drive_in_value drive was stopped or arrived: the spot
 # its value was priced at, read back right after the call.
 var drive_in_reached: Vector3 = Vector3.INF
+# Where that drive lets its shot go: the point its value was read at, of its end
+# and the rows it crosses. INF for a drive that is stopped or has no room.
+var drive_in_release: Vector3 = Vector3.INF
 # Projection scratch for receiver_drive_in_value: opponents at the start of the
 # drive, and at its end.
 # The way the carrier attacks along z, and where he is along it (fill).
@@ -602,6 +605,7 @@ func receiver_drive_in_value(ctx: RoleContext, receiver_spot: Vector3,
 		receiver_vel: Vector3 = Vector3.ZERO, from_pos: Vector3 = Vector3.INF,
 		start_s: float = 0.0, own_hands: bool = false) -> float:
 	drive_in_reached = Vector3.INF
+	drive_in_release = Vector3.INF
 	# A delayed offside is up: driving in from outside the zone is not on.
 	if ctx.zone_entry_blocked \
 			and not AIActionScoring.in_offensive_zone(receiver_spot, ctx.attacking_goal_pos):
@@ -702,13 +706,21 @@ func receiver_drive_in_value(ctx: RoleContext, receiver_spot: Vector3,
 			release = at_row
 			release_t = row_t
 			before = Vector3.INF
+	var let_go: Vector3 = reached
 	if release.is_finite():
-		advanced = maxf(advanced, _drive_shot_at(ctx, receiver_spot, receiver_vel, release,
-				release_t, start_s, regime_from))
+		var at_release: float = _drive_shot_at(ctx, receiver_spot, receiver_vel, release,
+				release_t, start_s, regime_from)
+		if at_release > advanced:
+			advanced = at_release
+			let_go = release
 	if before.is_finite():
-		advanced = maxf(advanced, _drive_shot_at(ctx, receiver_spot, receiver_vel, before,
-				before_t, start_s, regime_from))
+		var at_before: float = _drive_shot_at(ctx, receiver_spot, receiver_vel, before,
+				before_t, start_s, regime_from)
+		if at_before > advanced:
+			advanced = at_before
+			let_go = before
 	drive_in_reached = reached
+	drive_in_release = let_go
 	return advanced * keep - _drive_loss_cost(ctx, reached, 1.0 - keep, own_hands)
 
 

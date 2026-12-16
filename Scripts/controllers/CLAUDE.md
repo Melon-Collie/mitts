@@ -279,7 +279,7 @@ over the locomotion pose in a `GaitPose`, one stage at a time:
 | Stage | Composition | Why it sits there |
 |---|---|---|
 | `HOLD` | max with the pivot's | how much the layer sets the feet |
-| `FLOOR` | max over the stance and the width | a floor, so order cannot matter |
+| `FLOOR` | max over the floors and the width; the sit eased onto the floor (`_sat_on_floor`) | a floor, so order cannot matter; a bare max against the sit turns a corner where a fading floor crosses it |
 | `LEGS` | additive on the joints | before the knee solve: the fore-aft compensation must see it |
 | `TRUNK` | additive texture; sinks; `wobble` | `wobble` skips the trunk inertia filter |
 | `OVERRIDE` | lerp owned channels to the layer's pose | last, so it takes everything beneath |

@@ -237,7 +237,7 @@ func test_round_the_net() -> void:
 func test_into_the_goalies_reach() -> void:
 	for carry: bool in [false, true]:
 		var sc := Scenario.new()
-		sc.start = Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z - 3.0)
+		sc.start = Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z - 2.7)
 		sc.move = Vector2(0.0, 0.6)
 		sc.carry = carry
 		sc.goalies = _keeper_boxes(Vector3(0.6, 0.0, GameRules.GOAL_LINE_Z - 1.2), PI + 0.3, true)

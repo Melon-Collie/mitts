@@ -42,7 +42,10 @@ sweep lever (stick + arm ROM, normalized to the neutral build's lever):
 
 Physical play works the same way. Mass is the whole system: check delivery and
 brace emerge from the collision resolver's reduced-mass math, and no attribute
-term scales them.
+term scales them. The one exception is the press, a held contact, not a hit: the
+edges a man holds it on (`press_hold_mult`) are his body's and his skates', and
+the Stability profile holds most. The profile's agility lean is not in that
+hold.
 
 ## What each dial routes to
 
@@ -64,9 +67,10 @@ term scales them.
 Top speed is the skate profile's alone: `speed_mult` is the profile's lean,
 and `top_speed_mult` counts it twice, once raw and once through its position in
 the 20–25 mph burst band. Every body skates the same ~22.4 mph on Stability
-skates. `carry_speed_mult` rises with the same band position and is the whole
-cost of carrying at speed. Drag never sets top speed either: the thrust against
-drag equilibrium (~15.6 m/s) sits well past the cap, so glide shapes only the
+skates. `carry_speed_mult` rises with the same band position, plus Shifty's
+edge (it keeps the most of its top end with the puck), and is the whole cost of
+carrying at speed. Drag never sets top speed either: the thrust against
+drag equilibrium (~17.7 m/s) sits well past the cap, so glide shapes only the
 coast and the approach to it.
 
 So size trades things with no single right answer. Small and lean wins the
@@ -77,7 +81,7 @@ power, every contact and the coast.
 
 | slot | options | what it leans |
 |---|---|---|
-| Skate profile | shifty / **stability** (default) / power | three skates, no plain one; each wins one kind of ice. **Shifty**: agility (turn, stop, lateral grip), first step, the Shift stance's grip and the shuffle's pace (Space + a key); pays top speed and the coast. **Stability**: backward thrust and top speed (gap control); pays the crossover push across its facing. Its leans are all 1.0, since the controller's defaults *are* Stability. **Power**: top speed, glide, and the crossover push across its facing (speed built skating wide, shoulders to the play); pays the corners, the stance, and backward skating. Stacked with the body, agility runs ~0.83–1.16. |
+| Skate profile | shifty / **stability** (default) / power | three skates, no plain one; each wins one kind of ice. **Shifty**: agility (turn, stop, lateral grip), first step, the Shift stance's grip and the speed a cut in it keeps (`stance_scrape_mult`), the shuffle's pace (Space + a key), and carry retention; pays top speed and the coast. **Stability**: backward thrust and top speed (gap control), and the ground held in a press at the net front or on the wall (`press_hold_mult`, 13% over the other two); pays the crossover push across its facing. Its leans are all 1.0, since the controller's defaults *are* Stability. **Power**: top speed, glide, and the crossover push across its facing (speed built skating wide, shoulders to the play); pays the corners, the stance, and backward skating. Its stance scrape lean cancels the discount a weaker stance grip would otherwise buy, so a full-lock cut costs it what it costs Stability. Stacked with the body, agility runs ~0.83–1.16. |
 | Blade curve | M88 / M92 / M28 | the loft **angle ladder** (each level a set launch angle, steeper on the M28; design of record `docs/elevation-rework-plan.md`), backhand (1.08 / 1.00 / 0.90, never past parity), slapper power (±3%), reception ceiling (±7%, never `pickup_max_speed`). `Skater.apply_blade_pattern` renders the pick. |
 | Stick flex | whippy / medium / stiff | stiff is the **slapshot stick**: slapper ceiling (±6%) **and** slapper wind-up, both in the same direction (a lateral slot trades, it never stacks). Whippy is the **wrist-shot stick**: `wrister_unloaded_share` 0.70 / 0.60 / 0.50, the share of a wrister the shaft carries with no torso load. The wrister ceiling is flex-free, so they break even on a fully loaded wrister. The shaft's visible bow scales with the pick (`stick_bend_mult`, cosmetic). `flex_number()` shows the stick's real retail stiffness, fitted to weight; it is display-only. |
 | Stick length | short / standard / long | ±4% on the height's cut. Feeds reach, poke and claim range, the blade-cap lever and the stick mesh. |

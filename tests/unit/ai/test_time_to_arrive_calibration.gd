@@ -128,6 +128,15 @@ func test_perpendicular_cuts() -> void:
 			_check_cell(speed, 90.0, dist)
 
 
+func test_cuts_past_square() -> void:
+	# Either side of where the steering stops for a turn instead of cutting it in
+	# the stance (AISteering.STANCE_CUT_MAX_ANGLE_DEG off the seek's stick): the
+	# clock carves where the bot carves and stops where it stops.
+	for cell: Array in [[9.0, 91.0, 6.0], [9.0, 91.0, 14.0], [9.0, 110.0, 14.0],
+			[6.0, 91.0, 6.0], [6.0, 100.0, 6.0], [6.0, 100.0, 14.0], [6.0, 120.0, 14.0]]:
+		_check_cell(cell[0], cell[1], cell[2])
+
+
 func test_curl_back() -> void:
 	# 135° — part reversal, part cut.
 	for dist: float in [4.0, 8.0, 16.0]:

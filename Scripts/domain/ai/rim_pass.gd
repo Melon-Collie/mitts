@@ -233,18 +233,26 @@ static func _leg_near_middle(a: Vector3, b: Vector3) -> bool:
 	return not ((a.x > half_w and b.x > half_w) or (a.x < -half_w and b.x < -half_w))
 
 
+# An opponent plays the rim at the sooner of the two ways the chase election
+# times him (AICarrierDumpSearch._meet_time's pair): set on its path, or his
+# stick out as it passes. The second is read along each leg of the walk, so a
+# man beside the wall is seen wherever the samples fall.
 static func _race_opponents(k: int, opp_positions: Array[Vector3],
 		opp_vels: Array[Vector3], opp_caps: Array[AISkaterCaps]) -> void:
 	var path: Array[Vector3] = paths[k]
-	var margin: float = AILoosePuckChase.setup_margin(dirs[k] * paces[k])
+	var launch: Vector3 = dirs[k] * paces[k]
+	var margin: float = AILoosePuckChase.setup_margin(launch)
 	var best: float = INF
 	for i: int in opp_positions.size():
 		var caps: AISkaterCaps = opp_caps[i] if i < opp_caps.size() else null
-		var speed: float = caps.max_speed if caps != null \
-				else AIArrival.SKATER_REF_SPEED_M_S
+		var speed: float = AILoosePuckChase.race_vmax(caps)
 		var vel: Vector3 = opp_vels[i] if i < opp_vels.size() else Vector3.ZERO
-		var t: float = AILoosePuckChase.path_intercept_time(path, STEP_DT, origin,
-				opp_positions[i], vel, speed, margin)
+		var t: float = minf(
+				AILoosePuckChase.path_intercept_time(path, STEP_DT, origin,
+						opp_positions[i], vel, speed, margin),
+				AILoosePuckChase.reach_meet_time(path, origin, launch,
+						opp_positions[i], vel, speed,
+						AILoosePuckChase.race_reach(caps), true, true))
 		if t < best:
 			best = t
 	opp_t[k] = best if best < float(STEPS) * STEP_DT else INF

@@ -11,13 +11,17 @@ var _sm: SkaterStateMachine = SkaterStateMachine.new()
 var thrust: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
 # Push power runs out above this speed — 0→5 m/s in ~0.6 s, top speed in ~2 s.
 var power_knee_speed: float = GameRules.DEFAULT_SKATER_POWER_KNEE_M_S
-# Glide: ~12 s to coast down from top speed. Real ice glides several times
-# longer; this keeps momentum a thing to manage without making the rink skid.
-var friction: float = 0.35
-var friction_drag: float = 0.09
+# Glide: ~26 s to coast down from top speed, 10 to 7 m/s over ~44 m. Real ice
+# glides further still; speed built is speed kept until a cut or a stop spends
+# it.
+var friction: float = 0.20
+var friction_drag: float = 0.045
 var max_speed: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 var move_deadzone: float = 0.1
 var stop_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
+# m/s² the edges hold a press at (PressRules.hold); per build,
+# PlayerAttributes.press_hold_mult.
+var press_hold_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 var reverse_skid_fraction: float = GameRules.DEFAULT_SKATER_REVERSE_SKID_FRACTION
 # The shuffle (Space + stick, SkaterMovementRules.is_shuffle): its pace, m/s,
 # and the ground one step-together covers, m.
@@ -1400,11 +1404,13 @@ var _base_crossover_thrust_multiplier:  float = 0.0
 var _base_backward_thrust_multiplier:   float = 0.0
 var _base_backward_max_speed_multiplier: float = 0.0
 var _base_stance_grip_mult:             float = 0.0
+var _base_stance_scrape:                float = 0.0
 var _base_shuffle_speed:                float = 0.0
 var _base_max_speed:                    float = 0.0
 var _base_facing_drag_speed:            float = 0.0
 var _base_facing_drag_speed_braking:    float = 0.0
 var _base_stop_decel:                   float = 0.0
+var _base_press_hold_decel:             float = 0.0
 var _base_friction_drag:                float = 0.0
 var _base_lateral_grip:                 float = 0.0
 var _base_max_wrister_power:            float = 0.0
@@ -1448,6 +1454,7 @@ func build_ai_caps() -> AISkaterCaps:
 	var caps := AISkaterCaps.new()
 	caps.max_speed = max_speed
 	caps.max_accel = thrust
+	caps.press_hold_decel = press_hold_decel
 	caps.blade_span = stick_length + GameRules.DEFAULT_BLADE_LENGTH_M
 	caps.stick_reach = stick_length
 	# This build's real full reach (AISkaterCaps.max_blade_reach, the claim clamp).
@@ -1528,10 +1535,12 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	backward_thrust_multiplier = _base_backward_thrust_multiplier * attrs.backward_mult()
 	backward_max_speed_multiplier = _base_backward_max_speed_multiplier * attrs.backward_mult()
 	stance_grip_mult = _base_stance_grip_mult * attrs.stance_grip_mult()
+	stance_scrape = _base_stance_scrape * attrs.stance_scrape_mult()
 	shuffle_speed = _base_shuffle_speed * attrs.sidestep_mult()
 	facing_drag_speed           = _base_facing_drag_speed           * m_agility
 	facing_drag_speed_braking   = _base_facing_drag_speed_braking   * m_agility
 	stop_decel                  = _base_stop_decel                  * m_agility
+	press_hold_decel            = _base_press_hold_decel            * attrs.press_hold_mult()
 	# Lateral grip is where agility's turn promise physically lands: it scales the
 	# turn authority in the movement core, so the emergent turn radius
 	# v²/(turn_accel·grip) genuinely widens for a heavy/tall build and tightens for a
@@ -1677,11 +1686,13 @@ func _capture_attribute_bases() -> void:
 	_base_backward_thrust_multiplier   = backward_thrust_multiplier
 	_base_backward_max_speed_multiplier = backward_max_speed_multiplier
 	_base_stance_grip_mult             = stance_grip_mult
+	_base_stance_scrape                = stance_scrape
 	_base_shuffle_speed                = shuffle_speed
 	_base_max_speed                    = max_speed
 	_base_facing_drag_speed            = facing_drag_speed
 	_base_facing_drag_speed_braking    = facing_drag_speed_braking
 	_base_stop_decel                   = stop_decel
+	_base_press_hold_decel             = press_hold_decel
 	_base_friction_drag                = friction_drag
 	_base_lateral_grip                 = lateral_grip
 	_base_max_wrister_power            = max_wrister_power
@@ -4128,6 +4139,7 @@ class PressPartner:
 	var weight: float = 1.0
 	var cfg: SkaterMovementRules.MovementConfig = null
 	var thrust: float = 0.0
+	var hold_decel: float = 0.0
 	var facing: Vector2 = Vector2(0.0, -1.0)
 	var intent: Vector2 = Vector2.ZERO
 	var braking: bool = false
@@ -4167,9 +4179,9 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 			WorldStateCodec.quantize_move_intent(p.intent), -n, -u)
 	if not PressRules.pressing(drive_self, drive_other):
 		return
-	var hold_self: float = PressRules.hold(cfg, posture, skater.brake_intent, false,
+	var hold_self: float = PressRules.hold(cfg, press_hold_decel, posture, skater.brake_intent, false,
 			BodyCheckRules.grip_mult(stagger_timer, bc), facing, n, u)
-	var hold_other: float = PressRules.hold(p.cfg, p.posture, p.braking, p.planted,
+	var hold_other: float = PressRules.hold(p.cfg, p.hold_decel, p.posture, p.braking, p.planted,
 			BodyCheckRules.grip_mult(p.stagger, bc), p.facing, n, u)
 	var u_new: float = u + delta * PressRules.pair_accel(skater.weight, drive_self, hold_self,
 			p.weight, drive_other, hold_other, u, delta)
@@ -4213,6 +4225,7 @@ func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
 	out.weight = best.weight
 	out.cfg = best.press_cfg
 	out.thrust = best.press_thrust
+	out.hold_decel = best.press_hold_decel
 	out.facing = best.latched_facing
 	out.intent = best.latched_intent
 	out.braking = best.latched_braking
@@ -4255,6 +4268,7 @@ func _movement_config() -> SkaterMovementRules.MovementConfig:
 		if skater != null:
 			skater.press_cfg = _cached_move_cfg
 			skater.press_thrust = thrust
+			skater.press_hold_decel = press_hold_decel
 		if ClassDB.class_exists(&"NativeSkaterMovement"):
 			_native_move = ClassDB.instantiate(&"NativeSkaterMovement")
 			var missing: String = _native_move.configure(_cached_move_cfg)

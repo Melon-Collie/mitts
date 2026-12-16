@@ -15,8 +15,8 @@ class_name AIEvadeRead
 # dwell map), each against the defence at that moment; the cut keeps it at the
 # least of the three. Read at its end alone, a cut past a man the carrier skates
 # by inside his stick, or through him, read as the open ice beyond him. The stop
-# is one of the cuts: the hockey stop (AIArrival.REVERSAL_BRAKE_DECEL_M_S2) is
-# gentler than the thrust the envelope spends, so the braked route is inside it.
+# is one of the cuts: the envelope spends no less than the hockey stop
+# (AIArrival.REVERSAL_BRAKE_DECEL_M_S2), so the braked route is inside it.
 #
 # Where the application layer installs AICarrySpace.native (NativeCarrySpaceFactory,
 # the extension built), evade_safety runs in NativeCarrySpace, held to this file by

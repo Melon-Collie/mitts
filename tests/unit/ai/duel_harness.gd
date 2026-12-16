@@ -928,9 +928,9 @@ func _press(s: SimSkater) -> void:
 			WorldStateCodec.quantize_move_intent(p.start_intent), -n, -u)
 	if not PressRules.pressing(drive_self, drive_other):
 		return
-	var hold_self: float = PressRules.hold(move_cfg, posture, s.input.brake, false,
+	var hold_self: float = PressRules.hold(move_cfg, move_cfg.stop_decel, posture, s.input.brake, false,
 			BodyCheckRules.grip_mult(s.stagger, bc), s.facing, n, u)
-	var hold_other: float = PressRules.hold(move_cfg, p.start_posture, p.start_brake, false,
+	var hold_other: float = PressRules.hold(move_cfg, move_cfg.stop_decel, p.start_posture, p.start_brake, false,
 			BodyCheckRules.grip_mult(p.start_stagger, bc), p.start_facing, n, u)
 	var w: float = _match_body.weight
 	var u_new: float = u + DT * PressRules.pair_accel(w, drive_self, hold_self,

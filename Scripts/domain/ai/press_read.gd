@@ -64,19 +64,24 @@ static func pair_accel(me: SkaterNetworkState, my_caps: AISkaterCaps, posture: i
 	var man_mass: float = man_caps.weight if man_caps != null else 1.0
 	var drive_me: float = PressRules.drive(_league, _thrust(my_caps), posture, false, false,
 			BodyCheckRules.thrust_mult(me.stagger_timer, _check_cfg), my_facing, intent, n, 0.0)
-	var hold_me: float = PressRules.hold(_league, posture, false, false,
+	var hold_me: float = PressRules.hold(_league, _hold_decel(my_caps), posture, false, false,
 			BodyCheckRules.grip_mult(me.stagger_timer, _check_cfg), my_facing, n, 0.0)
 	var man_posture: int = SkaterMovementRules.posture_of(man.stance_active, man.hit_committed)
 	var man_stagger: float = maxf(man.stagger_timer, man_stagger_s)
 	var drive_man: float = PressRules.drive(_league, _thrust(man_caps), man_posture,
 			man.brake_intent, false, BodyCheckRules.thrust_mult(man_stagger, _check_cfg),
 			man.facing, man.move_intent, -n, 0.0)
-	var hold_man: float = PressRules.hold(_league, man_posture, man.brake_intent, false,
+	var hold_man: float = PressRules.hold(_league, _hold_decel(man_caps), man_posture,
+			man.brake_intent, false,
 			BodyCheckRules.grip_mult(man_stagger, _check_cfg), man.facing, n, 0.0)
 	if not PressRules.pressing(drive_me, drive_man):
 		return 0.0
 	return PressRules.pair_accel(my_mass, drive_me, hold_me, man_mass, drive_man, hold_man,
 			0.0, READ_S)
+
+
+static func _hold_decel(caps: AISkaterCaps) -> float:
+	return caps.press_hold_decel if caps != null else GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 
 
 static func _thrust(caps: AISkaterCaps) -> float:

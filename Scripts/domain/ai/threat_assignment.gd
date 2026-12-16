@@ -30,9 +30,10 @@ class_name AIThreatAssignment
 # the man→net lane: close enough to deny the one-timer, not on top of the body.
 const COVER_DEPTH_M: float = 2.2
 
-# A fresh matching must beat last tick's by this fraction of total reward to
-# trigger a switch. Sticky enough to stop per-tick man-swapping on close
-# rewards; loose enough that a genuine threat change re-partitions.
+# A fresh matching that trades or drops a man must beat last tick's by this
+# fraction of total reward to trigger a switch. Sticky enough to stop per-tick
+# man-swapping on close rewards; loose enough that a genuine threat change
+# re-partitions.
 const HYSTERESIS_MARGIN_FRAC: float = 0.15
 
 # ── Net-front (house) override ───────────────────────────────────────────────
@@ -137,10 +138,15 @@ static func assign(
 	# it's still a valid matching and the fresh best doesn't beat it by the
 	# margin. The house pin is excluded — its stickiness lives in
 	# _pick_house_defender — so a stable house doesn't freeze the perimeter.
+	# The margin damps trading men, so a fresh best that keeps every man prev
+	# has and adds one prev leaves open is taken on its reward alone: the
+	# margin is a fraction of the total, and held to it an open man waits on a
+	# bar that grows with every man already covered.
 	var prev_open: Dictionary = _restrict_prev(prev, reward)
 	var prev_reward: float = _matching_reward(prev_open, reward)
-	if prev_reward >= 0.0 \
-			and best_reward <= prev_reward * (1.0 + HYSTERESIS_MARGIN_FRAC):
+	var margin: float = 0.0 if _covers_more_men(best_map, prev_open) \
+			else HYSTERESIS_MARGIN_FRAC
+	if prev_reward >= 0.0 and best_reward <= prev_reward * (1.0 + margin):
 		var kept_any: bool = false
 		for d: int in prev_open:
 			result[d] = prev_open[d]
@@ -223,6 +229,17 @@ static func _without(arr: Array[int], exclude: int) -> Array[int]:
 		if v != exclude:
 			out.append(v)
 	return out
+
+
+# Whether `fresh` covers every man `held` covers and at least one more.
+static func _covers_more_men(fresh: Dictionary, held: Dictionary) -> bool:
+	if fresh.size() <= held.size():
+		return false
+	var fresh_men: Array = fresh.values()
+	for d: int in held:
+		if not fresh_men.has(held[d]):
+			return false
+	return true
 
 
 # prev entries whose defender AND man both survive in the current reward table —

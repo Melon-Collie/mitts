@@ -107,3 +107,30 @@ func test_the_path_best_sits_at_the_peak_between_its_reads() -> void:
 	even.best_pos = Vector3(0.0, 0.0, 10.0)
 	even._refine(0.5, 0.8, Vector3(0.0, 0.0, 15.0), 1.0, 1.5, 0.8, Vector3(0.0, 0.0, 5.0))
 	assert_almost_eq(even.best_t, 1.0, 0.0001, "even neighbours keep the read")
+
+
+
+# ── What the shot competes at under a plan ────────────────────────────────────
+
+func test_a_due_plan_fires_the_shot_at_the_carrys_worth() -> void:
+	assert_eq(AIRoleCarrier.planned_shot_score(1, 0.2, 0.45, 1.15, 0.0), 0.45)
+
+
+func test_a_due_plan_does_not_lift_a_shot_over_the_giveaway_bar() -> void:
+	var under: float = AIRoleCarrier.SHOT_MIN_VALUE * 0.6
+	assert_eq(AIRoleCarrier.planned_shot_score(1, under, 0.45, 1.15, 0.0), under,
+			"the plan says when the shot goes, not that a giveaway is worth taking")
+
+
+func test_settle_doubt_raises_the_bar_a_due_plan_is_held_to() -> void:
+	var over: float = AIRoleCarrier.SHOT_MIN_VALUE * 1.5
+	assert_eq(AIRoleCarrier.planned_shot_score(1, over, 0.45, 1.15, 0.5), over)
+
+
+func test_a_plan_still_ahead_holds_the_shot_unless_it_beats_the_carry() -> void:
+	assert_eq(AIRoleCarrier.planned_shot_score(0, 0.5, 0.45, 1.15, 0.0), -INF)
+	assert_eq(AIRoleCarrier.planned_shot_score(0, 0.6, 0.45, 1.15, 0.0), 0.6)
+
+
+func test_no_plan_leaves_the_shot_as_read() -> void:
+	assert_eq(AIRoleCarrier.planned_shot_score(-1, 0.3, 0.45, 1.15, 0.0), 0.3)

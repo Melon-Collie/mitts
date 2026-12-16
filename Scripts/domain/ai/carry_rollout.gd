@@ -40,10 +40,11 @@ const DT: float = 1.0 / _PhysicsConstants.PHYSICS_TICK
 const SAMPLES: int = 3
 const _TICKS_PER_SAMPLE: int = TICKS / SAMPLES
 
-# Physics ticks per rollout step. 1 is the live integration exactly; 30 Hz
-# drifts from it by a hand or so over the horizon for a quarter of the cost,
-# more where a turn is decided a step apart (test_carry_rollout.gd bounds the
-# drift). Must divide _TICKS_PER_SAMPLE.
+# Physics ticks per rollout step on open ice (a body held on a boundary steps by
+# the tick, see _roll). 1 is the live integration exactly; 30 Hz drifts from it
+# by a hand or so over the horizon for a quarter of the cost, more where a turn
+# is decided a step apart (test_carry_rollout.gd bounds the drift). Must divide
+# _TICKS_PER_SAMPLE.
 const STEP_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 30
 var step_ticks: int = STEP_TICKS
 
@@ -229,7 +230,6 @@ func _roll(m: int, pos: Vector3, vel: Vector3, facing: Vector2, turn_rate: float
 	var cur: Vector2 = cursor[m]
 	var drag: float = caps.facing_drag_speed_braking if braking else caps.facing_drag_speed
 	var radius: float = caps.body_radius
-	var dt: float = DT * step_ticks
 	var contain_x: float = GameRules.INNER_HALF_WIDTH - radius
 	var shield_x: float = GameRules.INNER_HALF_WIDTH - caps.board_shield_probe
 	var upright: float = cfg.turn_accel * cfg.lateral_grip
@@ -239,7 +239,15 @@ func _roll(m: int, pos: Vector3, vel: Vector3, facing: Vector2, turn_rate: float
 	var rate: float = turn_rate
 	var touched: bool = false
 	var stance: bool = false
-	for i: int in range(step_ticks - 1, TICKS, step_ticks):
+	var held: bool = false
+	var i: int = 0
+	while i < TICKS:
+		# Held on a boundary he is skated a tick at a time: each step's turn into
+		# it is taken off whole, so a step of several ticks sheds the speed along
+		# it several times as fast as the body does.
+		var n: int = step_ticks if not held and i % step_ticks == 0 else 1
+		var dt: float = DT * n
+		i += n
 		stance = not braking and AISteering.stance_cuts_onto(move, Vector2(v.x, v.z), upright,
 				STANCE_TURN_WINDOW_S, stance)
 		v = SkaterMovementRules.apply_movement(v, move, atan2(-f.x, -f.y), has_puck,
@@ -252,26 +260,28 @@ func _roll(m: int, pos: Vector3, vel: Vector3, facing: Vector2, turn_rate: float
 		rate = FacingRules.turn_rate(rate, f.angle_to(turned) / dt, caps.facing_turn_accel_max, dt)
 		f = f.rotated(rate * dt)
 		p += v * dt
+		held = false
 		if absf(p.z) <= GameRules.CORNER_CENTER_Z and absf(p.x) <= contain_x:
-			if (i + 1) % _TICKS_PER_SAMPLE == 0:
-				samples[m * SAMPLES + (i + 1) / _TICKS_PER_SAMPLE - 1] = p
+			if i % _TICKS_PER_SAMPLE == 0:
+				samples[m * SAMPLES + i / _TICKS_PER_SAMPLE - 1] = p
 			continue
 		var xz := Vector2(p.x, p.z)
-		var held: Vector2 = GameRules.push_out_of_net(
+		var on_ice: Vector2 = GameRules.push_out_of_net(
 				GameRules.clamp_to_rink_inner(xz, radius), radius)
-		if xz.distance_squared_to(held) > 1e-6:
-			var out_dir: Vector2 = (held - xz).normalized()
+		if xz.distance_squared_to(on_ice) > 1e-6:
+			var out_dir: Vector2 = (on_ice - xz).normalized()
 			var vxz := Vector2(v.x, v.z)
 			var into: float = vxz.dot(out_dir)
 			if into < 0.0:
 				vxz -= into * out_dir
 				v.x = vxz.x
 				v.z = vxz.y
-			p.x = held.x
-			p.z = held.y
+			p.x = on_ice.x
+			p.z = on_ice.y
 			touched = true
-		if (i + 1) % _TICKS_PER_SAMPLE == 0:
-			samples[m * SAMPLES + (i + 1) / _TICKS_PER_SAMPLE - 1] = p
+			held = true
+		if i % _TICKS_PER_SAMPLE == 0:
+			samples[m * SAMPLES + i / _TICKS_PER_SAMPLE - 1] = p
 	end_pos[m] = p
 	end_vel[m] = v
 	end_facing[m] = f

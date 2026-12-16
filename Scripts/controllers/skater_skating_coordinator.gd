@@ -45,6 +45,10 @@ const _PUSH_MIN_STRENGTH: float = 0.05
 const _TOUCH_DOWN_M: float = 0.0005
 const _TOUCH_MIN_LIFT_M: float = 0.003
 
+# The crouch (× stance_hip_deg) either side of a layer's floor over which the
+# sit eases onto it (_sat_on_floor): ~2.6° of hip flex, three or four frames of
+# the ready crouch's fade against a start's stride.
+const _FLOOR_EASE: float = 0.15
 # NativeSkaterGait.locomote flag bits.
 const _NATIVE_BRAKE: int = 1
 const _NATIVE_STANCE: int = 2
@@ -426,10 +430,12 @@ func apply(delta: float) -> void:
 	# ── Stance and pose ────────────────────────────────────────────────────────
 	var width: float = 0.0
 	if active:
+		var floor_sit: float = 0.0
 		for i: int in _floor_layers.size():
 			if active & _floor_bits[i]:
-				stance = maxf(stance, _floor_layers[i].stance_floor())
+				floor_sit = maxf(floor_sit, _floor_layers[i].stance_floor())
 				width = maxf(width, _floor_layers[i].stance_width())
+		stance = _sat_on_floor(stance, floor_sit)
 	if on_ice > 0.001:
 		tilt_hips(p)
 	else:
@@ -478,6 +484,21 @@ func apply(delta: float) -> void:
 	trunk_roll_add = _trunk_roll_s + p.wobble_roll
 	if _skater.on_camera():
 		_skater.set_trunk_texture(trunk_pitch_add, trunk_roll_add)
+
+
+# `sit` held up to the layers' floor, the two joined over _FLOOR_EASE either
+# side of where they meet (a parabola, continuous in slope at both ends). A
+# bare max turns a corner the frame a floor fading with speed crosses a sit
+# deepening with the stroke, and the knees halt mid-extension there. The band
+# closes with the floor, so no floor moves nothing.
+static func _sat_on_floor(sit: float, floor_sit: float) -> float:
+	var band: float = minf(_FLOOR_EASE, floor_sit)
+	var over: float = floor_sit - sit
+	if band <= 0.0 or over <= -band:
+		return sit
+	if over >= band:
+		return floor_sit
+	return sit + (over + band) * (over + band) / (4.0 * band)
 
 
 # Each push is heard once, on every peer, from the same replicated state the

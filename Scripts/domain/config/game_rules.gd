@@ -479,8 +479,8 @@ const DEFAULT_SKATER_MAX_SPEED_M_S: float = 10.0
 # League-default skating physics — SkaterController's defaults, and what the
 # AI's travel and reach models price against so they use the accelerations the
 # bodies actually have. Field meanings in SkaterMovementRules.MovementConfig.
-const DEFAULT_SKATER_THRUST_M_S2: float = 10.5
-const DEFAULT_SKATER_POWER_KNEE_M_S: float = 2.6
+const DEFAULT_SKATER_THRUST_M_S2: float = 8.0
+const DEFAULT_SKATER_POWER_KNEE_M_S: float = 2.2
 const DEFAULT_SKATER_STOP_DECEL_M_S2: float = 9.0
 const DEFAULT_SKATER_REVERSE_SKID_FRACTION: float = 0.75
 const DEFAULT_SKATER_TURN_ACCEL_M_S2: float = 9.0

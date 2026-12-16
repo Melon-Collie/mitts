@@ -13,7 +13,9 @@ class_name AICarrySpace
 # reachable set), with the stick reaching further. The carrier evades by placing
 # the puck in his handling envelope outside every defender's disk — the SEAM.
 # The boards bound the seam search, not the clearance (Scripts/domain/ai/CLAUDE.md).
-const MANEUVER_ACCEL_M_S2: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
+# The hardest a body leaves its momentum line: the greater of its push and its stop.
+const MANEUVER_ACCEL_M_S2: float = maxf(GameRules.DEFAULT_SKATER_THRUST_M_S2,
+		GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2)
 const EVADE_HORIZON_S: float = 0.40    # a cut's length — the evasion look-ahead
 const EVADE_REACTION_S: float = 0.15   # a defender reads a cut before he can redirect to it
 const EVADE_STICK_REACH_M: float = (   # how far a defender's stick touches from his body

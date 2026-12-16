@@ -11,8 +11,11 @@ extends GutTest
 # the gate a body's width goal-side. A rush is LOST when, at any tick with the
 # carrier inside our blue line, the defender is not goal-side of him — not
 # between him and our net along his line to it (a defender inside a carrier on
-# the wall is goal-side however far the two are from the net). Reference
-# readings over these 32 starts, winnable rushes lost:
+# the wall is goal-side however far the two are from the net). The depths are
+# staged from that same retreat: DEPTH_OFFSETS_M either side of the least
+# winnable depth at each speed, so three rows in four are winnable whatever the
+# stride is tuned to. Reference readings over these 32 starts, winnable rushes
+# lost:
 #
 #   the last man commits a hit at the blue line                  7
 #   no hit without support behind; RUSH_D1's route past the line 2
@@ -29,6 +32,9 @@ const START_Z: float = 8.0
 const BOUND_REACTION_S: float = 0.05 + TeamBrain.TICK_PERIOD
 # A body's width, so a coin-flip finish is not held against the bot.
 const WINNABLE_MARGIN_M: float = 0.5
+
+# Start depths, from the least depth a straight retreat wins at that speed.
+const DEPTH_OFFSETS_M: Array[float] = [-1.5, 0.5, 2.5, 4.5]
 
 const MAX_WINNABLE_LOST: int = 3
 
@@ -81,9 +87,11 @@ func test_a_defender_with_a_start_is_not_burned_by_speed() -> void:
 	var lost: Array[String] = []
 	var winnable: int = 0
 	for speed: float in [7.5, 9.0]:
-		for depth: float in [8.0, 10.0, 12.0, 14.0]:
+		var least_winnable: float = WINNABLE_MARGIN_M - _best_margin(cfg, 0.0, speed)
+		for offset: float in DEPTH_OFFSETS_M:
+			var depth: float = least_winnable + offset
 			var best: float = _best_margin(cfg, depth, speed)
-			var row: String = "  v%.1f %2.0f m [best %+5.1f] :" % [speed, depth, best]
+			var row: String = "  v%.1f %4.1f m [best %+5.1f] :" % [speed, depth, best]
 			for lane: Array in [[0.0, 0.0], [-8.0, -3.0], [8.0, 3.0], [-8.0, -8.0]]:
 				var worst: float = _rush(lane[0], lane[1], depth, speed)
 				row += "  c%+2.0f/d%+2.0f %s" % [lane[0], lane[1],
@@ -92,7 +100,7 @@ func test_a_defender_with_a_start_is_not_burned_by_speed() -> void:
 					continue
 				winnable += 1
 				if worst < 0.0:
-					lost.append("v%.1f/%.0fm/c%.0f/d%.0f" % [speed, depth, lane[0], lane[1]])
+					lost.append("v%.1f/%.1fm/c%.0f/d%.0f" % [speed, depth, lane[0], lane[1]])
 			gut.p(row)
 	gut.p("  → winnable rushes lost %d/%d %s" % [lost.size(), winnable, str(lost)])
 	assert_gt(winnable, 16, "the sweep produced too few winnable starts to read anything")

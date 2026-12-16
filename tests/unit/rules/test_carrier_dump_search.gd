@@ -68,12 +68,27 @@ func _best(ctx: RoleContext) -> float:
 # Carrying up the middle at their line with a winger driving the far lane; their
 # D at `d_z` (their pair, inside the dots), their forwards behind the play.
 func _rush(d_z: float) -> RoleContext:
+	return _rush_on(Vector3(-3.0, 0.0, d_z), Vector3(3.0, 0.0, d_z))
+
+
+# The same rush with their D standing at `left_d` and `right_d`.
+func _rush_on(left_d: Vector3, right_d: Vector3) -> RoleContext:
 	return _ctx(Vector3(0.0, 0.0, -4.0), Vector3(0.0, 0.0, -6.0), [
 		[2, TEAM_ID, Vector3(9.0, 0.0, -4.0), Vector3(0.0, 0.0, -8.0)],
-		[10, 1, Vector3(-3.0, 0.0, d_z)],
-		[11, 1, Vector3(3.0, 0.0, d_z)],
+		[10, 1, left_d],
+		[11, 1, right_d],
 		[12, 1, Vector3(-2.0, 0.0, 6.0), Vector3(0.0, 0.0, -6.0)],
 	])
+
+
+# The corner on the `side` (±1) of their zone a dump is aimed at
+# (AICarrierDumpSearch.AIM_POINTS' first), held on the ice a body stands on.
+func _their_corner(side: float) -> Vector3:
+	var aim: Vector2 = AICarrierDumpSearch.AIM_POINTS[0]
+	var on_ice: Vector2 = GameRules.clamp_to_rink_inner(
+			Vector2(side * absf(aim.x) * GameRules.INNER_HALF_WIDTH, -(OUR_NET_Z - aim.y)),
+			AIStationSearch.RINK_INSET_M)
+	return Vector3(on_ice.x, 0.0, on_ice.y)
 
 
 func test_a_dump_our_winger_wins_is_worth_something() -> void:
@@ -94,8 +109,9 @@ func test_a_defence_back_in_time_takes_the_follow_up_feed() -> void:
 
 
 func test_a_dump_into_their_d_is_worth_less() -> void:
-	# The same dump with their D already back by the corners: they win the race.
-	assert_gt(_best(_rush(-9.0)), _best(_rush(-24.0)),
+	# The same dump with their D already back in the corners it is aimed at: they
+	# win the race.
+	assert_gt(_best(_rush(-9.0)), _best(_rush_on(_their_corner(-1.0), _their_corner(1.0))),
 			"the race to the spot decides what the dump is worth")
 
 
