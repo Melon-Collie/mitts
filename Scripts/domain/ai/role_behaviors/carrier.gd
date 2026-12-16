@@ -83,6 +83,21 @@ func _shot_history() -> int:
 static func _settle_handicap(value: float, penalty: float) -> float:
 	return value - penalty * absf(value)
 
+
+
+# What the shot now competes at under a planned release (`due`: _plan_release).
+# A carry worth its best shot on the way is a plan to release there: the shot
+# goes when the carrier reaches it, at the carry's worth, and not before unless
+# the shot now beats the carry by `keep_margin`. The plan says when, never
+# whether: a shot the read from here puts under the giveaway bar stays under it.
+static func planned_shot_score(due: int, shoot_score: float, carry_score: float,
+		keep_margin: float, settle_penalty: float) -> float:
+	if due > 0 and _settle_handicap(shoot_score, settle_penalty) > SHOT_MIN_VALUE:
+		return maxf(shoot_score, carry_score)
+	if due == 0 and shoot_score <= carry_score * keep_margin:
+		return -INF
+	return shoot_score
+
 const SHOT_MIN_FORWARD_OF_LINE_M: float = AICarrierField.SHOT_MIN_FORWARD_OF_LINE_M
 
 
@@ -883,16 +898,10 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# soft in-tight roof to a full-power rip.
 	var best_shot_score: float = shoot_score
 	var best_shot_intent: int = INTENT_SHOOT
-	# A carry worth its best shot on the way is a planned release: the shot goes
-	# when the carrier reaches it, before the next re-plan would carry him past
-	# it, and not before unless the shot now clearly beats it.
-	var due: int = _plan_release(ctx)
-	if due > 0 and shoot_score > 0.0:
-		best_shot_score = maxf(shoot_score, carry_score)
-	elif due == 0 and shoot_score <= carry_score * keep_margin:
-		best_shot_score = -INF
-
 	var settle_penalty: float = _settle_penalty(ctx)
+	var due: int = _plan_release(ctx)
+	best_shot_score = planned_shot_score(due, shoot_score, carry_score, keep_margin,
+			settle_penalty)
 
 	# Retention is hopeless only when BOTH reads of keeping the puck fail, because each is blind
 	# where the other sees: the raw carry is one beat ahead and cannot see the
