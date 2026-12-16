@@ -285,6 +285,13 @@ var _carry_plan: CarryPlan = CarryPlan.NONE
 # the carrier is past it (_plan_release). INF while no shot is planned.
 var _planned_release: Vector3 = Vector3.INF
 var _planned_release_value: float = 0.0
+# Speed squared under which _plan_release's clock to the point has no heading to
+# read ((m/s)^2).
+const _PLAN_CLOCK_MIN_SPEED_SQ: float = 0.0001
+# Where the drive-in floor lets its shot go and what it is worth
+# (AICarrierField.drive_in_release), as of the last commit phase.
+var _drive_release: Vector3 = Vector3.INF
+var _drive_release_value: float = 0.0
 # Fire-phase products consumed by the commit phase (instance fields so a
 # sliced eval hands them across the dispatch boundary):
 var _phase_current_safety: float = 0.0
@@ -398,17 +405,23 @@ func _plan_release(ctx: RoleContext) -> int:
 	var speed: float = vel.length()
 	if _planned_release.is_finite() and (_planned_release - ctx.self_pos).dot(vel) <= 0.0:
 		_planned_release = Vector3.INF
-	var fresh: Vector3 = _carry.plan_release_pos if _carry_plan == CarryPlan.ROLLED \
-			else Vector3.INF
+	var fresh: Vector3 = _carry.plan_release_pos
+	var fresh_value: float = _carry.plan_release_value
+	if _carry_plan == CarryPlan.DRIVE_IN:
+		# A drive he has not started has no release planned: the clock below is
+		# his velocity's, and reads a standing carrier as already at the point.
+		fresh = _drive_release if speed * speed > _PLAN_CLOCK_MIN_SPEED_SQ \
+				else Vector3.INF
+		fresh_value = _drive_release_value
 	if not fresh.is_finite():
 		_planned_release = Vector3.INF
 		return -1
-	if not _planned_release.is_finite() or _carry.plan_release_value \
+	if not _planned_release.is_finite() or fresh_value \
 			> _planned_release_value * (1.0 + AIActionScoring.ACTION_HYSTERESIS_MARGIN_FRAC):
 		_planned_release = fresh
-		_planned_release_value = _carry.plan_release_value
+		_planned_release_value = fresh_value
 	var to_point: float = maxf((_planned_release - ctx.self_pos).dot(vel), 0.0) \
-			/ maxf(speed * speed, 0.0001)
+			/ maxf(speed * speed, _PLAN_CLOCK_MIN_SPEED_SQ)
 	# The longest a steady re-eval takes: the open-ice period, rounded up to whole
 	# dispatches either side. Longer is the possession's first.
 	var longest: int = PICK_ACTION_PERIOD_TICKS * OPEN_ICE_LOD_PERIOD_MULT \
@@ -826,6 +839,8 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	var drive_in_value: float = _field.receiver_drive_in_value(
 			ctx, self_pos, ctx.caps_by_peer.get(ctx.peer_id), ctx.self_velocity,
 			Vector3.INF, 0.0, true)
+	_drive_release = _field.drive_in_release
+	_drive_release_value = drive_in_value
 	# The rolled carry and the drive-in are two plans for the same stick: the one
 	# being skated keeps it unless the other beats it by the hysteresis margin, or
 	# near-equal reads trade the stick every re-eval and the turns between them

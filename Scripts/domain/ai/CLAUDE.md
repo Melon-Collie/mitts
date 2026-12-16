@@ -816,6 +816,15 @@ area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
 
+The matching's switch margin (`AIThreatAssignment.HYSTERESIS_MARGIN_FRAC`) damps
+trading men, and only that. A fresh matching that keeps every man the last one
+held and adds a man it left open is taken as soon as it is the better one,
+handoff included: the margin is a fraction of the whole reward, so an open man
+held to it waits on a bar that grows with every man already covered. In the
+point-shot fixture the weak-wall man came down into the strong D's ice with the
+centre idle beside the slot man, and the handoff that covers both was worth
+less than the margin for three seconds.
+
 **The body on the carrier keeps him.** The area rule names the puck's owner by
 where the puck is, and the bodies are not always where their areas are: off a
 lost draw the dot is the strong D's low ice, while our centre stands a stride
@@ -1099,8 +1108,8 @@ cushion never lets him step up on a stalled carrier.
 
 The ladder is the gap between two bodies already travelling together. Under the
 stride ramp a defender who is not yet one concedes ground while he builds speed —
-a standing body against a 9 m/s carrier gives up ~5.5 m, more than the whole
-3-stick ladder. That head start is `AIRoleRushD.ramp_cushion_m`
+a standing body against a 9 m/s carrier gives up over 10 m, more than twice the
+whole 3-stick ladder. That head start is `AIRoleRushD.ramp_cushion_m`
 (`AIStrideRamp.head_start`: both drive flat out down the line from their current
 velocities, his up-ice momentum braked out first), and every ladder reader adds
 it. It is nil for a defender riding the rush at its pace.
@@ -1125,7 +1134,8 @@ steps a standing defender up on a fresh receiver who then bursts past him. And
 when the retreat cannot hold a gap — the cushion eats all but a stick of the ice
 he owns — or the carrier is steered to the wall with no room outside, a defender
 IN the carrier's lane steps up to meet him rather than be reached while turning;
-off the lane he keeps retreating. A wall carrier with the defender inside him,
+off the lane he keeps retreating, across to that lane when his stick wins it
+(`depth_first`, below). A wall carrier with the defender inside him,
 off his line, still has the whole wall to skate down past a step-up, and walked
 onto the crease untouched while the defender stepped across to him
 (`test_one_on_one_to_the_crease.gd`).
@@ -1143,7 +1153,23 @@ The time his depth buys is the carrier's soonest trip down to it — from his pa
 along the line, or his whole speed turned onto it at the arc's cost — never his
 speed alone: a carrier skating across the ice at speed is not coming down it, and
 pricing him as if he were leaves no stride for width at exactly the moment he
-goes wide. And the cap is on width the defender would ADD: speed he already
+goes wide.
+
+Depth buys that time only while the retreat can hold a gap. Where it cannot
+(the gap-up's race: the cushion eats all but a stick of the carrier's depth) the
+carrier comes level with him part way down the retreat, and a defender a lane
+off his line who spends that ice backing up is level with him and has played
+nobody. So where his stick is on the carrier's line before the carrier is,
+somewhere on the ice he would back over by then
+(`AIDefensiveVerbs.cut_off_past`, `cut_off_m`'s race over that stretch), the
+width is to that line and the stride it takes to be made by the time the carrier
+is down to where he stands is spent on it. He still retreats while he crosses:
+the stand stays the depth-first one, so a carrier who swings wide of the race
+has not pulled him off his retreat. Where the carrier is first over all of it
+the width cannot be made, and depth is still first
+(`test_one_on_one_to_the_crease.gd`).
+
+And the cap is on width the defender would ADD: speed he already
 carries across, the way he is sent, he keeps, because braking it spends the push
 the depth needs.
 `tests/slow/ai/test_nz_turnover_recovery.gd` scores this against the best a body
@@ -1866,7 +1892,9 @@ reaches back into what remains.
   end is a spot the keeper has covered. Two full reads more a drive, not one a
   row: a receiver's drive is priced for every pass.
   A move is worth its best shot on the way as well as its end
-  (`AICarrierArrivalShot.best_on_path`): the carrier plans where he releases.
+  (`AICarrierArrivalShot.best_on_path`): the carrier plans where he releases,
+  and the drive in plans its own (`AICarrierField.drive_in_release`, the end or
+  the row its value was read at).
   The plan is a point on the ice, kept until a re-plan finds one better by the
   hysteresis margin or he passes it (`AIRoleCarrier._plan_release`); the shot
   is committed once he reaches it before the next re-plan, the press waiting

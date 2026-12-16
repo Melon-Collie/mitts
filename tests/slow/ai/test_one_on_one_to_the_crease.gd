@@ -2,8 +2,8 @@ extends GutTest
 
 # ── A lone carrier never walks onto the crease unplayed ──────────────────────
 # One carrier at speed against the one defender between him and the net, from
-# the speed-rush sweep's starts (test_speed_rush_defence), run on until he
-# releases, loses the puck or reaches the net.
+# 8 to 14 m goal-side of him at our blue line, on his line and off it, run on
+# until he releases, loses the puck or reaches the net.
 #
 # Two carriers, held to two different things. The scripted one drives straight
 # at the net front at his top carry speed, never protecting, never shooting,

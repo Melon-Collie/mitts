@@ -113,10 +113,10 @@ const UNCOVERED_CARRIED_CEILING: float = 0.71
 const UNCOVERED_CEILING_CROSSING_CUTTER: float = 0.28
 # Share of the D-zone ticks the cutter may go unattended (measured 0 of 360).
 const CUTTER_DROPPED_CEILING: float = 0.05
-# The scripted point shot (measured 0.27): the weak-wall man on his first 96
+# The scripted point shot (measured 0.11): the weak-wall man on his first 38
 # ticks, high on the wall in the weak winger's area while the weak winger has
-# the point man, until he comes down into the strong D's.
-const UNCOVERED_CEILING_POINT_SHOT: float = 0.56
+# the point man, until the strong D is handed him and the centre the slot man.
+const UNCOVERED_CEILING_POINT_SHOT: float = 0.39
 # The man nobody has should not routinely be a prime scoring threat. A loose
 # guard — it separated the two models weakly — against a collapse.
 const OPEN_DANGER_CEILING: float = 0.25

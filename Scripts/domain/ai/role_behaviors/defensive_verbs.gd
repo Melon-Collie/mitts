@@ -179,10 +179,12 @@ static func carrier_stand(ap: AICarrierApproach, gap: float, shade_share: float 
 const CUT_OFF_STEP_M: float = 1.0
 # Bisections of the exact cut-off's last step: 1/64 of a metre.
 const CUT_OFF_BISECTIONS: int = 6
-# The carrier's first carve on his route (AIArrival.first_carve) and the point
-# cut_off_m last took on it: the AI worker's scratch, read before the next call.
+# The carrier's first carve on his route (AIArrival.first_carve), the point
+# cut_off_m last took on it and whether it won one: the AI worker's scratch,
+# read before the next call.
 static var _route := AIArrival.Carve.new()
 static var _cut_at: Vector3 = Vector3.ZERO
+static var _cut_won: bool = false
 
 
 # Whether the middle is open on me: I do not stand between the carrier's line to
@@ -224,6 +226,23 @@ static func cut_off(ctx: RoleContext, ap: AICarrierApproach, d: RoleDecision) ->
 	return at
 
 
+# The first ice on the carrier's route to our net, from `down_m` along it and
+# for `walk_m` on, that my stick is on before he is (cut_off_m's race); INF when
+# he is first over all of it.
+static func cut_off_past(ctx: RoleContext, ap: AICarrierApproach, down_m: float,
+		walk_m: float) -> Vector3:
+	var finish: float = ap.net_dist - AIRoleRushD.RETREAT_FINISH_M
+	if finish <= 0.0:
+		return Vector3.INF
+	var peer: int = ctx.snapshot.puck_state.carrier_peer_id \
+			if ctx.snapshot != null and ctx.snapshot.puck_state != null else -1
+	var caps: AISkaterCaps = ctx.caps_by_peer.get(peer) if peer != -1 else null
+	cut_off_m(ctx.self_pos, ctx.self_velocity, ctx.self_max_speed, ctx.self_max_accel,
+			AIRoleRushD.stick_m(ctx), ap.carrier_pos, ap.carrier_vel, ap.dir_net, finish, caps,
+			false, down_m, walk_m)
+	return _cut_at if _cut_won else Vector3.INF
+
+
 # How far along the carrier's route to our net the first ice is that a body at
 # `self_pos` gets his stick to before the carrier, the point in _cut_at. The
 # route is the clock's own: his first carve (AIArrival.first_carve, along its
@@ -236,13 +255,13 @@ static func cut_off(ctx: RoleContext, ap: AICarrierApproach, d: RoleDecision) ->
 # race him to the points of the straight line from where he stands: off it at
 # speed he skates wide of its first strides, and timed as the loop back onto
 # them the race handed them to a defender stepping onto him. The route's length
-# when he beats him nowhere short of the finish. Walked in CUT_OFF_STEP_M steps;
-# `exact` bisects the last one, for a race between bodies, where the step would
-# tie men a step's width apart.
+# when he beats him nowhere short of the finish. Walked in CUT_OFF_STEP_M steps
+# from `from_m` along it, for `walk_m` at most; `exact` bisects the last one,
+# for a race between bodies, where the step would tie men a step's width apart.
 static func cut_off_m(self_pos: Vector3, self_vel: Vector3, self_vmax: float,
 		self_accel: float, reach_m: float, carrier_pos: Vector3, carrier_vel: Vector3,
 		dir_net: Vector3, finish_m: float, his_caps: AISkaterCaps,
-		exact: bool = false) -> float:
+		exact: bool = false, from_m: float = 0.0, walk_m: float = INF) -> float:
 	var his_speed: float = his_caps.max_speed if his_caps != null \
 			else GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 	var his_accel: float = his_caps.max_accel if his_caps != null \
@@ -256,13 +275,16 @@ static func cut_off_m(self_pos: Vector3, self_vel: Vector3, self_vmax: float,
 	var total: float = carve_m + Vector2(finish.x - _route.exit_pos.x,
 			finish.z - _route.exit_pos.z).length()
 	var stick_s: float = reach_m / maxf(self_vmax, 0.1)
-	var s: float = 0.0
+	var s: float = minf(from_m, total)
 	while s < total:
 		if _cuts_off_at(s, carve_m, total, carrier_pos, finish, self_pos, self_vel, self_vmax,
 				self_accel, stick_s, his_speed, his_accel, his_grip):
 			break
 		s += CUT_OFF_STEP_M
-	if s >= total:
+		if s > from_m + walk_m:
+			s = total
+	_cut_won = s < total
+	if not _cut_won:
 		_cut_at = finish
 		return total
 	if exact and s > 0.0:

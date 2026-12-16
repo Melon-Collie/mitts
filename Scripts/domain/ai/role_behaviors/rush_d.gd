@@ -23,6 +23,9 @@ const GAP_RUNG_STICKS: float = 1.0
 # How far off our net a ridden retreat may end: the paint plus the steering's
 # crease buffer, ice no body stands on.
 const RETREAT_FINISH_M: float = CreaseRules.ARC_RADIUS + AISteering.CREASE_REPEL_EXTENSION
+# Rounds of _retreat_until_level's fixed point; it closes on the answer from
+# below, so stopping short reads the retreat a little shorter than it is.
+const LEVEL_ROUNDS: int = 4
 
 # A backchecker within this many seconds of the carrier lets the D tighten and
 # stand up (docs/5v5-ai-plan.md, backpressure doctrine: "~1–2 s").
@@ -154,7 +157,7 @@ static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 		if not owner:
 			stand += bracket_off
 	elif not gapping_up:
-		stand = depth_first(ctx, ap, stand, d)
+		stand = depth_first(ctx, ap, stand, d, cushion)
 	d.target_position = AILastManDiscipline.hold_out_to_house_gate(
 			ctx.defending_goal_pos, stand)
 	set_retreat_floor(ctx, ap, d)
@@ -195,8 +198,18 @@ static func middle_held(ctx: RoleContext) -> bool:
 # retreat, and a turn then finds the defender level with him. Speed he already
 # carries across, the way the cap would send him, he keeps: gliding costs no
 # stride, and braking it spends the push the depth needs.
+#
+# Depth buys that time only while the retreat can hold a gap. When it cannot
+# (should_gap_up's race: `cushion_m` eats all but a stick of his depth), the
+# carrier comes level with him part way down the retreat (_retreat_until_level),
+# and depth with the carrier's line a lane away plays nobody. So where his stick
+# is on that line before the carrier is, somewhere on the ice he would back over
+# by then (AIDefensiveVerbs.cut_off_past), the width is to that line, and the
+# stride it takes to be made by the time the carrier is down to where he stands
+# is spent on it. Where he wins none of it the width cannot be made, and the
+# depth is still first.
 static func depth_first(ctx: RoleContext, ap: AICarrierApproach, stand: Vector3,
-		d: RoleDecision) -> Vector3:
+		d: RoleDecision, cushion_m: float) -> Vector3:
 	var dir_net: Vector3 = ap.dir_net
 	var to_stand: Vector3 = stand - ctx.self_pos
 	var short: float = to_stand.x * dir_net.x + to_stand.z * dir_net.z
@@ -204,22 +217,43 @@ static func depth_first(ctx: RoleContext, ap: AICarrierApproach, stand: Vector3,
 		return stand
 	if AIDefensiveVerbs.middle_open(ctx, ap):
 		return AIDefensiveVerbs.cut_off(ctx, ap, d)
-	var time_s: float = maxf(carrier_time_to(ctx, ap,
-			maxf(_depth_along(ctx, ap.carrier_pos, dir_net), stick_m(ctx))), 0.05)
+	var depth: float = _depth_along(ctx, ap.carrier_pos, dir_net)
+	var time_s: float = maxf(carrier_time_to(ctx, ap, maxf(depth, stick_m(ctx))), 0.05)
 	var pace: float = maxf(ap.closing, 0.0) + short / time_s
 	var have: float = ctx.self_velocity.x * dir_net.x + ctx.self_velocity.z * dir_net.z
 	var v_retreat: float = retreat_max_speed(ctx, d.face_travel)
 	var spare: float = sqrt(maxf(v_retreat * v_retreat - pace * pace, 0.0)) \
 			* clampf(have / maxf(pace, 0.1), 0.0, 1.0)
+	var across := Vector3(to_stand.x - dir_net.x * short, 0.0, to_stand.z - dir_net.z * short)
+	if depth > 0.0 and ap.closing > 0.0 and depth - stick_m(ctx) < cushion_m:
+		var lane: Vector3 = AIDefensiveVerbs.cut_off_past(ctx, ap, depth,
+				_retreat_until_level(depth, ap.closing, have, v_retreat,
+						retreat_max_accel(ctx, d.face_travel)))
+		if lane.is_finite():
+			var to_lane := Vector3(lane.x - ctx.self_pos.x, 0.0, lane.z - ctx.self_pos.z)
+			across = to_lane - dir_net * to_lane.dot(dir_net)
+			spare = maxf(spare, minf(across.length() * ap.closing / depth, v_retreat))
 	var ride: Vector3 = d.target_velocity
 	var ride_along: float = ride.x * dir_net.x + ride.z * dir_net.z
 	var ride_across := Vector3(ride.x - dir_net.x * ride_along, 0.0,
 			ride.z - dir_net.z * ride_along)
 	d.target_velocity = dir_net * ride_along \
 			+ ride_across.limit_length(maxf(spare, _carried_toward(ctx, ride_across)))
-	var across := Vector3(to_stand.x - dir_net.x * short, 0.0, to_stand.z - dir_net.z * short)
 	return ctx.self_pos + dir_net * short \
 			+ across.limit_length(maxf(spare, _carried_toward(ctx, across)) * time_s)
+
+
+# How far a retreat from `have` m/s down the line gets, on the stride ramp, before
+# a carrier `depth` up-ice of it and holding `closing` m/s is level: the fixed
+# point of his trip to where the retreat has got to, a few rounds of it (the
+# retreat is the slower of the two, so each round adds less).
+static func _retreat_until_level(depth: float, closing: float, have: float,
+		v_retreat: float, accel: float) -> float:
+	var backed: float = 0.0
+	for _i: int in LEVEL_ROUNDS:
+		backed = AIStrideRamp.distance_in(clampf(have, 0.0, v_retreat),
+				(depth + backed) / closing, v_retreat, accel)
+	return backed
 
 
 # This bot's speed along `dir`'s direction, floored at zero.

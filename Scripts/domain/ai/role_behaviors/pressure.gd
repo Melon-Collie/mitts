@@ -250,7 +250,7 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 				and not AIActionScoring.in_offensive_zone(carrier_pos, ctx.attacking_goal_pos)
 		if retreating and d.target_velocity != Vector3.ZERO:
 			AIRoleRushD.set_retreat_facing(ctx, ap, d, gapping_up, best_pos)
-			d.target_position = AIRoleRushD.depth_first(ctx, ap, best_pos, d)
+			d.target_position = AIRoleRushD.depth_first(ctx, ap, best_pos, d, cushion)
 		if not low:
 			AIRoleRushD.set_retreat_floor(ctx, ap, d)
 		if retreating:

@@ -758,6 +758,28 @@ func test_a_defender_carrying_width_keeps_it() -> void:
 	assert_gt(sliding[0], standing[0] + 0.5, "and so does the stand")
 
 
+# A carrier down the wing at 7.5 m/s from just outside our blue line, the
+# standing defender `depth` goal-side of him and a lane inside his line.
+func _lane_width(depth: float) -> float:
+	var carrier := Vector3(-8.0, 0.0, -8.5)
+	var self_pos := Vector3(-3.0, 0.0, carrier.z + depth)
+	var ctx: RoleContext = _ctx(self_pos, [[10, 1, carrier, Vector3(0.0, 0.0, 7.5)]], 10,
+			AIRushRead.Numbers.DOWN_ONE)
+	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
+	var dir_net: Vector3 = (Vector3(0.0, 0.0, OUR_NET_Z) - carrier).normalized()
+	var to_target: Vector3 = d.target_position - self_pos
+	return (to_target - dir_net * to_target.dot(dir_net)).length()
+
+
+func test_a_defender_whose_retreat_holds_no_gap_goes_across_to_the_carriers_line() -> void:
+	# 8 m of depth from a stand is less than the ramp concedes: backing up
+	# beside the carrier's line ends level with him, a lane away.
+	var across: float = _lane_width(8.0)
+	gut.p("  across: %.2f m" % across)
+	assert_gt(across, GameRules.DEFAULT_STICK_LENGTH_M,
+			"his stick wins the carrier's line on the ice he would back over: sent to it")
+
+
 # ── Never give up the middle ─────────────────────────────────────────────────
 
 # A carrier coming straight down the middle at 9 m/s, a standing D out on the

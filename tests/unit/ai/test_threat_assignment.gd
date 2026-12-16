@@ -5,7 +5,8 @@ extends GutTest
 #   - no-doubling (each defender a distinct man),
 #   - value priority (high-value man gets the closer defender),
 #   - odd-man rush (cover the most dangerous, concede the least),
-#   - hysteresis (marginal change doesn't flip; a clear change does),
+#   - hysteresis (marginal change doesn't flip; a clear change does; an open
+#     man picked up with nobody dropped pays no margin),
 #   - degenerate (no men / no defenders),
 #   - cover_anchor geometry (goal-side of the man).
 
@@ -130,6 +131,52 @@ func test_hysteresis_yields_to_clear_improvement() -> void:
 			defenders, dpos, _vel_zero(defenders), men, mpos, mval, OUR_NET, prev)
 	assert_eq(out[1], 10, "clear improvement flips to the better matching")
 	assert_eq(out[2], 20, "clear improvement flips to the better matching")
+
+
+func test_an_open_man_is_picked_up_without_the_margin() -> void:
+	# Two men held by the defenders standing on their cover anchors, and a
+	# third defender idle a long skate from a man of little value: covering him
+	# adds less than the margin's share of what is already covered. Nobody is
+	# traded, so the margin has nothing to damp.
+	var defenders: Array[int] = [1, 2, 3]
+	var men: Array[int] = [10, 20, 30]
+	var mpos: Dictionary = {10: Vector3(-3, 0, 20), 20: Vector3(3, 0, 20),
+			30: Vector3(-12, 0, 14)}
+	var dpos: Dictionary = {
+		1: AIThreatAssignment.cover_anchor(mpos[10], OUR_NET),
+		2: AIThreatAssignment.cover_anchor(mpos[20], OUR_NET),
+		3: Vector3(12, 0, 8)}
+	var mval: Dictionary = {10: 0.8, 20: 0.8, 30: 0.1}
+	var prev: Dictionary = {1: 10, 2: 20}
+	var held: float = float(mval[10]) + float(mval[20])
+	assert_lt(float(mval[30]), held * AIThreatAssignment.HYSTERESIS_MARGIN_FRAC,
+			"fixture: the open man is worth less than the margin")
+	var out: Dictionary = AIThreatAssignment.assign(
+			defenders, dpos, _vel_zero(defenders), men, mpos, mval, OUR_NET, prev)
+	assert_eq(out.get(1, -1), 10, "the held men stay with their defenders")
+	assert_eq(out.get(2, -1), 20, "the held men stay with their defenders")
+	assert_eq(out.get(3, -1), 30, "the idle defender takes the open man")
+
+
+func test_an_open_man_is_picked_up_through_a_handoff() -> void:
+	# The open man stands only in defender 1's ice and the idle defender may
+	# only be handed the man 1 holds: covering him takes 1 off his man and the
+	# idle defender onto him. Every held man is still held, so the handoff is
+	# taken as soon as it is the better matching.
+	var defenders: Array[int] = [1, 2]
+	var men: Array[int] = [10, 30]
+	var mpos: Dictionary = {10: Vector3(1, 0, 20), 30: Vector3(-8, 0, 18)}
+	var dpos: Dictionary = {
+		1: AIThreatAssignment.cover_anchor(mpos[10], OUR_NET) + Vector3(-1.5, 0, 0),
+		2: AIThreatAssignment.cover_anchor(mpos[10], OUR_NET) + Vector3(1.5, 0, 0)}
+	var mval: Dictionary = {10: 0.8, 30: 0.1}
+	var prev: Dictionary = {1: 10}
+	var eligible: Dictionary = {1: {10: true, 30: true}, 2: {10: true}}
+	var out: Dictionary = AIThreatAssignment.assign(
+			defenders, dpos, _vel_zero(defenders), men, mpos, mval, OUR_NET, prev,
+			{}, {}, eligible)
+	assert_eq(out.get(2, -1), 10, "the idle defender takes the held man over")
+	assert_eq(out.get(1, -1), 30, "and his defender goes to the open man")
 
 
 # ── Degenerate ────────────────────────────────────────────────────────────
