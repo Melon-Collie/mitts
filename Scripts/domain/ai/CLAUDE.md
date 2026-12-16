@@ -31,7 +31,11 @@ through the value seam (`AIShotValue` / `score_shoot_value`). Shots and passes
 both release from a listed spot (`AIShotHolds`), each paying its pull's time
 before the release and the odds the puck is still on the blade then; a pass
 the puck already carries where it sits is priced from there, unpulled, since
-that is where the press (`_load_ready`) fires it. Leaving one leg on
+that is where the press (`_load_ready`) fires it, and a shot's first hold is
+the puck where the carry left it, which the press fires at once, where a pulled
+hold's press waits for the puck to be on it (`_at_shot_hold`). A release priced
+at one spot and fired from another is kept, by the model's own read, less
+surely than it was priced. Leaving one leg on
 a different model makes that leg win or lose on scale alone, and a hold priced in
 the wrong model is a permanent veto on the other two. The committed shot is the
 seam's own pick (aim and loft), so what is priced is what is fired.

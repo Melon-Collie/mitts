@@ -120,15 +120,16 @@ func holds_puck() -> bool:
 
 
 # The cursor's target while carrying (world): the live shot look's hold while
-# it is clearly past FIRE_AIM_THRESHOLD and leads the pass; else the leading
+# it is clearly past FIRE_AIM_THRESHOLD and leads the pass (a look from the puck
+# where it sits has no hold to carry it to); else the leading
 # pass's hold while it is worth loading (_should_load_pass); else the carry aim.
 func target(snapshot: WorldSnapshot, self_pos: Vector3, carrier: AIRoleCarrier,
 		attacking_goal: Vector3, own_goal_dir: float, blade_reach: float,
 		protects_the_puck: bool, delta: float) -> Vector3:
 	var band: float = FIRE_AIM_HYSTERESIS_BAND if mode == Mode.SHOT else -FIRE_AIM_HYSTERESIS_BAND
 	var shot: float = carrier.debug_shoot_score
-	if carrier.shoot_now_hold != Vector3.ZERO and shot >= FIRE_AIM_THRESHOLD - band \
-			and shot >= carrier.debug_pass_score - band:
+	if carrier.shoot_now_hold != Vector3.ZERO and not carrier.shoot_now_sits \
+			and shot >= FIRE_AIM_THRESHOLD - band and shot >= carrier.debug_pass_score - band:
 		mode = Mode.SHOT
 		return self_pos + carrier.shoot_now_hold
 	# The carry aim runs first: it advances the shield's low-pass the pass's

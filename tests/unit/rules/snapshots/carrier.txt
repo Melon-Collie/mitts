@@ -49,7 +49,7 @@ head-on drive at 6 m/s, keeper 1 m out, from 3 m: pick	CARRY to (4.5, -25.0)
 1v1 cutting across 3 m out, keeper squared 0.9 m out: shoot-now value	0.5801
 1v1 mid-cut, keeper lagging the arc: intent	CARRY
 1v1 mid-cut, keeper lagging the arc: shoot-now value	0.2333
-1v1 flat-footed 3 m out, keeper squared 0.9 m out: carry anchor	(-3.0, -23.3)
+1v1 flat-footed 3 m out, keeper squared 0.9 m out: carry anchor	(0.0, -24.1)
 standing 3 m out, keeper squared 1.3 m out: intent	SHOOT
 standing 9 m out, keeper squared 1.3 m out: pick	CARRY to (1.6, -21.0)
 standing 3 m out, keeper displaced to the backhand side: winning hold	(-0.9, -0.3)

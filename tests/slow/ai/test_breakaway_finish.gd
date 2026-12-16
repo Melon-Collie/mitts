@@ -114,7 +114,8 @@ func test_a_slow_breakaway_from_the_blue_line() -> void:
 # tier skates every start from a grid of offsets round it, a seed each, and the
 # table of what came of it is pinned: how many ended in a shot, the median depth
 # they left at, and how many left from inside the crease, on the keeper, which
-# Hard and Normal never do. That a lower tier's compete prices its shot over its
+# no tier does: a lower tier misses by shooting worse, not by skating the puck
+# into the goalie. That a lower tier's compete prices its shot over its
 # own hold (#943) is held where it can be resolved, in
 # test_skater_agent_state_machine.gd.
 
@@ -155,10 +156,10 @@ func _releases(profile: BotSkillProfile) -> Array[Vector3]:
 func test_where_the_tiers_let_go() -> void:
 	var snap := Snapshot.new(SNAPSHOT_PATH)
 	var runs: int = _starts().size() * JITTER_X_M.size() * JITTER_Z_M.size()
-	# name, profile, held to no release from inside the crease
-	for tier: Array in [["hard", BotSkillProfile.hard(), true],
-			["normal", BotSkillProfile.normal(), true],
-			["easy", BotSkillProfile.easy(), false]]:
+	# name, profile
+	for tier: Array in [["hard", BotSkillProfile.hard()],
+			["normal", BotSkillProfile.normal()],
+			["easy", BotSkillProfile.easy()]]:
 		var releases: Array[Vector3] = _releases(tier[1])
 		var depths: Array[float] = []
 		var in_crease: int = 0
@@ -171,6 +172,5 @@ func test_where_the_tiers_let_go() -> void:
 		snap.record("%s: median release depth m" % tier[0],
 				depths[depths.size() / 2] if not depths.is_empty() else -1.0)
 		snap.record("%s: released from inside the crease" % tier[0], in_crease)
-		if tier[2]:
-			assert_eq(in_crease, 0, "%s: no shot is carried into the crease" % tier[0])
+		assert_eq(in_crease, 0, "%s: no shot is carried into the crease" % tier[0])
 	snap.verify(self)

@@ -296,9 +296,18 @@ var _shot_power_committed: float = 1.0
 # Mirrored from `_carrier.shot_hold_offset` / `shot_hold_share`: where the puck
 # sits off the body (world XZ) at the press of the hold the shot was priced
 # from, and the share of pace its load gives there. Pre-aim carries the puck to
-# it and presses once the live load reaches the share (_load_ready).
+# it and presses once it is there (_at_shot_hold) and the live load reaches the
+# share (_load_ready).
 var _shot_hold_offset_locked: Vector3 = Vector3.ZERO
 var _shot_hold_share_locked: float = 1.0
+var _shot_hold_sits_locked: bool = false
+# Whether the latched shot's cursor has been on its hold (_at_shot_hold).
+var _shot_hold_reached: bool = false
+# The line the latched shot's load is read along (_shot_line), kept from the
+# commit: read afresh each tick, a carrier in tight skates the line off a load
+# the puck was pulled to its hold for, and the press never comes. ZERO: none
+# latched, read live.
+var _shot_line_locked: Vector2 = Vector2.ZERO
 # The same for a charged pass, rim or dump, mirrored from `_carrier
 # .pass_hold_offset` / `pass_hold_share` at its intent transition
 # (_lock_pass_hold): the pocket the feed was priced from.
@@ -611,6 +620,8 @@ var _cached_hit_held: bool = false
 # _has_cached_aim_target is false until the first full dispatch sets one.
 var _cached_aim_target: Vector3 = Vector3.ZERO
 var _has_cached_aim_target: bool = false
+# Where the body was when the target was cached.
+var _cached_aim_body_at: Vector3 = Vector3.INF
 # The cursor-shaping mode (_STEP_*) that produced the cached target, so the
 # skipped-tick re-step re-shapes the same way every physics frame.
 var _cached_aim_mode: int = _STEP_DIRECT
@@ -993,9 +1004,18 @@ func dispatch(input: InputState, snapshot: WorldSnapshot) -> void:
 			_step_carry_cursor(input, snapshot, self_pos, self_state)
 			return
 		if _has_cached_aim_target:
+			var cached: Vector3 = _cached_aim_target
+			# A pre-aim's target is a spot off the body (a hold, or the aim ring),
+			# so it rides him between dispatches: left where the dispatch put it, a
+			# skating carrier's blade is pulled back off its hold by his travel.
+			if _state == State.CARRY and _intended_action != State.CARRY \
+					and _cached_aim_body_at.is_finite():
+				cached += self_pos - _cached_aim_body_at
 			input.mouse_world_pos = _step_mouse_internal(
-					_cached_aim_target, _cached_aim_mode,
+					cached, _cached_aim_mode,
 					_cached_aim_max_speed, _cached_aim_arc_rate)
+		if _state == State.CARRY and _intended_action != State.CARRY:
+			_press_if_ready(snapshot, self_pos, self_state)
 		return
 	# FAR-FROM-PLAY DISPATCH LOD: an OFF_PUCK bot beyond FAR_PLAY_LOD_RADIUS_M of
 	# the puck dispatches at HALF rate — the shell-level twin of the role-argmax far
@@ -1755,7 +1775,10 @@ func _state_carry(input: InputState, snapshot: WorldSnapshot, self_pos: Vector3,
 		_shot_power_committed = 1.0
 		_shot_hold_offset_locked = Vector3.ZERO
 		_shot_hold_share_locked = 1.0
+		_shot_hold_sits_locked = false
 		_locked_pre_aim_point = Vector3.INF
+		_shot_line_locked = Vector2.ZERO
+		_shot_hold_reached = false
 		_shot_press_point = Vector3.INF
 		_dump_target = Vector3.INF
 		_set_state(_post_puck_lost_state(snapshot))
@@ -1781,6 +1804,7 @@ func _state_carry(input: InputState, snapshot: WorldSnapshot, self_pos: Vector3,
 		_shot_power_committed = _carrier.shot_power_t
 		_shot_hold_offset_locked = _carrier.shot_hold_offset
 		_shot_hold_share_locked = _carrier.shot_hold_share
+		_shot_hold_sits_locked = _carrier.shot_hold_sits
 		# The dump target freezes the same way.
 		if _carrier.intended_action == AIRoleCarrier.INTENT_DUMP:
 			_dump_target = _carrier.dump_target
@@ -1811,18 +1835,25 @@ func _state_carry(input: InputState, snapshot: WorldSnapshot, self_pos: Vector3,
 							else _shot_aim_point(snapshot, self_pos))
 					_shot_press_point = _carrier.shot_press_point
 					_rest_blade_offset = Vector3.INF
+					_shot_line_locked = _shot_line(snapshot, self_pos, self_state) \
+							if self_state != null else Vector2.ZERO
+					_shot_hold_reached = false
 				State.PASS_PRESSED:
 					_locked_pre_aim_point = _pass_aim_point(snapshot, self_pos)
 					_lock_pass_hold()
 		_intended_action = new_intent
 
-	# Steering by latched intent. CARRY drifts to the carry destination. A SHOOT
-	# pre-aim glides: the release was priced at the body's velocity now, so it
+	# Steering by latched intent. CARRY drifts to the carry destination, and so
+	# does a shot latched ahead of its planned point: the point is on the carry
+	# he was skating, and gliding straight he passes it abeam, deeper than it. A
+	# SHOOT pre-aim with no point to reach glides: the release was priced at the
+	# body's velocity now, so it
 	# neither brakes (the shot fires before the goalie can reset) nor pushes on
 	# (steered at a point re-projected ahead each tick, a shooter drifting away
 	# from the net built speed away from it, and his blade lagged the hold the
 	# load was priced from). A PASS brakes: pass leads aim from a held spot.
-	if _intended_action == State.CARRY:
+	if _intended_action == State.CARRY or (_intended_action == State.SHOOT_PRESSED
+			and _shot_press_point.is_finite()):
 		if _carrier.carry_move >= 0:
 			# The rolled move the carrier priced is the input it skates, the stance
 			# by the read the roll held it on (AICarryRollout.STANCE_TURN_WINDOW_S).
@@ -1860,22 +1891,36 @@ func _state_carry(input: InputState, snapshot: WorldSnapshot, self_pos: Vector3,
 			input.mouse_world_pos = _step_mouse_front(mouse_target)
 
 	# Every release is a charged wrister, which fires along its committed aim
-	# from wherever the puck sits: the press waits (or times out) only until the
-	# puck carries the share of pace it was priced at.
-	if _intended_action != State.CARRY:
-		if (_load_ready(snapshot, self_pos, self_state)
-				and _press_point_reached(self_pos, self_state)) \
-				or _intent_wait_ticks >= _intent_max_wait_ticks:
-			_set_state(_intended_action)
-			_intended_action = State.CARRY
-			_intent_wait_ticks = 0
-			_locked_pre_aim_point = Vector3.INF
-			_shot_press_point = Vector3.INF
-			# Or the carrier re-fires the same action on re-entering CARRY.
-			_carrier.clear_intent()
-		else:
-			# Advance by the dispatch span: _intent_max_wait_ticks is in physics ticks.
-			_intent_wait_ticks += _dispatch_period_ticks
+	# from wherever the puck sits: the press waits (or times out) until a shot's
+	# puck is on the hold it was priced from, and the puck carries the share of
+	# pace it was priced at.
+	if _intended_action != State.CARRY and not _press_if_ready(snapshot, self_pos, self_state):
+		# Advance by the dispatch span: _intent_max_wait_ticks is in physics ticks.
+		_intent_wait_ticks += _dispatch_period_ticks
+
+
+# Presses the latched release once it is ready (or has waited its timeout out);
+# false while it still waits. Read on the throttle's skipped ticks too: what it
+# waits on is the blade's pull and the body's travel, which do not wait for a
+# dispatch, and a lower tier's press landing up to a dispatch late is a metre
+# of a breakaway the shot was never priced over.
+func _press_if_ready(snapshot: WorldSnapshot, self_pos: Vector3,
+		self_state: SkaterNetworkState) -> bool:
+	if not ((_load_ready(snapshot, self_pos, self_state)
+			and _at_shot_hold()
+			and _press_point_reached(self_pos, self_state))
+			or _intent_wait_ticks >= _intent_max_wait_ticks):
+		return false
+	_set_state(_intended_action)
+	_intended_action = State.CARRY
+	_intent_wait_ticks = 0
+	_locked_pre_aim_point = Vector3.INF
+	_shot_line_locked = Vector2.ZERO
+	_shot_hold_reached = false
+	_shot_press_point = Vector3.INF
+	# Or the carrier re-fires the same action on re-entering CARRY.
+	_carrier.clear_intent()
+	return true
 
 
 # The carried puck's offset off the body, world XZ.
@@ -1903,13 +1948,10 @@ func _lock_pass_hold() -> void:
 
 
 # Where the pre-aim takes the puck: the latched release's hold
-# (_aim_target_for_intent), unless it is a shot whose puck already carries the
-# share of pace it was priced at where it sits. The wrister fires along its
-# committed aim from wherever the puck sits, so while the press waits for its
-# planned point the puck stays there: pulled on to the hold, its sweep across
-# the body unloads it, and the press then waits on the load with the body
-# skating on at the keeper. The puck stays by the blade staying where the load
-# found it, off the body (_rest_blade_offset). Never aim the cursor at the
+# (_aim_target_for_intent), until a shot's puck is on it carrying the share of
+# pace it was priced at. While the press then waits for its planned point the
+# puck stays there, by the blade staying where the load found it, off the body
+# (_rest_blade_offset). Never aim the cursor at the
 # puck instead: the cursor names mid-blade, so each step re-seats the puck a
 # little further along it, and at skating pace it slid across the body off
 # its load within a few tenths of a second.
@@ -1917,7 +1959,8 @@ func _pre_aim_target(snapshot: WorldSnapshot, self_pos: Vector3,
 		self_state: SkaterNetworkState) -> Vector3:
 	if _intended_action == State.SHOOT_PRESSED and _pre_aim_holds_puck() \
 			and snapshot.puck_state != null and self_state != null \
-			and _load_ready(snapshot, self_pos, self_state):
+			and _load_ready(snapshot, self_pos, self_state) \
+			and _at_shot_hold():
 		if not _rest_blade_offset.is_finite():
 			_rest_blade_offset = _mouse_pos - self_pos if _mouse_pos_initialized \
 					else snapshot.puck_state.position - self_pos
@@ -1933,22 +1976,54 @@ func _load_ready(snapshot: WorldSnapshot, self_pos: Vector3,
 		self_state: SkaterNetworkState) -> bool:
 	if self_state == null or not _locked_pre_aim_point.is_finite():
 		return true
-	var priced: float = _shot_hold_share_locked if _intended_action == State.SHOOT_PRESSED \
-			else _pass_hold_share
-	return _share_as_is(snapshot, self_pos, self_state, _locked_pre_aim_point) \
-			>= priced - AIShotHolds.LOAD_READY_SHARE_SLACK
+	if _intended_action != State.SHOOT_PRESSED:
+		return _share_as_is(snapshot, self_pos, self_state, _locked_pre_aim_point) \
+				>= _pass_hold_share - AIShotHolds.LOAD_READY_SHARE_SLACK
+	var line: Vector2 = _shot_line_locked if _shot_line_locked != Vector2.ZERO \
+			else _shot_line(snapshot, self_pos, self_state)
+	return _holds.share_at(_puck_offset(snapshot, self_pos), line, self_state.facing) \
+			>= _shot_hold_share_locked - AIShotHolds.LOAD_READY_SHARE_SLACK
 
 
-# True once a latched shot's press point is nearer than the next dispatch would
+# The line a shot at _locked_pre_aim_point is priced along: from where the puck
+# leaves, his skating through the charge and his hands' hold on (the carrier's
+# wrister_base_release), not from where it is now.
+func _shot_line(snapshot: WorldSnapshot, self_pos: Vector3,
+		self_state: SkaterNetworkState) -> Vector2:
+	var puck: Vector2 = _puck_offset(snapshot, self_pos)
+	var leaves_from: Vector3 = self_pos + Vector3(self_state.velocity.x, 0.0,
+			self_state.velocity.z) * AIBotMechanics.shot_lookahead_s(_shot_timing_error_s)
+	return Vector2(_locked_pre_aim_point.x - leaves_from.x,
+			_locked_pre_aim_point.z - leaves_from.z) - puck
+
+
+# True once a latched shot's pull to the hold it was priced from is done (it has
+# none, or was priced where it sat): the cursor has been on the hold, as last
+# stepped off the body. A release from short of it is not the shot that won, a
+# metre off the line it was read along and unpriced against the sticks about.
+# The cursor rather than the puck: the blade trails it by its own lag at pace,
+# which a distance to the puck has to guess at.
+func _at_shot_hold() -> bool:
+	if _intended_action != State.SHOOT_PRESSED or _shot_hold_offset_locked == Vector3.ZERO \
+			or _shot_hold_sits_locked or _shot_hold_reached or not _mouse_pos_initialized \
+			or not _mouse_body_at.is_finite():
+		return true
+	_shot_hold_reached = Vector2(_mouse_pos.x - _mouse_body_at.x,
+			_mouse_pos.z - _mouse_body_at.z).distance_to(Vector2(_shot_hold_offset_locked.x,
+					_shot_hold_offset_locked.z)) <= _mouse_max_speed_m_s * MOUSE_TICK_DELTA
+	return _shot_hold_reached
+
+
+# True once a latched shot's press point is nearer than the next tick would
 # carry the body past it (or there is none): the press lands within half a
-# dispatch's skate of the planned release.
+# tick's skate of the planned release.
 func _press_point_reached(self_pos: Vector3, self_state: SkaterNetworkState) -> bool:
 	if _intended_action != State.SHOOT_PRESSED or not _shot_press_point.is_finite() \
 			or self_state == null:
 		return true
 	var vel := Vector3(self_state.velocity.x, 0.0, self_state.velocity.z)
-	var dispatch_s: float = float(_dispatch_period_ticks) / float(_PhysicsConstants.PHYSICS_TICK)
-	return (_shot_press_point - self_pos).dot(vel) <= 0.5 * dispatch_s * vel.length_squared()
+	return (_shot_press_point - self_pos).dot(vel) \
+			<= 0.5 * MOUSE_TICK_DELTA * vel.length_squared()
 
 
 # Maps the carrier's INTENT_* enum (decoupled from State for unit testing) to a
@@ -2305,7 +2380,8 @@ func _state_shoot_pressed(input: InputState, snapshot: WorldSnapshot, self_pos: 
 	input.bot_wrister_power_t = _shot_power_committed
 	input.bot_wrister_aim_dir = _shoot_aim_dir_locked
 
-	if _shoot_charge_tick < AIBotMechanics.BOT_WRISTER_CHARGE_TICKS + _shoot_release_hold_ticks:
+	if _shoot_charge_tick < AIBotMechanics.BOT_WRISTER_CHARGE_TICKS + _shoot_release_hold_ticks \
+			and not _hold_runs_out_of_ice(snapshot, self_state):
 		# Still charging, or on the sampled late-release hold.
 		input.shoot_held = true
 		_shoot_charge_tick += 1
@@ -2319,6 +2395,31 @@ func _state_shoot_pressed(input: InputState, snapshot: WorldSnapshot, self_pos: 
 		_retarget_release_dir(input, snapshot, self_pos)
 		input.shoot_held = false
 		_set_state(State.CARRY)
+
+
+# Whether the late-release hold has run out of ice: he or the puck is in their
+# crease, or the puck, held on another tick, is carried past where a shot can
+# still leave from (AICarrierField.leaves_ahead_of_line). Slow hands hold a
+# release late, but not onto the keeper or over the goal line: a lower tier
+# misses by shooting worse. Only the hold ends on it, never the charge.
+func _hold_runs_out_of_ice(snapshot: WorldSnapshot, self_state: SkaterNetworkState) -> bool:
+	if _shoot_charge_tick < AIBotMechanics.BOT_WRISTER_CHARGE_TICKS or self_state == null \
+			or snapshot.puck_state == null:
+		return false
+	var puck: Vector3 = snapshot.puck_state.position
+	if not AICarrierField.leaves_ahead_of_line(puck, _attacking_goal_pos):
+		return false
+	var crease_sq: float = CreaseRules.ARC_RADIUS * CreaseRules.ARC_RADIUS
+	if _flat_distance_sq(puck, _attacking_goal_pos) < crease_sq \
+			or _flat_distance_sq(self_state.position, _attacking_goal_pos) < crease_sq:
+		return true
+	var next: Vector3 = puck + Vector3(self_state.velocity.x, 0.0, self_state.velocity.z) \
+			* MOUSE_TICK_DELTA
+	return not AICarrierField.leaves_ahead_of_line(next, _attacking_goal_pos)
+
+
+static func _flat_distance_sq(a: Vector3, b: Vector3) -> float:
+	return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)
 
 
 func _wind_up_endpoint_offsets(aim_dir: Vector3, aim_distance_m: float, wind_up_span_m: float, side_sign: float) -> Dictionary:
@@ -3264,6 +3365,7 @@ func _step_mouse_internal(target: Vector3, mode: int,
 	# Cache the FINAL un-shaped target, mode and rates so skipped ticks re-shape
 	# fresh every physics frame, or a swing would take dispatch-period× too long.
 	_cached_aim_target = target
+	_cached_aim_body_at = _current_self_pos
 	_has_cached_aim_target = true
 	_cached_aim_mode = mode
 	_cached_aim_max_speed = max_speed
