@@ -143,8 +143,8 @@ func test_a_standing_defender_gives_a_flying_carrier_the_ramp() -> void:
 	# still. He concedes the stride ramp's head start before he can travel with
 	# the rush, so the stand sits that much deeper than the riding one. The
 	# carrier is far enough out that the deeper stand is still up-ice of the
-	# defender and of the house gate, and the defender holds more depth than the
-	# ramp eats (inside that he steps up instead, should_gap_up).
+	# defender, and the defender holds more depth than the ramp eats (inside that
+	# he steps up instead, should_gap_up).
 	var carrier := Vector3(0.0, 0.0, 2.0)
 	var vel := Vector3(0.0, 0.0, 9.0)
 	var self_pos := Vector3(0.0, 0.0, 16.0)
@@ -153,23 +153,22 @@ func test_a_standing_defender_gives_a_flying_carrier_the_ramp() -> void:
 	riding.self_velocity = vel
 	var standing: RoleContext = _ctx(self_pos,
 			[[10, 1, carrier, vel]], 10, AIRushRead.Numbers.DOWN_ONE)
-	var ice_to_gate: float = OUR_NET_Z - carrier.z - AIRoleRushD.RETREAT_FINISH_M
+	var ice_to_meet: float = OUR_NET_Z - carrier.z - AIRoleRushD.MEET_CARRIER_M
 	var ramp: float = minf(AIStrideRamp.head_start(9.0,
 			AIArrival.SKATER_REF_SPEED_M_S,
 			AIArrival.SHED_ACCEL_DEFAULT_M_S2, 0.0,
 			standing.self_max_speed, standing.self_max_accel,
 			AIArrival.REVERSAL_BRAKE_DECEL_M_S2,
-			AIStrideRamp.time_to_cover(9.0, ice_to_gate,
+			AIStrideRamp.time_to_cover(9.0, ice_to_meet,
 					AIArrival.SKATER_REF_SPEED_M_S,
-					AIArrival.SHED_ACCEL_DEFAULT_M_S2)), ice_to_gate)
+					AIArrival.SHED_ACCEL_DEFAULT_M_S2)), ice_to_meet)
 	assert_gt(ramp, STICK, "a flat start against 9 m/s concedes real ice")
 	assert_gt(self_pos.z - carrier.z, ramp + STICK,
 			"precondition: he holds more depth than the ramp eats, so he retreats")
 	var standing_gap: float = \
 			_gap(AIRoleRushD.decide(standing, AIRoleSlots.Slot.BACK_STRONG), carrier, vel)
-	assert_lt(carrier.z + standing_gap,
-			minf(self_pos.z, OUR_NET_Z - AIZoneCoverage.HOUSE_TOP_DEPTH_M),
-			"precondition: the standing stand is up-ice of him and of the house gate")
+	assert_lt(carrier.z + standing_gap, self_pos.z,
+			"precondition: the standing stand is up-ice of him")
 	var deeper: float = standing_gap \
 			- _gap(AIRoleRushD.decide(riding, AIRoleSlots.Slot.BACK_STRONG), carrier, vel)
 	assert_almost_eq(deeper, ramp, 0.3,
@@ -201,9 +200,9 @@ func test_momentum_up_ice_costs_more_cushion_than_standing() -> void:
 
 
 func test_no_cushion_once_the_carrier_is_past_where_a_retreat_ends() -> void:
-	# The race finishes where a ridden retreat ends; past it the ladder alone
-	# stands him up, however flat the defender is.
-	var carrier := Vector3(0.0, 0.0, OUR_NET_Z - AIRoleRushD.RETREAT_FINISH_M + 0.3)
+	# The race finishes where the retreat has to have him; past it the ladder
+	# alone stands him up, however flat the defender is.
+	var carrier := Vector3(0.0, 0.0, OUR_NET_Z - AIRoleRushD.MEET_CARRIER_M + 0.3)
 	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, OUR_NET_Z - 3.0),
 			[[10, 1, carrier, Vector3(0.0, 0.0, 9.0)]], 10)
 	var ap := AICarrierApproach.new()
@@ -397,17 +396,15 @@ func test_stand_shades_inside_to_steer_him_wide() -> void:
 			"the stand shades to the inside of the retreat line")
 
 
-func test_never_stands_deeper_than_the_house_gate() -> void:
-	# A rush role on the goal line duplicates the goalie. The doorstep belongs
-	# to in-zone coverage, which is a different state.
+func test_never_stands_deeper_than_where_a_retreat_ends() -> void:
+	# A rush role on the goal line duplicates the goalie.
 	var carrier := Vector3(0.0, 0.0, 24.0)   # already at our doorstep
 	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, 25.0),
 			[[10, 1, carrier, Vector3(0.0, 0.0, 2.0)]], 10,
 			AIRushRead.Numbers.DOWN_TWO_PLUS)
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
-	assert_lte(d.target_position.z, OUR_NET_Z - AIZoneCoverage.HOUSE_TOP_DEPTH_M + 0.01,
-			"the stand is clamped to the top of the circles; got %s"
-			% d.target_position)
+	assert_lte(d.target_position.z, OUR_NET_Z - AIRoleRushD.RETREAT_FINISH_M + 0.01,
+			"the stand is held out of the crease; got %s" % d.target_position)
 
 
 # ── BACK_MID ──────────────────────────────────────────────────────────────────
@@ -837,20 +834,26 @@ func test_a_step_up_on_a_stalled_carrier_may_attack() -> void:
 
 # A D 12 m goal-side of a carrier coming straight down the middle at 9 m/s,
 # backpedalling at `self_speed`.
+const CAUGHT_SELF_Z: float = 14.0
+const CAUGHT_CARRIER_Z: float = 2.0
+const CAUGHT_PACE_M_S: float = 9.0
+
 func _caught(self_speed: float) -> RoleDecision:
-	var carrier := Vector3(0.0, 0.0, 2.0)
-	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, 14.0),
-			[[10, 1, carrier, Vector3(0.0, 0.0, 9.0)]], 10, AIRushRead.Numbers.DOWN_ONE)
+	var carrier := Vector3(0.0, 0.0, CAUGHT_CARRIER_Z)
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, CAUGHT_SELF_Z),
+			[[10, 1, carrier, Vector3(0.0, 0.0, CAUGHT_PACE_M_S)]], 10,
+			AIRushRead.Numbers.DOWN_ONE)
 	ctx.self_velocity = Vector3(0.0, 0.0, self_speed)
 	return AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
 
 
-func test_a_defender_slower_than_the_carrier_may_not_slow_his_retreat() -> void:
-	var d: RoleDecision = _caught(4.0)
+func test_a_defender_with_a_gap_retreats_no_slower_than_the_meet_asks() -> void:
+	var d: RoleDecision = _caught(2.0)
 	assert_lt(d.advance_cap_m_s, 0.0, "a floor on the retreat, not a cap on the step")
-	assert_almost_eq(-d.advance_cap_m_s, minf(9.0, AIRoleRushD.retreat_max_speed(
-			_ctx(Vector3.ZERO, [], -1), d.face_travel)), 0.01,
-			"no slower than the carrier's pace, or the retreat's top speed")
+	var my_ice: float = OUR_NET_Z - CAUGHT_SELF_Z - AIRoleRushD.MEET_DEPTH_M
+	var his_ice: float = OUR_NET_Z - CAUGHT_CARRIER_Z - AIRoleRushD.MEET_CARRIER_M
+	assert_almost_eq(-d.advance_cap_m_s, CAUGHT_PACE_M_S * my_ice / his_ice, 0.01,
+			"the pace that has him at the meet depth as the carrier gets a stick off it")
 
 
 func test_at_the_carriers_pace_the_step_up_bound_is_back() -> void:

@@ -11,10 +11,11 @@ extends GutTest
 # retreat, so every delay of the entry read as a blue line the defender had
 # left, and pulling up to wait for it won.
 #
-# The path is the premise. A defender who starts close and off his line keeps
-# pace with him across the ice and angles him into the wall short of the line:
-# that is the defence playing it right, and the carrier alone has no entry to
-# take. There he is held only to keeping the puck.
+# The path is the premise. A defender who keeps pace with him across the ice
+# (square at a mid gap, or close and off his line) angles him into the wall
+# short of the line: that is the defence playing it right, and the carrier alone
+# has no entry to take. There he is held only to not being stripped: the puck
+# stays his, or leaves by his own release, the dump-in.
 
 const Duel := preload("res://tests/unit/ai/duel_harness.gd")
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
@@ -40,7 +41,7 @@ func _carry(gap: float, offset_x: float) -> Dictionary:
 	for t: int in int(WINDOW_S / DT):
 		duel.step()
 		if duel.carrier_id != CARRIER:
-			out["lost"] = true
+			out["lost"] = duel.loose_released_by != CARRIER
 			out["t"] = t * DT
 			return out
 		var s: Object = duel._skater(CARRIER)
@@ -66,15 +67,19 @@ func test_defender_square_with_a_long_gap() -> void:
 	_assert_carries_in(13.0, 0.0)
 
 
-func test_defender_square_with_a_mid_gap() -> void:
-	_assert_carries_in(10.0, 0.0)
+func _assert_is_not_stripped(gap: float, offset_x: float) -> void:
+	var r: Dictionary = _carry(gap, offset_x)
+	gut.p("gap %.0f m, defender %.1f m across: entered %s, lost %s at %.2f s, slowest %.1f m/s" % [
+			gap, offset_x, r["entered"], r["lost"], r["t"], r["min_speed"]])
+	assert_false(r["lost"], "angled to the wall, he is not stripped")
 
 
-func test_defender_off_his_line_close_angles_him_off_and_he_keeps_the_puck() -> void:
-	var r: Dictionary = _carry(7.0, 2.5)
-	gut.p("gap 7 m, defender 2.5 m across: entered %s, lost %s at %.2f s, slowest %.1f m/s" % [
-			r["entered"], r["lost"], r["t"], r["min_speed"]])
-	assert_false(r["lost"], "angled to the wall, he keeps the puck")
+func test_defender_square_with_a_mid_gap_angles_him_off() -> void:
+	_assert_is_not_stripped(10.0, 0.0)
+
+
+func test_defender_off_his_line_close_angles_him_off() -> void:
+	_assert_is_not_stripped(7.0, 2.5)
 
 
 func test_defender_off_his_line_far() -> void:

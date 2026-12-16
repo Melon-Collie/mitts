@@ -372,13 +372,16 @@ static func station_retreat_floor(ctx: RoleContext, fwd: Vector3,
 	return house_gate_floor(our_net, fwd)
 
 
-# Holds `pos` OUT at the house gate when it was placed deeper, projecting along
-# the net → pos ray (straight up the rink axis from the net itself).
 static func hold_out_to_house_gate(our_net: Vector3, pos: Vector3) -> Vector3:
+	return hold_out_to(our_net, pos, AIZoneCoverage.HOUSE_TOP_DEPTH_M)
+
+
+# Holds `pos` out at `gate` metres off our net when it was placed deeper, along
+# the net → pos ray (straight up the rink axis from the net itself).
+static func hold_out_to(our_net: Vector3, pos: Vector3, gate: float) -> Vector3:
 	var dx: float = pos.x - our_net.x
 	var dz: float = pos.z - our_net.z
 	var dsq: float = dx * dx + dz * dz
-	var gate: float = AIZoneCoverage.HOUSE_TOP_DEPTH_M
 	if dsq >= gate * gate:
 		return pos
 	var dl: float = sqrt(dsq)

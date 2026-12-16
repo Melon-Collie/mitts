@@ -158,7 +158,8 @@ static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 			stand += bracket_off
 	elif not gapping_up:
 		stand = depth_first(ctx, ap, stand, d, cushion)
-	d.target_position = stand
+	d.target_position = AILastManDiscipline.hold_out_to(
+			ctx.defending_goal_pos, stand, RETREAT_FINISH_M)
 	set_retreat_floor(ctx, ap, d)
 	set_advance_cap(ctx, ap, d, gap, not gapping_up and not holding_line)
 	AIBackLineRunners.hold_depth(ctx, d)
