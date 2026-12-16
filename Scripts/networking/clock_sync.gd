@@ -124,7 +124,7 @@ func record_pong(client_send_time: float, host_time: float, recv_time: float) ->
 		is_ready = true
 
 func estimated_host_time() -> float:
-	return host_time_at((Time.get_ticks_usec() - _session_start_us) / 1000000.0)
+	return host_time_at((SimClock.ticks_usec() - _session_start_us) / 1000000.0)
 
 
 # The host's clock at session-relative wall time `wall` (s), which only moves

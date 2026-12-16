@@ -125,11 +125,15 @@ signal pickup_claim_rejected_received
 signal poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3, blade_prev: Vector3)
 signal stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3)
 signal hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float)
-signal board_hit_received(position: Vector3, speed: float)
+# `speed` is the puck's as it met the boards; `impact` is how much of it was
+# square into them, which a glancing rim lacks however fast it is.
+signal board_hit_received(position: Vector3, speed: float, impact: float)
 signal goal_body_hit_received(position: Vector3, speed: float)
 signal post_hit_received(position: Vector3, speed: float)
 signal goalie_hit_received(position: Vector3, speed: float)
-signal deflection_received(position: Vector3, speed: float)
+# `speed` is how far the blade changed the puck's velocity (the cue's volume);
+# `exit_speed` is what the puck left at, which tells a bobble from a redirect.
+signal deflection_received(position: Vector3, speed: float, exit_speed: float)
 signal body_block_received(position: Vector3, speed: float)
 signal puck_strip_received(position: Vector3, speed: float)
 signal stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, target_peer_id: int, blade_curr: Vector3)
@@ -633,7 +637,7 @@ func is_drill_mode() -> bool:
 
 
 func local_time() -> float:
-	return (Time.get_ticks_usec() - _session_start_us) / 1000000.0
+	return (SimClock.ticks_usec() - _session_start_us) / 1000000.0
 
 # Lobby-phase transport attach: turns the running offline host session into an
 # online one. Every hosted session now starts via start_offline (the unified
@@ -646,7 +650,7 @@ func local_time() -> float:
 # Host is still peer id 1, so all downstream RPC / slot / spawn code is
 # unchanged.
 func attach_online(public: bool) -> void:
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	SteamManager.lobby_created.connect(_on_steam_lobby_created, CONNECT_ONE_SHOT)
 	SteamManager.lobby_create_failed.connect(_on_steam_lobby_create_failed, CONNECT_ONE_SHOT)
 	SteamManager.create_lobby(GameRules.MAX_CONNECTIONS, public)
@@ -691,7 +695,7 @@ func _on_steam_lobby_created(_lobby_id: int) -> void:
 # place of the Steam one attach_online creates. Same preconditions as
 # attach_online. The loopback harness's way in: Steam does not run headless.
 func attach_host_transport(peer: MultiplayerPeer) -> void:
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	_install_host_peer(peer)
 
 
@@ -852,7 +856,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_connect_timer = -1.0
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	_clock_sync = _ClockSyncScript.new()
 	_clock_sync.init_session(_session_start_us)
 	var local_attrs: PlayerAttributes = PlayerPrefs.get_player_attributes()
@@ -3027,13 +3031,15 @@ func set_input_batch_provider(provider: Callable) -> void:
 # (edge-latched per contact) and tiny, so reliable delivery costs nothing
 # measurable, and a cue arriving one retransmit late still beats one that never
 # arrives.
-func send_board_hit_to_all(position: Vector3, speed: float) -> void:
+func send_board_hit_to_all(position: Vector3, speed: float, impact: float) -> void:
 	for peer_id: int in connected_peer_ids():
-		notify_board_hit.rpc_id(peer_id, position, speed)
+		notify_board_hit.rpc_id(peer_id, position, speed, impact)
 
 @rpc("authority", "reliable")
-func notify_board_hit(position: Vector3, speed: float) -> void:
-	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: board_hit_received.emit(pos, spd), [position, speed], true)
+func notify_board_hit(position: Vector3, speed: float, impact: float) -> void:
+	NetworkSimManager.send(
+			func(pos: Vector3, spd: float, hit: float) -> void: board_hit_received.emit(pos, spd, hit),
+			[position, speed, impact], true)
 
 func send_goal_body_hit_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
@@ -3059,13 +3065,16 @@ func send_goalie_hit_to_all(position: Vector3, speed: float) -> void:
 func notify_goalie_hit(position: Vector3, speed: float) -> void:
 	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: goalie_hit_received.emit(pos, spd), [position, speed], true)
 
-func send_deflection_to_all(position: Vector3, speed: float) -> void:
+func send_deflection_to_all(position: Vector3, speed: float, exit_speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
-		notify_deflection.rpc_id(peer_id, position, speed)
+		notify_deflection.rpc_id(peer_id, position, speed, exit_speed)
 
 @rpc("authority", "reliable")
-func notify_deflection(position: Vector3, speed: float) -> void:
-	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: deflection_received.emit(pos, spd), [position, speed], true)
+func notify_deflection(position: Vector3, speed: float, exit_speed: float) -> void:
+	NetworkSimManager.send(
+			func(pos: Vector3, spd: float, left_at: float) -> void:
+				deflection_received.emit(pos, spd, left_at),
+			[position, speed, exit_speed], true)
 
 func send_body_block_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():

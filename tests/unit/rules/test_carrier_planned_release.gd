@@ -75,6 +75,23 @@ func test_a_planned_point_comes_due_before_the_next_re_plan_would_pass_it() -> v
 			"the next re-plan still comes before it")
 
 
+func test_a_planned_point_comes_due_sooner_by_the_pull_to_its_hold() -> void:
+	# The shot on arrival is priced with the puck pulled to its hold on the way
+	# (AICarrierArrivalShot.value). The pull starts at the commit, so the commit
+	# leads the point by it: latched a re-eval ahead only, the press waits on the
+	# load past the point, and a breakaway's release is carried in on the keeper.
+	var period_m: float = 9.0 * 9.0 * TICK
+	var pull_s: float = 0.2
+	var c := _planning(4.0, 0.8, 9)
+	c._shoot_now_pull_s = pull_s
+	assert_eq(c._plan_release(_ctx(4.0 + 0.9 * (period_m + 9.0 * pull_s), 9.0)), 1,
+			"within a re-eval's skate and the pull's of it: due")
+	var far := _planning(4.0, 0.8, 9)
+	far._shoot_now_pull_s = pull_s
+	assert_eq(far._plan_release(_ctx(4.0 + 1.5 * period_m + 9.0 * pull_s, 9.0)), 0,
+			"the next re-plan still leaves the pull its time")
+
+
 func test_a_point_he_has_passed_is_dropped() -> void:
 	var c := _planning(5.0, 0.8, 9)
 	c._plan_release(_ctx(8.0, 9.0))

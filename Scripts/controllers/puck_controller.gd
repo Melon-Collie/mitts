@@ -320,9 +320,12 @@ signal predicted_board_contact(position: Vector3, speed: float)
 signal predicted_goalie_contact(position: Vector3, speed: float)
 # Client: the local skater's own blade on the puck, as this client predicts it
 # (a redirect, a swing or a bobble off a loose puck; a poke off a carrier's
-# stick), with the puck's speed leaving. Each fires once, where the prediction
-# is seeded, and the host's broadcast of it is echo-suppressed the same way.
-signal predicted_blade_touch(position: Vector3, speed: float)
+# stick; his body in a shot's way). Each fires once, where the prediction is
+# seeded, and the host's broadcast of it is echo-suppressed the same way. Each
+# carries what the host's cue does (Puck.contact_speed): a blade touch how far
+# it changed the puck's velocity and the speed the puck left at, a strip the
+# speed it left at, a block the speed it arrived at.
+signal predicted_blade_touch(position: Vector3, speed: float, exit_speed: float)
 signal predicted_strip(position: Vector3, speed: float)
 signal predicted_body_block(position: Vector3, speed: float)
 signal predicted_lift(position: Vector3, speed: float)
@@ -1467,7 +1470,7 @@ func _predict_own_touch() -> bool:
 						_body_block_axis(body, prev_pos, _sim_pos)))
 		_own_touch_quiet_until = now + puck.body_block_cooldown
 		_seed_release_prediction(_sim_pos, off_body, true)
-		predicted_body_block.emit(_sim_pos, off_body.length())
+		predicted_body_block.emit(_sim_pos, _sim_vel.length())
 		return true
 	if not is_instance_valid(skater):
 		return false
@@ -1493,8 +1496,9 @@ func _predict_own_touch() -> bool:
 		Touch.BOBBLE:
 			exit_vel = puck.bobble_exit(skater, _sim_vel)
 			_own_touch_quiet_until = now + puck.settle_max_s
+	var change: float = (exit_vel - _sim_vel).length()
 	_seed_release_prediction(_sim_pos, exit_vel, true)
-	predicted_blade_touch.emit(_sim_pos, exit_vel.length())
+	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())
 	return true
 
 
@@ -1656,6 +1660,8 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 	_pred_cue_frame_ms = now_ms
 	# Span-wide contact occurrence (any tick of THIS re-predict), compared
 	# against last frame's span by the latches above to fire each cue once.
+	# Every cue carries the pace the puck met the thing at (tick_vel_in), as the
+	# host's does (Puck.contact_speed): its pace after is the rebound's.
 	var span_post: bool = false
 	var span_net: bool = false
 	var span_boards: bool = false
@@ -1671,23 +1677,19 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 		if tick_post and not span_post:
 			span_post = true
 			if not _pred_cue_post_prev:
-				predicted_post_contact.emit(pos, vel.length())
+				predicted_post_contact.emit(pos, tick_vel_in.length())
 		# Net gate mirrors the host drive: only a puck arriving with real pace
 		# (>= 1 m/s) reads as a net-frame thump.
 		if tick_net and not span_net and tick_vel_in.length() >= 1.0:
 			span_net = true
 			if not _pred_cue_net_prev:
-				predicted_net_contact.emit(pos, vel.length())
-		# Board carom: the host's own feedback read — the raw (un-reflected)
-		# full-tick XZ position crossing the inner boundary with into-board
-		# pace (see Puck._drive_analytic's touched_boards).
-		if not span_boards and tick_vel_in.length() >= 1.0:
-			var raw := Vector2(tick_prev.x + tick_vel_in.x * dt, tick_prev.z + tick_vel_in.z * dt)
-			if raw.distance_to(GameRules.clamp_to_rink_inner(
-					raw, GameRules.PUCK_COLLISION_RADIUS)) > 0.001:
-				span_boards = true
-				if not _pred_cue_boards_prev:
-					predicted_board_contact.emit(pos, vel.length())
+				predicted_net_contact.emit(pos, tick_vel_in.length())
+		# Board carom: the host's own read of it.
+		if not span_boards and PuckBoardContactRules.into_boards_speed(
+				tick_prev, tick_vel_in, dt) != PuckBoardContactRules.NO_CONTACT:
+			span_boards = true
+			if not _pred_cue_boards_prev:
+				predicted_board_contact.emit(pos, tick_vel_in.length())
 		# Goalie stop: tested over the tick's chord (cheaper than the host's
 		# per-sub-step interleave; the stop is cosmetic holding, not a response,
 		# so chord-level timing is enough). The goalie pose used is the client's
@@ -1708,9 +1710,6 @@ func _run_prediction(start_pos: Vector3, start_vel: Vector3, age: float) -> void
 			pos = _predict_goalie_contact.point \
 					+ _predict_goalie_contact.normal * _predict_goalie_contact.depth
 			span_goalie = true
-			# Cue speed is the INCOMING pace (the hold zeroes vel, and the save
-			# outcome — deaden vs live rebound — is host-only), so a hard shot
-			# into the pads thuds like one instead of always playing the floor.
 			if not _pred_cue_goalie_prev:
 				predicted_goalie_contact.emit(pos, tick_vel_in.length())
 			vel = Vector3.ZERO

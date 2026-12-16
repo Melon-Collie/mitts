@@ -80,7 +80,7 @@ extends Node3D
 	set(v):
 		glass_thickness = v
 		_rebuild()
-@export var glass_color: Color = Color(0.85, 0.93, 1.0, 0.12):
+@export var glass_color: Color = Color(0.94, 0.97, 0.95, 0.1):
 	set(v):
 		glass_color = v
 		_rebuild()
@@ -157,6 +157,9 @@ const CAP_RAIL_HEIGHT: float = 0.05
 # (renders both sides), and coplanar opaque-vs-double-sided-transparent
 # z-fights along the seam.
 const GLASS_LIFT: float = 0.001
+# The width a pane of glass is cut to: tempered rink shielding comes in 4 to 6 ft
+# panels. Each run's panes are the nearest width that divides it whole.
+const GLASS_PANE_WIDTH: float = 1.5
 # Recess the kickplate's bottom this far below the ice plane. The merged
 # perimeter band uses cull_disabled (renders both sides of every face), so
 # the bottom cap would z-fight the ice plane at y=0 if they were coplanar.
@@ -255,6 +258,9 @@ var _render_targets_freed: bool = false
 var _ring_field: IceRingField = null
 var _puck_marks: BoardPuckMarks = null
 var _board_check_vfx: BoardCheckVFX = null
+# The glass band's loop and each station's place among its panes (glass_pane_uvs).
+var _glass_positions := PackedVector2Array()
+var _glass_pane_uvs := PackedVector2Array()
 
 func _ready() -> void:
 	_rebuild()
@@ -384,7 +390,9 @@ func _rebuild() -> void:
 	_add_band_instance(products.band_board, board_mat)
 	_add_band_instance(products.band_cap, cap_mat)
 	var glass: ShaderMaterial = _make_glass_material()
-	_add_band_instance(products.band_glass, glass)
+	_add_band_instance(products.glass.mesh, glass)
+	_glass_positions = products.glass.positions
+	_glass_pane_uvs = products.glass.pane_uvs
 	_add_board_check_vfx(glass)
 
 	# --- Painted stripes ---
@@ -472,7 +480,7 @@ func _get_or_build_products() -> Dictionary:
 				board_top, rail_top),
 		# Glass — transparent, narrower than the boards, lifted by GLASS_LIFT so
 		# its bottom cap doesn't z-fight the cap rail's top.
-		"band_glass": _glass_band_mesh(stations, glass_half_thick, glass_y_bot),
+		"glass": _glass_band_mesh(stations, glass_half_thick, glass_y_bot),
 		# Sponsor panels: one merged ribbon hugging the white board's inner face.
 		# Built regardless of board_ads_enabled — it is a handful of quads, and
 		# keeping it out of the cache key means toggling the ads in the editor
@@ -1033,9 +1041,13 @@ func _on_boards_checked(contact: Vector3, force: float) -> void:
 		_board_check_vfx.fire(to_local(contact), SkaterVFX.check_intensity(force))
 
 
-func _on_puck_marked_boards(world_pos: Vector3, speed: float) -> void:
+func _on_puck_marked_boards(world_pos: Vector3, speed: float, impact: float) -> void:
+	var at: Vector3 = to_local(world_pos)
 	if is_instance_valid(_puck_marks):
-		_puck_marks.add_mark(to_local(world_pos), speed)
+		_puck_marks.add_mark(at, speed)
+	if at.y > wall_height and is_instance_valid(_board_check_vfx):
+		_board_check_vfx.puck_struck_glass(at, glass_pane_at(
+				_glass_positions, _glass_pane_uvs, Vector2(at.x, at.z)), impact)
 
 
 # A rematch starts from the worn boards again; a new match loads a new rink.
@@ -1379,12 +1391,14 @@ func _build_perimeter_stations(n: int) -> Array:
 # (both equal half-thickness for symmetric bands). Quads connect each
 # station to the next, with the last station wrapping back to stations[0]
 # so the band closes cleanly.
-# `tops`, when given, is each station's own y_top.
+# `tops`, when given, is each station's own y_top; `station_uvs` its own UV,
+# carried by every vertex the station emits.
 func _emit_perimeter_band_arrays(stations: Array,
 		inner_offset: float, outer_offset: float,
 		y_bot: float, y_top: float,
 		with_top_cap: bool, with_bottom_cap: bool,
-		tops: PackedFloat32Array = PackedFloat32Array()) -> Dictionary:
+		tops: PackedFloat32Array = PackedFloat32Array(),
+		station_uvs: PackedVector2Array = PackedVector2Array()) -> Dictionary:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -1424,8 +1438,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 		normals.append(inward_n[i])
 		normals.append(inward_n[i])
 		var u: float = float(i) / float(n)
-		uvs.append(Vector2(u, 1.0))
-		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+		uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 	for i in range(n):
 		var i_next: int = (i + 1) % n
 		var a: int = base + i * 2
@@ -1441,8 +1455,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 		normals.append(outward_n[i])
 		normals.append(outward_n[i])
 		var u: float = float(i) / float(n)
-		uvs.append(Vector2(u, 1.0))
-		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+		uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 	for i in range(n):
 		var i_next: int = (i + 1) % n
 		var a: int = base + i * 2
@@ -1459,8 +1473,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 			normals.append(Vector3.UP)
 			normals.append(Vector3.UP)
 			var u: float = float(i) / float(n)
-			uvs.append(Vector2(u, 1.0))
-			uvs.append(Vector2(u, 0.0))
+			uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+			uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 		for i in range(n):
 			var i_next: int = (i + 1) % n
 			var a: int = base + i * 2
@@ -1477,8 +1491,8 @@ func _emit_perimeter_band_arrays(stations: Array,
 			normals.append(Vector3.DOWN)
 			normals.append(Vector3.DOWN)
 			var u: float = float(i) / float(n)
-			uvs.append(Vector2(u, 1.0))
-			uvs.append(Vector2(u, 0.0))
+			uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+			uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 		for i in range(n):
 			var i_next: int = (i + 1) % n
 			var a: int = base + i * 2
@@ -1495,10 +1509,11 @@ func _perimeter_band_mesh(stations: Array,
 		inner_offset: float, outer_offset: float,
 		y_bot: float, y_top: float,
 		with_top_cap: bool = true, with_bottom_cap: bool = true,
-		tops: PackedFloat32Array = PackedFloat32Array()) -> ArrayMesh:
+		tops: PackedFloat32Array = PackedFloat32Array(),
+		station_uvs: PackedVector2Array = PackedVector2Array()) -> ArrayMesh:
 	var data: Dictionary = _emit_perimeter_band_arrays(
 			stations, inner_offset, outer_offset, y_bot, y_top,
-			with_top_cap, with_bottom_cap, tops)
+			with_top_cap, with_bottom_cap, tops, station_uvs)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data.verts
@@ -1513,9 +1528,17 @@ func _perimeter_band_mesh(stations: Array,
 # The glass band: the end height wherever |z| is past NET_EDGE_Z, the side
 # height between. Each step is a station doubled on the side wall, one copy per
 # height, so the band steps straight up there.
-func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> ArrayMesh:
+#
+# Returns the mesh with the loop it was built round ("positions", "pane_uvs"),
+# which is how a hit on the glass finds its pane.
+#
+# The band is cut into panes (glass_pane_uvs), a seam on every step. The loop
+# starts on a step, so the quad that closes it is the zero-length one between a
+# step's two copies and no pane coordinate is interpolated across the wrap.
+func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dictionary:
 	var glass_stations: Array = []
 	var tops := PackedFloat32Array()
+	var run_starts := PackedInt32Array()
 	var n: int = stations.size()
 	for i: int in n:
 		var a: Dictionary = stations[i]
@@ -1535,8 +1558,78 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Array
 			for side_z: float in [z - step, z + step]:
 				glass_stations.append({"pos": at, "inward": a.inward})
 				tops.append(_glass_top(side_z, y_bot))
-	return _perimeter_band_mesh(glass_stations, half_thick, half_thick,
-			y_bot, y_bot + glass_height, true, true, tops)
+			run_starts.append(glass_stations.size() - 1)
+	if run_starts.is_empty():
+		# No step to start on: close the loop on a copy of its first station.
+		glass_stations.append(glass_stations[0])
+		tops.append(tops[0])
+		run_starts.append(0)
+	var shift: int = run_starts[0]
+	var count: int = glass_stations.size()
+	var loop: Array = []
+	var loop_tops := PackedFloat32Array()
+	var loop_pos := PackedVector2Array()
+	for i: int in count:
+		var from: int = (i + shift) % count
+		loop.append(glass_stations[from])
+		loop_tops.append(tops[from])
+		loop_pos.append(glass_stations[from].pos as Vector2)
+	for i: int in run_starts.size():
+		run_starts[i] -= shift
+	var pane_uvs: PackedVector2Array = glass_pane_uvs(loop_pos, run_starts)
+	return {
+		"mesh": _perimeter_band_mesh(loop, half_thick, half_thick,
+				y_bot, y_bot + glass_height, true, true, loop_tops, pane_uvs),
+		"positions": loop_pos,
+		"pane_uvs": pane_uvs,
+	}
+
+
+# Which pane stands nearest `at` (the rink's x, z): its number along the band,
+# the whole part of glass_pane_uvs' x across it.
+static func glass_pane_at(positions: PackedVector2Array, pane_uvs: PackedVector2Array,
+		at: Vector2) -> int:
+	var best_sq: float = INF
+	var best: float = 0.0
+	for i: int in positions.size() - 1:
+		var a: Vector2 = positions[i]
+		var b: Vector2 = positions[i + 1]
+		var span_sq: float = a.distance_squared_to(b)
+		if span_sq < 1e-8:
+			continue
+		var t: float = clampf((at - a).dot(b - a) / span_sq, 0.0, 1.0)
+		var d_sq: float = at.distance_squared_to(a.lerp(b, t))
+		if d_sq < best_sq:
+			best_sq = d_sq
+			best = lerpf(pane_uvs[i].x, pane_uvs[i + 1].x, t)
+	return floori(best)
+
+
+# Each station's place among the panes: x counts panes along the band, a seam
+# at every whole number, and y is the width in metres of the panes in its run.
+# A run is the stretch from one entry of `run_starts` (ascending station
+# indices, the first 0) to the station before the next; it is cut into equal
+# panes as near GLASS_PANE_WIDTH as divide it whole.
+static func glass_pane_uvs(positions: PackedVector2Array,
+		run_starts: PackedInt32Array) -> PackedVector2Array:
+	var uvs := PackedVector2Array()
+	uvs.resize(positions.size())
+	var panes_before: int = 0
+	for r: int in run_starts.size():
+		var start: int = run_starts[r]
+		var end: int = (run_starts[r + 1] if r + 1 < run_starts.size() else positions.size()) - 1
+		var length: float = 0.0
+		for i: int in range(start, end):
+			length += positions[i].distance_to(positions[i + 1])
+		var panes: int = maxi(1, roundi(length / GLASS_PANE_WIDTH))
+		var along: float = 0.0
+		for i: int in range(start, end + 1):
+			if i > start:
+				along += positions[i].distance_to(positions[i - 1])
+			var share: float = along / length if length > 0.0 else 0.0
+			uvs[i] = Vector2(panes_before + share * panes, length / panes)
+		panes_before += panes
+	return uvs
 
 
 func _glass_top(z: float, y_bot: float) -> float:

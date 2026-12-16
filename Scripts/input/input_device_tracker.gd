@@ -50,6 +50,8 @@ var _focus_ring: StyleBoxFlat = null
 
 
 func _ready() -> void:
+	# The pause menu is driven through a pause, by whichever device is live.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_focus_ring = StyleBoxFlat.new()
 	_focus_ring.bg_color = Color(0, 0, 0, 0)
 	_focus_ring.set_corner_radius_all(6)

@@ -19,6 +19,25 @@ bench, ≈44 m at `FACEOFF_SKATE_IN_SPEED` — takes ≈4.9 s and fits well insi
 20 s break, which is what lets the break length stay a constant instead of a
 measured window.
 
+## The pause is solo, and it is a tree pause
+
+`MatchPause` (owned by `GameManager`: `can_pause_match`, `set_match_paused`,
+`match_pause_changed`) sets `SceneTree.paused` and holds `SimClock`. It is
+allowed only to a host with no peer connected, because nothing tells a client
+the world stopped; a peer connecting, a session reset or a scene exit lifts it.
+
+- **Gameplay time off the wall clock reads `SimClock`**, never `Time` directly.
+  `NetworkManager.local_time()` is built on it, so the host's time base (state
+  buffers, cooldowns, claim ages) stands still through a pause. A raw
+  `Time.get_ticks_*` read in gameplay code sees the pause as elapsed time.
+  Telemetry and cosmetic clocks stay on `Time`.
+- **What must answer through a pause opts out** with `PROCESS_MODE_ALWAYS`: the
+  `PauseMenu` (the only way out, which is why closing it resumes), the bug
+  dialog and its request, the UI sound pool, `InputDeviceTracker` and
+  `SteamManager`. Everything else, the HUD included, is frozen.
+- **The button is in `PauseMenu`**, so free play (which opens the `SideMenu`)
+  has none.
+
 ## Distribution
 
 Playtester builds ship via GitHub Releases (`latest` tag). `deploy.yml` computes `VERSION=0.1.<git rev-list --count HEAD>`, rewrites the placeholder `"dev"` in `Scripts/game/build_info.gd` to that string before export, and publishes with the version as the release name (plus an immutable `v0.1.N` prerelease per build for rollback). Steam (SteamPipe) handles distribution and auto-updates for the closed beta (`steam/` holds the upload scripts), so there is no in-game update notifier, patcher, or downloader.

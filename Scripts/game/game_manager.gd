@@ -131,7 +131,9 @@ signal puck_out_of_play()
 # The authoritative board hit on every peer — the host's own, a client's from the
 # host — never a client's predicted one, so a mark is left only where every peer
 # agrees the puck struck.
-signal puck_marked_boards(position: Vector3, speed: float)
+# `speed` is the puck's as it met the boards, `impact` how much of it was square
+# into them.
+signal puck_marked_boards(position: Vector3, speed: float, impact: float)
 # Emitted on every peer when an NHL-rule stoppage fires. Same role as
 # puck_out_of_play but lets HUD differentiate the toast text. Hosts emit
 # inside _consume_pending_faceoff; clients emit from the RPC handler.
@@ -164,6 +166,7 @@ signal icing_race_changed(icing_team_id: int, waved_off: bool)
 # The local player earned a Game Puck (a ladder tier when `target` > 0;
 # TrophyService). HUD toasts it.
 signal game_puck_earned(puck_id: String, target: int)
+signal match_pause_changed(paused: bool)
 
 # ── Domain state ──────────────────────────────────────────────────────────────
 var _state_machine: GameStateMachine = null
@@ -377,6 +380,7 @@ var _stick_lift_claim: StickLiftClaimResolver = null
 var _stick_tie_claim: StickTieClaimResolver = null
 var _hit_claim: HitClaimResolver = null
 var _phase_coord: PhaseCoordinator = null
+var _match_pause: MatchPause = null
 var _swap_coord: SlotSwapCoordinator = null
 var _roster_announcer: RosterAnnouncer = null
 var _telemetry: NetworkTelemetry = null
@@ -593,6 +597,12 @@ func _ready() -> void:
 	_trophies = TrophyService.new(_stat_recorder.totals)
 	_trophies.puck_earned.connect(game_puck_earned.emit)
 	NetworkManager.session_reset.connect(tournament.end_session)
+	_match_pause = MatchPause.new(get_tree())
+	_match_pause.changed.connect(_on_match_pause_changed)
+	NetworkManager.session_reset.connect(_match_pause.resume)
+	# A joiner must not land in a frozen world. The tree polls the transport
+	# through a pause, so this fires while one holds.
+	multiplayer.peer_connected.connect(func(_peer_id: int) -> void: _match_pause.resume())
 	tournament.changed.connect(_broadcast_tournament)
 	tournament.cup_won.connect(_on_cup_won)
 	# End-of-tick capture + broadcast (physics priority 2, after all actor
@@ -2426,25 +2436,26 @@ func _wire_sound_signals() -> void:
 			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	if NetworkManager.is_host:
 		puck.puck_hit_boards.connect(func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManagerScript.board_contact_sound(puck.get_puck_position()), puck.get_puck_position(), _puck_speed_volume(spd), 0.05)
 			puck.fire_board_impact_vfx(spd)
-			puck_marked_boards.emit(puck.get_puck_position(), spd)
-			NetworkManager.send_board_hit_to_all(puck.get_puck_position(), spd)
+			puck_marked_boards.emit(puck.get_puck_position(), spd, puck.board_impact_speed)
+			NetworkManager.send_board_hit_to_all(puck.get_puck_position(), spd, puck.board_impact_speed)
 			_record_replay_audio_event("puck_boards", puck.get_puck_position(), spd))
 		puck.puck_hit_goal_body.connect(func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, puck.get_puck_position(), _puck_speed_volume(spd), 0.06)
 			NetworkManager.send_goal_body_hit_to_all(puck.get_puck_position(), spd)
 			_record_replay_audio_event("puck_goal_body", puck.get_puck_position(), spd))
 		puck.puck_touched_loose.connect(func(s: Skater) -> void:
-			var spd: float = puck.linear_velocity.length()
-			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, puck.get_puck_position(), _puck_speed_volume(spd), 0.06, _deflection_pitch(spd))
-			NetworkManager.send_deflection_to_all(puck.get_puck_position(), spd)
+			var spd: float = puck.contact_speed
+			var left_at: float = puck.linear_velocity.length()
+			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, puck.get_puck_position(), _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at))
+			NetworkManager.send_deflection_to_all(puck.get_puck_position(), spd, left_at)
 			_record_replay_audio_event("puck_deflection", puck.get_puck_position(), spd,
 					{"team": s.get_team_id()}))
 		puck.puck_body_blocked.connect(func(s: Skater) -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, puck.get_puck_position(), _puck_speed_volume(spd), 0.07)
 			NetworkManager.send_body_block_to_all(puck.get_puck_position(), spd)
 			_record_replay_audio_event("puck_body_block", puck.get_puck_position(), spd,
@@ -2489,8 +2500,8 @@ func _wire_sound_signals() -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
 				_local_goalie_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_blade_touch.connect(
-			func(pos: Vector3, spd: float) -> void:
-				SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd))
+			func(pos: Vector3, spd: float, left_at: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at))
 				_local_touch_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_pickup.connect(
 			func(carrier: Skater) -> void:
@@ -2512,7 +2523,7 @@ func _wire_sound_signals() -> void:
 				_local_strip_cue_at = NetworkManager.local_time())
 	puck.puck_touched_goalie.connect(
 		func(_g: Goalie) -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, puck.get_puck_position(), _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
 			_local_goalie_cue_at = NetworkManager.local_time()
 			if NetworkManager.is_host:
@@ -2520,7 +2531,7 @@ func _wire_sound_signals() -> void:
 				_record_replay_audio_event("puck_goalie", puck.get_puck_position(), spd))
 	puck.puck_touched_post.connect(
 		func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_POST, puck.get_puck_position(), _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
 			puck.fire_post_ping_vfx(spd)
 			_local_post_cue_at = NetworkManager.local_time()
@@ -2539,8 +2550,8 @@ func _wire_sound_signals() -> void:
 		func(_tid: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
 			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	NetworkManager.board_hit_received.connect(
-		func(pos: Vector3, spd: float) -> void:
-			puck_marked_boards.emit(pos, spd)
+		func(pos: Vector3, spd: float, impact: float) -> void:
+			puck_marked_boards.emit(pos, spd, impact)
 			if _cue_is_echo(_local_boards_cue_at):
 				return
 			SoundManager.play_world(SoundManagerScript.board_contact_sound(pos), pos, _puck_speed_volume(spd), 0.05)
@@ -2564,10 +2575,10 @@ func _wire_sound_signals() -> void:
 				return
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05))
 	NetworkManager.deflection_received.connect(
-		func(pos: Vector3, spd: float) -> void:
+		func(pos: Vector3, spd: float, left_at: float) -> void:
 			if _own_touch_cue_is_echo(_local_touch_cue_at):
 				return
-			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd)))
+			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at)))
 	NetworkManager.body_block_received.connect(
 		func(pos: Vector3, spd: float) -> void:
 			if _own_touch_cue_is_echo(_local_block_cue_at):
@@ -5450,6 +5461,7 @@ func _notification(what: int) -> void:
 
 func on_scene_exit() -> void:
 	set_input_blocked(false)
+	_match_pause.resume()
 	# Drain + flush the replay file before tearing down state — close_async
 	# blocks until the worker exits, so we must call this while the registry
 	# (used to build the footer) is still intact.
@@ -5665,6 +5677,7 @@ func _apply_reset() -> void:
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
 		return
+	_match_pause.resume()
 	_drop_puck_if_carried()
 	# Rebuild pending_bot_slots from registry's bot records so the lobby
 	# reloads with the same bot configuration the host took into the game.
@@ -6384,6 +6397,27 @@ func is_input_blocked() -> bool:
 
 func set_input_blocked(blocked: bool) -> void:
 	_input_blocked = blocked
+
+
+func can_pause_match() -> bool:
+	return MatchPause.allowed(NetworkManager.is_host, NetworkManager.connected_peer_ids().size())
+
+
+func is_match_paused() -> bool:
+	return _match_pause.is_paused()
+
+
+func set_match_paused(paused: bool) -> void:
+	if not paused:
+		_match_pause.resume()
+	elif can_pause_match():
+		_match_pause.pause()
+
+
+func _on_match_pause_changed(paused: bool) -> void:
+	# The pause is not a stall: restart the host-tick gap telemetry across it.
+	_last_phys_tick_us = 0
+	match_pause_changed.emit(paused)
 
 
 func get_scorer_skater(scorer_name: String) -> Skater:

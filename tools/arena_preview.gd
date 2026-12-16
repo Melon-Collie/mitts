@@ -22,8 +22,10 @@ extends SceneTree
 # crowd's 0..1 reaction, default 0), ARENA_PREVIEW_LOOK ("x,y,z": a point on
 # the ice the crowd turns fully to watch, as through a fight),
 # ARENA_PREVIEW_BANG ("x,y,z,amount,startle": a body driven into the boards
-# there) and ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
-# place of the floor plane, which takes minutes to paint its ice).
+# there), ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
+# place of the floor plane, which takes minutes to paint its ice) and, with the
+# rink, ARENA_PREVIEW_PUCK_HIT ("x,y,z,impact,t": a puck driven into the glass
+# there at `impact` m/s, its pane's ring held `t` of the way through).
 # ARENA_PREVIEW_WALL_AUDIT (anything) draws nothing to keep and measures
 # instead: see _audit_wall.
 
@@ -181,6 +183,12 @@ func _render_shots() -> void:
 		var rink_script: GDScript = load("res://Scripts/actors/hockey_rink.gd")
 		var rink: Node3D = rink_script.new()
 		world.add_child(rink)
+		var hit: PackedFloat64Array = OS.get_environment("ARENA_PREVIEW_PUCK_HIT").split_floats(",")
+		if hit.size() == 5:
+			rink.call("_on_puck_marked_boards", Vector3(hit[0], hit[1], hit[2]), hit[3], hit[3])
+			var vfx: Node = rink.find_child("BoardCheckVFX", true, false)
+			vfx.call("_set_puck_rattle", hit[4])
+			vfx.set_process(false)
 		var goal_script: GDScript = load("res://Scripts/actors/hockey_goal.gd")
 		for facing: int in [1, -1]:
 			var goal: Node3D = goal_script.new()

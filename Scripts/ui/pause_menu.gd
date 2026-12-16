@@ -15,6 +15,8 @@ var _menu_root: Control = null            # main menu layer, walled off while a 
 var _options_panel: OptionsPanel = null   # for focus_active_tab on open
 var _change_position_btn: Button = null
 var _spectate_btn: Button = null
+var _pause_btn: Button = null
+var _paused_label: Label = null
 var _confirm: ConfirmDialog = null
 var _confirm_callback: Callable = Callable()
 # Latches once a leave/exit teardown starts: the confirm dialog closes before the
@@ -25,6 +27,8 @@ var _leaving: bool = false
 
 func _ready() -> void:
 	layer = 20
+	# This menu is the only way out of a pause, so it runs through one.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_menu()
 	_build_slot_grid_overlay()
 	_build_options_overlay()
@@ -41,6 +45,7 @@ func _ready() -> void:
 	for c: Control in [_options_container, _slot_grid_container, _leave_container]:
 		c.visibility_changed.connect(_sync_menu_focus_wall)
 	GameManager.stats_updated.connect(_on_stats_updated)
+	GameManager.match_pause_changed.connect(func(_paused: bool) -> void: _sync_pause_chrome())
 	visible = false
 
 
@@ -81,6 +86,7 @@ func open() -> void:
 	if visible:
 		return
 	visible = true
+	_sync_pause_chrome()
 	ControllerNav.focus_first(_menu_vbox)  # controller: land on Resume
 	opened.emit()
 
@@ -92,7 +98,18 @@ func close() -> void:
 	_options_container.visible = false
 	_leave_container.visible = false
 	visible = false
+	# The HUD's own Escape handler is frozen by a pause, so a closed menu over
+	# a paused match could never be reopened.
+	GameManager.set_match_paused(false)
 	closed.emit()
+
+
+func _sync_pause_chrome() -> void:
+	var paused: bool = GameManager.is_match_paused()
+	_paused_label.visible = paused
+	if _pause_btn != null:
+		_pause_btn.visible = paused or GameManager.can_pause_match()
+		_pause_btn.text = tr("PAUSE_MENU_UNPAUSE") if paused else tr("PAUSE_MENU_PAUSE")
 
 
 func apply_spectator_chrome(is_spec: bool) -> void:
@@ -122,10 +139,22 @@ func _build_menu() -> void:
 	panel.add_child(vbox)
 	_menu_vbox = vbox
 
+	_paused_label = Label.new()
+	_paused_label.text = tr("PAUSE_MENU_PAUSED")
+	_paused_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	MenuStyle.apply_heading(_paused_label, 26)
+	vbox.add_child(_paused_label)
+
 	var resume_btn := MenuStyle.popup_button("Resume")
 	MenuStyle.apply_primary_cta(resume_btn)
 	resume_btn.pressed.connect(close)
 	vbox.add_child(resume_btn)
+
+	if NetworkManager.is_host:
+		_pause_btn = MenuStyle.popup_button(tr("PAUSE_MENU_PAUSE"))
+		_pause_btn.pressed.connect(func() -> void:
+			GameManager.set_match_paused(not GameManager.is_match_paused()))
+		vbox.add_child(_pause_btn)
 
 	_add_host_button(vbox, "Rematch", func() -> void:
 		close()

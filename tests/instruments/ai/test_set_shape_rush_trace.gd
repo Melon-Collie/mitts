@@ -88,7 +88,7 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 				and duel._skater(c).pos.z < -GameRules.BLUE_LINE_Z
 		if entering:
 			entered = true
-		if t % EVERY_TICKS != 0 and not entering:
+		if t % (6 if t * DT > 2.3 and t * DT < 3.0 else EVERY_TICKS) != 0 and not entering:
 			continue
 		var brain: TeamBrain = duel.brains[1]
 		var line: String = "%5.2f%s state %-8s puck (%5.1f %5.1f) |" % [t * DT,
@@ -108,6 +108,8 @@ func _trace(cx: float, fwd_z: float, speed: float, secs: float) -> void:
 		if c != -1 and duel.team_map[c] == 0:
 			_owner_at(duel, c)
 		if c != -1 and (entering or (entered and t % 6 == 0 and t * DT < 4.2)):
+			_election_at(duel, c)
+		elif c != -1 and t * DT > 2.3 and t * DT < 3.0:
 			_election_at(duel, c)
 
 
@@ -148,8 +150,9 @@ func _election_at(duel: Object, carrier: int) -> void:
 			var raw: float = AIRoleSlots5._race_time(st, spec, duel.caps_by_peer.get(pid))
 			var deeper: bool = spec.deadline_own_dir * st.position.z \
 					> spec.deadline_own_dir * spec.target.z
-			row += " %d raw %.2f%s dl %.2f |" % [pid, raw, " deep" if deeper else "",
-					AIRoleSlots5._deadline_time(st, spec, raw)]
+			row += " %d raw %.2f%s dl %.2f lane %.2f |" % [pid, raw, " deep" if deeper else "",
+					AIRoleSlots5._deadline_time(st, spec, raw),
+					AIRoleSlots5._lane_time(st, spec, duel.caps_by_peer.get(pid))]
 		gut.p(row)
 
 

@@ -92,7 +92,7 @@ func on_contact(hitter_peer_id: int, victim_peer_id: int, victim_team_id: int,
 	if verdict == HitRules.Verdict.REJECT:
 		return
 	var key: String = "%d:%d" % [hitter_peer_id, victim_peer_id]
-	var now: float = Time.get_ticks_msec() / 1000.0
+	var now: float = SimClock.now_s()
 	# -INF so a never-seen pair's first hit never trips the cooldown — defaulting
 	# to 0.0 would gate every hit in the first HIT_COOLDOWN_S seconds after
 	# engine boot (caught as flaky CI on test_hit_tracker).
