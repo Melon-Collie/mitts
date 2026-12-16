@@ -220,10 +220,16 @@ func test_a_pressed_pair_is_gripped_across_the_contact_only() -> void:
 	var toward := Vector2(0.0, 1.0)
 	var parting := Vector2(2.0, -3.0)
 	var closing := Vector2(2.0, 3.0)
-	assert_eq(PressRules.gripped_part(parting, toward, true), Vector2(2.0, 0.0))
-	assert_eq(PressRules.gripped_part(closing, toward, false), Vector2(2.0, 0.0),
+	assert_eq(PressRules.across_part(parting, toward), Vector2(2.0, 0.0))
+	assert_eq(PressRules.parting_part(parting, toward, true), Vector2.ZERO,
+			"a pressed pair's parting is the pair's")
+	assert_eq(PressRules.parting_part(closing, toward, false), Vector2.ZERO,
 			"closing is the contact's")
-	assert_eq(PressRules.gripped_part(parting, toward, false), parting, "parting is held too")
+	var held: Vector2 = PressRules.parting_part(parting, toward, false)
+	assert_almost_eq(held.y, -3.0 + PressRules.PART_LEAK_M_S, 1e-6, "parting is held, but for the leak")
+	var creep := Vector2(0.0, -0.5 * PressRules.PART_LEAK_M_S)
+	assert_eq(PressRules.parting_part(creep, toward, false), Vector2.ZERO,
+			"and parting slower than the leak is let go")
 
 
 func test_a_grip_that_reaches_brings_the_pair_to_one_velocity() -> void:

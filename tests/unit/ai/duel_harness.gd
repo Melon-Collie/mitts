@@ -953,8 +953,7 @@ func _press(s: SimSkater) -> void:
 			s.stagger > 0.0 or p.start_stagger > 0.0)
 	if grip > 0.0:
 		var slide := Vector2(s.vel.x + dv.x - p.start_vel.x, s.vel.z + dv.z - p.start_vel.z)
-		var held: Vector2 = PressRules.grip_dv(w, w, PressRules.gripped_part(slide, n, pressed),
-				grip, DT)
+		var held: Vector2 = PressRules.grip_on(w, w, slide, n, pressed, grip, DT)
 		dv += Vector3(held.x, 0.0, held.y)
 	if dv == Vector3.ZERO:
 		return

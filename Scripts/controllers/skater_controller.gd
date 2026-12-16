@@ -4195,8 +4195,7 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 	# trail each other by half a tick of stride, which is a creep of centimetres
 	# a second and never a phantom push from a stride something else stopped.
 	var w := Vector2(skater.velocity.x - p.velocity.x, skater.velocity.z - p.velocity.z)
-	var dv: Vector2 = PressRules.grip_dv(skater.weight, p.weight,
-			PressRules.gripped_part(w, n, pressed), grip, delta)
+	var dv: Vector2 = PressRules.grip_on(skater.weight, p.weight, w, n, pressed, grip, delta)
 	skater.velocity += Vector3(dv.x, 0.0, dv.y)
 
 

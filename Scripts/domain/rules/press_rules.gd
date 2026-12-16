@@ -49,6 +49,11 @@ const LEAN_GRIP: float = 1.0
 # Discs this close count as touching: the resolver separates every overlap, so a
 # pair pushing into each other sits just apart at the tick's start.
 const CONTACT_SLACK_M: float = 0.02
+# How long the lean holds a man pulling straight off it: the grip lets the pair
+# part at the speed that opens the contact slack in this long, so a lean buys a
+# beat and never a lock. A starting value.
+const PART_HOLD_S: float = 1.0
+const PART_LEAK_M_S: float = CONTACT_SLACK_M / PART_HOLD_S
 # Below this pair speed (m/s) along the normal the pair is at rest, and the
 # edges hold whatever they can.
 const REST_SPEED: float = 0.01
@@ -142,19 +147,31 @@ static func grip_force(mass_a: float, drive_a: float, engaged_a: bool,
 	return LEAN_GRIP * absf(net)
 
 
-# What the grip acts on of `w`, A's velocity relative to B (XZ), with n from A
-# toward B: the slide across the contact always, and the parting along it when
-# the pair is not pressed (a pressed pair's motion along n is pair_accel's).
-# Closing is contact's, never the grip's.
-static func gripped_part(w: Vector2, n: Vector2, pressed: bool) -> Vector2:
-	var along: float = w.dot(n)
-	if pressed or along >= 0.0:
-		return w - n * along
-	return w
+# The slide across the contact of `w`, A's velocity relative to B (XZ), with n
+# from A toward B: what the grip holds at its whole force.
+static func across_part(w: Vector2, n: Vector2) -> Vector2:
+	return w - n * w.dot(n)
 
 
-# The change in A's velocity (XZ) the grip lays this tick against `slide`
-# (gripped_part): toward the velocity the two would share, as far as `force`
+# The parting along the contact of `w` that the grip holds: what is faster than
+# PART_LEAK_M_S. None for a pressed pair, whose motion along n is pair_accel's;
+# closing is contact's, never the grip's.
+static func parting_part(w: Vector2, n: Vector2, pressed: bool) -> Vector2:
+	if pressed:
+		return Vector2.ZERO
+	return n * minf(w.dot(n) + PART_LEAK_M_S, 0.0)
+
+
+# The change in A's velocity (XZ) the grip lays this tick on `w`: grip_dv on
+# the slide across and on the parting it holds.
+static func grip_on(mass_a: float, mass_b: float, w: Vector2, n: Vector2, pressed: bool,
+		force: float, delta: float) -> Vector2:
+	return grip_dv(mass_a, mass_b, across_part(w, n), force, delta) \
+			+ grip_dv(mass_a, mass_b, parting_part(w, n, pressed), force, delta)
+
+
+# The change in A's velocity (XZ) a grip of `force` lays this tick against
+# `slide`: toward the velocity the two would share, as far as `force`
 # reaches on his mass. B's is the same call with the pair swapped and the slide
 # negated, so momentum is kept: a held man who skates drags the holder with him,
 # the heavier moving less. Friction: it never reverses the slide.
