@@ -14,8 +14,9 @@ extends RefCounted
 #   toward him) when the press moves him off it;
 # - carrying into a man who stands us up: put the body into it (Ctrl, which a
 #   carrier holds as the brace, the stick staying on the puck);
-# - covering a man at our net who skates off us, leaned on him: hold him (Ctrl,
-#   skating into him), when the lean's grip keeps him (AIPressRead.grip_m_s2);
+# - covering a man at our net who skates off us toward it, leaned on him: hold
+#   him (Ctrl, skating into him), when the lean's grip reaches his stride
+#   (AIPressRead.grip_m_s2);
 # - going somewhere with an engaged opponent's lean holding us: engage (Ctrl),
 #   which gets a body out of the hold, unless the stick has work.
 # A held tie keeps its stick through the press: the commit takes the stick off
@@ -157,9 +158,11 @@ func _press_the_screen(input: InputState, snapshot: WorldSnapshot, me: SkaterNet
 
 
 # The man we cover, at our net, off the puck and not engaged, leaned on and
-# skating off us while they have the puck: hold him, when the grip our lean
-# lays reaches what his stride off us needs. A tie or a lift under way keeps
-# the stick instead.
+# skating off us toward our net while they have the puck: hold him, when the
+# grip our lean lays reaches what his stride off us needs. The hold is a beat
+# (PressRules.PART_HOLD_S) and costs the stick, so it is spent only on a man
+# getting inside us: one leaving any other way is followed, stick down. A tie
+# or a lift under way keeps the stick instead.
 func _hold_the_man(input: InputState, snapshot: WorldSnapshot, me: SkaterNetworkState,
 		own_goal_dir: float, man_pid: int) -> bool:
 	var carrier_pid: int = snapshot.puck_state.carrier_peer_id
@@ -173,7 +176,8 @@ func _hold_the_man(input: InputState, snapshot: WorldSnapshot, me: SkaterNetwork
 		return false
 	var my_caps: AISkaterCaps = _caps_by_peer.get(_peer_id)
 	var man_caps: AISkaterCaps = _caps_by_peer.get(man_pid)
-	if AIPressRead.leaving_share(me, man, man.move_intent) < LEAVING_SHARE:
+	var our_net := Vector3(0.0, 0.0, own_goal_dir * GameRules.GOAL_LINE_Z)
+	if AIPressRead.leaving_toward(me, man, man.move_intent, our_net) < LEAVING_SHARE:
 		return false
 	var n := Vector2(man.position.x - me.position.x, man.position.z - me.position.z).normalized()
 	if AIPressRead.grip_m_s2(me, my_caps, SkaterMovementRules.Posture.COMMIT, n, n, man,

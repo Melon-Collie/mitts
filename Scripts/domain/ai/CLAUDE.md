@@ -572,10 +572,12 @@ the `protects_the_puck` gate.
 
 **The lean's grip is read the same way** (`PressRules.grip_force`, through
 `AIPressRead.grip_m_s2`). A coverer leaned on his man at our net holds him (Ctrl,
-skating into him) when the man is off the puck, not engaged and skating off him
-(`leaving_share`), they have the puck, and the grip his lean lays reaches what
+skating into him) when the man is off the puck, not engaged and skating off him toward our net
+(`leaving_toward`), they have the puck, and the grip his lean lays reaches what
 the man's stride off him needs (`leaving_m_s2`): a hold that does not reach
-gives up the stick for a man who slips anyway. A tie or a lift under way keeps
+gives up the stick for a man who slips anyway. The hold is a beat
+(`PressRules.PART_HOLD_S`), so it is spent only on a man getting inside the
+coverer; one leaving any other way is followed with the stick down. A tie or a lift under way keeps
 the stick instead. It rides `check_aggression`. A bot skating somewhere with an
 engaged opponent's lean holding him holds Ctrl himself, which the grip does not
 hold, only while his stick has no work (off the puck, not set for a feed or a

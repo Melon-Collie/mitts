@@ -111,9 +111,26 @@ static func leaving_share(holder: SkaterNetworkState, man: SkaterNetworkState,
 	var d := Vector2(holder.position.x - man.position.x, holder.position.z - man.position.z)
 	if d.length_squared() < 0.0001 or man.brake_intent:
 		return 0.0
-	var to_holder: Vector2 = d.normalized()
+	return _stride_off(d.normalized(), man_intent).length()
+
+
+# How much of a full stride (0..1) `man` puts off `holder` toward `point`: the
+# part of his leaving that takes him there. Zero braking, or leaving the other
+# way.
+static func leaving_toward(holder: SkaterNetworkState, man: SkaterNetworkState,
+		man_intent: Vector2, point: Vector3) -> float:
+	var d := Vector2(holder.position.x - man.position.x, holder.position.z - man.position.z)
+	var to_point := Vector2(point.x - man.position.x, point.z - man.position.z)
+	if d.length_squared() < 0.0001 or to_point.length_squared() < 0.0001 or man.brake_intent:
+		return 0.0
+	return maxf(_stride_off(d.normalized(), man_intent).dot(to_point.normalized()), 0.0)
+
+
+# The stride `man_intent` less what of it goes into the holder, `to_holder`
+# (unit) away.
+static func _stride_off(to_holder: Vector2, man_intent: Vector2) -> Vector2:
 	var stride: Vector2 = man_intent.limit_length(1.0)
-	return (stride - to_holder * maxf(stride.dot(to_holder), 0.0)).length()
+	return stride - to_holder * maxf(stride.dot(to_holder), 0.0)
 
 
 # The acceleration (m/s², on the man's mass) a grip has to reach to keep `man`

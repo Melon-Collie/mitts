@@ -556,10 +556,13 @@ the press: the forward prediction of a held remote, which skates his intent.
 ### Bots (`SkaterAgentPress`)
 
 - **Hold:** the man our role covers, in our end, off the puck and not engaged,
-  leaned on and skating off us while they carry the puck: Ctrl and into him,
-  when the grip our lean lays reaches what his stride off us needs
-  (`AIPressRead.grip_m_s2` against `leaving_m_s2`). Never with a tie or a lift
-  under way, or the puck loose. A bot's first press from a re-armed drive is a
+  leaned on and skating off us toward our net (`AIPressRead.leaving_toward`)
+  while they carry the puck: Ctrl and into him, when the grip our lean lays
+  reaches what his stride off us needs (`grip_m_s2` against `leaving_m_s2`).
+  The hold is a beat and costs the stick, so it is spent on a man getting
+  inside the coverer; one leaving any other way is followed, stick down, which
+  keeps a body within a metre of him (`test_press_escape.gd`). Never with a
+  tie or a lift under way, or the puck loose. A bot's first press from a re-armed drive is a
   shove, as anyone's is.
 - **Held:** skating somewhere with an engaged opponent's lean gripping it, and
   the stick with no work (off the puck, not set for a feed or a tip): Ctrl,

@@ -293,12 +293,22 @@ func _cover_snap(man_intent: Vector2) -> WorldSnapshot:
 	return s
 
 
-func test_a_coverer_holds_the_man_who_skates_off_him() -> void:
-	for off_him: Vector2 in [Vector2(0.0, -1.0), Vector2(1.0, 0.0)]:
+# Off us and toward our net, from where _cover_snap stands the man.
+const GOALWARD := Vector2(0.0, 1.0)
+
+
+func test_a_coverer_holds_the_man_who_skates_off_him_toward_our_net() -> void:
+	var input := InputState.new()
+	assert_true(sm.apply_press(input, _cover_snap(GOALWARD)))
+	assert_true(input.hit_held, "Ctrl: the lean")
+	assert_almost_eq(input.move_vector.angle_to(Vector2(1.0, 0.0)), 0.0, 1e-3, "into him")
+
+
+func test_no_hold_on_a_man_leaving_any_other_way() -> void:
+	for outward: Vector2 in [Vector2(0.0, -1.0), Vector2(1.0, 0.0)]:
 		var input := InputState.new()
-		assert_true(sm.apply_press(input, _cover_snap(off_him)), str(off_him))
-		assert_true(input.hit_held, "Ctrl: the lean")
-		assert_almost_eq(input.move_vector.angle_to(Vector2(1.0, 0.0)), 0.0, 1e-3, "into him")
+		assert_false(sm.apply_press(input, _cover_snap(outward)), str(outward))
+		assert_false(input.hit_held, "the stick stays down and he is followed")
 
 
 func test_no_hold_on_a_man_who_stays_or_leans_back() -> void:
@@ -308,31 +318,31 @@ func test_no_hold_on_a_man_who_stays_or_leans_back() -> void:
 
 
 func test_no_hold_on_an_engaged_man_or_with_the_stick_at_work() -> void:
-	var s: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	var s: WorldSnapshot = _cover_snap(GOALWARD)
 	s.skater_states[OPP_ID].hit_committed = true
 	assert_false(sm.apply_press(InputState.new(), s), "the grip does not hold an engaged man")
 	var tying := InputState.new()
 	tying.stick_lift_held = true
-	assert_false(sm.apply_press(tying, _cover_snap(Vector2(0.0, -1.0))), "the tie keeps the stick")
+	assert_false(sm.apply_press(tying, _cover_snap(GOALWARD)), "the tie keeps the stick")
 	assert_false(tying.hit_held)
 
 
 func test_no_hold_with_the_puck_loose_or_ours_or_from_a_step_away() -> void:
-	var loose: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	var loose: WorldSnapshot = _cover_snap(GOALWARD)
 	loose.puck_state.carrier_peer_id = -1
 	assert_false(sm.apply_press(InputState.new(), loose), "a loose puck wants the stick")
-	var ours: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	var ours: WorldSnapshot = _cover_snap(GOALWARD)
 	ours.puck_state.carrier_peer_id = MATE_ID
 	ours.skater_states[MATE_ID] = _state(ours.puck_state.position, Vector2(0.0, -1.0))
 	assert_false(sm.apply_press(InputState.new(), ours))
-	var off: WorldSnapshot = _cover_snap(Vector2(0.0, -1.0))
+	var off: WorldSnapshot = _cover_snap(GOALWARD)
 	off.skater_states[SELF_ID].position.x -= AIPressRead.STEP_IN_M + 0.1
 	assert_false(sm.apply_press(InputState.new(), off))
 
 
 func test_no_hold_on_the_beginner_tier() -> void:
 	sm._check_aggression = 0.0
-	assert_false(sm.apply_press(InputState.new(), _cover_snap(Vector2(0.0, -1.0))))
+	assert_false(sm.apply_press(InputState.new(), _cover_snap(GOALWARD)))
 
 
 # We are off the puck in neutral ice, skating across OPP, who leans on us with
