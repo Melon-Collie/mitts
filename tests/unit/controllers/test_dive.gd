@@ -180,5 +180,8 @@ func test_the_slide_carries_its_momentum_through_the_window() -> void:
 	var before: float = _c.skater.velocity.length()
 	_dive_ticks(ceili(1.0 / DT))
 	assert_true(_c.skater.is_knocked_down, "the control: still down")
-	assert_gt(_c.skater.velocity.length(), before - 2.5,
-			"gear on ice takes a couple of m/s over the second down, not the whole slide")
+	assert_almost_eq(_c.skater.velocity.length(), before - DiveRules.SLIDE_FRICTION, 0.05,
+			"a second down sheds the dive's own friction, and no more")
+	assert_gt(DiveRules.SLIDE_FRICTION, _c.knockdown_friction,
+			"a diver digs in harder than a body knocked flat")
+	assert_gt(_c.skater.velocity.length(), 0.25 * before, "and he is still sliding")

@@ -20,6 +20,29 @@ func test_the_body_lays_out_toward_the_cursor() -> void:
 			"a cursor on the body falls back to the travel")
 
 
+func test_he_lies_on_the_side_he_dives_toward() -> void:
+	assert_eq(DiveRules.lie_side(Vector2(1.0, 0.0), -1.0), 1.0)
+	assert_eq(DiveRules.lie_side(Vector2(-0.6, -0.8), 1.0), -1.0)
+	assert_eq(DiveRules.lie_side(Vector2(0.0, -1.0), 1.0), 1.0, "straight ahead: his top hand's")
+	assert_eq(DiveRules.lie_side(Vector2(0.0, -1.0), -1.0), -1.0)
+
+
+func test_the_fall_ends_long_along_the_layout_on_that_shoulder() -> void:
+	for layout: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1),
+			Vector2(0.6, -0.8)]:
+		for side: float in [1.0, -1.0]:
+			assert_true(DiveRules.fall_basis(layout, side, 0.0).is_equal_approx(Basis.IDENTITY),
+					"upright at the start")
+			var lie: Basis = DiveRules.fall_basis(layout, side, 1.0)
+			assert_true(lie.y.is_equal_approx(Vector3(layout.x, 0.0, layout.y)),
+					"his length along the layout %s" % layout)
+			assert_true(lie.x.is_equal_approx(Vector3.DOWN * side), "that shoulder down")
+			var carry: Vector3 = DiveRules.fall_carry(lie)
+			assert_almost_eq(carry.y, DiveRules.SIDE_REST_M, 1e-5, "lifted onto it")
+			assert_almost_eq(Vector2(carry.x, carry.z).dot(layout), -DiveRules.COM_HEIGHT_M,
+					1e-5, "his belt kept on his line")
+
+
 func test_the_block_point_is_where_the_puck_path_meets_the_body() -> void:
 	var a := Vector2(0.0, 0.0)
 	var b := Vector2(0.0, 1.7)

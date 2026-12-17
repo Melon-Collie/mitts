@@ -261,7 +261,7 @@ static func _integrate_skater(snap: SkaterNetworkState, ctrl: SkaterController,
 	var window_s: float = float(ticks) / float(Constants.PHYSICS_TICK)
 	if snap.knockdown_timer > 0.0:
 		SkaterMovementRules.slide_forward(scratch, snap.position, snap.velocity,
-				ctrl.knockdown_friction, snap.knockdown_timer, window_s)
+				ctrl.down_friction(snap.diving), snap.knockdown_timer, window_s)
 	return true
 
 

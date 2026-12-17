@@ -615,3 +615,8 @@ here whenever you bump, in the same format.
 #      puck's velocity, and beside it the speed the puck left at, which still
 #      picks the cue's pitch. RPC signature changes; mixed builds must be
 #      refused. Replay FORMAT_VERSION unchanged.
+# v113: a diver slides on his own friction (DiveRules.SLIDE_FRICTION), which the
+#      tick, a client's forward-predicted render of a downed body and the
+#      host's rewind all take off the snapshot's `diving`. Nothing on the wire
+#      changed, so a mixed pair would predict a dive's slide apart silently;
+#      mixed builds must be refused. Replay FORMAT_VERSION unchanged.
