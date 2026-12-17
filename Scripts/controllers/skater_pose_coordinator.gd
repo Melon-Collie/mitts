@@ -629,6 +629,12 @@ func apply_upper_body(delta: float) -> void:
 				_controller.upper_body_lean_engage_power) \
 				* (1.0 - _address_share()) * _controller.reach_purpose()
 
+	# A diver lies on his side square to his hips, chest to the play: his stick
+	# is laid out past his head, and shoulders turned after it roll him face down.
+	if _skater.is_diving:
+		target_angle = 0.0
+		target_lean = Vector2.ZERO
+
 	upper_body_angle = lerp_angle(upper_body_angle, target_angle, _controller.upper_body_return_speed * delta)
 	upper_body_lean = lerpf(upper_body_lean, target_lean.x, _controller.upper_body_lean_return_speed * delta)
 	upper_body_lean_roll = lerpf(upper_body_lean_roll, target_lean.y, _controller.upper_body_lean_return_speed * delta)

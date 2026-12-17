@@ -195,6 +195,8 @@ class SimSkater:
 	# whether it is committed to a check or in the stance this tick.
 	var stagger: float = 0.0
 	var knockdown: float = 0.0
+	# The down window is a stumble's, on a knee (Skater.is_stumbling).
+	var stumbling: bool = false
 	var hit_active: bool = false
 	var drive_phase: int = CheckDriveRules.Phase.IDLE
 	var drive_elapsed: float = 0.0
@@ -611,7 +613,7 @@ func step() -> void:
 			if s.script_path.is_empty():
 				_puppet_step(s)
 			elif s.script_strippable and _down(s):
-				s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.knockdown_friction * DT)
+				s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.down_friction(s.knockdown, s.stumbling) * DT)
 				s.pos += s.vel * DT
 			else:
 				_script_step(s)
@@ -619,7 +621,7 @@ func step() -> void:
 		# The controller's order: the move on last tick's facing, then the hips'
 		# turn, then the blade in the frame the turn left.
 		if _down(s):
-			s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.knockdown_friction * DT)
+			s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.down_friction(s.knockdown, s.stumbling) * DT)
 			s.pos += s.vel * DT
 			s.turn_rate = 0.0
 			s.facing_ang_vel = 0.0
@@ -837,6 +839,7 @@ func _down(s: SimSkater) -> bool:
 	if was_down and s.knockdown <= 0.0:
 		s.stagger = maxf(s.stagger, _match_body.getup_stagger_s)
 	if s.knockdown <= 0.0:
+		s.stumbling = false
 		return false
 	s.hit_active = false
 	s.stance_active = false
@@ -1046,10 +1049,14 @@ func _take_hit(s: SimSkater, dv: Vector3, n: Vector3, contact: float, kick: floa
 			_collision.closing_speed, contact, Vector2(n.x, n.z),
 			BoardWallRules.wall_normal(s.pos, _match_body.radius, BoardWallRules.BACKSTOP_MARGIN_M),
 			_match_body.weight, _match_body.weight, kick)
-	var timers: Vector2 = _match_body.absorb(s.stagger, s.knockdown, dv, strength, s.facing,
+	var timers: Vector3 = _match_body.absorb(s.stagger, s.knockdown, dv, strength, s.facing,
 			s.stance_active, SkaterStateMachine.state_off_balance(_shot_state(s)), _delivers(s),
 			s.vel)
 	s.stagger = timers.x
+	# A fresh fall is what this hit made it, and a stumbling man hit flat is
+	# floored (SkaterController._set_knockdown_from_impulse).
+	if timers.y > s.knockdown and (s.knockdown <= 0.0 or (s.stumbling and timers.z == 0.0)):
+		s.stumbling = timers.z > 0.0
 	s.knockdown = timers.y
 
 
@@ -1575,6 +1582,7 @@ func _build_snapshot() -> WorldSnapshot:
 		st.check_drive_elapsed = s.drive_elapsed
 		st.stagger_timer = s.stagger
 		st.knockdown_timer = s.knockdown
+		st.stumbling = s.stumbling
 		st.stick_check_phase = s.check_phase
 		st.stick_check_elapsed = s.check_elapsed
 		st.stick_tied = s.tied_with != -1

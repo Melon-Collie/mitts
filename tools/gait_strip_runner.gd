@@ -69,6 +69,10 @@ const SCENARIOS: Array[Dictionary] = [
 	# The same dive's get-up alone, from the tick block is let go: onto the
 	# knees, the free leg stepped up, and standing off that knee.
 	{"name": "diveup", "warm": TURN_AT + DIVE_HOLD + 1, "step": 13},
+	# Going down alone, a frame every few ticks: across the travel, and laid
+	# out straight ahead, where he rolls onto his side as he goes over.
+	{"name": "divedown", "warm": TURN_AT, "step": 5},
+	{"name": "diveahead", "warm": TURN_AT, "step": 7},
 	# Checked hard from the left while skating up-ice, from the start of the
 	# get-up (HIT_GETUP_AT ticks after the hit).
 	{"name": "hitup", "warm": TURN_AT + HIT_GETUP_AT, "step": 13},
@@ -304,10 +308,10 @@ func _steer(input: InputState) -> void:
 		"hitup":
 			if _tick == TURN_AT:
 				_controller._on_body_check_received(Vector3(5.3, 0.0, 0.0))
-		"dive", "diveup":
+		"dive", "diveup", "divedown", "diveahead":
 			input.stance_held = turning and _tick <= TURN_AT + DIVE_HOLD
 			input.block_held = input.stance_held
-			if turning:
+			if turning and String(_scenarios[_index]["name"]) != "diveahead":
 				aim = Vector2(1.0, 0.0)
 	input.slap_pressed = false
 	input.slap_held = false

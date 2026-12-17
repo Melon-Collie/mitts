@@ -190,6 +190,7 @@ var knockdown_ref_overshoot: float = 2.2   # past his balance by this, the longe
 var knockdown_lie_min_seconds: float = 0.15  # on the ice before the get-up, just past his balance
 var knockdown_lie_max_seconds: float = 0.7   # ... at knockdown_ref_overshoot: ~1.9 s down in all
 var knockdown_friction: float = 2.0  # m/s² a downed body sheds sliding on its gear: μ ≈ 0.2, padded nylon on ice
+var knockdown_getup_friction: float = 5.0  # m/s² through the get-up: knees, then an edge, braking him
 # Knockdown pose (cosmetic): a downed player FALLS — the knees buckle into the
 # collapse crouch that matches the gait's drop, the whole cosmetic rig tips
 # about the skates in the hit direction under a tipping-body model
@@ -2215,8 +2216,11 @@ func _apply_knockdown_fall() -> void:
 	# legs read to rest their skates on the ice.
 	if _sprawl_scratch == null:
 		_sprawl_scratch = KnockdownFallRules.SprawlPose.new()
-	var legs: Vector3 = _skating.leg_segment_lengths()
 	var share: float = knockdown_pose_weight()
+	if _diving():
+		_stack_dive_legs(share * KnockdownFallRules.lie_share(kd_t))
+		return
+	var legs: Vector3 = _skating.leg_segment_lengths()
 	# The buckle is solved from the lying drop the gait is applying at this
 	# instant: the drop is 1 − cos of the angle, so scaling a solved pose instead
 	# leaves the boots under the ice part-way. It hands the legs to the get-up's
@@ -2226,6 +2230,20 @@ func _apply_knockdown_fall() -> void:
 			_fall_entry_speed(), stagger_recoil_dir, knockdown_drop_m() * share * lie,
 			legs, _fall_config(), lie)
 	skater.apply_knockdown_leg_overlay(_sprawl_scratch, share * lie)
+
+
+# A diver's legs: long, the top one stacked on the bottom and drawn a little up
+# (DiveRules.TOP_LEG_*), coming on as he goes over.
+func _stack_dive_legs(weight: float) -> void:
+	var down: float = knockdown_fall_tilt() / deg_to_rad(DiveRules.LIE_DEG)
+	var right_on_top: bool = _dive_side() < 0.0
+	_sprawl_scratch.l_pitch = 0.0 if right_on_top else DiveRules.TOP_LEG_HIP_RAD * down
+	_sprawl_scratch.l_knee = 0.0 if right_on_top else -DiveRules.TOP_LEG_KNEE_RAD * down
+	_sprawl_scratch.l_roll = 0.0
+	_sprawl_scratch.r_pitch = DiveRules.TOP_LEG_HIP_RAD * down if right_on_top else 0.0
+	_sprawl_scratch.r_knee = -DiveRules.TOP_LEG_KNEE_RAD * down if right_on_top else 0.0
+	_sprawl_scratch.r_roll = 0.0
+	skater.apply_knockdown_leg_overlay(_sprawl_scratch, weight)
 
 
 # The whole-rig tilt alone; false once upright and level. A pure function of
@@ -2261,15 +2279,39 @@ func _apply_fall_tilt(kd_t: float) -> bool:
 			Vector2(dir_world.x, dir_world.z), obstacle)
 	var d: Vector3 = skater.global_transform.basis.inverse() \
 			* Vector3(safe_dir.x, 0.0, safe_dir.y)
-	var carry: Vector3
 	if _diving():
-		carry = -d * DiveRules.com_carry_m(tilt)
-	else:
-		var fall_cfg: KnockdownFallRules.Config = _fall_config()
-		var roll: Vector2 = KnockdownFallRules.bulk_roll(tilt, fall_cfg)
-		carry = d * (roll.x - KnockdownFallRules.feet_out(tilt, fall_cfg)) + Vector3.UP * roll.y
+		var fall: Basis = DiveRules.fall_basis(Vector2(d.x, d.z).normalized(), _dive_side(),
+				tilt / deg_to_rad(DiveRules.LIE_DEG))
+		var turn: Quaternion = fall.get_rotation_quaternion()
+		skater.set_knockdown_fall(turn.get_axis(), turn.get_angle(), DiveRules.fall_carry(fall))
+		return true
+	var fall_cfg: KnockdownFallRules.Config = _fall_config()
+	var roll: Vector2 = KnockdownFallRules.bulk_roll(tilt, fall_cfg)
+	var carry: Vector3 = d * (roll.x - KnockdownFallRules.feet_out(tilt, fall_cfg)) \
+			+ Vector3.UP * roll.y
 	skater.set_knockdown_fall(Vector3.UP.cross(d), tilt, carry)
 	return true
+
+
+# The side a diver lies on (DiveRules.lie_side), off the RAW fall direction as
+# the sprawl's is: the wall's deflection re-resolves per frame.
+func _dive_side() -> float:
+	return DiveRules.lie_side(stagger_recoil_dir, 1.0 if skater.is_left_handed else -1.0)
+
+
+# A snapshot's downed slide over a forward window, on `result`: what the tick
+# sheds (_down_friction), which the render and the rewind both predict with. A
+# diver lying on with block held is taken as getting up; his snapshots correct it.
+func slide_down_forward(result: SkaterMovementRules.ForwardResult,
+		snap: SkaterNetworkState, window_s: float) -> void:
+	SkaterMovementRules.slide_forward(result, snap.position, snap.velocity,
+			knockdown_friction, snap.knockdown_timer, window_s, knockdown_getup_friction,
+			0.0 if snap.stumbling else knockdown_getup_seconds)
+
+
+func _down_friction() -> float:
+	return KnockdownFallRules.slide_friction(knockdown_timer, knockdown_getup_seconds,
+			skater.is_stumbling, knockdown_friction, knockdown_getup_friction)
 
 
 # Elapsed down-time of the current knockdown (0 when upright) — the fall clock
@@ -4049,7 +4091,7 @@ func _apply_movement(input: InputState, delta: float) -> void:
 		skater.hit_committed = false
 		_advance_check_drive(input.hit_held, false, delta)
 		stagger_timer = maxf(stagger_timer - delta, 0.0)
-		skater.velocity = skater.velocity.move_toward(Vector3.ZERO, knockdown_friction * delta)
+		skater.velocity = skater.velocity.move_toward(Vector3.ZERO, _down_friction() * delta)
 		return
 
 	var move_state: SkaterStateMachine.State = _sm.get_state()

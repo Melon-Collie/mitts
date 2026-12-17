@@ -592,8 +592,7 @@ func _predict_sample_forward(newest: SkaterNetworkState, dt: float) -> void:
 # correction LagCompRewind makes host-side too (render == rewind).
 func _correct_forward(snap: SkaterNetworkState, window_s: float) -> void:
 	if snap.knockdown_timer > 0.0:
-		SkaterMovementRules.slide_forward(_fp_result, snap.position, snap.velocity,
-				knockdown_friction, snap.knockdown_timer, window_s)
+		slide_down_forward(_fp_result, snap, window_s)
 
 
 func _interpolate(delta: float) -> void:

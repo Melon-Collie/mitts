@@ -2,12 +2,12 @@ class_name DiveRules
 extends RefCounted
 
 # The dive (stance + block: Shift + C, LB + A): the defenseman's 2-on-1 play,
-# down on the ice across the pass lane with the stick out. It rides the
-# knockdown's rail — a replicated down timer, the friction slide, the fall and
-# the get-up — so it adds no velocity of its own: the body keeps the momentum it
-# had and slides on the way it was going. The cursor only decides how the body
-# is LAID OUT (the fall direction), and so where the low block lies and where
-# the stick reaches.
+# down on his side across the pass lane with the stick out past his head. It
+# rides the knockdown's rail — a replicated down timer, the friction slide, the
+# fall and the get-up — so it adds no velocity of its own: the body keeps the
+# momentum it had and slides on the way it was going. The cursor only decides
+# how the body is LAID OUT (the fall direction), and so where the low block lies
+# and where the stick reaches.
 
 # Down at least this long, the get-up included (SkaterController
 # .knockdown_getup_seconds is its tail); block held keeps him lying there until
@@ -20,9 +20,15 @@ const DOWN_S: float = 1.4
 # leaving the lie its time before the get-up.
 const TIP_RATE_RAD_S: float = 4.2
 const PUSH_S: float = 0.05
-# Lying tilt about the blades: the legs stay long, so the hips (~0.92 m above
-# the blades standing) rest on the side of the pelvis ~0.15 m up — acos(0.15 / 0.92).
-const LIE_DEG: float = 80.6
+# He lies on his side with his length along the ice.
+const LIE_DEG: float = 90.0
+# His spine lies this far over the ice: the half-width of the shoulder he rests
+# on, pads and all.
+const SIDE_REST_M: float = 0.29
+# The top leg lies stacked on the bottom one, drawn a little up and bent
+# (hip flexion, knee fold, radians).
+const TOP_LEG_HIP_RAD: float = 0.35
+const TOP_LEG_KNEE_RAD: float = 0.6
 # His belt (the centre of mass of a body laid out long) keeps the line he was
 # skating as he tips: nothing on the ice holds the skates back, so they go out
 # from under him the far side of it.
@@ -67,16 +73,47 @@ static func fall_config(knockdown: KnockdownFallRules.Config) -> KnockdownFallRu
 	return cfg
 
 
-# How far the tipped body has carried back from his skates along the layout, at
-# `tilt` radians: what keeps the belt over his line.
-static func com_carry_m(tilt: float) -> float:
-	return COM_HEIGHT_M * sin(tilt)
-
-
 # Lying, the skates are this far behind his line, and the block runs from them
 # BLOCK_LENGTH_M out along the layout.
 static func feet_back_m() -> float:
-	return com_carry_m(deg_to_rad(LIE_DEG))
+	return COM_HEIGHT_M
+
+
+# Which side he lies on, +1 his right (+X) and -1 his left, for a layout in his
+# own frame (unit XZ, facing -Z): the side he dives toward, which leaves his
+# chest facing the way he was. Straight ahead or back it is his top hand's
+# (`top_hand_side`, +1 right), the stick's arm along the ice.
+static func lie_side(layout_local: Vector2, top_hand_side: float) -> float:
+	if absf(layout_local.x) < 1e-3:
+		return 1.0 if top_hand_side >= 0.0 else -1.0
+	return signf(layout_local.x)
+
+
+# He has turned side-on to the layout by this share of the way down: the turn
+# of a stop, ahead of the body going over.
+const TURN_DONE_SHARE: float = 0.6
+
+
+# How the tipping body stands in his standing frame, `share` (0..1) of the way
+# down: he turns the shoulder of `side` (lie_side) to the layout (unit XZ, his
+# frame) as into a stop, and goes over toward it about his skates. Down, his
+# length lies along the layout, that shoulder on the ice and his chest level.
+static func fall_basis(layout_local: Vector2, side: float, share: float) -> Basis:
+	var along := Vector3(layout_local.x, 0.0, layout_local.y)
+	var s: float = clampf(share, 0.0, 1.0)
+	var turned: float = clampf(s / TURN_DONE_SHARE, 0.0, 1.0)
+	turned = turned * turned * (3.0 - 2.0 * turned)
+	var turn: float = (Vector3.RIGHT * side).signed_angle_to(along, Vector3.UP) * turned
+	return Basis(Vector3.UP.cross(along).normalized(), s * deg_to_rad(LIE_DEG)) \
+			* Basis(Vector3.UP, turn)
+
+
+# Where MeshRoot's tip about the ice under him has to be carried (his standing
+# frame) for a body standing `fall` (fall_basis): back along the layout, so his
+# belt keeps the line he was skating, and up onto the side he lies on.
+static func fall_carry(fall: Basis) -> Vector3:
+	var out := Vector3(fall.y.x, 0.0, fall.y.z)
+	return -out * COM_HEIGHT_M + Vector3.UP * (SIDE_REST_M * out.length())
 
 
 # How far past his line the dive reaches across a lane.
