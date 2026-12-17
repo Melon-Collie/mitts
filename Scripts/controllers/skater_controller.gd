@@ -2309,13 +2309,9 @@ func slide_down_forward(result: SkaterMovementRules.ForwardResult,
 			0.0 if snap.stumbling else knockdown_getup_seconds)
 
 
-# What a downed body sheds this tick (m/s²): lying it slides on its gear, and
-# getting up he is on his knees with a blade going in. A stumble is on the
-# hit's own slide throughout.
 func _down_friction() -> float:
-	if knockdown_timer < knockdown_getup_seconds and not skater.is_stumbling:
-		return knockdown_getup_friction
-	return knockdown_friction
+	return KnockdownFallRules.slide_friction(knockdown_timer, knockdown_getup_seconds,
+			skater.is_stumbling, knockdown_friction, knockdown_getup_friction)
 
 
 # Elapsed down-time of the current knockdown (0 when upright) — the fall clock

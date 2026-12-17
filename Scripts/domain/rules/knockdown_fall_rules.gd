@@ -254,6 +254,15 @@ static func stand_hold(kd_t: float) -> float:
 	return 1.0 - _ease((1.0 - kd_t - GETUP_STEP_END) / (1.0 - GETUP_STEP_END))
 
 
+# What a downed body sheds sliding (m/s²) with `timer` seconds of its down
+# window left: `lying` on its gear until the last `getup_s`, then `getting_up`,
+# on his knees with a blade going in. A stumble is on the hit's own slide
+# throughout.
+static func slide_friction(timer: float, getup_s: float, stumbling: bool, lying: float,
+		getting_up: float) -> float:
+	return getting_up if timer < getup_s and not stumbling else lying
+
+
 # A stumble goes down on the get-up's rail, entered from standing: onto the
 # one-knee stage over STUMBLE_ENTRY_S, held there, and up off the knee over the
 # last STUMBLE_RISE_S of its window.
