@@ -57,6 +57,9 @@ const SCENARIOS: Dictionary = {
 	"slap": {"kind": "shot", "slap": true},
 }
 
+# Not a staged touch: the host starts the match alone and pauses it, the client
+# joins the pause, and the host resumes.
+const _JOIN_PAUSE: String = "join-pause"
 const _TIMEOUT_FRAMES: int = 20000
 const _LOG: String = "[net-pair] %s"
 const _LOBBY_GRACE_S: float = 4.0
@@ -193,7 +196,10 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 	_opts = opts
 	NetworkSimManager.apply_preset(clampi(opts.latency as int, 0,
 			NetworkSimManager.PRESETS.size() - 1))
-	if role == "host":
+	if role == "host" and opts.scenario == _JOIN_PAUSE:
+		await _host_paused_join(port)
+		await _play(_LINGER_S)
+	elif role == "host":
 		await _host(port)
 		# The client went live after the host did; hanging up at once frees
 		# its skater before it has reported.
@@ -210,6 +216,46 @@ func _staged() -> bool:
 
 
 # ── Host ─────────────────────────────────────────────────────────────────────
+
+func _host_paused_join(port: int) -> void:
+	var tree: SceneTree = get_tree()
+	PlayerPrefs.preferred_team_size = 3
+	NetworkManager.start_offline()
+	tree.change_scene_to_file(Constants.SCENE_LOBBY)
+	if not await _until(func() -> bool: return _in_scene(Constants.SCENE_LOBBY)):
+		return _fail("the lobby never loaded")
+	await tree.process_frame
+	var peer := ENetMultiplayerPeer.new()
+	var err: Error = peer.create_server(port, GameRules.MAX_CONNECTIONS)
+	if err != OK:
+		return _fail("could not listen on %d: %s" % [port, error_string(err)])
+	NetworkManager.attach_host_transport(peer)
+	var lobby: LobbyManager = _find_lobby(tree.current_scene)
+	lobby.set("_period_duration", _PERIOD_S)
+	lobby.set("_rule_set", GameRules.RuleSet.OFF)
+	lobby.call("_on_start_pressed")
+	if not await _until_live():
+		return _fail("the match never left the opening faceoff")
+	GameManager.set_match_paused(true)
+	var joined: Array[int] = []
+	NetworkManager.peer_joined.connect(func(id: int) -> void: joined.append(id))
+	print(_LOG % "listening")
+	if not await _until(func() -> bool: return not joined.is_empty()):
+		return _fail("no client joined")
+	var client_id: int = joined[0]
+	await _play(_PAUSE_HOLD_S)
+	print(_LOG % ("host: paused %s through the join, client is %s" % [tree.paused,
+			"a spectator" if GameManager.is_spectator_peer(client_id) else "a player"]))
+	GameManager.set_match_paused(false)
+	await GameManager.match_pause_changed
+	if not GameManager.get_players().has(client_id):
+		await _play(_opts.seconds as float)
+		return
+	_skater = GameManager.get_players()[client_id].skater
+	var from: Vector3 = _skater.global_position
+	await _play(_opts.seconds as float)
+	_report(_skater.global_position.distance_to(from))
+
 
 func _host(port: int) -> void:
 	var tree: SceneTree = get_tree()
@@ -615,8 +661,22 @@ func _client(port: int) -> void:
 		return _fail("could not connect to %d: %s" % [port, error_string(err)])
 	NetworkManager.lobby_roster_synced.connect(func(_roster: Array) -> void:
 		tree.change_scene_to_file(Constants.SCENE_LOBBY), CONNECT_ONE_SHOT)
+	NetworkManager.join_in_progress.connect(func(config: Dictionary) -> void:
+		NetworkManager.pending_game_config = config
+		tree.change_scene_to_file(Constants.SCENE_HOCKEY), CONNECT_ONE_SHOT)
 	NetworkManager.start_client_transport(peer)
 	_sample_from(_clock_sample, false)
+	if _opts.scenario == _JOIN_PAUSE:
+		if not await _until(func() -> bool: return _in_scene(Constants.SCENE_HOCKEY) \
+				and GameManager.is_match_paused()):
+			return _fail("the client never froze in the host's pause")
+		print(_LOG % ("client: frozen in the pause, clock ready %s" % NetworkManager.is_clock_ready()))
+		if not await _until(func() -> bool: return not GameManager.is_match_paused()):
+			return _fail("the client was never resumed")
+		print(_LOG % "client: resumed")
+		if GameManager.get_local_player() == null:
+			print(_LOG % "client: a spectator, nothing to skate")
+			return
 	if not await _until(func() -> bool: return _in_scene(Constants.SCENE_HOCKEY) \
 			and GameManager.get_local_player() != null and NetworkManager.is_clock_ready()):
 		return _fail("the client never reached the match")

@@ -467,7 +467,7 @@ const _SNAPSHOT_ACK_INTERVAL_S: float = 1.0 / 15.0
 # invoked end-of-tick by GameManager._capture_and_broadcast_post_physics
 # (PostPhysicsNetHook, physics priority 2) right after StateBufferManager
 # .capture, so the broadcast ships this tick's post-integration state.
-# `_last_broadcast_us` tracks wall-clock for telemetry.
+# `_last_broadcast_us` is the last broadcast on `SimClock`, for telemetry.
 var _state_tick_counter: int = 0
 var _last_broadcast_us: int = 0
 var _ping_timer: float = 0.0
@@ -1229,7 +1229,8 @@ func try_broadcast() -> void:
 	if _state_tick_counter < _state_tick_divisor:
 		return
 	_state_tick_counter = 0
-	var now_us: int = Time.get_ticks_usec()
+	# Off the clock a pause holds, so one is no gap in the cadence.
+	var now_us: int = SimClock.ticks_usec()
 	if _last_broadcast_us != 0:
 		var gap_us: int = now_us - _last_broadcast_us
 		if is_cadence_gap(gap_us / 1000000.0):
@@ -2020,6 +2021,13 @@ func send_match_pause_to_all(state: int, countdown_s: float) -> void:
 	_pause_seq += 1
 	for peer_id: int in connected_peer_ids():
 		notify_match_pause.rpc_id(peer_id, state, countdown_s, local_time(), _pause_seq)
+
+
+# To a peer that joined a pause already under way: the notice it missed.
+func send_match_pause_to(peer_id: int, state: int, countdown_s: float) -> void:
+	if not is_host or is_offline_mode:
+		return
+	notify_match_pause.rpc_id(peer_id, state, countdown_s, local_time(), maxi(_pause_seq, 1))
 
 
 # `_host_time` is the host's clock at the stop, the same on every notice of one

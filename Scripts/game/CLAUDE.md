@@ -26,8 +26,12 @@ measured window.
 holds `SimClock`. Only the host takes one, in any phase but `GAME_OVER`; every
 edge goes to the clients as a notice and each runs the same pause on its own
 machine (the clock rules: `Scripts/networking/CLAUDE.md`). A client's
-`set_match_paused` does nothing either way. A peer connecting, a rematch, a
-session reset or a scene exit lifts it.
+`set_match_paused` does nothing either way. A rematch, a session reset or a
+scene exit lifts it; a peer connecting does not. The host sends a joiner the
+pause behind the roster (`_send_pause_to_joiner`), and the joiner holds the
+notice until its world is spawned (`_pending_remote_pause`, applied at the end
+of `on_slot_assigned`), so it comes up frozen and resumes with everyone else.
+The reconnect reservation's timer stops with the tree.
 
 - **A resume with anyone else in the match is counted down**
   (`RESUME_COUNTDOWN_S`): the `RESUMING` state is still the pause. A host alone

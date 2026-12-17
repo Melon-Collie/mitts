@@ -93,27 +93,43 @@ func test_a_client_holds_the_hosts_pause_and_cannot_lift_it() -> void:
 	NetworkManager.is_host = false
 	GameManager.set_match_paused(true)
 	assert_false(get_tree().paused, "a client never takes one of its own")
-	NetworkManager.match_pause_received.emit(MatchPause.State.PAUSED, 0.0)
+	GameManager._apply_remote_match_pause(MatchPause.State.PAUSED, 0.0)
 	assert_true(get_tree().paused)
 	GameManager.set_match_paused(false)
 	assert_true(get_tree().paused, "its menu cannot resume")
-	NetworkManager.match_pause_received.emit(MatchPause.State.RESUMING, 3.0)
+	GameManager._apply_remote_match_pause(MatchPause.State.RESUMING, 3.0)
 	assert_true(get_tree().paused, "the count is still the pause")
 	assert_true(GameManager.is_match_resuming())
-	NetworkManager.match_pause_received.emit(MatchPause.State.RUNNING, 0.0)
+	GameManager._apply_remote_match_pause(MatchPause.State.RUNNING, 0.0)
 	assert_false(get_tree().paused)
+
+
+# The suite's GameManager has no match, which is a joiner before its world.
+func test_a_joiner_takes_the_pause_once_its_world_is_up() -> void:
+	NetworkManager.is_host = false
+	NetworkManager.match_pause_received.emit(MatchPause.State.PAUSED, 0.0)
+	assert_false(get_tree().paused, "nothing to freeze yet, and a load to finish")
+	GameManager._apply_pending_remote_pause()
+	assert_true(get_tree().paused)
+	GameManager._apply_remote_match_pause(MatchPause.State.RUNNING, 0.0)
+	NetworkManager.match_pause_received.emit(MatchPause.State.PAUSED, 0.0)
+	NetworkManager.match_pause_received.emit(MatchPause.State.RUNNING, 0.0)
+	GameManager._apply_pending_remote_pause()
+	assert_false(get_tree().paused, "a pause lifted before the world came up is not taken")
 
 
 func test_a_notice_already_passed_is_dropped() -> void:
 	NetworkManager.is_host = false
 	var seq_before: int = NetworkManager._pause_seq
+	watch_signals(NetworkManager)
 	NetworkManager._apply_match_pause(MatchPause.State.PAUSED, 0.0, seq_before + 2)
-	assert_true(get_tree().paused)
 	NetworkManager._apply_match_pause(MatchPause.State.RUNNING, 0.0, seq_before + 1)
-	assert_true(get_tree().paused, "an older edge cannot lift a newer pause")
+	assert_signal_emit_count(NetworkManager, "match_pause_received", 1,
+			"an older edge cannot lift a newer pause")
 	NetworkManager._apply_match_pause(MatchPause.State.RUNNING, 0.0, seq_before + 3)
-	assert_false(get_tree().paused)
+	assert_signal_emit_count(NetworkManager, "match_pause_received", 2)
 	NetworkManager._pause_seq = seq_before
+	GameManager._pending_remote_pause = []
 
 
 # A round trip timed across a pause edge ran on a clock held for part of it.

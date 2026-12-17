@@ -1,6 +1,6 @@
 # Online pause — design plan (#1037)
 
-The agreed design. Phase 1 is built; phases 2 and 3 are not. What the code
+The agreed design, built in all three phases. What the code
 does today is in `Scripts/game/CLAUDE.md` → *The pause is a tree pause on every
 machine* and `Scripts/networking/CLAUDE.md`.
 
@@ -152,18 +152,19 @@ predicted-strip deadline and takeback, the cue-echo stamps, `PredictedKnock`,
 
 1. **Pause and resume for the peers already in the match.** The RPC, the client
    freeze, the probe rule, the host's paused-arrival handling, the card and
-   menu, the protocol bump. A peer connecting still lifts the pause, as today.
+   menu, the protocol bump.
 2. **Joining and reconnecting into a pause.** The joiner is sent the pause
-   notice ahead of the roster and freezes on it. Its clock warm-up cannot run
-   against a frozen host, so it discards its samples on freezing and warms up
+   notice behind the roster and holds it until its world is spawned, then
+   freezes. Its clock warm-up cannot run against a frozen host, so it warms up
    after the resume; a client already plays through an unready clock when it
    joins a live match (stamp-0 inputs dropped, the interpolated fallback).
    The reservation timer holds.
-3. **Telemetry.** The client's telemetry windows and `HostHitchSampler` restart
-   across a pause as `_last_phys_tick_us` does now; `try_broadcast`'s
-   `_last_broadcast_us` is cleared, since a pause under a second passes
-   `is_cadence_gap`. Optionally `pause_count` and `paused_seconds` columns on
-   `network_sessions` (a migration) so a paused game can be told apart.
+3. **Telemetry.** `HostHitchSampler` skips the frame a pause ends in, as
+   `_last_phys_tick_us` restarts; `try_broadcast` times its cadence on
+   `SimClock`, since a pause under a second passes `is_cadence_gap`.
+   `pause_count` and `paused_seconds` go in the `network_sessions` row's
+   `metrics` blob (`NetworkSessionSummary.record_pause`) so a paused game can
+   be told apart.
 
 The goalie's `Time.get_ticks_msec()` reads (`GoalieController.
 seconds_since_last_save`, `KeeperController._on_puck_contact`) stay a separate
@@ -195,4 +196,5 @@ change: they stale the four generated goalie fields.
    resume is the button only, in the solo pause too.
 4. **Any phase but `GAME_OVER`.**
 5. **`pause_count` and `paused_seconds` on `network_sessions`:** yes, in
-   phase 3.
+   phase 3, as keys of `metrics` rather than columns: no migration, and a
+   branch build's rows keep posting before one would have been applied.

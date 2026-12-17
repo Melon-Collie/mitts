@@ -27,6 +27,9 @@
 #       pause                                   self, and the host pauses the match and
 #                                               resumes it: the client's clock and its
 #                                               own skater before and after
+#       join-pause                              the host starts alone and pauses; the
+#                                               client joins the pause and skates on
+#                                               the resume
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each

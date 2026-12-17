@@ -266,7 +266,8 @@ client draws him from where the host has him; `.claude/hooks/sweep-fade.sh`
 runs it across values of the forward prediction's intent fade. `stage-net.sh pause
 <preset>` has the host pause the match and resume it while the client skates,
 and reports the client's clock and its own skater against the host's each side
-of it. Two processes because
+of it; `stage-net.sh join-pause <preset>` joins the client into a match
+already paused. Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.

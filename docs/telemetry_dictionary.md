@@ -253,6 +253,13 @@ even an auto trigger) lands *after* the bad moment, so trust the history run-up
 over the instantaneous snapshot. Later markers omit history to keep the row
 under the 64 KiB jsonb cap.
 
+## Pauses: `pause_count` and `paused_seconds`
+
+The host's pauses this peer sat through, and their total wall time. `seconds`
+and every aggregate leave a pause out (the clocks they run on are held), and
+the frame a pause ends in is no hitch. A row with a pause in it can still show
+a clock correction and a reconcile just after each resume.
+
 ## Hitches: `hitches` and `hitch_count` (host rows only)
 
 `host_stall` says THAT the host's frame stalled; `hitches` says where the time
