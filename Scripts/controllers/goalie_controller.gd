@@ -174,7 +174,7 @@ func screen_delay_for(shot_velocity: Vector3) -> float:
 func seconds_since_last_save() -> float:
 	if _last_save_time < 0.0:
 		return -1.0
-	return maxf(float(Time.get_ticks_msec()) * 0.001 - _last_save_time, 0.0)
+	return maxf(SimClock.now_s() - _last_save_time, 0.0)
 
 
 # ── State serialization ───────────────────────────────────────────────────────

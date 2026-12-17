@@ -2902,7 +2902,7 @@ func _on_period_break_for_intermission(_duration: float) -> void:
 	if _state_machine == null:
 		return
 	_skip_votes.clear()  # the break is a fresh skippable window
-	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE)
+	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE, false)
 	_intermission_timer.timeout.connect(_on_intermission_settle_elapsed)
 
 
@@ -2940,7 +2940,7 @@ func _start_intermission_replay() -> void:
 	_intermission_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
 	_intermission_replay_driver.start(clips)
 	_intermission_end_timer = get_tree().create_timer(
-			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
+			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE, false)
 	_intermission_end_timer.timeout.connect(_end_intermission_replay)
 
 

@@ -104,7 +104,7 @@ func on_acknowledged(obeyer_peer_id: int, pinger_peer_id: int) -> void:
 	var local_team: int = _local_team()
 	if local_team == -1 or _registry.team_id_by_peer.get(obeyer_peer_id, -1) != local_team:
 		return
-	_tree.create_timer(_ACK_DELAY_S).timeout.connect(_answer.bind(obeyer_peer_id))
+	_tree.create_timer(_ACK_DELAY_S, false).timeout.connect(_answer.bind(obeyer_peer_id))
 
 
 func _order_a_bot(team_id: int, pinger_peer_id: int, ping_type: int,
@@ -201,7 +201,7 @@ func _draw(sender_peer_id: int, ping_type: int, target_peer_id: int,
 # the UI pool, so a teammate the length of the rink away is heard as well.
 func _play_taps() -> void:
 	_tap()
-	_tree.create_timer(_TAP_GAP_S).timeout.connect(_tap)
+	_tree.create_timer(_TAP_GAP_S, false).timeout.connect(_tap)
 
 
 func _tap() -> void:

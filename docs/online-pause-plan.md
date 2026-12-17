@@ -166,9 +166,10 @@ predicted-strip deadline and takeback, the cue-echo stamps, `PredictedKnock`,
    `metrics` blob (`NetworkSessionSummary.record_pause`) so a paused game can
    be told apart.
 
-The goalie's `Time.get_ticks_msec()` reads (`GoalieController.
-seconds_since_last_save`, `KeeperController._on_puck_contact`) stay a separate
-change: they stale the four generated goalie fields.
+The goalie's last-save time (`GoalieController.seconds_since_last_save`) is on
+`SimClock` too. It feeds only the shot telemetry row, so the four generated
+goalie fields were re-stamped rather than regenerated. The intermission's two
+timers and the smart ping's stop with the tree.
 
 ## How it is verified
 

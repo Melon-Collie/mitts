@@ -12,7 +12,7 @@ class_name AIReboundFieldData
 # metres out, height, vx, v_out (its velocity away from the goal line),
 # keeper x, keeper metres out, keeper state_enum.
 
-const FINGERPRINT: String = "d3e61b0b12f624cb0c7aafea4f0a8cde"
+const FINGERPRINT: String = "5a58c3619f4a369e4a0845209a94f0eb"
 const SAMPLE_S: float = 0.2444
 const SPOT_X: Array[float] = [-8.0, -4.0, 0.0, 4.0, 8.0]
 const SPOT_FWD: Array[float] = [3.5, 6.0, 9.5, 15.0, 19.5]
