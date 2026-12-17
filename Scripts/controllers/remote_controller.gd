@@ -509,7 +509,7 @@ func _add_knock(state: SkaterNetworkState, bracket: BufferedStateInterpolator.Br
 	# after the hit, well before the drawn base reaches it.
 	var newest: SkaterNetworkState = _state_buffer[_state_buffer.size() - 1].state
 	_knock.sum(from_ts, to_ts, t, at,
-			down_friction(newest.diving) if newest.knockdown_timer > 0.0 else 0.0)
+			knockdown_friction if newest.knockdown_timer > 0.0 else 0.0)
 	state.position += _knock.position
 	state.velocity += _knock.velocity
 
@@ -592,8 +592,7 @@ func _predict_sample_forward(newest: SkaterNetworkState, dt: float) -> void:
 # correction LagCompRewind makes host-side too (render == rewind).
 func _correct_forward(snap: SkaterNetworkState, window_s: float) -> void:
 	if snap.knockdown_timer > 0.0:
-		SkaterMovementRules.slide_forward(_fp_result, snap.position, snap.velocity,
-				down_friction(snap.diving), snap.knockdown_timer, window_s)
+		slide_down_forward(_fp_result, snap, window_s)
 
 
 func _interpolate(delta: float) -> void:

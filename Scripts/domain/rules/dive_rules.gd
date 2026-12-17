@@ -25,10 +25,6 @@ const LIE_DEG: float = 90.0
 # His spine lies this far over the ice: the half-width of the shoulder he rests
 # on, pads and all.
 const SIDE_REST_M: float = 0.29
-# m/s² a diver sheds sliding: more than a body knocked flat on its nylon
-# (SkaterController.knockdown_friction), because he goes down on purpose, onto
-# an edge of his skates, a hip and a forearm he is leaning on.
-const SLIDE_FRICTION: float = 2.75
 # The top leg lies stacked on the bottom one, drawn a little up and bent
 # (hip flexion, knee fold, radians).
 const TOP_LEG_HIP_RAD: float = 0.35

@@ -190,6 +190,7 @@ var knockdown_ref_overshoot: float = 2.2   # past his balance by this, the longe
 var knockdown_lie_min_seconds: float = 0.15  # on the ice before the get-up, just past his balance
 var knockdown_lie_max_seconds: float = 0.7   # ... at knockdown_ref_overshoot: ~1.9 s down in all
 var knockdown_friction: float = 2.0  # m/s² a downed body sheds sliding on its gear: μ ≈ 0.2, padded nylon on ice
+var knockdown_getup_friction: float = 5.0  # m/s² through the get-up: knees, then an edge, braking him
 # Knockdown pose (cosmetic): a downed player FALLS — the knees buckle into the
 # collapse crouch that matches the gait's drop, the whole cosmetic rig tips
 # about the skates in the hit direction under a tipping-body model
@@ -2298,11 +2299,23 @@ func _dive_side() -> float:
 	return DiveRules.lie_side(stagger_recoil_dir, 1.0 if skater.is_left_handed else -1.0)
 
 
-# What a downed body sheds sliding (m/s²): a diver's own, or a knocked-down
-# body's. The render's and the rewind's forward slides take it off the
-# snapshot's `diving`.
-func down_friction(diving: bool) -> float:
-	return DiveRules.SLIDE_FRICTION if diving else knockdown_friction
+# A snapshot's downed slide over a forward window, on `result`: what the tick
+# sheds (_down_friction), which the render and the rewind both predict with. A
+# diver lying on with block held is taken as getting up; his snapshots correct it.
+func slide_down_forward(result: SkaterMovementRules.ForwardResult,
+		snap: SkaterNetworkState, window_s: float) -> void:
+	SkaterMovementRules.slide_forward(result, snap.position, snap.velocity,
+			knockdown_friction, snap.knockdown_timer, window_s, knockdown_getup_friction,
+			0.0 if snap.stumbling else knockdown_getup_seconds)
+
+
+# What a downed body sheds this tick (m/s²): lying it slides on its gear, and
+# getting up he is on his knees with a blade going in. A stumble is on the
+# hit's own slide throughout.
+func _down_friction() -> float:
+	if knockdown_timer < knockdown_getup_seconds and not skater.is_stumbling:
+		return knockdown_getup_friction
+	return knockdown_friction
 
 
 # Elapsed down-time of the current knockdown (0 when upright) — the fall clock
@@ -4082,8 +4095,7 @@ func _apply_movement(input: InputState, delta: float) -> void:
 		skater.hit_committed = false
 		_advance_check_drive(input.hit_held, false, delta)
 		stagger_timer = maxf(stagger_timer - delta, 0.0)
-		skater.velocity = skater.velocity.move_toward(
-				Vector3.ZERO, down_friction(skater.is_diving) * delta)
+		skater.velocity = skater.velocity.move_toward(Vector3.ZERO, _down_friction() * delta)
 		return
 
 	var move_state: SkaterStateMachine.State = _sm.get_state()

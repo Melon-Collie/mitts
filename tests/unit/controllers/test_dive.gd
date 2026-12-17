@@ -175,13 +175,24 @@ func test_the_top_hand_stays_off_the_ice() -> void:
 		assert_gte(hand.y, DiveRules.HAND_HEIGHT_M * 0.5, "tick %d" % i)
 
 
-func test_the_slide_carries_its_momentum_through_the_window() -> void:
+func test_the_slide_carries_its_momentum_while_he_lies() -> void:
 	_skate(90)
 	var before: float = _c.skater.velocity.length()
 	_dive_ticks(ceili(1.0 / DT))
-	assert_true(_c.skater.is_knocked_down, "the control: still down")
-	assert_almost_eq(_c.skater.velocity.length(), before - DiveRules.SLIDE_FRICTION, 0.05,
-			"a second down sheds the dive's own friction, and no more")
-	assert_gt(DiveRules.SLIDE_FRICTION, _c.knockdown_friction,
-			"a diver digs in harder than a body knocked flat")
-	assert_gt(_c.skater.velocity.length(), 0.25 * before, "and he is still sliding")
+	assert_true(_c.skater.dive_laid_out, "the control: still lying, block held")
+	assert_almost_eq(_c.skater.velocity.length(), before - _c.knockdown_friction, 0.05,
+			"a second lying sheds the slide's friction, and no more")
+
+
+func test_he_brakes_through_the_get_up() -> void:
+	_skate(90)
+	_dive_ticks(ceili((DiveRules.DOWN_S - _c.knockdown_getup_seconds) / DT) + 1)
+	var lying: float = _c.skater.velocity.length()
+	var half: float = 0.5 * _c.knockdown_getup_seconds
+	for _i: int in roundi(half / DT):
+		_c._process_input(_dive_input(false, false, _c.skater.global_position + Vector3(3, 0, 0)), DT)
+	assert_true(_c.skater.is_knocked_down, "the control: mid get-up")
+	assert_almost_eq(_c.skater.velocity.length(), lying - _c.knockdown_getup_friction * half,
+			0.1, "getting up sheds the get-up's friction")
+	assert_gt(_c.knockdown_getup_friction, _c.knockdown_friction,
+			"knees and an edge brake harder than gear sliding")

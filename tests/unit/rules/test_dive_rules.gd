@@ -62,3 +62,18 @@ func test_a_downed_body_slides_without_thrust() -> void:
 	SkaterMovementRules.slide_forward(r, Vector3.ZERO, Vector3(0.0, 0.0, -1.0), 8.0, 1.0, 0.5)
 	assert_eq(r.velocity, Vector3.ZERO, "a slow slide stops")
 	assert_almost_eq(r.position.z, -(1.0 / (2.0 * 8.0)), 1e-5, "where it stops")
+
+
+# Down 1.0 s with the last 0.4 s a get-up: 0.6 s at 2, then 0.4 s at 5, then a coast.
+func test_a_downed_body_brakes_harder_through_its_get_up() -> void:
+	var r := SkaterMovementRules.ForwardResult.new()
+	var from := Vector3(0.0, 0.0, -6.0)
+	SkaterMovementRules.slide_forward(r, Vector3.ZERO, from, 2.0, 1.0, 0.5, 5.0, 0.4)
+	assert_almost_eq(r.velocity.z, -5.0, 1e-5, "still lying: the lie's friction alone")
+	SkaterMovementRules.slide_forward(r, Vector3.ZERO, from, 2.0, 1.0, 0.8, 5.0, 0.4)
+	assert_almost_eq(r.velocity.z, -(6.0 - 2.0 * 0.6 - 5.0 * 0.2), 1e-5, "into the get-up")
+	assert_almost_eq(r.position.z, -(6.0 * 0.6 - 0.36 + 4.8 * 0.2 - 2.5 * 0.04), 1e-5)
+	SkaterMovementRules.slide_forward(r, Vector3.ZERO, from, 2.0, 1.0, 1.5, 5.0, 0.4)
+	assert_almost_eq(r.velocity.z, -(6.0 - 1.2 - 2.0), 1e-5, "up, he coasts on what is left")
+	SkaterMovementRules.slide_forward(r, Vector3.ZERO, from, 2.0, 0.3, 0.2, 5.0, 0.4)
+	assert_almost_eq(r.velocity.z, -5.0, 1e-5, "a snapshot already getting up: all of it braked")

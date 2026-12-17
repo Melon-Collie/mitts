@@ -229,22 +229,32 @@ class ForwardResult:
 
 
 # A downed body (a knockdown or a dive) forward-predicted `window_s` from a
-# snapshot: no thrust, only the slide shedding `friction` m/s² for as long as it
-# stays down (`down_s`), then coasting on what is left. Fills `result` in place.
+# snapshot: no thrust, only the slide shedding `friction` m/s² while it lies and
+# `getup_friction` over the last `getup_s` of the time it stays down (`down_s`),
+# then coasting on what is left. Fills `result` in place.
 # The render and the rewind both use it for a downed snapshot in place of
 # integrate_forward, which would skate the body on its last replicated intent.
 static func slide_forward(result: ForwardResult, pos: Vector3, vel: Vector3,
-		friction: float, down_s: float, window_s: float) -> void:
+		friction: float, down_s: float, window_s: float,
+		getup_friction: float = 0.0, getup_s: float = 0.0) -> void:
 	var v := Vector2(vel.x, vel.z)
 	var speed: float = v.length()
-	var t_slide: float = clampf(minf(window_s, down_s), 0.0, INF)
-	var t_moving: float = minf(t_slide, speed / friction) if friction > 0.0 else t_slide
-	var dist: float = speed * t_moving - 0.5 * friction * t_moving * t_moving
-	var end_speed: float = maxf(speed - friction * t_slide, 0.0)
-	dist += end_speed * maxf(window_s - t_slide, 0.0)
 	var dir: Vector2 = v / speed if speed > 1e-6 else Vector2.ZERO
+	var t_down: float = clampf(minf(window_s, down_s), 0.0, INF)
+	var t_lying: float = clampf(minf(window_s, down_s - getup_s), 0.0, t_down)
+	var dist: float = _slid(speed, friction, t_lying)
+	speed = maxf(speed - friction * t_lying, 0.0)
+	dist += _slid(speed, getup_friction, t_down - t_lying)
+	speed = maxf(speed - getup_friction * (t_down - t_lying), 0.0)
+	dist += speed * maxf(window_s - t_down, 0.0)
 	result.position = pos + Vector3(dir.x, 0.0, dir.y) * dist
-	result.velocity = Vector3(dir.x * end_speed, vel.y, dir.y * end_speed)
+	result.velocity = Vector3(dir.x * speed, vel.y, dir.y * speed)
+
+
+# How far a body at `speed` slides in `t` seconds shedding `friction` (m/s²).
+static func _slid(speed: float, friction: float, t: float) -> float:
+	var t_moving: float = minf(t, speed / friction) if friction > 0.0 else t
+	return speed * t_moving - 0.5 * friction * t_moving * t_moving
 
 
 # Forward-integrate a skater's position + velocity from a snapshot through `ticks`
