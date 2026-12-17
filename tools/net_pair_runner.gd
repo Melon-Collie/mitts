@@ -49,12 +49,17 @@ const SCENARIOS: Dictionary = {
 	# The client skates the same patterns while the host's skater stands clear:
 	# its own predicted body against the host's copy of it.
 	"self": {"kind": "self"},
+	# The same, and the host pauses the match part-way and resumes it.
+	"pause": {"kind": "self", "pause": true},
 	# The host hands him the puck and he shoots it wide of the far net, a
 	# wrister or a slapshot.
 	"shot": {"kind": "shot"},
 	"slap": {"kind": "shot", "slap": true},
 }
 
+# Not a staged touch: the host starts the match alone and pauses it, the client
+# joins the pause, and the host resumes.
+const _JOIN_PAUSE: String = "join-pause"
 const _TIMEOUT_FRAMES: int = 20000
 const _LOG: String = "[net-pair] %s"
 const _LOBBY_GRACE_S: float = 4.0
@@ -119,6 +124,10 @@ const _TRACK_CUT_EVERY_S: float = 0.5
 const _TRACK_GO_S: float = 1.2
 const _TRACK_BRAKE_S: float = 0.8
 const _TRACK_CIRCLE_M: float = 4.0
+# The staged pause: taken this long into the patterns and held this long before
+# the host asks to resume.
+const _PAUSE_AFTER_S: float = 12.0
+const _PAUSE_HOLD_S: float = 4.0
 # A shot trial lasts this long; he holds the puck this many ticks, then the
 # button this many more.
 # A lift's tap: how far down the carrier's shaft from his hand the blade goes
@@ -187,7 +196,10 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 	_opts = opts
 	NetworkSimManager.apply_preset(clampi(opts.latency as int, 0,
 			NetworkSimManager.PRESETS.size() - 1))
-	if role == "host":
+	if role == "host" and opts.scenario == _JOIN_PAUSE:
+		await _host_paused_join(port)
+		await _play(_LINGER_S)
+	elif role == "host":
 		await _host(port)
 		# The client went live after the host did; hanging up at once frees
 		# its skater before it has reported.
@@ -204,6 +216,46 @@ func _staged() -> bool:
 
 
 # ── Host ─────────────────────────────────────────────────────────────────────
+
+func _host_paused_join(port: int) -> void:
+	var tree: SceneTree = get_tree()
+	PlayerPrefs.preferred_team_size = 3
+	NetworkManager.start_offline()
+	tree.change_scene_to_file(Constants.SCENE_LOBBY)
+	if not await _until(func() -> bool: return _in_scene(Constants.SCENE_LOBBY)):
+		return _fail("the lobby never loaded")
+	await tree.process_frame
+	var peer := ENetMultiplayerPeer.new()
+	var err: Error = peer.create_server(port, GameRules.MAX_CONNECTIONS)
+	if err != OK:
+		return _fail("could not listen on %d: %s" % [port, error_string(err)])
+	NetworkManager.attach_host_transport(peer)
+	var lobby: LobbyManager = _find_lobby(tree.current_scene)
+	lobby.set("_period_duration", _PERIOD_S)
+	lobby.set("_rule_set", GameRules.RuleSet.OFF)
+	lobby.call("_on_start_pressed")
+	if not await _until_live():
+		return _fail("the match never left the opening faceoff")
+	GameManager.set_match_paused(true)
+	var joined: Array[int] = []
+	NetworkManager.peer_joined.connect(func(id: int) -> void: joined.append(id))
+	print(_LOG % "listening")
+	if not await _until(func() -> bool: return not joined.is_empty()):
+		return _fail("no client joined")
+	var client_id: int = joined[0]
+	await _play(_PAUSE_HOLD_S)
+	print(_LOG % ("host: paused %s through the join, client is %s" % [tree.paused,
+			"a spectator" if GameManager.is_spectator_peer(client_id) else "a player"]))
+	GameManager.set_match_paused(false)
+	await GameManager.match_pause_changed
+	if not GameManager.get_players().has(client_id):
+		await _play(_opts.seconds as float)
+		return
+	_skater = GameManager.get_players()[client_id].skater
+	var from: Vector3 = _skater.global_position
+	await _play(_opts.seconds as float)
+	_report(_skater.global_position.distance_to(from))
+
 
 func _host(port: int) -> void:
 	var tree: SceneTree = get_tree()
@@ -543,7 +595,18 @@ func _stage_self() -> void:
 	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
 	_hold_host_skater()
 	_trace_host()
-	await _play(_TRACK_PATTERN_S * _TRACK_PATTERNS.size() + 3.0)
+	var left: float = _TRACK_PATTERN_S * _TRACK_PATTERNS.size() + 3.0
+	if SCENARIOS[_opts.scenario].get("pause", false):
+		await _play(_PAUSE_AFTER_S)
+		GameManager.match_pause_changed.connect(func(paused: bool) -> void:
+			_event({"ev": "pause" if paused else "resume", "t": NetworkManager.local_time(),
+					"unix": Time.get_unix_time_from_system()}))
+		GameManager.set_match_paused(true)
+		await _play(_PAUSE_HOLD_S)
+		GameManager.set_match_paused(false)
+		await GameManager.match_pause_changed
+		left -= _PAUSE_AFTER_S
+	await _play(left)
 
 
 # Hands the client's skater the puck on his blade, a trial at a time; he shoots it.
@@ -598,8 +661,22 @@ func _client(port: int) -> void:
 		return _fail("could not connect to %d: %s" % [port, error_string(err)])
 	NetworkManager.lobby_roster_synced.connect(func(_roster: Array) -> void:
 		tree.change_scene_to_file(Constants.SCENE_LOBBY), CONNECT_ONE_SHOT)
+	NetworkManager.join_in_progress.connect(func(config: Dictionary) -> void:
+		NetworkManager.pending_game_config = config
+		tree.change_scene_to_file(Constants.SCENE_HOCKEY), CONNECT_ONE_SHOT)
 	NetworkManager.start_client_transport(peer)
 	_sample_from(_clock_sample, false)
+	if _opts.scenario == _JOIN_PAUSE:
+		if not await _until(func() -> bool: return _in_scene(Constants.SCENE_HOCKEY) \
+				and GameManager.is_match_paused()):
+			return _fail("the client never froze in the host's pause")
+		print(_LOG % ("client: frozen in the pause, clock ready %s" % NetworkManager.is_clock_ready()))
+		if not await _until(func() -> bool: return not GameManager.is_match_paused()):
+			return _fail("the client was never resumed")
+		print(_LOG % "client: resumed")
+		if GameManager.get_local_player() == null:
+			print(_LOG % "client: a spectator, nothing to skate")
+			return
 	if not await _until(func() -> bool: return _in_scene(Constants.SCENE_HOCKEY) \
 			and GameManager.get_local_player() != null and NetworkManager.is_clock_ready()):
 		return _fail("the client never reached the match")
@@ -636,6 +713,9 @@ func _client(port: int) -> void:
 	# The check's thud and burst, whichever of the two set them off.
 	GameManager.body_check_broadcast.connect(func(force: float) -> void:
 		_event({"ev": "check_cued", "t": _client_stamp(), "force": force}))
+	GameManager.match_pause_changed.connect(func(paused: bool) -> void:
+		_event({"ev": "paused" if paused else "resumed", "t": _client_stamp(),
+				"unix": Time.get_unix_time_from_system()}))
 	# What this client draws, at the instant it draws its own body and the loose
 	# puck for: host-present plus its input lead.
 	_sample_from(func() -> void:
@@ -693,6 +773,8 @@ func _touch_script(scenario: Dictionary) -> Callable:
 	var kind: String = scenario.get("kind", "touch")
 	var pc: PuckController = GameManager.puck_controller
 	var began_us: int = Time.get_ticks_usec()
+	# The patterns run on the clock a pause holds, so one resumes where it stopped.
+	var began_sim_us: int = SimClock.ticks_usec()
 	var calls: Array[int] = [0]
 	# Which way down the rink he is skating. Arrays, so the script can write them.
 	var lap: Array[float] = [1.0]
@@ -748,7 +830,7 @@ func _touch_script(scenario: Dictionary) -> Callable:
 				input.stick_check_pressed = calls[0] >= 0 and tap == 0
 			input.mouse_world_pos = rest.lerp(target, share)
 		if kind == "self":
-			var t: float = (Time.get_ticks_usec() - began_us) / 1_000_000.0
+			var t: float = (SimClock.ticks_usec() - began_sim_us) / 1_000_000.0
 			var step: int = int(t / _TRACK_PATTERN_S)
 			var pattern: String = _TRACK_PATTERNS[step] if step < _TRACK_PATTERNS.size() else ""
 			if step != calls[0] - 1:

@@ -9,6 +9,7 @@ extends Object
 # A plain static for the reason RenderClock is: it is read from every layer.
 static var _held_us: int = 0
 static var _hold_started_us: int = -1
+static var _last_hold_reading_us: int = -1
 
 
 static func ticks_usec() -> int:
@@ -20,9 +21,20 @@ static func now_s() -> float:
 	return ticks_usec() / 1000000.0
 
 
+static func is_held() -> bool:
+	return _hold_started_us >= 0
+
+
+# What the clock read at its most recent hold; -1 before the first. A stamp
+# taken off this clock at or before it was taken before that pause ended.
+static func last_hold_usec() -> int:
+	return _last_hold_reading_us
+
+
 static func hold() -> void:
 	if _hold_started_us < 0:
 		_hold_started_us = Time.get_ticks_usec()
+		_last_hold_reading_us = _hold_started_us - _held_us
 
 
 static func release() -> void:

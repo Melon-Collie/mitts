@@ -167,6 +167,8 @@ signal icing_race_changed(icing_team_id: int, waved_off: bool)
 # TrophyService). HUD toasts it.
 signal game_puck_earned(puck_id: String, target: int)
 signal match_pause_changed(paused: bool)
+# Still paused: play resumes when this count runs out.
+signal match_resume_countdown(seconds: float)
 
 # ── Domain state ──────────────────────────────────────────────────────────────
 var _state_machine: GameStateMachine = null
@@ -381,6 +383,13 @@ var _stick_tie_claim: StickTieClaimResolver = null
 var _hit_claim: HitClaimResolver = null
 var _phase_coord: PhaseCoordinator = null
 var _match_pause: MatchPause = null
+# Host: when the resume count runs out. Client: the host's pause as it stood
+# when it arrived ahead of this client's world ([state, deadline]), applied
+# once the world is up. Both in Time.get_ticks_msec().
+var _resume_deadline_ms: int = 0
+var _paused_at_ms: int = 0
+var _hitch_sampler: HostHitchSampler = null
+var _pending_remote_pause: Array = []
 var _swap_coord: SlotSwapCoordinator = null
 var _roster_announcer: RosterAnnouncer = null
 var _telemetry: NetworkTelemetry = null
@@ -479,6 +488,7 @@ var _spectator_peers: Dictionary[int, bool] = {}
 var _reserved_slots: Dictionary[int, Dictionary] = {}
 var _reservation_token: int = 0
 const RECONNECT_RESERVATION_S: float = 60.0
+const RESUME_COUNTDOWN_S: float = 3.0
 # Client-side: true when the local peer was assigned a spectator slot. Drives
 # the SpectatorCamera mount and HUD chrome hiding. Also gates the local-skater
 # spawn path in on_slot_assigned.
@@ -599,10 +609,9 @@ func _ready() -> void:
 	NetworkManager.session_reset.connect(tournament.end_session)
 	_match_pause = MatchPause.new(get_tree())
 	_match_pause.changed.connect(_on_match_pause_changed)
+	_match_pause.resuming.connect(_on_match_resuming)
+	NetworkManager.match_pause_received.connect(_on_remote_match_pause)
 	NetworkManager.session_reset.connect(_match_pause.resume)
-	# A joiner must not land in a frozen world. The tree polls the transport
-	# through a pause, so this fires while one holds.
-	multiplayer.peer_connected.connect(func(_peer_id: int) -> void: _match_pause.resume())
 	tournament.changed.connect(_broadcast_tournament)
 	tournament.cup_won.connect(_on_cup_won)
 	# End-of-tick capture + broadcast (physics priority 2, after all actor
@@ -611,7 +620,8 @@ func _ready() -> void:
 	var net_hook := PostPhysicsNetHook.new()
 	net_hook.callback = _capture_and_broadcast_post_physics
 	add_child(net_hook)
-	add_child(HostHitchSampler.new())
+	_hitch_sampler = HostHitchSampler.new()
+	add_child(_hitch_sampler)
 	_replay_evt_kinds.resize(_REPLAY_EVENT_QUEUE_CAP)
 	_replay_evt_pos.resize(_REPLAY_EVENT_QUEUE_CAP)
 	_replay_evt_speed.resize(_REPLAY_EVENT_QUEUE_CAP)
@@ -636,6 +646,8 @@ func _wire_network_signals() -> void:
 	NetworkManager.peer_joined.connect(_send_tournament_to)
 	NetworkManager.tournament_synced.connect(_on_tournament_synced)
 	NetworkManager.peer_joined.connect(on_player_connected)
+	# After the roster, on the same ordered channel.
+	NetworkManager.peer_joined.connect(_send_pause_to_joiner)
 	NetworkManager.peer_disconnected.connect(on_player_disconnected)
 	NetworkManager.world_state_received.connect(_on_world_state_received)
 	NetworkManager.keeper_wire_received.connect(_on_keeper_wire_received)
@@ -1675,6 +1687,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 	var peer_id: int = NetworkManager.local_peer_id()
 	if team_id == GameRules.SPECTATOR_TEAM_ID:
 		_become_local_spectator()
+		_apply_pending_remote_pause()
 		return
 	if _is_local_spectator:
 		_teardown_spectator_camera()
@@ -1687,6 +1700,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 			NetworkManager.local_is_left_handed, NetworkManager.local_player_name, true,
 			NetworkManager.local_jersey_number,
 			NetworkManager.get_peer_attributes(peer_id))
+	_apply_pending_remote_pause()
 
 
 # Drains every queue of player data that landed before _spawn_world ran: the
@@ -1823,7 +1837,8 @@ func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> void:
 		"token": token,
 	}
 	_state_machine.reserve_slot(team_id, team_slot)
-	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S)
+	# Off while paused: a pause is where a dropped player is waited for.
+	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S, false)
 	timer.timeout.connect(_expire_reservation.bind(steam_id, token))
 
 
@@ -2887,7 +2902,7 @@ func _on_period_break_for_intermission(_duration: float) -> void:
 	if _state_machine == null:
 		return
 	_skip_votes.clear()  # the break is a fresh skippable window
-	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE)
+	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE, false)
 	_intermission_timer.timeout.connect(_on_intermission_settle_elapsed)
 
 
@@ -2925,7 +2940,7 @@ func _start_intermission_replay() -> void:
 	_intermission_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
 	_intermission_replay_driver.start(clips)
 	_intermission_end_timer = get_tree().create_timer(
-			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
+			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE, false)
 	_intermission_end_timer.timeout.connect(_end_intermission_replay)
 
 
@@ -3930,7 +3945,8 @@ func _on_pickup_claim_received(peer_id: int, host_timestamp: float, interp_delay
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_pickup_claim.receive_claim,
-			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, blade_curr, blade_prev])
+			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, blade_curr, blade_prev],
+			is_match_paused())
 
 
 func _on_poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float,
@@ -3942,7 +3958,8 @@ func _on_poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_m
 			_state_buffer_manager.newest_host_timestamp(),
 			_poke_claim.receive_claim,
 			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id,
-			blade_curr, blade_prev])
+			blade_curr, blade_prev],
+			is_match_paused())
 
 
 func _on_stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float,
@@ -3953,7 +3970,8 @@ func _on_stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_d
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_stick_lift_claim.receive_claim,
-			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr])
+			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr],
+			is_match_paused())
 
 
 func _on_stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float,
@@ -3964,7 +3982,8 @@ func _on_stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_de
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_stick_tie_claim.receive_claim,
-			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, target_peer_id, blade_curr])
+			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, target_peer_id, blade_curr],
+			is_match_paused())
 
 
 func _on_server_puck_released_by_carrier(peer_id: int) -> void:
@@ -5093,7 +5112,8 @@ func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_times
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_hit_claim.receive_claim,
-			[hitter_peer_id, victim_peer_id, host_timestamp, interp_delay_ms, input_lead_ms])
+			[hitter_peer_id, victim_peer_id, host_timestamp, interp_delay_ms, input_lead_ms],
+			is_match_paused())
 
 
 # Relay for PhaseCoordinator.faceoff_prep_announced that recognizes the
@@ -5462,6 +5482,7 @@ func _notification(what: int) -> void:
 func on_scene_exit() -> void:
 	set_input_blocked(false)
 	_match_pause.resume()
+	_pending_remote_pause = []
 	# Drain + flush the replay file before tearing down state — close_async
 	# blocks until the worker exits, so we must call this while the registry
 	# (used to build the footer) is still intact.
@@ -5579,6 +5600,7 @@ func reset_game() -> void:
 	# for symmetry with return_to_lobby.
 	if not NetworkManager.is_host:
 		return
+	_match_pause.resume()
 	_drop_puck_if_carried()
 	_apply_reset()
 	# Each rematch gets its own .mreplay so the viewer doesn't render two
@@ -6400,24 +6422,98 @@ func set_input_blocked(blocked: bool) -> void:
 
 
 func can_pause_match() -> bool:
-	return MatchPause.allowed(NetworkManager.is_host, NetworkManager.connected_peer_ids().size())
+	return MatchPause.allowed(NetworkManager.is_host, _state_machine != null
+			and _state_machine.current_phase == GamePhase.Phase.GAME_OVER)
 
 
 func is_match_paused() -> bool:
 	return _match_pause.is_paused()
 
 
+func is_match_resuming() -> bool:
+	return _match_pause.state() == MatchPause.State.RESUMING
+
+
+# The host's alone: a client's pause is the host's, taken and lifted by its
+# notices. With anyone else in the match a resume is counted down first.
 func set_match_paused(paused: bool) -> void:
-	if not paused:
+	if not NetworkManager.is_host:
+		return
+	if paused:
+		if can_pause_match():
+			_match_pause.pause()
+	elif NetworkManager.connected_peer_ids().is_empty():
 		_match_pause.resume()
-	elif can_pause_match():
-		_match_pause.pause()
+	elif _match_pause.state() == MatchPause.State.PAUSED:
+		_resume_deadline_ms = Time.get_ticks_msec() + roundi(RESUME_COUNTDOWN_S * 1000.0)
+		_match_pause.begin_countdown(RESUME_COUNTDOWN_S)
+		var timer: SceneTreeTimer = get_tree().create_timer(RESUME_COUNTDOWN_S, true, false, true)
+		timer.timeout.connect(_on_resume_countdown_elapsed)
+
+
+# A pause lifted another way while the count ran (a session reset) and taken
+# again must not be cut short by the old count.
+func _on_resume_countdown_elapsed() -> void:
+	if _match_pause.state() == MatchPause.State.RESUMING:
+		_match_pause.resume()
 
 
 func _on_match_pause_changed(paused: bool) -> void:
 	# The pause is not a stall: restart the host-tick gap telemetry across it.
 	_last_phys_tick_us = 0
+	_hitch_sampler.skip_frame()
+	if paused:
+		_paused_at_ms = Time.get_ticks_msec()
+	elif _telemetry != null:
+		_telemetry.session.record_pause((Time.get_ticks_msec() - _paused_at_ms) / 1000.0)
+	NetworkManager.send_match_pause_to_all(
+			MatchPause.State.PAUSED if paused else MatchPause.State.RUNNING, 0.0)
 	match_pause_changed.emit(paused)
+
+
+func _on_match_resuming(seconds: float) -> void:
+	NetworkManager.send_match_pause_to_all(MatchPause.State.RESUMING, seconds)
+	match_resume_countdown.emit(seconds)
+
+
+# A peer that joins a paused match takes the pause as it stands.
+func _send_pause_to_joiner(peer_id: int) -> void:
+	if not NetworkManager.is_host or not _match_pause.is_paused():
+		return
+	var left_s: float = maxf(_resume_deadline_ms - Time.get_ticks_msec(), 0.0) / 1000.0
+	NetworkManager.send_match_pause_to(peer_id, _match_pause.state(),
+			left_s if is_match_resuming() else 0.0)
+
+
+func _on_remote_match_pause(state: int, countdown_s: float) -> void:
+	# A joiner still loading has no world to freeze, and a frozen tree would
+	# stall the load.
+	if _state_machine == null or NetworkManager.scene_swap_pending:
+		_pending_remote_pause = [] if state == MatchPause.State.RUNNING else \
+				[state, Time.get_ticks_msec() + roundi(countdown_s * 1000.0)]
+		return
+	_apply_remote_match_pause(state, countdown_s)
+
+
+func _apply_pending_remote_pause() -> void:
+	if _pending_remote_pause.is_empty():
+		return
+	var state: int = _pending_remote_pause[0]
+	var left_s: float = maxf((_pending_remote_pause[1] as int) - Time.get_ticks_msec(), 0.0) / 1000.0
+	_pending_remote_pause = []
+	_apply_remote_match_pause(state, left_s)
+
+
+func _apply_remote_match_pause(state: int, countdown_s: float) -> void:
+	match state:
+		MatchPause.State.PAUSED:
+			_match_pause.pause()
+		MatchPause.State.RESUMING:
+			_match_pause.pause()
+			_match_pause.begin_countdown(countdown_s)
+		_:
+			_match_pause.resume()
+			NetworkManager.resync_clock_quickly()
 
 
 func get_scorer_skater(scorer_name: String) -> Skater:

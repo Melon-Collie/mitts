@@ -21,7 +21,7 @@ func _panel(field: StringName) -> Object:
 
 func test_ready_builds_every_panel() -> void:
 	for field: StringName in [&"_scorebug", &"_chyron", &"_prompts", &"_ghost_banner",
-			&"_icing_race", &"_penalties", &"_stat_feed", &"_votes"]:
+			&"_icing_race", &"_penalties", &"_stat_feed", &"_votes", &"_pause_card"]:
 		assert_not_null(_panel(field), "HUD._ready must build %s" % field)
 
 
@@ -212,3 +212,23 @@ func test_the_hud_never_writes_a_panel_field() -> void:
 					"on %s instead, or the panel's lifecycle for that field is now split " +
 					"across two files and its own updater rots.")
 					% [holder, m.get_string(1), holders[holder]])
+
+
+func test_a_pause_raises_the_card_and_a_resume_count_fills_it() -> void:
+	var card: HudPauseCard = _panel(&"_pause_card") as HudPauseCard
+	GameManager.match_pause_changed.emit(true)
+	assert_true(card.is_showing())
+	GameManager.match_resume_countdown.emit(3.0)
+	assert_eq(card.detail_text(), tr(&"PAUSE_CARD_RESUMING") % 3)
+	GameManager.match_pause_changed.emit(false)
+	assert_false(card.is_showing())
+
+
+func test_the_pause_card_opens_the_menu_the_frozen_hud_cannot() -> void:
+	var card: HudPauseCard = _panel(&"_pause_card") as HudPauseCard
+	var menu: PauseMenu = _panel(&"_pause_menu") as PauseMenu
+	GameManager.match_pause_changed.emit(true)
+	card.menu_requested.emit()
+	assert_true(menu.visible)
+	menu.close()
+	GameManager.match_pause_changed.emit(false)

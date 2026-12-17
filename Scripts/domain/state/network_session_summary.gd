@@ -81,6 +81,10 @@ var seconds: int = 0
 var felt_lag_count: int = 0
 var auto_marker_count: int = 0
 var hitch_count: int = 0
+# The host's pauses this peer sat through. `seconds` and every aggregate leave
+# them out; these say a session had them.
+var pause_count: int = 0
+var paused_seconds: float = 0.0
 
 var _min: Dictionary = {}
 var _max: Dictionary = {}
@@ -156,6 +160,11 @@ func _build_marker(at_sec: float, snapshot: Dictionary, history: Array[Dictionar
 	return marker
 
 
+func record_pause(lasted_s: float) -> void:
+	pause_count += 1
+	paused_seconds += maxf(lasted_s, 0.0)
+
+
 func has_data() -> bool:
 	return seconds > 0
 
@@ -172,6 +181,8 @@ func to_dict() -> Dictionary:
 		"auto_markers": _auto_markers,
 		"hitch_count": hitch_count,
 		"hitches": _hitches,
+		"pause_count": pause_count,
+		"paused_seconds": paused_seconds,
 	}
 	for key: String in _sum:
 		if key in TOTAL_KEYS:

@@ -939,7 +939,7 @@ func _on_reaction_resolved() -> void:
 
 func _on_puck_contact(contacted: Goalie) -> void:
 	if contacted == goalie:
-		_last_save_time = float(Time.get_ticks_msec()) * 0.001
+		_last_save_time = SimClock.now_s()
 		if read.reading():
 			_felt = true
 			if _over_at < 0.0:

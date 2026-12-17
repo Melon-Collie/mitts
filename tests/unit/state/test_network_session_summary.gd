@@ -1,5 +1,15 @@
 extends GutTest
 
+
+func test_a_pause_is_counted_and_survives_the_bounded_form() -> void:
+	var s := NetworkSessionSummary.new()
+	s.observe({"rtt_ms": 20.0})
+	s.record_pause(4.5)
+	s.record_pause(2.0)
+	var d: Dictionary = s.to_dict_bounded()
+	assert_eq(d["pause_count"], 2)
+	assert_almost_eq(d["paused_seconds"] as float, 6.5, 0.001)
+
 # NetworkSessionSummary — pure session-long fold of per-second telemetry into
 # max / avg (+ min for MIN_KEYS) plus felt-lag markers.
 

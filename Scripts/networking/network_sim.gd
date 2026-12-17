@@ -33,6 +33,11 @@ var _pending: Array[PendingPacket] = []
 # never under-strict. Reset alongside `_pending` whenever sim state clears.
 var _last_reliable_fire_time: float = 0.0
 
+func _ready() -> void:
+	# A link does not stop for a paused match, and the resume notice rides it.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
 func send(c: Callable, args: Array, reliable: bool) -> void:
 	if not enabled:
 		c.callv(args)

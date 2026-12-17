@@ -189,6 +189,8 @@ signal replay_event_received(host_ts: float, event: Dictionary)
 # GoalReplayDriver in lockstep with the host's, and the true edge starts it
 # only when the GOAL_SCORED phase byte that normally does was lost.
 signal replay_mode_changed(active: bool)
+# The host's pause (GameManager's MatchPause.State) and the count before a resume.
+signal match_pause_received(state: int, countdown_s: float)
 
 # Local player edited their identity (name / jersey number / handedness)
 # while a session is live (e.g. from the SideMenu's player card during free
@@ -401,6 +403,8 @@ var _snapshot_event_dispatch: Callable = _dispatch_snapshot_event
 var _session_start_us: int = 0
 var _replay_mode: bool = false
 var _replay_clock: float = 0.0
+# Host: the last pause notice sent. Client: the newest one applied.
+var _pause_seq: int = 0
 
 # ── Packet-loss tracking ──────────────────────────────────────────────────────
 # Client-side: gap detection from received WS sequence numbers.
@@ -463,7 +467,7 @@ const _SNAPSHOT_ACK_INTERVAL_S: float = 1.0 / 15.0
 # invoked end-of-tick by GameManager._capture_and_broadcast_post_physics
 # (PostPhysicsNetHook, physics priority 2) right after StateBufferManager
 # .capture, so the broadcast ships this tick's post-integration state.
-# `_last_broadcast_us` tracks wall-clock for telemetry.
+# `_last_broadcast_us` is the last broadcast on `SimClock`, for telemetry.
 var _state_tick_counter: int = 0
 var _last_broadcast_us: int = 0
 var _ping_timer: float = 0.0
@@ -967,6 +971,7 @@ func reset() -> void:
 	_invalidate_peer_cache()
 	is_host = false
 	game_initiated = false
+	_pause_seq = 0
 	pending_session_end_reason = ""
 	is_offline_mode = false
 	is_free_play_mode = false
@@ -1056,7 +1061,7 @@ func _notification(what: int) -> void:
 		if is_host:
 			# Immediately resync clients — they've been without world state for the
 			# duration of the OS freeze. Not during a replay: the host sends none.
-			if not _replay_mode:
+			if not _replay_mode and not SimClock.is_held():
 				_broadcast_state()
 		else:
 			# Reset the input timer so we don't burst-send stale inputs.
@@ -1224,7 +1229,8 @@ func try_broadcast() -> void:
 	if _state_tick_counter < _state_tick_divisor:
 		return
 	_state_tick_counter = 0
-	var now_us: int = Time.get_ticks_usec()
+	# Off the clock a pause holds, so one is no gap in the cadence.
+	var now_us: int = SimClock.ticks_usec()
 	if _last_broadcast_us != 0:
 		var gap_us: int = now_us - _last_broadcast_us
 		if is_cadence_gap(gap_us / 1000000.0):
@@ -1657,7 +1663,8 @@ func _apply_world_state(packed: PackedByteArray) -> void:
 	var keepers: PackedByteArray = s.slice(keepers_at.x, keepers_at.y)
 	s = KeeperWireTail.without(s, keepers_at)
 	var now: float = local_time()
-	if _last_ws_arrival_time > 0.0 and is_cadence_gap(now - _last_ws_arrival_time):
+	if _last_ws_arrival_time > 0.0 and is_cadence_gap(now - _last_ws_arrival_time) \
+			and not SimClock.is_held():
 		var expected_interval: float = 1.0 / Constants.STATE_RATE
 		var gap: float = now - _last_ws_arrival_time
 		var jitter: float = absf(gap - expected_interval)
@@ -1710,10 +1717,13 @@ func send_ping(client_send_time: float) -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	_note_peer_alive(peer_id)
-	NetworkSimManager.send(
-		func(cst: float, pid: int) -> void:
-			receive_pong.rpc_id(pid, cst, local_time()),
-		[client_send_time, peer_id], false)
+	NetworkSimManager.send(_answer_ping, [client_send_time, peer_id], false)
+
+
+func _answer_ping(client_send_time: float, peer_id: int) -> void:
+	if SimClock.is_held():
+		return
+	receive_pong.rpc_id(peer_id, client_send_time, local_time())
 
 @rpc("authority", "unreliable")
 func receive_pong(client_send_time: float, host_time: float) -> void:
@@ -1721,6 +1731,8 @@ func receive_pong(client_send_time: float, host_time: float) -> void:
 		return
 	NetworkSimManager.send(
 		func(cst: float, ht: float) -> void:
+			if _probe_spans_pause(cst):
+				return
 			var was_ready: bool = _clock_sync.is_ready
 			_clock_sync.record_pong(cst, ht, local_time())
 			if not was_ready and _clock_sync.is_ready:
@@ -1759,8 +1771,18 @@ func host_pong(host_send_time: float) -> void:
 	_note_peer_alive(peer_id)
 	NetworkSimManager.send(
 		func(pid: int, sent: float) -> void:
-			_record_host_measured_rtt(pid, (local_time() - sent) * 1000.0),
+			if not _probe_spans_pause(sent):
+				_record_host_measured_rtt(pid, (local_time() - sent) * 1000.0),
 		[peer_id, host_send_time], false)
+
+# A probe timed across a pause edge measured a clock that was held for part of
+# its trip. `sent` is this peer's own local_time() at the send.
+func _probe_spans_pause(sent: float) -> bool:
+	if SimClock.is_held():
+		return true
+	var held_at: int = SimClock.last_hold_usec()
+	return held_at >= 0 and sent <= (held_at - _session_start_us) / 1000000.0
+
 
 func _record_host_measured_rtt(peer_id: int, sample_ms: float) -> void:
 	if sample_ms < 0.0 or not is_finite(sample_ms):
@@ -1991,6 +2013,46 @@ func notify_replay_mode(active: bool) -> void:
 	replay_mode_changed.emit(active)
 
 
+# The host's pause, to every peer already in the match. Each takes the same
+# pause on its own machine and holds its clock from one notice to the next.
+func send_match_pause_to_all(state: int, countdown_s: float) -> void:
+	if not is_host or is_offline_mode:
+		return
+	_pause_seq += 1
+	for peer_id: int in connected_peer_ids():
+		notify_match_pause.rpc_id(peer_id, state, countdown_s, local_time(), _pause_seq)
+
+
+# To a peer that joined a pause already under way: the notice it missed.
+func send_match_pause_to(peer_id: int, state: int, countdown_s: float) -> void:
+	if not is_host or is_offline_mode:
+		return
+	notify_match_pause.rpc_id(peer_id, state, countdown_s, local_time(), maxi(_pause_seq, 1))
+
+
+# `_host_time` is the host's clock at the stop, the same on every notice of one
+# pause. Nothing reads it yet.
+@rpc("authority", "reliable")
+func notify_match_pause(state: int, countdown_s: float, _host_time: float, pause_seq: int) -> void:
+	if is_host:
+		return
+	NetworkSimManager.send(_apply_match_pause, [state, countdown_s, pause_seq], true)
+
+
+func _apply_match_pause(state: int, countdown_s: float, pause_seq: int) -> void:
+	if pause_seq <= _pause_seq:
+		return
+	_pause_seq = pause_seq
+	match_pause_received.emit(state, countdown_s)
+
+
+# A client's clock after a resume is off by the difference between the pause
+# notice's trip and the resume notice's.
+func resync_clock_quickly() -> void:
+	if _clock_sync != null:
+		_clock_sync.resync_quickly()
+
+
 func set_replay_clock(t: float) -> void:
 	_replay_clock = t
 
@@ -2009,7 +2071,7 @@ func send_skip_replay_request() -> void:
 
 @rpc("any_peer", "reliable")
 func receive_skip_replay_request() -> void:
-	if not is_host:
+	if not is_host or SimClock.is_held():
 		return
 	skip_replay_request_received.emit(multiplayer.get_remote_sender_id())
 
@@ -2513,7 +2575,7 @@ func receive_shot_events(data: Array) -> void:
 
 @rpc("any_peer", "reliable")
 func request_slot_swap(new_team_id: int, new_slot: int) -> void:
-	if not is_host:
+	if not is_host or SimClock.is_held():
 		return
 	slot_swap_requested.emit(multiplayer.get_remote_sender_id(), new_team_id, new_slot)
 
@@ -2544,6 +2606,8 @@ func send_sync_existing_players(peer_id: int, player_data: Array) -> void:
 	sync_existing_players.rpc_id(peer_id, player_data)
 
 func send_request_slot_swap(new_team_id: int, new_slot: int) -> void:
+	if SimClock.is_held():
+		return
 	if is_host:
 		slot_swap_requested.emit(local_peer_id(), new_team_id, new_slot)
 	else:
@@ -3197,6 +3261,8 @@ func request_smart_ping(ping_type: int, target_peer_id: int, world_pos: Vector3)
 	if not is_host:
 		return
 	var peer_id: int = multiplayer.get_remote_sender_id()
+	if SimClock.is_held():
+		return
 	if not _smart_ping_allowed(peer_id) or not PingRules.is_valid_type(ping_type):
 		return
 	for remote_id: int in connected_peer_ids():
