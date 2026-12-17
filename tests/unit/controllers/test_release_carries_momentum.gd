@@ -148,3 +148,26 @@ func test_a_nudge_off_a_still_blade_only_lets_the_puck_go() -> void:
 	var r: Vector3 = _nudge_after(Vector2(0.0, -1.0), Vector3.ZERO)
 	assert_almost_eq(
 			r.distance_to(Vector3(_velocity_at_release.x, 0.0, _velocity_at_release.z)), 0.0, 0.001)
+
+
+func test_a_blade_only_drifting_under_a_skater_speeding_up_lets_the_puck_go() -> void:
+	var r: Vector3 = _nudge_after(Vector2(0.0, -1.0), Vector3(0.0, 0.0, 0.02))
+	assert_almost_eq(
+			r.distance_to(Vector3(_velocity_at_release.x, 0.0, _velocity_at_release.z)), 0.0, 0.001)
+
+
+func test_a_gentle_touch_is_already_the_whole_tap() -> void:
+	var r: Vector3 = _nudge_after(Vector2(0.0, -1.0), Vector3(1.0, 0.0, 0.0))
+	var tap: Vector3 = r - Vector3(_velocity_at_release.x, 0.0, _velocity_at_release.z)
+	assert_almost_eq(tap.length(), _controller.nudge_speed, 0.01)
+
+
+func test_the_tap_never_falls_as_the_blade_swings_faster() -> void:
+	var last: float = 0.0
+	for step: int in 12:
+		_released.clear()
+		var r: Vector3 = _nudge_after(Vector2.ZERO, Vector3(0.1 * float(step), 0.0, 0.0))
+		var tap: float = (r - Vector3(_velocity_at_release.x, 0.0, _velocity_at_release.z)).length()
+		assert_gte(tap, last - 0.001, "at %.1f m/s of swing" % (0.1 * float(step)))
+		last = tap
+		_controller.on_puck_picked_up_network()

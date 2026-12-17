@@ -36,15 +36,21 @@ func test_the_carrier_gets_his_nudge_back() -> void:
 							"not before the re-grab lockout: " + case)
 
 
-func test_the_tap_is_the_same_tap_at_every_speed() -> void:
+func test_a_swing_is_the_whole_tap_at_every_speed() -> void:
 	for stride: float in NudgeHarness.STRIDES:
 		for swing: String in NudgeHarness.SWINGS:
+			if swing == "still":
+				continue
 			var r: NudgeHarness.Result = _harness.run(_harness.spec_for(stride, swing, "on", 0.0))
 			var case: String = "stride %.2f, %s" % [stride, swing]
-			assert_true(is_zero_approx(r.tap.length())
-					or is_equal_approx(r.tap.length(), _nudge_speed),
-					"a tap is nudge_speed in his frame, or nothing: " + case)
+			assert_almost_eq(r.tap.length(), _nudge_speed, 0.01, "nudge_speed in his frame: " + case)
 			assert_eq(r.tap.y, 0.0, "it stays on the ice: " + case)
+
+
+func test_a_held_blade_only_lets_the_puck_go_at_every_speed() -> void:
+	for stride: float in NudgeHarness.STRIDES:
+		var r: NudgeHarness.Result = _harness.run(_harness.spec_for(stride, "still", "on", 0.0))
+		assert_almost_eq(r.tap.length(), 0.0, 0.001, "no tap off a held blade: stride %.2f" % stride)
 
 
 func test_a_swing_across_him_at_a_stand_taps_the_way_it_swings() -> void:

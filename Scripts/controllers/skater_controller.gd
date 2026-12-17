@@ -365,9 +365,12 @@ var blade_inertia_exponent: float = 1.6
 # skating speed. A grounded puck passes under the body block's torso band, so
 # it threads a defender's legs or the carrier's own.
 var nudge_speed: float = 3.2
-# Blade sweep speed (m/s, carrier's frame) under which the stick has no
-# direction to tap along and the puck is only let go.
-const _NUDGE_MIN_SWEEP_M_S: float = 0.01
+# Blade sweep speeds (m/s, carrier's frame) the tap ramps over: nothing at the
+# first, all of nudge_speed from the second. A cursor held still under a
+# skater speeding up leaves the blade drifting ~0.02 m/s; a swing runs at up to
+# 10 and passes 2 in its first tick.
+const _NUDGE_SWEEP_DEAD_M_S: float = 0.25
+const _NUDGE_SWEEP_FULL_M_S: float = 0.75
 
 # ── Bottom-Hand IK Tuning ─────────────────────────────────────────────────────
 # The bottom hand is purely reactive: each tick it targets a point a short way
@@ -2929,10 +2932,9 @@ func _nudge() -> void:
 	# own skating at speed, which would aim every tap down his heading.
 	var sweep: Vector3 = skater.blade_world_velocity - carry
 	sweep.y = 0.0
-	var tap := Vector3.ZERO
-	if sweep.length() > _NUDGE_MIN_SWEEP_M_S:
-		tap = sweep.normalized() * nudge_speed
-	nudge_requested.emit(carry + tap)
+	var share: float = clampf(inverse_lerp(
+			_NUDGE_SWEEP_DEAD_M_S, _NUDGE_SWEEP_FULL_M_S, sweep.length()), 0.0, 1.0)
+	nudge_requested.emit(carry + sweep.normalized() * nudge_speed * share)
 
 # ── Puck Signals ──────────────────────────────────────────────────────────────
 # `settle_until_ms`: the catch's settle deadline (settle_deadline_ms), 0 = clean.

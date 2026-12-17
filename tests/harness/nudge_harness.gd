@@ -64,6 +64,7 @@ class Spec:
 
 class Result:
 	var speed: float = 0.0           # m/s at the tap
+	var sweep := Vector3.ZERO        # the blade's velocity in his own frame at the tap, m/s
 	var tapped: bool = false
 	var tap := Vector3.ZERO          # the tap in his own frame, m/s
 	var back: bool = false           # the puck came back onto his blade
@@ -109,6 +110,7 @@ func run(spec: Spec) -> Result:
 		_tick(move, _cursor(spec.swing_to))
 	result.speed = Vector2(_skater.velocity.x, _skater.velocity.z).length()
 	var carry := Vector3(_skater.velocity.x, 0.0, _skater.velocity.z)
+	result.sweep = _skater.blade_world_velocity - carry
 	_input.stick_lift_pressed = true
 	_tick(move, _cursor(spec.swing_to))
 	result.tapped = not _nudges.is_empty() and _puck.carrier == null
