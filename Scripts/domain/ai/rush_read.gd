@@ -143,7 +143,8 @@ func fill(snapshot: WorldSnapshot, team_id: int, own_goal_z: float,
 	# about defending a live rush — recovery, numbers, backpressure, coverage —
 	# does not apply and is left at its inert default.
 	var we_carry: bool = pid_carrier != -1 \
-			and team_id_by_peer.get(pid_carrier, -1) == team_id
+			and team_id_by_peer.get(pid_carrier, -1) == team_id \
+			and snapshot.skater_states.has(pid_carrier)
 	# A pass in flight is still ours: AIPossessionState's sticky rule
 	# (`possession_team`, its carrier team), a fast loose puck outside our zone
 	# keeping the last carrier's team. Read as a loose puck, our own feed to the
