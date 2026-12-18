@@ -53,10 +53,23 @@ func test_a_held_blade_only_lets_the_puck_go_at_every_speed() -> void:
 		assert_almost_eq(r.tap.length(), 0.0, 0.001, "no tap off a held blade: stride %.2f" % stride)
 
 
-func test_a_swing_across_him_at_a_stand_taps_the_way_it_swings() -> void:
-	var right: NudgeHarness.Result = _harness.run(
-			_harness.spec_for(0.0, "left to right", "on", 0.0))
-	var left: NudgeHarness.Result = _harness.run(
-			_harness.spec_for(0.0, "right to left", "on", 0.0))
-	assert_gt(right.tap.x, absf(right.tap.z), "swung to his right, it goes right")
-	assert_lt(left.tap.x, -absf(left.tap.z), "swung to his left, it goes left")
+func test_a_swing_across_him_taps_the_way_it_swings_at_every_speed() -> void:
+	for stride: float in NudgeHarness.STRIDES:
+		var right: NudgeHarness.Result = _harness.run(
+				_harness.spec_for(stride, "left to right", "on", 0.0))
+		var left: NudgeHarness.Result = _harness.run(
+				_harness.spec_for(stride, "right to left", "on", 0.0))
+		assert_gt(right.tap.x, absf(right.tap.z),
+				"swung to his right, it goes right: stride %.2f" % stride)
+		assert_lt(left.tap.x, -absf(left.tap.z),
+				"swung to his left, it goes left: stride %.2f" % stride)
+
+
+func test_a_swing_along_his_line_taps_ahead_or_back_at_every_speed() -> void:
+	for stride: float in NudgeHarness.STRIDES:
+		var ahead: NudgeHarness.Result = _harness.run(
+				_harness.spec_for(stride, "push ahead", "on", 0.0))
+		var back: NudgeHarness.Result = _harness.run(
+				_harness.spec_for(stride, "pull back", "on", 0.0))
+		assert_lt(ahead.tap.z, -absf(ahead.tap.x), "pushed ahead, it goes up ice: stride %.2f" % stride)
+		assert_gt(back.tap.z, absf(back.tap.x), "pulled back, it comes back: stride %.2f" % stride)

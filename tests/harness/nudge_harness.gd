@@ -195,6 +195,9 @@ func _build() -> void:
 	_controller.nudge_requested.connect(func(velocity: Vector3) -> void:
 		_nudges.append(velocity)
 		_puck.nudge(velocity))
+	# Facing up ice: the scene's skater faces down it, and one who strides off
+	# backward keeps that line for as long as the cursor stays in his reach.
+	_controller.teleport_to(START, UP_ICE)
 	_puck.set_carrier(_skater)
 	_controller.on_puck_picked_up_network()
 
