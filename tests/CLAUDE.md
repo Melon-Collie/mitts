@@ -31,6 +31,12 @@ RichTextLabel, 9 to 17 KB a passed assert. Left on, the default tier peaks past
 13 GB and a 16 GB CI runner dies mid-run without reporting a failure; off, it
 peaks near 1.5 GB. `test_headless_log_is_not_kept.gd` holds the hook.
 
+It runs `tests/dropped_script_hook.gd` after every tier. GUT drops a test
+script that does not compile with a warning and runs the rest, so the file's
+tests vanish from a green run; the hook fails the run and names the file.
+`.claude/hooks/check-dropped-script-gate.sh` (a CI step) runs GUT over a broken
+script to prove it.
+
 ## Which tier a test goes in
 
 **Default** unless it is expensive. A test that drives the real

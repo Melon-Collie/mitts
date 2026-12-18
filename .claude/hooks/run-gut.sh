@@ -48,9 +48,8 @@ fi
 #
 # tests/ is scanned as well as Scripts/, because a `class_name` declared by a
 # test helper goes stale exactly the same way — and fails worse. An unresolved
-# class is a PARSE error, and GUT skips a file it cannot parse with a warning
-# rather than a failure, so the suite stays green while the tests in that file
-# simply stop running.
+# class is a PARSE error, and GUT drops a file it cannot parse, so every test in
+# it stops running (tests/dropped_script_hook.gd fails that run).
 CACHE="$POSIX_DIR/.godot/global_script_class_cache.cfg"
 if [ ! -f "$CACHE" ] \
     || [ -n "$(find "$POSIX_DIR/Scripts" "$POSIX_DIR/tests" -name '*.gd' -newer "$CACHE" -print -quit 2>/dev/null)" ]; then
