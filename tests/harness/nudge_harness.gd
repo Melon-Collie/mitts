@@ -48,9 +48,11 @@ class HostStub:
 
 class Spec:
 	var stride: float = 1.0          # share of full stick held up ice through the run-up
+	var backward: bool = false       # facing down ice as he skates up it
 	var runup_s: float = 2.5
 	# The cursor's two ends of the swing, metres off the skater: x to his
-	# right, y ahead of him. Equal ends are a still blade.
+	# right, y in front of him, whichever way he faces. Equal ends are a still
+	# blade.
 	var swing_from := Vector2(0.0, 1.6)
 	var swing_to := Vector2(0.0, 1.6)
 	# After the tap: "on" skates on as he was, "after" skates at the puck,
@@ -64,9 +66,11 @@ class Spec:
 
 class Result:
 	var speed: float = 0.0           # m/s at the tap
-	var sweep := Vector3.ZERO        # the blade's velocity in his own frame at the tap, m/s
+	# His facing along his travel at the tap: 1 skating forward, -1 backward.
+	var facing_along: float = 0.0
 	var tapped: bool = false
-	var tap := Vector3.ZERO          # the tap in his own frame, m/s
+	# The tap in his own frame, m/s: x to his right, -z in front of him.
+	var tap := Vector3.ZERO
 	var back: bool = false           # the puck came back onto his blade
 	var back_s: float = 0.0          # s from the tap to that
 	var far_m: float = 0.0           # the furthest the puck got from his blade before then
@@ -81,6 +85,8 @@ var _input := InputState.new()
 var _clock_held_us: int = 0
 var _clock_hold_started_us: int = -1
 var _nudges: Array[Vector3] = []
+# 1 facing up ice, -1 down it: the sign that turns his frame into the rink's.
+var _front: float = 1.0
 
 
 # `host` holds the nodes; they are freed with it.
@@ -88,9 +94,11 @@ func _init(host: Node) -> void:
 	_host = host
 
 
-func spec_for(stride: float, swing: String, then: String, reach_after_s: float) -> Spec:
+func spec_for(stride: float, swing: String, then: String, reach_after_s: float,
+		backward: bool = false) -> Spec:
 	var spec := Spec.new()
 	spec.stride = stride
+	spec.backward = backward
 	spec.swing_from = SWINGS[swing][0]
 	spec.swing_to = SWINGS[swing][1]
 	spec.then = then
@@ -99,7 +107,7 @@ func spec_for(stride: float, swing: String, then: String, reach_after_s: float) 
 
 
 func run(spec: Spec) -> Result:
-	_build()
+	_build(spec.backward)
 	var result := Result.new()
 	var move: Vector2 = UP_ICE * spec.stride
 	for i: int in roundi(spec.runup_s / DT):
@@ -110,14 +118,16 @@ func run(spec: Spec) -> Result:
 		_tick(move, _cursor(spec.swing_to))
 	result.speed = Vector2(_skater.velocity.x, _skater.velocity.z).length()
 	var carry := Vector3(_skater.velocity.x, 0.0, _skater.velocity.z)
-	result.sweep = _skater.blade_world_velocity - carry
+	if result.speed > 0.0:
+		result.facing_along = _skater.get_facing().dot(
+				Vector2(carry.x, carry.z) / result.speed)
 	_input.stick_lift_pressed = true
 	_tick(move, _cursor(spec.swing_to))
 	result.tapped = not _nudges.is_empty() and _puck.carrier == null
 	if not result.tapped:
 		_teardown()
 		return result
-	result.tap = _nudges[0] - carry
+	result.tap = (_nudges[0] - carry) * Vector3(_front, 1.0, _front)
 	for i: int in roundi(spec.watch_s / DT):
 		var puck_at: Vector3 = _puck.get_puck_position()
 		var to_puck := Vector2(puck_at.x - _skater.global_position.x,
@@ -140,9 +150,9 @@ func run(spec: Spec) -> Result:
 	return result
 
 
-# A point `off` (x right, y ahead) of the skater as he heads up ice.
+# A point `off` (x to his right, y in front of him) of the skater.
 func _cursor(off: Vector2) -> Vector3:
-	return _skater.global_position + Vector3(off.x, 0.0, -off.y)
+	return _skater.global_position + Vector3(off.x, 0.0, -off.y) * _front
 
 
 func _tick(move: Vector2, cursor: Vector3) -> void:
@@ -158,7 +168,8 @@ func _tick(move: Vector2, cursor: Vector3) -> void:
 	_input.stick_lift_pressed = false
 
 
-func _build() -> void:
+func _build(backward: bool) -> void:
+	_front = -1.0 if backward else 1.0
 	_clock_held_us = SimClock._held_us
 	_clock_hold_started_us = SimClock._hold_started_us
 	SimClock.hold()
@@ -195,9 +206,9 @@ func _build() -> void:
 	_controller.nudge_requested.connect(func(velocity: Vector3) -> void:
 		_nudges.append(velocity)
 		_puck.nudge(velocity))
-	# Facing up ice: the scene's skater faces down it, and one who strides off
-	# backward keeps that line for as long as the cursor stays in his reach.
-	_controller.teleport_to(START, UP_ICE)
+	# Set, not left to the scene: a skater keeps the line he strides off on,
+	# forward or backward, for as long as the cursor stays in his reach.
+	_controller.teleport_to(START, UP_ICE * _front)
 	_puck.set_carrier(_skater)
 	_controller.on_puck_picked_up_network()
 
