@@ -109,6 +109,15 @@ jobs:
         run: |
           ./godot/Godot_v4.6.2-stable_linux.x86_64 --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests/${{ matrix.tier }}/ -gexit
 
+      # GUT drops a test script that does not compile and runs the rest; the
+      # post-run hook in .gutconfig.json is what fails that run. This runs GUT
+      # over a broken script to see the hook still does.
+      - name: Dropped test script gate
+        if: ${{ !cancelled() && matrix.tier == 'unit' }}
+        env:
+          GODOT_BIN: ./godot/Godot_v4.6.2-stable_linux.x86_64
+        run: bash .claude/hooks/check-dropped-script-gate.sh
+
       # The analyzer warnings the editor's debugger lists (shadowing, static
       # calls on an instance, int-as-enum, narrowing) never print in a headless
       # run, so neither gdlint nor the suite sees them. Once per PR, on the unit
