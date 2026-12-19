@@ -366,9 +366,12 @@ var blade_inertia_exponent: float = 1.6
 # skating speed. A grounded puck passes under the body block's torso band, so
 # it threads a defender's legs or the carrier's own.
 var nudge_speed: float = 3.2
-# Cursor distance from the puck (m) inside which the puck→cursor line is the
-# blade's servo error, not an aim.
-const _NUDGE_AIM_DEAD_RADIUS_M: float = 0.1
+# Blade sweep speeds (m/s, carrier's frame) the tap ramps over: nothing at the
+# first, all of nudge_speed from the second. A cursor held still under a
+# skater speeding up leaves the blade drifting ~0.02 m/s; a swing runs at up to
+# 10 and passes 2 in its first tick.
+const _NUDGE_SWEEP_DEAD_M_S: float = 0.25
+const _NUDGE_SWEEP_FULL_M_S: float = 0.75
 
 # ── Bottom-Hand IK Tuning ─────────────────────────────────────────────────────
 # The bottom hand is purely reactive: each tick it targets a point a short way
@@ -2091,7 +2094,7 @@ func _process_input(input: InputState, delta: float) -> void:
 	# re-emitting during reconcile (same discipline as _do_release).
 	if (input.stick_lift_pressed or _settle.unqueued == SkaterSettleGate.Press.NUDGE) \
 			and not _settle.settling and has_puck and _sm.get_state() == State.SKATING_WITH_PUCK:
-		_nudge(input)
+		_nudge()
 
 	var tick_start_velocity: Vector3 = skater.velocity
 	_apply_movement(input, delta)
@@ -2963,19 +2966,17 @@ signal nudge_requested(velocity: Vector3)
 # for his own crash.
 signal crashed_into_boards(contact: Vector3, force: float, wall_out: Vector2)
 
-func _nudge(input: InputState) -> void:
+func _nudge() -> void:
 	if is_replaying:
 		return
-	# Aimed in the carrier's frame, not on the ice: the cursor and the blade
-	# chasing it both ride with him, so the tap goes where his stick is going.
-	var puck_at: Vector3 = skater.get_blade_contact_global()
-	var aim := Vector2(input.mouse_world_pos.x - puck_at.x, input.mouse_world_pos.z - puck_at.z)
-	if aim.length() < _NUDGE_AIM_DEAD_RADIUS_M:
-		aim = Vector2(input.mouse_world_pos.x - skater.global_position.x,
-				input.mouse_world_pos.z - skater.global_position.z)
-	aim = aim.normalized()
-	nudge_requested.emit(Vector3(skater.velocity.x, 0.0, skater.velocity.z)
-			+ Vector3(aim.x, 0.0, aim.y) * nudge_speed)
+	var carry := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
+	# The sweep in the carrier's frame: the blade's world velocity is mostly his
+	# own skating at speed, which would aim every tap down his heading.
+	var sweep: Vector3 = skater.blade_world_velocity - carry
+	sweep.y = 0.0
+	var share: float = clampf(inverse_lerp(
+			_NUDGE_SWEEP_DEAD_M_S, _NUDGE_SWEEP_FULL_M_S, sweep.length()), 0.0, 1.0)
+	nudge_requested.emit(carry + sweep.normalized() * nudge_speed * share)
 
 # ── Puck Signals ──────────────────────────────────────────────────────────────
 # `settle_until_ms`: the catch's settle deadline (settle_deadline_ms), 0 = clean.
