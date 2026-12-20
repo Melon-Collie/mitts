@@ -202,9 +202,7 @@ The legs are solved from where the ankles go (`LegIK`): `GaitPose.seed_legs`
 places each ankle from the stroke's joints on the stance, lays on the states
 authored as where their skates go, and solves the leg to it; the layers lay
 their joint offsets on that. Every state but the glide is authored that way
-(`SkaterLocomotion.authored`): the stride (`_stride_path`, out and back from
-under the hips, toe turned out; from low speed, out of a V, since the blade lies
-along a track that the body's speed lays back), the crossover (`_crossover_path`, the stride's
+(`SkaterLocomotion.authored`): the stride (`_stride_path`, below), the crossover (`_crossover_path`, the stride's
 phase law with its own landings: the outside skate lands crossed over and
 pushes back out, the inside one pushes under the body, so they cross every
 step), the carve and the tight turn (both down, the inside skate leading), the
@@ -218,6 +216,26 @@ and the cycle is laid over the ground, one `shuffle_step_distance` a cycle;
 `SkaterMovementRules.is_shuffle`) and, let go, holds the step through its
 settle to rest; an unbraked push from rest, any way, is a start and never a
 step, `test_shuffle_steps.gd`).
+
+**The stride pushes out and back from under the hips, and starts from a V.**
+Each push drives out and back, the toe turning out; the recovery lifts and
+swings the skate back in along the same line to land ahead of the hips, the
+skew making the push the fast half, and both skates shift under the body
+toward the support leg in phase (the rock). From low speed the skates push
+from a V: a skate's track over the ice is the leg driving it out at
+`vee_push_speed` while the body carries it forward at the ground speed, and its
+blade lies along that track, so the slower the body the further out it turns
+(up to `vee_toe_max_deg`), held through the stroke, with the push square to
+the blade; it hands back to the authored stroke by the speed its track comes
+down to the stride's own toe-out. Driven out of the V the steps are run: each
+push is at least `vee_drive_amplitude` of a full one, by the V's share and by
+the drive (`SkaterLocomotion._drive`, the measured acceleration eased, so a
+skater pushing on a man or the boards does not run in place), the recovery is
+picked up (`vee_lift_m`) and lands ahead on a driven knee (`vee_land_fwd_m`),
+and the tempo starts at `dig_in_cadence_rate`. The lift is as high as the
+body's smoothness bounds allow (`test_body_stays_smooth.gd`): the seat follows
+the lower runner, and a skate picked up higher jolts the trunk.
+`.claude/hooks/render-strip.sh startsteps` draws it.
 
 **The shuffle is a chord, and nothing about it is on the wire.** The movement
 model reads the brake and the stick it already has: at or below

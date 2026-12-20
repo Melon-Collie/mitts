@@ -556,6 +556,11 @@ var stride_land_fwd_m: float = 0.05       # where the recovery lands, ahead of t
 var stride_lift_m: float = 0.05           # recovery lift off the ice
 var vee_push_speed: float = 2.5           # m/s the leg drives a skate out: with the ground speed, how far a start's V turns out
 var vee_toe_max_deg: float = 50.0         # the V's toe-out at a standstill
+var vee_drive_amplitude: float = 0.9      # a V step's least push, as a share of the full stroke
+var vee_drive_effort: float = 0.5         # the effort (accel over stride_effort_ref_accel) that runs a V's steps in full
+var vee_drive_speed: float = 12.0         # how fast that drive eases on and off
+var vee_lift_m: float = 0.12              # a V step's recovery lift: the skate is picked up and run forward
+var vee_land_fwd_m: float = 0.14          # where a V step lands, ahead of the hip, on a driven knee
 var stride_rock_m: float = 0.04           # both skates shift under the body toward the support leg
 var stride_toe_out_deg: float = 25.0      # push skate turned out at full extension
 var stride_sit_max_deg: float = 35.0      # deepest hip flex the stride sits to for its push's reach
@@ -688,7 +693,7 @@ var crossover_commit_speed: float = 3.0
 # The start: first strides from a standstill are quick, short chops.
 var dig_in_fade_speed: float = 4.0       # m/s where the start hands off to the speed gait
 var dig_in_intensity: float = 0.85       # stride intensity floor while digging in
-var dig_in_cadence_rate: float = 4.5     # rad/s stride-phase floor — quick chop from a standstill
+var dig_in_cadence_rate: float = 12.0    # rad/s stride-phase floor — quick chop from a standstill
 var dig_in_chop: float = 0.35            # push-amplitude cut at full dig (short strides)
 var dig_in_stance: float = 0.7           # stance floor — power comes from bent knees
 # Skid: the stick against travel — fighting momentum to go the other way, a

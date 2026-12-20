@@ -312,6 +312,7 @@ void NativeSkaterGait::reset() {
 	stride_phase = 0.0;
 	intensity = 0.0;
 	effort = 0.0;
+	drive = 0.0;
 	turn_rate = 0.0;
 	turning = 0.0;
 	loaded = 0.0;
@@ -367,6 +368,9 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 	speed_t = clampd(ground_speed / maxd(c.gait_full_speed * leg_scale, 0.001), 0.0, 1.0);
 	sample_velocity(delta, vel);
 	effort = ease(effort, E_EFFORT, fd_effort_target, c.stride_effort_speed, delta);
+	drive = clampd(ease(drive, E_DRIVE,
+			clampd(fd_effort_target / maxd(c.vee_drive_effort, 0.001), 0.0, 1.0),
+			c.vee_drive_speed, delta), 0.0, 1.0);
 	turn_rate = lerpd(turn_rate, fd_turn, c.carve_engage_speed * delta);
 	turning = clampd(ground_speed * turn_rate / maxd(c.turn_accel, 0.001), -1.0, 1.0);
 	loaded = ease(loaded, E_LOADED, (stance_active && !planted) ? 1.0 : 0.0,
@@ -591,19 +595,21 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 
 void NativeSkaterGait::stride_path(double w, double a, double s, double s_opp, double cs, double cs_opp) {
 	const Config &c = cfg;
-	const double rock = c.stride_rock_m * a * s;
 	const double p_l = 0.5 * (1.0 - s);
 	const double p_r = 0.5 * (1.0 - s_opp);
 	const double toe_full = deg_to_rad(c.stride_toe_out_deg);
 	const double vee_max = deg_to_rad(c.vee_toe_max_deg);
 	const double vee = mind(std::atan2(c.vee_push_speed, ground_speed), vee_max);
 	const double k = clampd((vee - toe_full) / maxd(vee_max - toe_full, 0.001), 0.0, 1.0);
+	a = maxd(a, c.vee_drive_amplitude * k * drive * (1.0 - step_hold));
+	const double rock = c.stride_rock_m * a * s;
 	const double push = Vector2(c.stride_push_out_m, c.stride_push_back_m).length() * a;
 	const double out = lerpd(c.stride_push_out_m * a, push * std::cos(vee), k);
 	const double back = lerpd(c.stride_push_back_m * a, push * std::sin(vee), k);
-	const double land = -c.stride_land_fwd_m * a;
-	const double travel = back + c.stride_land_fwd_m * a;
-	const double lift = c.stride_lift_m * a;
+	const double land_fwd = lerpd(c.stride_land_fwd_m, c.vee_land_fwd_m, k) * a;
+	const double land = -land_fwd;
+	const double travel = back + land_fwd;
+	const double lift = lerpd(c.stride_lift_m, c.vee_lift_m, k) * a;
 	const double toe = toe_full * mind(a, 1.0);
 	l_dx += w * (rock - out * p_l);
 	r_dx += w * (rock + out * p_r);

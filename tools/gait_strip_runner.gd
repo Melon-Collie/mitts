@@ -38,6 +38,8 @@ const SCENARIOS: Array[Dictionary] = [
 	# From a standstill, the stick held up-ice from the first tick: the start's
 	# chop lengthening into the stride over its first second.
 	{"name": "start", "warm": 1, "step": 15},
+	# The same start's first steps, a frame every 6 ticks: the V.
+	{"name": "startsteps", "warm": 4, "step": 6},
 	{"name": "stance", "warm": 240, "step": 12},
 	# The stick held 45° off travel: a driven arc, the crossover's case.
 	{"name": "turn45", "warm": 200, "step": 10},

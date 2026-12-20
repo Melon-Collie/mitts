@@ -56,7 +56,8 @@ namespace mitts {
 	X(stride_lift_m) X(stride_push_back_m) X(stride_push_ceiling) X(stride_push_gain) \
 	X(stride_push_out_m) X(stride_rock_m) X(stride_sit_max_deg) X(stride_skew) \
 	X(stride_sway_deg) X(stride_toe_out_deg) X(tight_turn_lead_m) X(tight_turn_stance) \
-	X(turn_accel) X(vee_push_speed) X(vee_toe_max_deg) X(weight_shift_deg) X(weight_spring_damping) \
+	X(turn_accel) X(vee_drive_amplitude) X(vee_drive_effort) X(vee_drive_speed) X(vee_land_fwd_m) X(vee_lift_m) X(vee_push_speed) \
+	X(vee_toe_max_deg) X(weight_shift_deg) X(weight_spring_damping) \
 	X(weight_spring_stiffness) X(move_deadzone)
 
 class NativeSkaterGait : public godot::RefCounted {
@@ -155,13 +156,14 @@ private:
 	double tight_signed = 0.0;
 	// SkaterLocomotion._rates, by its Eased.
 	enum Eased { E_STRIDE, E_CROSS, E_CARVE, E_BACK, E_SHUFFLE, E_SKID, E_TIGHT, E_STOP,
-		E_EFFORT, E_LOADED, E_INTENSITY, E_COUNT };
+		E_EFFORT, E_LOADED, E_INTENSITY, E_DRIVE, E_COUNT };
 	double rates[E_COUNT] = {};
 	double ease(double x, int eased, double target, double rate, double dt);
 	godot::Vector3 prev_velocity;
 	bool have_prev_velocity = false;
 	double fd_time = 0.0;
 	double fd_effort_target = 0.0;
+	double drive = 0.0;
 	double fd_turn = 0.0;
 	double glide_phase = 0.0;
 	double weight_shift = 0.0;
