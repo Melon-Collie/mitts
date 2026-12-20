@@ -1,6 +1,6 @@
 # Keeper: stopping a rim behind the net — Design Doc
 
-Status: **draft for review** (#850). Nothing here is built. Per the CLAUDE.md
+Status: **Phase 1 built, stopped at its review point** (#850; findings in §11). Per the CLAUDE.md
 workflow this is the plan once agreed; deviations get discussed first.
 
 Scope agreed so far: **stop-and-leave**. He goes behind his net, stops a rimmed
@@ -74,11 +74,9 @@ when the path:
 
 A puck off the ice at the meet is not his: a blade on the ice does not stop it.
 
-**Open implementation question:** the path walker. The bots have one
-(`AITrajectory.step_puck_3d`) but the keeper domain is a leaf under the AI
-domain, and a client's predicted keeper must run the same walk. I expect to
-lift the walk's physics into `domain/rules/` so both read one function; to be
-confirmed when I read it properly.
+The walk is `AITrajectory.step_puck_3d`, the same step the host drives the
+loose puck with, so the keeper, the bots and a client's predicted keeper read
+one path.
 
 ### 4.2 Where he meets it
 
@@ -259,3 +257,46 @@ for the predicted keeper on a client. **You playtest online here.**
    off the boards. Some goalies leave it out from the boards behind the net's
    centre so either defenseman can take it on the forehand. That needs him to
    nudge it, which is a first step toward "moving it himself".
+
+## 11. Phase 1 findings
+
+`KeeperRim` and `test_keeper_rim.gd` are in; nothing calls it in a match.
+`tests/instruments/keeper/test_rim_race.gd` prints the table: rims down the
+side boards from 8, 14 and 20 m out at 14, 20 and 26 m/s, alone and with one
+forechecker from four spots, per tier.
+
+**As §4.3 prices it he almost never goes.** Of 45 rims a tier, Hard goes for
+2, both with nobody chasing and at the slowest pace. Two separate causes:
+
+- **He is too slow to get set (`SET`).** The trip is priced at about 2.6 s:
+  roughly 5 m at his T-push pace (3.8 m/s top, with its edge stop), a turn of
+  up to half a circle at the pivot's 4 rad/s added on, and the stick out. A
+  20 m/s rim from 14–20 m out is behind his net in 1.5–2.1 s. §4.5's guess of
+  1.6–1.9 s was optimistic. His footwork has no forward stride; a T-push is
+  the fastest thing he owns.
+- **Any forechecker fails `HOME`, usually by a wide margin** (up to 3 s short). A
+  skater's top speed is 10 m/s and the gate has him at it from the first
+  instant, so a man 20 m up the ice is on the puck about 2.4 s later, while
+  the keeper needs the puck's arrival plus about 1.3 s to be back.
+
+So the gate is sound but, with the body he has today, it describes a keeper
+who stays home. What would change it, in the order I would try them:
+
+1. **A faster way there**: a forward skate for this trip (a new move on the
+   motor, at something like a goalie's real 5–6 m/s over 5 m), with the turn
+   made on the way rather than after. This is the larger piece of Phase 2 and
+   I think it is required.
+2. **Price the forechecker from what the keeper sees**: his present velocity
+   and a skater's acceleration, rather than top speed from the first instant.
+   Still grounded, and it only matters over the long runs this race has and
+   the fetch's does not.
+3. **A shorter way home**: the post is 2–3 m away but priced round two
+   corners with a quarter turn; the route's own model should price it once
+   the cage is solid to him.
+
+**The four measured fields read as stale from here on.** Their fingerprints
+hash every `keeper_*.gd` under `Scripts/domain/keeper/`, so the new file fails
+`test_{shot,rebound,screen,tip}_field_is_current.gd` although nothing reaches
+it in a match and the keeper they measured is unchanged. They are left
+failing on this branch rather than restamped: Phase 3 changes him for real,
+and the fields are regenerated once, then (hours of machine time).
