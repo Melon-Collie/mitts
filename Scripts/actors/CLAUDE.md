@@ -41,6 +41,14 @@ figures share, and the whole body is ONE surface (`SkaterBodyMesh`): a draw a
 pass, which matters because eight shadowed spots each redraw every skater in
 them every frame. `.claude/hooks/render-body.sh` draws it.
 
+- **Its ambient occlusion is baked** (`BodyAmbientOcclusion`, as each body mesh
+  is assembled): short rays from every vertex in the bind pose, into the vertex
+  colour's alpha, which the shader multiplies into the albedo. Only what holds
+  in every pose is taken: under the hem, the crotch, under the pants' legs, the
+  fingers' grooves. The arms and the rest of the body never shade each other,
+  and the face and the runners are left open so they read.
+  `test_body_ambient_occlusion.gd`.
+
 - **Its density is spent where it bends.** The jersey has twice the torso
   stations' sides (`SkaterMeshBuilder.TORSO_SIDES`) all the way down, and `SkaterHemFlaps` drapes its tail in as many
   columns (`TAIL_COLUMNS`), on column bones of its own past the deform bones

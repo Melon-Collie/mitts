@@ -2,7 +2,8 @@
 // (BodyZoneMesh); a zone is one surface of the body as it was authored, painted
 // from per-zone arrays that BodyZonePaint compiles out of StandardMaterial3D
 // records. Reproduces the standard material for the subset the bodies use:
-// albedo × texture × vertex colour, roughness, metallic, the rim, specular 0.5.
+// albedo × texture × vertex colour, roughness, metallic, the rim, specular 0.5,
+// and under it the occlusion baked into the vertex colour's alpha.
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 // Sized by BodyZonePaint.MAX_ZONES.
@@ -78,8 +79,10 @@ void fragment() {
 		albedo *= sample_slot(slot, UV + vec2(tex.y, 0.0));
 	}
 	if (tex.z > 0.5) {
-		albedo *= COLOR;
+		albedo.rgb *= COLOR.rgb;
 	}
+	// The baked ambient occlusion (BodyAmbientOcclusion), 1 where none was baked.
+	albedo.rgb *= COLOR.a;
 	vec4 pbr = zone_pbr[zone];
 	if (flat_from_position > 0.5) {
 		vec3 px = dFdx(VERTEX);

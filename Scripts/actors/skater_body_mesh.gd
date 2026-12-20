@@ -71,10 +71,28 @@ static func _build(skin_mesh: ArrayMesh, top_right: bool, legs: ArrayMesh,
 	_append(out, SkaterRigidParts.upper_body_mesh(top_right, bare).surface_get_arrays(0), upper)
 	_append(out, legs.surface_get_arrays(0),
 			upper + SkaterMeshBuilder.UPPER_BONE_COUNT)
+	BodyAmbientOcclusion.bake(out, _is_arm_zone, _is_unshaded_zone)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {},
 			ConnectedSkinBuilder.FACET_FORMAT)
 	return mesh
+
+
+# The sleeves, elbows, cuffs and hands: every upper zone before the torso's, and
+# the fingers.
+static func _is_arm_zone(zone: int) -> bool:
+	var surface: int = zone - SkaterMeshBuilder.UPPER_ZONE_BASE
+	return (surface >= 0 and surface < SkaterMeshBuilder.UpperSurface.TORSO) \
+			or surface == SkaterMeshBuilder.UpperSurface.TOP_FINGERS \
+			or surface == SkaterMeshBuilder.UpperSurface.BOTTOM_FINGERS
+
+
+# The face, which must read under the helmet's brim, and the runners, which
+# must read against the ice.
+static func _is_unshaded_zone(zone: int) -> bool:
+	return zone == SkaterMeshBuilder.UPPER_ZONE_BASE + SkaterMeshBuilder.UpperSurface.HELMET_SKIN \
+			or zone == SkaterMeshBuilder.LegSurface.FOOT_L_RUNNER \
+			or zone == SkaterMeshBuilder.LegSurface.FOOT_R_RUNNER
 
 
 # `src`'s vertices after `out`'s, its bind indices moved up by `bind_offset`.
