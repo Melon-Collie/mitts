@@ -9,6 +9,10 @@ const READ_S: float = 0.13
 const REST: float = AITrajectory.PUCK_REST_HEIGHT_M
 const TOP: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 const STICK: float = GameRules.DEFAULT_STICK_LENGTH_M
+# The most the plan may price a trip under what the motor takes: inside the
+# least read any tier sets out with.
+const UNDER_S: float = -0.12
+const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 
 var _motor := KeeperMotor.new()
 var _rim := KeeperRim.new()
@@ -28,10 +32,15 @@ func before_each() -> void:
 
 func _plan(opponents: PackedVector2Array = PackedVector2Array(), mates: PackedVector2Array = PackedVector2Array(),
 		read_s: float = READ_S, going: bool = false) -> bool:
-	return _rim.plan(_puck, REST, _slow, 0.0, _motor, opponents, mates, read_s, _stick_m_s, going)
+	# Each of them at top speed toward centre ice's end of the rink, as _man's is.
+	var moving := PackedVector2Array()
+	moving.resize(opponents.size())
+	moving.fill(Vector2(0.0, TOP))
+	return _rim.plan(_puck, REST, _slow, 0.0, _motor, opponents, moving, mates, read_s, _stick_m_s, going)
 
 
-# A man of theirs who gets a stick on `at` in `s` seconds, out toward centre ice.
+# A man of theirs who gets a stick on `at` in `s` seconds, straight out from
+# it up the ice and coming at top speed.
 func _man(at: Vector2, s: float) -> Vector2:
 	return at + Vector2(0.0, -1.0) * (STICK + s * TOP)
 
@@ -78,9 +87,9 @@ func test_a_puck_that_does_not_rim_through_is_not_his() -> void:
 func test_a_puck_in_the_air_behind_the_net_is_not_his() -> void:
 	var from := Vector2(5.0, 3.0)
 	var along := Vector2(-15.0, 0.0)
-	_rim.plan(from, REST, along, 0.0, _motor, PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s, false)
+	_rim.plan(from, REST, along, 0.0, _motor, PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s, false)
 	assert_ne(_rim.why, KeeperRim.Why.NO_RIM, "on the ice it is a rim")
-	_rim.plan(from, 1.0, along, 3.0, _motor, PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s, false)
+	_rim.plan(from, 1.0, along, 3.0, _motor, PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s, false)
 	assert_eq(_rim.why, KeeperRim.Why.NO_RIM, "in the air it is not")
 
 
@@ -117,3 +126,54 @@ func test_a_teammate_first_to_it_has_it() -> void:
 	var mate := PackedVector2Array([_rim.blade + Vector2(0.0, -1.0)])
 	assert_false(_plan(PackedVector2Array(), mate))
 	assert_eq(_rim.why, KeeperRim.Why.OURS)
+
+
+# The trip as the motor skates it, asked at the planner's rate: seconds until
+# he is idle on `to`.
+func _skated(to: Vector2, facing: float, s: float) -> float:
+	for tick: int in 600:
+		if tick % 3 == 0:
+			KeeperRim.skate(_motor, to, facing, s)
+		_motor.step(DT)
+		if _motor.is_idle() and Vector2(_motor.x, _motor.z).distance_to(to) < 0.01:
+			return float(tick + 1) * DT
+	return INF
+
+
+func test_the_trip_is_priced_as_the_motor_skates_it() -> void:
+	for start: Vector2 in [Vector2(0.0, -CreaseRules.ARC_RADIUS), Vector2(0.0, -0.6), Vector2(-0.9, -0.4),
+			Vector2(0.9, -0.4)]:
+		for stand: Vector2 in [Vector2(0.58, 2.63), Vector2(2.58, 2.63)]:
+			_motor = KeeperMotor.new()
+			_motor.x = start.x
+			_motor.z = start.y
+			var plan: float = KeeperRim.trip_time(start, stand, 1.0, _motor)
+			var took: float = _skated(stand, KeeperPositioning.facing(stand, stand + Vector2(1.0, 0.5)), 1.0)
+			assert_between(plan - took, UNDER_S, 0.3, "out from %s to %s: planned %.2f, took %.2f" % [start, stand, plan, took])
+			var home: Vector2 = _motor.post.overlap_spot(Vector2(GameRules.NET_HALF_WIDTH, 0.0), 1.0)
+			plan = KeeperRim.trip_time(stand, home, 1.0, _motor)
+			took = _skated(home, 0.0, 1.0)
+			assert_between(plan - took, UNDER_S, 0.3, "home from %s: planned %.2f, took %.2f" % [stand, plan, took])
+
+
+func test_he_goes_round_the_cage_not_through_it() -> void:
+	var stand := Vector2(0.58, 2.63)
+	for tick: int in 300:
+		if tick % 3 == 0:
+			KeeperRim.skate(_motor, stand, 0.0, 1.0)
+		_motor.step(DT)
+		var behind_line: bool = _motor.z > 0.0 and _motor.z < GameRules.NET_DEPTH
+		assert_false(behind_line and absf(_motor.x) < GameRules.NET_BACK_HALF_WIDTH + 0.5 * KeeperRim.BODY_M,
+				"in the cage at tick %d: (%.2f, %.2f)" % [tick, _motor.x, _motor.z])
+	assert_almost_eq(Vector2(_motor.x, _motor.z).distance_to(stand), 0.0, 0.01, "and gets there")
+
+
+func test_a_forechecker_is_priced_from_how_he_is_skating() -> void:
+	var at := Vector2(0.0, 3.0)
+	var from := PackedVector2Array([Vector2(0.0, -17.0)])
+	var still: float = KeeperRim.their_time(at, from, PackedVector2Array([Vector2.ZERO]))
+	var flying: float = KeeperRim.their_time(at, from, PackedVector2Array([Vector2(0.0, TOP)]))
+	var away: float = KeeperRim.their_time(at, from, PackedVector2Array([Vector2(0.0, -TOP)]))
+	assert_almost_eq(flying, KeeperFetch.their_time(at, from), 1e-4, "at top speed at it: the fetch's sprint")
+	assert_gt(still, flying, "from a standstill he is later")
+	assert_almost_eq(away, still, 1e-5, "and skating away buys him nothing")

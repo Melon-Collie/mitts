@@ -1,6 +1,6 @@
 # Keeper: stopping a rim behind the net — Design Doc
 
-Status: **Phase 1 built, stopped at its review point** (#850; findings in §11). Per the CLAUDE.md
+Status: **Phases 1 and 2 built; he is not yet in a match** (#850; findings in §11–12). Per the CLAUDE.md
 workflow this is the plan once agreed; deviations get discussed first.
 
 Scope agreed so far: **stop-and-leave**. He goes behind his net, stops a rimmed
@@ -300,3 +300,35 @@ hash every `keeper_*.gd` under `Scripts/domain/keeper/`, so the new file fails
 it in a match and the keeper they measured is unchanged. They are left
 failing on this branch rather than restamped: Phase 3 changes him for real,
 and the fields are regenerated once, then (hours of machine time).
+
+## 12. Phase 2: the trip
+
+Agreed after §11: a forward skate, the forechecker priced from his skating,
+and the four fields left red until Phase 3.
+
+- **The stride** (`KeeperGlide.striding`, `KeeperMotor.go_to(..., stride)`):
+  ahead of him up to 5.5 m/s (`DEFAULT_GOALIE_STRIDE_SPEED_M_S`), built past
+  his T-push at a skater's thrust; the motor turns him the way he goes and
+  onto his facing as he arrives. Both numbers are feel constants.
+- **The way round the cage** (`KeeperRim.skate`): by the post and the back
+  corner, skated on through. `tests/instruments/keeper/test_rim_trip.gd`
+  times it; `trip_time` prices it no more than 0.12 s under
+  and 0.3 s over what the motor takes (`test_keeper_rim.gd`); the under
+  side is inside the least read any tier sets out with.
+- **The forechecker** (`KeeperRim.their_time`): what he has toward the puck
+  now, built to top speed at a skater's thrust.
+- **The cage as a wall** needs no new code: `GameRules.push_out_of_net`, the
+  skaters' own, applied to him by the controller while he is on this trip
+  (Phase 3). The way itself stays clear of it (`test_keeper_rim.gd`).
+- **Not done here, moved to Phase 3:** the held stick, which is the
+  controller's (`KeeperSave.poke`).
+
+**The table now** (45 rims a tier, the forechecker skating at 6 m/s as it is
+released): Hard and Normal go for 4, Easy for 2. He takes an uncontested rim
+at 14–20 m/s from 14–20 m out, and stays for a 26 m/s rim from close in (not
+set in time) and for nearly any rim with a forechecker already in the zone
+(not home in time). Whether that is bold enough is a playtest question.
+
+`render-keeper-strip.sh rim_trip` draws the trip. Its cameras sit in front
+of the net, so he is small behind it: enough to see the turn, the strides
+and the way back, not enough to judge the stride's legs.

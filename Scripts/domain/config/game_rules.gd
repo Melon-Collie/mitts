@@ -568,6 +568,11 @@ const DEFAULT_GOALIE_REACTION_DELAY_S: float = 0.13
 const DEFAULT_GOALIE_T_PUSH_SPEED_M_S: float = 3.8
 const DEFAULT_GOALIE_SHUFFLE_SPEED_M_S: float = 2.0
 const DEFAULT_GOALIE_DEPTH_SPEED_M_S: float = 2.2
+# Striding forward out of his net to play a puck (KeeperGlide's stride): above
+# his T-push, well under a skater's top speed, in forty pounds of gear over
+# the few metres he ever goes; built up no harder than a skater's thrust.
+const DEFAULT_GOALIE_STRIDE_SPEED_M_S: float = 5.5
+const DEFAULT_GOALIE_STRIDE_ACCEL_M_S2: float = 8.0
 # How fast a push ramps to its top speed, on the keeper's footwork and in
 # AIGoalieModel (GoalieSkillProfile's lateral_accel_mps2 at Hard). The ramp is the window a hard cut in tight beats.
 const DEFAULT_GOALIE_LATERAL_ACCEL_M_S2: float = 14.0

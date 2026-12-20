@@ -53,6 +53,7 @@ const SCENARIOS: Array = [
 	["sequence", 0.0, SEQUENCE],
 	["low_ready", 0.0, LOW_READY],
 	["goals", 0.0, GOALS],
+	["rim_trip", 0.0, RIM_TRIP],
 	["stick_reach", 0.0, STICK_REACH],
 	["track", 0.0, TRACK],
 	["save_glove", Vector2(-0.75, 0.95), SAVE],
@@ -118,6 +119,11 @@ const LOW_READY_HOLD_S: float = 0.4
 # his feet in the middle), each given once he is at the last, making whatever
 # moves KeeperRoute picks; drawn as SEQUENCE is.
 const GOALS: int = -9
+# KeeperMotor striding from the top of his crease round the post to where he
+# stands for a rim behind the cage, then home to that post (KeeperRim.skate,
+# asked at the planner's rate); drawn as SEQUENCE is.
+const RIM_TRIP: int = -30
+const RIM_TRIP_STAND := Vector2(0.58, 2.63)
 # KeeperMotor down, a pad asked out (KeeperPadOut) at rest, kept out through a
 # slide it leads and a scoot, gathered back for a slide the other way, and out
 # to the other side; drawn as SEQUENCE is.
@@ -283,6 +289,8 @@ func _record(spot: Vector2, kind: int) -> Array:
 		return _record_low_ready()
 	if kind == GOALS:
 		return _record_goals()
+	if kind == RIM_TRIP:
+		return _record_rim_trip()
 	if kind == PAD_OUT:
 		return _record_pad_out()
 	if kind == KNEE_SHUFFLE:
@@ -662,6 +670,36 @@ func _record_goals() -> Array:
 	return out
 
 
+func _record_rim_trip() -> Array:
+	var motor := KeeperMotor.new()
+	motor.z = -CreaseRules.ARC_RADIUS
+	var home: Vector2 = motor.post.overlap_spot(Vector2(GameRules.NET_HALF_WIDTH, 0.0), 1.0)
+	var facing: float = KeeperPositioning.facing(RIM_TRIP_STAND, RIM_TRIP_STAND + Vector2(1.0, 0.5))
+	var out: Array = []
+	var tick: int = 0
+	var idle: int = 0
+	var back: bool = false
+	while not back or idle < SETTLE_FRAMES * SEQUENCE_FRAME_EVERY:
+		if tick % PLANNER_EVERY == 0:
+			if back:
+				KeeperRim.skate(motor, home, 0.0, 1.0)
+			else:
+				KeeperRim.skate(motor, RIM_TRIP_STAND, facing, 1.0)
+		if tick % SEQUENCE_FRAME_EVERY == 0:
+			var p := KeeperPose.new()
+			motor.pose(p)
+			out.append([p, Vector3(motor.x, 0.0, motor.z), KeeperFootwork.Phase.PUSH, 0.0, tick * DT, motor.yaw])
+		motor.step(DT)
+		tick += 1
+		if motor.is_idle():
+			idle += 1
+			if not back and idle >= SETTLE_FRAMES * SEQUENCE_FRAME_EVERY:
+				print("[keeper_strip] set behind the net at t %.3f" % (tick * DT))
+				back = true
+				idle = 0
+	return out
+
+
 # Each step: the side his pad is asked out to, his goal down, and how long
 # the step is given.
 func _record_pad_out() -> Array:
@@ -795,11 +833,11 @@ func _process(_delta: float) -> bool:
 		var kind: int = int(_scenarios[_scenario_i][2])
 		for post: Node3D in _posts:
 			post.visible = kind == SLIDE_TO_POST or kind == RVH_DROP_IN or kind == RVH_FROM_SLIDE \
-					or kind == RVH_PUSH_OFF or kind == SEQUENCE or kind == GOALS or kind == PAD_OUT or kind == KNEE_SHUFFLE or kind == TRACK or kind == SAVE or kind == SAVE_TIGHT \
+					or kind == RVH_PUSH_OFF or kind == SEQUENCE or kind == GOALS or kind == RIM_TRIP or kind == PAD_OUT or kind == KNEE_SHUFFLE or kind == TRACK or kind == SAVE or kind == SAVE_TIGHT \
 					or kind == SAVE_FAR or kind == COVER
 		_frames = _record(spot, kind)
 		_views = _views_for(absf(target), kind == KeeperFootwork.Move.C_CUT or kind == DROP_AND_RISE)
-		if kind == SEQUENCE or kind == GOALS or kind == PAD_OUT or kind == KNEE_SHUFFLE or kind == TRACK or kind == SAVE or kind == SAVE_TIGHT or kind == SAVE_FAR \
+		if kind == SEQUENCE or kind == GOALS or kind == RIM_TRIP or kind == PAD_OUT or kind == KNEE_SHUFFLE or kind == TRACK or kind == SAVE or kind == SAVE_TIGHT or kind == SAVE_FAR \
 				or kind == COVER:
 			_views = [_views[0], _views[2]]
 		_shots = []

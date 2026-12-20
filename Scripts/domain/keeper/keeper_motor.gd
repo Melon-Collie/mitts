@@ -103,16 +103,18 @@ func _init() -> void:
 # Be on his feet at `spot` facing `facing`, or down at `spot` (`on` Rest.DOWN);
 # on his feet, the spot moving at `velocity`, or skated to however far it is
 # (`skate`: he goes at once, whichever way it lies, turning as he goes, and
-# stops on it).
+# stops on it); `stride`, skated to striding, turned the way he goes until he
+# has to turn onto `facing` to be on it as he gets there.
 func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector2.ZERO,
-		skate: bool = false) -> void:
+		skate: bool = false, stride: bool = false) -> void:
 	_queue.clear()
 	_goal = true
 	route.rest = on
 	route.spot = spot
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
-	_skate = skate and on == Rest.FEET
+	_skate = (skate or stride) and on == Rest.FEET
+	glide.striding = stride and on == Rest.FEET
 	_spot_since = 0.0
 	_retarget()
 
@@ -517,7 +519,7 @@ func _step_glide(dt: float) -> void:
 	x = glide.x
 	z = glide.z
 	var turn: float = PIVOT_RATE_RAD_S * dt
-	var body: float = _turned_toward(yaw + lead, route.facing, turn)
+	var body: float = _turned_toward(yaw + lead, _striding_toward(), turn)
 	yaw = _turned_toward(yaw, body, turn)
 	lead = wrapf(body - yaw, -PI, PI)
 	if absf(lead) < 1e-6:
@@ -526,6 +528,18 @@ func _step_glide(dt: float) -> void:
 		yaw = route.facing
 		if glide.is_settled():
 			_mover = Mover.NONE
+
+
+# The turn his body is brought to as he glides: the goal's facing, or striding
+# the way to its spot while that is further off than he strides in the time
+# the turn from there onto the facing takes.
+func _striding_toward() -> float:
+	if not glide.striding:
+		return route.facing
+	var at := Vector2(x, z)
+	var heading: float = KeeperPositioning.facing(at, route.spot)
+	var turn_s: float = absf(wrapf(route.facing - heading, -PI, PI)) / PIVOT_RATE_RAD_S
+	return heading if at.distance_to(route.spot) > turn_s * glide.stride_speed else route.facing
 
 
 # Down from a glide, its speed carried: into the butterfly as a low save drops

@@ -57,6 +57,8 @@ var t_push_speed: float = GameRules.DEFAULT_GOALIE_T_PUSH_SPEED_M_S
 var c_cut_speed: float = GameRules.DEFAULT_GOALIE_DEPTH_SPEED_M_S
 var shuffle_speed: float = GameRules.DEFAULT_GOALIE_SHUFFLE_SPEED_M_S
 var accel: float = GameRules.DEFAULT_GOALIE_LATERAL_ACCEL_M_S2
+var stride_speed: float = GameRules.DEFAULT_GOALIE_STRIDE_SPEED_M_S
+var stride_accel: float = GameRules.DEFAULT_GOALIE_STRIDE_ACCEL_M_S2
 
 var x: float = 0.0
 var z: float = 0.0
@@ -79,6 +81,10 @@ var _brake: float = 0.0
 var _turn: float = 0.0
 # Whether a stroke is under way, gaining him speed until it has what it was for.
 var _stroking: bool = false
+# Whether he strides: forward, the way he faces, he skates up to stride_speed,
+# built past a T-push's at stride_accel, and what a turn leaves him going
+# faster than its way allows his edges take off, not the turn itself.
+var striding: bool = false
 
 
 # Whether he is on `spot`, moving with it.
@@ -125,14 +131,18 @@ func step(dt: float, spot: Vector2, spot_velocity: Vector2, yaw: float) -> void:
 		# Speeding up along the way he goes is his push; anything else his
 		# edges.
 		pushing = change.dot(velocity) >= 0.0 or velocity.length() < MATCHED_M_S
-		velocity += change.limit_length((accel if pushing else edge) * dt)
-		velocity = velocity.limit_length(maxf(t_push_speed, spot_velocity.length()))
+		var push: float = stride_accel if striding and velocity.length() >= t_push_speed else accel
+		velocity += change.limit_length((push if pushing else edge) * dt)
+		velocity = velocity.limit_length(maxf(stride_speed if striding else t_push_speed, spot_velocity.length()))
 		# Limited onto `want` exactly, the dot product can round a hair under it,
 		# and the stroke would follow `want` back down as the gap closes.
 		if (velocity - spot_velocity).dot(dir) >= want - _REACHED_M_S:
 			_stroking = false
 	var mine_now: Vector2 = velocity.rotated(yaw)
-	mine_now.y = clampf(mine_now.y, -c_cut_speed, c_cut_speed)
+	if striding:
+		mine_now = _held_to_his_ways(mine_now, edge * dt)
+	else:
+		mine_now.y = clampf(mine_now.y, -c_cut_speed, c_cut_speed)
 	velocity = mine_now.rotated(-yaw)
 	var moved: Vector2 = 0.5 * (was + velocity) * dt
 	x += moved.x
@@ -168,6 +178,34 @@ func step(dt: float, spot: Vector2, spot_velocity: Vector2, yaw: float) -> void:
 			_strokes += 1
 			_phase = fmod(_phase, 1.0) if _drive > 0.0 else 0.0
 			_take_form()
+
+
+# `mine` (his own frame, −y ahead of him) brought toward what each way allows
+# him striding: ahead the stride's speed, across the T-push's, back the
+# C-cuts'; by no more than `most`, his edges' work in a tick.
+func _held_to_his_ways(mine: Vector2, most: float) -> Vector2:
+	var held := Vector2(clampf(mine.x, -t_push_speed, t_push_speed), clampf(mine.y, -stride_speed, c_cut_speed))
+	return mine.move_toward(held, most)
+
+
+# How long striding takes him to a spot `d` away from rest, stopped on it: a
+# T-push's start, the stride built on it, and the edge stop.
+func stride_time(d: float) -> float:
+	if d <= 0.0:
+		return 0.0
+	var edge: float = accel * GameRules.GOALIE_EDGE_STOP_DECEL_RATIO
+	var start: float = minf(t_push_speed, stride_speed)
+	var started_m: float = start * start / (2.0 * accel)
+	# The peak he reaches: the stride's top, or where building up meets the stop.
+	var peak_sq: float = (d - started_m + start * start / (2.0 * stride_accel)) \
+			/ (0.5 / stride_accel + 0.5 / edge)
+	if peak_sq < start * start:
+		var low: float = sqrt(d / (0.5 / accel + 0.5 / edge))
+		return low / accel + low / edge
+	var peak: float = minf(sqrt(peak_sq), stride_speed)
+	var built_m: float = started_m + (peak * peak - start * start) / (2.0 * stride_accel)
+	var glided_m: float = maxf(d - built_m - peak * peak / (2.0 * edge), 0.0)
+	return start / accel + (peak - start) / stride_accel + glided_m / peak + peak / edge
 
 
 # The next stroke's form, from the way he is going now.
@@ -257,3 +295,4 @@ func wire(w: KeeperWire) -> void:
 	_brake = w.s16(_brake, KeeperWire.MM)
 	_turn = w.s16(_turn, KeeperWire.ANGLE)
 	_stroking = w.bit(_stroking)
+	striding = w.bit(striding)

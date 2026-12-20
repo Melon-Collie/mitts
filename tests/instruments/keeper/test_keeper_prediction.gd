@@ -130,6 +130,7 @@ const NOT_ON_WIRE: Array[String] = [
 	"KeeperFootwork.t_push_speed", "KeeperFootwork.shuffle_speed", "KeeperFootwork.c_cut_speed",
 	"KeeperFootwork.accel",
 	"KeeperGlide.t_push_speed", "KeeperGlide.c_cut_speed", "KeeperGlide.shuffle_speed", "KeeperGlide.accel",
+	"KeeperGlide.stride_speed", "KeeperGlide.stride_accel",
 	"KeeperLowReady._low", "KeeperLowReady._ready", "KeeperLowReady._skel",
 	"KeeperPadOut.out_s", "KeeperPadOut._down", "KeeperPadOut._out",
 	"KeeperHandsLow.speed_m_s", "KeeperHandsLow._skel",
