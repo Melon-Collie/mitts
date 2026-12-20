@@ -67,7 +67,8 @@ const _INSEAM: Array[Vector3] = [
 ]
 
 # Each leg below the crotch, bind space: (y, radius, its swell to the outside,
-# its swell to the back), with the knee guard's cap through the sock, the calf,
+# its swell to the back), with the knee guard's cap through the sock, its shell
+# down the shin, the calf,
 # and the ring's blend over (thigh, knee, sock). The breezers flare a little to
 # their hem, which turns in under itself to the sock; the sock runs over the
 # shin guard's cap, down the calf and into the skate's collar. The knee folds
@@ -92,9 +93,13 @@ const _LEG_RINGS: Array[Vector4] = [
 	Vector4(-0.780, 0.076, 0.0, 0.0),
 ]
 const _KNEE_CAP: Array[float] = [
-	0.0, 0.0, 0.0, 0.0, 0.0, 0.006, 0.016, 0.024, 0.020, 0.012, 0.004, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.010, 0.028, 0.042, 0.036, 0.022, 0.008, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+# The guard's shell down the front of the shin, wider round the leg than the
+# cap and stopping short of the skate's tongue.
+const _SHIN: Array[float] = [
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.004, 0.010, 0.014, 0.014, 0.012, 0.008, 0.003, 0.0]
 const _CALF: Array[float] = [
-	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.004, 0.008, 0.007, 0.004, 0.0, 0.0, 0.0]
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.004, 0.010, 0.016, 0.015, 0.009, 0.003, 0.0, 0.0]
 const _LEG_BLEND: Array[Vector3] = [
 	Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0),
 	Vector3(0.7, 0.3, 0.0), Vector3(0.35, 0.65, 0.0), Vector3(0, 1, 0),
@@ -294,7 +299,8 @@ static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Arr
 		for j: int in sides:
 			var phi: float = lerpf(top_phi[j], offset + step * float(j), even)
 			var r: float = s.y + s.z * sin(phi) + s.w * cos(phi) \
-					+ _KNEE_CAP[i] * maxf(-cos(phi), 0.0) ** 3 + _CALF[i] * maxf(cos(phi), 0.0) ** 2
+					+ _KNEE_CAP[i] * maxf(-cos(phi), 0.0) ** 3 + _SHIN[i] * maxf(-cos(phi), 0.0) ** 2 \
+					+ _CALF[i] * maxf(cos(phi), 0.0) ** 2
 			ids.append(b.vertex(Vector3(axis.x + side * sin(phi) * r, s.x, cos(phi) * r),
 					ring_binds, ring_weights))
 		rings.append(ids)
