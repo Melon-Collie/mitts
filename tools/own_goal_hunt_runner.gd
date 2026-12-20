@@ -81,8 +81,13 @@ func _describe(reg: PlayerRegistry, peer_id: int) -> String:
 			var view: WorldSnapshot = (rec.controller as AIController).perceived_snapshot
 			if view != null and view.skater_states.has(peer_id):
 				seen = view.skater_states[peer_id].blade_contact_world
-			out += " state=%s mode=%s mouse=(%.2f,%.2f) aim=(%.2f,%.2f) blade=(%.2f,%.2f) seen_blade=(%.2f,%.2f) intent=%s win=%s dec=%s" % [
+			var one_touch: SkaterAgentOneTouch = sm.get("_one_touch")
+			var held: String = ("shoot " if input.shoot_held else "") \
+					+ ("slap " if input.slap_held else "") + ("brake " if input.brake else "") \
+					+ ("swing" if one_touch.swinging else "")
+			out += " state=%s mode=%s mouse=(%.2f,%.2f) aim=(%.2f,%.2f) blade=(%.2f,%.2f) seen_blade=(%.2f,%.2f) held=[%s] intent=%s win=%s dec=%s" % [
 					state_name, mode_name, m.x, m.z, aim.x, aim.z, blade.x, blade.z, seen.x, seen.z,
+					held.strip_edges(),
 					agent.debug_intent(), agent.debug_winner(),
 					agent.debug_last_decision().replace("\n", " / ")]
 	return out
