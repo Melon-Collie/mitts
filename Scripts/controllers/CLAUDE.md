@@ -359,9 +359,7 @@ driven by the start's dig (`push_dig`, eased as `_start_pump`) at
 the dig as the stride's own pump comes on. Without the puck the start takes the
 bottom hand off the stick altogether (`_start_release`), so the free arm pumps
 and the top hand carries the stick alone; a carrier, a shot and a tied stick
-keep both hands on. `start_release_omega` sits inside what
-`test_body_stays_smooth` passes: slower and the hand is still off through a
-stop, faster and a reversal snatches it.
+keep both hands on.
 
 ### Where the hands hold the stick
 
