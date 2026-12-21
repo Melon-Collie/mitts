@@ -18,12 +18,17 @@ const FLOOR: float = 0.35
 const _RINGS: int = 3
 const _RAYS_A_RING: int = 8
 const _WELD_PER_M: float = 10000.0
+const _NATIVE: StringName = &"NativeBodyAO"
 
 
 # Writes the occlusion of `arrays` (one triangle surface, bind space) into its
 # colours' alpha, 1 where the vertex is open; `in_arm` says whether a zone
 # (UV2.x) is an arm's, and `unshaded` whether it is left open whatever covers it.
-static func bake(arrays: Array, in_arm: Callable, unshaded: Callable) -> void:
+static func bake(arrays: Array, in_arm: Callable, unshaded: Callable,
+		use_native: bool = true) -> void:
+	if use_native and ClassDB.class_exists(_NATIVE):
+		_bake_native(arrays, in_arm, unshaded)
+		return
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
@@ -39,12 +44,6 @@ static func bake(arrays: Array, in_arm: Callable, unshaded: Callable) -> void:
 		for c: int in 3:
 			group.append(verts[indices[t + c]])
 		faces[arm[indices[t]]] = group
-	var occluders: Array[TriangleMesh] = []
-	for group: PackedVector3Array in faces:
-		var tm := TriangleMesh.new()
-		if not group.is_empty():
-			tm.create_from_faces(group)
-		occluders.append(tm)
 	# Corners at one place share one value, read off their faces' mean facing,
 	# so the shade runs unbroken across the faces that meet there.
 	var welded: Dictionary = {}
@@ -54,6 +53,12 @@ static func bake(arrays: Array, in_arm: Callable, unshaded: Callable) -> void:
 		var key := Vector4i(roundi(p.x), roundi(p.y), roundi(p.z), arm[i])
 		keys.append(key)
 		welded[key] = (welded.get(key, Vector3.ZERO) as Vector3) + normals[i]
+	var occluders: Array[TriangleMesh] = []
+	for group: PackedVector3Array in faces:
+		var tm := TriangleMesh.new()
+		if not group.is_empty():
+			tm.create_from_faces(group)
+		occluders.append(tm)
 	var shade: Dictionary = {}
 	for i: int in verts.size():
 		var key: Vector4i = keys[i]
@@ -67,6 +72,24 @@ static func bake(arrays: Array, in_arm: Callable, unshaded: Callable) -> void:
 			shade[key] = _open(occluders[arm[i]], faces[arm[i]].is_empty(), verts[i], facing)
 		colors[i].a = shade[key]
 	arrays[Mesh.ARRAY_COLOR] = colors
+
+
+# The bake above in NativeBodyAO (native/README.md), which the code above is
+# the reference for; the two Callables are asked once a zone.
+static func _bake_native(arrays: Array, in_arm: Callable, unshaded: Callable) -> void:
+	var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var zone_count: int = 0
+	for zone: Vector2 in zones:
+		zone_count = maxi(zone_count, int(round(zone.x)) + 1)
+	var arm_zone := PackedByteArray()
+	var unshaded_zone := PackedByteArray()
+	for zone: int in zone_count:
+		arm_zone.append(1 if in_arm.call(zone) else 0)
+		unshaded_zone.append(1 if unshaded.call(zone) else 0)
+	var kernel: RefCounted = ClassDB.instantiate(_NATIVE)
+	arrays[Mesh.ARRAY_COLOR] = kernel.call(&"bake", arrays[Mesh.ARRAY_COLOR],
+			arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], zones, arrays[Mesh.ARRAY_INDEX],
+			arm_zone, unshaded_zone, _WELD_PER_M, REACH_M, _BIAS_M, FLOOR, _RINGS, _RAYS_A_RING)
 
 
 # How open the point `p` facing `n` is, FLOOR..1: cosine-spread rays over its
