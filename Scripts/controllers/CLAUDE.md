@@ -187,6 +187,11 @@ Things the split alone would get wrong, handled where noted:
   over while the skater is still gaining speed. `test_gait_step_events.gd`
   holds the shape.
 - **The glide is the remainder.**
+- **The sit goes down at once and comes up slowly**
+  (`SkaterSkatingCoordinator._let_up`, `sit_let_up_omega`). Each state brings
+  its own sit, and through a change of state one fades before the next has
+  come on. Followed exactly, a skater pivoting from backward to forward bobs
+  up mid-turn and sinks again.
 - **The weights ease on springs, not lags** (`EaseRules`, critically damped,
   ω = `OMEGA_PER_RATE` × the blend speed): the mix, effort, the loaded stance
   and the stroke's intensity, and the stance layer's blend. A lag answers a

@@ -63,7 +63,7 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "back", "warm": 240, "step": 12},
 	# Skating backward, then the cursor swung down-ice along the travel: the
 	# pivot to forward.
-	{"name": "pivot", "warm": TURN_AT + 24, "step": 7},
+	{"name": "pivot", "warm": TURN_AT + 24, "step": 14},
 	# Space + D tapped once from a standstill with the cursor up-ice: one
 	# shuffle step, closed after the key lets go.
 	{"name": "shuffle", "warm": 2, "step": 7},

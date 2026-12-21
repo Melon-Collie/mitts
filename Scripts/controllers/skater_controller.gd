@@ -700,6 +700,7 @@ var pivot_stride_fade: float = 0.85   # stride suppression while engaged — piv
 var pivot_stance: float = 0.8         # stance floor — the step-around needs bent knees
 var pivot_mohawk_deg: float = 50.0    # lead-skate external rotation at the transit's middle (heel-to-heel V); negative mirrors the lead choice
 var pivot_blend_speed: float = 8.0    # engage/release ease of the whole read
+var sit_let_up_omega: float = 4.0     # rad/s the skating sit is let up at; it goes down at once
 # Locomotion states (LocomotionRules, SkaterLocomotion): the physics' own split
 # of the stick against travel, crossfaded.
 var locomotion_blend_speed: float = 8.0  # ease rate of the state weights

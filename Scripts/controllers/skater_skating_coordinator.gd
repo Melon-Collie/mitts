@@ -172,6 +172,8 @@ var _psi_rate: float = 0.0
 var _pivot_engaged: bool = false
 var _pivot_sense: float = 1.0
 var _pivot_blend: float = 0.0
+var _sit_held: float = 0.0
+var _sit_held_rate: float = 0.0
 var _pivot_dwell: float = 0.0
 # The mohawk V's yaw per leg (the pivot block in _align_to_travel).
 var _pivot_yaw_l: float = 0.0
@@ -317,6 +319,8 @@ func reset_to_rest() -> void:
 	_pivot_engaged = false
 	_pivot_sense = 1.0
 	_pivot_blend = 0.0
+	_sit_held = 0.0
+	_sit_held_rate = 0.0
 	_pivot_dwell = 0.0
 	pivot_hold = 0.0
 	_pivot_yaw_l = 0.0
@@ -437,6 +441,8 @@ func apply(delta: float) -> void:
 					deg_to_rad(_controller.stride_sit_max_deg)) / deg_to_rad(_controller.stance_hip_deg)
 			stance = maxf(stance, lerpf(stance, reach_sit, authored))
 
+	stance = _let_up(stance, delta)
+
 	# ── Stance and pose ────────────────────────────────────────────────────────
 	var width: float = 0.0
 	if active:
@@ -506,6 +512,21 @@ func apply(delta: float) -> void:
 # bare max turns a corner the frame a floor fading with speed crosses a sit
 # deepening with the stroke, and the knees halt mid-extension there. The band
 # closes with the floor, so no floor moves nothing.
+# The locomotion's sit, gone down into at once and let up out of slowly: one
+# state's sit fades before the next one's has come on (backward into a stride
+# through a pivot), and followed exactly he bobs up between them.
+func _let_up(sit: float, delta: float) -> float:
+	if sit >= _sit_held:
+		_sit_held = sit
+		_sit_held_rate = 0.0
+		return sit
+	var omega: float = _controller.sit_let_up_omega
+	var was: float = _sit_held
+	_sit_held = EaseRules.critical_x(was, _sit_held_rate, sit, omega, delta)
+	_sit_held_rate = EaseRules.critical_v(was, _sit_held_rate, sit, omega, delta)
+	return _sit_held
+
+
 static func _sat_on_floor(sit: float, floor_sit: float) -> float:
 	var band: float = minf(_FLOOR_EASE, floor_sit)
 	var over: float = floor_sit - sit
