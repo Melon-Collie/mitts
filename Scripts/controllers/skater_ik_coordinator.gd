@@ -90,6 +90,8 @@ var _pump_hold: float = 1.0
 # what the arms pump by before the stroke has any strength.
 var _start_pump: float = 0.0
 var _start_pump_vel: float = 0.0
+var _start_let_go: float = 0.0
+var _start_let_go_vel: float = 0.0
 # The drawn top hand's swing round the blade that holds the drawn shaft out of
 # the body (_shaft_clearance; UpperBody's frame), its rate, and the legs' joints
 # it reads.
@@ -1150,6 +1152,7 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	release = maxf(release, smoothstep(_BH_IN_TRUNK_M.x, _BH_IN_TRUNK_M.y, _behind_trunk(
 			Vector3(grip_target_xz.x, grip_y, grip_target_xz.y), side)))
 	release = maxf(release, _hold_share() * _wrist_lets_go(delta, wrist_short, _shooting()))
+	release = maxf(release, _start_release(delta))
 	if _defends_one_handed():
 		release = 1.0
 	# The spring carries its state frame to frame: a non-finite frame lands the
@@ -1284,6 +1287,25 @@ func _free_hand_swing(side: float) -> Vector3:
 			_start_pump * _controller.start_free_hand_swing_gain), 0.0,
 			maxf(_controller.start_free_hand_swing_gain, 1.0))
 	return _controller.bh_free_hand_swing_arm * (side * sin(_skating.stride_phase) * drive)
+
+# With no puck to mind, a start's dig takes the bottom hand off the stick to
+# pump: the share of the hold it lets go, eased slower than the dig it reads. A
+# shot and a tied stick keep the hand on.
+func _start_release(delta: float) -> float:
+	var free: bool = not (_controller.has_puck or _shooting() or _skater.stick_tied) \
+			and tracking()
+	var target: float = _hold_share() * smoothstep(_controller.start_release_dig.x,
+			_controller.start_release_dig.y, _start_pump) if free else 0.0
+	if delta <= 0.0 or not (is_finite(_start_let_go) and is_finite(_start_let_go_vel)):
+		_start_let_go = target if delta < 0.0 else _start_let_go
+		_start_let_go_vel = 0.0
+		return _start_let_go
+	var eased: Vector4 = BalanceRules.spring_step(Vector2(_start_let_go, 0.0),
+			Vector2(_start_let_go_vel, 0.0), Vector2(target, 0.0),
+			_controller.start_release_omega, delta)
+	_start_let_go = clampf(eased.x, 0.0, 1.0)
+	_start_let_go_vel = eased.z
+	return _start_let_go
 
 # A start's first pushes come before the stroke has any strength, and they are
 # its hardest, so the arms pump by the dig as well: eased, since the dig is

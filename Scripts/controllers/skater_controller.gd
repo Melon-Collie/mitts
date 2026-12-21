@@ -414,7 +414,11 @@ var stride_hand_pump_m: Vector3 = Vector3(0.035, 0.01, 0.0)
 # the stride's: the hands drive across the body with each of the first steps.
 var start_hand_pump_m: Vector3 = Vector3(0.16, 0.025, 0.0)
 # A let-go hand's swing at a start's full dig, as a share of its full-stride swing.
-var start_free_hand_swing_gain: float = 1.3
+var start_free_hand_swing_gain: float = 1.0
+# The eased dig (0..1) over which a start without the puck takes the bottom
+# hand off the stick: on at x, fully off at y.
+var start_release_dig: Vector2 = Vector2(0.15, 0.4)
+var start_release_omega: float = 10.0      # rad/s that hand comes off and goes back on
 var start_pump_omega: float = 25.0        # rad/s the start's pump eases on and off
 # How quickly the bottom hand lets go and takes hold (rad/s, critically damped):
 # about a third of a second either way.

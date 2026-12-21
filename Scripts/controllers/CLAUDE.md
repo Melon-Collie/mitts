@@ -356,7 +356,12 @@ every claim reads never takes it. A start pumps harder than a stride: its
 first steps come before the stroke has any strength, so the same swing is also
 driven by the start's dig (`push_dig`, eased as `_start_pump`) at
 `start_hand_pump_m`, and a let-go bottom hand swings by it too. It fades with
-the dig as the stride's own pump comes on.
+the dig as the stride's own pump comes on. Without the puck the start takes the
+bottom hand off the stick altogether (`_start_release`), so the free arm pumps
+and the top hand carries the stick alone; a carrier, a shot and a tied stick
+keep both hands on. `start_release_omega` sits inside what
+`test_body_stays_smooth` passes: slower and the hand is still off through a
+stop, faster and a reversal snatches it.
 
 ### Where the hands hold the stick
 
