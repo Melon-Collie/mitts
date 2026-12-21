@@ -60,7 +60,7 @@ const SCENARIOS: Array[Dictionary] = [
 	# The same stop from where it digs in to standing: the sit and the rise out.
 	{"name": "stopend", "warm": 212, "step": 12},
 	# The stick held back with the cursor up-ice: skating backward, C-cuts.
-	{"name": "back", "warm": 240, "step": 12},
+	{"name": "back", "warm": 240, "step": 5},
 	# Skating backward, then the cursor swung down-ice along the travel: the
 	# pivot to forward.
 	{"name": "pivot", "warm": TURN_AT + 24, "step": 14},

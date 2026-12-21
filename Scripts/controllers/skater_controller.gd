@@ -729,10 +729,10 @@ var shuffle_stance: float = 1.6          # stance floor — skated low, for the 
 # stroke amplitude. The blades stay on the ice: each push sweeps out and ahead
 # and curls back in, drawing the C.
 var backward_stance: float = 1.6         # the least a backward skater sits (× stance_hip_deg): hips low, chest up
-var ccut_out_m: float = 0.26             # how far out the C bulges
-var ccut_front_m: float = 0.20           # how far ahead of the hips it ends
+var ccut_out_m: float = 0.36             # how far out the C bulges
+var ccut_front_m: float = 0.26           # how far ahead of the hips it ends
 var ccut_return_share: float = 0.25      # how much of the bulge the return keeps, close to centre
-var ccut_toe_deg: float = 25.0           # toe out as the C starts, in as it ends
+var ccut_toe_deg: float = 35.0           # toe out as the C starts, in as it ends
 var backpedal_chest_deg: float = 4.0     # chest-up trunk pitch over the C-cuts
 # Glide enrichment: coasting (no keys) sways weight edge-to-edge, and a carve
 # released into a glide exits the turn weighted on its outside leg.
