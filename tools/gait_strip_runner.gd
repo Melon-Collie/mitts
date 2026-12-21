@@ -46,6 +46,8 @@ const SCENARIOS: Array[Dictionary] = [
 	# The same arc once the crossover has committed: one whole over-step and the
 	# push under it.
 	{"name": "crossover", "warm": 300, "step": 14},
+	# The loaded stance held through the same arc: the tight turn.
+	{"name": "tightturn", "warm": 208, "step": 12},
 	# The stick held across travel: the edges turn the skater with no thrust.
 	{"name": "turn90", "warm": 200, "step": 10},
 	# Keyboard: D alone, then W+D, from straight up-ice.
@@ -268,6 +270,10 @@ func _steer(input: InputState) -> void:
 		"turn45", "crossover":
 			if turning:
 				move = (travel + right).normalized()
+		"tightturn":
+			if turning:
+				move = (travel + right).normalized()
+				input.stance_held = true
 		"turn90":
 			if turning:
 				move = right

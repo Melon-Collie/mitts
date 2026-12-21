@@ -549,6 +549,8 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 		const double split = 0.5 * c.tight_turn_lead_m * tight_in;
 		r_dz -= split;
 		l_dz += split;
+		l_dx -= c.tight_turn_spread_m * std::abs(tight_in);
+		r_dx += c.tight_turn_spread_m * std::abs(tight_in);
 		push_reach = maxd(push_reach, std::abs(tight_in) * 0.5 * c.tight_turn_lead_m);
 	}
 

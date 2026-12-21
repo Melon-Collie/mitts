@@ -335,6 +335,8 @@ func strokes(delta: float, travel: Vector2) -> void:
 		var split: float = 0.5 * c.tight_turn_lead_m * tight_in
 		r_dz -= split
 		l_dz += split
+		l_dx -= c.tight_turn_spread_m * absf(tight_in)
+		r_dx += c.tight_turn_spread_m * absf(tight_in)
 		push_reach = maxf(push_reach, absf(tight_in) * 0.5 * c.tight_turn_lead_m)
 
 	# Carve: both skates down at hip width, the inside one leading; the lean

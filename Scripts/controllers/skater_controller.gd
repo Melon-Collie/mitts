@@ -669,8 +669,9 @@ var hockey_stop_stagger_m: float = 0.05  # the skate on the travel side a little
 var hockey_stop_stance: float = 2.5      # the stop's sit (× stance_hip_deg): low over the edges
 # Tight turn (the stance with the travel curving): two blades dug in under a
 # deep sit, inside skate leading, no crossovers — the bank does the leaning.
-var tight_turn_stance: float = 0.9       # stance floor while digging the turn
+var tight_turn_stance: float = 2.3       # the turn's sit (× stance_hip_deg): low over both edges
 var tight_turn_lead_m: float = 0.30      # inside skate leads the outside one
+var tight_turn_spread_m: float = 0.08    # each skate out past its hip
 # Hip-to-travel alignment — the lower body yaws toward the direction of
 # MOTION (torso keeps facing the cursor) so the legs stride along travel
 # instead of flailing through the crossover/backward blends whenever cursor

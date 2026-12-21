@@ -205,7 +205,8 @@ their joint offsets on that. Every state but the glide is authored that way
 (`SkaterLocomotion.authored`): the stride (`_stride_path`, below), the crossover (`_crossover_path`, the stride's
 phase law with its own landings: the outside skate lands crossed over and
 pushes back out, the inside one pushes under the body, so they cross every
-step), the carve and the tight turn (both down, the inside skate leading), the
+step), the carve and the tight turn (both down, the inside skate leading; the
+tight turn sits to `tight_turn_stance` on a base `tight_turn_spread_m` wider), the
 hockey stop (`_stop_path`, both planted wide along travel with the hips sitting
 back of them, turned square across it; it sits to `hockey_stop_stance`, deeper
 than a stride's reach asks, and once dug in is held down to
