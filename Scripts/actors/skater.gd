@@ -331,6 +331,9 @@ var forearm_twist_max_deg: float = 80.0
 # Natural frequency of the lean's spring: a held lean arrives in ~1 s, and
 # side-to-side steering shows as a few degrees. Eased softly into the cap.
 var balance_omega: float = 4.0
+# The spring's rate while he brakes into a stop: a stop is thrown, the weight
+# set back against it ahead of the edges, where a turn's lean is fallen into.
+var balance_stop_omega: float = 6.5
 var balance_lean_cap_deg: float = 20.0
 # Share of the lean the trunk keeps, the rest taken back above the hips: the
 # legs carry the edge angle and the shoulders stay nearer the stick.

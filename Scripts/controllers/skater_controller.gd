@@ -658,7 +658,7 @@ var faceoff_draw_window: float = 1.0
 var hockey_stop_min_speed: float = 3.0   # m/s floor — no stop pose from a shuffle
 var hockey_stop_max_yaw_deg: float = 70.0  # lower-body turn cap across travel
 # The stop as where its skates go (SkaterLocomotion._stop_path), metres.
-var hockey_stop_spread_m: float = 0.10   # each skate out past its hip: a wide base along travel
+var hockey_stop_spread_m: float = 0.11   # each skate out past its hip: a wide base along travel
 var hockey_stop_lead_m: float = 0.28     # both skates set toward travel: the hips sit back of them
 var hockey_stop_stagger_m: float = 0.05  # the skate on the travel side a little ahead
 var hockey_stop_stance: float = 0.9      # stance floor while stopping (deep knees)
@@ -2643,8 +2643,11 @@ func _advance_balance(tick_start_velocity: Vector3, delta: float) -> void:
 				Vector2(skater.velocity.x, skater.velocity.z).dot(back),
 				backpedal_lean_speed, backpedal_lean_share)
 		target = BalanceRules.balance_tilt(accel, deg_to_rad(skater.balance_lean_cap_deg))
+	var stopping: bool = skater.brake_intent and knockdown_timer <= 0.0 \
+			and Vector2(tick_start_velocity.x, tick_start_velocity.z).length() \
+			>= hockey_stop_min_speed
 	var s: Vector4 = BalanceRules.spring_step(skater.balance_tilt(), balance_tilt_vel,
-			target, skater.balance_omega, delta)
+			target, skater.balance_stop_omega if stopping else skater.balance_omega, delta)
 	var tilt := Vector2(s.x, s.y)
 	balance_tilt_vel = Vector2(s.z, s.w)
 	var held: Vector2 = _held_by_the_boards(tilt)
