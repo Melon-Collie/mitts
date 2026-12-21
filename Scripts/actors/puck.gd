@@ -871,6 +871,12 @@ func apply_goalie_clear(goalie: Goalie, velocity: Vector3) -> void:
 	linear_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie, null, linear_velocity.length())
 
+# A goalie stopping a rim (KeeperController): his blade on the boards kills the
+# loose puck where it meets it, a touch of his gear as any contact with it is.
+func apply_goalie_stop(goalie: Goalie) -> void:
+	linear_velocity = Vector3.ZERO
+	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie, null, 0.0)
+
 # Stick-lift strip: unlike a poke (which squirts the puck off the blade contact),
 # a lifted stick just leaves the puck where it was being carried — so it keeps
 # travelling in the carrier's direction at the carrier's speed, as if the carry

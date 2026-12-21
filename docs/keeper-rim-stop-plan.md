@@ -1,6 +1,6 @@
 # Keeper: stopping a rim behind the net — Design Doc
 
-Status: **Phases 1 and 2 built; he is not yet in a match** (#850; findings in §11–12). Per the CLAUDE.md
+Status: **Phases 1–3 built: he stops rims in a match, offline-tested by suite only; the bots do not yet expect him and the measured fields are due a regeneration** (#850; findings in §11–13). Per the CLAUDE.md
 workflow this is the plan once agreed; deviations get discussed first.
 
 Scope agreed so far: **stop-and-leave**. He goes behind his net, stops a rimmed
@@ -332,3 +332,28 @@ set in time) and for nearly any rim with a forechecker already in the zone
 `render-keeper-strip.sh rim_trip` draws the trip. Its cameras sit in front
 of the net, so he is small behind it: enough to see the turn, the strides
 and the way back, not enough to judge the stride's legs.
+
+## 13. Phase 3: in the match
+
+- **The mode** (`KeeperController._rim`: HOME, OUT, BACK). At the planner's
+  rate, a loose puck last carried by one of theirs, with no shot being read,
+  is put to `KeeperRim.plan`; while he is out neither the fetch, the cover
+  nor the brain runs. Out, he keeps to the side he took and is not asked
+  again whether he is set in time (`plan`'s `going`); he turns back when the
+  path stops being a rim on his side, a stick of theirs gets to it upstream,
+  he could no longer be home, a teammate has it first, or a shot is read.
+- **The stop**: within his poke's reach of the meet his stick goes out to it
+  (`KeeperSave.poke`) and is held; the puck coming onto the blade is stopped
+  dead (`Puck.apply_goalie_stop`, a goalie touch, so an icing is off) and he
+  goes home by the same way round. The puck he left is not fetched or
+  covered until someone carries it.
+- **The cage** is solid to him on the trip (`GameRules.push_out_of_net`).
+- **The wire**: the mode, its side and the two flags go with the keeper's
+  state; the plan's outputs are scratch.
+- `tests/unit/controllers/test_keeper_stops_a_rim.gd` plays it with the live
+  keeper and puck: stopped, left, home; he stays with a forechecker on it or
+  when the puck was last ours.
+
+**Still open:** the four measured fields (shot, rebound, screen, tip) hash
+the keeper's sources and are red until regenerated; Phase 4 (the bots'
+mirror, the soak, the link).

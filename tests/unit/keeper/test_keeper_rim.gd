@@ -31,7 +31,7 @@ func before_each() -> void:
 
 
 func _plan(opponents: PackedVector2Array = PackedVector2Array(), mates: PackedVector2Array = PackedVector2Array(),
-		read_s: float = READ_S, going: bool = false) -> bool:
+		read_s: float = READ_S, going: float = 0.0) -> bool:
 	# Each of them at top speed toward centre ice's end of the rink, as _man's is.
 	var moving := PackedVector2Array()
 	moving.resize(opponents.size())
@@ -87,9 +87,9 @@ func test_a_puck_that_does_not_rim_through_is_not_his() -> void:
 func test_a_puck_in_the_air_behind_the_net_is_not_his() -> void:
 	var from := Vector2(5.0, 3.0)
 	var along := Vector2(-15.0, 0.0)
-	_rim.plan(from, REST, along, 0.0, _motor, PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s, false)
+	_rim.plan(from, REST, along, 0.0, _motor, PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s)
 	assert_ne(_rim.why, KeeperRim.Why.NO_RIM, "on the ice it is a rim")
-	_rim.plan(from, 1.0, along, 3.0, _motor, PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s, false)
+	_rim.plan(from, 1.0, along, 3.0, _motor, PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), READ_S, _stick_m_s)
 	assert_eq(_rim.why, KeeperRim.Why.NO_RIM, "in the air it is not")
 
 
@@ -99,7 +99,7 @@ func test_he_has_to_be_set_first_with_his_read_to_spare() -> void:
 	assert_gt(spare, READ_S)
 	assert_false(_plan(PackedVector2Array(), PackedVector2Array(), spare + 0.02), "not by his read: he stays")
 	assert_eq(_rim.why, KeeperRim.Why.NOT_SET)
-	assert_true(_plan(PackedVector2Array(), PackedVector2Array(), spare + 0.02, true), "once going, on")
+	assert_true(_plan(PackedVector2Array(), PackedVector2Array(), spare + 0.02, _rim.side), "once going, on")
 
 
 func test_a_stick_of_theirs_upstream_cuts_it_off() -> void:

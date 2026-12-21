@@ -59,30 +59,40 @@ func _init() -> void:
 # moving at `velocity` (`rise` upward), from where `motor` has him, with
 # `opponents` where they are, `moving` as they are, and `mates` where they
 # are; his read of the play `read_s`, his stick's speed out `stick_m_s`;
-# `going` if he already has.
+# `going` the side he is already out on for it (0 not yet). Out, he keeps to
+# that side and is not asked again whether he is set in time: the price of
+# getting set is for a trip not begun, and with the puck nearly on his blade
+# it would call him late where he stands.
 func plan(puck: Vector2, height: float, velocity: Vector2, rise: float, motor: KeeperMotor,
 		opponents: PackedVector2Array, moving: PackedVector2Array, mates: PackedVector2Array, read_s: float,
-		stick_m_s: float, going: bool) -> bool:
+		stick_m_s: float, going: float = 0.0) -> bool:
 	why = Why.NO_RIM
 	if velocity.length_squared() < MIN_SPEED_M_S * MIN_SPEED_M_S:
 		return false
 	var near: int = _walk(puck, height, velocity, rise)
-	if near < 0:
-		return false
-	var far: int = _crossing(near + 1, -signf(_path[near].x))
-	if far < 0:
-		return false
 	_best = -INF
-	_weigh(near, motor, opponents, moving, stick_m_s)
-	_weigh(far, motor, opponents, moving, stick_m_s)
+	if going != 0.0:
+		var meet: int = _passes(going)
+		if meet < 0:
+			return false
+		_weigh(meet, motor, opponents, moving, stick_m_s)
+	else:
+		if near < 0:
+			return false
+		var far: int = _crossing(near + 1, -signf(_path[near].x))
+		if far < 0:
+			return false
+		_weigh(near, motor, opponents, moving, stick_m_s)
+		_weigh(far, motor, opponents, moving, stick_m_s)
 	if KeeperFetch.their_time(blade, mates) < puck_s:
 		why = Why.OURS
 		return false
-	if set_margin_s - (0.0 if going else read_s) <= 0.0:
+	var read: float = read_s if going == 0.0 else 0.0
+	if going == 0.0 and set_margin_s - read <= 0.0:
 		why = Why.NOT_SET
 	elif cut_margin_s <= 0.0:
 		why = Why.CUT_OFF
-	elif home_margin_s - (0.0 if going else read_s) <= 0.0:
+	elif home_margin_s - read <= 0.0:
 		why = Why.NOT_HOME
 	else:
 		why = Why.GOES
@@ -249,6 +259,18 @@ func _crossing(from: int, s: float) -> int:
 		var was: Vector2 = _path[i - 1]
 		var now: Vector2 = _path[i]
 		if now.y > GameRules.NET_DEPTH and was.x * s < MEET_X_M and now.x * s >= MEET_X_M:
+			return i
+	return -1
+
+
+# The first step of the path across MEET_X_M on side `s` behind the cage,
+# either way; −1 for none. Where he is out for it: the puck is by then often
+# between the two crossings, with no way in left to find.
+func _passes(s: float) -> int:
+	for i: int in range(1, STEPS):
+		var was: float = _path[i - 1].x * s - MEET_X_M
+		var now: float = _path[i].x * s - MEET_X_M
+		if _path[i].y > GameRules.NET_DEPTH and was * now <= 0.0 and was != now:
 			return i
 	return -1
 
