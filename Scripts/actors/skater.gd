@@ -1125,7 +1125,8 @@ func _ready() -> void:
 	_connected.setup(self)
 	_connected.build(body, _paint.material,
 			gear_style.jersey_tuck if gear_style != null else GearModelRegistry.TUCK_NONE,
-			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_TUCKED)
+			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_TUCKED,
+			is_left_handed)
 	_shadow.build(body, stick_mesh, blade.get_node_or_null("MeshInstance3D") as MeshInstance3D)
 
 	_uniform = SkaterUniformCoordinator.new()
@@ -1995,8 +1996,7 @@ func set_gear_style(config: GearStyleConfig) -> void:
 		return
 	gear_style = config
 	_arms.apply_gear_meshes()
-	_connected.set_tuck(config.jersey_tuck)
-	_connected.set_tongue(config.skate_tongue)
+	_connected.set_gear(config.jersey_tuck, config.skate_tongue)
 	if _uniform != null:
 		_uniform.refresh_gear_style()
 

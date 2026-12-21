@@ -41,8 +41,10 @@ func setup(skater: Skater) -> void:
 	_skater = skater
 
 
+# `top_right` is the pair of gloves pose() will ask for; a wrong guess builds a
+# mesh nobody draws.
 func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
-		tongue: int = GearModelRegistry.TONGUE_TUCKED) -> void:
+		tongue: int = GearModelRegistry.TONGUE_TUCKED, top_right: bool = true) -> void:
 	_skeleton = skeleton
 	_rests = SkaterConnectedMesh.bind_rests()
 	_neck_foot_in_torso = _rests[SkaterConnectedMesh.Bind.TORSO].affine_inverse() \
@@ -53,21 +55,17 @@ func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
 	_mesh.skeleton = NodePath("..")
 	_skeleton.add_child(_mesh)
 	_mesh.set_instance_shader_parameter(&"flat_from_position", 1.0)
-	_tongue = tongue
-	set_tuck(tuck)
+	_top_right = top_right
+	set_gear(tuck, tongue)
 	_mesh.set_surface_override_material(0, body_material)
 
 
-func set_tuck(tuck: int) -> void:
-	if _mesh == null or tuck == _tuck:
+# Both at once: each mesh is built and shaded on first use (SkaterBodyMesh), so
+# a step through the tuck alone would build one that is never drawn.
+func set_gear(tuck: int, tongue: int) -> void:
+	if _mesh == null or (tuck == _tuck and tongue == _tongue):
 		return
 	_tuck = tuck
-	_remesh()
-
-
-func set_tongue(tongue: int) -> void:
-	if _mesh == null or tongue == _tongue:
-		return
 	_tongue = tongue
 	_remesh()
 
