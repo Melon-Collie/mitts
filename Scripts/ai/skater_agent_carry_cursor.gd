@@ -62,11 +62,6 @@ const CARRY_MAN_TO_BEAT_CLEAR_M: float = AICarrySpace.EVADE_SAFE_CLEAR_MIN_M
 # doesn't flip the carry-aim forward direction every re-eval. Debounce.
 const CARRY_MAN_TO_BEAT_HYSTERESIS_M: float = 0.5 * GameRules.DEFAULT_BLADE_LENGTH_M
 
-# How far off the play line the protect aim may swing the body. Facing chases
-# the carry cursor, so aiming straight at a seam on the far hip spins the carrier
-# out of the play; capped at side-on, the body turns just enough to interpose and
-# the blade's ~157° reach cone extends to the seam from there. Feel tunable.
-const CARRY_PROTECT_MAX_TURN_DEG: float = 90.0
 # Rate (1/s) the shield blend eases toward the carrier mirror's raw protect_gain /
 # protect_offset (~125 ms time constant), so a defender crossing the screen filter
 # (a hard on/off) ramps the blade instead of snapping it. Feel tunable.
@@ -263,14 +258,14 @@ func carry_aim(snapshot: WorldSnapshot, self_pos: Vector3, carrier: AIRoleCarrie
 		protect_dir.y = 0.0
 		if protect_dir.length_squared() > 0.0025:
 			# Shield with REACH, not a spin: clamp how far the protect aim swings off
-			# the play line (CARRY_PROTECT_MAX_TURN_DEG). The body turns only to
+			# the play line (AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG). The body turns only to
 			# side-on to interpose; the blade ROM covers the rest of the seam.
 			var prot2 := Vector2(protect_dir.x, protect_dir.z).normalized()
 			var fwd2 := Vector2(forward_dir.x, forward_dir.z)
 			if fwd2.length_squared() > 0.0001:
 				fwd2 = fwd2.normalized()
 				var turn: float = fwd2.angle_to(prot2)
-				var max_turn: float = deg_to_rad(CARRY_PROTECT_MAX_TURN_DEG)
+				var max_turn: float = deg_to_rad(AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG)
 				if absf(turn) > max_turn:
 					prot2 = fwd2.rotated(signf(turn) * max_turn)
 			var protect_target: Vector3 = self_pos \

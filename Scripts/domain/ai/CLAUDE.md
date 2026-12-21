@@ -1539,6 +1539,21 @@ reaches back into what remains.
     the puck on the back hip against any checker in front — on neither a shot nor
     a pass. A beaten / behind man is filtered out (`PROTECT_SCREEN_BEHIND_M`), so
     the carrier squares up the instant it clears its man.
+  - **A rolled move is priced with the puck where the hands will hold it**
+    (`AICarrierRolledKeep`): presented toward the net while that carry is sure,
+    else the better of presented and shielded — the carry-handle swung away
+    from the nearest man, no further than the protect aim swings
+    (`AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG`), held off the boards and the
+    goal line as the cursor is. A move won on its shielded odds publishes that
+    hold (`AICarrierCarrySearch.shield_offset`) and the carrier's protect read
+    takes it whole, so the stick goes where the move was priced. Never price
+    the moves presented alone: a defender riding goal-side of the carrier is
+    on the presented puck's side, every move reads as a certain loss from a
+    stick and a half out, and with nothing left to compare but the turnover's
+    cost the carrier skates to the corner, the cheapest ice to lose it on
+    (`test_container_duel_keeps_the_puck.gd`). And never price the shield
+    without holding it: the carrier then skates past the man behind a shield
+    his stick has not put up.
   - **Every answer to pressure is a rolled move.** The carry search prices its
     hard cuts and its BRAKE (the stop that lets a committed checker's sweep fly
     past) by the same rollout as every other input; no separate maneuver
@@ -1892,7 +1907,7 @@ reaches back into what remains.
   `AICarryRollout`'s seven held inputs, skated a second toward it through the
   movement physics, the facing rule and the body's containment, and priced on
   where that leaves him — the arrival value there or the destination's carried
-  on, × the keep odds along the rolled path (`_rolled_safety`), − the strip
+  on, × the keep odds along the rolled path (`AICarrierRolledKeep.along`), − the strip
   cost. The chosen input is the carrier's stick until the next re-eval: what is
   priced is what is skated. Never price a near move by a straight line and a
   closed-form clock — that is what let a carrier plan spots it could not reach.

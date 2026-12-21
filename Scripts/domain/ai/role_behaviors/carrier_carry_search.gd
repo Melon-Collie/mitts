@@ -25,6 +25,9 @@ var destination: Vector3 = Vector3.INF
 # The near move that won (AICarryRollout.Move, -1 for standing still); its input
 # is rollout.stick / brake / cursor at that index, and `anchor` is where it ends.
 var move: int = -1
+# Where the winning move was priced holding the puck off the body as he stands,
+# when that is shielded; ZERO when it is presented.
+var shield_offset: Vector3 = Vector3.ZERO
 var rollout := AICarryRollout.new()
 # Where the winning move plans to release, its best shot on the way being what
 # it is worth, and that shot's worth now; INF / 0 when it is worth more carried
@@ -54,8 +57,11 @@ var _dest_arrival: Array[float] = []
 var _wheel: AICarrierWheel
 # A carrier with no caps of its own skates the league body.
 var _league_caps := AISkaterCaps.new()
-# Where the last _rolled_safety read strips the puck (INF when it keeps it).
-var _strip_point: Vector3 = Vector3.INF
+# Reads every rolled move's keep odds.
+var _keep: AICarrierRolledKeep
+# Whether each first move's keep odds are the shielded carry's, index-matched
+# by AICarryRollout.Move.
+var _move_shielded: Array[bool] = []
 # How many of each first move's path samples are skated (reach_short_of_net),
 # index-matched by AICarryRollout.Move.
 var _move_reach: Array[int] = []
@@ -77,8 +83,6 @@ const OZ_RETREAT_LINE_BUFFER_M: float = GameRules.DEFAULT_STICK_LENGTH_M + 1.0
 # Opponents projected to a carry's arrival.
 var _scratch_opponents_path: Array[Vector3] = []
 
-# Opponents projected to the start of a rolled path's later pieces.
-var _scratch_opponents_cont: Array[Vector3] = []
 # Opponents where the second step starts, a first move's horizon from now.
 var _scratch_opponents_ply2: Array[Vector3] = []
 
@@ -141,6 +145,8 @@ func _candidate_ice_legal(candidate: Vector3, allow_behind: bool) -> bool:
 func _init(field: AICarrierField) -> void:
 	_field = field
 	_wheel = AICarrierWheel.new(field)
+	_keep = AICarrierRolledKeep.new(field)
+	_move_shielded.resize(AICarryRollout.MOVE_COUNT)
 	_move_reach.resize(AICarryRollout.MOVE_COUNT)
 	_move_path_pos.resize(AICarryRollout.MOVE_COUNT)
 	_move_path_value.resize(AICarryRollout.MOVE_COUNT)
@@ -312,6 +318,8 @@ func search(ctx: RoleContext, shoot_now_score: float) -> void:
 	anchor = best_pos
 	raw_value = best_score
 	move = best_move
+	shield_offset = _keep.shield_offset(ctx) if best_move >= 0 and _move_shielded[best_move] \
+			else Vector3.ZERO
 	plan_release_pos = _move_path_pos[best_move] if best_move >= 0 else Vector3.INF
 	plan_release_value = _move_path_value[best_move] if best_move >= 0 else 0.0
 
@@ -370,6 +378,7 @@ func _score_destination(ctx: RoleContext, i: int, our_goalie: Vector3, behind_ne
 func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool,
 		caps: AISkaterCaps, dest_arrival: float) -> void:
 	_move_reach[m] = 0
+	_move_shielded[m] = false
 	_move_path_pos[m] = Vector3.INF
 	_move_path_value[m] = 0.0
 	if not _move_legal(ctx, rollout, m, ctx.self_pos):
@@ -385,7 +394,7 @@ func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool
 	var bound: float = _prune_bound_for(m, _beam_prune_bound)
 	if AICarrierField.kept_ceiling(decay) <= bound:
 		return
-	var safety: float = _rolled_safety(ctx, rollout, m, ctx.self_pos, _field.opponents, reach)
+	var safety: float = _keep.along(ctx, rollout, m, ctx.self_pos, _field.opponents, reach)
 	if AICarrierField.kept_ceiling(decay, safety) <= bound:
 		return
 	var path_now: float = _path.best_on_path(_field, ctx, rollout, m, ctx.self_pos,
@@ -394,16 +403,26 @@ func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool
 	_field.project_opponents(t0, _scratch_opponents_path)
 	var worth: float = _end_worth(ctx, end, rollout.reach_vel(m, reach, ctx.self_pos), t0,
 			caps, dest_arrival, _path_end_arrival(ctx))
-	if path_shot > worth:
-		worth = path_shot
-		_move_path_pos[m] = _path.best_pos
-		_move_path_value[m] = path_now
-	var cost: float = 0.0
-	if safety < 1.0 and _strip_point.is_finite():
-		cost = _field.turnover_cost(_strip_point, 1.0 - safety)
-		cost += _field.counter_exposure_cost(ctx, _strip_point, 1.0 - safety, end,
-				our_goalie)
+	var cost: float = _loss_cost(ctx, safety, end, our_goalie)
 	var total: float = worth * decay * safety - cost
+	if path_shot > worth:
+		# A release on the way leaves the presented puck: the move is the shielded
+		# carry or the planned shot, whichever is worth more.
+		var shielded_total: float = total if _keep.shielded else -INF
+		_keep.present()
+		var plan_cost: float = _loss_cost(ctx, _keep.presented, end, our_goalie)
+		var plan_total: float = path_shot * decay * _keep.presented - plan_cost
+		if plan_total >= shielded_total:
+			safety = _keep.presented
+			worth = path_shot
+			cost = plan_cost
+			total = plan_total
+			_move_path_pos[m] = _path.best_pos
+			_move_path_value[m] = path_now
+		else:
+			_move_shielded[m] = true
+	else:
+		_move_shielded[m] = _keep.shielded
 	_beam_pos.append(end)
 	_beam_total.append(total)
 	_beam_dest.append(worth)
@@ -414,6 +433,16 @@ func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool
 	_beam_move.append(m)
 	if total > _beam_prune_bound:
 		_beam_prune_bound = total
+
+
+# What losing the puck along the move last read by _keep costs, at keep odds
+# `safety`: the turnover where it is stripped and the counter it opens.
+func _loss_cost(ctx: RoleContext, safety: float, end: Vector3, our_goalie: Vector3) -> float:
+	if safety >= 1.0 or not _keep.strip_point.is_finite():
+		return 0.0
+	return _field.turnover_cost(_keep.strip_point, 1.0 - safety) \
+			+ _field.counter_exposure_cost(ctx, _keep.strip_point, 1.0 - safety, end,
+					our_goalie)
 
 
 # The arrival value at the end of the move the path was just read along, when
@@ -535,64 +564,16 @@ func _carry_on_value(ctx: RoleContext, m1: int, our_goalie: Vector3,
 		var lost: float = _rollout2.lost_ceiling(m, start, reach, ctx.attacking_goal_pos)
 		if AICarrierField.kept_ceiling(worth, -1.0, lost) <= best:
 			continue
-		var safety: float = _rolled_safety(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach)
+		var safety: float = _keep.along(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach)
 		if AICarrierField.kept_ceiling(worth, safety, lost) <= best:
 			continue
 		var move_value: float = worth * safety
-		if safety < 1.0 and _strip_point.is_finite():
-			move_value -= _field.turnover_cost(_strip_point, 1.0 - safety)
-			move_value -= _field.counter_exposure_cost(ctx, _strip_point, 1.0 - safety,
+		if safety < 1.0 and _keep.strip_point.is_finite():
+			move_value -= _field.turnover_cost(_keep.strip_point, 1.0 - safety)
+			move_value -= _field.counter_exposure_cost(ctx, _keep.strip_point, 1.0 - safety,
 					_rollout2.reach_pos(m, reach), our_goalie)
 		best = maxf(best, move_value)
 	return best
-
-
-# The odds of keeping the puck along rolled move `m` of `roll` from `from`,
-# against the defence at the move's start `opps` (moving at the field's
-# velocities) — carry_safety's regimes on each leg of the skated path: the
-# meeting band against the defence at the leg's start, a moving puck at every
-# interior sample, a dwelling one with the arrival lunge at the end, each sample
-# read at its own time into the move. Leaves where the earliest uncertain leg
-# strips it in _strip_point.
-func _rolled_safety(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
-		opps: Array[Vector3], reach: int = AICarryRollout.SAMPLES) -> float:
-	var goal: Vector3 = ctx.attacking_goal_pos
-	var prev: Vector3 = AICarrierField.puck_pos_at(from, goal)
-	var t_prev: float = 0.0
-	var keep: float = 1.0
-	_strip_point = Vector3.INF
-	for k: int in reach:
-		var p: Vector3 = AICarrierField.puck_pos_at(roll.sample(m, k), goal)
-		var t: float = AICarryRollout.HORIZON_S * float(k + 1) / AICarryRollout.SAMPLES
-		var leg_t: float = t - t_prev
-		var leg := Vector2(p.x - prev.x, p.z - prev.z)
-		var leg_len: float = leg.length()
-		var dir: Vector2 = leg / leg_len if leg_len > 0.001 else Vector2.ZERO
-		var leg_opps: Array[Vector3] = opps
-		if t_prev > 0.0:
-			_scratch_opponents_cont.clear()
-			for i: int in opps.size():
-				_scratch_opponents_cont.append(AITrajectory.predict_at(opps[i],
-						_field.opponent_vels[i], t_prev))
-			leg_opps = _scratch_opponents_cont
-		var piece: float = AICarrySpace.carry_crossing_keep(prev, p, leg_t, leg_opps,
-				_field.opponent_vels, _field.opponent_caps)
-		var last: bool = k == reach - 1
-		var c: float = AICarrySpace.reach_clearance(p, t, opps,
-				_field.opponent_vels, _field.opponent_caps,
-				minf(t, AICarrySpace.CARRY_LUNGE_WINDOW_S) if last else -1.0,
-				dir, leg_len / leg_t)
-		piece = minf(piece, AICarrySpace.clearance_to_safety(c) if last
-				else AICarrySpace.transit_clearance_to_safety(c))
-		if piece < 1.0 and not _strip_point.is_finite():
-			_strip_point = AICarrySpace.carry_strip_point(prev, p, leg_t, leg_opps,
-					_field.opponent_vels, _field.opponent_caps, true)
-		keep = minf(keep, piece)
-		if keep <= 0.0:
-			return 0.0
-		prev = p
-		t_prev = t
-	return keep
 
 
 # One-ply EV of one movement carry candidate — the scoring every non-stand-still
