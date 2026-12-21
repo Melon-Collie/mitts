@@ -61,6 +61,9 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "stopend", "warm": 212, "step": 12},
 	# The stick held back with the cursor up-ice: skating backward, C-cuts.
 	{"name": "back", "warm": 240, "step": 12},
+	# Skating backward, then the cursor swung down-ice along the travel: the
+	# pivot to forward.
+	{"name": "pivot", "warm": TURN_AT + 24, "step": 7},
 	# Space + D tapped once from a standstill with the cursor up-ice: one
 	# shuffle step, closed after the key lets go.
 	{"name": "shuffle", "warm": 2, "step": 7},
@@ -303,6 +306,10 @@ func _steer(input: InputState) -> void:
 		"back":
 			move = -up_ice
 			aim = up_ice
+		"pivot":
+			move = -up_ice
+			# Just off straight behind, where the facing holds, and past the pivot's edge.
+			aim = (Vector2(0.25, 0.0) - up_ice).normalized() if turning else up_ice
 		"shuffle":
 			move = Vector2(1.0, 0.0) if _tick < 6 else Vector2.ZERO
 			aim = up_ice
