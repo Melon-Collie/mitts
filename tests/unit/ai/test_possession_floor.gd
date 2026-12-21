@@ -160,3 +160,13 @@ func test_most_lost_grows_up_the_ice_and_toward_the_net() -> void:
 					"up %.1f near %.1f: further off" % [up, near])
 			assert_lte(v, AIPossessionFloor.MOST_CONTINUATION + 1e-12,
 					"up %.1f near %.1f: never past the most anywhere" % [up, near])
+
+
+func test_a_man_up_pays_for_a_puck_lost_in_their_zone_alone() -> void:
+	for a: float in [-20.0, 0.0, B - 0.01]:
+		assert_eq(AIPossessionFloor.man_up_loss(_at(a), GOAL), 0.0, "a %.2f" % a)
+	for a: float in [B + 0.01, 15.0, G - 0.5, G + 2.0]:
+		for x: float in [0.0, 9.0]:
+			assert_eq(AIPossessionFloor.man_up_loss(_at(a, x), GOAL),
+					AIPossessionFloor.man_up_zone_loss, "a %.2f x %.0f" % [a, x])
+	assert_gt(AIPossessionFloor.man_up_zone_loss, 0.0)

@@ -133,9 +133,9 @@ var _force_tick_pending: bool = false
 var _excluded_peers: Dictionary = {}
 # Whether this team is a man short for a penalty, off the newest snapshot.
 var _short_handed: bool = false
-# Whether we have fewer skaters on the ice than they do, off the snapshot the
-# slots were last elected on.
-var _man_down: bool = false
+# Our skaters on the ice less theirs, off the snapshot the slots were last
+# elected on.
+var _edge: int = 0
 var _team_id_by_peer: Dictionary = {}
 # Live per-peer AISkaterCaps from PlayerRegistry. Empty when unwired (tests) →
 # league default.
@@ -225,8 +225,7 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 			snapshot, team_id, _own_goal_z, _team_id_by_peer, _last_carrier_team)
 	_last_carrier_team = possession.carrier_team
 	state = possession.state
-	var skater_edge: int = _skater_edge(snapshot)
-	_man_down = skater_edge < 0
+	_edge = _skater_edge(snapshot)
 
 	# The shared transition read, before the slot elections so everything
 	# downstream reads ONE answer instead of each bot deriving its own.
@@ -293,7 +292,7 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 	else:
 		# A man down never forechecks: the men it sends deep are the ones the
 		# set shape is already short of.
-		_forechecking = not _man_down and AIForecheckRead.can_forecheck(
+		_forechecking = _edge >= 0 and AIForecheckRead.can_forecheck(
 				forecheck_margin_s, _forechecking, forecheck_depth_margin_s)
 		state = AIPossessionState.State.FORECHECK if _forechecking \
 				else AIPossessionState.State.TRANS_DEFENSE
@@ -319,8 +318,8 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 		slot_assignments = AIRoleSlots5.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
 				prev_assignments, _strong_x, _caps_by_peer, _position_by_peer,
-				_carrier_lane, _kept_zone_labels, skater_edge > 0,
-				_man_down, numbers_up())
+				_carrier_lane, _kept_zone_labels, _edge > 0,
+				_edge < 0, numbers_up())
 	else:
 		slot_assignments = AIRoleSlots.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
@@ -373,7 +372,7 @@ func _elect_zone_carrier_owner(snapshot: WorldSnapshot, prev_assignments: Dictio
 	else:
 		_pressure_owner_peer = AIRoleSlots.carrier_owner(snapshot, team_id, _own_goal_z,
 				_team_id_by_peer, _zone_peers, _caps_by_peer, prev_owner)
-	if _pressure_owner_peer == -1 and state == AIPossessionState.State.DZONE and not _man_down:
+	if _pressure_owner_peer == -1 and state == AIPossessionState.State.DZONE and _edge >= 0:
 		_pressure_owner_peer = AIZoneCoverage.on_carrier(snapshot, team_id, _team_id_by_peer,
 				_strong_x, _own_goal_z, slot_assignments, _zone_peers, prev_owner)
 	if _pressure_owner_peer != -1:
@@ -511,7 +510,7 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 					if prev.get(def_pid, -1) == pid else 0.0
 			if _may_be_handed(zone_slot_by_def[def_pid], pressure_slot, mp, margin) \
 					or AIZoneCoverage.behind_every_holder(snapshot, slot_assignments,
-							_strong_x, _own_goal_z, mp, margin > 0.0, _man_down):
+							_strong_x, _own_goal_z, mp, margin > 0.0, _edge < 0):
 				if not eligible_men.has(def_pid):
 					eligible_men[def_pid] = {}
 				(eligible_men[def_pid] as Dictionary)[pid] = true
@@ -548,9 +547,9 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 # the house for it.
 func _may_be_handed(slot: int, pressure_slot: int, man_pos: Vector3, margin: float) -> bool:
 	if not _one_owns(pressure_slot) and AIZoneCoverage.in_area(
-			pressure_slot, _strong_x, _own_goal_z, man_pos, 0.0, _man_down):
+			pressure_slot, _strong_x, _own_goal_z, man_pos, 0.0, _edge < 0):
 		return true
-	return AIZoneCoverage.in_area(slot, _strong_x, _own_goal_z, man_pos, margin, _man_down)
+	return AIZoneCoverage.in_area(slot, _strong_x, _own_goal_z, man_pos, margin, _edge < 0)
 
 
 # Fills _kept_zone_labels from last tick's labels and partition: a body holding
@@ -708,12 +707,16 @@ func covers_whistled() -> bool:
 
 
 func man_down() -> bool:
-	return _man_down
+	return _edge < 0
+
+
+func man_up() -> bool:
+	return _edge > 0
 
 
 # Whether the puck's owner is the wedge-and-one's one.
 func _one_owns(pressure_slot: int) -> bool:
-	return _man_down and pressure_slot == AIRoleSlots.Slot.ZONE_W_STRONG
+	return _edge < 0 and pressure_slot == AIRoleSlots.Slot.ZONE_W_STRONG
 
 
 # Our skaters on the ice less theirs.
@@ -727,8 +730,7 @@ func _skater_edge(snapshot: WorldSnapshot) -> int:
 
 
 func numbers_up() -> bool:
-	return their_rush_read.is_live \
-			and their_rush_read.numbers != AIRushRead.Numbers.EVEN_OR_UP
+	return their_rush_read.is_live and their_rush_read.numbers != AIRushRead.Numbers.EVEN_OR_UP
 
 
 func get_threat_shoot_base_by_opp() -> Dictionary[int, float]:
@@ -758,7 +760,8 @@ func build_view() -> void:
 	v.carrier_lane_val = _carrier_lane
 	v.team_size_val = team_size
 	v.icing_enforced_val = icing_enforced()
-	v.man_down_val = _man_down
+	v.man_down_val = _edge < 0
+	v.man_up_val = _edge > 0
 	v.covers_whistled_val = covers_whistled()
 	v.numbers_up_val = numbers_up()
 	v.ping_chase_peer_val = ping_directives.chase_peer()

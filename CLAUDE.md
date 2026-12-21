@@ -237,6 +237,17 @@ who played the puck, a summary, and the per-tick trace of any own goal
 `tools/own_goal_hunt.gd` is its free-play sibling: a match left to run, every
 own goal traced.
 
+**To see what a power play is worth, measure it.**
+`.claude/hooks/measure-special-teams.sh [seconds]` plays an all-bot 5v5 under
+NHL rules twice, headless: one side held a man short all match (its right wing
+called for a minor every time it has five on the ice) and even strength. Each
+prints goals, shots on goal and xG a minute a side, the puck's share in each
+end, and how each of the power play's possessions in the zone ended, with a
+line for every one lost: a strip, a release or a loose puck, who had it and
+where (`tools/special_teams_runner.gd`; logs to `.preview/special_teams/`).
+Goals swing several-fold between two runs of the same code; read the shares,
+or run it long.
+
 **To see what the bots do off a faceoff, stage it.** `.claude/hooks/stage-faceoffs.sh
 [size] [draw]` plays an all-bot match headless and whistles a draw at each
 end-zone dot in turn, won clean one way (a center takes it off the drop with the

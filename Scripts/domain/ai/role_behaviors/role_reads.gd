@@ -227,7 +227,7 @@ static func attack_possession(ctx: RoleContext,
 		opponents: Array[Vector3]) -> AIPossessionValue:
 	var poss: AIPossessionValue = ctx.scratch_attack_possession
 	poss.fill(ctx.attacking_goal_pos, opponents, ctx.scratch_opp_vels,
-			ctx.scratch_opp_caps)
+			ctx.scratch_opp_caps, false, ctx.man_up)
 	return poss
 
 

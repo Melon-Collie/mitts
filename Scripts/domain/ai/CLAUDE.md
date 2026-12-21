@@ -799,6 +799,12 @@ is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
   feed from the far side of the net (`_crosses_the_slot`), the seam pass the
   off wing is for. Never set a flank for every feed: from the dot lane the keeper is
   square to it, and the measured shots were worth nothing.
+- **A flank is the carrier's outlet.** A spot of his ice is worth no less than
+  the lane to it × our possession of it kept (`_outlet_value`, the outlet
+  role's read), so with no one-timer on he stands where the pass reaches him
+  and moves when a killer takes the lane. Left on his post whenever no
+  one-timer was worth anything, he stood in the shadow of the man on the puck
+  and the carrier had nobody to give it to.
 - **The point man is the reset first.** Without the puck he stands where a
   teammate's pass back reaches him, then where his shot gets through.
 - **The low man pops out for a flank.** While a teammate carries on a flank,
@@ -807,8 +813,17 @@ is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
   The crash and the tip still come first, and any other carrier has him in
   front. It is a tactical rule, as the one-way valve is, not a priced one.
 
-The carrier's compete is untouched: the shape changes who stands where, and the
-passes are found by the same search.
+**A man up, a puck lost in their zone costs more.** The carrier's compete is
+the ordinary one, with `AIPossessionFloor.man_up_zone_loss` (a feel tunable)
+on top of every turnover in their zone (`AICarrierField.turnover_cost`) and of
+the puck lost where he holds it (`AIPossessionValue.base_at`, a read filled
+`man_up`): the set-up that goes down the ice with the kill's clear. At even
+strength a turnover deep in their zone costs nothing, so a pressured point man
+priced a pass into their box at 1 to 4% beside the open flank. A shot pays
+none of it. Never add it to what the puck is worth kept instead: every shot
+then has to beat the dearer hold, and the power play measured fewer shots and
+fewer goals for a second more of possession. A cost only lowers a total, so
+the searches' turnover bounds (`LEAST_VALUE`, `most_lost`) stand.
 
 ## Covering a man is one behavior, and the role only chooses WHO
 

@@ -114,6 +114,9 @@ var _drive_buf: Array[Vector3] = []
 # What possession of a spot is worth to us (against the opponents) and to them
 # (against our defenders), priced by fill().
 var _ours := AIPossessionValue.new()
+# fill()'s: whether we have more skaters on the ice, and the goal we attack.
+var _man_up: bool = false
+var _attacking_goal: Vector3 = Vector3.ZERO
 var _theirs := AIPossessionValue.new()
 # The keeper's sightline test a screen is read by, at the league's eye height.
 var screen_cfg := GoalieScreenRules.ScreenConfig.new()
@@ -174,8 +177,11 @@ func fill(ctx: RoleContext) -> void:
 			if opp_keeper != null else AIShotOdds.Stance.UPRIGHT
 	# In the zone the carrier reads our possession only of spots in it.
 	_ours.fill(ctx.attacking_goal_pos, opponents, opponent_vels, opponent_caps,
-			AIActionScoring.in_offensive_zone(ctx.self_pos, ctx.attacking_goal_pos))
+			AIActionScoring.in_offensive_zone(ctx.self_pos, ctx.attacking_goal_pos),
+			ctx.man_up)
 	_ours.read_from_puck(ctx.self_pos.z)
+	_man_up = ctx.man_up
+	_attacking_goal = ctx.attacking_goal_pos
 	_theirs.fill(ctx.defending_goal_pos, our_defenders, our_defender_vels, our_defender_caps)
 
 
@@ -267,7 +273,7 @@ func _backing_off_ahead(pos: Vector3, vel: Vector3) -> bool:
 
 # The cost of losing the puck at `loss_point` with probability `loss_prob`: the
 # opponent's possession there (AIPossessionValue), in the odds the carrier's
-# gains are priced in. Their man there `arrive_s` from now, against our side
+# gains are priced in, plus AIPossessionFloor.man_up_loss a man up. Their man there `arrive_s` from now, against our side
 # carried on to then; `rival` (finite), a man of ours standing there then, on
 # top of them, at his caps.
 func turnover_cost(loss_point: Vector3, loss_prob: float, arrive_s: float = 0.0,
@@ -275,11 +281,15 @@ func turnover_cost(loss_point: Vector3, loss_prob: float, arrive_s: float = 0.0,
 	if not loss_point.is_finite() or loss_prob <= 0.0:
 		return 0.0
 	if not rival.is_finite():
-		return loss_prob * _theirs.at(loss_point, arrive_s)
+		return loss_prob * (_theirs.at(loss_point, arrive_s) + _man_up_loss(loss_point))
 	_theirs.push_defender(rival, Vector3.ZERO, rival_caps)
 	var v: float = _theirs.at(loss_point, arrive_s)
 	_theirs.pop_defender()
-	return loss_prob * v
+	return loss_prob * (v + _man_up_loss(loss_point))
+
+
+func _man_up_loss(loss_point: Vector3) -> float:
+	return AIPossessionFloor.man_up_loss(loss_point, _attacking_goal) if _man_up else 0.0
 
 
 # The most `gain × keep − the turnover the rest costs` can be worth when its gain

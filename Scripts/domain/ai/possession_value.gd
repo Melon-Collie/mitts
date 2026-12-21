@@ -55,8 +55,9 @@ const SHARED_ENTRY_SLOTS: int = 4
 # its entries. Round-robin past this many times; a read holds at most one while
 # making four more.
 const PROJECTION_MEMO: int = 8
-# The least at() returns, for either side: losing the puck where the other side's
-# continuation is at its most. A turnover hands the other side its possession,
+# The least at() returns for a side not a man up (fill): losing the puck where
+# the other side's continuation is at its most. A turnover hands the other side
+# its possession,
 # so this is the most a turnover can ever pay the side that loses the puck: the
 # bound the searches' exact prunes add to a total's gains.
 const LEAST_VALUE: float = -AIPossessionFloor.MOST_CONTINUATION
@@ -98,6 +99,8 @@ var _defender_vels: Array[Vector3] = []
 var _defender_caps: Array = []
 # The side's own puck, up the ice (read_from_puck); NAN: not this side's read.
 var _puck_z: float = NAN
+# The side has more skaters on the ice (fill).
+var _man_up: bool = false
 var _entry_spots: Array[Vector3] = []
 var _entry_worth: Array[float] = []   # < 0 until priced (_worth)
 # The most each entry's continuation can read (base_ceiling), its bound until
@@ -155,8 +158,10 @@ var _slot_generation: int = -1
 # spots in the zone may be read. The arrays are read, not copied: refill them in
 # place and call fill() again when the ice changes. push_defender appends to
 # them, so a read that is pushed onto needs its three arrays distinct.
+# `man_up`: the side has more skaters on the ice, and a puck it loses costs it
+# AIPossessionFloor.man_up_loss more.
 func fill(goal: Vector3, defenders: Array[Vector3], defender_vels: Array[Vector3],
-		defender_caps: Array, in_zone_only: bool = false) -> void:
+		defender_caps: Array, in_zone_only: bool = false, man_up: bool = false) -> void:
 	_goal = goal
 	_opp_goal = Vector3(-goal.x, goal.y, -goal.z)
 	_defenders = defenders
@@ -176,6 +181,7 @@ func fill(goal: Vector3, defenders: Array[Vector3], defender_vels: Array[Vector3
 	_entry_opp_t.clear()
 	_entry_opp_gen.clear()
 	_slot = null
+	_man_up = man_up
 	if in_zone_only:
 		return
 	var z: float = signf(goal.z) * (GameRules.BLUE_LINE_Z + ENTRY_LEAD_M)
@@ -264,6 +270,8 @@ func entry_at(pos: Vector3, start_s: float, vel: Vector3, known: float,
 func base_at(pos: Vector3, start_s: float = 0.0, vel: Vector3 = Vector3.ZERO) -> float:
 	var c: float = AIPossessionFloor.continuation(pos, _goal)
 	var c_opp: float = AIPossessionFloor.continuation(pos, _opp_goal)
+	if _man_up:
+		c_opp += AIPossessionFloor.man_up_loss(pos, _goal)
 	var keep: float = AIEvadeRead.evade_safety(pos, vel, _defence_at(start_s), _defender_vels,
 			AIBotMechanics.EVADE_CARRY_HANDLE_M, _defender_caps)
 	_base_keep = keep

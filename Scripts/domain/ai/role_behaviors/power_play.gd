@@ -114,7 +114,9 @@ static func _decide_point(ctx: RoleContext) -> RoleDecision:
 
 # A flank or the bumper: the spot of his ice (`lateral` × `side`, `depths` off
 # the attacked goal line) where the one-timer off our carrier's feed is worth
-# most (AIRoleHighSlot.station_value), his post when none is worth anything.
+# most (AIRoleHighSlot.station_value), his post when none is worth anything. A
+# flank is the carrier's outlet too: a spot is worth no less than the lane to it
+# × our possession of it kept (_outlet_value).
 # Standing on it with a teammate carrying, he is set for that one-timer: a flank
 # (`seam_only`) when the feed crosses the slot and clears the bar a shot is
 # taken over; the bumper when it clears that bar, or when a catch there would
@@ -138,6 +140,8 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 	AIRoleReads.collect_teammates_excluding_self(ctx, teammates)
 	var goalie_pos: Vector3 = AIRoleReads.resolve_opp_goalie_pos(ctx)
 	AIStationSearch.fill_opened_values(ctx, carrier_pos, goalie_pos, opp_positions, teammates)
+	var possession: AIPossessionValue = AIRoleReads.attack_possession(ctx, opp_positions) \
+			if seam_only else null
 
 	var best_pos: Vector3 = Vector3.INF
 	var best_score: float = 0.0
@@ -147,6 +151,8 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 					ctx.attacking_goal_pos.z + ctx.own_goal_dir * depth)
 			var s: float = AIRoleHighSlot.station_value(
 					ctx, c, carrier_pos, goalie_pos, opp_positions, teammates)
+			if possession != null and s > -INF:
+				s = maxf(s, _outlet_value(ctx, possession, carrier_pos, c, opp_positions))
 			if s > best_score:
 				best_score = s
 				best_pos = c
@@ -163,6 +169,18 @@ static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 		d.is_one_timer_ready = _caught_under_a_stick(ctx, carrier_pos, best_pos, opp_states) \
 				or _one_timer_clears_the_bar(ctx, carrier_pos, best_pos, goalie_pos, opp_positions)
 	return d
+
+
+# A pass from our carrier taken at `c` and kept: the odds its lane is open × the
+# continuation there against `opp_positions` (collect_opponents'), plus the
+# switch hysteresis.
+static func _outlet_value(ctx: RoleContext, possession: AIPossessionValue,
+		carrier_pos: Vector3, c: Vector3, opp_positions: Array[Vector3]) -> float:
+	var speed: float = AIPuckLane.expected_pass_speed(carrier_pos, c)
+	var lane: float = AIPuckLane.lane_clear(carrier_pos, c, opp_positions, speed,
+			AIActionScoring.EMPTY_VEC3, ctx.scratch_opp_caps)
+	return lane * possession.base_at(c, carrier_pos.distance_to(c) / speed) \
+			+ AIStationSearch.incumbent_bonus(ctx, c)
 
 
 static func _one_timer_clears_the_bar(ctx: RoleContext, carrier_pos: Vector3, spot: Vector3,
