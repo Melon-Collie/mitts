@@ -1388,6 +1388,7 @@ func _build_role_context(snapshot: WorldSnapshot, self_pos: Vector3,
 		ctx.icing_enforced = _current_strategy.icing_enforced()
 		ctx.covers_whistled = _current_strategy.covers_whistled()
 		ctx.numbers_up = _current_strategy.numbers_up()
+		ctx.man_down = _current_strategy.man_down()
 		var lobby_slot: int = _current_strategy.position_of(_peer_id)
 		ctx.self_is_defense = PlayerRules.is_defense_slot(lobby_slot)
 		ctx.self_home_side = PlayerRules.home_side_x(lobby_slot, _own_goal_dir)
@@ -1409,6 +1410,7 @@ func _build_role_context(snapshot: WorldSnapshot, self_pos: Vector3,
 		ctx.icing_enforced = false
 		ctx.covers_whistled = false
 		ctx.numbers_up = false
+		ctx.man_down = false
 		ctx.self_is_defense = false
 		ctx.self_home_side = 0.0
 	return ctx

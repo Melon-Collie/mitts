@@ -319,7 +319,8 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 		slot_assignments = AIRoleSlots5.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
 				prev_assignments, _strong_x, _caps_by_peer, _position_by_peer,
-				_carrier_lane, _kept_zone_labels, skater_edge > 0)
+				_carrier_lane, _kept_zone_labels, skater_edge > 0,
+				_man_down, numbers_up())
 	else:
 		slot_assignments = AIRoleSlots.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,

@@ -743,6 +743,33 @@ who steers the carrier, with the middle layer the post given up. A man down, NZ_
 deeper than their blue line (`AIRoleNeutralZone.their_line_depth_m`), where at
 even strength it follows the carrier to their circle tops.
 
+**With the puck a man down, it goes down the ice.** A tactical rule, as the
+one-way valve is: the kill wants the clock run, which the scoring currency does
+not price. While the carrier has no break (`RoleContext.numbers_up` false):
+
+- **The clear** (`AICarrierDumpSearch.search_clear`): the dump-in's chipped
+  launches from anywhere short of their zone, each walked and raced as a
+  dump-in is, and the one first played farthest toward their end taken. It is a
+  clear when that is outside our line (`CLEAR_OUT_MARGIN_M`) from our own zone,
+  inside theirs from the neutral zone; an icing, where one is called on us, is
+  none.
+- **When it is fired** (`AIRoleCarrier._pick_commit_phase`): in our own zone as
+  soon as one exists; in the neutral zone once a stick is on him
+  (`clear_pressured`, their blade on him inside the forecheck's first-play
+  clock) or he has reached the red line. Free short of it he carries: that is
+  the clock running. With no clear to make, a pressured carrier plays the
+  ordinary compete and a free one keeps it.
+- **Nobody goes with it** (`AIRoleSlots5._kill_possession_specs`): breaking
+  out, the outlets less the stretch man; past our zone a pair on our line
+  (`DBACK_L/R`, a forward filling for a D who carries) and the rest SUPPORT
+  from behind the puck.
+- **A break is played.** With the numbers the carrier's compete is the
+  ordinary one, and one forward goes with him (`LANE_L`, in their zone
+  `NET_FRONT`); the pair still holds our line.
+
+`tests/slow/ai/test_penalty_kill_clear.gd` runs a pressured killer in his
+corner, one alone up high and one free in the neutral zone.
+
 ### A man up, their zone is a 1-3-1
 
 A 5v5 team with more skaters on the ice than the other (counted as `man_down`
@@ -1739,8 +1766,9 @@ reaches back into what remains.
   saves and it stays live, so where a cover is whistled (`RoleContext.covers_whistled`, NHL and Arcade) it is the
   faceoff in his zone, priced as an icing's: the coin flip for their
   possession of the dot, nothing for ours (`_cover_value`), never their
-  skater's puck where he stopped it. There is
-  still no defensive-zone clear — a carrier in our own end with nothing worth
+  skater's puck where he stopped it. At even
+  strength there is no defensive-zone clear (a man down there is: "A man
+  down, the shape is a wedge and one") — a carrier in our own end with nothing worth
   keeping the puck for keeps it, protects, takes the hit, or moves it with a
   qualified pass, the rim included, and the next re-eval looks
   again (`AIRoleCarrier._pick_commit_phase`'s `retention_hopeless` branch).

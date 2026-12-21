@@ -450,6 +450,21 @@ The bots learn each rule in the phase that adds it.
     has fewer bodies than posts). A man down, that forward goes no further up
     the ice than their blue line and steers from there
     (`AIRoleNeutralZone.their_line_depth_m`).
+  - **With the puck it clears** (decided 2026-12-21, after playtest: the
+    killers "try too hard to play offense"). In our zone the carrier sends it
+    down the ice at the first clear that gets out; past it he skates it to
+    centre while nobody is on him and dumps it in, or dumps it the moment a
+    stick is on him. Nobody goes with it: a pair holds our line and the rest
+    stay behind the puck. Only a break (the rush read's numbers) is attacked,
+    by the carrier and one forward (`AICarrierDumpSearch.search_clear`,
+    `AIRoleSlots5._kill_possession_specs`).
+  - **Measured** in the duel harness, four Hard killers against five Hard
+    attackers (*slow* `test_penalty_kill_clear.gd`), against the code before
+    it: a defenseman in his corner with a forechecker a stride off was
+    stripped and the puck never left the zone, and now it is out in 0.8 s and
+    down to their end boards; a forward free in the neutral zone released it
+    3.4 m short of centre and it was played 19 m up, and now he carries past
+    the red line and it reaches their end boards.
   - **Measured** the same way, the attackers breaking out from behind their
     net: no killer was in their zone on any set-shape tick, the high man
     averaged 10 m from the carrier and 13 m from our line, and the three were
