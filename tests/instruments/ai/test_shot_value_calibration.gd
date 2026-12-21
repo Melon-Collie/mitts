@@ -172,7 +172,7 @@ static func _spots() -> Array[Vector2]:
 # `spread` radians from `release`.
 static func _odds_at(patterns: PackedStringArray, li: int, i: int, spread: float,
 		release: Vector3, goal: Vector3) -> float:
-	var sigma_m: float = spread * maxf(Vector2(release.x, release.z - goal.z).length(), 0.5)
+	var sigma_m: float = AIShotOdds.crossing_sigma_m(release, goal, spread)
 	return AIShotOdds.interval_odds(
 			AIShotOdds.decode_intervals(patterns[AIShotOdds.LOFTS.size() + li]),
 			AIShotOdds.aim_x(i), sigma_m)
