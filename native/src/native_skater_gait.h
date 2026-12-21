@@ -215,7 +215,7 @@ private:
 	void shuffle_path(double w, const godot::Vector2 &dir, double side);
 	void sense_step(const godot::Vector2 &facing, const godot::Vector2 &intent, bool brake);
 	double engaged() const;
-	void stance_of(double s);
+	void stance_of(double s, double along);
 	void ease_mix(double delta);
 	void sample_velocity(double delta, const godot::Vector3 &vel);
 	void clear_strokes();

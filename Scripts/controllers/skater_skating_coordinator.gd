@@ -441,6 +441,11 @@ func apply(delta: float) -> void:
 					deg_to_rad(_controller.stride_sit_max_deg)) / deg_to_rad(_controller.stance_hip_deg)
 			stance = maxf(stance, lerpf(stance, reach_sit, authored))
 
+	# The turning side is the way the travel curves; skating backward that is
+	# his other side.
+	var going := Vector2(_skater.velocity.x, _skater.velocity.z).normalized()
+	var ahead: Vector3 = -_skater.global_transform.basis.z
+	turn_lead *= clampf(2.0 * going.dot(Vector2(ahead.x, ahead.z).normalized()), -1.0, 1.0)
 	stance = _let_up(stance, delta)
 
 	# ── Stance and pose ────────────────────────────────────────────────────────

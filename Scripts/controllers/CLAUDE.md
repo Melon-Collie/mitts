@@ -175,6 +175,14 @@ Things the split alone would get wrong, handled where noted:
   carry it by travel's share of the hips' forward axis, never its sign: with
   the cursor ahead and the momentum swung behind, travel crosses the hips and
   a sign swaps the skates in a frame. `test_gait_turn_continuity.gd` holds both.
+- **Backward, the crossover is the same stroke run the other way.** Driving
+  backward through a turn is a crossover too, a coasted one stays in the
+  C-cuts. The turn's side is the travel's, so against hips that face the
+  other way the legs swap, and the pushes go ahead of the hips instead of
+  behind (`strokes`, by travel's share of the hips' forward axis, which is
+  zero side-on, so a pivot passes through no crossover at all). It sits to
+  `backward_stance`, and the shoulders' lead (`turn_lead`) turns over with it.
+  `test_backward_crossover.gd`.
 - **The cadence is the stroking states' own.** The stride phase advances at the
   stroking states' rate averaged over them alone, so a crossover sharing the
   mix with a carve fades in amplitude, never in tempo.

@@ -416,6 +416,12 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 			const double back = maxd(-along, 0.0);
 			out.skid = back * back;
 			out.backward = 1.0 - out.skid;
+			if (turning != 0.0) {
+				out.side = sgn(turning);
+			}
+			out.crossover = out.backward * clampd(std::abs(turning), 0.0, 1.0)
+					* smoothstep01(maxd(along, 0.0) * mind(intent.length(), 1.0) / DRIVE_FULL);
+			out.backward -= out.crossover;
 			break;
 		}
 		const double stick = mind(intent.length(), 1.0);
@@ -521,7 +527,8 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 
 	w = mix.crossover;
 	if (w > 0.001) {
-		crossover_path(w, sgn(cross_signed), amp, s, s_opp, cs, cs_opp);
+		const double fore = clampd(along * 2.0, -1.0, 1.0);
+		crossover_path(w * std::abs(fore), sgn(cross_signed * fore), amp * sgn(fore), s, s_opp, cs, cs_opp);
 	}
 
 	w = mix.shuffle;
@@ -576,7 +583,7 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 		skid_path(w, Vector2(laid.x, -laid.y));
 	}
 
-	stance_of(s);
+	stance_of(s, along);
 	edge_floor = mix.stop + mix.tight + mix.carve;
 	sliding = mix.stop + mix.skid;
 	authored = 1.0 - mix.glide;
@@ -794,11 +801,11 @@ double NativeSkaterGait::engaged() const {
 	return clampd(intensity / maxd(cfg.stance_full_speed_fraction, 0.01), 0.0, 1.0);
 }
 
-void NativeSkaterGait::stance_of(double s) {
+void NativeSkaterGait::stance_of(double s, double along) {
 	const Config &c = cfg;
 	const double stroke_sit = engaged() * clampd(1.0 + effort * c.stance_push_gain, 0.0, 1.35) * (1.0 + loaded * c.stance_sit_gain) * (1.0 + c.cadence_glide_stance_gain * cruise_gear);
 	const double stride_sit = maxd(stroke_sit, c.dig_in_stance * start * (intensity > 0.01 ? 1.0 : 0.0));
-	stance = mix.stride * stride_sit + mix.backward * maxd(stride_sit, c.backward_stance) + mix.shuffle * c.shuffle_stance + mix.crossover * maxd(stroke_sit, c.carve_stance) + mix.glide * maxd(stroke_sit, maxd(c.glide_stance * speed_t, c.rest_stance)) + mix.carve * c.carve_stance + mix.tight * c.tight_turn_stance + mix.stop * c.hockey_stop_stance + mix.skid * c.reversal_stance;
+	stance = mix.stride * stride_sit + mix.backward * maxd(stride_sit, c.backward_stance) + mix.shuffle * c.shuffle_stance + mix.crossover * maxd(stroke_sit, lerpd(c.carve_stance, c.backward_stance, clampd(-2.0 * along, 0.0, 1.0))) + mix.glide * maxd(stroke_sit, maxd(c.glide_stance * speed_t, c.rest_stance)) + mix.carve * c.carve_stance + mix.tight * c.tight_turn_stance + mix.stop * c.hockey_stop_stance + mix.skid * c.reversal_stance;
 	bob = c.stride_bob_m * intensity * (1.0 - s * s) * (mix.stride + mix.backward + mix.crossover);
 }
 

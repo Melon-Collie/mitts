@@ -305,7 +305,8 @@ func strokes(delta: float, travel: Vector2) -> void:
 
 	w = mix.crossover
 	if w > 0.001:
-		_crossover_path(w, signf(_cross_signed), amp, s, s_opp, cs, cs_opp)
+		var fore: float = clampf(along * 2.0, -1.0, 1.0)
+		_crossover_path(w * absf(fore), signf(_cross_signed * fore), amp * signf(fore), s, s_opp, cs, cs_opp)
 
 	w = mix.shuffle
 	if w > 0.001:
@@ -364,7 +365,7 @@ func strokes(delta: float, travel: Vector2) -> void:
 	if w > 0.001:
 		_skid_path(w, Vector2(laid.x, -laid.y))
 
-	_stance(s)
+	_stance(s, along)
 	edge_floor = mix.stop + mix.tight + mix.carve
 	sliding = mix.stop + mix.skid
 	authored = 1.0 - mix.glide
@@ -433,7 +434,7 @@ func _stride_path(w: float, a: float, s: float, s_opp: float, cs: float, cs_opp:
 # over-step rides the inside skate's under-push, and the two pushes alternate.
 # The crossing is the stroke's engagement (`_engaged`), which is full well below
 # top speed, so a crossover crosses at any pace; how far back each push goes is
-# the amplitude `a`.
+# the amplitude `a`, negative skating backward, where the pushes go ahead.
 func _crossover_path(w: float, side: float, a: float, s: float, s_opp: float,
 		cs: float, cs_opp: float) -> void:
 	var c: SkaterController = _controller
@@ -674,7 +675,7 @@ func _engaged() -> float:
 
 # Crouch engagement per state: the striding states sit with speed and effort,
 # the dug-edge states sit deep, the glide keeps working knees at speed.
-func _stance(s: float) -> void:
+func _stance(s: float, along: float) -> void:
 	var c: SkaterController = _controller
 	var stroke: float = _engaged() \
 			* clampf(1.0 + effort * c.stance_push_gain, 0.0, 1.35) \
@@ -683,7 +684,7 @@ func _stance(s: float) -> void:
 	var stride_sit: float = maxf(stroke, c.dig_in_stance * _start * (1.0 if intensity > 0.01 else 0.0))
 	stance = mix.stride * stride_sit + mix.backward * maxf(stride_sit, c.backward_stance) \
 			+ mix.shuffle * c.shuffle_stance \
-			+ mix.crossover * maxf(stroke, c.carve_stance) \
+			+ mix.crossover * maxf(stroke, lerpf(c.carve_stance, c.backward_stance, clampf(-2.0 * along, 0.0, 1.0))) \
 			+ mix.glide * maxf(stroke, maxf(c.glide_stance * _speed_t, c.rest_stance)) \
 			+ mix.carve * c.carve_stance \
 			+ mix.tight * c.tight_turn_stance \

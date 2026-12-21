@@ -61,6 +61,8 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "stopend", "warm": 212, "step": 12},
 	# The stick held back with the cursor up-ice: skating backward, C-cuts.
 	{"name": "back", "warm": 240, "step": 5},
+	# Backward crossovers.
+	{"name": "backcross", "warm": 300, "step": 16},
 	# Skating backward, then the cursor swung down-ice along the travel: the
 	# pivot to forward.
 	{"name": "pivot", "warm": TURN_AT + 24, "step": 14},
@@ -306,6 +308,11 @@ func _steer(input: InputState) -> void:
 		"back":
 			move = -up_ice
 			aim = up_ice
+		"backcross":
+			# Backward through a held turn: the stick into the turn, the cursor
+			# kept behind the travel.
+			move = (travel + right).normalized() if turning else -up_ice
+			aim = -travel if turning else up_ice
 		"pivot":
 			move = -up_ice
 			# Just off straight behind, where the facing holds, and past the pivot's edge.
