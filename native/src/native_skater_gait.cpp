@@ -1098,7 +1098,8 @@ Vector2 NativeSkaterGait::get_lift() const {
 }
 
 Vector4 NativeSkaterGait::get_sound() const {
-	return Vector4(mix.stop, mix.skid, std::abs(turning), 0.0);
+	return Vector4(mix.stop, mix.skid, std::abs(turning),
+			(mix.crossover + mix.carve + mix.tight) * mix.side);
 }
 
 PackedFloat64Array NativeSkaterGait::get_mix() const {

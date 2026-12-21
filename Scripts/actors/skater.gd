@@ -3538,8 +3538,8 @@ func collar() -> Vector3:
 	return _arms.collar()
 
 
-func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
-	_arms.set_trunk_texture(pitch_add, roll_add)
+func set_trunk_texture(pitch_add: float, roll_add: float, yaw_add: float = 0.0) -> void:
+	_arms.set_trunk_texture(pitch_add, roll_add, yaw_add)
 
 
 # An upper surface's paint record, to read.

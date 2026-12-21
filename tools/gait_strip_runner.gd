@@ -43,6 +43,9 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "stance", "warm": 240, "step": 12},
 	# The stick held 45° off travel: a driven arc, the crossover's case.
 	{"name": "turn45", "warm": 200, "step": 10},
+	# The same arc once the crossover has committed: one whole over-step and the
+	# push under it.
+	{"name": "crossover", "warm": 300, "step": 14},
 	# The stick held across travel: the edges turn the skater with no thrust.
 	{"name": "turn90", "warm": 200, "step": 10},
 	# Keyboard: D alone, then W+D, from straight up-ice.
@@ -262,7 +265,7 @@ func _steer(input: InputState) -> void:
 		"reach":
 			_puck.global_position = _skater.global_position + Vector3(travel.x, 0.0, travel.y) * 2.0
 			_puck.global_position.y = 0.0
-		"turn45":
+		"turn45", "crossover":
 			if turning:
 				move = (travel + right).normalized()
 		"turn90":

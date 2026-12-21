@@ -142,6 +142,7 @@ var frame_drop: float = 0.0
 # apply() and trunk_texture_smooth_rate).
 var _trunk_pitch_s: float = 0.0
 var _trunk_roll_s: float = 0.0
+var _trunk_yaw_s: float = 0.0
 # The faceoff layer's engagement (GaitFaceoffLayer.blend).
 var faceoff_blend: float:
 	get:
@@ -302,6 +303,7 @@ func reset_to_rest() -> void:
 	trunk_roll_add = 0.0
 	_trunk_pitch_s = 0.0
 	_trunk_roll_s = 0.0
+	_trunk_yaw_s = 0.0
 	stop_yaw_offset = 0.0
 	travel_align_yaw = 0.0
 	_hip_align_yaw = 0.0
@@ -383,6 +385,8 @@ func apply(delta: float) -> void:
 
 	var stance: float
 	var on_ice: float
+	# How far into a turn the skating is, by its side (−1..1, + to his right).
+	var turn_lead: float = 0.0
 	if _native != null:
 		var demand: Vector2 = _native.locomote(delta, _skater.velocity, _skater.move_intent,
 				_skater.global_transform.basis, _native_flags(), hold)
@@ -401,6 +405,7 @@ func apply(delta: float) -> void:
 		stop_weight = heard.x
 		skid_weight = heard.y
 		turn_load = heard.z
+		turn_lead = heard.w
 	else:
 		# Which skating state the skater is in and the stroke it skates
 		# (SkaterLocomotion). Shooting sets the feet and the pivot glides through
@@ -417,6 +422,8 @@ func apply(delta: float) -> void:
 		stop_weight = _locomotion.mix.stop
 		skid_weight = _locomotion.mix.skid
 		turn_load = absf(_locomotion.turning)
+		var m: LocomotionRules.Mix = _locomotion.mix
+		turn_lead = (m.crossover + m.carve + m.tight) * m.side
 		# The pivot sits too: the open-hip glide and the step-around are both
 		# done on bent knees.
 		stance = maxf(_locomotion.stance, _controller.pivot_stance * _pivot_blend)
@@ -456,6 +463,10 @@ func apply(delta: float) -> void:
 		p.load_native_trunk(_native)
 	else:
 		p.seed_trunk(_locomotion)
+	# The shoulders lead a turn: the chest opens into it and the inside one drops.
+	# (Both angles are positive toward his left, the lead toward his right.)
+	p.trunk_roll -= deg_to_rad(_controller.turn_lead_roll_deg) * turn_lead
+	p.trunk_yaw = -deg_to_rad(_controller.turn_lead_yaw_deg) * turn_lead
 	if active:
 		for i: int in _trunk_layers.size():
 			if active & _trunk_bits[i]:
@@ -480,10 +491,11 @@ func apply(delta: float) -> void:
 		tex_ease = minf(_controller.trunk_texture_smooth_rate * delta, 1.0)
 	_trunk_pitch_s = lerpf(_trunk_pitch_s, p.trunk_pitch, tex_ease)
 	_trunk_roll_s = lerpf(_trunk_roll_s, p.trunk_roll, tex_ease)
+	_trunk_yaw_s = lerpf(_trunk_yaw_s, p.trunk_yaw, tex_ease)
 	trunk_pitch_add = _trunk_pitch_s + p.wobble_pitch + p.eased_pitch
 	trunk_roll_add = _trunk_roll_s + p.wobble_roll
 	if _skater.on_camera():
-		_skater.set_trunk_texture(trunk_pitch_add, trunk_roll_add)
+		_skater.set_trunk_texture(trunk_pitch_add, trunk_roll_add, _trunk_yaw_s)
 
 
 # `sit` held up to the layers' floor, the two joined over _FLOOR_EASE either

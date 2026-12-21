@@ -536,8 +536,8 @@ var carve_engage_speed: float = 5.0    # turn-rate smoothing rate
 # under each skate's own hip at full stroke intensity: lateral toward the turn's
 # inside, so the outside skate lands crossed over and the inside one pushes
 # under the body.
-var crossover_cross_m: float = 0.30    # outside skate lands this far inside its hip
-var crossover_out_m: float = 0.12      # outside skate pushes back out this far past its hip
+var crossover_cross_m: float = 0.36    # outside skate lands this far inside its hip
+var crossover_out_m: float = 0.17      # outside skate pushes back out this far past its hip
 var crossover_side_m: float = 0.05     # inside skate lands this far inside its hip
 var crossover_under_m: float = 0.25    # inside skate pushes under the body this far
 var crossover_back_m: float = 0.12     # both pushes end this far behind the hips
@@ -548,6 +548,10 @@ var crossover_pass_m: float = 0.08     # the over-step passes in front, the insi
 # cycle (two-beat), and the feet step per radian of heading change rather than
 # by straight-line speed.
 var crossover_phase_per_turn: float = 7.0  # stride-phase rad per rad of heading change
+# The shoulders' lead into a full turn (texture only): the chest opened toward
+# the inside, and the inside shoulder dropped.
+var turn_lead_yaw_deg: float = 14.0
+var turn_lead_roll_deg: float = 6.0
 var carve_stance: float = 0.75         # stance floor at full carve — sit low to hold the edges
 var carve_lead_m: float = 0.20         # the carve's inside skate leads the outside one
 # Gliding — releasing all movement keys settles the legs to rest (the stride

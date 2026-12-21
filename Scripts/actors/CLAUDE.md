@@ -445,7 +445,7 @@ Everything in the four rigs is cosmetic and derived. Nothing gameplay reads
 comes out of them, and that is what makes them safe to move: the blade contact
 point is the `Blade` marker's, and the rigs only read it.
 
-Twelve rules the rigs sit inside, all easy to break from in here:
+Thirteen rules the rigs sit inside, all easy to break from in here:
 
 - **The top hand is drawn from `Skater.drawn_top_hand()`**, not the `TopHand`
   marker: the marker, which is where the hands hold the stick
@@ -556,6 +556,13 @@ Twelve rules the rigs sit inside, all easy to break from in here:
   turned by the shortest arc from the starting hosel line, in UpperBody's frame.
   Anchored, not carried frame to frame — a carry drifts by the solid angle its
   loop encloses. `test_slapper_stance.gd` measures the roll.
+- **The shoulders lead a turn, as texture.** Through a crossover, a carve or a
+  tight turn the chest opens toward the inside and the inside shoulder drops
+  (`turn_lead_yaw_deg`, `turn_lead_roll_deg`, by the turning states' signed
+  weight), laid on the trunk texture, which now carries a yaw beside its pitch
+  and roll. The arms root on the textured shoulders and the hands stay where
+  gameplay put them, so nothing a claim reads moves. The head is left to its
+  own tracking (the puck, or the net for a carrier).
 - **The pelvis must not take the fold.** It hangs from the waist, not the
   spine: folding with the torso is what opens the seat in the first place, and
   hanging it off a leg pivot would swing the whole seat with that leg.
