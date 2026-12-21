@@ -143,6 +143,9 @@ var frame_drop: float = 0.0
 var _trunk_pitch_s: float = 0.0
 var _trunk_roll_s: float = 0.0
 var _trunk_yaw_s: float = 0.0
+# How hard he is turning and which way, -1..1: the turning states' share of
+# the gait, signed by their side.
+var turn_lead: float = 0.0
 # The faceoff layer's engagement (GaitFaceoffLayer.blend).
 var faceoff_blend: float:
 	get:
@@ -386,7 +389,7 @@ func apply(delta: float) -> void:
 	var stance: float
 	var on_ice: float
 	# How far into a turn the skating is, by its side (−1..1, + to his right).
-	var turn_lead: float = 0.0
+	turn_lead = 0.0
 	if _native != null:
 		var demand: Vector2 = _native.locomote(delta, _skater.velocity, _skater.move_intent,
 				_skater.global_transform.basis, _native_flags(), hold)

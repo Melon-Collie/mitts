@@ -559,10 +559,12 @@ Thirteen rules the rigs sit inside, all easy to break from in here:
 - **The shoulders lead a turn, as texture.** Through a crossover, a carve or a
   tight turn the chest opens toward the inside and the inside shoulder drops
   (`turn_lead_yaw_deg`, `turn_lead_roll_deg`, by the turning states' signed
-  weight), laid on the trunk texture, which now carries a yaw beside its pitch
+  weight), laid on the trunk texture, which carries a yaw beside its pitch
   and roll. The arms root on the textured shoulders and the hands stay where
-  gameplay put them, so nothing a claim reads moves. The head is left to its
-  own tracking (the puck, or the net for a carrier).
+  gameplay put them, so nothing a claim reads moves. The head looks into the
+  turn by the same weight (`head_turn_look_deg`, `HeadLookRules.turn_look`),
+  laid on what it tracks (the puck, or the net for a carrier) inside the same
+  limit, and not at all going backward.
 - **The pelvis must not take the fold.** It hangs from the waist, not the
   spine: folding with the torso is what opens the seat in the first place, and
   hanging it off a leg pivot would swing the whole seat with that leg.

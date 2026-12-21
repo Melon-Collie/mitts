@@ -811,6 +811,8 @@ var loft_vertical_speed_high: float = GameRules.DEFAULT_LOFT_VY_HIGH_M_S
 # ── Head Tracking Tuning ─────────────────────────────────────────────────────
 var head_track_speed: float = 12.0
 var head_track_max_deg: float = 60.0
+# How far the head looks into a turn at the gait's full turn.
+var head_turn_look_deg: float = 25.0
 # A carrier glances down at the puck (degrees of nod) as the hands work it
 # (the puck's speed off the body over the band, m/s) and as it comes in tight
 # (its distance over the band, m; carry_reach_min_m is as close as it comes),
@@ -2734,6 +2736,12 @@ func reach_hand() -> Vector3:
 # render pass.
 func skate_sound() -> Vector3:
 	return Vector3(_skating.scrape_stop_weight(), _skating.skid_weight, _skating.turn_load)
+
+
+# How hard the gait is turning this render pass, -1..1, + toward his right.
+func gait_turn() -> float:
+	return _skating.turn_lead
+
 
 func apply_network_state(_net_state: SkaterNetworkState, _host_ts: float) -> void:
 	pass  # overridden by RemoteController on client
