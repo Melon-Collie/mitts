@@ -352,7 +352,11 @@ rather than zeroing them first.
 swings the top hand across the body (`SkaterIKCoordinator._stride_pump`), the
 stick pivoting about its blade. It is an offset on `Skater.drawn_top_hand()`,
 which the arm, the stick and the bottom hand are drawn to; the `TopHand` marker
-every claim reads never takes it.
+every claim reads never takes it. A start pumps harder than a stride: its
+first steps come before the stroke has any strength, so the same swing is also
+driven by the start's dig (`push_dig`, eased as `_start_pump`) at
+`start_hand_pump_m`, and a let-go bottom hand swings by it too. It fades with
+the dig as the stride's own pump comes on.
 
 ### Where the hands hold the stick
 

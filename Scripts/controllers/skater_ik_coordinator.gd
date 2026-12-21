@@ -86,6 +86,10 @@ var _held_free_weight: float = 0.0
 # eased at render rate off the replicated fight role.
 var _guard: float = 0.0
 var _pump_hold: float = 1.0
+# How hard a start is digging in (SkaterSkatingCoordinator.push_dig), eased:
+# what the arms pump by before the stroke has any strength.
+var _start_pump: float = 0.0
+var _start_pump_vel: float = 0.0
 # The drawn top hand's swing round the blade that holds the drawn shaft out of
 # the body (_shaft_clearance; UpperBody's frame), its rate, and the legs' joints
 # it reads.
@@ -1102,6 +1106,7 @@ const _SHAFT_RADIUS_M: float = 0.015
 func update_bottom_hand(delta: float = -1.0) -> void:
 	var guard: float = _ease_guard(delta)
 	var blade_local: Vector3 = _skater.drawn_blade().origin
+	_ease_start_pump(delta)
 	# Out of the stick's hands the stroke pumps no stick and no shaft needs
 	# keeping out of the body.
 	var pump: Vector3 = _stride_pump(delta) * (1.0 - guard)
@@ -1275,8 +1280,25 @@ func hold_free_hand(pos: Vector3, weight: float) -> void:
 func _free_hand_swing(side: float) -> Vector3:
 	if _skating == null:
 		return Vector3.ZERO
-	var drive: float = clampf(_skating.push_strength, 0.0, 1.0)
+	var drive: float = clampf(maxf(_skating.push_strength,
+			_start_pump * _controller.start_free_hand_swing_gain), 0.0,
+			maxf(_controller.start_free_hand_swing_gain, 1.0))
 	return _controller.bh_free_hand_swing_arm * (side * sin(_skating.stride_phase) * drive)
+
+# A start's first pushes come before the stroke has any strength, and they are
+# its hardest, so the arms pump by the dig as well: eased, since the dig is
+# read off the tick's acceleration and steps with it.
+func _ease_start_pump(delta: float) -> void:
+	var dig: float = clampf(_skating.push_dig, 0.0, 1.0) if _skating != null else 0.0
+	if delta <= 0.0 or not (is_finite(_start_pump) and is_finite(_start_pump_vel)):
+		_start_pump = dig if delta < 0.0 else _start_pump
+		_start_pump_vel = 0.0
+		return
+	var eased: Vector4 = BalanceRules.spring_step(Vector2(_start_pump, 0.0),
+			Vector2(_start_pump_vel, 0.0), Vector2(dig, 0.0),
+			_controller.start_pump_omega, delta)
+	_start_pump = eased.x
+	_start_pump_vel = eased.z
 
 # Both hands on the stick, the stroke pumps them across the body with the
 # stride, the stick pivoting about its blade: drawn only (Skater.drawn_top_hand),
@@ -1292,9 +1314,10 @@ func _stride_pump(delta: float) -> Vector3:
 		_pump_hold = 1.0 if tracked else 0.0
 	else:
 		_pump_hold = move_toward(_pump_hold, 1.0 if tracked else 0.0, delta / PUMP_HANDOFF_S)
-	var drive: float = clampf(_skating.push_strength, 0.0, 1.0) * (1.0 - _bh_release) \
-			* smoothstep(0.0, 1.0, _pump_hold)
-	return _controller.stride_hand_pump_m * (sin(_skating.stride_phase) * drive)
+	var held: float = (1.0 - _bh_release) * smoothstep(0.0, 1.0, _pump_hold)
+	var swing: float = sin(_skating.stride_phase) * held
+	return _controller.stride_hand_pump_m * (swing * clampf(_skating.push_strength, 0.0, 1.0)) \
+			+ _controller.start_hand_pump_m * (swing * _start_pump)
 
 # ── The hold (StickHoldRules) ─────────────────────────────────────────────────
 # The pocket's size as shares of the arm (StickHoldRules.Config): its middle

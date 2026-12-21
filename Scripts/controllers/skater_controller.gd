@@ -410,6 +410,12 @@ var bh_free_hand_swing_arm: Vector3 = Vector3(-0.12, 0.06, -0.28)
 # Both hands on, the drawn top hand's pump across the body at full stride
 # (SkaterIKCoordinator._stride_pump), metres in the upper body's frame.
 var stride_hand_pump_m: Vector3 = Vector3(0.035, 0.01, 0.0)
+# The same pump at a start's full dig (SkaterLocomotion.dig_strength), laid on
+# the stride's: the hands drive across the body with each of the first steps.
+var start_hand_pump_m: Vector3 = Vector3(0.16, 0.025, 0.0)
+# A let-go hand's swing at a start's full dig, as a share of its full-stride swing.
+var start_free_hand_swing_gain: float = 1.3
+var start_pump_omega: float = 25.0        # rad/s the start's pump eases on and off
 # How quickly the bottom hand lets go and takes hold (rad/s, critically damped):
 # about a third of a second either way.
 var bh_release_omega: float = 15.0
