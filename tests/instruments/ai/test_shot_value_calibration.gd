@@ -199,10 +199,10 @@ func test_report_the_shot_value_at_the_spots_bots_fire_from() -> void:
 			var keeper := Vector3(gs.position_x, 0.0, gs.position_z)
 			var stance: int = AIShotOdds.stance_of(gs, goal)
 			var live: float = AIShotValue.now(release, goal, keeper, gs.velocity_x, stance,
-					gs.rotation_y)
+					gs.rotation_y, AIShotOdds.History.CARRIED)
 			var pick := AIShotOdds.Pick.new()
 			AIShotOdds.pick_shot_now(release, goal, keeper, gs.velocity_x, stance, pick,
-					gs.rotation_y)
+					gs.rotation_y, null, AIShotOdds.History.CARRIED)
 			var patterns: PackedStringArray = s.open_set(stage, false, false)
 			var li: int = maxi(AIShotOdds.LOFTS.find(pick.loft), 0)
 			var pi: int = 0
