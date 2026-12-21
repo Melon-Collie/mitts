@@ -656,12 +656,13 @@ var faceoff_draw_window: float = 1.0
 # of two planted, edged skates; the side latches as it comes on
 # (HockeyStopRules.latch_side).
 var hockey_stop_min_speed: float = 3.0   # m/s floor — no stop pose from a shuffle
+var hockey_stop_release_speed: float = 0.8  # m/s a stop already dug in is held down to
 var hockey_stop_max_yaw_deg: float = 70.0  # lower-body turn cap across travel
 # The stop as where its skates go (SkaterLocomotion._stop_path), metres.
 var hockey_stop_spread_m: float = 0.11   # each skate out past its hip: a wide base along travel
 var hockey_stop_lead_m: float = 0.28     # both skates set toward travel: the hips sit back of them
 var hockey_stop_stagger_m: float = 0.05  # the skate on the travel side a little ahead
-var hockey_stop_stance: float = 0.9      # stance floor while stopping (deep knees)
+var hockey_stop_stance: float = 2.5      # the stop's sit (× stance_hip_deg): low over the edges
 # Tight turn (the stance with the travel curving): two blades dug in under a
 # deep sit, inside skate leading, no crossovers — the bank does the leaning.
 var tight_turn_stance: float = 0.9       # stance floor while digging the turn
@@ -2643,9 +2644,11 @@ func _advance_balance(tick_start_velocity: Vector3, delta: float) -> void:
 				Vector2(skater.velocity.x, skater.velocity.z).dot(back),
 				backpedal_lean_speed, backpedal_lean_share)
 		target = BalanceRules.balance_tilt(accel, deg_to_rad(skater.balance_lean_cap_deg))
+	# Through the stop and the standing up out of it, never the shuffle's steps.
 	var stopping: bool = skater.brake_intent and knockdown_timer <= 0.0 \
-			and Vector2(tick_start_velocity.x, tick_start_velocity.z).length() \
-			>= hockey_stop_min_speed
+			and not SkaterMovementRules.is_shuffle(
+			Vector2(tick_start_velocity.x, tick_start_velocity.z).length(), true,
+			skater.move_intent.length_squared() > 0.0001)
 	var s: Vector4 = BalanceRules.spring_step(skater.balance_tilt(), balance_tilt_vel,
 			target, skater.balance_stop_omega if stopping else skater.balance_omega, delta)
 	var tilt := Vector2(s.x, s.y)

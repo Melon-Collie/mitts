@@ -203,9 +203,10 @@ func sense(delta: float, planted: bool, hold: float) -> void:
 	LocomotionRules.classify(Vector2(vel.x, vel.z), _skater.move_intent,
 			_skater.brake_intent, c.stance_active, facing, turning, _target)
 	_sense_step(facing)
-	# A brake below the stop's speed floor is no skid, and a turn below the carve
-	# floor is steps, not crossovers.
-	if _ground_speed < c.hockey_stop_min_speed:
+	# A brake below the stop's speed floor is no skid (a stop already dug in is
+	# held down to its release speed), and a turn below the carve floor is
+	# steps, not crossovers.
+	if _ground_speed < (c.hockey_stop_release_speed if _stop_latched else c.hockey_stop_min_speed):
 		_target.glide += _target.stop
 		_target.stop = 0.0
 	if _ground_speed < c.carve_min_speed:

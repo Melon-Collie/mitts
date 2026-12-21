@@ -41,6 +41,7 @@ namespace mitts {
 	X(dig_in_stance) X(gait_full_speed) X(glide_hold_skew) X(glide_inside_tuck_deg) X(glide_stance) \
 	X(glide_sway_deg) X(glide_sway_hz) X(hip_align_max_deg) X(hip_align_speed) \
 	X(hockey_stop_lead_m) X(hockey_stop_max_yaw_deg) X(hockey_stop_min_speed) \
+	X(hockey_stop_release_speed) \
 	X(hockey_stop_spread_m) X(hockey_stop_stagger_m) X(hockey_stop_stance) \
 	X(locomotion_blend_speed) X(pivot_band_hi_deg) \
 	X(pivot_band_lo_deg) X(pivot_blend_speed) X(pivot_commit_time) \

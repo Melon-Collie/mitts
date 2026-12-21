@@ -207,7 +207,9 @@ phase law with its own landings: the outside skate lands crossed over and
 pushes back out, the inside one pushes under the body, so they cross every
 step), the carve and the tight turn (both down, the inside skate leading), the
 hockey stop (`_stop_path`, both planted wide along travel with the hips sitting
-back of them, turned square across it), the skid (`_skid_path`, a snowplow),
+back of them, turned square across it; it sits to `hockey_stop_stance`, deeper
+than a stride's reach asks, and once dug in is held down to
+`hockey_stop_release_speed`, so he rises out of it as he comes to rest), the skid (`_skid_path`, a snowplow),
 backward C-cuts (`_ccut_path`, out and ahead and back in) and the side-step
 (`_shuffle_path`, step-together in any direction: a side-stepping blade cannot
 glide, so each skate holds its place on the ice while the hips pass over it,

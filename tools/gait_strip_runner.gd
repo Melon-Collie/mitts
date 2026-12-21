@@ -52,6 +52,8 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "tap", "warm": 200, "step": 10},
 	{"name": "glide", "warm": 300, "step": 12},
 	{"name": "stop", "warm": 200, "step": 6},
+	# The same stop from where it digs in to standing: the sit and the rise out.
+	{"name": "stopend", "warm": 212, "step": 12},
 	# The stick held back with the cursor up-ice: skating backward, C-cuts.
 	{"name": "back", "warm": 240, "step": 12},
 	# Space + D tapped once from a standstill with the cursor up-ice: one
@@ -279,7 +281,7 @@ func _steer(input: InputState) -> void:
 		"glide":
 			if turning:
 				move = Vector2.ZERO
-		"stop":
+		"stop", "stopend":
 			if turning:
 				move = Vector2.ZERO
 				input.brake = true

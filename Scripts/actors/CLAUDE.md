@@ -300,9 +300,9 @@ neck takes back `head_level_share` of the trunk's lean, about the collar. The sp
 tells a steering correction from a turn, and gives the lean its weight: a held
 arc arrives in ~1 s, side-to-side steering shows as a few degrees. A braked stop
 is the exception (`balance_stop_omega`): its lean is thrown, not fallen into,
-so the spring runs quicker while the brake is held above the stop's speed
-floor, and the weight is back over the edges inside the stop rather than
-after it.
+so the spring runs quicker while the brake is held (short of a shuffle), and
+the weight is back over the edges inside the stop and upright again soon
+after it, rather than arriving once he has stopped.
 `test_lean_pivots_at_the_skates.gd`, `test_balance_rules.gd`.
 
 The pants ride the waist, so the twist between them and the chest shows

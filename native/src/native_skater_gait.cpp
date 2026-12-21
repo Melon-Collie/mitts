@@ -438,7 +438,7 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 	} while (false);
 	step_hold = hold;
 	sense_step(facing, intent, brake);
-	if (ground_speed < c.hockey_stop_min_speed) {
+	if (ground_speed < (stop_latched ? c.hockey_stop_release_speed : c.hockey_stop_min_speed)) {
 		target.glide += target.stop;
 		target.stop = 0.0;
 	}
