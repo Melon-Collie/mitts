@@ -116,8 +116,8 @@ static func _history(spot: Vector3, scenario: String) -> int:
 
 
 static func _sigma_m(release: Vector3) -> float:
-	return AIShotOdds.REFERENCE_SPREAD_RAD \
-			* maxf(Vector2(release.x, release.z - GOAL_Z).length(), 0.5)
+	return AIShotOdds.crossing_sigma_m(release, Vector3(0.0, 0.0, GOAL_Z),
+			AIShotOdds.REFERENCE_SPREAD_RAD)
 
 
 # One cell: { live, blind (the read with no history), set, best, pick (what the

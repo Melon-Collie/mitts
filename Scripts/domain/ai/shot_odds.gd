@@ -60,6 +60,10 @@ const TRAVEL_BANDWIDTH_M: float = 0.3
 const FLIGHT_BANDWIDTH_S: float = 0.1
 # Below this total kernel weight a spot falls back to its nearest sample.
 const _MIN_WEIGHT: float = 1e-4
+# A release on the net's lip still scatters as from this far, and one on the goal
+# line itself as from this angle off it (finite, and no shot at all).
+const _MIN_SCATTER_RANGE_M: float = 0.5
+const _MIN_SIN_TO_LINE: float = 0.01
 # How the keeper stands, matched exactly within a spot.
 enum Stance { UPRIGHT, DOWN, POST_SEAL }
 # The play the shooter saw before he shot, which the keeper's read alone does
@@ -317,8 +321,7 @@ static func shot_now_at_spread(release: Vector3, goal: Vector3, keeper_pos: Vect
 	if not _weigh_shot_now(q, release, goal, keeper_pos, keeper_vel_x, stance, keeper_yaw,
 			history):
 		return 0.0
-	var sigma_m: float = spread_rad \
-			* maxf(Vector2(release.x - goal.x, release.z - goal.z).length(), 0.5)
+	var sigma_m: float = crossing_sigma_m(release, goal, spread_rad)
 	_sync_cells(q)
 	var blend := PackedFloat32Array()
 	blend.resize(_aims_per_cell)
@@ -368,17 +371,28 @@ static func _cell_kind(kind: String, from_x: float, spot_x: float) -> int:
 
 
 # The odds a shot from `release` at an EMPTY net at `goal` goes in: aimed at the
-# middle, the crossing scattering by `spread_rad` over the range. No goalie, so
+# middle, the crossing scattering by `spread_rad` (crossing_sigma_m). No goalie, so
 # nothing measured: it is where the puck lands.
 static func empty_net(release: Vector3, goal: Vector3,
 		spread_rad: float = REFERENCE_SPREAD_RAD) -> float:
 	var mirror: float = -signf(goal.z)
-	var range_m: float = Vector2(release.x - goal.x, release.z - goal.z).length()
 	if (release.z - goal.z) * mirror <= 0.0:
 		return 0.0
 	var reach: float = post_reach()
-	var sigma_m: float = spread_rad * maxf(range_m, 0.5)
+	var sigma_m: float = crossing_sigma_m(release, goal, spread_rad)
 	return _erf(reach / (sigma_m * sqrt(2.0)))
+
+
+# How far along the goal line (m) the crossing of a shot from `release` at the
+# net at `goal` scatters when its direction scatters by `spread_rad`: the range
+# times the spread, over the sine of the angle the shot makes with the goal
+# line, which is what stretches a sharp-angle shot's error along it. The angle
+# is the net's middle's, whichever aim is priced.
+static func crossing_sigma_m(release: Vector3, goal: Vector3, spread_rad: float) -> float:
+	var range_m: float = Vector2(release.x - goal.x, release.z - goal.z).length()
+	var out_m: float = absf(release.z - goal.z)
+	var sin_to_line: float = out_m / range_m if range_m > 0.0 else 1.0
+	return spread_rad * maxf(range_m, _MIN_SCATTER_RANGE_M) / maxf(sin_to_line, _MIN_SIN_TO_LINE)
 
 
 # How far from the net's centre a puck's centre can cross and still pass inside
@@ -678,8 +692,7 @@ static func _build() -> void:
 		if fed:
 			_least_travel[spot] = minf(_least_travel[spot], _feed_travel(passer, receiver, _FIELD_GOAL))
 		_flight[c] = passer.distance_to(receiver) / maxf(float(t[6]), 0.1)
-		var sigma_m: float = REFERENCE_SPREAD_RAD \
-				* maxf(Vector2(release.x, release.z - _FIELD_GOAL.z).length(), 0.5)
+		var sigma_m: float = crossing_sigma_m(release, _FIELD_GOAL, REFERENCE_SPREAD_RAD)
 		var best: float = 0.0
 		for li: int in LOFTS.size():
 			var edges: PackedFloat32Array = decode_intervals(t[_INTERVAL_COLUMN + li])
