@@ -1599,7 +1599,11 @@ reaches back into what remains.
   forechecker reaching for the puck has his blade a metre nearer the lane than
   his body, and a stick on the puck plays it through the windup, so the first
   metres of a pass out past him are his. Only a pick his body can hold the stick at counts
-  (`AISkaterCaps.max_blade_reach`). **Our own men are on the lane too**
+  (`AISkaterCaps.max_blade_reach`), skated to on the arrival clock his body's
+  own block is read on (`AILaneReach.holds`): never at a constant closing
+  speed, which has a standing man a metre and a half over in the time his
+  acceleration gives a third of one. `test_feed_past_a_defender.gd` sets the
+  read against live defenders. **Our own men are on the lane too**
   (`AICarrierPassSearch._mate_take`): the pickup takes whoever's blade the path
   crosses, meant for him or not, and a mate a feed comes to goes to play it, so
   each in play is read on the same arrival clock, the receiver aside. What a mate
