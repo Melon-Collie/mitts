@@ -26,6 +26,9 @@ var presented_strip_point: Vector3 = Vector3.INF
 var _field: AICarrierField
 # Opponents projected to the start of a rolled path's later pieces.
 var _scratch_opponents_cont: Array[Vector3] = []
+# When the move being read sets off, s from now: a second step's is the first's
+# horizon.
+var _t_from: float = 0.0
 
 
 func _init(field: AICarrierField) -> void:
@@ -34,11 +37,13 @@ func _init(field: AICarrierField) -> void:
 
 # The odds of keeping the puck along rolled move `m` of `roll` from `from`,
 # against the defence at the move's start `opps` (moving at the field's
-# velocities). A carrier who protects the puck holds it where it is kept best,
+# velocities), the move setting off `t_from` from now. A carrier who protects the puck holds it where it is kept best,
 # the whole move at one hold: presented while that carry is sure, else the
 # best of presented and each shielded hold, the lesser swing on a tie.
 func along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
-		opps: Array[Vector3], reach: int = AICarryRollout.SAMPLES) -> float:
+		opps: Array[Vector3], reach: int = AICarryRollout.SAMPLES,
+		t_from: float = 0.0) -> float:
+	_t_from = t_from
 	hold_turn = 0.0
 	presented = _along(ctx, roll, m, from, opps, reach, 0.0)
 	presented_strip_point = strip_point
@@ -100,6 +105,10 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 	var t_prev: float = 0.0
 	var keep: float = 1.0
 	strip_point = Vector3.INF
+	# What a defender reaches of a sample is read from where he is now, over all
+	# the time until the puck is there: a step that sets off later never starts
+	# him from where his present velocity would have carried him.
+	var reach_opps: Array[Vector3] = opps if _t_from == 0.0 else _field.opponents
 	for k: int in reach:
 		var t: float = AICarryRollout.HORIZON_S * float(k + 1) / AICarryRollout.SAMPLES
 		var body: Vector3 = roll.sample(m, k)
@@ -112,7 +121,7 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 			var round_front := Vector2(half_way.x - prev.x, half_way.z - prev.z)
 			var swung_m: float = round_front.length()
 			swing = minf(swing, AICarrySpace.transit_clearance_to_safety(
-					AICarrySpace.reach_clearance(half_way, t * 0.5, opps,
+					AICarrySpace.reach_clearance(half_way, _t_from + t * 0.5, reach_opps,
 							_field.opponent_vels, _field.opponent_caps, -1.0,
 							round_front / swung_m if swung_m > 0.001 else Vector2.ZERO,
 							swung_m / (t * 0.5))))
@@ -138,7 +147,7 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		var piece: float = AICarrySpace.carry_crossing_keep(prev, p, leg_t, leg_opps,
 				_field.opponent_vels, _field.opponent_caps)
 		var last: bool = k == reach - 1
-		var c: float = AICarrySpace.reach_clearance(p, t, opps,
+		var c: float = AICarrySpace.reach_clearance(p, _t_from + t, reach_opps,
 				_field.opponent_vels, _field.opponent_caps,
 				minf(t, AICarrySpace.CARRY_LUNGE_WINDOW_S) if last else -1.0,
 				dir, leg_len / leg_t)

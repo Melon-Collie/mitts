@@ -134,3 +134,12 @@ static func braked_stick(stick: Vector2, brake: bool, velocity: Vector3,
 	if brake and Vector2(velocity.x, velocity.z).length() <= SkaterMovementRules.SHUFFLE_MAX_SPEED:
 		return Vector2.ZERO
 	return stick
+
+
+# Where `s` has his blade on the ice. A state that publishes none is read with
+# the stick held out in front of him, not at the origin.
+static func blade_on_ice(s: SkaterNetworkState) -> Vector3:
+	if s.blade_contact_world != Vector3.ZERO:
+		return Vector3(s.blade_contact_world.x, 0.0, s.blade_contact_world.z)
+	return Vector3(s.position.x + s.facing.x * STICK_HELD_M, 0.0,
+			s.position.z + s.facing.y * STICK_HELD_M)

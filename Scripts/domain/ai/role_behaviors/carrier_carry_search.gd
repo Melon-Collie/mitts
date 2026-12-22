@@ -568,7 +568,8 @@ func _carry_on_value(ctx: RoleContext, m1: int, our_goalie: Vector3,
 		var lost: float = _rollout2.lost_ceiling(m, start, reach, ctx.attacking_goal_pos)
 		if AICarrierField.kept_ceiling(worth, -1.0, lost) <= best:
 			continue
-		var safety: float = _keep.along(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach)
+		var safety: float = _keep.along(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach,
+				t1)
 		if AICarrierField.kept_ceiling(worth, safety, lost) <= best:
 			continue
 		var move_value: float = worth * safety
