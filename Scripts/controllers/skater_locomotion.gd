@@ -124,7 +124,7 @@ var _cross_signed: float = 0.0
 var _carve_signed: float = 0.0
 var _tight_signed: float = 0.0
 # The rate of each eased blend (EaseRules), by Eased.
-enum Eased { STRIDE, CROSS, CARVE, BACK, SHUFFLE, SKID, TIGHT, STOP, EFFORT, LOADED, INTENSITY, COUNT }
+enum Eased { STRIDE, CROSS, CARVE, BACK, SHUFFLE, SKID, TIGHT, STOP, EFFORT, LOADED, INTENSITY, DRIVE, COUNT }
 var _rates := PackedFloat64Array()
 var _prev_velocity: Vector3 = Vector3.ZERO
 var _have_prev_velocity: bool = false
@@ -137,6 +137,8 @@ var _weight_shift_vel: float = 0.0
 var _ground_speed: float = 0.0
 var _speed_t: float = 0.0
 var _start: float = 0.0
+# How much the body is being driven up to speed, by its measured acceleration.
+var _drive: float = 0.0
 
 
 func setup(skater: Skater, controller: SkaterController) -> void:
@@ -156,6 +158,7 @@ func reset() -> void:
 	stride_phase = 0.0
 	intensity = 0.0
 	effort = 0.0
+	_drive = 0.0
 	turn_rate = 0.0
 	turning = 0.0
 	loaded = 0.0
@@ -185,6 +188,9 @@ func sense(delta: float, planted: bool, hold: float) -> void:
 	_speed_t = clampf(_ground_speed / maxf(c.gait_full_speed * leg_scale, 0.001), 0.0, 1.0)
 	_sample_velocity(delta, vel)
 	effort = _ease(effort, Eased.EFFORT, _fd_effort_target, c.stride_effort_speed, delta)
+	_drive = clampf(_ease(_drive, Eased.DRIVE,
+			clampf(_fd_effort_target / maxf(c.vee_drive_effort, 0.001), 0.0, 1.0),
+			c.vee_drive_speed, delta), 0.0, 1.0)
 	turn_rate = lerpf(turn_rate, _fd_turn, c.carve_engage_speed * delta)
 	turning = clampf(_ground_speed * turn_rate
 			/ maxf(c.turn_accel, 0.001), -1.0, 1.0)
@@ -197,9 +203,10 @@ func sense(delta: float, planted: bool, hold: float) -> void:
 	LocomotionRules.classify(Vector2(vel.x, vel.z), _skater.move_intent,
 			_skater.brake_intent, c.stance_active, facing, turning, _target)
 	_sense_step(facing)
-	# A brake below the stop's speed floor is no skid, and a turn below the carve
-	# floor is steps, not crossovers.
-	if _ground_speed < c.hockey_stop_min_speed:
+	# A brake below the stop's speed floor is no skid (a stop already dug in is
+	# held down to its release speed), and a turn below the carve floor is
+	# steps, not crossovers.
+	if _ground_speed < (c.hockey_stop_release_speed if _stop_latched else c.hockey_stop_min_speed):
 		_target.glide += _target.stop
 		_target.stop = 0.0
 	if _ground_speed < c.carve_min_speed:
@@ -223,8 +230,6 @@ func sense(delta: float, planted: bool, hold: float) -> void:
 				deg_to_rad(c.hockey_stop_max_yaw_deg))
 	stop_yaw = _stop_yaw_full * mix.stop if mix.stop > 0.001 else 0.0
 
-	# The start: first strides from a standstill are short, quick chops, fading
-	# out as the body gets moving.
 	_start = clampf(1.0 - _ground_speed / maxf(c.dig_in_fade_speed, 0.001), 0.0, 1.0)
 	var stroked: float = stroking()
 	var target_intensity: float = 0.0
@@ -300,7 +305,8 @@ func strokes(delta: float, travel: Vector2) -> void:
 
 	w = mix.crossover
 	if w > 0.001:
-		_crossover_path(w, signf(_cross_signed), amp, s, s_opp, cs, cs_opp)
+		var fore: float = clampf(along * 2.0, -1.0, 1.0)
+		_crossover_path(w * absf(fore), signf(_cross_signed * fore), amp * signf(fore), s, s_opp, cs, cs_opp)
 
 	w = mix.shuffle
 	if w > 0.001:
@@ -330,6 +336,8 @@ func strokes(delta: float, travel: Vector2) -> void:
 		var split: float = 0.5 * c.tight_turn_lead_m * tight_in
 		r_dz -= split
 		l_dz += split
+		l_dx -= c.tight_turn_spread_m * absf(tight_in)
+		r_dx += c.tight_turn_spread_m * absf(tight_in)
 		push_reach = maxf(push_reach, absf(tight_in) * 0.5 * c.tight_turn_lead_m)
 
 	# Carve: both skates down at hip width, the inside one leading; the lean
@@ -357,7 +365,7 @@ func strokes(delta: float, travel: Vector2) -> void:
 	if w > 0.001:
 		_skid_path(w, Vector2(laid.x, -laid.y))
 
-	_stance(s)
+	_stance(s, along)
 	edge_floor = mix.stop + mix.tight + mix.carve
 	sliding = mix.stop + mix.skid
 	authored = 1.0 - mix.glide
@@ -381,35 +389,27 @@ func strokes(delta: float, travel: Vector2) -> void:
 	trunk_roll += deg_to_rad(c.weight_shift_deg) * _weight_shift
 
 
-# The forward stride, as where the skates go. Each push leaves from under the
-# hips and drives out and back, the toe turning out; the recovery lifts and
-# swings the skate back in along the same line to land under the hips, ahead of
-# them. `p` runs from 0 at the landing to 1 at full extension, so the push and
-# the recovery keep the stroke's own timing (the skew makes the push the fast
-# half). Both skates shift under the body toward the support leg in phase (the
-# rock), the body riding over the leg it stands on. `a` is the amplitude.
-#
-# From low speed the skates push from a V. A skate's track over the ice is the
-# leg driving it out at `vee_push_speed` while the body carries it forward at
-# the ground speed, and its blade lies along that track, so the slower the body
-# the further out it turns (up to `vee_toe_max_deg`), held through the stroke,
-# with the push square to the blade. The V hands back to the authored stroke by
-# the speed its track comes down to the stride's own toe-out.
+# The forward stride, as where the skates go, `a` its amplitude: out and back
+# from under the hips and recovered along the same line. `p` runs from 0 at the
+# landing to 1 at full extension. From low speed it is the V-start
+# (Scripts/controllers/CLAUDE.md, *The legs skate a state*).
 func _stride_path(w: float, a: float, s: float, s_opp: float, cs: float, cs_opp: float) -> void:
 	var c: SkaterController = _controller
-	var rock: float = c.stride_rock_m * a * s
 	var p_l: float = 0.5 * (1.0 - s)
 	var p_r: float = 0.5 * (1.0 - s_opp)
 	var toe_full: float = deg_to_rad(c.stride_toe_out_deg)
 	var vee_max: float = deg_to_rad(c.vee_toe_max_deg)
 	var vee: float = minf(atan2(c.vee_push_speed, _ground_speed), vee_max)
 	var k: float = clampf((vee - toe_full) / maxf(vee_max - toe_full, 0.001), 0.0, 1.0)
+	a = maxf(a, c.vee_drive_amplitude * k * _drive * (1.0 - _hold))
+	var rock: float = c.stride_rock_m * a * s
 	var push: float = Vector2(c.stride_push_out_m, c.stride_push_back_m).length() * a
 	var out: float = lerpf(c.stride_push_out_m * a, push * cos(vee), k)
 	var back: float = lerpf(c.stride_push_back_m * a, push * sin(vee), k)
-	var land: float = -c.stride_land_fwd_m * a
-	var travel: float = back + c.stride_land_fwd_m * a
-	var lift: float = c.stride_lift_m * a
+	var land_fwd: float = lerpf(c.stride_land_fwd_m, c.vee_land_fwd_m, k) * a
+	var land: float = -land_fwd
+	var travel: float = back + land_fwd
+	var lift: float = lerpf(c.stride_lift_m, c.vee_lift_m, k) * a
 	var toe: float = toe_full * minf(a, 1.0)
 	l_dx += w * (rock - out * p_l)
 	r_dx += w * (rock + out * p_r)
@@ -434,7 +434,7 @@ func _stride_path(w: float, a: float, s: float, s_opp: float, cs: float, cs_opp:
 # over-step rides the inside skate's under-push, and the two pushes alternate.
 # The crossing is the stroke's engagement (`_engaged`), which is full well below
 # top speed, so a crossover crosses at any pace; how far back each push goes is
-# the amplitude `a`.
+# the amplitude `a`, negative skating backward, where the pushes go ahead.
 func _crossover_path(w: float, side: float, a: float, s: float, s_opp: float,
 		cs: float, cs_opp: float) -> void:
 	var c: SkaterController = _controller
@@ -675,16 +675,16 @@ func _engaged() -> float:
 
 # Crouch engagement per state: the striding states sit with speed and effort,
 # the dug-edge states sit deep, the glide keeps working knees at speed.
-func _stance(s: float) -> void:
+func _stance(s: float, along: float) -> void:
 	var c: SkaterController = _controller
 	var stroke: float = _engaged() \
 			* clampf(1.0 + effort * c.stance_push_gain, 0.0, 1.35) \
 			* (1.0 + loaded * c.stance_sit_gain) \
 			* (1.0 + c.cadence_glide_stance_gain * cruise_gear)
 	var stride_sit: float = maxf(stroke, c.dig_in_stance * _start * (1.0 if intensity > 0.01 else 0.0))
-	stance = (mix.stride + mix.backward) * stride_sit \
+	stance = mix.stride * stride_sit + mix.backward * maxf(stride_sit, c.backward_stance) \
 			+ mix.shuffle * c.shuffle_stance \
-			+ mix.crossover * maxf(stroke, c.carve_stance) \
+			+ mix.crossover * maxf(stroke, lerpf(c.carve_stance, c.backward_stance, clampf(-2.0 * along, 0.0, 1.0))) \
 			+ mix.glide * maxf(stroke, maxf(c.glide_stance * _speed_t, c.rest_stance)) \
 			+ mix.carve * c.carve_stance \
 			+ mix.tight * c.tight_turn_stance \

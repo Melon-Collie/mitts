@@ -410,6 +410,16 @@ var bh_free_hand_swing_arm: Vector3 = Vector3(-0.12, 0.06, -0.28)
 # Both hands on, the drawn top hand's pump across the body at full stride
 # (SkaterIKCoordinator._stride_pump), metres in the upper body's frame.
 var stride_hand_pump_m: Vector3 = Vector3(0.035, 0.01, 0.0)
+# The same pump at a start's full dig (SkaterLocomotion.dig_strength), laid on
+# the stride's: the hands drive across the body with each of the first steps.
+var start_hand_pump_m: Vector3 = Vector3(0.16, 0.025, 0.0)
+# A let-go hand's swing at a start's full dig, as a share of its full-stride swing.
+var start_free_hand_swing_gain: float = 1.0
+# The eased dig (0..1) over which a start without the puck takes the bottom
+# hand off the stick: on at x, fully off at y.
+var start_release_dig: Vector2 = Vector2(0.15, 0.4)
+var start_release_omega: float = 10.0      # rad/s that hand comes off and goes back on
+var start_pump_omega: float = 25.0        # rad/s the start's pump eases on and off
 # How quickly the bottom hand lets go and takes hold (rad/s, critically damped):
 # about a third of a second either way.
 var bh_release_omega: float = 15.0
@@ -526,8 +536,8 @@ var carve_engage_speed: float = 5.0    # turn-rate smoothing rate
 # under each skate's own hip at full stroke intensity: lateral toward the turn's
 # inside, so the outside skate lands crossed over and the inside one pushes
 # under the body.
-var crossover_cross_m: float = 0.30    # outside skate lands this far inside its hip
-var crossover_out_m: float = 0.12      # outside skate pushes back out this far past its hip
+var crossover_cross_m: float = 0.36    # outside skate lands this far inside its hip
+var crossover_out_m: float = 0.17      # outside skate pushes back out this far past its hip
 var crossover_side_m: float = 0.05     # inside skate lands this far inside its hip
 var crossover_under_m: float = 0.25    # inside skate pushes under the body this far
 var crossover_back_m: float = 0.12     # both pushes end this far behind the hips
@@ -538,6 +548,10 @@ var crossover_pass_m: float = 0.08     # the over-step passes in front, the insi
 # cycle (two-beat), and the feet step per radian of heading change rather than
 # by straight-line speed.
 var crossover_phase_per_turn: float = 7.0  # stride-phase rad per rad of heading change
+# The shoulders' lead into a full turn (texture only): the chest opened toward
+# the inside, and the inside shoulder dropped.
+var turn_lead_yaw_deg: float = 14.0
+var turn_lead_roll_deg: float = 6.0
 var carve_stance: float = 0.75         # stance floor at full carve — sit low to hold the edges
 var carve_lead_m: float = 0.20         # the carve's inside skate leads the outside one
 # Gliding — releasing all movement keys settles the legs to rest (the stride
@@ -556,6 +570,11 @@ var stride_land_fwd_m: float = 0.05       # where the recovery lands, ahead of t
 var stride_lift_m: float = 0.05           # recovery lift off the ice
 var vee_push_speed: float = 2.5           # m/s the leg drives a skate out: with the ground speed, how far a start's V turns out
 var vee_toe_max_deg: float = 50.0         # the V's toe-out at a standstill
+var vee_drive_amplitude: float = 0.9      # a V step's least push, as a share of the full stroke
+var vee_drive_effort: float = 0.5         # the effort (accel over stride_effort_ref_accel) that runs a V's steps in full
+var vee_drive_speed: float = 12.0         # how fast that drive eases on and off
+var vee_lift_m: float = 0.12              # a V step's recovery lift: the skate is picked up and run forward
+var vee_land_fwd_m: float = 0.14          # where a V step lands, ahead of the hip, on a driven knee
 var stride_rock_m: float = 0.04           # both skates shift under the body toward the support leg
 var stride_toe_out_deg: float = 25.0      # push skate turned out at full extension
 var stride_sit_max_deg: float = 35.0      # deepest hip flex the stride sits to for its push's reach
@@ -641,16 +660,18 @@ var faceoff_draw_window: float = 1.0
 # of two planted, edged skates; the side latches as it comes on
 # (HockeyStopRules.latch_side).
 var hockey_stop_min_speed: float = 3.0   # m/s floor — no stop pose from a shuffle
+var hockey_stop_release_speed: float = 0.8  # m/s a stop already dug in is held down to
 var hockey_stop_max_yaw_deg: float = 70.0  # lower-body turn cap across travel
 # The stop as where its skates go (SkaterLocomotion._stop_path), metres.
-var hockey_stop_spread_m: float = 0.10   # each skate out past its hip: a wide base along travel
+var hockey_stop_spread_m: float = 0.11   # each skate out past its hip: a wide base along travel
 var hockey_stop_lead_m: float = 0.28     # both skates set toward travel: the hips sit back of them
 var hockey_stop_stagger_m: float = 0.05  # the skate on the travel side a little ahead
-var hockey_stop_stance: float = 0.9      # stance floor while stopping (deep knees)
+var hockey_stop_stance: float = 2.5      # the stop's sit (× stance_hip_deg): low over the edges
 # Tight turn (the stance with the travel curving): two blades dug in under a
 # deep sit, inside skate leading, no crossovers — the bank does the leaning.
-var tight_turn_stance: float = 0.9       # stance floor while digging the turn
+var tight_turn_stance: float = 2.3       # the turn's sit (× stance_hip_deg): low over both edges
 var tight_turn_lead_m: float = 0.30      # inside skate leads the outside one
+var tight_turn_spread_m: float = 0.08    # each skate out past its hip
 # Hip-to-travel alignment — the lower body yaws toward the direction of
 # MOTION (torso keeps facing the cursor) so the legs stride along travel
 # instead of flailing through the crossover/backward blends whenever cursor
@@ -679,6 +700,7 @@ var pivot_stride_fade: float = 0.85   # stride suppression while engaged — piv
 var pivot_stance: float = 0.8         # stance floor — the step-around needs bent knees
 var pivot_mohawk_deg: float = 50.0    # lead-skate external rotation at the transit's middle (heel-to-heel V); negative mirrors the lead choice
 var pivot_blend_speed: float = 8.0    # engage/release ease of the whole read
+var sit_let_up_omega: float = 4.0     # rad/s the skating sit is let up at; it goes down at once
 # Locomotion states (LocomotionRules, SkaterLocomotion): the physics' own split
 # of the stick against travel, crossfaded.
 var locomotion_blend_speed: float = 8.0  # ease rate of the state weights
@@ -688,7 +710,7 @@ var crossover_commit_speed: float = 3.0
 # The start: first strides from a standstill are quick, short chops.
 var dig_in_fade_speed: float = 4.0       # m/s where the start hands off to the speed gait
 var dig_in_intensity: float = 0.85       # stride intensity floor while digging in
-var dig_in_cadence_rate: float = 4.5     # rad/s stride-phase floor — quick chop from a standstill
+var dig_in_cadence_rate: float = 12.0    # rad/s stride-phase floor — quick chop from a standstill
 var dig_in_chop: float = 0.35            # push-amplitude cut at full dig (short strides)
 var dig_in_stance: float = 0.7           # stance floor — power comes from bent knees
 # Skid: the stick against travel — fighting momentum to go the other way, a
@@ -706,10 +728,11 @@ var shuffle_stance: float = 1.6          # stance floor — skated low, for the 
 # Backward skating: C-cuts (SkaterLocomotion._ccut_path), metres per unit of
 # stroke amplitude. The blades stay on the ice: each push sweeps out and ahead
 # and curls back in, drawing the C.
-var ccut_out_m: float = 0.20             # how far out the C bulges
-var ccut_front_m: float = 0.20           # how far ahead of the hips it ends
+var backward_stance: float = 1.6         # the least a backward skater sits (× stance_hip_deg): hips low, chest up
+var ccut_out_m: float = 0.36             # how far out the C bulges
+var ccut_front_m: float = 0.26           # how far ahead of the hips it ends
 var ccut_return_share: float = 0.25      # how much of the bulge the return keeps, close to centre
-var ccut_toe_deg: float = 25.0           # toe out as the C starts, in as it ends
+var ccut_toe_deg: float = 35.0           # toe out as the C starts, in as it ends
 var backpedal_chest_deg: float = 4.0     # chest-up trunk pitch over the C-cuts
 # Glide enrichment: coasting (no keys) sways weight edge-to-edge, and a carve
 # released into a glide exits the turn weighted on its outside leg.
@@ -791,6 +814,8 @@ var loft_vertical_speed_high: float = GameRules.DEFAULT_LOFT_VY_HIGH_M_S
 # ── Head Tracking Tuning ─────────────────────────────────────────────────────
 var head_track_speed: float = 12.0
 var head_track_max_deg: float = 60.0
+# How far the head looks into a turn at the gait's full turn.
+var head_turn_look_deg: float = 25.0
 # A carrier glances down at the puck (degrees of nod) as the hands work it
 # (the puck's speed off the body over the band, m/s) and as it comes in tight
 # (its distance over the band, m; carry_reach_min_m is as close as it comes),
@@ -2628,8 +2653,13 @@ func _advance_balance(tick_start_velocity: Vector3, delta: float) -> void:
 				Vector2(skater.velocity.x, skater.velocity.z).dot(back),
 				backpedal_lean_speed, backpedal_lean_share)
 		target = BalanceRules.balance_tilt(accel, deg_to_rad(skater.balance_lean_cap_deg))
+	# Through the stop and the standing up out of it, never the shuffle's steps.
+	var stopping: bool = skater.brake_intent and knockdown_timer <= 0.0 \
+			and not SkaterMovementRules.is_shuffle(
+			Vector2(tick_start_velocity.x, tick_start_velocity.z).length(), true,
+			skater.move_intent.length_squared() > 0.0001)
 	var s: Vector4 = BalanceRules.spring_step(skater.balance_tilt(), balance_tilt_vel,
-			target, skater.balance_omega, delta)
+			target, skater.balance_stop_omega if stopping else skater.balance_omega, delta)
 	var tilt := Vector2(s.x, s.y)
 	balance_tilt_vel = Vector2(s.z, s.w)
 	var held: Vector2 = _held_by_the_boards(tilt)
@@ -2709,6 +2739,12 @@ func reach_hand() -> Vector3:
 # render pass.
 func skate_sound() -> Vector3:
 	return Vector3(_skating.scrape_stop_weight(), _skating.skid_weight, _skating.turn_load)
+
+
+# How hard the gait is turning this render pass, -1..1, + toward his right.
+func gait_turn() -> float:
+	return _skating.turn_lead
+
 
 func apply_network_state(_net_state: SkaterNetworkState, _host_ts: float) -> void:
 	pass  # overridden by RemoteController on client

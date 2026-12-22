@@ -38,9 +38,16 @@ const SCENARIOS: Array[Dictionary] = [
 	# From a standstill, the stick held up-ice from the first tick: the start's
 	# chop lengthening into the stride over its first second.
 	{"name": "start", "warm": 1, "step": 15},
+	# The same start's first steps, a frame every 6 ticks: the V.
+	{"name": "startsteps", "warm": 4, "step": 6},
 	{"name": "stance", "warm": 240, "step": 12},
 	# The stick held 45° off travel: a driven arc, the crossover's case.
 	{"name": "turn45", "warm": 200, "step": 10},
+	# The same arc once the crossover has committed: one whole over-step and the
+	# push under it.
+	{"name": "crossover", "warm": 300, "step": 14},
+	# The loaded stance held through the same arc: the tight turn.
+	{"name": "tightturn", "warm": 208, "step": 12},
 	# The stick held across travel: the edges turn the skater with no thrust.
 	{"name": "turn90", "warm": 200, "step": 10},
 	# Keyboard: D alone, then W+D, from straight up-ice.
@@ -50,8 +57,15 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "tap", "warm": 200, "step": 10},
 	{"name": "glide", "warm": 300, "step": 12},
 	{"name": "stop", "warm": 200, "step": 6},
+	# The same stop from where it digs in to standing: the sit and the rise out.
+	{"name": "stopend", "warm": 212, "step": 12},
 	# The stick held back with the cursor up-ice: skating backward, C-cuts.
-	{"name": "back", "warm": 240, "step": 12},
+	{"name": "back", "warm": 240, "step": 5},
+	# Backward crossovers.
+	{"name": "backcross", "warm": 300, "step": 16},
+	# Skating backward, then the cursor swung down-ice along the travel: the
+	# pivot to forward.
+	{"name": "pivot", "warm": TURN_AT + 24, "step": 14},
 	# Space + D tapped once from a standstill with the cursor up-ice: one
 	# shuffle step, closed after the key lets go.
 	{"name": "shuffle", "warm": 2, "step": 7},
@@ -258,9 +272,13 @@ func _steer(input: InputState) -> void:
 		"reach":
 			_puck.global_position = _skater.global_position + Vector3(travel.x, 0.0, travel.y) * 2.0
 			_puck.global_position.y = 0.0
-		"turn45":
+		"turn45", "crossover":
 			if turning:
 				move = (travel + right).normalized()
+		"tightturn":
+			if turning:
+				move = (travel + right).normalized()
+				input.stance_held = true
 		"turn90":
 			if turning:
 				move = right
@@ -277,7 +295,7 @@ func _steer(input: InputState) -> void:
 		"glide":
 			if turning:
 				move = Vector2.ZERO
-		"stop":
+		"stop", "stopend":
 			if turning:
 				move = Vector2.ZERO
 				input.brake = true
@@ -290,6 +308,15 @@ func _steer(input: InputState) -> void:
 		"back":
 			move = -up_ice
 			aim = up_ice
+		"backcross":
+			# Backward through a held turn: the stick into the turn, the cursor
+			# kept behind the travel.
+			move = (travel + right).normalized() if turning else -up_ice
+			aim = -travel if turning else up_ice
+		"pivot":
+			move = -up_ice
+			# Just off straight behind, where the facing holds, and past the pivot's edge.
+			aim = (Vector2(0.25, 0.0) - up_ice).normalized() if turning else up_ice
 		"shuffle":
 			move = Vector2(1.0, 0.0) if _tick < 6 else Vector2.ZERO
 			aim = up_ice

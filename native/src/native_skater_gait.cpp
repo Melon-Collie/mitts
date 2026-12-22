@@ -312,6 +312,7 @@ void NativeSkaterGait::reset() {
 	stride_phase = 0.0;
 	intensity = 0.0;
 	effort = 0.0;
+	drive = 0.0;
 	turn_rate = 0.0;
 	turning = 0.0;
 	loaded = 0.0;
@@ -367,6 +368,9 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 	speed_t = clampd(ground_speed / maxd(c.gait_full_speed * leg_scale, 0.001), 0.0, 1.0);
 	sample_velocity(delta, vel);
 	effort = ease(effort, E_EFFORT, fd_effort_target, c.stride_effort_speed, delta);
+	drive = clampd(ease(drive, E_DRIVE,
+			clampd(fd_effort_target / maxd(c.vee_drive_effort, 0.001), 0.0, 1.0),
+			c.vee_drive_speed, delta), 0.0, 1.0);
 	turn_rate = lerpd(turn_rate, fd_turn, c.carve_engage_speed * delta);
 	turning = clampd(ground_speed * turn_rate / maxd(c.turn_accel, 0.001), -1.0, 1.0);
 	loaded = ease(loaded, E_LOADED, (stance_active && !planted) ? 1.0 : 0.0,
@@ -412,6 +416,12 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 			const double back = maxd(-along, 0.0);
 			out.skid = back * back;
 			out.backward = 1.0 - out.skid;
+			if (turning != 0.0) {
+				out.side = sgn(turning);
+			}
+			out.crossover = out.backward * clampd(std::abs(turning), 0.0, 1.0)
+					* smoothstep01(maxd(along, 0.0) * mind(intent.length(), 1.0) / DRIVE_FULL);
+			out.backward -= out.crossover;
 			break;
 		}
 		const double stick = mind(intent.length(), 1.0);
@@ -434,7 +444,7 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 	} while (false);
 	step_hold = hold;
 	sense_step(facing, intent, brake);
-	if (ground_speed < c.hockey_stop_min_speed) {
+	if (ground_speed < (stop_latched ? c.hockey_stop_release_speed : c.hockey_stop_min_speed)) {
 		target.glide += target.stop;
 		target.stop = 0.0;
 	}
@@ -517,7 +527,8 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 
 	w = mix.crossover;
 	if (w > 0.001) {
-		crossover_path(w, sgn(cross_signed), amp, s, s_opp, cs, cs_opp);
+		const double fore = clampd(along * 2.0, -1.0, 1.0);
+		crossover_path(w * std::abs(fore), sgn(cross_signed * fore), amp * sgn(fore), s, s_opp, cs, cs_opp);
 	}
 
 	w = mix.shuffle;
@@ -545,6 +556,8 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 		const double split = 0.5 * c.tight_turn_lead_m * tight_in;
 		r_dz -= split;
 		l_dz += split;
+		l_dx -= c.tight_turn_spread_m * std::abs(tight_in);
+		r_dx += c.tight_turn_spread_m * std::abs(tight_in);
 		push_reach = maxd(push_reach, std::abs(tight_in) * 0.5 * c.tight_turn_lead_m);
 	}
 
@@ -570,7 +583,7 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 		skid_path(w, Vector2(laid.x, -laid.y));
 	}
 
-	stance_of(s);
+	stance_of(s, along);
 	edge_floor = mix.stop + mix.tight + mix.carve;
 	sliding = mix.stop + mix.skid;
 	authored = 1.0 - mix.glide;
@@ -591,19 +604,21 @@ void NativeSkaterGait::strokes(double delta, const Vector2 &travel) {
 
 void NativeSkaterGait::stride_path(double w, double a, double s, double s_opp, double cs, double cs_opp) {
 	const Config &c = cfg;
-	const double rock = c.stride_rock_m * a * s;
 	const double p_l = 0.5 * (1.0 - s);
 	const double p_r = 0.5 * (1.0 - s_opp);
 	const double toe_full = deg_to_rad(c.stride_toe_out_deg);
 	const double vee_max = deg_to_rad(c.vee_toe_max_deg);
 	const double vee = mind(std::atan2(c.vee_push_speed, ground_speed), vee_max);
 	const double k = clampd((vee - toe_full) / maxd(vee_max - toe_full, 0.001), 0.0, 1.0);
+	a = maxd(a, c.vee_drive_amplitude * k * drive * (1.0 - step_hold));
+	const double rock = c.stride_rock_m * a * s;
 	const double push = Vector2(c.stride_push_out_m, c.stride_push_back_m).length() * a;
 	const double out = lerpd(c.stride_push_out_m * a, push * std::cos(vee), k);
 	const double back = lerpd(c.stride_push_back_m * a, push * std::sin(vee), k);
-	const double land = -c.stride_land_fwd_m * a;
-	const double travel = back + c.stride_land_fwd_m * a;
-	const double lift = c.stride_lift_m * a;
+	const double land_fwd = lerpd(c.stride_land_fwd_m, c.vee_land_fwd_m, k) * a;
+	const double land = -land_fwd;
+	const double travel = back + land_fwd;
+	const double lift = lerpd(c.stride_lift_m, c.vee_lift_m, k) * a;
 	const double toe = toe_full * mind(a, 1.0);
 	l_dx += w * (rock - out * p_l);
 	r_dx += w * (rock + out * p_r);
@@ -786,11 +801,11 @@ double NativeSkaterGait::engaged() const {
 	return clampd(intensity / maxd(cfg.stance_full_speed_fraction, 0.01), 0.0, 1.0);
 }
 
-void NativeSkaterGait::stance_of(double s) {
+void NativeSkaterGait::stance_of(double s, double along) {
 	const Config &c = cfg;
 	const double stroke_sit = engaged() * clampd(1.0 + effort * c.stance_push_gain, 0.0, 1.35) * (1.0 + loaded * c.stance_sit_gain) * (1.0 + c.cadence_glide_stance_gain * cruise_gear);
 	const double stride_sit = maxd(stroke_sit, c.dig_in_stance * start * (intensity > 0.01 ? 1.0 : 0.0));
-	stance = (mix.stride + mix.backward) * stride_sit + mix.shuffle * c.shuffle_stance + mix.crossover * maxd(stroke_sit, c.carve_stance) + mix.glide * maxd(stroke_sit, maxd(c.glide_stance * speed_t, c.rest_stance)) + mix.carve * c.carve_stance + mix.tight * c.tight_turn_stance + mix.stop * c.hockey_stop_stance + mix.skid * c.reversal_stance;
+	stance = mix.stride * stride_sit + mix.backward * maxd(stride_sit, c.backward_stance) + mix.shuffle * c.shuffle_stance + mix.crossover * maxd(stroke_sit, lerpd(c.carve_stance, c.backward_stance, clampd(-2.0 * along, 0.0, 1.0))) + mix.glide * maxd(stroke_sit, maxd(c.glide_stance * speed_t, c.rest_stance)) + mix.carve * c.carve_stance + mix.tight * c.tight_turn_stance + mix.stop * c.hockey_stop_stance + mix.skid * c.reversal_stance;
 	bob = c.stride_bob_m * intensity * (1.0 - s * s) * (mix.stride + mix.backward + mix.crossover);
 }
 
@@ -1092,7 +1107,8 @@ Vector2 NativeSkaterGait::get_lift() const {
 }
 
 Vector4 NativeSkaterGait::get_sound() const {
-	return Vector4(mix.stop, mix.skid, std::abs(turning), 0.0);
+	return Vector4(mix.stop, mix.skid, std::abs(turning),
+			(mix.crossover + mix.carve + mix.tight) * mix.side);
 }
 
 PackedFloat64Array NativeSkaterGait::get_mix() const {

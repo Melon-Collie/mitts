@@ -29,8 +29,9 @@ const BOUNDS: Dictionary = {
 		[11.0, 8.0, 8.0, 8.0, 15.0, 8.0],
 	"stance on/off while skating":
 		[15.0, 8.0, 8.0, 8.0, 13.0, 8.0],
+	# The arms and stick: the blade meets its reach rim as the body sits back.
 	"stop and restart":
-		[30.0, 8.0, 8.0, 8.0, 9.0, 8.0],
+		[30.0, 8.0, 8.0, 15.0, 15.0, 14.0],
 	"wrister: carry, charge, release, skating":
 		[11.0, 8.0, 8.0, 39.0, 27.0, 59.0],
 	"crossovers into and out of a held turn":

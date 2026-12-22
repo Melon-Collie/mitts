@@ -175,6 +175,14 @@ Things the split alone would get wrong, handled where noted:
   carry it by travel's share of the hips' forward axis, never its sign: with
   the cursor ahead and the momentum swung behind, travel crosses the hips and
   a sign swaps the skates in a frame. `test_gait_turn_continuity.gd` holds both.
+- **Backward, the crossover is the same stroke run the other way.** Driving
+  backward through a turn is a crossover too, a coasted one stays in the
+  C-cuts. The turn's side is the travel's, so against hips that face the
+  other way the legs swap, and the pushes go ahead of the hips instead of
+  behind (`strokes`, by travel's share of the hips' forward axis, which is
+  zero side-on, so a pivot passes through no crossover at all). It sits to
+  `backward_stance`, and the shoulders' lead (`turn_lead`) turns over with it.
+  `test_backward_crossover.gd`.
 - **The cadence is the stroking states' own.** The stride phase advances at the
   stroking states' rate averaged over them alone, so a crossover sharing the
   mix with a carve fades in amplitude, never in tempo.
@@ -187,6 +195,11 @@ Things the split alone would get wrong, handled where noted:
   over while the skater is still gaining speed. `test_gait_step_events.gd`
   holds the shape.
 - **The glide is the remainder.**
+- **The sit goes down at once and comes up slowly**
+  (`SkaterSkatingCoordinator._let_up`, `sit_let_up_omega`). Each state brings
+  its own sit, and through a change of state one fades before the next has
+  come on. Followed exactly, a skater pivoting from backward to forward bobs
+  up mid-turn and sinks again.
 - **The weights ease on springs, not lags** (`EaseRules`, critically damped,
   ω = `OMEGA_PER_RATE` × the blend speed): the mix, effort, the loaded stance
   and the stroke's intensity, and the stance layer's blend. A lag answers a
@@ -202,15 +215,17 @@ The legs are solved from where the ankles go (`LegIK`): `GaitPose.seed_legs`
 places each ankle from the stroke's joints on the stance, lays on the states
 authored as where their skates go, and solves the leg to it; the layers lay
 their joint offsets on that. Every state but the glide is authored that way
-(`SkaterLocomotion.authored`): the stride (`_stride_path`, out and back from
-under the hips, toe turned out; from low speed, out of a V, since the blade lies
-along a track that the body's speed lays back), the crossover (`_crossover_path`, the stride's
+(`SkaterLocomotion.authored`): the stride (`_stride_path`, below), the crossover (`_crossover_path`, the stride's
 phase law with its own landings: the outside skate lands crossed over and
 pushes back out, the inside one pushes under the body, so they cross every
-step), the carve and the tight turn (both down, the inside skate leading), the
+step), the carve and the tight turn (both down, the inside skate leading; the
+tight turn sits to `tight_turn_stance` on a base `tight_turn_spread_m` wider), the
 hockey stop (`_stop_path`, both planted wide along travel with the hips sitting
-back of them, turned square across it), the skid (`_skid_path`, a snowplow),
-backward C-cuts (`_ccut_path`, out and ahead and back in) and the side-step
+back of them, turned square across it; it sits to `hockey_stop_stance`, deeper
+than a stride's reach asks, and once dug in is held down to
+`hockey_stop_release_speed`, so he rises out of it as he comes to rest), the skid (`_skid_path`, a snowplow),
+backward C-cuts (`_ccut_path`, out and ahead and back in, sat to `backward_stance` at
+least, since a backward skater's hips stay low whatever he is pushing) and the side-step
 (`_shuffle_path`, step-together in any direction: a side-stepping blade cannot
 glide, so each skate holds its place on the ice while the hips pass over it,
 and the cycle is laid over the ground, one `shuffle_step_distance` a cycle;
@@ -218,6 +233,26 @@ and the cycle is laid over the ground, one `shuffle_step_distance` a cycle;
 `SkaterMovementRules.is_shuffle`) and, let go, holds the step through its
 settle to rest; an unbraked push from rest, any way, is a start and never a
 step, `test_shuffle_steps.gd`).
+
+**The stride pushes out and back from under the hips, and starts from a V.**
+Each push drives out and back, the toe turning out; the recovery lifts and
+swings the skate back in along the same line to land ahead of the hips, the
+skew making the push the fast half, and both skates shift under the body
+toward the support leg in phase (the rock). From low speed the skates push
+from a V: a skate's track over the ice is the leg driving it out at
+`vee_push_speed` while the body carries it forward at the ground speed, and its
+blade lies along that track, so the slower the body the further out it turns
+(up to `vee_toe_max_deg`), held through the stroke, with the push square to
+the blade; it hands back to the authored stroke by the speed its track comes
+down to the stride's own toe-out. Driven out of the V the steps are run: each
+push is at least `vee_drive_amplitude` of a full one, by the V's share and by
+the drive (`SkaterLocomotion._drive`, the measured acceleration eased, so a
+skater pushing on a man or the boards does not run in place), the recovery is
+picked up (`vee_lift_m`) and lands ahead on a driven knee (`vee_land_fwd_m`),
+and the tempo starts at `dig_in_cadence_rate`. The lift is as high as the
+body's smoothness bounds allow (`test_body_stays_smooth.gd`): the seat follows
+the lower runner, and a skate picked up higher jolts the trunk.
+`.claude/hooks/render-strip.sh startsteps` draws it.
 
 **The shuffle is a chord, and nothing about it is on the wire.** The movement
 model reads the brake and the stick it already has: at or below
@@ -334,7 +369,14 @@ rather than zeroing them first.
 swings the top hand across the body (`SkaterIKCoordinator._stride_pump`), the
 stick pivoting about its blade. It is an offset on `Skater.drawn_top_hand()`,
 which the arm, the stick and the bottom hand are drawn to; the `TopHand` marker
-every claim reads never takes it.
+every claim reads never takes it. A start pumps harder than a stride: its
+first steps come before the stroke has any strength, so the same swing is also
+driven by the start's dig (`push_dig`, eased as `_start_pump`) at
+`start_hand_pump_m`, and a let-go bottom hand swings by it too. It fades with
+the dig as the stride's own pump comes on. Without the puck the start takes the
+bottom hand off the stick altogether (`_start_release`), so the free arm pumps
+and the top hand carries the stick alone; a carrier, a shot and a tied stick
+keep both hands on.
 
 ### Where the hands hold the stick
 

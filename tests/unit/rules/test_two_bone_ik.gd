@@ -178,3 +178,33 @@ func test_a_forearm_limit_raises_the_elbow_only_as_far_as_it_needs() -> void:
 			Vector3.RIGHT, 0.11, limit),
 			TwoBoneIK.solve_elbow_hanging(s2, low, 0.38, 0.38, Vector3.FORWARD,
 			Vector3.RIGHT, 0.11), "a hanging elbow that already allows it stays put")
+
+
+# ── reach_root ───────────────────────────────────────────────────────────────
+
+func test_the_girdle_gives_nothing_inside_the_working_length() -> void:
+	var root: Vector3 = TwoBoneIK.reach_root(Vector3.ZERO, Vector3(0.5, 0.0, 0.0), 0.68, 0.06)
+	assert_eq(root, Vector3.ZERO)
+
+
+func test_the_girdle_gives_no_more_than_its_slack() -> void:
+	var root: Vector3 = TwoBoneIK.reach_root(Vector3.ZERO, Vector3(0.9, 0.0, 0.0), 0.68, 0.06)
+	assert_almost_eq(root.x, 0.06, 0.00001)
+
+
+func test_the_girdle_gives_without_a_corner() -> void:
+	# A hand drawn out through the working length and past the slack at a steady
+	# speed: the shoulder's speed never steps by more than the knee allows.
+	var step: float = 0.001
+	var worst: float = 0.0
+	var a: float = 0.0
+	var b: float = 0.0
+	for i: int in 200:
+		var c: float = TwoBoneIK.reach_root(Vector3.ZERO,
+				Vector3(0.6 + step * float(i), 0.0, 0.0), 0.68, 0.06).x
+		if i >= 2:
+			worst = maxf(worst, absf(c - 2.0 * b + a))
+		a = b
+		b = c
+	assert_lt(worst, step * step / (2.0 * TwoBoneIK.REACH_KNEE_M) * 1.01,
+			"the give's slope turns over the knee, not in one step")

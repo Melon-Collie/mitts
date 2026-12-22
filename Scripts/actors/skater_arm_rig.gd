@@ -65,6 +65,7 @@ var _trunk_texture := Basis.IDENTITY
 var _trunk_texture_head := Basis.IDENTITY
 var _trunk_texture_pitch: float = 0.0
 var _trunk_texture_roll: float = 0.0
+var _trunk_texture_yaw: float = 0.0
 # The texture moved the shoulders the arms root on since the mesh pass last
 # asked (take_retextured).
 var _retextured: bool = false
@@ -480,14 +481,16 @@ func take_retextured() -> bool:
 	return moved
 
 
-func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
+func set_trunk_texture(pitch_add: float, roll_add: float, yaw_add: float = 0.0) -> void:
 	if is_equal_approx(pitch_add, _trunk_texture_pitch) \
-			and is_equal_approx(roll_add, _trunk_texture_roll):
+			and is_equal_approx(roll_add, _trunk_texture_roll) \
+			and is_equal_approx(yaw_add, _trunk_texture_yaw):
 		return
 	_trunk_texture_pitch = pitch_add
 	_trunk_texture_roll = roll_add
+	_trunk_texture_yaw = yaw_add
 	_retextured = true
-	_trunk_texture = Basis.from_euler(Vector3(pitch_add, 0.0, roll_add))
+	_trunk_texture = Basis.from_euler(Vector3(pitch_add, yaw_add, roll_add))
 	_trunk_texture_head = Basis.from_euler(Vector3(
 			pitch_add * helmet_pitch_follow, 0.0, roll_add * helmet_roll_follow))
 	repose_bone(SkaterMeshBuilder.UpperBone.TORSO)
