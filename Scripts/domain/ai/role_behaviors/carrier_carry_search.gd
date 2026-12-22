@@ -85,6 +85,10 @@ var _scratch_opponents_path: Array[Vector3] = []
 
 # Opponents where the second step starts, a first move's horizon from now.
 var _scratch_opponents_ply2: Array[Vector3] = []
+# Opponents where chasing the carrier to a move's end has them (_chase_to), and
+# the velocities they are read at from there: none.
+var _scratch_chased: Array[Vector3] = []
+var _still: Array[Vector3] = []
 
 # ── The near moves' beam (two-ply search budget) ─────────────────────────────
 # The two-ply pass-OPTION read is most of a move's cost. Pass 1 (_score_move)
@@ -496,9 +500,8 @@ func _move_legal(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3) 
 
 # What a rolled move's end at `end`, moving at `end_vel` and reached `t_end`
 # from now, is worth: the arrival value there, or the destination's value carried on from there —
-# its value on arrival × the lane from the end, by what each defender can reach
-# of it from where he is now (AILaneReach.carry_clear), × the decay of the rest
-# of the trip — unless that carry crosses into the attacking zone: getting in past the
+# its value on arrival × the lane from the end (_lane_after) × the decay of the
+# rest of the trip — unless that carry crosses into the attacking zone: getting in past the
 # defence at the line is priced by the race in the end's own horizon value
 # (AICarrierField.horizon_value), not by a straight lane read beyond what the
 # search reached. The arrival value reads the defence in _scratch_opponents_path,
@@ -514,9 +517,40 @@ func _end_worth(ctx: RoleContext, end: Vector3, end_vel: Vector3, t_end: float,
 		var t_rest: float = AIArrival.time_to_arrive(end, destination, end_vel,
 				caps.max_speed, caps.max_accel, caps.lateral_grip)
 		worth = maxf(worth, dest_arrival * AIActionScoring.delay_discount(t_rest)
-				* AILaneReach.carry_clear(end, destination, t_end, t_rest, _field.opponents,
-						_field.opponent_vels, _field.opponent_caps, _league_caps))
+				* _lane_after(end, t_end, t_rest, caps))
 	return worth
+
+
+# Fills `out_buf` with each defender where chasing the puck to `target` has him
+# `time` from now: as near it as his body gets from where he is
+# (AICarrySpace.body_gap), no nearer than his stick plays it from. A defender
+# follows the puck he sees; he is never carried on at his present velocity,
+# which has a man closing on the carrier through him and out of the ice behind.
+func _chase_to(target: Vector3, time: float, out_buf: Array[Vector3]) -> void:
+	out_buf.clear()
+	_still.resize(_field.opponents.size())
+	_still.fill(Vector3.ZERO)
+	for i: int in _field.opponents.size():
+		var pos: Vector3 = _field.opponents[i]
+		var off: Vector3 = pos - target
+		off.y = 0.0
+		var dist: float = off.length()
+		var caps: AISkaterCaps = _field.opponent_caps[i]
+		var stick: float = AILaneReach.defender_reach(caps)
+		if dist <= stick:
+			out_buf.append(pos)
+			continue
+		var gap: float = AICarrySpace.body_gap(target, time, pos, _field.opponent_vels[i], caps)
+		out_buf.append(target + off * (maxf(gap, stick) / dist))
+
+
+# How clear the carry on from a move's end `end`, reached `t_end` from now, to
+# the destination is, skated in `t_rest`: against the defence where chasing the
+# carrier to that end has it, which reads where he goes next only as he goes.
+func _lane_after(end: Vector3, t_end: float, t_rest: float, caps: AISkaterCaps) -> float:
+	_chase_to(end, t_end, _scratch_chased)
+	return AICarrySpace.carry_lane_clearance(end, destination, t_rest, _scratch_chased,
+			_still, caps.max_speed)
 
 
 # The best second step from where first move `m1` ends, as a value at that end:
@@ -539,7 +573,8 @@ func _carry_on_value(ctx: RoleContext, m1: int, our_goalie: Vector3,
 		toward = Vector2(0.0, -ctx.own_goal_dir)
 	_rollout2.roll_all(start, rollout.end_vel[m1], rollout.end_facing[m1], toward, caps, true,
 			rollout.end_turn_rate[m1])
-	_field.project_opponents(t1, _scratch_opponents_ply2)
+	_chase_to(AICarrierField.puck_pos_at(start, ctx.attacking_goal_pos), t1,
+			_scratch_opponents_ply2)
 	var dest_arrival: float = 0.0
 	var dest_i: int = _dest.kinds.find(destination_kind)
 	if dest_i >= 0:
@@ -569,7 +604,7 @@ func _carry_on_value(ctx: RoleContext, m1: int, our_goalie: Vector3,
 		if AICarrierField.kept_ceiling(worth, -1.0, lost) <= best:
 			continue
 		var safety: float = _keep.along(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach,
-				t1)
+				_still)
 		if AICarrierField.kept_ceiling(worth, safety, lost) <= best:
 			continue
 		var move_value: float = worth * safety

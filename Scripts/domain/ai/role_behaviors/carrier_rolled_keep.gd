@@ -24,9 +24,8 @@ var presented: float = 1.0
 var presented_strip_point: Vector3 = Vector3.INF
 
 var _field: AICarrierField
-# When the move being read sets off, s from now: a second step's is the first's
-# horizon.
-var _t_from: float = 0.0
+# The defence's velocities for the read in hand.
+var _vels: Array[Vector3] = []
 
 
 func _init(field: AICarrierField) -> void:
@@ -34,14 +33,14 @@ func _init(field: AICarrierField) -> void:
 
 
 # The odds of keeping the puck along rolled move `m` of `roll` from `from`,
-# against the defence at the move's start `opps` (moving at the field's
-# velocities), the move setting off `t_from` from now. A carrier who protects the puck holds it where it is kept best,
+# against the defence at the move's start `opps`, moving at `vels` (the field's
+# velocities when none are given). A carrier who protects the puck holds it where it is kept best,
 # the whole move at one hold: presented while that carry is sure, else the
 # best of presented and each shielded hold, the lesser swing on a tie.
 func along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		opps: Array[Vector3], reach: int = AICarryRollout.SAMPLES,
-		t_from: float = 0.0) -> float:
-	_t_from = t_from
+		vels: Array[Vector3] = []) -> float:
+	_vels = vels if vels.size() == opps.size() else _field.opponent_vels
 	hold_turn = 0.0
 	presented = _along(ctx, roll, m, from, opps, reach, 0.0)
 	presented_strip_point = strip_point
@@ -104,10 +103,6 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 	var t_prev: float = 0.0
 	var keep: float = 1.0
 	strip_point = Vector3.INF
-	# What a defender reaches of a sample is read from where he is now, over all
-	# the time until the puck is there: a step that sets off later never starts
-	# him from where his present velocity would have carried him.
-	var reach_opps: Array[Vector3] = opps if _t_from == 0.0 else _field.opponents
 	for k: int in reach:
 		var t: float = AICarryRollout.HORIZON_S * float(k + 1) / AICarryRollout.SAMPLES
 		var body: Vector3 = roll.sample(m, k)
@@ -116,17 +111,17 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 			var half_way: Vector3 = hold_puck((from + body) * 0.5, goal,
 					hold_turn * 0.5)
 			var swing: float = AICarrySpace.carry_crossing_keep(prev, half_way, t * 0.5, opps,
-					_field.opponent_vels, _field.opponent_caps)
+					_vels, _field.opponent_caps)
 			var round_front := Vector2(half_way.x - prev.x, half_way.z - prev.z)
 			var swung_m: float = round_front.length()
 			swing = minf(swing, AICarrySpace.transit_clearance_to_safety(
-					AICarrySpace.reach_clearance(half_way, _t_from + t * 0.5, reach_opps,
-							_field.opponent_vels, _field.opponent_caps, -1.0,
+					AICarrySpace.reach_clearance(half_way, t * 0.5, opps,
+							_vels, _field.opponent_caps, -1.0,
 							round_front / swung_m if swung_m > 0.001 else Vector2.ZERO,
 							swung_m / (t * 0.5))))
 			if swing < 1.0:
 				strip_point = AICarrySpace.carry_strip_point(prev, half_way, t * 0.5, opps,
-						_field.opponent_vels, _field.opponent_caps, true)
+						_vels, _field.opponent_caps, true)
 			keep = swing
 			if keep <= at_most:
 				return keep
@@ -137,27 +132,27 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		var leg_len: float = leg.length()
 		var dir: Vector2 = leg / leg_len if leg_len > 0.001 else Vector2.ZERO
 		var last: bool = k == reach - 1
-		var c: float = AICarrySpace.reach_clearance(p, _t_from + t, reach_opps,
-				_field.opponent_vels, _field.opponent_caps,
+		var c: float = AICarrySpace.reach_clearance(p, t, opps,
+				_vels, _field.opponent_caps,
 				minf(t, AICarrySpace.CARRY_LUNGE_WINDOW_S) if last else -1.0,
 				dir, leg_len / leg_t)
 		var piece: float = AICarrySpace.clearance_to_safety(c) if last \
 				else AICarrySpace.transit_clearance_to_safety(c)
 		var struck: Vector3 = p
-		if t_prev == 0.0 and _t_from == 0.0:
+		if t_prev == 0.0:
 			# The leg he is on meets the defence where it is.
 			var met: float = AICarrySpace.carry_crossing_keep(prev, p, leg_t, opps,
-					_field.opponent_vels, _field.opponent_caps)
+					_vels, _field.opponent_caps)
 			if met < piece:
 				piece = met
 				struck = AICarrySpace.carry_strip_point(prev, p, leg_t, opps,
-						_field.opponent_vels, _field.opponent_caps, true)
+						_vels, _field.opponent_caps, true)
 		else:
 			# A later leg's inside is read as its ends are: by who reaches it.
 			var mid: Vector3 = prev.lerp(p, 0.5)
 			var through: float = AICarrySpace.transit_clearance_to_safety(
-					AICarrySpace.reach_clearance(mid, _t_from + (t_prev + t) * 0.5, reach_opps,
-							_field.opponent_vels, _field.opponent_caps, -1.0, dir,
+					AICarrySpace.reach_clearance(mid, (t_prev + t) * 0.5, opps,
+							_vels, _field.opponent_caps, -1.0, dir,
 							leg_len / leg_t))
 			if through < piece:
 				piece = through

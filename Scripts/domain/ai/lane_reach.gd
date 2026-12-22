@@ -3,8 +3,7 @@ class_name AILaneReach
 # A skater's body on a fired puck's lane, read on the shared momentum-honest
 # arrival clock (AIArrival): the accurate lane read AIPuckLane.lane_clear prices
 # a pass the carrier fires with, and the mate a feed meets on its way
-# (AICarrierPassSearch._mate_take), and a carry's path read the same way
-# (carry_clear). A leaf — GameRules, AIArrival, AIBotMechanics
+# (AICarrierPassSearch._mate_take). A leaf — GameRules, AIArrival, AIBotMechanics
 # and AISkaterCaps only — that AIPuckLane calls and never the other way.
 
 # Lane points the reach read samples, evenly along the stretch it reads.
@@ -108,31 +107,6 @@ static func holds(lx: float, lz: float, t_puck: float, px: float, pz: float,
 	return AIArrival.time_to_arrive(from,
 			Vector3(lx + ox / off * hold, 0.0, lz + oz / off * hold),
 			Vector3(vx, 0.0, vz), vmax, accel) <= t_puck - read_delay
-
-
-# How clear a carry from `from` to `to` is, set off `t_start` from now and skated
-# in `t_travel`: 1 less the surest block any defender makes on it, each skating
-# from where he is now (`opps`, `vels`) to a blade's reach of the best point of
-# the path he can make before the carrier does. Never a defender carried on at
-# his present velocity: one closing on the carrier is then read out of the ice
-# behind him.
-static func carry_clear(from: Vector3, to: Vector3, t_start: float, t_travel: float,
-		opps: Array[Vector3], vels: Array[Vector3], caps: Array[AISkaterCaps],
-		league: AISkaterCaps) -> float:
-	var dx: float = to.x - from.x
-	var dz: float = to.z - from.z
-	var dist: float = sqrt(dx * dx + dz * dz)
-	if dist < 0.1 or t_travel <= 0.0:
-		return 1.0
-	var blocked: float = 0.0
-	for i: int in opps.size():
-		var c: AISkaterCaps = caps[i] if i < caps.size() and caps[i] != null else league
-		blocked = maxf(blocked, block(from.x, from.z, dx / dist, dz / dist, dist,
-				dist / t_travel, opps[i].x, opps[i].z, vels[i].x, vels[i].z,
-				defender_reach(c), c.max_speed, c.max_accel, 0.0, 0.0, t_start).x)
-		if blocked >= 1.0:
-			return 0.0
-	return 1.0 - blocked
 
 
 # A skater's reach for the accurate lane read: his blade span and the outward
