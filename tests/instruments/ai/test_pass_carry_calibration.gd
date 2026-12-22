@@ -311,9 +311,7 @@ func _commit_row(view: Dictionary, commit: Array, interceptor: int, release_tick
 					delay).x
 			var stick: float = AIPuckLane._blade_block(from.x, from.z, dir.x, dir.z, read_len, eff,
 					blades[j].x, blades[j].z, opps[j].x, opps[j].z, vels[j].x, vels[j].z,
-					hold, AIPuckLane.LANE_LATERAL_FRACTION * vmax,
-					caps_j.blade_speed if caps_j != null else AISkaterCaps.LEAGUE_BLADE_SPEED_M_S,
-					delay, delay).x
+					caps_j, delay, delay).x
 			parts = "  his body landed %.2f, body whole line %.2f, stick %.2f; reach %.2f, lands at %.1f m" \
 					% [landed, whole, stick, reach, flown]
 		j += 1
