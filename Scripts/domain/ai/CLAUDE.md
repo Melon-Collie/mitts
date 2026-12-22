@@ -1541,19 +1541,26 @@ reaches back into what remains.
     the carrier squares up the instant it clears its man.
   - **A rolled move is priced with the puck where the hands will hold it**
     (`AICarrierRolledKeep`): presented toward the net while that carry is sure,
-    else the better of presented and shielded — the carry-handle swung away
-    from the nearest man, no further than the protect aim swings
-    (`AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG`), held off the boards and the
-    goal line as the cursor is. A move won on its shielded odds publishes that
-    hold (`AICarrierCarrySearch.shield_offset`) and the carrier's protect read
-    takes it whole, so the stick goes where the move was priced. Never price
+    else the best of presented and each shielded hold — the carry-handle swung
+    a half or the whole of the protect aim's swing
+    (`AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG`) to either side, held off the
+    boards and the goal line as the cursor is. A move is read at one hold from
+    end to end, against every man, the least swing winning a tie. A move won
+    on a shielded hold publishes it (`AICarrierCarrySearch.shield_offset`) and
+    the carrier's protect read takes it whole while his intent is the carry,
+    so the stick goes where the move was priced. A move whose worth is a shot
+    on the way is the shielded carry or the planned release, whichever is
+    worth more, never both: the release leaves the presented puck. Never price
     the moves presented alone: a defender riding goal-side of the carrier is
     on the presented puck's side, every move reads as a certain loss from a
     stick and a half out, and with nothing left to compare but the turnover's
     cost the carrier skates to the corner, the cheapest ice to lose it on
-    (`test_container_duel_keeps_the_puck.gd`). And never price the shield
-    without holding it: the carrier then skates past the man behind a shield
-    his stick has not put up.
+    (`test_container_duel_keeps_the_puck.gd`). Never price the shield without
+    holding it: the carrier then skates past the man behind a shield his stick
+    has not put up. And never aim the hold off the nearest man sample by
+    sample: between two men the nearest changes mid-move, the priced puck
+    jumps from one side of the body to the other, and each side is held out
+    to the man the other hides it from.
   - **Every answer to pressure is a rolled move.** The carry search prices its
     hard cuts and its BRAKE (the stop that lets a committed checker's sweep fly
     past) by the same rollout as every other input; no separate maneuver
