@@ -24,6 +24,17 @@ const _AWAY_MARGIN: float = 0.01
 static func near_end_z(z: float) -> float:
 	return GameRules.GOAL_LINE_Z if z >= 0.0 else -GameRules.GOAL_LINE_Z
 
+# `dir` (across the ice) less its share toward the goal line, where `at` lies in
+# front of a mouth between its posts; `dir` itself anywhere else. What is left
+# of a push there that may not send a puck over the line: shorter than `dir`
+# by the share taken, ZERO for one straight at the net.
+static func held_off_the_goal_line(at: Vector3, dir: Vector3) -> Vector3:
+	if absf(at.x) >= GameRules.NET_HALF_WIDTH or absf(at.z) > GameRules.GOAL_LINE_Z:
+		return dir
+	if dir.z * signf(at.z) <= 0.0:
+		return dir
+	return Vector3(dir.x, dir.y, 0.0)
+
 # Half-width of the cavity's SIDE twine. The visible side panels are straight
 # vertical planes at the post line, so this is constant with depth — the cage
 # does NOT flare out to NET_BACK_HALF_WIDTH, which would let a corner-driven
