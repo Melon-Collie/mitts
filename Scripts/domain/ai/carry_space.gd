@@ -161,6 +161,17 @@ static func reach_clearance(
 	return worst
 
 
+# How far short of `point` a defender's body at `pos` moving at `vel` is `time`
+# from now, skating to it the whole time on reach_clearance's kinematics: 0 when
+# he makes it.
+static func body_gap(point: Vector3, time: float, pos: Vector3, vel: Vector3,
+		caps: AISkaterCaps) -> float:
+	return maxf(0.0, _reach_clearance_one(point.x, point.z, time, time, pos.x, pos.z,
+			vel.x, vel.z, caps.max_accel if caps != null else MANEUVER_ACCEL_M_S2, 0.0,
+			caps.max_speed if caps != null else AIArrival.SKATER_REF_SPEED_M_S,
+			caps.lateral_grip if caps != null else 1.0))
+
+
 # Whether a man at `pos` moving at `vel` is chasing a carry from `from` to `to`:
 # behind where it starts along it and skating its way, so where it ends is where
 # he is going and he is on it the whole window, never coasting past it. One
