@@ -1237,7 +1237,9 @@ And the cap is on width the defender would ADD: speed he already
 carries across, the way he is sent, he keeps, because braking it spends the push
 the depth needs.
 `tests/slow/ai/test_nz_turnover_recovery.gd` scores this against the best a body
-could do: a straight-line retreat on the same ramp.
+could do, a straight-line retreat on the same ramp, with the carrier on a fixed
+line; `tests/instruments/ai/test_rush_defence_sweep.gd` prints the same starts
+against a bot carrier.
 
 **But never the middle.** Depth before width is for a defender already between
 the carrier's line to our net and the middle of the ice. One the middle is open
