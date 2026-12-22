@@ -86,9 +86,9 @@ var _scratch_opponents_path: Array[Vector3] = []
 # Opponents where the second step starts, a first move's horizon from now.
 var _scratch_opponents_ply2: Array[Vector3] = []
 # Opponents where chasing the carrier to a move's end has them (_chase_to), and
-# the velocities they are read at from there: none.
+# the velocity that chase gives each: his run to there over its time.
 var _scratch_chased: Array[Vector3] = []
-var _still: Array[Vector3] = []
+var _chase_vels: Array[Vector3] = []
 
 # ── The near moves' beam (two-ply search budget) ─────────────────────────────
 # The two-ply pass-OPTION read is most of a move's cost. Pass 1 (_score_move)
@@ -528,8 +528,7 @@ func _end_worth(ctx: RoleContext, end: Vector3, end_vel: Vector3, t_end: float,
 # which has a man closing on the carrier through him and out of the ice behind.
 func _chase_to(target: Vector3, time: float, out_buf: Array[Vector3]) -> void:
 	out_buf.clear()
-	_still.resize(_field.opponents.size())
-	_still.fill(Vector3.ZERO)
+	_chase_vels.clear()
 	for i: int in _field.opponents.size():
 		var pos: Vector3 = _field.opponents[i]
 		var off: Vector3 = pos - target
@@ -537,11 +536,12 @@ func _chase_to(target: Vector3, time: float, out_buf: Array[Vector3]) -> void:
 		var dist: float = off.length()
 		var caps: AISkaterCaps = _field.opponent_caps[i]
 		var stick: float = AILaneReach.defender_reach(caps)
-		if dist <= stick:
-			out_buf.append(pos)
-			continue
-		var gap: float = AICarrySpace.body_gap(target, time, pos, _field.opponent_vels[i], caps)
-		out_buf.append(target + off * (maxf(gap, stick) / dist))
+		var then: Vector3 = pos
+		if dist > stick:
+			then = target + off * (maxf(AICarrySpace.body_gap(target, time, pos,
+					_field.opponent_vels[i], caps), stick) / dist)
+		out_buf.append(then)
+		_chase_vels.append((then - pos) / time if time > 0.0 else _field.opponent_vels[i])
 
 
 # How clear the carry on from a move's end `end`, reached `t_end` from now, to
@@ -550,7 +550,7 @@ func _chase_to(target: Vector3, time: float, out_buf: Array[Vector3]) -> void:
 func _lane_after(end: Vector3, t_end: float, t_rest: float, caps: AISkaterCaps) -> float:
 	_chase_to(end, t_end, _scratch_chased)
 	return AICarrySpace.carry_lane_clearance(end, destination, t_rest, _scratch_chased,
-			_still, caps.max_speed)
+			_chase_vels, caps.max_speed)
 
 
 # The best second step from where first move `m1` ends, as a value at that end:
@@ -604,7 +604,7 @@ func _carry_on_value(ctx: RoleContext, m1: int, our_goalie: Vector3,
 		if AICarrierField.kept_ceiling(worth, -1.0, lost) <= best:
 			continue
 		var safety: float = _keep.along(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach,
-				_still)
+				_chase_vels)
 		if AICarrierField.kept_ceiling(worth, safety, lost) <= best:
 			continue
 		var move_value: float = worth * safety
