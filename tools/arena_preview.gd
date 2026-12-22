@@ -25,7 +25,9 @@ extends SceneTree
 # there), ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
 # place of the floor plane, which takes minutes to paint its ice) and, with the
 # rink, ARENA_PREVIEW_PUCK_HIT ("x,y,z,impact,t": a puck driven into the glass
-# there at `impact` m/s, its pane's ring held `t` of the way through).
+# there at `impact` m/s, its pane's ring held `t` of the way through) and
+# ARENA_PREVIEW_CREW ("t": the ice crew `t` seconds into its lap of a scoreless
+# break, the nets off as they are for it).
 # ARENA_PREVIEW_WALL_AUDIT (anything) draws nothing to keep and measures
 # instead: see _audit_wall.
 
@@ -140,6 +142,50 @@ const _SHOTS: Dictionary = {
 		"look_at": Vector3(0.0, 3.1, 30.48),
 		"fov": 45.0,
 	},
+	# The ice crew's door in the -Z end boards and the bay behind it: from the
+	# ice, from the match camera's height, from the seats over the tunnel and
+	# down the tunnel from the far end (ARENA_PREVIEW_RINK; ARENA_PREVIEW_CREW
+	# opens the doors and puts the machines out).
+	"crew_door": {
+		"from": Vector3(-2.5, 2.2, -19.0),
+		"look_at": Vector3(-2.5, 1.6, -30.48),
+		"fov": 50.0,
+	},
+	"crew_door_match": {
+		"from": Vector3(6.0, 10.0, -12.0),
+		"look_at": Vector3(-2.5, 1.0, -32.0),
+		"fov": 40.0,
+	},
+	"crew_bay": {
+		"from": Vector3(5.0, 10.5, -40.0),
+		"look_at": Vector3(-2.5, 0.5, -32.5),
+		"fov": 55.0,
+	},
+	"crew_sheet": {
+		"from": Vector3(0.0, 52.0, -30.0),
+		"look_at": Vector3(0.0, 0.0, -2.0),
+		"fov": 50.0,
+	},
+	# Framed on the lead machine wherever ARENA_PREVIEW_CREW has put it: `from`
+	# and `look_at` are in its own frame, nose toward -Z.
+	"crew_machine": {
+		"on_machine": true,
+		"from": Vector3(4.2, 2.6, -5.0),
+		"look_at": Vector3(0.0, 1.0, -0.9),
+		"fov": 40.0,
+	},
+	"crew_machine_rear": {
+		"on_machine": true,
+		"from": Vector3(3.6, 2.4, 5.2),
+		"look_at": Vector3(0.0, 0.9, -0.4),
+		"fov": 40.0,
+	},
+	"crew_machine_side": {
+		"on_machine": true,
+		"from": Vector3(7.0, 1.4, -0.9),
+		"look_at": Vector3(0.0, 1.1, -0.9),
+		"fov": 35.0,
+	},
 	"wide": {
 		"from": Vector3(26.0, 14.0, 34.0),
 		"look_at": Vector3(0.0, 2.0, 0.0),
@@ -174,6 +220,7 @@ func _render_shots() -> void:
 
 	var world := Node3D.new()
 	root.add_child(world)
+	var lead_machine: Node3D = null
 	_light(world)
 	var stands := ArenaStands.new()
 	world.add_child(stands)
@@ -189,11 +236,19 @@ func _render_shots() -> void:
 			var vfx: Node = rink.find_child("BoardCheckVFX", true, false)
 			vfx.call("_set_puck_rattle", hit[4])
 			vfx.set_process(false)
-		var goal_script: GDScript = load("res://Scripts/actors/hockey_goal.gd")
-		for facing: int in [1, -1]:
-			var goal: Node3D = goal_script.new()
-			goal.set("facing", facing)
-			world.add_child(goal)
+		var crew_at: String = OS.get_environment("ARENA_PREVIEW_CREW")
+		if crew_at.is_empty():
+			var goal_script: GDScript = load("res://Scripts/actors/hockey_goal.gd")
+			for facing: int in [1, -1]:
+				var goal: Node3D = goal_script.new()
+				goal.set("facing", facing)
+				world.add_child(goal)
+		else:
+			# By name and by call: a class this script names is compiled before
+			# the autoloads it leans on exist (see the header).
+			var crew: Node = rink.find_child("IceResurfacer", false, false)
+			crew.call("pose_at", 18.0, crew_at.to_float())
+			lead_machine = crew.get_child(0)
 	var excitement: String = OS.get_environment("ARENA_PREVIEW_EXCITEMENT")
 	if not excitement.is_empty():
 		ArenaCrowd.shared_material().set_shader_parameter("excitement", excitement.to_float())
@@ -230,8 +285,14 @@ func _render_shots() -> void:
 			continue
 		var shot: Dictionary = _SHOTS[name]
 		cam.fov = shot.fov
-		cam.global_position = shot.from
-		cam.look_at(shot.look_at)
+		var frame := Transform3D.IDENTITY
+		if shot.get("on_machine", false):
+			if lead_machine == null:
+				push_warning("%s needs ARENA_PREVIEW_RINK and ARENA_PREVIEW_CREW" % name)
+				continue
+			frame = lead_machine.global_transform
+		cam.global_position = frame * (shot.from as Vector3)
+		cam.look_at(frame * (shot.look_at as Vector3))
 		var image: Image = await _capture()
 		var path: String = "%s/%s.png" % [out_dir, name]
 		image.save_png(path)

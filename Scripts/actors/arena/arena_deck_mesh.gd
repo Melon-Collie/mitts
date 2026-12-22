@@ -9,6 +9,11 @@ extends RefCounted
 # across rebuilds by `ArenaStands`, while the colors sit on per-instance
 # material_overrides so a color tweak repaints without invalidating that cache.
 
+# The sill under the ice crew's doors: how far it reaches in under the boards
+# from their centreline, and how far it stands off the floor it lies on.
+const _SILL_INTO_RINK: float = 0.16
+const _SILL_LIFT: float = 0.002
+
 var _spec: ArenaBowlSpec
 var _path: ArenaBowlPath
 var _rake: ArenaBowlRake
@@ -32,9 +37,9 @@ func build_terrace_mesh() -> ArrayMesh:
 	for i: int in _rake.lower_row_count():
 		var inner_off: float = _rake.lower_row_offset(i)
 		_emit_terrace_row(st, i,
-				_path.sample_offset_path(inner_off, counts.x, counts.y),
-				_path.sample_offset_path(inner_off + _spec.tread_depth,
-						counts.x, counts.y))
+				_with_bay_edges(_path.sample_offset_path(inner_off, counts.x, counts.y)),
+				_with_bay_edges(_path.sample_offset_path(inner_off + _spec.tread_depth,
+						counts.x, counts.y)))
 	# Concourse walkway: the top tread's level continues outward as a flat ring
 	# to the upper-deck fascia (or the shell wall when the deck is disabled).
 	if _spec.walkway_depth > 0.0:
@@ -84,6 +89,28 @@ func _emit_fascia(st: SurfaceTool, counts: Vector2i) -> void:
 	ArenaMeshEmit.riser_gapped(st, fine, _rake.shell_cut_flags(fine),
 			walkway_y, fascia_head)
 	ArenaMeshEmit.riser(st, fine, fascia_head, deck_y)
+
+
+# `ring` with a sample added at each edge of the ice crew's bay, so the cut
+# through the rows is as wide as the bay and not as wide as the sampling makes
+# it. The bay is on the -Z end's straight, where every ring's samples share
+# their x, so every row gains the same two points.
+func _with_bay_edges(ring: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var count: int = ring.size()
+	for i: int in count:
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % count]
+		out.append(a)
+		if a.y >= 0.0 or not is_equal_approx(a.y, b.y):
+			continue
+		# The -Z straight is walked from +x to -x.
+		for side: float in [1.0, -1.0]:
+			var edge: float = ArenaRinksideLayout.RESURFACER_BAY_CENTER_X \
+					+ side * ArenaRinksideLayout.RESURFACER_BAY_HALF_WIDTH
+			if edge < a.x - 0.001 and edge > b.x + 0.001:
+				out.append(Vector2(edge, a.y))
+	return out
 
 
 # One lower-bowl row: its tread, the riser at its inner edge, and the side walls
@@ -279,6 +306,50 @@ func _emit_vomitory_ring(walls: SurfaceTool, backs: SurfaceTool, offset: float,
 			ArenaMeshEmit.vertical_quad(walls, a, a_out, base_y, head_y)
 		if cut[j] == 0:
 			ArenaMeshEmit.vertical_quad(walls, b, b_out, base_y, head_y)
+
+
+# ── The ice crew's tunnel ────────────────────────────────────────────────────
+
+# The passage the resurfacers park in, from the back of their bay out under
+# the rows above it, and the sill under their doors. The bay itself is the
+# terraces' own cut (ArenaBowlRake.row_floor_y).
+func add_resurfacer_tunnel(root: Node3D) -> void:
+	if _rake.lower_row_count() <= ArenaRinksideLayout.RESURFACER_BAY_ROWS:
+		return
+	var walls := SurfaceTool.new()
+	var backs := SurfaceTool.new()
+	walls.begin(Mesh.PrimitiveType.PRIMITIVE_TRIANGLES)
+	backs.begin(Mesh.PrimitiveType.PRIMITIVE_TRIANGLES)
+	var x0: float = ArenaRinksideLayout.RESURFACER_BAY_CENTER_X \
+			- ArenaRinksideLayout.RESURFACER_BAY_HALF_WIDTH
+	var x1: float = ArenaRinksideLayout.RESURFACER_BAY_CENTER_X \
+			+ ArenaRinksideLayout.RESURFACER_BAY_HALF_WIDTH
+	var end_z: float = -_spec.rink_length * 0.5
+	var mouth_z: float = end_z - _rake.lower_row_offset(ArenaRinksideLayout.RESURFACER_BAY_ROWS)
+	var back_z: float = mouth_z - ArenaRinksideLayout.RESURFACER_TUNNEL_DEPTH
+	var floor_y: float = ArenaRinksideLayout.RESURFACER_BAY_FLOOR_Y
+	var head_y: float = floor_y + ArenaRinksideLayout.RESURFACER_TUNNEL_HEIGHT
+	var m0 := Vector2(x0, mouth_z)
+	var m1 := Vector2(x1, mouth_z)
+	var b0 := Vector2(x0, back_z)
+	var b1 := Vector2(x1, back_z)
+	ArenaMeshEmit.vertical_quad(backs, b0, b1, floor_y, head_y)
+	ArenaMeshEmit.deck_quad(walls, m0, m1, b1, b0, head_y)
+	ArenaMeshEmit.deck_quad(walls, m0, m1, b1, b0, floor_y)
+	ArenaMeshEmit.vertical_quad(walls, m0, b0, floor_y, head_y)
+	ArenaMeshEmit.vertical_quad(walls, m1, b1, floor_y, head_y)
+	# The sill: from under the doors back to where the first row's floor starts.
+	var sill_y: float = floor_y + _SILL_LIFT
+	ArenaMeshEmit.deck_quad(walls,
+			Vector2(x0, end_z + _SILL_INTO_RINK), Vector2(x1, end_z + _SILL_INTO_RINK),
+			Vector2(x1, end_z - _rake.lower_row_offset(0)),
+			Vector2(x0, end_z - _rake.lower_row_offset(0)), sill_y)
+	walls.generate_normals()
+	backs.generate_normals()
+	_add_tunnel_instance(root, walls.commit(), "ResurfacerTunnel",
+			Color(0.055, 0.055, 0.065))
+	_add_tunnel_instance(root, backs.commit(), "ResurfacerTunnelLightSpill",
+			Color(0.20, 0.16, 0.12))
 
 
 func _add_tunnel_instance(root: Node3D, mesh: ArrayMesh, node_name: String,
