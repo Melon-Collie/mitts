@@ -496,12 +496,13 @@ func _move_legal(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3) 
 
 # What a rolled move's end at `end`, moving at `end_vel` and reached `t_end`
 # from now, is worth: the arrival value there, or the destination's value carried on from there —
-# its value on arrival × the lane from the end × the decay of the rest of the
-# trip — unless that carry crosses into the attacking zone: getting in past the
+# its value on arrival × the lane from the end, by what each defender can reach
+# of it from where he is now (AILaneReach.carry_clear), × the decay of the rest
+# of the trip — unless that carry crosses into the attacking zone: getting in past the
 # defence at the line is priced by the race in the end's own horizon value
 # (AICarrierField.horizon_value), not by a straight lane read beyond what the
-# search reached. Reads the defence in _scratch_opponents_path, projected to
-# `t_end`; `arrival` is the end's arrival value when the caller has read it.
+# search reached. The arrival value reads the defence in _scratch_opponents_path,
+# projected to `t_end`; `arrival` is the end's arrival value when the caller has read it.
 func _end_worth(ctx: RoleContext, end: Vector3, end_vel: Vector3, t_end: float,
 		caps: AISkaterCaps, dest_arrival: float, arrival: float = NAN) -> float:
 	var worth: float = arrival if not is_nan(arrival) \
@@ -513,8 +514,8 @@ func _end_worth(ctx: RoleContext, end: Vector3, end_vel: Vector3, t_end: float,
 		var t_rest: float = AIArrival.time_to_arrive(end, destination, end_vel,
 				caps.max_speed, caps.max_accel, caps.lateral_grip)
 		worth = maxf(worth, dest_arrival * AIActionScoring.delay_discount(t_rest)
-				* AICarrySpace.carry_lane_clearance(end, destination, t_rest,
-						_scratch_opponents_path, _field.opponent_vels, caps.max_speed))
+				* AILaneReach.carry_clear(end, destination, t_end, t_rest, _field.opponents,
+						_field.opponent_vels, _field.opponent_caps, _league_caps))
 	return worth
 
 
