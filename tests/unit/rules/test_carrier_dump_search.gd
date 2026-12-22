@@ -188,13 +188,16 @@ func test_the_launch_scratch_holds_every_launch() -> void:
 			AICarrierDumpSearch.AIM_POINTS.size() * AICarrierDumpSearch.PACE_FRACS.size())
 
 
-# Three across their line a stride in front of a carrier at speed, a winger
+# Five across their line a stride in front of a carrier at speed, a winger
 # flying wide and a trailer: `with_support` false leaves the carrier alone.
+# Wall to wall, so no cut takes him round the end of it.
 func _stand_up_line(with_support: bool) -> RoleContext:
 	var skaters: Array = [
-		[10, 1, Vector3(-4.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
-		[11, 1, Vector3(0.5, 0.0, -6.5), Vector3(0.0, 0.0, -2.0)],
-		[12, 1, Vector3(5.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
+		[10, 1, Vector3(-9.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
+		[11, 1, Vector3(-4.5, 0.0, -6.8), Vector3(0.0, 0.0, -2.0)],
+		[12, 1, Vector3(0.0, 0.0, -6.5), Vector3(0.0, 0.0, -2.0)],
+		[13, 1, Vector3(4.5, 0.0, -6.8), Vector3(0.0, 0.0, -2.0)],
+		[14, 1, Vector3(9.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
 	]
 	if with_support:
 		skaters.append([2, TEAM_ID, Vector3(9.5, 0.0, -2.0), Vector3(0.0, 0.0, -8.5)])
