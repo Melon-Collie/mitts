@@ -1094,8 +1094,9 @@ var net_blade_half_thickness: float = 0.012
 # rather than ride along with a stick the post is holding back.
 var post_catch_release_speed: float = 1.5
 # A carried puck held this far off the goalie's gear is pressed into it, and
-# comes off the blade at goalie_press_release_speed, out from his gear: about
-# half the puck's radius, past what a blade brushing along a pad holds it off by.
+# comes off the blade at goalie_press_release_speed, out from his gear and never
+# toward the goal line behind him: about half the puck's radius, past what a
+# blade brushing along a pad holds it off by.
 var goalie_press_strip_depth: float = 0.02
 var goalie_press_release_speed: float = 1.5
 
@@ -2971,7 +2972,10 @@ func _collide_pinned_puck_with_net(delta: float) -> void:
 	if off_him.length() >= goalie_press_strip_depth:
 		_has_prev_carry_pin = false
 		skater.carry_pin_correction = Vector3.ZERO
-		_do_release(off_him.normalized(), goalie_press_release_speed, true)
+		# Squeezed out between him and his goal line it dies at his feet: his
+		# gear puts no puck in his own net.
+		var out: Vector3 = NetGeometry.held_off_the_goal_line(resolved, off_him.normalized())
+		_do_release(out, goalie_press_release_speed * out.length(), true)
 		return
 	resolved += off_him
 	skater.carry_pin_correction = resolved - raw
