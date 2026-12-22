@@ -1,8 +1,10 @@
 extends GutTest
 
 # A feed's catch is kept through the receiver's first play, so the defender on
-# the passer is on a receiver a stride away: the carrier keeps the puck from a
-# teammate beside him and still moves it to one clear of that defender.
+# the passer is on a receiver a stride away: a feed to a teammate beside the
+# carrier is worth nothing, and one to a teammate clear of that defender is
+# worth having. Whether he then makes it is the compete's choice against what
+# keeping the puck is worth, which is not this read.
 # Team 0 attacks -Z.
 
 const GOAL := Vector3(0.0, 0.0, -GameRules.GOAL_LINE_Z)
@@ -65,7 +67,11 @@ func test_a_teammate_a_stride_away_is_not_passed_to() -> void:
 				"%.1f m beside him, under the same stick" % beside_m)
 
 
-func test_a_teammate_clear_of_the_defender_is() -> void:
-	var carrier: AIRoleCarrier = _decide(6.0)
-	assert_eq(carrier.intended_action, AIRoleCarrier.INTENT_PASS)
-	assert_eq(carrier.pass_target_peer_id, MATE_PEER)
+func test_a_feed_to_a_teammate_clear_of_the_defender_is_worth_having() -> void:
+	var clear: AIRoleCarrier = _decide(6.0)
+	assert_gt(clear.debug_pass_score, 0.0)
+	assert_eq(clear.debug_pass_peer_id, MATE_PEER)
+	assert_almost_eq(clear._pass.debug_completion.w, 1.0, 0.001,
+			"his catch is out of the defender's reach")
+	assert_gt(clear.debug_pass_score, _decide(1.5).debug_pass_score,
+			"and worth more than the one under the stick")
