@@ -196,8 +196,14 @@ static func _reach_clearance_one(point_x: float, point_z: float, time: float,
 		lateral_grip: float = 1.0) -> float:
 	var tau: float = maxf(0.0, minf(time, w) - EVADE_REACTION_S)
 	var coast: float = time - tau
-	return _committed_clearance(point_x, point_z, tau, ox + vx * coast, oz + vz * coast,
-			vx, vz, accel, stick, vmax, lateral_grip)
+	var committed: float = _committed_clearance(point_x, point_z, tau, ox + vx * coast,
+			oz + vz * coast, vx, vz, accel, stick, vmax, lateral_grip)
+	# Never further off than where his momentum alone has him: the shed is priced
+	# as time standing still, and a man going by the point at speed sheds nothing
+	# to be near it.
+	var gx: float = point_x - (ox + vx * time)
+	var gz: float = point_z - (oz + vz * time)
+	return minf(committed, sqrt(gx * gx + gz * gz) - stick)
 
 
 # _reach_clearance_one for a defender who brakes his run from his read instead of
