@@ -182,3 +182,57 @@ func test_a_man_up_outside_their_zone_is_the_ordinary_shape() -> void:
 			AIPossessionState.State.TRANS_OFFENSE)
 	for slot: int in [S.PP_POINT, S.PP_FLANK_L, S.PP_FLANK_R, S.PP_BUMPER]:
 		assert_eq(_slot_of(a, slot), -1)
+
+
+# ── A man down with the puck (_kill_possession_specs) ────────────────────────
+
+func _assign_down(ours: Dictionary, carrier_pid: int, state: int,
+		numbers_up: bool = false) -> Dictionary:
+	var snap := WorldSnapshot.new()
+	var team_map: Dictionary = {}
+	for pid: int in ours:
+		var s := SkaterNetworkState.new()
+		s.position = ours[pid]
+		snap.skater_states[pid] = s
+		team_map[pid] = TEAM_ID
+	var puck := PuckNetworkState.new()
+	puck.carrier_peer_id = carrier_pid
+	puck.position = ours[carrier_pid]
+	snap.puck_state = puck
+	return AIRoleSlots5.assign(snap, TEAM_ID, OUR_NET_Z, state, team_map, {}, 1.0,
+			{}, {1: 0, 2: 1, 3: 2, 4: 3, 5: 4}, 0, {}, false, true, numbers_up)
+
+
+func test_a_man_down_a_pair_holds_our_line_behind_our_puck() -> void:
+	var a: Dictionary = _assign_down({1: Vector3(0, 0, 2), 2: Vector3(-4, 0, 4),
+			4: Vector3(-3, 0, 8), 5: Vector3(3, 0, 8)}, 1,
+			AIPossessionState.State.TRANS_OFFENSE)
+	assert_eq(a[1], S.CARRIER)
+	assert_true(_is_d(_slot_of(a, S.DBACK_L)) and _is_d(_slot_of(a, S.DBACK_R)),
+			"both defensemen stay on our line")
+	assert_eq(a[2], S.SUPPORT, "the other forward supports from behind the puck")
+
+
+func test_a_man_down_a_forward_fills_for_a_defenseman_who_carries() -> void:
+	var a: Dictionary = _assign_down({1: Vector3(0, 0, 6), 2: Vector3(-4, 0, 4),
+			4: Vector3(-3, 0, 2), 5: Vector3(3, 0, 8)}, 4,
+			AIPossessionState.State.TRANS_OFFENSE)
+	assert_eq(a[4], S.CARRIER)
+	assert_ne(_slot_of(a, S.DBACK_L), -1)
+	assert_ne(_slot_of(a, S.DBACK_R), -1)
+
+
+func test_a_man_down_with_a_break_one_forward_goes_with_the_carrier() -> void:
+	var a: Dictionary = _assign_down({1: Vector3(0, 0, 2), 2: Vector3(-4, 0, 4),
+			4: Vector3(-3, 0, 8), 5: Vector3(3, 0, 8)}, 1,
+			AIPossessionState.State.TRANS_OFFENSE, true)
+	assert_eq(a[2], S.LANE_L)
+	assert_true(_is_d(_slot_of(a, S.DBACK_L)) and _is_d(_slot_of(a, S.DBACK_R)),
+			"the defensemen still stay")
+
+
+func test_a_man_down_breaking_out_nobody_stretches() -> void:
+	var a: Dictionary = _assign_down({1: Vector3(0, 0, 20), 2: Vector3(-4, 0, 18),
+			3: Vector3(4, 0, 16), 4: Vector3(-3, 0, 24)}, 4,
+			AIPossessionState.State.BREAKOUT)
+	assert_eq(_slot_of(a, S.BREAKOUT_STRETCH), -1)

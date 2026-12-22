@@ -277,10 +277,12 @@ func carry_aim(snapshot: WorldSnapshot, self_pos: Vector3, carrier: AIRoleCarrie
 					+ Vector3(prot2.x, 0.0, prot2.y) * reach
 			target_pos = target_pos.lerp(protect_target, minf(protect_w, 1.0))
 	# Keep the target on the rink side of the attacking goal line, or the blade
-	# punches through the net.
+	# punches through the net. A body already behind that line keeps its stick
+	# with it: held to the line, the puck is carried out in front of him.
 	var goal_line_z: float = attacking_goal.z
 	var max_forward_z: float = goal_line_z + AIStationSearch.GOAL_LINE_BUFFER_M * own_goal_dir
-	if (target_pos.z - max_forward_z) * own_goal_dir < 0.0:
+	if (target_pos.z - max_forward_z) * own_goal_dir < 0.0 \
+			and (self_pos.z - goal_line_z) * own_goal_dir >= 0.0:
 		target_pos.z = max_forward_z
 	# ...and inside the boards (CARRY_BLADE_WALL_MARGIN_M), clamped after every
 	# offset above, none of which is wall-aware.

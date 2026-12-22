@@ -2473,6 +2473,25 @@ func test_carry_aim_faces_the_play_when_anchor_is_underfoot() -> void:
 	assert_lt(target.normalized().z, -0.9, "underfoot anchor: face the play")
 
 
+func test_carry_aim_stays_behind_the_goal_line_with_a_body_behind_it() -> void:
+	# In the corner behind their goal line, skating along the end boards: the
+	# stick stays back there with him.
+	var line_z: float = -GameRules.GOAL_LINE_Z
+	var behind := Vector3(10, 0, line_z - 2.0)
+	sm._carrier.last_carry_anchor = Vector3(5, 0, line_z - 2.0)
+	var target: Vector3 = _carry_aim(_carry_snap(behind), behind)
+	assert_lt(target.z, line_z, "the puck is not carried out in front of the line")
+
+
+func test_carry_aim_is_held_off_the_goal_line_from_in_front() -> void:
+	var line_z: float = -GameRules.GOAL_LINE_Z
+	var in_front := Vector3(10, 0, line_z + 1.1)
+	sm._carrier.last_carry_anchor = Vector3(10, 0, line_z - 3.0)
+	var target: Vector3 = _carry_aim(_carry_snap(in_front), in_front)
+	assert_almost_eq(target.z, line_z + AIStationSearch.GOAL_LINE_BUFFER_M, 1e-4,
+			"a blade reaching over the line from in front is held short of it")
+
+
 # ── O-zone square-up: point at the goalie when there's no man to beat ────────
 # Team 0 attacks -Z; the O-zone is z < -BLUE_LINE_Z. Facing is measured as the
 # cursor direction relative to the body (target - self), since self isn't at

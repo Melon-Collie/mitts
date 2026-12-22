@@ -233,6 +233,24 @@ func test_the_point_man_steps_out_of_a_killers_shadow_to_take_the_reset() -> voi
 	assert_lt(absf(stand.x), GameRules.END_ZONE_FACEOFF_DOT_X, "still between the dots")
 
 
+# ── A flank is the carrier's outlet ──────────────────────────────────────────
+
+func test_a_flank_steps_out_of_a_killers_shadow_to_stay_the_outlet() -> void:
+	var carrier: Vector3 = AIPowerPlayShape.post(S.PP_POINT, OUR_NET_Z)
+	var post: Vector3 = AIPowerPlayShape.post(S.PP_FLANK_R, OUR_NET_Z)
+	# The one stands in the lane from the point to the flank's post.
+	var in_the_lane: Vector3 = carrier.lerp(post, 0.6)
+	var ctx: RoleContext = _ctx(S.PP_FLANK_R, carrier, false, in_the_lane)
+	var stand: Vector3 = AIRolePowerPlay.decide(ctx, S.PP_FLANK_R).target_position
+	var killers: Array[Vector3] = [in_the_lane]
+	assert_gt(AIPuckLane.lane_clear(carrier, stand, killers,
+			AIPuckLane.expected_pass_speed(carrier, stand)),
+			AIPuckLane.lane_clear(carrier, post, killers,
+			AIPuckLane.expected_pass_speed(carrier, post)),
+			"the pass reaches him where he stands, not on his post")
+	assert_gt(stand.x, AIRolePowerPlay.FLANK_OUT_M[0] - 0.01, "still on his side")
+
+
 # ── The bumper does not hold the puck in their box ───────────────────────────
 
 func _bumper_states(killer: Vector3) -> Array[SkaterNetworkState]:

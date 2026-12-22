@@ -440,6 +440,23 @@ The bots learn each rule in the phase that adds it.
     0.375 against 0.479): a poke or a bobble mid-possession is such a puck,
     and it pulled the bumper out of the slot each time. Supporting a
     retrieval needs the puck read as a shot saved, which no bot is told.
+  - **A puck lost in their zone costs a man up more, and a flank is the
+    outlet** (2026-12-21, after playtest: the power play "loses it in the
+    zone"). A turnover in their zone costs the carrier
+    `AIPossessionFloor.man_up_zone_loss` on top of their possession, and a
+    flank with no one-timer on stands where the pass reaches him
+    (`AIRolePowerPlay._outlet_value`). Same set starts, 72 possessions each
+    (`MITTS_OZ_JITTER=2`): passes picked off 3 against 7, strips 12 against
+    13, shots 57 against 52, possession 2.65 s against 2.57 s. Added to what
+    the puck is worth kept instead (0.05 and 0.10 tried), all-bot matches a
+    man up all game had it held a second longer and shot less (11 and 13
+    shots on goal in 8 minutes against 16 to 19).
+  - **Measured in a match** (`.claude/hooks/measure-special-teams.sh`, Hard,
+    one side a man up all game; goals swing 1 to 7 between two 7-minute runs
+    of the same code, so only the shares are read): the puck in their end 50%
+    of live play against 42% before, a possession in it 4.8 s against 3.3 s.
+    At even strength the same side has it there 34% and shoots a third as
+    often.
   - **Up the ice it is a passive 1-3** (decided 2026-11-12). A team a man
     down never forechecks: their puck outside our zone is always the set shape
     (`TeamBrain`), and the men a forecheck would send deep are the ones that
@@ -450,6 +467,21 @@ The bots learn each rule in the phase that adds it.
     has fewer bodies than posts). A man down, that forward goes no further up
     the ice than their blue line and steers from there
     (`AIRoleNeutralZone.their_line_depth_m`).
+  - **With the puck it clears** (decided 2026-12-21, after playtest: the
+    killers "try too hard to play offense"). In our zone the carrier sends it
+    down the ice at the first clear that gets out; past it he skates it to
+    centre while nobody is on him and dumps it in, or dumps it the moment a
+    stick is on him. Nobody goes with it: a pair holds our line and the rest
+    stay behind the puck. Only a break (the rush read's numbers) is attacked,
+    by the carrier and one forward (`AICarrierDumpSearch.search_clear`,
+    `AIRoleSlots5._kill_possession_specs`).
+  - **Measured** in the duel harness, four Hard killers against five Hard
+    attackers (*slow* `test_penalty_kill_clear.gd`), against the code before
+    it: a defenseman in his corner with a forechecker a stride off was
+    stripped and the puck never left the zone, and now it is out in 0.8 s and
+    down to their end boards; a forward free in the neutral zone released it
+    3.4 m short of centre and it was played 19 m up, and now he carries past
+    the red line and it reaches their end boards.
   - **Measured** the same way, the attackers breaking out from behind their
     net: no killer was in their zone on any set-shape tick, the high man
     averaged 10 m from the carrier and 13 m from our line, and the three were

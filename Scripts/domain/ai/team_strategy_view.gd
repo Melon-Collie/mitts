@@ -54,6 +54,10 @@ func get_team_size() -> int:
 func man_down() -> bool:
 	return false
 
+# Whether we have more skaters on the ice than they do.
+func man_up() -> bool:
+	return false
+
 # Whether the match calls icing (the NHL rule set).
 func icing_enforced() -> bool:
 	return false
