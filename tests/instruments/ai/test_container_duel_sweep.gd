@@ -1,8 +1,8 @@
 extends GutTest
 
 # ── What does a carrier do against a lone container in open ice? ─────────────
-# test_bot_duels' container duel (a carrier driving at the net, a lone defender
-# stepping up between them, real bot against real bot in duel_harness) swept
+# The container duel (a carrier driving at the net, a lone defender stepping up
+# between them, real bot against real bot in duel_harness) swept
 # over the carrier's lane, the defender's offset off it and the gap between
 # them. Per start, what the carrier made of it: a shot from the slot, a release
 # from anywhere else, the puck still on his stick (and where), or stripped (and
