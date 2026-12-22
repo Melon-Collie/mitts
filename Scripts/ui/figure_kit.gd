@@ -44,7 +44,7 @@ func build(rig: Node3D, viewport_host: Node) -> void:
 	skeleton = SkaterBodySkeleton.new_body_skeleton()
 	rig.add_child(skeleton)
 	SkaterRigidParts.seed_paint(_paint)
-	_skin.build(skeleton, _paint.material, _tuck, _tongue)
+	_skin.build(skeleton, _paint.material, SkaterConnectedRig.NOT_DRESSED)
 	_kit = SkaterKitPaint.new(_paint, viewport_host)
 	var head := BoneAttachment3D.new()
 	skeleton.add_child(head)

@@ -25,3 +25,22 @@ func test_a_right_handed_skater_is_built_in_his_own_gloves() -> void:
 	assert_same(skater._connected._mesh.mesh, SkaterBodyMesh.shared_mesh(
 			skater.gear_style.jersey_tuck, top_right, skater.gear_style.skate_tongue),
 			"spawned in the mesh his first pose asks for")
+
+
+# A display figure is built before its gear and its hand are known.
+func test_a_figure_dressed_after_its_pose_builds_one_mesh() -> void:
+	var host := Node3D.new()
+	add_child_autofree(host)
+	var kit := FigureKit.new()
+	var before: int = SkaterBodyMesh._cache.size()
+	kit.build(host, host)
+	assert_eq(SkaterBodyMesh._cache.size(), before, "no mesh before it is dressed")
+	# What its first pose settles; posing a skeleton nothing has posed is an engine error.
+	kit._skin._top_right = false
+	var gear := GearStyleConfig.new()
+	gear.jersey_tuck = GearModelRegistry.TUCK_FULL
+	gear.skate_tongue = GearModelRegistry.TONGUE_OUT
+	kit._skin.set_gear(gear.jersey_tuck, gear.skate_tongue)
+	assert_lte(SkaterBodyMesh._cache.size() - before, 1, "meshes built for one figure")
+	assert_same(kit._skin._mesh.mesh, SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_FULL,
+			false, GearModelRegistry.TONGUE_OUT), "in the gloves its pose asked for")

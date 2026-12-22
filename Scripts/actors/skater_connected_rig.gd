@@ -13,6 +13,7 @@ extends RefCounted
 # this frame's poses. A display figure with no Skater (LockerMannequin) drives it
 # the same way, through build and pose.
 
+const NOT_DRESSED: int = -1
 const _UpperBone = SkaterMeshBuilder.UpperBone
 const _LegBone = SkaterMeshBuilder.LegBone
 # Per arm (top, bottom): upper arm, forearm, elbow.
@@ -24,7 +25,9 @@ const _ARM_BONES: Array[Array] = [
 var _skater: Skater = null
 var _skeleton: Skeleton3D = null
 var _mesh: MeshInstance3D = null
-var _tuck: int = -1
+var _material: Material = null
+# NOT_DRESSED until the gear is known: no mesh is built for a guess.
+var _tuck: int = NOT_DRESSED
 var _tongue: int = GearModelRegistry.TONGUE_TUCKED
 # Whether the gloves drawn are a right top hand and a left bottom one.
 var _top_right: bool = true
@@ -42,7 +45,8 @@ func setup(skater: Skater) -> void:
 
 
 # `top_right` is the pair of gloves pose() will ask for; a wrong guess builds a
-# mesh nobody draws.
+# mesh nobody draws. A figure that learns its gear and hand later builds with
+# `tuck` NOT_DRESSED and is meshed by its first set_gear.
 func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
 		tongue: int = GearModelRegistry.TONGUE_TUCKED, top_right: bool = true) -> void:
 	_skeleton = skeleton
@@ -55,9 +59,9 @@ func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
 	_mesh.skeleton = NodePath("..")
 	_skeleton.add_child(_mesh)
 	_mesh.set_instance_shader_parameter(&"flat_from_position", 1.0)
+	_material = body_material
 	_top_right = top_right
 	set_gear(tuck, tongue)
-	_mesh.set_surface_override_material(0, body_material)
 
 
 # Both at once: each mesh is built and shaded on first use (SkaterBodyMesh), so
@@ -71,11 +75,10 @@ func set_gear(tuck: int, tongue: int) -> void:
 
 
 func _remesh() -> void:
-	var material: Material = _mesh.get_surface_override_material(0) \
-			if _mesh.mesh != null else null
+	if _tuck == NOT_DRESSED:
+		return
 	_mesh.mesh = SkaterBodyMesh.shared_mesh(_tuck, _top_right, _tongue, _bare)
-	if material != null:
-		_mesh.set_surface_override_material(0, material)
+	_mesh.set_surface_override_material(0, _material)
 
 
 func update() -> void:
