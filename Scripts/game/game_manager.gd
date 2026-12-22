@@ -3017,8 +3017,8 @@ const _BENCH_HIDE_DIST_SQ: float = 0.75 * 0.75
 var _any_bench_hidden: bool = false
 
 # The ice crew drives the whole sheet through a scoreless break, the creases
-# included, so the nets and the goalies come off for it and are back for the
-# next faceoff's prep. Drawing only, on this peer: both go on simulating.
+# included, so the nets, the goalies and the puck come off for it and are back
+# for the next faceoff's prep. Drawing only, on this peer: all go on simulating.
 func _set_ice_cleared_for_crew(cleared: bool) -> void:
 	for goal: HockeyGoal in goals:
 		if is_instance_valid(goal):
@@ -3026,6 +3026,8 @@ func _set_ice_cleared_for_crew(cleared: bool) -> void:
 	for keeper: GoalieController in goalie_controllers:
 		if keeper != null and is_instance_valid(keeper.goalie):
 			keeper.goalie.visible = not cleared
+	if is_instance_valid(puck):
+		puck.visible = not cleared
 
 
 func _update_period_break_hiding() -> void:

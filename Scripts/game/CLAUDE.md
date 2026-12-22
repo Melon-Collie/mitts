@@ -23,7 +23,7 @@ A break with no goals to reel is the ice crew's (`IceResurfacer`, built and
 wired by `HockeyRink`): two resurfacers out of the tunnel behind the -Z end
 boards, round the whole sheet on `ResurfacerRoute` and back in, at several
 times a real machine's speed because the window is 18 s. They drive through
-the creases, so `GameManager` stops drawing the nets and the goalies for it
+the creases, so `GameManager` stops drawing the nets, the goalies and the puck for it
 (`_set_ice_cleared_for_crew`) until the next faceoff's prep. Local and
 cosmetic on every peer.
 

@@ -30,13 +30,17 @@ const _COLOR_METAL := Color(0.62, 0.64, 0.68)
 const _COLOR_TOWEL := Color(0.78, 0.80, 0.82)
 const _COLOR_LAMP := Color(1.0, 0.95, 0.8)
 const _COLOR_BEACON := Color(1.0, 0.55, 0.1)
-const _COLOR_SKIN := Color(0.85, 0.66, 0.52)
+# Opaque, so crowd.gdshader paints it as a cap over the head.
+const _COLOR_CAP := Color(0.12, 0.10, 0.10)
+# Sitting height, the middle of the crowd's range.
+const _DRIVER_SEATED_STATURE: float = 0.88
 const _COLOR_JACKET := Color(0.70, 0.12, 0.14)
 
 const _BEACON_ON_ENERGY: float = 3.0
 const _BEACON_OFF_ENERGY: float = 0.3
 
 var _meshes: Array[MeshInstance3D] = []
+var _figure_parts: Array[MultiMeshInstance3D] = []
 var _steered: Array[Node3D] = []
 var _mat_beacon: StandardMaterial3D = null
 var _transparency: float = 0.0
@@ -74,6 +78,8 @@ func set_fade(transparency: float) -> void:
 	_transparency = transparency
 	for mesh: MeshInstance3D in _meshes:
 		mesh.transparency = transparency
+	for part: MultiMeshInstance3D in _figure_parts:
+		part.transparency = transparency
 
 
 # Skirted frame, the snow tank raked back at its nose, bumper and lamps.
@@ -140,23 +146,35 @@ func _build_station(body: StandardMaterial3D, trim: StandardMaterial3D,
 
 func _build_driver(dark: StandardMaterial3D) -> void:
 	var deck: float = _DECK_Y + 0.36
-	var jacket: StandardMaterial3D = _material(_COLOR_JACKET, 0.8)
-	var skin: StandardMaterial3D = _material(_COLOR_SKIN, 0.8)
 	_box(Vector3(0.36, 0.16, 0.46), Vector3(-0.55, deck + 0.28, 0.1), dark)
-	_box(Vector3(0.42, 0.52, 0.25), Vector3(-0.55, deck + 0.56, 0.36), jacket)
-	for side: float in [-1.0, 1.0]:
-		var arm: MeshInstance3D = _box(Vector3(0.1, 0.1, 0.46),
-				Vector3(-0.55 + 0.2 * side, deck + 0.66, 0.06), jacket)
-		arm.rotation.x = deg_to_rad(12.0)
-	var head := SphereMesh.new()
-	head.radius = 0.125
-	head.height = 0.25
-	head.radial_segments = 12
-	head.rings = 6
-	head.material = skin
-	_add(head, Vector3(-0.55, deck + 0.96, 0.34), self)
-	_cylinder(0.135, 0.07, Vector3(-0.55, deck + 1.06, 0.34), dark)
-	_box(Vector3(0.2, 0.025, 0.14), Vector3(-0.55, deck + 1.035, 0.22), dark)
+	var seat: Vector3 = Vector3(-0.55, deck + 0.36, 0.26)
+	var girth: float = ArenaFigureMesh.seated_scale(_DRIVER_SEATED_STATURE)
+	var material: ShaderMaterial = ArenaFigureMesh.new_material()
+	_figure_part(ArenaFigureMesh.seated_body_mesh(), _COLOR_JACKET, material,
+			ArenaFigureMesh.figure_transform(seat, 0.0, girth))
+	_figure_part(ArenaFigureMesh.head_mesh(), _COLOR_CAP, material,
+			ArenaFigureMesh.head_transform(seat, 0.0, girth, 0.0))
+
+
+# One part of the crowd's figure. crowd.gdshader reads its paint and its sway
+# per instance, so even one figure is a MultiMesh; zero custom data holds it
+# still.
+func _figure_part(mesh: ArrayMesh, paint: Color, material: ShaderMaterial,
+		at: Transform3D) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, at)
+	mm.set_instance_color(0, paint)
+	mm.set_instance_custom_data(0, Color(0.0, 0.0, 0.0, 0.0))
+	var part := MultiMeshInstance3D.new()
+	part.multimesh = mm
+	part.material_override = material
+	add_child(part)
+	_figure_parts.append(part)
 
 
 # The sled behind the rear wheels: blade housing between two runners, hung
