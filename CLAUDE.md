@@ -105,7 +105,9 @@ the pixels of fan on the rink's side of the pane. `ARENA_PREVIEW_RINK=1` draws
 the shots with the real boards, glass and goals in place (minutes: it paints
 the ice); the `lamp` shots frame the goal lamp on the end glass, and
 `ARENA_PREVIEW_PUCK_HIT="x,y,z,impact,t"` holds a puck's ring of the pane it
-struck there (the `glass` shots frame x 12.9, z -11).
+struck there (the `glass` shots frame x 12.9, z -11); the `crew` shots frame
+the ice crew's door, its bay and tunnel, and with `ARENA_PREVIEW_CREW=<seconds>`
+the two resurfacers that far into their lap.
 
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the

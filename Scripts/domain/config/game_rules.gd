@@ -691,6 +691,16 @@ const PENALTY_BOX_HALF_LEN: float = 1.7
 # test_rink_geometry_mirrors.gd holds this against.
 const PENALTY_BOX_DOOR_Z: float = 4.0
 
+# ── Resurfacer door ──────────────────────────────────────────────────────────
+# The double door in the -Z end boards the ice crew drives through, as its
+# centre's x and its clear width. The boards cut it (HockeyRink), the bowl
+# clears a bay and a tunnel behind it (ArenaRinksideLayout) and the crew's
+# route starts and ends on it (ResurfacerRoute). On the penalty boxes' half:
+# the crew's first run up the ice is then away from the bench doors, where the
+# last skaters are still stepping off.
+const RESURFACER_DOOR_X: float = -2.5
+const RESURFACER_DOOR_WIDTH: float = 3.0
+
 # ── Bench start points (pre-game intro skate-in) ──────────────────────────────
 # Where each skater begins the opening/rematch intro before skating out to its
 # faceoff slot. They start ON the ice alongside their bench rather than queued

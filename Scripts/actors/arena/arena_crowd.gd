@@ -253,7 +253,9 @@ func _append_row(transforms: Array[Transform3D], anim_data: Array[Color],
 			_path.sample_offset_path(spectator_off), _spec.spectator_spacing)
 	for i: int in resampled.size():
 		var p: Vector2 = resampled[i]
-		if bench_row >= 0 and ArenaRinksideLayout.in_bench_zone(bench_row, p):
+		if bench_row >= 0 and (ArenaRinksideLayout.in_bench_zone(bench_row, p)
+				or ArenaRinksideLayout.in_resurfacer_bay(bench_row, p,
+						ArenaRinksideLayout.RESURFACER_BAY_SEAT_MARGIN)):
 			continue
 		# Vacancy roll first (before any jitter rolls) so the occupied seats'
 		# jitter stream is stable relative to the seat sequence.

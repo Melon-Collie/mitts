@@ -40,11 +40,11 @@ reach for each other. The table in the seam test is the enforced copy of this.
 |---|---|---|
 | 0 | `ArenaBowlSpec` | the numbers, as a record |
 | 0 | `ArenaMeshEmit` | SurfaceTool primitives — treads, risers, boxes, quads, faceted solids |
-| 0 | `ArenaRinksideLayout` | where the benches and boxes are, and what they clear |
+| 0 | `ArenaRinksideLayout` | where the benches, the boxes and the ice crew's bay are, and what they clear |
 | 1 | `ArenaBowlPath` | the perimeter in plan: ring sampling, arc-length, aisles, cull slices |
 | 1 | `ArenaFigureMesh` | the human figure: geometry, anthropometry, sitting↔standing |
 | 2 | `ArenaBowlRake` | the bowl in section: row offsets and heights, deck levels, wells, portals |
-| 3 | `ArenaDeckMesh` | the poured concrete: terraces, shell wall, vomitory tunnels |
+| 3 | `ArenaDeckMesh` | the poured concrete: terraces, shell wall, vomitory tunnels, the ice crew's tunnel |
 | 3 | `ArenaCrowd` | spectator layout, paint, excitement sink |
 | 3 | `ArenaSeating` | the seats |
 | 3 | `ArenaRinkside` | benches, penalty boxes, officials' table, staff |
@@ -78,6 +78,31 @@ The dividing line is exactly which key a param appears in. `seat_shade_variation
 is in the *geometry* key because it is rolled into per-instance colours baked
 into the cached MultiMeshes; `seat_color` is in neither, because it lives on the
 seat material and multiplies through at draw time.
+
+## The ice crew's bay
+
+Behind the double door in the -Z end boards (`ResurfacerDoor`, stood in the
+gap `HockeyRink` leaves in its wall) the lower bowl's first rows are cut away
+to ice level, and the crew's tunnel runs on from the back of the cut under the
+rows above. The door's place and width are `GameRules`'; the bay's width, depth
+in rows and tunnel are `ArenaRinksideLayout`'s, beside the benches' wells.
+
+- **The cut is the terraces' own.** `ArenaBowlRake.row_floor_y` puts the bay's
+  rows on its floor and `riser_bottom_y` stops the row behind at the tunnel's
+  head, so the treads, the side walls and the lintel all come out of
+  `_emit_terrace_row` as a well's do. Only the tunnel past the mouth and the
+  sill under the doors are extra mesh (`ArenaDeckMesh.add_resurfacer_tunnel`).
+- **The bay's edges are samples.** A well's edge lands on whichever ring sample
+  is nearest, which on the end straight is a metre apart, and the door's leaves
+  swing open against the bay's walls. `ArenaDeckMesh._with_bay_edges` adds the
+  two edges to every lower ring.
+- **Seats and fans keep out of it** with a margin (`in_resurfacer_bay`), as
+  they keep out of the benches' wells.
+
+`test_ice_resurfacer.gd` holds the door, the bay, the tunnel and the parked
+machines against each other; the `crew_*` shots of `render-arena.sh` draw them
+(`ARENA_PREVIEW_RINK=1`, with `ARENA_PREVIEW_CREW=<seconds>` for the doors open
+and the machines that far into their lap).
 
 ## The front row and the glass
 

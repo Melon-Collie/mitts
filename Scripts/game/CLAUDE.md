@@ -19,6 +19,14 @@ bench, ≈44 m at `FACEOFF_SKATE_IN_SPEED` — takes ≈4.9 s and fits well insi
 20 s break, which is what lets the break length stay a constant instead of a
 measured window.
 
+A break with no goals to reel is the ice crew's (`IceResurfacer`, built and
+wired by `HockeyRink`): two resurfacers out of the tunnel behind the -Z end
+boards, round the whole sheet on `ResurfacerRoute` and back in, at several
+times a real machine's speed because the window is 18 s. They drive through
+the creases, so `GameManager` stops drawing the nets and the goalies for it
+(`_set_ice_cleared_for_crew`) until the next faceoff's prep. Local and
+cosmetic on every peer.
+
 ## The pause is a tree pause on every machine
 
 `MatchPause` (owned by `GameManager`: `can_pause_match`, `set_match_paused`,
