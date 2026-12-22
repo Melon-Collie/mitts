@@ -364,7 +364,9 @@ segment keeps facing where it did at rest. The pants' lathe is closed by a
 dome at each end (`SkaterHemColliders.CAP_HEIGHT_M`): open, a point is pushed
 out by its whole depth just inside an end and not at all past it, and a tail
 lying across the waistband snaps back and forth. It steps every frame and
-writes its 40 bones when drawn;
+writes its 40 bones when drawn; drawn again after more than
+`SkaterHemFlaps.STALE_AFTER_S` it hangs afresh, since the bones it swung
+against off camera were not posed;
 it runs in C++ where the extension is built (`NativeHemFlaps`), and
 `test_native_hem_flaps_parity.gd` holds the two together. The solver itself is
 `HemFlaps`, shared with the keeper's jersey tail (`KeeperJerseyTail`); each

@@ -25,7 +25,12 @@ const SHEAR_STIFFNESS: float = 0.5
 # Steps a still figure's drape is settled for: long past its swing's settling.
 const SETTLE_STEPS: int = 90
 
+# Longer than an animation LOD's thinned span, which poses the bones often
+# enough for the cloth to follow.
+const STALE_AFTER_S: float = 0.25
+
 var _skater: Skater = null
+var _undrawn_s: float = 0.0
 
 
 func _init() -> void:
@@ -61,6 +66,14 @@ func set_tuck(tuck: int) -> void:
 # One frame: gravity less the skater's acceleration, then the step. Bones are
 # written only when drawn; the swing keeps time off camera too.
 func update(delta: float, on_camera: bool) -> void:
+	# Off camera the bones it hangs from are not posed, so the cloth has swung
+	# against a body that is no longer there: it hangs afresh on the one drawn.
+	if not on_camera:
+		_undrawn_s += delta
+	else:
+		if _undrawn_s > STALE_AFTER_S:
+			restart()
+		_undrawn_s = 0.0
 	var g: Vector3 = _skeleton.global_basis.orthonormalized().inverse() \
 			* Vector3(0.0, -gravity_m_s2, 0.0) - _acceleration()
 	step(delta, g, on_camera)

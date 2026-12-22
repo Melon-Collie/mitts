@@ -227,3 +227,28 @@ func test_a_tail_thrown_up_comes_back_down() -> void:
 		var c: Array[Vector3] = _column(points, k)
 		highest = maxf(highest, maxf(c[1].y, c[2].y) - c[0].y)
 	assert_lt(highest, 0.0, "every bend and hem hangs below its anchor")
+
+
+# Off camera the bones are not posed, so the body the cloth swings against is
+# the one last drawn; back on camera it must hang on the body as it now is.
+func test_drawn_again_after_a_gap_it_hangs_on_the_body_as_posed() -> void:
+	var folded := Basis(Vector3.RIGHT, -0.6)
+	var torso: int = SkaterMeshBuilder.UpperBone.TORSO
+	var seen: Skater = _skater()
+	_steps(seen, 120)
+	var undrawn_frames: int = int(SkaterHemFlaps.STALE_AFTER_S / _DT) + 2
+	_steps(seen, undrawn_frames, false)
+	var rig: Skeleton3D = _rig(seen)
+	rig.set_bone_pose(torso, Transform3D(folded, rig.get_bone_pose(torso).origin))
+	_steps(seen, 1)
+	var fresh: Skater = _skater()
+	var fresh_rig: Skeleton3D = _rig(fresh)
+	fresh_rig.set_bone_pose(torso, Transform3D(folded, fresh_rig.get_bone_pose(torso).origin))
+	fresh._arms._hem.restart()
+	_steps(fresh, 1)
+	var got: PackedVector3Array = seen._arms._hem.hem_points()
+	var want: PackedVector3Array = fresh._arms._hem.hem_points()
+	var worst: float = 0.0
+	for i: int in got.size():
+		worst = maxf(worst, got[i].distance_to(want[i]))
+	assert_lt(worst, 0.001, "furthest point from a fresh drape on that pose, %.3f m" % worst)
