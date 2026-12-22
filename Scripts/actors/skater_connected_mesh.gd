@@ -176,7 +176,7 @@ const _ELBOW_RADIUS_M: float = 0.085
 # The pad under the sleeve, out the back of the bend: this much at the joint,
 # and on the rings either side by their share on the elbow's middle, so it is
 # a rounded swell over the bend rather than a point at it.
-const _ELBOW_PAD_M: float = 0.014
+const _ELBOW_PAD_M: float = 0.026
 const _FORE_RINGS: Array[Vector3] = [
 	Vector3(0.025, 0.084, 0.8), Vector3(0.055, 0.082, 0.5), Vector3(0.09, 0.079, 0.25),
 	Vector3(0.125, 0.075, 0.08), Vector3(0.17, 0.071, 0.0), Vector3(0.21, 0.065, 0.0),

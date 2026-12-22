@@ -45,6 +45,16 @@ func _settle() -> void:
 		_coord.apply(DT)
 
 
+# The crouch over a further second: the stride bobs it, so one tick's reads
+# the stroke's phase.
+func _mean_drop() -> float:
+	var sum: float = 0.0
+	for _i: int in 90:
+		_coord.apply(DT)
+		sum += _coord.crouch_drop
+	return sum / 90.0
+
+
 func test_a_driver_leans_into_the_man() -> void:
 	_skater.hit_committed = true
 	_skater.move_intent = Vector2(0.0, -1.0)
@@ -100,13 +110,13 @@ func test_a_held_man_strains_the_way_he_skates() -> void:
 	_place_other(Vector3(0.0, 0.0, 1.0))
 	_settle()
 	var free_pitch: float = _coord.trunk_pitch_add
-	var free_drop: float = _coord.crouch_drop
+	var free_drop: float = _mean_drop()
 	_leaned_on()
 	_settle()
 	assert_eq(_coord._press._role, GaitPressLayer.Role.HELD)
 	assert_lt(_coord.trunk_pitch_add, free_pitch - deg_to_rad(_controller.press_held_lean_deg) * 0.9,
 			"folded the way he skates by the held lean")
-	assert_gt(_coord.crouch_drop, free_drop, "and sat lower")
+	assert_gt(_mean_drop(), free_drop, "and sat lower")
 	assert_eq(_coord._press.stride_hold(), 0.0, "his legs are still his own")
 
 

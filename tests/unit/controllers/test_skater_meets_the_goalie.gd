@@ -65,6 +65,56 @@ func test_without_the_puck_the_stick_stops_on_him_too() -> void:
 	assert_lt(run["blade_in"], SINK_M, "the blade never into his gear")
 
 
+# A carrier beside the cage reaching the puck in behind a goalie out from his
+# line, and pressing it into his back: his gear pushes it off toward the line,
+# and the release sends it nowhere that way.
+func test_a_puck_pressed_into_his_back_is_not_sent_at_his_goal_line() -> void:
+	for end_sign: float in [1.0, -1.0]:
+		var skater: Skater = SKATER_SCENE.instantiate() as Skater
+		add_child_autofree(skater)
+		skater.set_process(false)
+		skater.set_physics_process(false)
+		var puck: Puck = PUCK_SCENE.instantiate() as Puck
+		add_child_autofree(puck)
+		puck.set_physics_process(false)
+		var gs := GameStateStub.new()
+		var line_z: float = GameRules.GOAL_LINE_Z * end_sign
+		var goalie_at := Vector3(0.0, 0.0, line_z - 0.9 * end_sign)
+		gs.boxes = _keeper_boxes(goalie_at, PI if end_sign > 0.0 else 0.0, false)
+		add_child_autofree(gs)
+		var c := SkaterController.new()
+		add_child_autofree(c)
+		c.setup(skater, puck, gs)
+		c.apply_attributes(PlayerAttributes.neutral())
+		skater.global_position = Vector3(1.3, GameRules.FACEOFF_SPAWN_HEIGHT, line_z - 0.3 * end_sign)
+		c.has_puck = true
+		c._sm.set_state(SkaterStateMachine.State.SKATING_WITH_PUCK)
+		var releases := PackedVector3Array()
+		var pushes := PackedVector3Array()
+		c.puck_release_requested.connect(func(dir: Vector3, power: float, _slapper: bool) -> void:
+			releases.append(dir * power)
+			var pin: Vector3 = skater.get_carry_target_raw()
+			pushes.append(GoalieGearCollision.resolve(
+					pin, pin, pin, GameRules.PUCK_COLLISION_RADIUS, gs.boxes))
+			c.has_puck = false
+			c._sm.set_state(SkaterStateMachine.State.SKATING_WITHOUT_PUCK))
+		var input := InputState.new()
+		for i: int in TICKS:
+			input.delta = DT
+			input.host_timestamp += DT
+			# Round behind his heels, then forward into his back.
+			var into: float = clampf(float(i - 90) / 120.0, 0.0, 1.0)
+			input.mouse_world_pos = Vector3(0.1, 0.0, line_z - (0.2 + into * 0.6) * end_sign)
+			skater.capture_prev_blade_contact()
+			c._process_input(input, DT)
+			skater._physics_process(DT)
+		var what: String = "the %s end" % ("far" if end_sign > 0.0 else "near")
+		assert_eq(releases.size(), 1, what + ": pressed into him, the puck came off the blade")
+		if releases.size() == 1:
+			assert_gt(pushes[0].z * end_sign, 0.0, what + ": his gear pushed it toward the line")
+			assert_lte(releases[0].z * end_sign, 0.0, what + ": sent no nearer the line")
+
+
 # A carrier (or not) skating at a goalie in front of the net, the cursor swept
 # across and through him. The deepest the blade and the puck sat in his gear,
 # the ticks the blade lay against it, and the releases.

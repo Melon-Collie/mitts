@@ -672,9 +672,10 @@ func apply_head_tracking(delta: float) -> void:
 				look = HeadLookRules.attacking_net(_skater.get_team_id())
 			_:
 				has_look = false
+		var max_rad: float = deg_to_rad(_controller.head_track_max_deg)
 		if has_look:
-			target_angle = HeadLookRules.yaw(_skater.upper_body_to_local(look), head_angle,
-					deg_to_rad(_controller.head_track_max_deg))
+			target_angle = HeadLookRules.yaw(_skater.upper_body_to_local(look), head_angle, max_rad)
+		target_angle = clampf(target_angle + _turn_look(), -max_rad, max_rad)
 	# On a spring rather than a lag, so the head starts after its target from rest.
 	var omega: float = _controller.head_track_speed * EaseRules.OMEGA_PER_RATE
 	var was: float = head_angle
@@ -686,6 +687,15 @@ func apply_head_tracking(delta: float) -> void:
 	_head_nod_rate = EaseRules.critical_v(nod_was, _head_nod_rate, nod_target, omega * 0.5,
 			delta)
 	_skater.set_head_angle(head_angle, head_nod)
+
+
+# The head's turn into the turn the gait is skating (HeadLookRules.turn_look).
+func _turn_look() -> float:
+	var travel := Vector2(_skater.velocity.x, _skater.velocity.z)
+	var ahead: Vector3 = -_skater.global_transform.basis.z
+	var along: float = travel.normalized().dot(Vector2(ahead.x, ahead.z).normalized())
+	return HeadLookRules.turn_look(_controller.gait_turn(), along,
+			deg_to_rad(_controller.head_turn_look_deg))
 
 
 # How far a carrier's head nods down to the puck: the larger of the hands

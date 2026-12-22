@@ -16,6 +16,10 @@ const FLOOR_THEIR_GOAL_LINE: float = 0.021
 # sees, and held closer in.
 const SLOT_BONUS: float = 0.05
 const SLOT_REF_M: float = 6.0
+# What a side with more skaters on the ice pays, on top of the other side's
+# possession, for a puck lost anywhere in their zone: the set-up that goes down
+# the ice with their clear.
+static var man_up_zone_loss: float = 0.05
 
 # No spot's continuation exceeds this (test_possession_floor.gd sweeps it): the
 # most any possession reads, which bounds what a turnover can pay the loser.
@@ -68,6 +72,12 @@ static func slot_bonus(pos: Vector3, goal: Vector3) -> float:
 # the rest of the possession, kept.
 static func continuation(pos: Vector3, goal: Vector3) -> float:
 	return floor_at(pos, goal) + slot_bonus(pos, goal)
+
+
+# What a puck lost at `pos` costs the side attacking `goal` for having more
+# skaters on the ice: man_up_zone_loss in their zone, nothing outside it.
+static func man_up_loss(pos: Vector3, goal: Vector3) -> float:
+	return man_up_zone_loss if pos.z * signf(goal.z) > GameRules.BLUE_LINE_Z else 0.0
 
 
 # The most a turnover can pay the side attacking a goal that loses the puck

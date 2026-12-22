@@ -42,3 +42,11 @@ static func yaw(target_local: Vector3, current: float, max_rad: float) -> float:
 	if absf(bearing) > BEHIND_HOLD_RAD and bearing * current < 0.0:
 		bearing = -bearing
 	return clampf(bearing, -max_rad, max_rad)
+
+
+# How far the head turns into a turn (radians, + toward local +X): `turn` is how
+# hard he turns, -1..1 and + toward local +X; `along` is the share of his
+# travel that is forward, since a skater going backward is not looking where he
+# goes.
+static func turn_look(turn: float, along: float, max_rad: float) -> float:
+	return clampf(turn, -1.0, 1.0) * clampf(along, 0.0, 1.0) * max_rad

@@ -326,3 +326,45 @@ func test_a_two_on_one_is_not_dumped_away() -> void:
 				c.decide(_two_on_one(body_z, gap, d_x))
 				assert_ne(c.intended_action, AIRoleCarrier.INTENT_DUMP,
 						"2-on-1 from z %.0f, D %.0f m ahead at x %.0f: no dump" % [body_z, gap, d_x])
+
+
+# ── The clear (search_clear) ─────────────────────────────────────────────────
+
+func _clear(ctx: RoleContext) -> AICarrierDumpSearch:
+	var field := AICarrierField.new()
+	field.fill(ctx)
+	field.fill_receivers(ctx, ctx.self_pos)
+	var dump := AICarrierDumpSearch.new(field)
+	dump.search_clear(ctx)
+	return dump
+
+
+func test_a_clear_from_our_zone_goes_up_the_ice() -> void:
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(8.0, 0.0, 22.0), Vector3.ZERO, [
+		[10, 1, Vector3(-6.0, 0.0, 12.0)],
+	]))
+	assert_ne(dump.clear_dir, Vector3.ZERO, "an open sheet has a clear")
+	assert_lt(dump.clear_dir.z, 0.0, "toward their end")
+	assert_gt(dump.clear_pace, 0.0)
+	assert_false(dump.clear_pressured, "nobody is on him")
+
+
+func test_a_body_in_every_lane_leaves_no_clear() -> void:
+	# A wall of bodies a stride up the ice of the carrier, across the rink.
+	var wall: Array = []
+	for i: int in 34:
+		wall.append([10 + i, 1, Vector3(-13.2 + 0.8 * i, 0.0, 19.5)])
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(0.0, 0.0, 21.0), Vector3.ZERO, wall))
+	assert_eq(dump.clear_dir, Vector3.ZERO, "every chip is knocked down inside our line")
+
+
+func test_a_stick_a_stride_off_is_pressure() -> void:
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(8.0, 0.0, 22.0), Vector3.ZERO, [
+		[10, 1, Vector3(8.0, 0.0, 19.5)],
+	]))
+	assert_true(dump.clear_pressured)
+
+
+func test_no_clear_from_inside_their_zone() -> void:
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(0.0, 0.0, -15.0), Vector3.ZERO, []))
+	assert_eq(dump.clear_dir, Vector3.ZERO)

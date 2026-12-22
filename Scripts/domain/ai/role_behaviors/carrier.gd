@@ -332,6 +332,12 @@ var _phase_best_pass_rim_pace: float = 0.0
 var _phase_dump_score: float = -INF
 var _phase_dump_dir: Vector3 = Vector3.ZERO
 var _phase_dump_pace: float = 0.0
+# A man down without the numbers: the clear (AICarrierDumpSearch.search_clear),
+# ZERO when none gets out, and whether a stick is on us.
+var _phase_killing: bool = false
+var _phase_clear_dir: Vector3 = Vector3.ZERO
+var _phase_clear_pace: float = 0.0
+var _phase_pressured: bool = false
 # A pull within this of the keeper's leg read is one he reads. The pull's time
 # is a float quotient, and one equal to the read would land either side of it.
 const _READ_SLACK_S: float = 0.0001
@@ -793,6 +799,13 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		_phase_dump_score = _dump.best_score
 		_phase_dump_dir = _dump.best_dir
 		_phase_dump_pace = _dump.best_pace
+	_phase_killing = ctx.man_down and not ctx.numbers_up
+	_phase_clear_dir = Vector3.ZERO
+	if _phase_killing:
+		_dump.search_clear(ctx)
+		_phase_clear_dir = _dump.clear_dir
+		_phase_clear_pace = _dump.clear_pace
+		_phase_pressured = _dump.clear_pressured
 
 
 # The stance a shot released at `released_at` meets the keeper in, he being in
@@ -981,6 +994,28 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 			maxf(best_pass_score, dump_score))
 	holding_for_feed = hold_value > carry_score and hold_value > 0.0
 	var new_intent: int
+	# Killing a penalty, the puck goes down the ice: a tactical rule, as the
+	# one-way valve is. From our own zone at the first clear that gets out; past
+	# it, skated to centre while nobody is on him, then dumped in. With no clear
+	# to make, a pressured carrier plays the compete below, and a free one carries.
+	var puck_up_ice_m: float = puck_now.z * signf(attacking_goal.z)
+	var kill_out_of_their_zone: bool = _phase_killing and puck_up_ice_m < GameRules.BLUE_LINE_Z
+	if kill_out_of_their_zone and not staggered and _phase_clear_dir != Vector3.ZERO \
+			and (in_own_zone or _phase_pressured or puck_up_ice_m >= 0.0):
+		_hold_elapsed_s = 0.0
+		intended_action = INTENT_DUMP
+		_dumping_in = true
+		pass_target_peer_id = -1
+		dump_target = puck_now + _phase_clear_dir * RIM_AIM_STANDOFF_M
+		dump_launch_speed = _phase_clear_pace
+		dump_lofted = true
+		_lock_dump_hold(ctx, _phase_clear_dir, dump_launch_speed)
+		return
+	if kill_out_of_their_zone and not _phase_pressured and not retention_hopeless:
+		_hold_elapsed_s = 0.0
+		intended_action = INTENT_CARRY
+		_dumping_in = false
+		return
 	# Fire if it beats retention (carrying, or holding for the developing play) —
 	# or, when retention is hopeless, at all: there is nothing to compare it with,
 	# and an unqualified fire arrives as -INF and loses both.

@@ -536,6 +536,7 @@ func _rebuild() -> void:
 		_seating.attach(self, layout)
 	_attach_spectators(layout)
 	_deck.add_vomitory_tunnels(self)
+	_deck.add_resurfacer_tunnel(self)
 	_rinkside.build_benches(self)
 	_rinkside.build_penalty_boxes(self)
 	_rinkside.build_staff(self)

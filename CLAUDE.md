@@ -105,7 +105,9 @@ the pixels of fan on the rink's side of the pane. `ARENA_PREVIEW_RINK=1` draws
 the shots with the real boards, glass and goals in place (minutes: it paints
 the ice); the `lamp` shots frame the goal lamp on the end glass, and
 `ARENA_PREVIEW_PUCK_HIT="x,y,z,impact,t"` holds a puck's ring of the pane it
-struck there (the `glass` shots frame x 12.9, z -11).
+struck there (the `glass` shots frame x 12.9, z -11); the `crew` shots frame
+the ice crew's door, its bay and tunnel, and with `ARENA_PREVIEW_CREW=<seconds>`
+the two resurfacers that far into their lap.
 
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the
@@ -236,6 +238,17 @@ who played the puck, a summary, and the per-tick trace of any own goal
 (`tools/own_goal_stage_runner.gd`; logs to `.preview/own_goal_stage/`).
 `tools/own_goal_hunt.gd` is its free-play sibling: a match left to run, every
 own goal traced.
+
+**To see what a power play is worth, measure it.**
+`.claude/hooks/measure-special-teams.sh [seconds]` plays an all-bot 5v5 under
+NHL rules twice, headless: one side held a man short all match (its right wing
+called for a minor every time it has five on the ice) and even strength. Each
+prints goals, shots on goal and xG a minute a side, the puck's share in each
+end, and how each of the power play's possessions in the zone ended, with a
+line for every one lost: a strip, a release or a loose puck, who had it and
+where (`tools/special_teams_runner.gd`; logs to `.preview/special_teams/`).
+Goals swing several-fold between two runs of the same code; read the shares,
+or run it long.
 
 **To see what the bots do off a faceoff, stage it.** `.claude/hooks/stage-faceoffs.sh
 [size] [draw]` plays an all-bot match headless and whistles a draw at each

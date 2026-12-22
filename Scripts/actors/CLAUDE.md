@@ -41,6 +41,14 @@ figures share, and the whole body is ONE surface (`SkaterBodyMesh`): a draw a
 pass, which matters because eight shadowed spots each redraw every skater in
 them every frame. `.claude/hooks/render-body.sh` draws it.
 
+- **Its ambient occlusion is baked** (`BodyAmbientOcclusion`, as each body mesh
+  is assembled): short rays from every vertex in the bind pose, into the vertex
+  colour's alpha, which the shader multiplies into the albedo. Only what holds
+  in every pose is taken: under the hem, the crotch, under the pants' legs, the
+  fingers' grooves. The arms and the rest of the body never shade each other,
+  and the face and the runners are left open so they read.
+  `test_body_ambient_occlusion.gd`.
+
 - **Its density is spent where it bends.** The jersey has twice the torso
   stations' sides (`SkaterMeshBuilder.TORSO_SIDES`) all the way down, and `SkaterHemFlaps` drapes its tail in as many
   columns (`TAIL_COLUMNS`), on column bones of its own past the deform bones
@@ -290,7 +298,11 @@ down at them is held off by the figure lying on the ice, not its standing disc
 one tilt, so the visible shoulders stay on the frame the hands hang from. The
 neck takes back `head_level_share` of the trunk's lean, about the collar. The spring is what
 tells a steering correction from a turn, and gives the lean its weight: a held
-arc arrives in ~1 s, side-to-side steering shows as a few degrees.
+arc arrives in ~1 s, side-to-side steering shows as a few degrees. A braked stop
+is the exception (`balance_stop_omega`): its lean is thrown, not fallen into,
+so the spring runs quicker while the brake is held (short of a shuffle), and
+the weight is back over the edges inside the stop and upright again soon
+after it, rather than arriving once he has stopped.
 `test_lean_pivots_at_the_skates.gd`, `test_balance_rules.gd`.
 
 The pants ride the waist, so the twist between them and the chest shows
@@ -433,7 +445,7 @@ Everything in the four rigs is cosmetic and derived. Nothing gameplay reads
 comes out of them, and that is what makes them safe to move: the blade contact
 point is the `Blade` marker's, and the rigs only read it.
 
-Twelve rules the rigs sit inside, all easy to break from in here:
+Thirteen rules the rigs sit inside, all easy to break from in here:
 
 - **The top hand is drawn from `Skater.drawn_top_hand()`**, not the `TopHand`
   marker: the marker, which is where the hands hold the stick
@@ -544,6 +556,15 @@ Twelve rules the rigs sit inside, all easy to break from in here:
   turned by the shortest arc from the starting hosel line, in UpperBody's frame.
   Anchored, not carried frame to frame — a carry drifts by the solid angle its
   loop encloses. `test_slapper_stance.gd` measures the roll.
+- **The shoulders lead a turn, as texture.** Through a crossover, a carve or a
+  tight turn the chest opens toward the inside and the inside shoulder drops
+  (`turn_lead_yaw_deg`, `turn_lead_roll_deg`, by the turning states' signed
+  weight), laid on the trunk texture, which carries a yaw beside its pitch
+  and roll. The arms root on the textured shoulders and the hands stay where
+  gameplay put them, so nothing a claim reads moves. The head looks into the
+  turn by the same weight (`head_turn_look_deg`, `HeadLookRules.turn_look`),
+  laid on what it tracks (the puck, or the net for a carrier) inside the same
+  limit, and not at all going backward.
 - **The pelvis must not take the fold.** It hangs from the waist, not the
   spine: folding with the torso is what opens the seat in the first place, and
   hanging it off a leg pivot would swing the whole seat with that leg.

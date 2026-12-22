@@ -174,6 +174,10 @@ var covers_whistled: bool = false
 # We have the numbers on their defence (TeamStrategyView.numbers_up): the
 # carrier does not dump it in.
 var numbers_up: bool = false
+# We have fewer skaters on the ice than they do (TeamStrategyView.man_down).
+var man_down: bool = false
+# We have more skaters on the ice than they do (TeamStrategyView.man_up).
+var man_up: bool = false
 
 # ── 5v5 position identity ────────────────────────────────────────────────────
 # Latched match team size (TeamBrain.team_size). Gates the 5v5-only reads.

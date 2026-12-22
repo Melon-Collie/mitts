@@ -4,7 +4,7 @@ C++ ports of per-tick math kernels, registered as `Native*` classes
 (`NativeTopHandIK`, `NativeSkaterMovement`,
 `NativePuckStep`, `NativeBladeDangle`, `NativeArmRig`, `NativeSkaterGait`,
 `NativeLegChain`, `NativeCarryRollout`, `NativeShotOdds`, `NativeHemFlaps`,
-`NativeBladePass`, `NativeCarrySpace`). The
+`NativeBladePass`, `NativeCarrySpace`, `NativeBodyAO`). The
 GDScript originals (in `Scripts/domain/rules/`, `Scripts/domain/ai/`,
 `Scripts/controllers/` and `Scripts/actors/`) remain the behavioral
 reference; each ported kernel is pinned to its reference by a seeded fuzz test
@@ -20,7 +20,21 @@ stays in GDScript until it stops changing. Mature orchestration, feel tunables
 and all, may be ported when the measured cost earns it; the GDScript stays the
 reference and the parity test is the gate, as for any kernel.
 
-## The one non-kernel: `NativeGifEncoder`
+## Off the tick: `NativeBodyAO` and `NativeGifEncoder`
+
+Both are absent from `NativeKernels.KERNEL_CLASSES`: that census answers "is
+gameplay running the C++ or the GDScript path?", and neither touches a tick.
+
+`NativeBodyAO` is a port with a reference, `BodyAmbientOcclusion.bake`
+(`Scripts/actors/body_ambient_occlusion.gd`): the shade baked into a body
+mesh's vertex colours the first time a skater wears that mesh, which is one
+frame at a spawn or at the first fight's gloves coming off. All of it is in the
+one call (the groups, the weld, the rays); the script asks its two zone
+questions once a zone and hands the answers over as tables. The reference casts
+through the engine's `TriangleMesh`, so the port copies the engine's triangle
+test and vertex snap rather than a textbook one, over its own tree.
+`tests/unit/actors/test_native_body_ao_parity.gd` bakes the game's meshes both
+ways. 150–200 ms to about 33 a mesh on the box that measured it.
 
 `NativeGifEncoder` (goal-clip GIF export, `Scripts/game/gif_exporter.gd`) is
 registered here but is **not** a port and touches no tick. It qualifies on the
@@ -31,10 +45,9 @@ well under one in C++). Three consequences worth knowing:
 - **It has no parity gate**, because it has no GDScript reference to agree
   with. `tests/unit/game/test_gif_encoder.gd` pins it by decoding its output
   with an independently written GIF reader instead.
-- **It is deliberately absent from `NativeKernels.KERNEL_CLASSES`.** That
-  census answers "is gameplay running the C++ or the GDScript path?", and a
-  non-gameplay class in it would make the boot log and debug digest report
-  `PARTIAL` for a reason that has nothing to do with the tick.
+- **A non-gameplay class in `KERNEL_CLASSES`** would make the boot log and
+  debug digest report `PARTIAL` for a reason that has nothing to do with the
+  tick.
 - **It is the reason `build_profile.json` enables `Image`.** The other bound
   engine class beyond `RefCounted` / `OS` is `Skeleton3D`, for `NativeArmRig`
   (below).

@@ -126,7 +126,9 @@ static func zone_pair_partner(slot: int) -> int:
 # plus `position_by_peer` (peer_id → lobby team_slot). `kept` (peer_id → slot)
 # names bodies that hold their slot without racing for it — the brain's call
 # (TeamBrain._keep_the_labels_men_need). `man_up`: we have more skaters on the
-# ice, and OZONE is AIPowerPlayShape's 1-3-1. Returns Dictionary[peer_id, AIRoleSlots.Slot].
+# ice, and OZONE is AIPowerPlayShape's 1-3-1. `man_down`: we have fewer, and
+# our puck is not attacked with (_kill_possession_specs); `numbers_up` is then
+# whether its carrier has a break. Returns Dictionary[peer_id, AIRoleSlots.Slot].
 static func assign(
 		snapshot: WorldSnapshot,
 		team_id: int,
@@ -139,7 +141,9 @@ static func assign(
 		position_by_peer: Dictionary,
 		carrier_lane: int = 0,
 		kept: Dictionary = {},
-		man_up: bool = false) -> Dictionary[int, int]:
+		man_up: bool = false,
+		man_down: bool = false,
+		numbers_up: bool = false) -> Dictionary[int, int]:
 	var result: Dictionary[int, int] = {}
 	if snapshot == null:
 		return result
@@ -171,9 +175,12 @@ static func assign(
 		if assigned.has(carrier_pid) and snapshot.skater_states.has(carrier_pid):
 			AIPowerPlayShape.drop_the_carriers_post(specs, carrier_pid,
 					snapshot.skater_states[carrier_pid].position, prev_assignments)
+	elif man_down and _is_our_puck(state):
+		specs = _kill_possession_specs(state, own_goal_z, strong_x, puck_pos, carrier_lane,
+				numbers_up)
 	else:
 		specs = _specs_for_state(state, own_goal_z, strong_x, puck_pos, carrier_lane)
-	if not power_play and state == AIPossessionState.State.OZONE \
+	if not power_play and not man_down and state == AIPossessionState.State.OZONE \
 			and assigned.has(carrier_pid) \
 			and _group_of(carrier_pid, position_by_peer) == Group.D \
 			and snapshot.skater_states.has(carrier_pid):
@@ -275,7 +282,9 @@ static func assign(
 	# flight with the puck. SUPPORT's O-zone post is at their line, and a low
 	# man sent there on every pass is how the attack ends up four high.
 	var spare_slot: int = AIRoleSlots.Slot.MARK
-	if state == AIPossessionState.State.OZONE:
+	if man_down and _is_our_puck(state):
+		spare_slot = AIRoleSlots.Slot.SUPPORT
+	elif state == AIPossessionState.State.OZONE:
 		spare_slot = AIRoleSlots.Slot.FINISHER
 	elif state == AIPossessionState.State.TRANS_OFFENSE \
 			or state == AIPossessionState.State.BREAKOUT:
@@ -285,6 +294,46 @@ static func assign(
 			result[pid] = spare_slot
 
 	return result
+
+
+static func _is_our_puck(state: int) -> bool:
+	return state == AIPossessionState.State.OZONE \
+			or state == AIPossessionState.State.TRANS_OFFENSE \
+			or state == AIPossessionState.State.BREAKOUT
+
+
+# Our puck a man down. Breaking out, the ordinary outlets less the stretch man;
+# up the ice a pair holds our line (the neutral shape's, a forward filling for a
+# D who carries) and the rest support from behind the puck. With a break
+# (`numbers_up`) one forward goes with the carrier.
+static func _kill_possession_specs(state: int, own_goal_z: float, strong_x: float,
+		puck_pos: Vector3, carrier_lane: int, numbers_up: bool) -> Array[SlotSpec]:
+	var own_dir: float = signf(own_goal_z)
+	if state == AIPossessionState.State.BREAKOUT:
+		var out: Array[SlotSpec] = _breakout_post_specs(own_goal_z, own_dir, strong_x,
+				GameRules.RINK_HALF_WIDTH, own_dir * GameRules.BLUE_LINE_Z, puck_pos)
+		for i: int in out.size():
+			if out[i].slot == AIRoleSlots.Slot.BREAKOUT_STRETCH:
+				out.remove_at(i)
+				break
+		return out
+	var our_blue_z: float = own_dir * GameRules.BLUE_LINE_Z
+	var specs: Array[SlotSpec] = [
+		SlotSpec.make(AIRoleSlots.Slot.DBACK_L, Group.D,
+				Vector3(-_DBACK_X_M, 0.0, our_blue_z), _side_home_d(-1.0, own_goal_z)),
+		SlotSpec.make(AIRoleSlots.Slot.DBACK_R, Group.D,
+				Vector3(_DBACK_X_M, 0.0, our_blue_z), _side_home_d(1.0, own_goal_z)),
+	]
+	if not numbers_up:
+		return specs
+	if state == AIPossessionState.State.OZONE:
+		specs.append(SlotSpec.make(AIRoleSlots.Slot.NET_FRONT, Group.F,
+				Vector3(0.0, 0.0, -own_dir * (GameRules.GOAL_LINE_Z - _NET_FRONT_OFF_M))))
+	else:
+		specs.append(SlotSpec.make(AIRoleSlots.Slot.LANE_L, Group.F,
+				Vector3(AIRoleRushLane.lane_x(AIRoleRushLane.filled_lane(carrier_lane, -1.0)),
+						0.0, puck_pos.z)))
+	return specs
 
 
 # ── Per-state slot specs (priority-ordered) ──────────────────────────────────

@@ -111,7 +111,7 @@ signal intermission_clip_started(
 signal intermission_ended
 # Fired alongside intermission_started when this peer has no goal clips to
 # reel — the band will stand alone over the live rink for `window_seconds`.
-# The rink's resurfacer crew (IceResurfacer, wired in HockeyRink) fills the
+# The rink's ice crew (IceResurfacer, wired in HockeyRink) fills the
 # empty window. Local-only: a mid-game joiner with fewer clips than the host
 # may run the crew while others watch a reel, which is fine — it's cosmetic.
 signal intermission_idle_started(window_seconds: float)
@@ -2921,6 +2921,7 @@ func _on_intermission_settle_elapsed() -> void:
 			_state_machine.current_period).is_empty():
 		intermission_idle_started.emit(
 				GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
+		_set_ice_cleared_for_crew(true)
 	if NetworkManager.is_host:
 		var total: int = _total_skip_voters()
 		NetworkManager.notify_skip_replay_vote_to_all(0, total)
@@ -3014,6 +3015,20 @@ func _on_intermission_clip_started(clip: Dictionary) -> void:
 # residue on remote skaters).
 const _BENCH_HIDE_DIST_SQ: float = 0.75 * 0.75
 var _any_bench_hidden: bool = false
+
+# The ice crew drives the whole sheet through a scoreless break, the creases
+# included, so the nets, the goalies and the puck come off for it and are back
+# for the next faceoff's prep. Drawing only, on this peer: all go on simulating.
+func _set_ice_cleared_for_crew(cleared: bool) -> void:
+	for goal: HockeyGoal in goals:
+		if is_instance_valid(goal):
+			goal.visible = not cleared
+	for keeper: GoalieController in goalie_controllers:
+		if keeper != null and is_instance_valid(keeper.goalie):
+			keeper.goalie.visible = not cleared
+	if is_instance_valid(puck):
+		puck.visible = not cleared
+
 
 func _update_period_break_hiding() -> void:
 	if _registry == null or _state_machine == null:
@@ -5122,6 +5137,7 @@ func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_times
 # before the countdown wiring reacts. Runs on host and clients alike —
 # both sides' prep announcement funnels through here.
 func _on_faceoff_prep_announced_from_coord() -> void:
+	_set_ice_cleared_for_crew(false)
 	var opening: bool = not _seen_first_prep
 	_seen_first_prep = true
 	if opening and _pregame_intro_eligible():

@@ -54,6 +54,10 @@ const BATTLE_SHARE: float = 0.5
 # Puck.release seats a lofted release this far above where it rests on the ice.
 const LOFT_SEAT_M: float = 0.1
 
+# A clear is out when it is first played this far outside our blue line: a puck
+# knocked down on the line is skated straight back in.
+const CLEAR_OUT_MARGIN_M: float = 3.0
+
 # Walk resolution — the chase election's own, so who the dump is priced to reach
 # first is who the election sends.
 const STEPS: int = AILoosePuckChase.RACE_STEPS
@@ -79,6 +83,14 @@ var best_meet_s: float = INF
 var debug_race := Vector4(-1.0, INF, INF, INF)
 var debug_meet_theirs: Vector3 = Vector3.INF
 var debug_origin: Vector3 = Vector3.INF
+
+# ── The clear (valid after search_clear) ─────────────────────────────────────
+# The release first played farthest up the ice, ZERO when none gets out.
+var clear_dir: Vector3 = Vector3.ZERO
+var clear_pace: float = 0.0
+# Whether a stick of theirs is on the carrier before a play he starts now is
+# read and away (AIForecheckRead's first-play clock).
+var clear_pressured: bool = false
 
 var _field: AICarrierField
 var _path: Array[Vector3] = []
@@ -230,6 +242,80 @@ func search(ctx: RoleContext) -> void:
 			debug_race = Vector4(_p[k], _t_ours[k], _t_theirs[k], _t_keeper[k])
 			debug_meet_theirs = _meet_theirs[k]
 			debug_origin = _origin[k]
+
+
+# The clear: a team killing a penalty sends the puck down the ice rather than
+# play it. The dump-in's launches from anywhere short of their zone, each raced
+# the same way, and the one first played (by anyone but a teammate still in our
+# zone) farthest toward their end taken: out past our line from our own zone,
+# into theirs from the neutral zone. An icing, where one is called, is no clear.
+func search_clear(ctx: RoleContext) -> void:
+	clear_dir = Vector3.ZERO
+	clear_pace = 0.0
+	clear_pressured = false
+	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
+		return
+	var origin: Vector3 = AICarrierField.pass_origin(ctx)
+	if AIActionScoring.in_offensive_zone(origin, ctx.attacking_goal_pos):
+		return
+	clear_pressured = _stick_on_carrier(ctx)
+	_fill_ours(ctx)
+	var holds: AIShotHolds = _field.holds
+	holds.configure_from(ctx)
+	var self_state: SkaterNetworkState = ctx.snapshot.skater_states[ctx.peer_id]
+	var body_vel := Vector2(ctx.self_velocity.x, ctx.self_velocity.z)
+	var puck_off := Vector2(ctx.snapshot.puck_state.position.x - ctx.self_pos.x,
+			ctx.snapshot.puck_state.position.z - ctx.self_pos.z)
+	var attack_z: float = signf(ctx.attacking_goal_pos.z)
+	var half: float = GameRules.INNER_HALF_WIDTH - GameRules.PUCK_COLLISION_RADIUS
+	var out_depth: float = -GameRules.BLUE_LINE_Z + CLEAR_OUT_MARGIN_M \
+			if AIActionScoring.in_offensive_zone(origin, ctx.defending_goal_pos) \
+			else GameRules.BLUE_LINE_Z
+	var best_depth: float = out_depth
+	var walk_s: float = float(STEPS) * STEP_DT
+	for aim2: Vector2 in AIM_POINTS:
+		var aim := Vector3(aim2.x * half, 0.0, attack_z * (GameRules.GOAL_LINE_Z - aim2.y))
+		var dir: Vector3 = Vector3(aim.x - origin.x, 0.0, aim.z - origin.z).normalized()
+		for frac: float in PACE_FRACS:
+			var pace: float = ctx.self_wrister_shot_speed * frac
+			holds.solve_pass(Vector2(dir.x, dir.z), puck_off, body_vel, self_state.facing, frac)
+			var pull_s: float = holds.pass_pull_s
+			var release: Vector3 = AICarrierField.pass_origin(ctx, pull_s,
+					holds.pass_from - puck_off)
+			if not _walk(release, launch_vel(dir, pace)):
+				break
+			var from: Vector3 = launch_pos(release)
+			var vel: Vector3 = launch_vel(dir, pace)
+			var margin: float = AILoosePuckChase.setup_margin(dir * pace)
+			var first_s: float = _keeper_time(ctx)
+			for i: int in _field.opponents_release.size():
+				first_s = minf(first_s, _meet_time(from, vel,
+						_field.opponents_release[i] + _field.opponent_vels[i] * pull_s,
+						_field.opponent_vels[i], _field.opponent_caps[i], margin, true))
+			for i: int in _our_pos.size():
+				first_s = minf(first_s, _meet_time(from, vel, _our_pos[i] + _our_vel[i] * pull_s,
+						_our_vel[i], _our_caps[i], margin, i != _self_index))
+			if ctx.icing_enforced and _ices(ctx, release, first_s):
+				continue
+			var meet: Vector3 = _path[STEPS - 1] if first_s >= walk_s \
+					else AILoosePuckChase.path_intercept_point(_path, STEP_DT, release, first_s)
+			var depth: float = meet.z * attack_z
+			if depth > best_depth:
+				best_depth = depth
+				clear_dir = dir
+				clear_pace = pace
+
+
+func _stick_on_carrier(ctx: RoleContext) -> bool:
+	var window_s: float = AIForecheckRead.CARRIER_READ_S + AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S
+	for i: int in _field.opponents.size():
+		var caps: AISkaterCaps = _field.opponent_caps[i]
+		if AILoosePuckChase.reach_eta(_field.opponents[i], ctx.self_pos, _field.opponent_vels[i],
+				AILoosePuckChase.race_vmax(caps),
+				caps.max_accel if caps != null else AIArrival.SHED_ACCEL_DEFAULT_M_S2,
+				caps.max_blade_reach if caps != null else AIBotMechanics.BLADE_REACH_M) <= window_s:
+			return true
+	return false
 
 
 # Races the release just walked and records it (see the per-launch arrays). Our

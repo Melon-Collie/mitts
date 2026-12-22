@@ -14,6 +14,7 @@ var carrier_lane_val: int = 0
 var team_size_val: int = GameRules.DEFAULT_TEAM_SIZE
 var icing_enforced_val: bool = false
 var man_down_val: bool = false
+var man_up_val: bool = false
 var covers_whistled_val: bool = false
 var numbers_up_val: bool = false
 var ping_chase_peer_val: int = -1
@@ -84,6 +85,10 @@ func icing_enforced() -> bool:
 
 func man_down() -> bool:
 	return man_down_val
+
+
+func man_up() -> bool:
+	return man_up_val
 
 
 func covers_whistled() -> bool:

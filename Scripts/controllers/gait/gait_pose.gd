@@ -109,6 +109,8 @@ var leg_r := LegIK.Leg.new()
 # Trunk texture, radians; the coordinator's inertia filter smooths it.
 var trunk_pitch: float = 0.0
 var trunk_roll: float = 0.0
+# The chest's turn off the shoulders' line (texture only, + toward −X).
+var trunk_yaw: float = 0.0
 # Added after that filter: a shake the filter would blunt.
 var wobble_pitch: float = 0.0
 var wobble_roll: float = 0.0

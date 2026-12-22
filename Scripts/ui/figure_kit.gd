@@ -75,11 +75,9 @@ func dress(colors: Dictionary, gear: GearStyleConfig, tape: StickTapeConfig,
 	_kit.set_skin_tone(skin_tone)
 	if gear.jersey_tuck != _tuck:
 		_tuck = gear.jersey_tuck
-		_skin.set_tuck(_tuck)
 		hem.set_tuck(_tuck)
-	if gear.skate_tongue != _tongue:
-		_tongue = gear.skate_tongue
-		_skin.set_tongue(_tongue)
+	_tongue = gear.skate_tongue
+	_skin.set_gear(_tuck, _tongue)
 	_dress_head(gear)
 	_paint_stick(gear, tape, colors)
 

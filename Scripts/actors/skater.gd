@@ -331,6 +331,9 @@ var forearm_twist_max_deg: float = 80.0
 # Natural frequency of the lean's spring: a held lean arrives in ~1 s, and
 # side-to-side steering shows as a few degrees. Eased softly into the cap.
 var balance_omega: float = 4.0
+# The spring's rate while he brakes into a stop: a stop is thrown, the weight
+# set back against it ahead of the edges, where a turn's lean is fallen into.
+var balance_stop_omega: float = 6.5
 var balance_lean_cap_deg: float = 20.0
 # Share of the lean the trunk keeps, the rest taken back above the hips: the
 # legs carry the edge angle and the shoulders stay nearer the stick.
@@ -1122,7 +1125,8 @@ func _ready() -> void:
 	_connected.setup(self)
 	_connected.build(body, _paint.material,
 			gear_style.jersey_tuck if gear_style != null else GearModelRegistry.TUCK_NONE,
-			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_TUCKED)
+			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_TUCKED,
+			is_left_handed)
 	_shadow.build(body, stick_mesh, blade.get_node_or_null("MeshInstance3D") as MeshInstance3D)
 
 	_uniform = SkaterUniformCoordinator.new()
@@ -1992,8 +1996,7 @@ func set_gear_style(config: GearStyleConfig) -> void:
 		return
 	gear_style = config
 	_arms.apply_gear_meshes()
-	_connected.set_tuck(config.jersey_tuck)
-	_connected.set_tongue(config.skate_tongue)
+	_connected.set_gear(config.jersey_tuck, config.skate_tongue)
 	if _uniform != null:
 		_uniform.refresh_gear_style()
 
@@ -3535,8 +3538,8 @@ func collar() -> Vector3:
 	return _arms.collar()
 
 
-func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
-	_arms.set_trunk_texture(pitch_add, roll_add)
+func set_trunk_texture(pitch_add: float, roll_add: float, yaw_add: float = 0.0) -> void:
+	_arms.set_trunk_texture(pitch_add, roll_add, yaw_add)
 
 
 # An upper surface's paint record, to read.
