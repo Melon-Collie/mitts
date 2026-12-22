@@ -1558,7 +1558,7 @@ reaches back into what remains.
     on the presented puck's side, every move reads as a certain loss from a
     stick and a half out, and with nothing left to compare but the turnover's
     cost the carrier skates to the corner, the cheapest ice to lose it on
-    (`test_container_duel_keeps_the_puck.gd`). Never price the shield without
+    (`tests/instruments/ai/test_container_duel_sweep.gd` reports it). Never price the shield without
     holding it: the carrier then skates past the man behind a shield his stick
     has not put up. And never aim the hold off the nearest man sample by
     sample: between two men the nearest changes mid-move, the priced puck

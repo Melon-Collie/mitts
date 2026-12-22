@@ -57,8 +57,8 @@ func test_container_duel_resolves_with_possession() -> void:
 	# up-ice unobstructed (no net body for the puck) and the defender's
 	# counter moves the end-of-run puck back out. Whether he still has the
 	# puck six seconds in turns on a centimetre of where he started, so it is
-	# held over a family of starts in the slow tier
-	# (test_container_duel_keeps_the_puck.gd), never on this one run.
+	# never held on this run: tests/instruments/ai/test_container_duel_sweep.gd
+	# reports what he makes of the duel across a spread of starts.
 	var resolved: bool = false
 	for _i: int in int(6.0 / DuelHarness.DT):
 		duel.step()
