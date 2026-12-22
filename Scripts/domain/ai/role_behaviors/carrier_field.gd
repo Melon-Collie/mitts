@@ -123,6 +123,15 @@ var screens_release: Array[Vector3] = []
 var _screen_bodies: Array[Vector3] = []
 
 
+# Where `s` has his blade on the ice. A state that publishes none is read with
+# the stick held out in front of him, not at the origin.
+static func _blade_of(s: SkaterNetworkState) -> Vector3:
+	if s.blade_contact_world != Vector3.ZERO:
+		return Vector3(s.blade_contact_world.x, 0.0, s.blade_contact_world.z)
+	return Vector3(s.position.x + s.facing.x * AIBotMechanics.STICK_HELD_M, 0.0,
+			s.position.z + s.facing.y * AIBotMechanics.STICK_HELD_M)
+
+
 func fill(ctx: RoleContext) -> void:
 	_attack_z = signf(ctx.attacking_goal_pos.z)
 	_carrier_z = ctx.self_pos.z
@@ -148,8 +157,7 @@ func fill(ctx: RoleContext) -> void:
 			opponent_caps.append(ctx.caps_by_peer.get(peer_id))
 			opponents_release.append(AITrajectory.predict_at(
 					s.position, s.velocity, AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S))
-			opponent_blades_release.append(
-					Vector3(s.blade_contact_world.x, 0.0, s.blade_contact_world.z))
+			opponent_blades_release.append(_blade_of(s))
 		else:
 			our_defenders.append(s.position)
 			our_defender_caps.append(ctx.caps_by_peer.get(peer_id))
