@@ -4,6 +4,11 @@ extends RefCounted
 # The odds of keeping the puck along a rolled move: AICarrierCarrySearch's read
 # of every move it prices.
 
+# A swing to a hold further off the presented line than this is read through
+# the hold half way round as well: the blade goes round the front of the body,
+# not through it.
+const SWING_STEP_RAD: float = PI / 4.0 + 0.01
+
 # The holds a shielded carry is read at: the carry-handle swung off the
 # presented line by each share of the protect aim's swing, to either side, the
 # least swing first.
@@ -85,9 +90,9 @@ static func hold_puck(body: Vector3, goal: Vector3, turn: float) -> Vector3:
 # against the defence at the leg's start, a moving puck at every interior
 # sample, a dwelling one with the arrival lunge at the end, each sample read at
 # its own time into the move, the puck at hold_turn. The path starts at the
-# presented puck either way: a shield is swung to, not started from. Leaves
-# where the earliest uncertain leg strips it in strip_point. A read down to `at_most` is no better than one
-# the caller already has, and ends there.
+# presented puck and swings to the hold over its first leg. Leaves where the
+# earliest uncertain leg strips it in strip_point. A read down to `at_most` is
+# no better than one the caller already has, and ends there.
 func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		opps: Array[Vector3], reach: int, at_most: float) -> float:
 	var goal: Vector3 = ctx.attacking_goal_pos
@@ -99,6 +104,26 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		var t: float = AICarryRollout.HORIZON_S * float(k + 1) / AICarryRollout.SAMPLES
 		var body: Vector3 = roll.sample(m, k)
 		var p: Vector3 = hold_puck(body, goal, hold_turn)
+		if k == 0 and absf(hold_turn) > SWING_STEP_RAD:
+			var half_way: Vector3 = hold_puck((from + body) * 0.5, goal,
+					hold_turn * 0.5)
+			var swing: float = AICarrySpace.carry_crossing_keep(prev, half_way, t * 0.5, opps,
+					_field.opponent_vels, _field.opponent_caps)
+			var round_front := Vector2(half_way.x - prev.x, half_way.z - prev.z)
+			var swung_m: float = round_front.length()
+			swing = minf(swing, AICarrySpace.transit_clearance_to_safety(
+					AICarrySpace.reach_clearance(half_way, t * 0.5, opps,
+							_field.opponent_vels, _field.opponent_caps, -1.0,
+							round_front / swung_m if swung_m > 0.001 else Vector2.ZERO,
+							swung_m / (t * 0.5))))
+			if swing < 1.0:
+				strip_point = AICarrySpace.carry_strip_point(prev, half_way, t * 0.5, opps,
+						_field.opponent_vels, _field.opponent_caps, true)
+			keep = swing
+			if keep <= at_most:
+				return keep
+			prev = half_way
+			t_prev = t * 0.5
 		var leg_t: float = t - t_prev
 		var leg := Vector2(p.x - prev.x, p.z - prev.z)
 		var leg_len: float = leg.length()

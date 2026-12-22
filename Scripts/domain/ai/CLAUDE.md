@@ -1545,7 +1545,10 @@ reaches back into what remains.
     a half or the whole of the protect aim's swing
     (`AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG`) to either side, held off the
     boards and the goal line as the cursor is. A move is read at one hold from
-    end to end, against every man, the least swing winning a tie. A move won
+    end to end, against every man, the least swing winning a tie, and the
+    swing out to a whole-swing hold is read where it passes the half swing:
+    the blade goes round the front of the body, on the side a man in front
+    of him is. A move won
     on a shielded hold publishes it (`AICarrierCarrySearch.shield_offset`) and
     the carrier's protect read takes it whole while his intent is the carry,
     so the stick goes where the move was priced. A move whose worth is a shot
