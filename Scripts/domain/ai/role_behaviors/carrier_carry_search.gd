@@ -59,9 +59,9 @@ var _wheel: AICarrierWheel
 var _league_caps := AISkaterCaps.new()
 # Reads every rolled move's keep odds.
 var _keep: AICarrierRolledKeep
-# Whether each first move's keep odds are the shielded carry's, index-matched
-# by AICarryRollout.Move.
-var _move_shielded: Array[bool] = []
+# The hold each first move's keep odds are read at (AICarrierRolledKeep
+# .hold_turn), index-matched by AICarryRollout.Move.
+var _move_hold_turn: Array[float] = []
 # How many of each first move's path samples are skated (reach_short_of_net),
 # index-matched by AICarryRollout.Move.
 var _move_reach: Array[int] = []
@@ -146,7 +146,7 @@ func _init(field: AICarrierField) -> void:
 	_field = field
 	_wheel = AICarrierWheel.new(field)
 	_keep = AICarrierRolledKeep.new(field)
-	_move_shielded.resize(AICarryRollout.MOVE_COUNT)
+	_move_hold_turn.resize(AICarryRollout.MOVE_COUNT)
 	_move_reach.resize(AICarryRollout.MOVE_COUNT)
 	_move_path_pos.resize(AICarryRollout.MOVE_COUNT)
 	_move_path_value.resize(AICarryRollout.MOVE_COUNT)
@@ -318,8 +318,10 @@ func search(ctx: RoleContext, shoot_now_score: float) -> void:
 	anchor = best_pos
 	raw_value = best_score
 	move = best_move
-	shield_offset = _keep.shield_offset(ctx) if best_move >= 0 and _move_shielded[best_move] \
-			else Vector3.ZERO
+	shield_offset = Vector3.ZERO
+	if best_move >= 0 and _move_hold_turn[best_move] != 0.0:
+		shield_offset = AICarrierRolledKeep.hold_puck(ctx.self_pos, ctx.attacking_goal_pos,
+				_move_hold_turn[best_move]) - ctx.self_pos
 	plan_release_pos = _move_path_pos[best_move] if best_move >= 0 else Vector3.INF
 	plan_release_value = _move_path_value[best_move] if best_move >= 0 else 0.0
 
@@ -378,7 +380,7 @@ func _score_destination(ctx: RoleContext, i: int, our_goalie: Vector3, behind_ne
 func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool,
 		caps: AISkaterCaps, dest_arrival: float) -> void:
 	_move_reach[m] = 0
-	_move_shielded[m] = false
+	_move_hold_turn[m] = 0.0
 	_move_path_pos[m] = Vector3.INF
 	_move_path_value[m] = 0.0
 	if not _move_legal(ctx, rollout, m, ctx.self_pos):
@@ -408,7 +410,8 @@ func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool
 	if path_shot > worth:
 		# A release on the way leaves the presented puck: the move is the shielded
 		# carry or the planned shot, whichever is worth more.
-		var shielded_total: float = total if _keep.shielded else -INF
+		var shielded_turn: float = _keep.hold_turn
+		var shielded_total: float = total if shielded_turn != 0.0 else -INF
 		_keep.present()
 		var plan_cost: float = _loss_cost(ctx, _keep.presented, end, our_goalie)
 		var plan_total: float = path_shot * decay * _keep.presented - plan_cost
@@ -420,9 +423,9 @@ func _score_move(ctx: RoleContext, m: int, our_goalie: Vector3, behind_net: bool
 			_move_path_pos[m] = _path.best_pos
 			_move_path_value[m] = path_now
 		else:
-			_move_shielded[m] = true
+			_move_hold_turn[m] = shielded_turn
 	else:
-		_move_shielded[m] = _keep.shielded
+		_move_hold_turn[m] = _keep.hold_turn
 	_beam_pos.append(end)
 	_beam_total.append(total)
 	_beam_dest.append(worth)

@@ -75,40 +75,31 @@ func test_a_ridden_carrier_keeps_moves_shielded_that_he_loses_presented() -> voi
 	assert_gt(won, 0)
 
 
-func _shield(body: Vector3, opp: Vector3) -> Vector3:
-	var opps: Array[Vector3] = [opp]
-	var vels: Array[Vector3] = [Vector3.ZERO]
-	return AICarrierRolledKeep.shield_puck(body, NET, opps, vels, 0.0)
+const MAX_TURN: float = deg_to_rad(AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG)
 
 
-func test_the_shield_holds_the_puck_further_from_the_man_than_presented() -> void:
-	var held: Vector3 = _shield(CARRIER, RIDER)
+func test_a_hold_is_the_carry_handle_swung_off_the_presented_line() -> void:
 	var presented: Vector3 = AICarrierField.puck_pos_at(CARRIER, NET)
-	assert_gt(held.distance_to(RIDER), presented.distance_to(RIDER))
-	assert_almost_eq(held.distance_to(CARRIER), presented.distance_to(CARRIER), 1e-4,
-			"at the carry-handle's length")
+	assert_eq(AICarrierRolledKeep.hold_puck(CARRIER, NET, 0.0), presented)
+	var forward := Vector2(presented.x - CARRIER.x, presented.z - CARRIER.z)
+	for turn: float in [-MAX_TURN, 0.5 * MAX_TURN]:
+		var held: Vector3 = AICarrierRolledKeep.hold_puck(CARRIER, NET, turn) - CARRIER
+		assert_almost_eq(forward.angle_to(Vector2(held.x, held.z)), turn, 1e-4)
+		assert_almost_eq(held.length(), forward.length(), 1e-4, "at the carry-handle's length")
 
 
-func test_the_shield_swings_no_further_than_the_protect_aim() -> void:
-	# A man dead ahead asks for the puck straight behind; side-on is all the aim gives.
-	var ahead: Vector3 = CARRIER + (NET - CARRIER).normalized() * 2.0
-	var held: Vector3 = _shield(CARRIER, ahead) - CARRIER
-	var forward: Vector3 = AICarrierField.puck_pos_at(CARRIER, NET) - CARRIER
-	var swing: float = absf(Vector2(forward.x, forward.z).angle_to(Vector2(held.x, held.z)))
-	assert_almost_eq(swing, deg_to_rad(AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG), 1e-4)
-
-
-func test_the_shield_stays_off_the_boards_and_in_front_of_the_goal_line() -> void:
+func test_a_hold_stays_off_the_boards_and_in_front_of_the_goal_line() -> void:
 	var at_wall := Vector3(-GameRules.INNER_HALF_WIDTH + 0.3, 0.0, -10.0)
-	var held: Vector3 = _shield(at_wall, at_wall + Vector3(2.0, 0.0, 0.0))
-	assert_gte(AICarrySpace.board_gap_m(held), AIBotMechanics.CARRY_BLADE_WALL_MARGIN_M - 1e-4)
+	for turn: float in [-MAX_TURN, MAX_TURN]:
+		var held: Vector3 = AICarrierRolledKeep.hold_puck(at_wall, NET, turn)
+		assert_gte(AICarrySpace.board_gap_m(held),
+				AIBotMechanics.CARRY_BLADE_WALL_MARGIN_M - 1e-4)
 	var low := Vector3(-6.0, 0.0, NET.z + 0.6)
-	held = _shield(low, low + Vector3(0.0, 0.0, 2.5))
-	assert_gte(held.z, NET.z + AIStationSearch.GOAL_LINE_BUFFER_M - 1e-4)
+	for turn: float in [-MAX_TURN, MAX_TURN]:
+		assert_gte(AICarrierRolledKeep.hold_puck(low, NET, turn).z,
+				NET.z + AIStationSearch.GOAL_LINE_BUFFER_M - 1e-4)
 
 
-func test_with_nobody_to_shield_from_the_puck_is_presented() -> void:
-	var none: Array[Vector3] = []
-	assert_eq(AICarrierRolledKeep.shield_puck(CARRIER, NET, none, none, 0.0),
-			AICarrierField.puck_pos_at(CARRIER, NET))
-
+func test_the_holds_read_swing_no_further_than_the_protect_aim() -> void:
+	for share: float in AICarrierRolledKeep.HOLD_SHARES:
+		assert_lte(absf(share), 1.0)

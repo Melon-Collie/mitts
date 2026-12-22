@@ -4,10 +4,16 @@ extends RefCounted
 # The odds of keeping the puck along a rolled move: AICarrierCarrySearch's read
 # of every move it prices.
 
+# The holds a shielded carry is read at: the carry-handle swung off the
+# presented line by each share of the protect aim's swing, to either side, the
+# least swing first.
+const HOLD_SHARES: Array[float] = [0.5, -0.5, 1.0, -1.0]
+
 # Where the last read strips the puck (INF when it keeps it).
 var strip_point: Vector3 = Vector3.INF
-# Whether the last read's odds are the shielded carry's.
-var shielded: bool = false
+# The last read's hold: the carry-handle's swing off the presented line, in
+# radians (0 presented).
+var hold_turn: float = 0.0
 # The last read's odds with the puck presented, and where that carry strips it.
 var presented: float = 1.0
 var presented_strip_point: Vector3 = Vector3.INF
@@ -23,56 +29,48 @@ func _init(field: AICarrierField) -> void:
 
 # The odds of keeping the puck along rolled move `m` of `roll` from `from`,
 # against the defence at the move's start `opps` (moving at the field's
-# velocities). A carrier who protects the puck holds it where it is kept best:
-# presented while that carry is sure, else the better of presented and
-# shielded, the whole move one way.
+# velocities). A carrier who protects the puck holds it where it is kept best,
+# the whole move at one hold: presented while that carry is sure, else the
+# best of presented and each shielded hold, the lesser swing on a tie.
 func along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		opps: Array[Vector3], reach: int = AICarryRollout.SAMPLES) -> float:
-	shielded = false
+	hold_turn = 0.0
 	presented = _along(ctx, roll, m, from, opps, reach, 0.0)
 	presented_strip_point = strip_point
 	if presented >= 1.0 or not ctx.protects_the_puck:
 		return presented
-	shielded = true
-	var behind_body: float = _along(ctx, roll, m, from, opps, reach, presented)
-	if behind_body > presented:
-		return behind_body
-	present()
-	return presented
+	var best: float = presented
+	var best_turn: float = 0.0
+	var best_strip: Vector3 = presented_strip_point
+	var max_turn: float = deg_to_rad(AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG)
+	for share: float in HOLD_SHARES:
+		hold_turn = share * max_turn
+		var kept: float = _along(ctx, roll, m, from, opps, reach, best)
+		if kept > best:
+			best = kept
+			best_turn = hold_turn
+			best_strip = strip_point
+			if best >= 1.0:
+				break
+	hold_turn = best_turn
+	strip_point = best_strip
+	return best
 
 
 # Takes the last read back to the presented carry's.
 func present() -> void:
-	shielded = false
+	hold_turn = 0.0
 	strip_point = presented_strip_point
 
 
-# The shielded hold's offset off the carrier's body as he stands.
-func shield_offset(ctx: RoleContext) -> Vector3:
-	return shield_puck(ctx.self_pos, ctx.attacking_goal_pos, _field.opponents,
-			_field.opponent_vels, 0.0) - ctx.self_pos
-
-
-# Where a body at `body` holds the puck to shield it from the nearest of `opps`,
-# each carried on `t` at its velocity: the carry-handle swung off the presented
-# line away from him, no further than the protect aim swings and inside the
-# goal line and the boards as the carry cursor holds it.
-static func shield_puck(body: Vector3, goal: Vector3, opps: Array[Vector3],
-		vels: Array[Vector3], t: float) -> Vector3:
+# Where a body at `body` holds the puck at `turn`: the carry-handle swung that
+# far off the presented line, inside the goal line and the boards as the carry
+# cursor holds it.
+static func hold_puck(body: Vector3, goal: Vector3, turn: float) -> Vector3:
 	var in_front: Vector3 = AICarrierField.puck_pos_at(body, goal)
-	var forward := Vector2(in_front.x - body.x, in_front.z - body.z)
-	var away := Vector2.ZERO
-	var nearest_sq: float = INF
-	for i: int in opps.size():
-		var o: Vector3 = AITrajectory.predict_at(opps[i], vels[i], t)
-		var off := Vector2(body.x - o.x, body.z - o.z)
-		if off.length_squared() < nearest_sq:
-			nearest_sq = off.length_squared()
-			away = off
-	if forward.length_squared() < 0.0001 or away.length_squared() < 0.0001:
+	if turn == 0.0:
 		return in_front
-	var max_turn: float = deg_to_rad(AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG)
-	var held: Vector2 = forward.rotated(clampf(forward.angle_to(away), -max_turn, max_turn))
+	var held: Vector2 = Vector2(in_front.x - body.x, in_front.z - body.z).rotated(turn)
 	var z: float = body.z + held.y
 	var goal_side: float = signf(goal.z)
 	var deepest_z: float = goal.z - goal_side * AIStationSearch.GOAL_LINE_BUFFER_M
@@ -86,9 +84,9 @@ static func shield_puck(body: Vector3, goal: Vector3, opps: Array[Vector3],
 # carry_safety's regimes on each leg of the skated path: the meeting band
 # against the defence at the leg's start, a moving puck at every interior
 # sample, a dwelling one with the arrival lunge at the end, each sample read at
-# its own time into the move. The path starts at the presented puck either way:
-# a shield is swung to, not started from. Leaves where the earliest uncertain
-# leg strips it in strip_point. A read down to `at_most` is no better than one
+# its own time into the move, the puck at hold_turn. The path starts at the
+# presented puck either way: a shield is swung to, not started from. Leaves
+# where the earliest uncertain leg strips it in strip_point. A read down to `at_most` is no better than one
 # the caller already has, and ends there.
 func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 		opps: Array[Vector3], reach: int, at_most: float) -> float:
@@ -100,8 +98,7 @@ func _along(ctx: RoleContext, roll: AICarryRollout, m: int, from: Vector3,
 	for k: int in reach:
 		var t: float = AICarryRollout.HORIZON_S * float(k + 1) / AICarryRollout.SAMPLES
 		var body: Vector3 = roll.sample(m, k)
-		var p: Vector3 = shield_puck(body, goal, opps, _field.opponent_vels, t) if shielded \
-				else AICarrierField.puck_pos_at(body, goal)
+		var p: Vector3 = hold_puck(body, goal, hold_turn)
 		var leg_t: float = t - t_prev
 		var leg := Vector2(p.x - prev.x, p.z - prev.z)
 		var leg_len: float = leg.length()
