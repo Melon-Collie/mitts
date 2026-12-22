@@ -1085,7 +1085,7 @@ func _held_on_the_puck(puck_pos: Vector3) -> Skater:
 	return null
 
 
-# Host: whether this match fights at all (FightRules.allowed).
+# Whether this match fights at all (FightRules.allowed).
 func _fights_allowed() -> bool:
 	var practice: bool = NetworkManager.is_free_play_mode or NetworkManager.is_drill_mode()
 	return FightRules.allowed(_state_machine.rule_set, _state_machine.fighting_enabled, practice)
@@ -2401,6 +2401,8 @@ func _wire_subsystems() -> void:
 	# _spawn_world — without the guard a second match double-connects.
 	if not phase_changed.is_connected(_on_phase_changed_for_replay_event):
 		phase_changed.connect(_on_phase_changed_for_replay_event)
+	if not phase_changed.is_connected(_on_phase_changed_prebuild_fight_bodies):
+		phase_changed.connect(_on_phase_changed_prebuild_fight_bodies)
 	if not penalties_changed.is_connected(_record_penalties_for_replay):
 		penalties_changed.connect(_record_penalties_for_replay)
 	_phase_coord.period_break_started.connect(_on_period_break_for_intermission)
@@ -2627,6 +2629,15 @@ func _wire_sound_signals() -> void:
 	# persistent phase_changed and double-fire the buzzer (see the note above).
 	if not phase_changed.is_connected(_on_phase_changed_period_buzzer):
 		phase_changed.connect(_on_phase_changed_period_buzzer)
+
+
+# A fighter's bare-handed body is a mesh of its own, built on first use: built
+# behind a faceoff's countdown, on every peer, rather than as the gloves come off.
+func _on_phase_changed_prebuild_fight_bodies(p: GamePhase.Phase) -> void:
+	if p != GamePhase.Phase.FACEOFF_PREP or not _fights_allowed():
+		return
+	for skater: Skater in _registry.skaters():
+		skater.prebuild_fight_body()
 
 
 func _on_phase_changed_period_buzzer(p: GamePhase.Phase) -> void:

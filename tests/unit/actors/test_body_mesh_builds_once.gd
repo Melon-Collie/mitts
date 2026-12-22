@@ -1,5 +1,7 @@
 extends GutTest
 
+const _SKATER: PackedScene = preload("res://Scenes/Skater.tscn")
+
 # A body mesh is built and shaded on first use and kept for the process, so one
 # nobody draws is paid for at a spawn and never freed.
 
@@ -17,7 +19,7 @@ func test_a_change_of_tuck_and_tongue_builds_one_mesh() -> void:
 
 
 func test_a_right_handed_skater_is_built_in_his_own_gloves() -> void:
-	var skater: Skater = (load("res://Scenes/Skater.tscn") as PackedScene).instantiate()
+	var skater: Skater = _SKATER.instantiate()
 	skater.is_left_handed = false
 	add_child_autofree(skater)
 	var top_right: bool = skater.shoulder.position.x >= 0.0
@@ -44,3 +46,14 @@ func test_a_figure_dressed_after_its_pose_builds_one_mesh() -> void:
 	assert_lte(SkaterBodyMesh._cache.size() - before, 1, "meshes built for one figure")
 	assert_same(kit._skin._mesh.mesh, SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_FULL,
 			false, GearModelRegistry.TONGUE_OUT), "in the gloves its pose asked for")
+
+
+func test_a_prebuilt_fight_body_is_the_one_the_gloves_come_off_to() -> void:
+	var skater: Skater = _SKATER.instantiate()
+	add_child_autofree(skater)
+	skater.prebuild_fight_body()
+	var built: int = SkaterBodyMesh._cache.size()
+	skater.fight_role = FightRules.Role.FIGHTING
+	skater._connected._bare = true
+	skater._connected._remesh()
+	assert_eq(SkaterBodyMesh._cache.size(), built, "the fight builds no mesh")

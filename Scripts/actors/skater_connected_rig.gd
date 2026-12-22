@@ -81,6 +81,12 @@ func _remesh() -> void:
 	_mesh.set_surface_override_material(0, _material)
 
 
+# Builds the bare-handed body this skater would fight in, if nothing has yet.
+func prebuild_bare() -> void:
+	if _tuck != NOT_DRESSED:
+		SkaterBodyMesh.shared_mesh(_tuck, _top_right, _tongue, true)
+
+
 func update() -> void:
 	if _skater.gloves_off() != _bare and _mesh != null:
 		_bare = not _bare

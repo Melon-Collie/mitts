@@ -3494,6 +3494,10 @@ func gloves_off() -> bool:
 	return fight_role == FightRules.Role.FIGHTING
 
 
+func prebuild_fight_body() -> void:
+	_connected.prebuild_bare()
+
+
 # What SkaterDroppedGear copies the dropped stick and gloves from.
 func blade_mesh_instance() -> MeshInstance3D:
 	return _blade_mesh_instance
