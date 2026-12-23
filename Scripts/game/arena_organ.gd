@@ -13,8 +13,6 @@ const _BUS: StringName = &"Organ"
 const _VOICES: int = 2
 const _FADE_S: float = 0.35
 const _SILENT_DB: float = -60.0
-# The buzzer and the cheer have the final horn's first beat to themselves.
-const _FINAL_DELAY_S: float = 1.5
 const _BOX_EXIT_DELAY_S: float = 0.4
 
 var _voices: Array[AudioStreamPlayer] = []
@@ -158,9 +156,8 @@ func _answer_prep(cue: OrganCueRules.Cue) -> void:
 # A man let out by a goal or the horn steps into a stoppage, which has its own
 # riff; one whose time is served steps into the play. The stoppage that let him
 # out is announced after his release, a link's reordering later on a client.
-func _on_skater_left_box(team_id: int) -> void:
-	if CrowdReactionRules.is_home(team_id):
-		get_tree().create_timer(_BOX_EXIT_DELAY_S).timeout.connect(_on_box_exit_due)
+func _on_skater_left_box(_team_id: int) -> void:
+	get_tree().create_timer(_BOX_EXIT_DELAY_S).timeout.connect(_on_box_exit_due)
 
 
 func _on_box_exit_due() -> void:
@@ -182,7 +179,7 @@ func _on_phase_changed(new_phase: int) -> void:
 		GamePhase.Phase.FIGHT:
 			fade_out()
 		GamePhase.Phase.GAME_OVER:
-			get_tree().create_timer(_FINAL_DELAY_S).timeout.connect(_on_final_due)
+			get_tree().create_timer(GameRules.FINAL_CELEBRATION_LEAD_S).timeout.connect(_on_final_due)
 
 
 func _on_final_due() -> void:

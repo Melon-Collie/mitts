@@ -362,6 +362,7 @@ func _drive_from_input(delta: float) -> void:
 			# broadcasts to clients like any other motion). On arrival it returns
 			# false and we fall back to the frozen aim-only sync below.
 			skater.velocity = Vector3.ZERO
+			tick_locked_celebration(delta)
 			# FACEOFF_PREP: keep the host's view of this remote peer's stick in
 			# sync with their mouse so world state broadcasts the right blade
 			# position for everyone else to see. _process_input still doesn't
@@ -377,6 +378,7 @@ func _drive_from_input(delta: float) -> void:
 		if _movement_locked():
 			if not tick_faceoff_approach(delta):
 				skater.velocity = Vector3.ZERO
+				tick_locked_celebration(delta)
 				if _blade_aim_allowed_in_lock():
 					# Keep the stick on the most recent mouse aim we have — stale
 					# but better than freezing mid-swing while the input queue gaps.

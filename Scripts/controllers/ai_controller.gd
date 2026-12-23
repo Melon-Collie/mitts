@@ -198,6 +198,7 @@ func begin_tick(delta: float) -> bool:
 		# Mirror LocalController/RemoteController: zero velocity during dead
 		# phases so residual inertia from before the lock can't drift the bot.
 		skater.velocity = Vector3.ZERO
+		tick_locked_celebration(delta)
 		# FACEOFF_PREP: keep the stick alive so the bot looks alive during the
 		# countdown and naturally contests the drop. Aim at the puck — centers
 		# clash over the dot, wings/D reach toward it. We don't run the agent

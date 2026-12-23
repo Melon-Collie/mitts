@@ -7,6 +7,12 @@ class_name GameRules
 const GOAL_PAUSE_DURATION: float        = 2.0  # fallback for GOAL_SCORED auto-advance if replay never starts
 const GOAL_CELEBRATION_DURATION: float  = 2.5  # post-goal beat: movement allowed, puck pickup-locked,
 												# banner + VFX + crowd roar play; auto-advances to GOAL_SCORED (replay)
+# The end of the game on the ice before the end-of-game screen takes it: the
+# buzzer and the cheer have the first beat to themselves, then the organ's
+# final riff plays out under the winners' celebration.
+const FINAL_CELEBRATION_LEAD_S: float = 1.5
+const FINAL_CELEBRATION_S: float = 7.2
+const GAME_OVER_PRESENT_DELAY_S: float = FINAL_CELEBRATION_LEAD_S + FINAL_CELEBRATION_S
 const FACEOFF_PREP_DURATION: float = 2.0   # visible "2 → 1 → DROP!" countdown before puck unlocks
 # Extra hold on the OPENING faceoff of a match (game start + rematch): camera
 # sweep, full-screen matchup rosters, crowd buzz. Longer than the period-start

@@ -17,7 +17,7 @@ enum Cue {
 	PERIOD,
 	INTERMISSION,
 	FINAL,
-	BOX_EXIT,      # a home man's penalty is served: played over live play
+	BOX_EXIT,      # a penalty is served: played over live play
 }
 
 # Takes a cue, numbered from 1 in its file name. GOAL's are its songs.

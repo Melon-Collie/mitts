@@ -104,10 +104,9 @@ func test_a_fight_takes_the_room() -> void:
 	assert_false(_organ.is_playing())
 
 
-func test_a_home_man_stepping_out_into_the_play_gets_a_ditty() -> void:
+func test_a_man_stepping_out_into_the_play_gets_a_ditty() -> void:
 	GameManager.phase_changed.emit(GamePhase.Phase.PLAYING)
 	GameManager.skater_left_box.emit(1 - CrowdReactionRules.HOME_TEAM)
-	GameManager.skater_left_box.emit(CrowdReactionRules.HOME_TEAM)
 	assert_null(_sounding(), "the stoppage that let him out may not be in yet")
 	_organ._on_box_exit_due()
 	assert_true(_is_take_of(_sounding(), Cue.BOX_EXIT))

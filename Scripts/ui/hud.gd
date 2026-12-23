@@ -801,11 +801,10 @@ func _flash_period_end() -> void:
 	if _flash_overlay != null:
 		_flash_overlay.flash(MenuStyle.GOLD, 0.35, 0.5)
 
-# The final-horn beat plays on the ice first (gold flash + "<TEAM> WINS" chyron
-# via _on_phase_changed / here), then the full end-of-game screen takes over.
-# This delay is that breath; the presentation tween is killed by _on_game_reset
-# if a rematch fires inside the window.
-const _GAME_OVER_PRESENT_DELAY: float = 2.2
+# The final horn plays out on the ice first (gold flash + "<TEAM> WINS" chyron
+# via _on_phase_changed / here, the organ and the winners' celebration), then
+# the full end-of-game screen takes over. The presentation tween is killed by
+# _on_game_reset if a rematch fires inside the window.
 var _game_over_present_tween: Tween = null
 
 func _on_game_over() -> void:
@@ -825,7 +824,7 @@ func _on_game_over() -> void:
 	if _game_over_present_tween != null and _game_over_present_tween.is_running():
 		_game_over_present_tween.kill()
 	_game_over_present_tween = create_tween()
-	_game_over_present_tween.tween_interval(_GAME_OVER_PRESENT_DELAY)
+	_game_over_present_tween.tween_interval(GameRules.GAME_OVER_PRESENT_DELAY_S)
 	_game_over_present_tween.tween_callback(
 			_present_game_over_screen.bind(result_text, result_color))
 

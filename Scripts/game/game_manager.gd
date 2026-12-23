@@ -2806,10 +2806,6 @@ func _on_remote_replay_mode_changed(active: bool) -> void:
 
 
 # ── Post-game highlight reel ──────────────────────────────────────────────────
-# Delay from game-over to the highlight loop kicking in — matches the HUD's
-# final-horn beat so the reel is already rolling behind the score card as it
-# fades in (HUD._GAME_OVER_PRESENT_DELAY is 2.2 s).
-const _POST_GAME_REPLAY_DELAY: float = 2.0
 
 # Stamp the goal credit + period onto the clip that is about to be captured
 # for this goal (the cinematic starts a beat after the goal signal). Fires on
@@ -2848,7 +2844,7 @@ func _schedule_post_game_replay() -> void:
 	# Nothing scored (0-0) — leave the frozen final frame behind the card.
 	if _goal_replay_store.is_empty():
 		return
-	_post_game_replay_timer = get_tree().create_timer(_POST_GAME_REPLAY_DELAY)
+	_post_game_replay_timer = get_tree().create_timer(GameRules.GAME_OVER_PRESENT_DELAY_S)
 	_post_game_replay_timer.timeout.connect(_start_post_game_replay)
 
 
@@ -5308,6 +5304,7 @@ func _on_game_over() -> void:
 	# Highlight reel runs for every game-over (online + Play vs Bots), so it's
 	# scheduled ahead of the stat sweep and its gates.
 	_schedule_post_game_replay()
+	_start_winners_celebration()
 	# Ship the game's shot log to clients (analytics B1) — same reasoning: the
 	# post-game analytics views are a LOCAL view of the match everyone just
 	# played, so this rides ahead of the Supabase upload gates below (those gate
@@ -6463,6 +6460,20 @@ func _trigger_scorer_celebration(_team: Team, scorer_name: String,
 				GameRules.GOAL_CELEBRATION_DURATION - GoalReplayRules.POST_GOAL_TAIL,
 				GoalReplayRules.POST_GOAL_TAIL)
 		return
+
+
+# Cosmetic, on every machine as the scorer's is: the winning team raises its
+# sticks through the organ's final riff. A tie has no winners.
+func _start_winners_celebration() -> void:
+	var scores: Array[int] = _state_machine.scores
+	if scores[0] == scores[1]:
+		return
+	var winners: int = 0 if scores[0] > scores[1] else 1
+	for record: PlayerRecord in _registry.all().values():
+		if record.controller != null and record.team != null \
+				and record.team.team_id == winners:
+			record.controller.start_celebration(
+					GameRules.FINAL_CELEBRATION_S, GameRules.FINAL_CELEBRATION_LEAD_S)
 
 
 func allows_blade_aim_during_lock() -> bool:

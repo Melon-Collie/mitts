@@ -16,6 +16,12 @@ func test_every_take_of_every_cue_is_on_disk() -> void:
 				assert_false(stream.loop, "%s is a one-shot" % path)
 
 
+func test_the_final_riff_is_over_as_the_end_of_game_screen_comes_up() -> void:
+	for take: int in OrganCueRules.TAKES[Cue.FINAL]:
+		var stream := load(OrganCueRules.path(Cue.FINAL, take)) as AudioStream
+		assert_lte(stream.get_length(), GameRules.FINAL_CELEBRATION_S + 0.05)
+
+
 func test_every_team_in_the_league_has_its_own_song() -> void:
 	var seen: Dictionary[int, int] = {}
 	for slot: int in TeamColorRegistry.get_all_slots():
