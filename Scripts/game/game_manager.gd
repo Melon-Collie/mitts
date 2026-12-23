@@ -163,6 +163,8 @@ signal penalty_called(peer_id: int, foul: int)
 signal penalty_whistled(shot_missed: bool)
 # Who is called or boxed changed; read get_penalty_ledger().
 signal penalties_changed()
+# Every peer: a skater of `team_id` came out of the penalty box.
+signal skater_left_box(team_id: int)
 # A punch landed on `victim_peer_id` (FightPunchJudge), on every peer:
 # `intensity` 0..1 how hard (FightPunchRules.intensity).
 signal punch_landed(victim_peer_id: int, intensity: float)
@@ -1382,6 +1384,8 @@ func _on_box_state_changed(peer_id: int, in_box: bool) -> void:
 		_ai_coordinator.queue_force_retick()
 	if record.is_local and record.team != null:
 		_set_local_box_camera(in_box, record.team.team_id)
+	if not in_box and record.team != null:
+		skater_left_box.emit(record.team.team_id)
 
 
 func _set_local_box_camera(in_box: bool, team_id: int) -> void:

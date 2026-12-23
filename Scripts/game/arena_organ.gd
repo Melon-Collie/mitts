@@ -15,6 +15,7 @@ const _FADE_S: float = 0.35
 const _SILENT_DB: float = -60.0
 # The buzzer and the cheer have the final horn's first beat to themselves.
 const _FINAL_DELAY_S: float = 1.5
+const _BOX_EXIT_DELAY_S: float = 0.4
 
 var _voices: Array[AudioStreamPlayer] = []
 var _fades: Array[Tween] = []
@@ -60,6 +61,7 @@ func _ready() -> void:
 	GameManager.faceoff_prep_announced.connect(_on_faceoff_prep_announced)
 	GameManager.intermission_idle_started.connect(
 			func(_s: float) -> void: play(OrganCueRules.Cue.INTERMISSION))
+	GameManager.skater_left_box.connect(_on_skater_left_box)
 	GameManager.phase_changed.connect(_on_phase_changed)
 	GameManager.replay_started.connect(fade_out)
 	GameManager.highlight_frame_changed.connect(
@@ -153,6 +155,19 @@ func _answer_prep(cue: OrganCueRules.Cue) -> void:
 	play(cue)
 
 
+# A man let out by a goal or the horn steps into a stoppage, which has its own
+# riff; one whose time is served steps into the play. The stoppage that let him
+# out is announced after his release, a link's reordering later on a client.
+func _on_skater_left_box(team_id: int) -> void:
+	if CrowdReactionRules.is_home(team_id):
+		get_tree().create_timer(_BOX_EXIT_DELAY_S).timeout.connect(_on_box_exit_due)
+
+
+func _on_box_exit_due() -> void:
+	if PhaseRules.is_puck_live_phase(_phase as GamePhase.Phase):
+		play(OrganCueRules.Cue.BOX_EXIT)
+
+
 func _is_uneven_strength() -> bool:
 	var ledger: PenaltyLedger = GameManager.get_penalty_ledger()
 	if ledger == null:
@@ -164,7 +179,7 @@ func _is_uneven_strength() -> bool:
 func _on_phase_changed(new_phase: int) -> void:
 	_phase = new_phase
 	match new_phase:
-		GamePhase.Phase.PLAYING, GamePhase.Phase.FACEOFF, GamePhase.Phase.FIGHT:
+		GamePhase.Phase.FIGHT:
 			fade_out()
 		GamePhase.Phase.GAME_OVER:
 			get_tree().create_timer(_FINAL_DELAY_S).timeout.connect(_on_final_due)

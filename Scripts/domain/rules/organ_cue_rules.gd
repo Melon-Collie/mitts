@@ -1,7 +1,7 @@
 class_name OrganCueRules
 
-## Which riff the arena organist reaches for. He plays into dead air only — a
-## stoppage, a break, the teams coming out — and is off the keys by the drop.
+## Which riff the arena organist reaches for. He starts one in dead air only — a
+## stoppage, a break, the teams coming out — and plays it out over the drop.
 ##
 ## Stateless and engine-free: the caller reads the match and owns what played
 ## last.
@@ -17,6 +17,7 @@ enum Cue {
 	PERIOD,
 	INTERMISSION,
 	FINAL,
+	BOX_EXIT,      # a home man's penalty is served: played over live play
 }
 
 # Takes a cue, numbered from 1 in its file name. GOAL's are its songs.
@@ -31,6 +32,7 @@ const TAKES: Dictionary[int, int] = {
 	Cue.PERIOD: 3,
 	Cue.INTERMISSION: 2,
 	Cue.FINAL: 1,
+	Cue.BOX_EXIT: 2,
 }
 
 const _PATH: String = "res://Sounds/organ/organ_%s_%02d.ogg"
