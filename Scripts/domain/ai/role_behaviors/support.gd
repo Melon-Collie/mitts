@@ -107,7 +107,8 @@ static func decide(ctx: RoleContext) -> RoleDecision:
 				t_counter, turnover_prior, our_net, our_goalie,
 				teammate_positions, c, ctx.self_max_speed,
 				_scratch_mate_etas, _scratch_threat_by_cover)
-		var score: float = pass_value - counter_cost + AIStationSearch.incumbent_bonus(ctx, c)
+		var score: float = pass_value - ctx.concede_weight * counter_cost \
+				+ AIStationSearch.incumbent_bonus(ctx, c)
 		if score > best_score:
 			best_score = score
 			best_pos = c

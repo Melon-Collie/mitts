@@ -195,6 +195,7 @@ var _tag_up_peers: Dictionary[int, bool] = {}
 # (WorldSnapshot.loose_puck_released_by). Set by a release from carry or a
 # one-timer; cleared by a pickup, a loose touch, a goalie touch or a stoppage.
 var _loose_puck_released_by: int = -1
+var _game_situation := AIGameSituation.new()
 # Reused peer_id -> position scratch for the per-tick ghost-state and icing
 # checks (host only). The domain calls read it synchronously and never retain
 # it; each call site clears + refills before use.
@@ -3740,6 +3741,24 @@ func _on_registry_player_added(record: PlayerRecord) -> void:
 	_refresh_ranked_match()
 
 
+# The clock and the score as the bots read them: the period's seconds left, and
+# each side's AIGameSituation.concede_weight over regulation's remaining play
+# (overtime and an unclocked match read level).
+func _fill_game_situation(snap: WorldSnapshot) -> void:
+	var sm: GameStateMachine = _state_machine
+	var clocked: bool = sm != null and not sm.infinite_time
+	snap.period_left_s = sm.time_remaining if clocked else INF
+	var periods_after: int = sm.num_periods - sm.current_period if clocked else -1
+	if periods_after < 0:
+		_game_situation.update(0, 0, INF, 0.0)
+	else:
+		var game_left_s: float = sm.time_remaining + periods_after * sm.period_duration
+		_game_situation.update(sm.scores[0], sm.scores[1], game_left_s,
+				sm.num_periods * sm.period_duration - game_left_s)
+	snap.concede_weight_by_team[0] = _game_situation.concede_weight_by_team[0]
+	snap.concede_weight_by_team[1] = _game_situation.concede_weight_by_team[1]
+
+
 # Populates per-frame AI caches on the live snapshot — a per-team peer-id
 # roster + closest-teammate-to-puck. Bots and brains read these instead of
 # re-partitioning `snapshot.skater_states` and re-scanning for the closest
@@ -3760,6 +3779,7 @@ func _enrich_snapshot_for_ai(snap: WorldSnapshot) -> void:
 			or PhaseRules.is_puck_live_phase(_state_machine.current_phase)
 	snap.short_handed_team_id = _state_machine.short_handed_team_id \
 			if _state_machine != null else -1
+	_fill_game_situation(snap)
 	for pid: int in _tag_up_peers:
 		snap.tag_up_peers[pid] = true
 	if _registry == null:

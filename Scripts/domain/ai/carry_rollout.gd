@@ -158,8 +158,11 @@ func reach_short_of_net(move: int, max_abs_z: float, from: Vector3,
 # The most a strip of the puck carried along `move` from `from`, over its first
 # `reach` samples, can pay the side attacking `goal` that loses it
 # (AIPossessionFloor.most_lost): every leg's, the puck riding within the blade's
-# lead (AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M) of the body.
-func lost_ceiling(move: int, from: Vector3, reach: int, goal: Vector3) -> float:
+# lead (AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M) of the body. `concede_weight`
+# is the carrier's (RoleContext.concede_weight): a loss that must cost him
+# something costs that much less, as AICarrierField.turnover_cost prices it.
+func lost_ceiling(move: int, from: Vector3, reach: int, goal: Vector3,
+		concede_weight: float = 1.0) -> float:
 	var lead: float = AIBotMechanics.CARRY_BLADE_AIM_FORWARD_M
 	var up: float = signf(goal.z)
 	var most_up: float = from.z * up
@@ -171,7 +174,9 @@ func lost_ceiling(move: int, from: Vector3, reach: int, goal: Vector3) -> float:
 		near = minf(near, minf(_net_dist(prev, goal), _net_dist(p, goal))
 				- 0.5 * Vector2(p.x - prev.x, p.z - prev.z).length())
 		prev = p
-	return AIPossessionFloor.most_lost(most_up + lead, minf(near, _net_dist(from, goal)) - lead)
+	var most: float = AIPossessionFloor.most_lost(
+			most_up + lead, minf(near, _net_dist(from, goal)) - lead)
+	return maxf(most, most * concede_weight)
 
 
 static func _net_dist(p: Vector3, goal: Vector3) -> float:
