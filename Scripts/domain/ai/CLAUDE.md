@@ -767,6 +767,13 @@ not price. While the carrier has no break (`RoleContext.numbers_up` false):
   ordinary one, and one forward goes with him (`LANE_L`, in their zone
   `NET_FRONT`); the pair still holds our line.
 
+- **Nobody chases it either, unless he wins it.** The loose-puck chase
+  overrides a role, so the elected chaser a man down leaves a puck in their
+  zone that a man of theirs can play no later than he can
+  (`AILoosePuckChase.beaten_in_their_zone`), and holds his post. Left to the
+  election, the killer who cleared it skated the length of the ice after his
+  own clear.
+
 `tests/slow/ai/test_penalty_kill_clear.gd` runs a pressured killer in his
 corner, one alone up high and one free in the neutral zone.
 

@@ -642,6 +642,39 @@ static func loose_puck_race_lost(
 			self_pid, best_opp_meet, own_goal_dir)
 
 
+# Whether the loose puck is one I would play in their zone no sooner than a man
+# of theirs can: the race a team a man down does not run, since the chaser it
+# sends up the ice is a body its shape has no spare for. Every opponent is
+# raced, running it yet or not: he has the whole chase to set off in.
+static func beaten_in_their_zone(
+		snapshot: WorldSnapshot, self_pos: Vector3, self_vel: Vector3,
+		self_max_speed: float, team_id: int, team_id_by_peer: Dictionary,
+		caps_by_peer: Dictionary, own_goal_dir: float) -> bool:
+	if snapshot == null or snapshot.puck_state == null:
+		return false
+	var puck_pos: Vector3 = snapshot.puck_state.position
+	var puck_vel: Vector3 = snapshot.puck_state.velocity
+	var traj: Array[Vector3] = race_trajectory(puck_pos, puck_vel)
+	var step_dt: float = RACE_LOOKAHEAD_S / float(RACE_STEPS)
+	var margin: float = setup_margin(puck_vel)
+	var t_play: float = race_playable_time(puck_pos, puck_vel)
+	var my_eta: float = path_intercept_time(traj, step_dt, puck_pos, self_pos, self_vel,
+			maxf(self_max_speed, 1.0), margin, AIArrival.SHED_ACCEL_DEFAULT_M_S2, 0.0, t_play)
+	var meet: Vector3 = path_intercept_point(traj, step_dt, puck_pos,
+			minf(my_eta, RACE_LOOKAHEAD_S))
+	if -own_goal_dir * meet.z <= GameRules.BLUE_LINE_Z:
+		return false
+	for pid: int in snapshot.skater_states:
+		if team_id_by_peer.get(pid, -1) == team_id:
+			continue
+		var s: SkaterNetworkState = snapshot.skater_states[pid]
+		if path_intercept_time(traj, step_dt, puck_pos, s.position, s.velocity,
+				race_vmax(caps_by_peer.get(pid)), margin, AIArrival.SHED_ACCEL_DEFAULT_M_S2,
+				0.0, t_play) <= my_eta:
+			return true
+	return false
+
+
 # Is someone else covering the counter, so that leaving to chase is free?
 static func _has_containment_behind(snapshot: WorldSnapshot, team_id: int,
 		team_id_by_peer: Dictionary, self_pid: int, pickup: Vector3,
