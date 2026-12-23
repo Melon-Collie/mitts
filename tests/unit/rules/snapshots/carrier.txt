@@ -27,7 +27,7 @@ board pincer closing, open outlet across: pick	PASS to 2
 light pressure, only a covered mate behind: intent	CARRY
 deep in our zone, forechecker charging, only a deeper mate: intent	CARRY
 deep in our zone, alone, forechecker charging, flanks open: pick	CARRY to (5.1, 20.0)
-pressured deep, outlet en route, deeper valve as bait: pick	PASS to 2
+pressured deep, outlet en route, deeper valve as bait: pick	CARRY to (5.1, 19.0)
 alone at rest 0.8 m short of the blue line: pick	CARRY to (0.0, -9.8)
 rush up the wall 4.3 m short of the line, room to enter: intent	CARRY
 rush up the wall 5.8 m short of the line, room to enter: pick	CARRY to (-2.8, -8.0)
@@ -65,9 +65,9 @@ pinned in our zone by a head-on forecheck, outlet up the wall: pick	PASS to 2
 wheeling up the weak wall, middle clogged: pick	CARRY to (-12.2, 14.9)
 behind our cage, empty rink: pick	CARRY to (3.1, 27.2)
 beat his man down the wing at 8.5 m/s: pick	CARRY to (1.7, -24.7)
-wing entry in stride, defender on the inside lane: carry anchor	(7.8, -18.5)
-sharp-angle corner, keeper sealing, defender boxing out: pick	CARRY to (8.3, -25.5)
+wing entry in stride, defender on the inside lane: carry anchor	(5.5, -22.4)
+sharp-angle corner, keeper sealing, defender boxing out: pick	CARRY to (8.8, -20.9)
 behind their cage, empty rink: carry anchor	(-2.3, -28.0)
-splittable gap up the middle, open man wide: carry anchor	(0.0, -21.7)
+splittable gap up the middle, open man wide: carry anchor	(0.0, -15.4)
 checker dead on the carry line: seam degrees off the carry	180.0000
-checker 2 m off the carry line: seam degrees off the carry	30.0000
+checker 2 m off the carry line: seam degrees off the carry	45.0000
