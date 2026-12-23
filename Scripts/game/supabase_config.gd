@@ -7,3 +7,7 @@ class_name SupabaseConfig
 # supabase/migrations/).
 const URL: String = "https://bxzaqnkeneelwdjqxflt.supabase.co"
 const ANON_KEY: String = "sb_publishable_-4Lq3iRG9rUaD9OKaxdLWg_kLmpirPr"
+
+# Godot's HTTPRequest waits forever by default; a stalled connection then never
+# completes, and whatever waits on the answer never hears.
+const REQUEST_TIMEOUT_S: float = 15.0

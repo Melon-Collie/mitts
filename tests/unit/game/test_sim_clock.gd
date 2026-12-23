@@ -80,5 +80,42 @@ func test_large_error_snaps_rather_than_crawling() -> void:
 	# NTP warmup / a step change in the offset: crawling at 0.1 ms/tick would
 	# take tens of seconds, so beyond the resync bound it jumps.
 	var offset: float = 0.0
-	var resynced: float = NetworkManagerScript.next_sim_offset(offset, 1, TICK + 5.0)
-	assert_almost_eq(resynced, 5.0, 1e-9)
+	var wall: float = 5.0
+	var owed: bool = false
+	for tick: int in range(1, 3):
+		wall += TICK
+		var resync: bool = NetworkManagerScript.sim_resync_now(offset, tick, wall, true, owed)
+		owed = NetworkManagerScript.sim_resync_carried(offset, tick, wall, true, owed)
+		offset = NetworkManagerScript.next_sim_offset(offset, tick, wall, resync)
+	assert_almost_eq(offset, 5.0, 1e-9, "the frame after the step sees it, it snaps")
+	assert_false(owed)
+
+
+func test_a_hitch_and_its_catch_up_burst_end_on_the_wall_clock() -> void:
+	# A 150 ms frame, then the engine's eight catch-up steps inside the next one,
+	# all reading one wall instant; the engine drops the rest of the time. A snap
+	# on the burst's first step left the other seven a tick ahead each.
+	var offset: float = 0.0
+	var wall: float = 0.0
+	var owed: bool = false
+	var tick: int = 0
+	for frame: int in range(200):
+		var steps: int = 1
+		wall += TICK
+		if frame == 100:
+			wall += 0.150
+			steps = 8
+		for step: int in range(steps):
+			tick += 1
+			var first: bool = step == 0
+			var before: float = _sim_time(offset, tick - 1)
+			var resync: bool = NetworkManagerScript.sim_resync_now(
+					offset, tick, wall, first, owed)
+			owed = NetworkManagerScript.sim_resync_carried(
+					offset, tick, wall, first, owed)
+			offset = NetworkManagerScript.next_sim_offset(offset, tick, wall, resync)
+			assert_gt(_sim_time(offset, tick) - before, TICK - SLEW - 1e-9,
+					"stamps still rise a tick a step through the hitch")
+		if frame >= 102:
+			assert_almost_eq(_sim_time(offset, tick), wall, 0.002,
+					"frame %d: back on the wall clock within two frames" % frame)

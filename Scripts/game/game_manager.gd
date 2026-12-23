@@ -5403,11 +5403,13 @@ func _finalize_game_stats() -> void:
 	# Shot-event log (B1) — host-only: it holds the authoritative per-game buffer,
 	# so a single batch from the host avoids per-peer duplication. Offline the
 	# local player IS the host, so bot games log their shots too (which is what
-	# fills the career heatmap). Same share gate as the career row, applied above.
+	# fills the career heatmap). The share gate above is the host's own; each
+	# other player's shots go only if that player shares too.
 	if NetworkManager.is_host and _advanced_stats_tracker != null:
 		_career_reporter.report_shot_events(
 				_advanced_stats_tracker.get_shot_events(), _game_id,
-				NetworkManager.get_peer_steam_id, _state_machine.team_size)
+				NetworkManager.get_peer_steam_id, _state_machine.team_size,
+				NetworkManager.peer_shares_stats)
 
 
 # One network-quality row per game, guarded so the game-over and scene-exit

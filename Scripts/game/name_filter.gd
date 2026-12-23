@@ -4,7 +4,9 @@ class_name NameFilter
 # loads as, and what the host keeps of a joining peer's.
 const MAX_LENGTH: int = 16
 
-const _WORD_LIST_PATH := "res://Data/censored_words.txt"
+# A .txt is not a resource, so an export packs it only because each preset's
+# include_filter names it (test_name_filter.gd holds the two together).
+const WORD_LIST_PATH := "res://data/censored_words.txt"
 
 static var _words: Array[String] = []
 static var _loaded: bool = false
@@ -12,14 +14,15 @@ static var _loaded: bool = false
 static func _ensure_loaded() -> void:
 	if _loaded:
 		return
-	var file := FileAccess.open(_WORD_LIST_PATH, FileAccess.READ)
+	var file := FileAccess.open(WORD_LIST_PATH, FileAccess.READ)
 	if not file:
+		push_error("NameFilter: %s is missing, so no name is filtered" % WORD_LIST_PATH)
 		_loaded = true
 		return
 	while not file.eof_reached():
-		var line: String = file.get_line().strip_edges().to_lower()
-		if not line.is_empty():
-			_words.append(line)
+		var word: String = _as_a_name_holds_it(file.get_line())
+		if not word.is_empty():
+			_words.append(word)
 	_loaded = true
 
 static func _normalize(name: String) -> String:
@@ -30,6 +33,19 @@ static func _normalize(name: String) -> String:
 	s = s.replace("1", "i").replace("!", "i")
 	s = s.replace("5", "s").replace("$", "s")
 	return s
+
+# A listed word in the form a name can contain it: names are letters and digits
+# only and are compared normalized, so a word kept with its spaces or its own
+# digits matches nothing.
+static func _as_a_name_holds_it(word: String) -> String:
+	var normalized: String = _normalize(word)
+	var kept: String = ""
+	for i: int in range(normalized.length()):
+		var c: String = normalized[i]
+		if is_alphanumeric(c):
+			kept += c
+	return kept
+
 
 static func is_alphanumeric(player_name: String) -> bool:
 	for i: int in range(player_name.length()):

@@ -621,3 +621,13 @@ here whenever you bump, in the same format.
 #      (slide_down_forward). Nothing on the wire changed, so a mixed pair would
 #      predict a get-up's slide apart silently; mixed builds must be refused.
 #      Replay FORMAT_VERSION unchanged.
+# v114: request_join carries whether the joiner shares gameplay stats, and
+#      request_stat_sharing (reliable, client to host) carries a change to it
+#      mid-session: the host uploads the match's shot log and leaves out the
+#      shots of a player who does not share. An RPC signature change and a new
+#      @rpc method; mixed builds must be refused. The same release changed
+#      what a host adjudicates with nothing on the wire: a rewound snapshot
+#      carries knockdown_timer, a client's replay projects a remote past
+#      150 ms (RemoteController._SAMPLE_PREDICT_MAX_S), and a lobby seat
+#      request off the wire must name a real seat. Replay FORMAT_VERSION
+#      unchanged.

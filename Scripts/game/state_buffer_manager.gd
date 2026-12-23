@@ -254,6 +254,10 @@ func _interpolate_skater(peer_id: int, ts: float) -> SkaterNetworkState:
 	# — the same snapshot — so the two agree. (It decays linearly, so newer-
 	# endpoint vs lerp differ by <= one broadcast interval of decay — sub-mm.)
 	result.stagger_timer = to_s.stagger_timer
+	# Lerped, as the client's render has it (RemoteController._interpolate): the
+	# forward prediction slides a downed body for what is left of this timer, and
+	# the resolvers refuse a downed claimant by it.
+	result.knockdown_timer = lerpf(from_s.knockdown_timer, to_s.knockdown_timer, t)
 	result.recoil_dir = to_s.recoil_dir
 	# The claim resolvers' stick gates read these off the rewound claimant — the
 	# lift phase (only HOOK lifts, only TIE ties), the tie and the raised blade.

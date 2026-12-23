@@ -1091,14 +1091,13 @@ func _find_peer_identity(peer_id: int) -> Dictionary:
 func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> void:
 	if not NetworkManager.is_host:
 		return
+	if not LobbySlotKey.is_seat(new_team_id, new_slot, _team_size):
+		return
 	if _lobby_slots.has(LobbySlotKey.encode(new_team_id, new_slot)):
 		return
 	if _tournament != null and not _tournament.may_seat(new_team_id):
 		return
-	if new_team_id == GameRules.SPECTATOR_TEAM_ID:
-		if new_slot < 0 or new_slot >= GameRules.MAX_SPECTATORS:
-			return
-	else:
+	if new_team_id != GameRules.SPECTATOR_TEAM_ID:
 		var count: int = 0
 		for k: int in _lobby_slots:
 			if LobbySlotKey.is_spectator(k):

@@ -334,6 +334,8 @@ func _on_apply_pressed() -> void:
 	PlayerPrefs.camera_mode = c.camera_mode
 	PlayerPrefs.minimap_enabled = c.minimap_enabled
 	PlayerPrefs.hud_scale = c.hud_scale
+	if PlayerPrefs.share_gameplay_stats != c.share_gameplay_stats:
+		NetworkManager.send_stat_sharing(c.share_gameplay_stats)
 	PlayerPrefs.share_gameplay_stats = c.share_gameplay_stats
 	PlayerPrefs.bindings = (c.bindings as Dictionary).duplicate(true)
 	PlayerPrefs.pad_bindings = (c.pad_bindings as Dictionary).duplicate(true)
