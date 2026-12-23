@@ -1,20 +1,13 @@
 class_name CrowdAudioController
 extends Node
 
-# Drives crowd audio: a looping ambient murmur that rides the danger on the ice,
-# plus cheer one-shots on goals and period/game-end buzzers. Both stream types
-# route through the dedicated "Arena" audio bus (created by SoundManager, shared
-# with the horn/buzzer/whistle one-shots) so a single PlayerPrefs slider controls
-# overall arena atmosphere independently of gameplay SFX.
-#
-# SoundManager stays one-shot-only — the looping ambient player and the small
-# cheer pool both live here, mirroring how SkaterSoundController owns its own
-# skate-loop AudioStreamPlayer3D.
+# The crowd's voice: a looping murmur that rides the danger on the ice and the
+# building's mood, and the reactions CrowdReactionRules picks for a goal, a
+# save, iron, a hit, a penalty and a horn. Everything plays on the "Arena" bus,
+# the horn's and the buzzer's, so one slider is the building.
 
 @export var ambient_stream_path: String = "res://Sounds/crowd_ambient.wav"
-@export var cheer_stream_path: String = "res://Sounds/crowd_cheer.wav"
 @export var ambient_volume_db: float = -26.2
-@export var cheer_volume_db: float = -2.5
 @export var duck_volume_db: float = -14.2
 @export var duck_recover_time: float = 4.0
 # Stoppage "settle": a brief murmur swell above ambient when the whistle blows,
@@ -33,6 +26,9 @@ var energy_swell_db: float = 8.0
 
 var _energy: float = 0.0
 var _pressure: float = 0.0
+var _mood: float = 0.0
+var _home_margin: int = 0
+var _last_goal_team: int = CrowdReactionRules.HOME_TEAM
 # -1 until GameManager announces one — no phase means no live play to read.
 var _phase: int = -1
 # While a goal replay plays, the bed rides the replayed puck: the puck node is
@@ -41,7 +37,9 @@ var _replaying: bool = false
 var _replay_carrier_team: int = -1
 var _replay_after_goal: bool = false
 
-const _CHEER_POOL_SIZE: int = 3
+# A goal's cheer, the travelling fans' under a groan, and a save and a hit in
+# the scramble before it can all be sounding at once.
+const _VOICE_POOL_SIZE: int = 5
 const _ARENA_BUS: StringName = &"Arena"
 # The goal's cheer and horn fade under the replay's incoming wipe: the replay
 # re-runs the play before the goal, and the crowd sounds the way it did then.
@@ -50,8 +48,10 @@ const _REPLAY_FADE_S: float = 0.4
 const _PUNCH_SWELL_MIN: float = 0.5
 
 var _ambient_player: AudioStreamPlayer = null
-var _cheer_pool: Array[AudioStreamPlayer] = []
-var _cheer_stream: AudioStream = null
+var _voices: Array[AudioStreamPlayer] = []
+var _takes: Dictionary[int, Array] = {}   # Reaction -> Array[AudioStream]
+var _last_take: Dictionary[int, int] = {}
+var _last_played_ms: Dictionary[int, int] = {}
 var _tween: Tween = null
 
 
@@ -65,13 +65,12 @@ func _ready() -> void:
 		_ambient_player.stream = load(ambient_stream_path)
 		_ambient_player.play()
 
-	if ResourceLoader.exists(cheer_stream_path):
-		_cheer_stream = load(cheer_stream_path)
-	for i: int in _CHEER_POOL_SIZE:
+	_load_takes()
+	for i: int in _VOICE_POOL_SIZE:
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.bus = _ARENA_BUS
 		add_child(p)
-		_cheer_pool.append(p)
+		_voices.append(p)
 
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm != null:
@@ -85,10 +84,22 @@ func _ready() -> void:
 			gm.goal_replay_frame_changed.connect(_on_goal_replay_frame)
 		if gm.has_signal("replay_stopped"):
 			gm.replay_stopped.connect(_on_goal_replay_stopped)
+		if gm.has_signal("score_changed"):
+			gm.score_changed.connect(func(home: int, away: int) -> void: _home_margin = home - away)
+		if gm.has_signal("goalie_stopped_puck"):
+			gm.goalie_stopped_puck.connect(_on_goalie_stopped_puck)
+		if gm.has_signal("post_struck"):
+			gm.post_struck.connect(_on_post_struck)
+		if gm.has_signal("body_check_by_team"):
+			gm.body_check_by_team.connect(_on_body_check)
+		if gm.has_signal("penalty_called"):
+			gm.penalty_called.connect(_on_penalty_called)
 		# The gloves dropping is the loudest the crowd gets short of a goal; a
 		# punch that lands hard swells it again.
 		if gm.has_signal("fight_called"):
-			gm.connect("fight_called", func(_a: int, _b: int) -> void: _cheer())
+			gm.connect("fight_called", func(_a: int, _b: int) -> void:
+				_react(CrowdReactionRules.Reaction.CHEER, 1.0)
+				_duck_ambient())
 		if gm.has_signal("punch_landed"):
 			gm.connect("punch_landed", func(_v: int, intensity: float) -> void:
 				if intensity >= _PUNCH_SWELL_MIN:
@@ -99,19 +110,74 @@ func _ready() -> void:
 				gm.connect(sig, settle)
 
 
-func _on_goal_scored(_scoring_team: Variant, _scorer: String, _a1: String, _a2: String) -> void:
-	_cheer()
+func _load_takes() -> void:
+	for reaction: int in CrowdReactionRules.Reaction.values():
+		if reaction == CrowdReactionRules.Reaction.NONE:
+			continue
+		var takes: Array[AudioStream] = []
+		for take: int in CrowdReactionRules.MAX_TAKES:
+			var path: String = CrowdReactionRules.path(reaction as CrowdReactionRules.Reaction, take)
+			if not ResourceLoader.exists(path):
+				break
+			takes.append(load(path) as AudioStream)
+		_takes[reaction] = takes
+
+
+func _on_goal_scored(scoring_team: Variant, _scorer: String, _a1: String, _a2: String) -> void:
+	goal((scoring_team as Team).team_id if scoring_team is Team else CrowdReactionRules.HOME_TEAM)
+
+
+# A goal by `team_id`. Public for the replay viewer, whose recorded goals never
+# pass through GameManager.goal_scored.
+func goal(team_id: int) -> void:
+	_last_goal_team = team_id
+	_mood = CrowdReactionRules.mood_after_goal(_mood, team_id)
+	_sound_goal(team_id)
+
+
+func _sound_goal(team_id: int) -> void:
+	_react(CrowdReactionRules.goal(team_id), 1.0)
+	if not CrowdReactionRules.is_home(team_id):
+		_play(CrowdReactionRules.Reaction.CHEER, CrowdReactionRules.AWAY_POCKET_DB)
+	_duck_ambient()
+
+
+func _on_goalie_stopped_puck(position: Vector3, speed: float) -> void:
+	var shooters: int = CrowdEnergyRules.threatening_team(position.z)
+	_mood = CrowdReactionRules.mood_after_save(_mood, shooters, speed)
+	_react(CrowdReactionRules.save(shooters, speed), CrowdReactionRules.save_intensity(speed))
+
+
+func _on_post_struck(_position: Vector3, speed: float) -> void:
+	_react(CrowdReactionRules.post(speed), CrowdReactionRules.save_intensity(speed))
+
+
+func _on_body_check(hitter_team: int, force: float) -> void:
+	if hitter_team < 0:
+		return
+	var intensity: float = SkaterVFX.check_intensity(force)
+	_mood = CrowdReactionRules.mood_after_hit(_mood, hitter_team, intensity)
+	_react(CrowdReactionRules.hit(hitter_team, intensity), intensity)
+
+
+func _on_penalty_called(peer_id: int, _foul: int) -> void:
+	var record: PlayerRecord = GameManager.get_players().get(peer_id)
+	if record == null or record.team == null:
+		return
+	_mood = CrowdReactionRules.mood_after_penalty(_mood, record.team.team_id)
+	_react(CrowdReactionRules.penalty(record.team.team_id), 1.0)
 
 
 func _on_phase_changed(new_phase: int) -> void:
 	_phase = new_phase
 	if new_phase == GamePhase.Phase.END_OF_PERIOD or new_phase == GamePhase.Phase.GAME_OVER:
-		_cheer()
+		_react(CrowdReactionRules.horn(new_phase == GamePhase.Phase.GAME_OVER, _home_margin), 1.0)
+		_duck_ambient()
 
 
 func _on_goal_replay_started() -> void:
 	_replay_after_goal = false
-	for p: AudioStreamPlayer in _cheer_pool:
+	for p: AudioStreamPlayer in _voices:
 		if p.playing:
 			var fade: Tween = create_tween()
 			fade.tween_property(p, "volume_db", -60.0, _REPLAY_FADE_S)
@@ -122,15 +188,15 @@ func _on_goal_replay_started() -> void:
 		_tween.kill()
 
 
-# The replay's goal frame cheers again, as the goal did live: the start of the
-# replay faded the live cheer out.
+# The replay's goal frame sounds again as the goal did live: the start of the
+# replay faded the live reaction out.
 func _on_goal_replay_frame(game_state: Dictionary, carrier_team: int) -> void:
 	_replaying = true
 	_replay_carrier_team = carrier_team
 	var after_goal: bool = PhaseRules.is_after_goal(
 			int(game_state.get("phase", GamePhase.Phase.PLAYING)))
 	if after_goal and not _replay_after_goal:
-		_cheer()
+		_sound_goal(_last_goal_team)
 	_replay_after_goal = after_goal
 
 
@@ -160,53 +226,69 @@ func _advance_energy(delta: float) -> void:
 				carrier_team = carrier.get_team_id() if carrier != null else -1
 			var pos: Vector3 = puck.global_position
 			sustained = CrowdEnergyRules.is_sustaining_pressure(pos.z, carrier_team)
-			chance = CrowdEnergyRules.chance(pos.x, pos.z, carrier_team)
+			chance = CrowdEnergyRules.chance(pos.x, pos.z, carrier_team) \
+					* CrowdReactionRules.chance_weight(CrowdEnergyRules.threatening_team(pos.z))
 	_pressure = CrowdEnergyRules.advance_pressure(_pressure, sustained, delta)
 	# A dead puck targets silence outright rather than the decaying pressure:
 	# whatever the shift had built, the whistle ended it, and the settle swell
 	# is what covers the beat after.
 	var target: float = CrowdEnergyRules.target_energy(chance, _pressure) if live else 0.0
 	_energy = CrowdEnergyRules.advance_energy(_energy, target, delta)
+	_mood = CrowdReactionRules.advance_mood(_mood, delta)
 	# A goal duck or a whistle swell owns the bed while it runs: those are the
 	# crowd reacting to something that just happened, which outranks the ambient
-	# read of a live play. Both tweens land back on ambient_volume_db, and the
+	# read of a live play. Both tweens land back on the bed's level, and the
 	# energy has decayed through the dead phase by then, so the handover is
 	# silent.
 	if _tween != null and _tween.is_valid():
 		return
-	_ambient_player.volume_db = ambient_volume_db + _energy * energy_swell_db
+	_ambient_player.volume_db = _bed_db() + _energy * energy_swell_db
 
 
-# Public trigger for a crowd cheer + ambient duck. The replay viewer calls this
-# off recorded goal events, since the live GameManager.goal_scored signal that
-# normally drives _on_goal_scored doesn't fire during offline playback.
-func cheer() -> void:
-	_cheer()
+# The murmur's level with nothing happening: louder in a building that is up.
+func _bed_db() -> float:
+	return ambient_volume_db + CrowdReactionRules.mood_db(_mood)
 
 
-func set_cheer_paused(paused: bool) -> void:
-	for p: AudioStreamPlayer in _cheer_pool:
+func set_reactions_paused(paused: bool) -> void:
+	for p: AudioStreamPlayer in _voices:
 		p.stream_paused = paused
 
 
-# Cuts the cheer and hands the bed back from its duck at once.
-func stop_cheer() -> void:
-	for p: AudioStreamPlayer in _cheer_pool:
+# Cuts every reaction and hands the bed back from its duck at once.
+func stop_reactions() -> void:
+	for p: AudioStreamPlayer in _voices:
 		p.stop()
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 
 
-func _cheer() -> void:
-	if _cheer_stream != null:
-		for p: AudioStreamPlayer in _cheer_pool:
-			if not p.playing:
-				p.stream = _cheer_stream
-				p.volume_db = cheer_volume_db
-				p.pitch_scale = randf_range(0.95, 1.05)
-				p.play()
-				break
-	_duck_ambient()
+# Sounds `reaction` at `intensity` (0..1), unless the same one has only just
+# sounded.
+func _react(reaction: CrowdReactionRules.Reaction, intensity: float) -> void:
+	if reaction == CrowdReactionRules.Reaction.NONE:
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	if _last_played_ms.has(reaction) and not CrowdReactionRules.may_repeat(
+			(now_ms - _last_played_ms[reaction]) / 1000.0):
+		return
+	_last_played_ms[reaction] = now_ms
+	_play(reaction, CrowdReactionRules.level_db(reaction, intensity))
+
+
+func _play(reaction: CrowdReactionRules.Reaction, volume_db: float) -> void:
+	var takes: Array = _takes.get(reaction, [])
+	if takes.is_empty():
+		return
+	var take: int = OrganCueRules.next_take(takes.size(), _last_take.get(reaction, -1), randf())
+	_last_take[reaction] = take
+	for p: AudioStreamPlayer in _voices:
+		if not p.playing:
+			p.stream = takes[take]
+			p.volume_db = volume_db
+			p.pitch_scale = randf_range(0.95, 1.05)
+			p.play()
+			return
 
 
 func _duck_ambient() -> void:
@@ -216,12 +298,12 @@ func _duck_ambient() -> void:
 		_tween.kill()
 	_tween = create_tween()
 	_tween.tween_property(_ambient_player, "volume_db", duck_volume_db, 0.15)
-	_tween.tween_property(_ambient_player, "volume_db", ambient_volume_db, duck_recover_time)
+	_tween.tween_property(_ambient_player, "volume_db", _bed_db(), duck_recover_time)
 
 
 # Brief crowd murmur swell on a whistle stoppage, easing back to baseline. Rides
-# the ambient bed (no cheer one-shot) so it reads as the crowd reacting to the
-# stop rather than celebrating. Shares _tween with the duck — last trigger wins,
+# the ambient bed (no one-shot) so it reads as the crowd reacting to the stop
+# rather than celebrating. Shares _tween with the duck — last trigger wins,
 # which is fine since a stoppage and a goal cheer never overlap.
 func settle() -> void:
 	if _ambient_player == null:
@@ -230,6 +312,6 @@ func settle() -> void:
 		_tween.kill()
 	_tween = create_tween()
 	_tween.tween_property(_ambient_player, "volume_db",
-			ambient_volume_db + settle_swell_db, settle_rise_time)
+			_bed_db() + settle_swell_db, settle_rise_time)
 	_tween.tween_property(_ambient_player, "volume_db",
-			ambient_volume_db, settle_recover_time)
+			_bed_db(), settle_recover_time)

@@ -400,7 +400,7 @@ func _on_replay_game_state(gs: Dictionary) -> void:
 func _on_seeked() -> void:
 	SoundManager.stop_playback()
 	if _crowd != null:
-		_crowd.stop_cheer()
+		_crowd.stop_reactions()
 	_reseed_crowd()
 	_refill_penalties()
 	ReplayEffectClock.clear(_effect_emitters())
@@ -482,7 +482,7 @@ func _refill_penalties() -> void:
 func _on_paused_changed(paused: bool) -> void:
 	SoundManager.set_playback_paused(paused)
 	if _crowd != null:
-		_crowd.set_cheer_paused(paused)
+		_crowd.set_reactions_paused(paused)
 	_hold_effects(paused)
 
 
@@ -520,12 +520,11 @@ func _on_replay_event(event: Dictionary) -> void:
 	var contact: Vector3 = ReplayEventReplayer.board_contact(event, _records)
 	if contact != BoardCheckRules.NONE:
 		GameManager.play_boards_check(contact, float(event.get("speed", 0.0)))
-	# Crowd cheer + ambient duck on replayed goals — the live
-	# GameManager.goal_scored that drives this in a real game doesn't
-	# fire offline, so trigger it off the recorded goal event here.
+	# The live GameManager.goal_scored that sounds the crowd in a match doesn't
+	# fire offline, so the recorded goal event does.
 	if event.get("kind", "") == "goal":
 		if _crowd != null:
-			_crowd.cheer()
+			_crowd.goal(clampi(int(event.get("scoring_team_id", 0)), 0, 1))
 		# Fill the jumbotron's GOAL page (scorer name + team flash); the
 		# page itself is selected by the recorded phase.
 		if _jumbotron != null:

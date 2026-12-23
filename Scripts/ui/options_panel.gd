@@ -114,6 +114,7 @@ func _snapshot() -> Dictionary:
 		"sfx_volume": PlayerPrefs.sfx_volume,
 		"ui_volume": PlayerPrefs.ui_volume,
 		"arena_volume": PlayerPrefs.arena_volume,
+		"organ_volume": PlayerPrefs.organ_volume,
 		"master_muted": PlayerPrefs.master_muted,
 		"mute_when_unfocused": PlayerPrefs.mute_when_unfocused,
 		"shot_power_sensitivity": PlayerPrefs.shot_power_sensitivity,
@@ -304,6 +305,7 @@ func _on_apply_pressed() -> void:
 	PlayerPrefs.sfx_volume = c.sfx_volume
 	PlayerPrefs.ui_volume = c.ui_volume
 	PlayerPrefs.arena_volume = c.arena_volume
+	PlayerPrefs.organ_volume = c.organ_volume
 	PlayerPrefs.master_muted = c.master_muted
 	PlayerPrefs.mute_when_unfocused = c.mute_when_unfocused
 	PlayerPrefs.shot_power_sensitivity = c.shot_power_sensitivity
@@ -417,6 +419,7 @@ func _defaults() -> Dictionary:
 		"sfx_volume": 1.0,
 		"ui_volume": 1.0,
 		"arena_volume": 1.0,
+		"organ_volume": 1.0,
 		"master_muted": false,
 		"mute_when_unfocused": true,
 		"shot_power_sensitivity": 1.0,

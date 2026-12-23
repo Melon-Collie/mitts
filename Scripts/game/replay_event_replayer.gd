@@ -133,7 +133,8 @@ static func dispatch_with_records(event: Dictionary, records: Dictionary) -> voi
 			# case never fires from GoalReplayDriver. File replay does have
 			# goal entries in the .mreplay event stream (GameManager.
 			# _on_goal_for_replay_event), so they wake the horn here.
-			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN)
+			if CrowdReactionRules.sounds_horn(int(event.get("scoring_team_id", CrowdReactionRules.HOME_TEAM))):
+				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN)
 		_:
 			pass  # unknown kind — silently skip so future schema additions don't crash old viewers
 

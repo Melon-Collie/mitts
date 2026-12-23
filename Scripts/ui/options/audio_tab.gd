@@ -7,6 +7,7 @@ var _volume_slider: HSlider = null
 var _sfx_slider: HSlider = null
 var _ui_slider: HSlider = null
 var _arena_slider: HSlider = null
+var _organ_slider: HSlider = null
 var _mute_check: CheckButton = null
 var _mute_unfocused_check: CheckButton = null
 
@@ -33,6 +34,11 @@ func _build_content() -> void:
 	_arena_slider.value_changed.connect(func(v: float) -> void: arena_val.text = "%d%%" % int(v * 100))
 	add_child(_slider_row("Arena", _arena_slider, arena_val))
 
+	_organ_slider = _make_volume_slider(PlayerPrefs.organ_volume)
+	var organ_val := _value_label("%d%%" % int(PlayerPrefs.organ_volume * 100))
+	_organ_slider.value_changed.connect(func(v: float) -> void: organ_val.text = "%d%%" % int(v * 100))
+	add_child(_slider_row(tr("OPTIONS_VOLUME_ORGAN"), _organ_slider, organ_val))
+
 	add_child(_section_spacer())
 
 	_mute_check = CheckButton.new()
@@ -47,7 +53,7 @@ func _build_content() -> void:
 	_mute_unfocused_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
 	add_child(_field_row("Mute When Unfocused", _mute_unfocused_check))
 
-# All four volume sliders share the same range / step / notify handler.
+# All five volume sliders share the same range / step / notify handler.
 func _make_volume_slider(initial: float) -> HSlider:
 	var s := HSlider.new()
 	s.min_value = 0.0
@@ -63,6 +69,7 @@ func read_controls() -> Dictionary:
 		"sfx_volume": _sfx_slider.value,
 		"ui_volume": _ui_slider.value,
 		"arena_volume": _arena_slider.value,
+		"organ_volume": _organ_slider.value,
 		"master_muted": _mute_check.button_pressed,
 		"mute_when_unfocused": _mute_unfocused_check.button_pressed,
 	}
@@ -72,5 +79,6 @@ func apply_values(v: Dictionary) -> void:
 	_sfx_slider.value = v.sfx_volume
 	_ui_slider.value = v.ui_volume
 	_arena_slider.value = v.arena_volume
+	_organ_slider.value = v.organ_volume
 	_mute_check.set_pressed_no_signal(v.master_muted)
 	_mute_unfocused_check.set_pressed_no_signal(v.mute_when_unfocused)
