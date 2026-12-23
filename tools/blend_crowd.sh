@@ -1,12 +1,13 @@
 #!/bin/bash
-# Builds the crowd's cheer and ooh takes from the recordings in
+# Builds the crowd's cheer, ooh and boo takes from the recordings in
 # Sounds/crowd/sources/ (which Godot does not import). The recordings are of
 # different crowds in different rooms, so no take is one of them alone.
 #
 # Each cheer is all five recordings at once, a different one leading and the
 # rest under it at their own levels and delays: one building, five ways.
 # Each ooh is the crowd's shocked reaction with the gasp laid on its front,
-# always under the crowd.
+# always under the crowd. Each boo is the booing with the groan's
+# disappointment under it, so it starts as a let-down and turns on the call.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=Sounds/crowd/sources
@@ -36,6 +37,13 @@ ooh() {
     -ar 48000 -ac 1 "$OUT/ooh_0$1.wav"
 }
 
+# take, the groan's level against the booing (dB), the booing's delay (ms)
+boo() {
+  ffmpeg -hide_banner -loglevel error -y -i "$SRC/boo.wav" -i "$OUT/groan_01.wav" -filter_complex \
+    "[0:a]adelay=$3:all=1[b];[1:a]volume=$2dB[g];[b][g]amix=inputs=2:duration=longest:normalize=0" \
+    -ar 48000 -ac 1 "$OUT/boo_0$1.wav"
+}
+
 cheer 1  1:0:0  2:-7:90   3:-9:40   4:-6:140  5:-8:60
 cheer 2  2:0:0  3:-6:120  4:-8:30   5:-7:100  1:-9:70
 cheer 3  3:0:0  4:-7:60   5:-9:110  1:-6:150  2:-9:20
@@ -47,4 +55,8 @@ ooh 2 -9 60
 ooh 3 -6 20
 ooh 4 -3 90
 
-python3 tools/normalize_sfx.py --apply "$OUT"/cheer_0?.wav "$OUT"/ooh_0?.wav
+boo 1 -9 0
+boo 2 -6 150
+boo 3 -3 300
+
+python3 tools/normalize_sfx.py --apply "$OUT"/cheer_0?.wav "$OUT"/ooh_0?.wav "$OUT"/boo_0?.wav
