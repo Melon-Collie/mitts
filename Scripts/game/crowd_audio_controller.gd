@@ -3,8 +3,9 @@ extends Node
 
 # The crowd's voice: a looping murmur that rides the danger on the ice and the
 # building's mood, and the reactions CrowdReactionRules picks for a goal, a
-# save, iron, a hit, a penalty and a horn. Everything plays on the "Arena" bus,
-# the horn's and the buzzer's, so one slider is the building.
+# save, iron, a hit, a penalty and a horn. Everything plays through the crowd's
+# buses into the "Arena" bus, the horn's and the buzzer's, so one slider is the
+# building.
 
 @export var ambient_stream_path: String = "res://Sounds/crowd_ambient.wav"
 @export var ambient_volume_db: float = -26.2
@@ -41,7 +42,10 @@ var _pk_clear := PkClearWatch.new()
 # A goal's cheer, the travelling fans' under a groan, and a save and a hit in
 # the scramble before it can all be sounding at once.
 const _VOICE_POOL_SIZE: int = 5
-const _ARENA_BUS: StringName = &"Arena"
+# The far side of the building answers this much after the near one.
+const _FAR_SIDE_LAG_S: float = 0.035
+# Two halves that share no waveform sum to this much over either.
+const _PAIR_SUM_DB: float = 3.0
 # The goal's cheer and horn fade under the replay's incoming wipe: the replay
 # re-runs the play before the goal, and the crowd sounds the way it did then.
 const _REPLAY_FADE_S: float = 0.4
@@ -49,7 +53,10 @@ const _REPLAY_FADE_S: float = 0.4
 const _PUNCH_SWELL_MIN: float = 0.5
 
 var _ambient_player: AudioStreamPlayer = null
+# A reaction sounds from both sides of the building at once: a voice here and
+# its pair in _far_voices, on the other side's bus with another take.
 var _voices: Array[AudioStreamPlayer] = []
+var _far_voices: Array[AudioStreamPlayer] = []
 var _takes: Dictionary[int, Array] = {}   # Reaction -> Array[AudioStream]
 var _last_take: Dictionary[int, int] = {}
 var _last_played_ms: Dictionary[int, int] = {}
@@ -58,7 +65,7 @@ var _tween: Tween = null
 
 func _ready() -> void:
 	_ambient_player = AudioStreamPlayer.new()
-	_ambient_player.bus = _ARENA_BUS
+	_ambient_player.bus = SoundManager.CROWD_BUS
 	_ambient_player.volume_db = ambient_volume_db
 	add_child(_ambient_player)
 
@@ -68,10 +75,8 @@ func _ready() -> void:
 
 	_load_takes()
 	for i: int in _VOICE_POOL_SIZE:
-		var p: AudioStreamPlayer = AudioStreamPlayer.new()
-		p.bus = _ARENA_BUS
-		add_child(p)
-		_voices.append(p)
+		_voices.append(_new_voice(SoundManager.CROWD_LEFT_BUS))
+		_far_voices.append(_new_voice(SoundManager.CROWD_RIGHT_BUS))
 
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm != null:
@@ -109,6 +114,13 @@ func _ready() -> void:
 		for sig: String in ["icing_called", "offside_called", "puck_out_of_play"]:
 			if gm.has_signal(sig):
 				gm.connect(sig, settle)
+
+
+func _new_voice(bus: StringName) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = bus
+	add_child(p)
+	return p
 
 
 func _load_takes() -> void:
@@ -178,7 +190,7 @@ func _on_phase_changed(new_phase: int) -> void:
 
 func _on_goal_replay_started() -> void:
 	_replay_after_goal = false
-	for p: AudioStreamPlayer in _voices:
+	for p: AudioStreamPlayer in _voices + _far_voices:
 		if p.playing:
 			var fade: Tween = create_tween()
 			fade.tween_property(p, "volume_db", -60.0, _REPLAY_FADE_S)
@@ -265,13 +277,13 @@ func _bed_db() -> float:
 
 
 func set_reactions_paused(paused: bool) -> void:
-	for p: AudioStreamPlayer in _voices:
+	for p: AudioStreamPlayer in _voices + _far_voices:
 		p.stream_paused = paused
 
 
 # Cuts every reaction and hands the bed back from its duck at once.
 func stop_reactions() -> void:
-	for p: AudioStreamPlayer in _voices:
+	for p: AudioStreamPlayer in _voices + _far_voices:
 		p.stop()
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
@@ -296,13 +308,24 @@ func _play(reaction: CrowdReactionRules.Reaction, volume_db: float) -> void:
 		return
 	var take: int = OrganCueRules.next_take(takes.size(), _last_take.get(reaction, -1), randf())
 	_last_take[reaction] = take
-	for p: AudioStreamPlayer in _voices:
-		if not p.playing:
-			p.stream = takes[take]
-			p.volume_db = volume_db
-			p.pitch_scale = randf_range(0.95, 1.05)
-			p.play()
-			return
+	for i: int in _VOICE_POOL_SIZE:
+		if _voices[i].playing or _far_voices[i].playing:
+			continue
+		# Another take on the far side where there is one; the same take there
+		# is still its own crowd, late and at its own pitch.
+		var far_take: int = OrganCueRules.next_take(takes.size(), take, randf())
+		var near_first: bool = randf() < 0.5
+		_sound(_voices[i], takes[take], volume_db, 0.0 if near_first else _FAR_SIDE_LAG_S)
+		_sound(_far_voices[i], takes[far_take], volume_db, _FAR_SIDE_LAG_S if near_first else 0.0)
+		return
+
+
+# `skip_s` into the take stands for starting it that much sooner than its pair.
+func _sound(voice: AudioStreamPlayer, take: AudioStream, volume_db: float, skip_s: float) -> void:
+	voice.stream = take
+	voice.volume_db = volume_db - _PAIR_SUM_DB
+	voice.pitch_scale = randf_range(0.95, 1.05)
+	voice.play(skip_s)
 
 
 func _duck_ambient() -> void:

@@ -223,6 +223,20 @@ const RECEPTION_FULL_SPEED_M_S: float = 22.0
 var _streams: Dictionary = {}
 var _takes: Dictionary = {}       # Sound -> Array[AudioStream], multi-take cues only
 var _last_take: Dictionary = {}   # Sound -> index played last
+const CROWD_BUS: StringName = &"Crowd"
+const CROWD_LEFT_BUS: StringName = &"CrowdLeft"
+const CROWD_RIGHT_BUS: StringName = &"CrowdRight"
+# How far to its side each half of a reaction sits: wide, with some of it
+# still in the other ear.
+const CROWD_SIDE_PAN: float = 0.75
+# A bowl of eighteen thousand: a late first reflection off the far stands and
+# a long tail with the top rolled off it.
+const CROWD_ROOM_SIZE: float = 0.85
+const CROWD_ROOM_DAMPING: float = 0.6
+const CROWD_ROOM_PREDELAY_MS: float = 90.0
+const CROWD_ROOM_HIPASS: float = 0.15
+const CROWD_ROOM_WET: float = 0.3
+
 var _pool_ui: Array[AudioStreamPlayer] = []      # UI bus — hover, click
 var _pool_sfx_2d: Array[AudioStreamPlayer] = []  # SFX bus — non-spatial gameplay cues
 var _pool_3d: Array[AudioStreamPlayer3D] = []    # SFX bus — all world sounds
@@ -246,7 +260,37 @@ func _ensure_buses() -> void:
 			AudioServer.add_bus(idx)
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
+	_ensure_crowd_buses()
 	_ensure_master_limiter()
+
+
+# The crowd's own corner of the Arena bus: the room it is heard in, and a side
+# of the building each for a reaction's two halves (CrowdAudioController).
+func _ensure_crowd_buses() -> void:
+	if AudioServer.get_bus_index(CROWD_BUS) != -1:
+		return
+	var room := AudioEffectReverb.new()
+	room.room_size = CROWD_ROOM_SIZE
+	room.damping = CROWD_ROOM_DAMPING
+	room.spread = 1.0
+	room.predelay_msec = CROWD_ROOM_PREDELAY_MS
+	room.predelay_feedback = 0.0
+	room.hipass = CROWD_ROOM_HIPASS
+	room.dry = 1.0
+	room.wet = CROWD_ROOM_WET
+	_add_bus(CROWD_BUS, &"Arena", room)
+	for side: Array in [[CROWD_LEFT_BUS, -CROWD_SIDE_PAN], [CROWD_RIGHT_BUS, CROWD_SIDE_PAN]]:
+		var panner := AudioEffectPanner.new()
+		panner.pan = side[1]
+		_add_bus(side[0], CROWD_BUS, panner)
+
+
+func _add_bus(bus_name: StringName, send: StringName, effect: AudioEffect) -> void:
+	var idx: int = AudioServer.bus_count
+	AudioServer.add_bus(idx)
+	AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, send)
+	AudioServer.add_bus_effect(idx, effect)
 
 
 # Short transients mastered under the reference get make-up gain, and a world cue
