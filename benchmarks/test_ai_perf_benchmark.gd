@@ -2,7 +2,7 @@ extends GutTest
 
 # ── AI host-cost benchmark (report-only; NOT in the default suite) ───────────
 # Measures the real production decision stack — live SkaterAgentStateMachines
-# + TeamBrains stepped by the duel harness at 120 Hz — across representative
+# + TeamBrains stepped by the duel harness at the 90 Hz tick — across representative
 # game situations, for a 3v3 and a 5v5 roster, and prints a µs/game-second
 # report. This is the perf regression gate for AI work: run it before and
 # after a change and compare the table.
@@ -19,7 +19,7 @@ extends GutTest
 #     run-to-run noise; compare deltas bigger than that.
 #   - "host AI µs per game-second" = brain ticks + all agent dispatches. On
 #     the real host that budget competes with physics + everything else
-#     inside 1_000_000 µs/s (8333 µs per 120 Hz tick).
+#     inside 1_000_000 µs/s (11111 µs per 90 Hz tick).
 #   - The AI's native kernels (the shot-field read, the carry rollout, the
 #     evade read) are installed as GameManager._ready installs them, so the
 #     table is the shipped game's path; MITTS_BENCH_GDSCRIPT_AI=1 measures the
@@ -106,7 +106,7 @@ func _run_case(scenario: String, size: int, carrier_peer: int,
 	var wall_us: int = Time.get_ticks_usec() - wall_t0
 
 	# Frame pacing: the host's FPS is set by the WORST tick. Report the
-	# spike (max) and p95 per-tick AI cost against the 8333 µs tick budget.
+	# spike (max) and p95 per-tick AI cost against the 11111 µs tick budget.
 	var ticks_sorted: Array[int] = duel.perf_tick_us.duplicate()
 	ticks_sorted.sort()
 	var tick_max: int = ticks_sorted[-1] if not ticks_sorted.is_empty() else 0
@@ -152,7 +152,7 @@ func _run_case(scenario: String, size: int, carrier_peer: int,
 
 func _report() -> void:
 	gut.p("")
-	gut.p("=== AI host-cost benchmark (µs per game-second; 120 Hz tick budget = 1,000,000) ===")
+	gut.p("=== AI host-cost benchmark (µs per game-second; 90 Hz tick budget = 1,000,000) ===")
 	for row: Dictionary in _rows:
 		gut.p("%-14s %dv%d  AI %8.0f  (brain %6.0f + dispatch %8.0f over %4.0f full/s)   tick p95 %5d max %5d" % [
 				row.scenario, row.size, row.size, row.ai_us_per_s,
