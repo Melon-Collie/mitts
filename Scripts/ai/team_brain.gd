@@ -730,7 +730,7 @@ func _skater_edge(snapshot: WorldSnapshot) -> int:
 
 
 func numbers_up() -> bool:
-	return their_rush_read.is_live and their_rush_read.numbers != AIRushRead.Numbers.EVEN_OR_UP
+	return their_rush_read.is_outnumbered()
 
 
 func get_threat_shoot_base_by_opp() -> Dictionary[int, float]:

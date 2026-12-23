@@ -959,3 +959,24 @@ func test_a_backchecker_on_the_hip_is_a_man_back() -> void:
 func test_never_numbers_up_on_their_puck() -> void:
 	assert_false(_numbers_up(_three_on_one(0, 200)))
 
+
+# Our carrier a stride short of their line with two of ours behind him, moving
+# at `mates_vel`; their lone D ahead.
+func _carrier_and_two_behind(mates_vel: Vector3) -> WorldSnapshot:
+	var snap: WorldSnapshot = _three_on_one(0)
+	for pid: int in [110, 120]:
+		var s: SkaterNetworkState = snap.skater_states[pid]
+		s.position.z = 6.0
+		s.velocity = mates_vel
+	return snap
+
+
+func test_men_standing_behind_the_puck_are_not_in_the_break() -> void:
+	# They could arrive in time, so their side defends them (attackers), but a
+	# carrier with two men standing behind him has no 3-on-1 to play.
+	assert_false(_numbers_up(_carrier_and_two_behind(Vector3.ZERO)))
+
+
+func test_trailers_skating_up_behind_the_puck_are_in_the_break() -> void:
+	assert_true(_numbers_up(_carrier_and_two_behind(Vector3(0.0, 0.0, -7.0))))
+

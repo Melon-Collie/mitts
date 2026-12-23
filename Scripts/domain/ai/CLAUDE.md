@@ -1797,6 +1797,11 @@ reaches back into what remains.
   a tactical rule, as the one-way valve is, read off their own rush read of our
   attack (`TeamBrain.their_rush_read`, `AIRushRead` filled from their side, so
   a backchecker on our hip counts as a man back exactly as he does for our D).
+  It counts only our men who are going (`AIRushRead.is_outnumbered`: the
+  carrier, a man ahead of the puck, a man behind it skating at their net): a
+  man standing behind the puck is defended as a late arrival but is not in a
+  break, or a carrier standing in his own end with his team at his crease
+  reads a 4-on-3.
   It stands in for what the possession read cannot price yet: a man taking a
   feed at their line is valued as one man carrying in, blind to the defender
   having to choose, so an odd-man rush reads as cheap as an even one (#892).
