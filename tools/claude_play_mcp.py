@@ -10,7 +10,8 @@ Two ways in, over the same tools:
 Both drive tools/claude_play.gd: a headless Godot playing an offline match in
 which one skater takes its input from a loopback socket and the sim stands
 still between commands. The MCP server owns that process and stops it on exit;
-`call` leaves it running between calls (`call end_match` stops it).
+`call` leaves it running between calls (`call end_match` stops it). The game's
+log and each match's .mreplay recording land in .preview/claude_play/.
 
 Standard library only. GODOT_BIN names the Godot executable (the environment,
 else .claude/settings.local.json, else `godot` on PATH); MITTS_PLAY_PORT the
@@ -56,6 +57,9 @@ Controls, as a human has them:
 - wrister: hold shoot to wind up (the puck freezes on the blade), release to fire
   toward the cursor at `power`. loft 0..3 lifts it.
 - slapshot: hold slap to set up and wind up (needs ~0.5 s or more), release to fire.
+- ping: one call-out your bot teammates obey; on yourself it calls for a pass.
+- Skating is momentum: at full speed you need about 5 m to stop. Arrive slowly
+  where you mean to defend, and stay off the boards (a crash staggers you).
 - Without the puck: check (stick check: lifts an opponent's stick), lift, hit
   (a body check: press as you arrive), block (kneel into a shot).
 
@@ -73,12 +77,15 @@ INPUT_PROPS = {
     "move_to": {"type": "array", "items": {"type": "number"},
                 "description": "Push toward this point [x, z] instead; no push inside `arrive`."},
     "arrive": {"type": "number", "description": "Radius for move_to, metres (default 0.6)."},
+    "stop": {"type": "boolean",
+             "description": "With move_to: brake in time to be standing at the point. Without "
+                            "it you arrive at whatever speed you built and glide on past."},
     "cursor": {"type": "array", "items": {"type": "number"},
                "description": "Cursor at a fixed point on the ice [x, z]."},
     "cursor_off": {"type": "array", "items": {"type": "number"},
                    "description": "Cursor at an offset [dx, dz] from your body, riding with it."},
     "cursor_on": {"description": "Cursor tracking \"puck\", \"net\" (the one you attack), "
-                                 "\"own_net\", or a skater id.",
+                                 "\"own_net\", \"me\", or a skater id.",
                   "type": ["string", "integer"]},
     "brake": {"type": "boolean"},
     "stance": {"type": "boolean"},
@@ -87,11 +94,15 @@ INPUT_PROPS = {
     "pass": {"type": "boolean", "description": "Quick pass on the first tick."},
     "power": {"type": "number", "description": "Wrister power 0..1 (default 1)."},
     "loft": {"type": "integer", "description": "0 flat, 1 low, 2 mid, 3 high."},
-    "check": {"type": "boolean", "description": "Stick check, held."},
+    "check": {"type": "boolean",
+              "description": "Stick check. The attempt is the press: one held from an earlier "
+                             "call is not pressed again, so let go for a call to try again."},
     "lift": {"type": "boolean", "description": "Stick lift, held."},
     "hit": {"type": "boolean", "description": "Body check, held."},
     "block": {"type": "boolean", "description": "Kneel to block a shot."},
     "fight": {"type": "boolean", "description": "Drop-the-gloves press on the first tick."},
+    "ping": {"type": "boolean",
+             "description": "Smart ping on the first tick, at whatever the cursor is on."},
 }
 INPUT_KEYS = tuple(INPUT_PROPS)
 
@@ -99,7 +110,7 @@ UNTIL_PROP = {
     "type": "array", "items": {"type": "string"},
     "description": "Stop early on any of: \"possession\" (you gain or lose the puck), "
                    "\"phase\" (goal, whistle, faceoff), \"carrier\" (anyone's possession "
-                   "changes), \"arrive\" (move_to reached), \"live\" (movement unlocked), "
+                   "changes), \"arrive\" (move_to reached), \"live\" (movement unlocked), \"playing\" (the puck in play), "
                    "\"puck_within:<metres>\". Default [\"phase\", \"possession\"]; [] never stops early.",
 }
 VIEW_PROPS = {
@@ -151,10 +162,10 @@ TOOLS = [
     {
         "name": "skate_to",
         "description": "Skate toward a point until you arrive (or the usual early stops). "
-                       "You arrive carrying speed; brake separately to stop.",
+                       "You arrive carrying speed unless stop is set.",
         "inputSchema": {"type": "object", "required": ["to"], "properties": {
             "to": {"type": "array", "items": {"type": "number"}, "description": "[x, z]"},
-            "arrive": INPUT_PROPS["arrive"],
+            "arrive": INPUT_PROPS["arrive"], "stop": INPUT_PROPS["stop"],
             "max_seconds": {"type": "number", "description": "Default 4."},
             "cursor": INPUT_PROPS["cursor"], "cursor_off": INPUT_PROPS["cursor_off"],
             "cursor_on": INPUT_PROPS["cursor_on"], "stance": INPUT_PROPS["stance"],
@@ -187,9 +198,25 @@ TOOLS = [
         }},
     },
     {
+        "name": "ping",
+        "description": "The smart ping: one team call-out the bots obey, picked by what you "
+                       "point at and who has the puck. \"me\": pass to me / I'm open. The "
+                       "carrying teammate: shoot. Another teammate: get open / pick him up / "
+                       "get the puck. The opposing carrier: get him. Another opponent: cover "
+                       "him. \"puck\" when loose: get the puck. A bare point: over there. "
+                       "It costs a moment of blade control: the cursor goes to the target for "
+                       "the call and comes back.",
+        "inputSchema": {"type": "object", "properties": {
+            "on": {"description": "\"me\" (default), \"puck\", a skater id, or [x, z].",
+                   "type": ["string", "integer", "array"]},
+            "move": INPUT_PROPS["move"], "move_to": INPUT_PROPS["move_to"],
+            **VIEW_PROPS,
+        }},
+    },
+    {
         "name": "wait",
         "description": "Let dead time pass with no input (an intro, a replay, a period break) "
-                       "until movement unlocks or a faceoff is about to drop.",
+                       "until the puck is in play or a faceoff is about to drop.",
         "inputSchema": {"type": "object", "properties": {
             "max_seconds": {"type": "number", "description": "Default 60."},
             "before_drop": {"type": "number",
@@ -246,6 +273,18 @@ class Game:
     def running(self):
         return self._sock is not None or self._connect()
 
+    def _keep_replays(self):
+        """The game records each match under its user data, which the next launch
+        (or this server's exit) throws away: the recordings move out first."""
+        if not self._user_data:
+            return
+        kept = os.path.join(LOG_DIR, "replays")
+        for folder, _dirs, files in os.walk(self._user_data):
+            for name in files:
+                if name.endswith(".mreplay"):
+                    os.makedirs(kept, exist_ok=True)
+                    shutil.move(os.path.join(folder, name), os.path.join(kept, name))
+
     def _refresh_class_cache(self, godot):
         """A headless run reads the class cache as it stands, so one older than a
         script resolves a newer `class_name` as undeclared (run-gut.sh does the same)."""
@@ -270,6 +309,7 @@ class Game:
         else:
             # `call` outlives this process, so its user data has a fixed home.
             self._user_data = os.path.join(LOG_DIR, "user_data")
+            self._keep_replays()
             shutil.rmtree(self._user_data, ignore_errors=True)
             os.makedirs(self._user_data)
         env = dict(os.environ, XDG_DATA_HOME=self._user_data, APPDATA=self._user_data)
@@ -329,6 +369,9 @@ class Game:
             except subprocess.TimeoutExpired:
                 self._proc.kill()
             self._proc = None
+        if not self._own:
+            self._user_data = os.path.join(LOG_DIR, "user_data")
+        self._keep_replays()
         if self._user_data and self._own:
             shutil.rmtree(self._user_data, ignore_errors=True)
             self._user_data = None
@@ -394,7 +437,7 @@ def tool_step(game, a):
 
 
 def tool_skate_to(game, a):
-    spec = {k: a[k] for k in ("arrive", "cursor", "cursor_off", "cursor_on", "stance",
+    spec = {k: a[k] for k in ("arrive", "stop", "cursor", "cursor_off", "cursor_on", "stance",
                               "check", "hit") if k in a}
     spec["move_to"] = a["to"]
     until = a.get("until", ["phase", "possession"])
@@ -441,9 +484,21 @@ def tool_shoot(game, a):
     return _merge(first, _step(game, release, 20, ["phase"]))
 
 
+def tool_ping(game, a):
+    on = a.get("on", "me")
+    spec = dict(_aim(on), ping=True)
+    for k in ("move", "move_to"):
+        if k in a:
+            spec[k] = a[k]
+    first = _step(game, spec, 2, [])
+    back = {k: a[k] for k in ("move", "move_to") if k in a}
+    back["cursor_on"] = "puck"
+    return _merge(first, _step(game, back, 4, ["phase"]))
+
+
 def tool_wait(game, a):
     ticks = round(min(float(a.get("max_seconds", 60.0)), 300.0) * TICK_HZ)
-    return _run_long(game, {}, ticks, ["live", "drop_in:%g" % float(a.get("before_drop", 1.0))])
+    return _run_long(game, {}, ticks, ["playing", "drop_in:%g" % float(a.get("before_drop", 1.0))])
 
 
 def tool_end_match(game, _a):
@@ -454,7 +509,7 @@ def tool_end_match(game, _a):
 HANDLERS = {
     "new_match": tool_new_match, "observe": tool_observe, "step": tool_step,
     "skate_to": tool_skate_to, "pass_to": tool_pass_to, "shoot": tool_shoot,
-    "wait": tool_wait, "end_match": tool_end_match,
+    "ping": tool_ping, "wait": tool_wait, "end_match": tool_end_match,
 }
 
 

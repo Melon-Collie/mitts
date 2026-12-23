@@ -22,8 +22,12 @@ const _SCREEN_PX_PER_M: float = 40.0
 const _DEFAULT_CURSOR_AHEAD_M: float = 1.5
 const _DEFAULT_ARRIVE_M: float = 0.6
 const _HIT_RISE: float = 0.05
+# What a hockey stop from full speed took off in play (about 9.5 m/s in 0.8 s),
+# rounded down: a stop begun on it ends short of the spot, not past it.
+const _STOP_DECEL_M_S2: float = 10.0
+const _STOPPED_M_S: float = 0.5
 
-enum CursorMode { OFFSET, WORLD, PUCK, NET, OWN_NET, SKATER }
+enum CursorMode { OFFSET, WORLD, PUCK, NET, OWN_NET, SKATER, SELF }
 
 var _server := TCPServer.new()
 var _client: StreamPeerTCP = null
@@ -71,6 +75,8 @@ func _physics_process(_delta: float) -> void:
 	if _started:
 		_watch_tick()
 	if _ticks_left > 0:
+		if _ticks_run == 0 and bool(_spec.get("ping", false)):
+			_send_ping()
 		_ticks_left -= 1
 		_ticks_run += 1
 		_check_until()
@@ -311,6 +317,8 @@ func _adopt_cursor(spec: Dictionary) -> String:
 			_cursor_mode = CursorMode.NET
 		elif on is String and on == "own_net":
 			_cursor_mode = CursorMode.OWN_NET
+		elif on is String and on == "me":
+			_cursor_mode = CursorMode.SELF
 		else:
 			var id: int = int(on)
 			if not GameManager.get_players().has(id):
@@ -339,6 +347,8 @@ func _cursor_world() -> Vector3:
 			at = Vector3(0.0, 0.0, attack_z * GameRules.GOAL_LINE_Z)
 		CursorMode.OWN_NET:
 			at = Vector3(0.0, 0.0, -attack_z * GameRules.GOAL_LINE_Z)
+		CursorMode.SELF:
+			at = body
 		CursorMode.SKATER:
 			var rec: PlayerRecord = GameManager.get_players().get(_cursor_skater)
 			if rec != null and rec.skater != null:
@@ -357,11 +367,17 @@ func _make_input() -> InputState:
 		input.mouse_screen_pos = _screen_of(input.mouse_world_pos)
 		return input
 	var body: Vector3 = _me.skater.global_position
+	var stopping: bool = false
 	if _spec.has("move_to"):
 		var to: Vector3 = _xz(_spec["move_to"]) - Vector3(body.x, 0.0, body.z)
 		var arrive: float = float(_spec.get("arrive", _DEFAULT_ARRIVE_M))
+		var speed: float = Vector2(_me.skater.velocity.x, _me.skater.velocity.z).length()
 		if to.length() <= arrive:
 			_arrived = true
+			stopping = bool(_spec.get("stop", false)) and speed > _STOPPED_M_S
+		elif bool(_spec.get("stop", false)) \
+				and to.length() - arrive <= speed * speed / (2.0 * _STOP_DECEL_M_S2):
+			stopping = true
 		else:
 			input.move_vector = Vector2(to.x, to.z).normalized()
 	elif _spec.has("move"):
@@ -369,7 +385,7 @@ func _make_input() -> InputState:
 		input.move_vector = Vector2(m.x, m.z).limit_length(1.0)
 	input.mouse_world_pos = _cursor_world()
 	input.mouse_screen_pos = _screen_of(input.mouse_world_pos)
-	input.brake = bool(_spec.get("brake", false))
+	input.brake = bool(_spec.get("brake", false)) or stopping
 	input.stance_held = bool(_spec.get("stance", false))
 	input.block_held = bool(_spec.get("block", false))
 	input.hit_held = bool(_spec.get("hit", false))
@@ -414,9 +430,13 @@ func _check_until() -> void:
 			_stop_reason = "phase:" + _phase_name(phase)
 		elif c == "live" and not locked:
 			_stop_reason = "live"
+		elif c == "playing" and (phase == GamePhase.Phase.PLAYING
+				or phase == GamePhase.Phase.FACEOFF):
+			_stop_reason = "playing"
 		elif c == "carrier" and GameManager.get_puck_carrier_peer_id() != _last_carrier:
 			_stop_reason = "carrier_changed"
-		elif c == "arrive" and _arrived:
+		elif c == "arrive" and _arrived and not (bool(_spec.get("stop", false))
+				and Vector2(_me.skater.velocity.x, _me.skater.velocity.z).length() > _STOPPED_M_S):
 			_stop_reason = "arrived"
 		elif c.begins_with("drop_in:") and GameManager.is_faceoff_prep() \
 				and GameManager.faceoff_time_until_drop() <= float(c.trim_prefix("drop_in:")):
@@ -431,6 +451,18 @@ func _check_until() -> void:
 	_had_puck = has_puck
 	_last_phase = phase
 	_last_carrier = GameManager.get_puck_carrier_peer_id()
+
+
+# The smart ping reads the cursor of the input this tick applied, so it goes
+# once the step's first tick has run.
+func _send_ping() -> void:
+	var pings: SmartPingCoordinator = GameManager.get("_pings") as SmartPingCoordinator
+	if pings == null:
+		return
+	var res: PingRules.Resolution = pings.call("_resolve_local")
+	_event({"ev": "i_pinged", "call": PingRules.Type.keys()[res.type] if res != null else "nothing"})
+	GameManager.begin_smart_ping()
+	GameManager.end_smart_ping(true)
 
 
 # ── Events ───────────────────────────────────────────────────────────────────
@@ -455,6 +487,13 @@ func _wire_events() -> void:
 		_event({"ev": "penalty", "id": peer_id, "foul": foul}))
 	GameManager.fight_challenged.connect(func(a: int, b: int) -> void:
 		_event({"ev": "fight_challenge", "from": a, "to": b}))
+	var pings: SmartPingCoordinator = GameManager.get("_pings") as SmartPingCoordinator
+	if pings != null:
+		pings.bot_ordered.connect(func(team_id: int, ping_type: int, pinger: int, _target: int,
+				obeyer: int, _pos: Vector3) -> void:
+			if pinger == _me.peer_id and obeyer != -1:
+				_event({"ev": "bot_obeys_ping", "team": team_id, "bot": obeyer,
+						"call": PingRules.Type.keys()[ping_type]}))
 	GameManager.game_over.connect(func() -> void: _event({"ev": "game_over"}))
 	# The reel after a goal is dead time for a player who cannot watch it.
 	GameManager.replay_started.connect(func() -> void: GameManager.request_local_skip_vote())

@@ -298,7 +298,10 @@ same call from a shell against a game left running between calls, and
 `... tools` lists them. Your skater goes through `LocalController.input_source`
 with the pad's committed wrister power, so everything a human's input can do is
 there and nothing else is; you see positions, not pixels
-(`tools/claude_play_runner.gd`; the game's log goes to `.preview/claude_play/`).
+(`tools/claude_play_runner.gd`; the game's log goes to `.preview/claude_play/`,
+and each match's `.mreplay` recording to `replays/` under it, which is how the
+user watches what you did). `ping` is the smart ping, the one way to ask the
+bots for anything.
 Each tick spends its real 1/90 s, because the bots' reaction delays read
 `SimClock`, which is held while the game waits on you. It is a playtester, not a
 measurement: use it to try a mechanic, hunt an exploit or reproduce a bug from a
