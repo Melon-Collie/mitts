@@ -6803,6 +6803,10 @@ func end_smart_ping(send: bool) -> void:
 		_pings.end(send)
 
 
+func is_smart_ping_held() -> bool:
+	return _pings != null and _pings.is_held()
+
+
 func _on_smart_ping_received(sender_peer_id: int, ping_type: int,
 		target_peer_id: int, world_pos: Vector3) -> void:
 	if _pings != null:

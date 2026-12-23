@@ -58,10 +58,15 @@ func begin() -> void:
 	_preview.open()
 
 
+# A press here is being previewed and has not been sent or called off.
+func is_held() -> bool:
+	return is_instance_valid(_preview) and _preview.is_open()
+
+
 # The ping key up. `send` false calls it off (a menu took the screen), and a
 # release that no press here began is not a ping.
 func end(send: bool) -> void:
-	if not is_instance_valid(_preview) or not _preview.is_open():
+	if not is_held():
 		return
 	_preview.close()
 	if not send:

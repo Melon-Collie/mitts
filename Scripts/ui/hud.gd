@@ -251,6 +251,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# owns the gating). A menu taking the screen calls a held one off, and the pad's
 	# button (rebindable, PlayerPrefs.pad_button) is left to the menu while one
 	# is open: the D-pad navigates it.
+	# Cancel (Escape, pad B) calls a held one off too, and is spent on that: the
+	# release that follows finds nothing to send, and no menu opens.
+	if event.is_action_pressed(&"ui_cancel") and GameManager.is_smart_ping_held():
+		GameManager.end_smart_ping(false)
+		get_viewport().set_input_as_handled()
+		return
 	var pad_ping: bool = InputDeviceTracker.is_gamepad_active() \
 			and event is InputEventJoypadButton \
 			and (event as InputEventJoypadButton).button_index == PlayerPrefs.pad_button("smart_ping")

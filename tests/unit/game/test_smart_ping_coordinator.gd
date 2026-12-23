@@ -103,6 +103,23 @@ func test_a_release_no_press_began_sends_nothing() -> void:
 	assert_signal_not_emitted(NetworkManager, "smart_ping_received")
 
 
+func test_a_held_ping_called_off_is_not_sent_by_its_release() -> void:
+	_cursor = SPOT
+	watch_signals(NetworkManager)
+	# The preview is the scene's child, and a GUT run has no scene.
+	var scene := Node.new()
+	get_tree().root.add_child(scene)
+	get_tree().current_scene = scene
+	_pings.begin()
+	assert_true(_pings.is_held())
+	_pings.end(false)
+	assert_false(_pings.is_held())
+	_pings.end(true)
+	assert_signal_not_emitted(NetworkManager, "smart_ping_received")
+	get_tree().current_scene = null
+	scene.free()
+
+
 # ── The host's order ─────────────────────────────────────────────────────────
 
 func test_the_nearest_bot_is_ordered_and_says_so() -> void:
