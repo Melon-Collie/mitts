@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the crowd's cheer, ooh and boo takes from the recordings in
+# Builds the crowd's cheer, ooh, boo and roar takes from the recordings in
 # Sounds/crowd/sources/ (which Godot does not import). The recordings are of
 # different crowds in different rooms, so no take is one of them alone.
 #
@@ -8,11 +8,14 @@
 # Each ooh is the crowd's shocked reaction with the gasp laid on its front,
 # always under the crowd. Each boo is the booing with the groan's
 # disappointment under it, so it starts as a let-down and turns on the call.
+# Each roar is the front of a cheer take with the shocked reaction in it: a
+# burst at a hit that is over almost as it starts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=Sounds/crowd/sources
 OUT=Sounds/crowd
 CHEER_S=6.5
+ROAR_S=2.3
 
 # take, then a "source:dB:delay_ms" for each layer, the lead first
 cheer() {
@@ -44,6 +47,13 @@ boo() {
     -ar 48000 -ac 1 "$OUT/boo_0$1.wav"
 }
 
+# take, the cheer take it is cut from, the shock's level against it (dB)
+roar() {
+  ffmpeg -hide_banner -loglevel error -y -i "$OUT/cheer_0$2.wav" -i "$SRC/shock.wav" -filter_complex \
+    "[1:a]volume=$3dB[s];[0:a][s]amix=inputs=2:duration=first:normalize=0,atrim=0:$ROAR_S,afade=t=out:st=0.9:d=1.4" \
+    -ar 48000 -ac 1 "$OUT/roar_0$1.wav"
+}
+
 cheer 1  1:0:0  2:-7:90   3:-9:40   4:-6:140  5:-8:60
 cheer 2  2:0:0  3:-6:120  4:-8:30   5:-7:100  1:-9:70
 cheer 3  3:0:0  4:-7:60   5:-9:110  1:-6:150  2:-9:20
@@ -60,3 +70,11 @@ boo 2 -6 150
 boo 3 -3 300
 
 python3 tools/normalize_sfx.py --apply "$OUT"/cheer_0?.wav "$OUT"/ooh_0?.wav "$OUT"/boo_0?.wav
+
+# Cut from the mastered cheers, so after them.
+roar 1 1 -6
+roar 2 2 -3
+roar 3 3 0
+roar 4 4 -4
+
+python3 tools/normalize_sfx.py --apply "$OUT"/roar_0?.wav
