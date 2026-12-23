@@ -601,6 +601,14 @@ func _observe() -> Dictionary:
 	return out
 
 
+# The game has one state for a wrister's wind-up and for the swing at a loose
+# puck a skater does not have; the second reads as its own name here.
+static func _state_name(state: int, carrying: bool) -> String:
+	if state == SkaterStateMachine.State.WRISTER_AIM and not carrying:
+		return "SWINGING"
+	return SkaterStateMachine.State.keys()[state]
+
+
 func _skater_row(rec: PlayerRecord, carrying: bool) -> Dictionary:
 	var s: Skater = rec.skater
 	var facing: Vector2 = s.get_facing()
@@ -612,7 +620,7 @@ func _skater_row(rec: PlayerRecord, carrying: bool) -> Dictionary:
 		"vel": [snappedf(s.velocity.x, 0.1), snappedf(s.velocity.z, 0.1)],
 		"facing": [snappedf(facing.x, 0.01), snappedf(facing.y, 0.01)],
 		"blade": _p2(s.get_blade_contact_global()),
-		"state": SkaterStateMachine.State.keys()[rec.controller.get_shot_state()],
+		"state": _state_name(rec.controller.get_shot_state(), carrying),
 	}
 	if carrying:
 		row["puck"] = true
