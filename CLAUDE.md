@@ -74,8 +74,9 @@ instantiated all over it, and render if the rig's shape is what changed. Trivial
 (`PhysicsMaterial`, simple `StandardMaterial3D`) are safe to author directly —
 3–5 lines, no cross-references; the UID line is optional.
 
-**You can run the GUT test suite headless, and you can render the arena bowl, the
-skater rig, the kits and the menus and HUD offscreen; you cannot play the game.** Use
+**You can run the GUT test suite headless, you can render the arena bowl, the
+skater rig, the kits and the menus and HUD offscreen, and you can play a match
+against bots, blind and one command at a time (*To PLAY a match* below).** Use
 `.claude/hooks/run-gut.sh` (wraps `godot --headless -s res://addons/gut/gut_cmdln.gd`,
 honoring `.gutconfig.json`). Pass `gut_cmdln` flags through, e.g.
 `-gdir=res://tests/unit/state`. A bare run is the default tier (`tests/unit/`);
@@ -284,6 +285,24 @@ already paused. Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.
+
+**To PLAY a match, take a seat in one.** `tools/claude_play_mcp.py` is an MCP
+server (`.mcp.json` registers it as `mitts-play`) that seats you as one skater in
+a headless offline match against bots, or alone in free play (`practice`). The
+sim stands still between tool calls: `step` holds one `InputState`'s worth of
+input (a push direction, a cursor on the ice, the buttons) for a stretch of game
+time and returns where everyone is and what happened, as numbers and an optional
+text map; `skate_to`, `pass_to`, `shoot` and `wait` are built on it. Without the
+MCP loaded, `python3 tools/claude_play_mcp.py call <tool> '<json>'` makes the
+same call from a shell against a game left running between calls, and
+`... tools` lists them. Your skater goes through `LocalController.input_source`
+with the pad's committed wrister power, so everything a human's input can do is
+there and nothing else is; you see positions, not pixels
+(`tools/claude_play_runner.gd`; the game's log goes to `.preview/claude_play/`).
+Each tick spends its real 1/90 s, because the bots' reaction delays read
+`SimClock`, which is held while the game waits on you. It is a playtester, not a
+measurement: use it to try a mechanic, hunt an exploit or reproduce a bug from a
+description, and stage anything you need to count.
 
 A render answers *how it reads*; it does not answer *whether two placements
 agree*. When the question is the second one — does the sleeve stay inside the
