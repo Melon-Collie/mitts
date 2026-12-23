@@ -83,6 +83,40 @@ stride off the passer's defender then catches it as safely as one across the
 ice, his spot is worth what the passer's is, and the carrier hands the puck
 sideways under the same stick (`test_pass_inherits_pressure.gd`).
 
+## The score and the clock reweigh the currency, never the plays
+
+The currency is odds of scoring, ours less theirs, and at most scores and times
+the two halves are worth the same. `AIGameSituation` reads when they are not.
+Every tier reads it alike.
+
+**Behind, a goal against costs less than a goal for gains.** `concede_weight` is
+that ratio in win odds: each side's remaining goals are Poisson at the match's
+own scoring rate (blended with a prior), a level finish counts half, and the
+weight is what one more against takes off our odds over what one more for adds.
+It is 1 level, falls toward 0 as a deficit runs out of time, and is held at 1
+ahead: a side protecting a lead is not modelled. It multiplies the cost half
+where the compete subtracts one — the carrier's `turnover_cost` and
+`counter_exposure_cost`, SUPPORT's counter-rush cost — so a trailing side's
+riskier feeds, carries and stations are the same argmax over a cheaper loss.
+Never add a "desperation" bonus to a play, and never lower a bar for it: the
+bars are what the puck is worth to us, which a deficit does not change.
+
+**Nothing carries over the horn.** A period ends on a faceoff, so a possession
+is worth only what it pays out before then: `payout_share`, the odds its shot is
+away by the horn when that shot comes at a steady rate
+(`POSSESSION_PAYOUT_TAU_S`). The carrier's commit scales everything that keeps
+the puck by it (carry, drive-in, pass, dump, the hold for a feed) and the two
+giveaway bars with them, since the bars are the puck's worth. The clock it is
+read on is the period's less a shot's own release and flight from where he
+stands: whatever the puck is kept for still has to cross the line, and read on
+the whole clock a carry toward the net out-values the shot until the horn. The shot now is
+the one play that is not a possession: it keeps its whole value while it can
+cross the line in time and is worth nothing once it cannot. A planned release
+he cannot reach in time is no plan.
+
+The host fills both onto the snapshot (`WorldSnapshot.period_left_s`,
+`concede_weight_by_team`); with no clock running both read as no effect.
+
 ## Difficulty rides three independent axes
 
 `BotSkillProfile` splits every tier knob onto one of three axes. Keeping them
@@ -1398,6 +1432,9 @@ takes the whole class down and every static call on it from every file at once.
     `AITipField.odds`):
     read at the nearest spot, a body's place snapped ~2.5 m as the carrier
     crossed into the next one, and the net front re-picked on every snap.
+  - `game_situation.gd` (`AIGameSituation`) — the scoreboard and the clock:
+    what a goal against costs a side behind, and how much of a possession pays
+    out before the horn;
 - `action_scoring.gd` (`AIActionScoring`) holds the shot and pass reads on the
   value seam, the xG stat, position value, the races and turnover pricing.
 - `carry_space.gd` (`AICarrySpace`) holds the carrier's room to operate:

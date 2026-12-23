@@ -600,7 +600,7 @@ func _carry_on_value(ctx: RoleContext, m1: int, our_goalie: Vector3,
 				_rollout2.reach_vel(m, reach, start), t1 + t2, caps, dest_arrival,
 				_path_end_arrival(ctx) if m == m1 else NAN) \
 				* AIActionScoring.delay_discount(t2), path2)
-		var lost: float = _rollout2.lost_ceiling(m, start, reach, ctx.attacking_goal_pos)
+		var lost: float = _rollout2.lost_ceiling(m, start, reach, ctx.attacking_goal_pos, ctx.concede_weight)
 		if AICarrierField.kept_ceiling(worth, -1.0, lost) <= best:
 			continue
 		var safety: float = _keep.along(ctx, _rollout2, m, start, _scratch_opponents_ply2, reach,

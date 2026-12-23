@@ -1378,6 +1378,8 @@ func _build_role_context(snapshot: WorldSnapshot, self_pos: Vector3,
 	# Every ctx field below is re-stamped every build: the instance is reused, and
 	# a stale field would carry another match's, brain's or tick's value.
 	ctx.zone_entry_blocked = _teammate_must_tag_up(snapshot)
+	ctx.period_left_s = snapshot.period_left_s
+	ctx.concede_weight = snapshot.concede_weight_by_team[_team_id]
 	if _current_strategy != null:
 		ctx.strong_x = _current_strategy.strong_x()
 		ctx.carrier_lane = _current_strategy.carrier_lane()

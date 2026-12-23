@@ -91,8 +91,8 @@ static func _settle_handicap(value: float, penalty: float) -> float:
 # the shot now beats the carry by `keep_margin`. The plan says when, never
 # whether: a shot the read from here puts under the giveaway bar stays under it.
 static func planned_shot_score(due: int, shoot_score: float, carry_score: float,
-		keep_margin: float, settle_penalty: float) -> float:
-	if due > 0 and _settle_handicap(shoot_score, settle_penalty) > SHOT_MIN_VALUE:
+		keep_margin: float, settle_penalty: float, shot_bar: float = SHOT_MIN_VALUE) -> float:
+	if due > 0 and _settle_handicap(shoot_score, settle_penalty) > shot_bar:
 		return maxf(shoot_score, carry_score)
 	if due == 0 and shoot_score <= carry_score * keep_margin:
 		return -INF
@@ -901,12 +901,30 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 		last_carry_anchor = _field.drive_in_reached
 		carry_move = -1
 
+	# Everything that keeps the puck is worth the share of it the period has
+	# left to pay out, and the bars, which are what the puck is worth, with it:
+	# what is left once a shot's own time is taken off, since whatever it is kept
+	# for must still cross the line. The shot now is worth all of itself or, too
+	# late to cross, nothing.
+	var spare_s: float = ctx.period_left_s - _shot_time(ctx, puck_now)
+	var paid_share: float = AIGameSituation.payout_share(spare_s)
+	var dump_score: float = _phase_dump_score
+	if paid_share < 1.0:
+		carry_score *= paid_share
+		raw_carry_score *= paid_share
+		drive_in_value *= paid_share
+		best_pass_score *= paid_share
+		dump_score *= paid_share
+		if spare_s < 0.0:
+			shoot_score = minf(shoot_score, 0.0)
+	var shot_bar: float = SHOT_MIN_VALUE * paid_share
+	var pass_min: float = PASS_MIN_VALUE * paid_share
+
 	# Hysteresis on FIRE intents only, proportional (positive scores only) so
 	# stickiness scales with the score instead of swamping the small-score
 	# defensive-zone regime. Never give CARRY a bonus: stand-still's shot branch
 	# IS the raw shoot-now score, so a bonus would lift it above fire on every
 	# re-eval and the bot would never fire.
-	var dump_score: float = _phase_dump_score
 	if intended_action == INTENT_SHOOT and shoot_score > 0.0:
 		shoot_score *= 1.0 + AIActionScoring.ACTION_HYSTERESIS_MARGIN_FRAC
 	elif intended_action == INTENT_DUMP and _dumping_in:
@@ -928,8 +946,10 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	var best_shot_intent: int = INTENT_SHOOT
 	var settle_penalty: float = _settle_penalty(ctx)
 	var due: int = _plan_release(ctx)
+	if due >= 0 and paid_share < 1.0 and not _reaches_before_the_horn(ctx, _planned_release):
+		due = -1
 	best_shot_score = planned_shot_score(due, shoot_score, carry_score, keep_margin,
-			settle_penalty)
+			settle_penalty, shot_bar)
 
 	# Retention is hopeless only when BOTH reads of keeping the puck fail, because each is blind
 	# where the other sees: the raw carry is one beat ahead and cannot see the
@@ -955,14 +975,14 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# _settle_penalty).
 	var fire_score: float = -INF
 	var fire_intent: int = best_shot_intent
-	if _settle_handicap(best_shot_score, settle_penalty) > SHOT_MIN_VALUE:
+	if _settle_handicap(best_shot_score, settle_penalty) > shot_bar:
 		fire_score = best_shot_score
 	# A pass is weighed against keeping the puck, so a carrier who would lose it
 	# where he stands has that loss off the bar, up to the whole bar: what is left
 	# is his settle doubt's raise, or nothing, which is what a search that found
 	# no pass returns.
-	var pass_bar: float = PASS_MIN_VALUE / maxf(1.0 - settle_penalty, 0.001) \
-			- clampf(-keep_value, 0.0, PASS_MIN_VALUE)
+	var pass_bar: float = pass_min / maxf(1.0 - settle_penalty, 0.001) \
+			- clampf(-keep_value, 0.0, pass_min)
 	if best_pass_score > pass_bar and best_pass_score > fire_score:
 		fire_score = best_pass_score
 		fire_intent = INTENT_PASS
@@ -987,7 +1007,7 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# When the play arrives the live pass scoring converges on it and fire wins
 	# the tie.
 	var keep_prob: float = current_safety
-	var hold_value: float = (_pass.developing_feed_value(ctx)
+	var hold_value: float = (_pass.developing_feed_value(ctx) * paid_share
 			* keep_prob * AIActionScoring.delay_discount(_hold_elapsed_s))
 
 	lead_score = maxf(maxf(maxf(fire_score, carry_score), hold_value),
@@ -1122,6 +1142,25 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 		protect_offset = _carry.shield_offset
 	if new_intent != INTENT_DUMP:
 		_dumping_in = false
+
+
+# How long a shot pressed now takes to cross the goal line: the pull to its
+# hold, the release, and the flight from `puck_now` at full pace.
+func _shot_time(ctx: RoleContext, puck_now: Vector3) -> float:
+	return _shoot_now_pull_s + ctx.self_shot_lookahead_s \
+			+ puck_now.distance_to(ctx.attacking_goal_pos) \
+					/ maxf(ctx.self_wrister_shot_speed, 0.001)
+
+
+# Whether the carrier, at the pace he has, is at `point` with a shot's time
+# still on the period's clock.
+func _reaches_before_the_horn(ctx: RoleContext, point: Vector3) -> bool:
+	var vel := Vector3(ctx.self_velocity.x, 0.0, ctx.self_velocity.z)
+	var to_point: float = maxf((point - ctx.self_pos).dot(vel), 0.0) \
+			/ maxf(vel.length_squared(), _PLAN_CLOCK_MIN_SPEED_SQ)
+	return to_point + ctx.self_shot_lookahead_s \
+			+ point.distance_to(ctx.attacking_goal_pos) \
+					/ maxf(ctx.self_wrister_shot_speed, 0.001) <= ctx.period_left_s
 
 
 # The rip for a net-front teammate to tip: an alternative aim of the same fire

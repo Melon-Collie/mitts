@@ -384,6 +384,9 @@ func _stabilize_snapshot(src: WorldSnapshot) -> void:
 	ws.fouls_called = src.fouls_called
 	ws.puck_in_play = src.puck_in_play
 	ws.short_handed_team_id = src.short_handed_team_id
+	ws.period_left_s = src.period_left_s
+	ws.concede_weight_by_team[0] = src.concede_weight_by_team[0]
+	ws.concede_weight_by_team[1] = src.concede_weight_by_team[1]
 	ws.host_timestamp = src.host_timestamp
 	if src.puck_state != null:
 		_worker_puck.copy_from(src.puck_state)

@@ -179,6 +179,13 @@ var man_down: bool = false
 # We have more skaters on the ice than they do (TeamStrategyView.man_up).
 var man_up: bool = false
 
+# Seconds of play left in the period (WorldSnapshot.period_left_s); INF with no
+# clock running.
+var period_left_s: float = INF
+# What a goal against costs us next to a goal for (AIGameSituation.concede_weight):
+# under 1 only behind on the scoreboard with the game running out.
+var concede_weight: float = 1.0
+
 # ── 5v5 position identity ────────────────────────────────────────────────────
 # Latched match team size (TeamBrain.team_size). Gates the 5v5-only reads.
 var team_size: int = GameRules.DEFAULT_TEAM_SIZE
