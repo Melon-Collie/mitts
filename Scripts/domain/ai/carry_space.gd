@@ -161,6 +161,17 @@ static func reach_clearance(
 	return worst
 
 
+# How far short of `point` a defender's body at `pos` moving at `vel` is `time`
+# from now, skating to it the whole time on reach_clearance's kinematics: 0 when
+# he makes it.
+static func body_gap(point: Vector3, time: float, pos: Vector3, vel: Vector3,
+		caps: AISkaterCaps) -> float:
+	return maxf(0.0, _reach_clearance_one(point.x, point.z, time, time, pos.x, pos.z,
+			vel.x, vel.z, caps.max_accel if caps != null else MANEUVER_ACCEL_M_S2, 0.0,
+			caps.max_speed if caps != null else AIArrival.SKATER_REF_SPEED_M_S,
+			caps.lateral_grip if caps != null else 1.0))
+
+
 # Whether a man at `pos` moving at `vel` is chasing a carry from `from` to `to`:
 # behind where it starts along it and skating its way, so where it ends is where
 # he is going and he is on it the whole window, never coasting past it. One
@@ -185,8 +196,14 @@ static func _reach_clearance_one(point_x: float, point_z: float, time: float,
 		lateral_grip: float = 1.0) -> float:
 	var tau: float = maxf(0.0, minf(time, w) - EVADE_REACTION_S)
 	var coast: float = time - tau
-	return _committed_clearance(point_x, point_z, tau, ox + vx * coast, oz + vz * coast,
-			vx, vz, accel, stick, vmax, lateral_grip)
+	var committed: float = _committed_clearance(point_x, point_z, tau, ox + vx * coast,
+			oz + vz * coast, vx, vz, accel, stick, vmax, lateral_grip)
+	# Never further off than where his momentum alone has him: the shed is priced
+	# as time standing still, and a man going by the point at speed sheds nothing
+	# to be near it.
+	var gx: float = point_x - (ox + vx * time)
+	var gz: float = point_z - (oz + vz * time)
+	return minf(committed, sqrt(gx * gx + gz * gz) - stick)
 
 
 # _reach_clearance_one for a defender who brakes his run from his read instead of

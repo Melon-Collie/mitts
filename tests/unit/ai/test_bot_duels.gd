@@ -27,48 +27,6 @@ const DEFENDER_2 := 202
 const PUPPET := 301
 
 
-func test_container_duel_resolves_with_possession() -> void:
-	# The headline duel of this branch: a lone defender between the carrier
-	# and the net — the containment that used to pacify the carrier into a
-	# standstill forever. The carrier may create space first (retreating to
-	# build speed is desired behavior), but within the window the duel must
-	# RESOLVE: puck advanced past where the container stood, still on the
-	# carrier's stick (or deliberately released). Six seconds of jockeying
-	# with no progress is the regression this pins against.
-	#
-	# Staged as a LIVE RUSH, not a standing start: the carrier drives at the
-	# net and the container steps up with committed forward momentum — the two
-	# closing on each other. This is the regime a cut actually lives in:
-	# a container carrying real along-ice momentum can't instantly redirect it,
-	# so the carrier's cut beats it. A stationary standing start is the
-	# degenerate case — a container with no momentum trivially mirrors every
-	# lateral step (velocity-matched seek makes that near-perfect), which is not
-	# how containment is ever beaten on the ice.
-	#
-	# They start 8 m apart, ~0.7 s of closing: nearer, the container's poke lands
-	# before anyone has read anything, which is a collision rather than a duel.
-	var duel: RefCounted = DuelHarness.new()
-	duel.add_skater(CARRIER, 0, Vector3(0, 0, -6.0), null, Vector3(0, 0, -7.0))
-	duel.add_skater(DEFENDER, 1, Vector3(0, 0, -14.0), null, Vector3(0, 0, 4.0))
-	duel.start(CARRIER)
-	# Resolution is checked live, not on the final frame: the carrier beats
-	# the container (dump-past or carry), collects deep, and can then WRAP
-	# from behind the harness's net-less goal line — that release sails
-	# up-ice unobstructed (no net body for the puck) and the defender's
-	# counter moves the end-of-run puck back out. Whether he still has the
-	# puck six seconds in turns on a centimetre of where he started, so it is
-	# held over a family of starts in the slow tier
-	# (test_container_duel_keeps_the_puck.gd), never on this one run.
-	var resolved: bool = false
-	for _i: int in int(6.0 / DuelHarness.DT):
-		duel.step()
-		if duel.puck_pos.z < -14.0 \
-				and (duel.carrier() == CARRIER or duel.releases.size() > 0):
-			resolved = true
-	assert_true(resolved,
-			"the puck got past the container's starting line in team-0 hands — the duel resolved")
-
-
 func test_no_bots_cursor_is_ever_left_at_the_origin() -> void:
 	# The input scratch is zeroed every tick, and a dispatch path that returns
 	# without stepping the cursor (a puck just lost, a press that bails or

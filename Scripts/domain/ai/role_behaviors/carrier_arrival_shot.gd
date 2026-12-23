@@ -41,11 +41,22 @@ var end_value: float = NAN
 var _start_value: float = NAN
 
 
-# `candidate` reached at `arrive_vel` after `local_time`, read from `from_pos`
-# against the defence `opps` projected to then.
+# value's defence: each man where he best contests the shot (_contest).
+static var _contested: Array[Vector3] = []
+
+
+# `candidate` reached at `arrive_vel` after `local_time`, read from `from_pos`.
+# A shot now is read against the defence `opps_now`; one after a carry, against
+# each defender as near its line to the net as he can skate by then from where
+# he is: never where his present velocity would carry him, which has a man
+# closing on the carrier out of the lane he is skating into.
 static func value(field: AICarrierField, ctx: RoleContext, candidate: Vector3,
 		arrive_vel: Vector3, local_time: float, from_pos: Vector3,
-		opps: Array[Vector3]) -> float:
+		opps_now: Array[Vector3]) -> float:
+	var opps: Array[Vector3] = opps_now
+	if local_time > 0.0:
+		_contest(field, candidate, ctx.attacking_goal_pos, local_time)
+		opps = _contested
 	# The shot on arrival is held as the shoot-now sweep would hold it
 	# (arrival_hold_wait): at that hold's pace and keep odds, with any pull the
 	# carry is too short for waited out in the wind-up the keeper races.
@@ -95,6 +106,29 @@ static func value(field: AICarrierField, ctx: RoleContext, candidate: Vector3,
 				atan2(tracked_goalie.x - cand_release.x, tracked_goalie.z - cand_release.z),
 				local_time, arrive_vel, AIShotOdds.History.CARRIED)
 	return score / samples
+
+
+# Fills _contested: every defender as near the line from `at` to `goal` as his
+# body gets in `time` from where he is now (AICarrySpace.body_gap).
+static func _contest(field: AICarrierField, at: Vector3, goal: Vector3, time: float) -> void:
+	_contested.clear()
+	var line: Vector3 = goal - at
+	line.y = 0.0
+	var len_sq: float = line.length_squared()
+	for i: int in field.opponents.size():
+		var pos: Vector3 = field.opponents[i]
+		var on_line: Vector3 = at
+		if len_sq > 0.0001:
+			on_line = at + line * clampf((pos - at).dot(line) / len_sq, 0.0, 1.0)
+		var off: Vector3 = pos - on_line
+		off.y = 0.0
+		var dist: float = off.length()
+		if dist < 0.001:
+			_contested.append(pos)
+			continue
+		var gap: float = AICarrySpace.body_gap(on_line, time, pos, field.opponent_vels[i],
+				field.opponent_caps[i])
+		_contested.append(on_line + off * (gap / dist))
 
 
 # The best shot on the way along rolled move `m` of `roll` from `from` (moving at
@@ -157,7 +191,6 @@ func best_on_path(field: AICarrierField, ctx: RoleContext, roll: AICarryRollout,
 				best_is_last = false
 				continue
 			var tq: float = lerpf(prev_t, t, f)
-			field.project_opponents(t_from + tq, opps)
 			var raw: float = value(field, ctx, q, prev_vel.lerp(v, f), t_from + tq, ctx.self_pos,
 					opps)
 			if k == reach and i == subs:

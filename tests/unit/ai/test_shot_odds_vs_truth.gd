@@ -76,8 +76,8 @@ func _fill_read(g: GoalieNetworkState, t: PackedStringArray, at: int) -> void:
 
 
 func _sigma_m(c: Cell) -> float:
-	return AIShotOdds.REFERENCE_SPREAD_RAD \
-			* maxf(Vector2(c.release.x, c.release.z - GOAL_Z).length(), 0.5)
+	return AIShotOdds.crossing_sigma_m(c.release, Vector3(0.0, 0.0, GOAL_Z),
+			AIShotOdds.REFERENCE_SPREAD_RAD)
 
 
 func _truth(c: Cell) -> float:

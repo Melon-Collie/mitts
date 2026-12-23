@@ -262,7 +262,8 @@ var dump_lofted: bool = false
 # 1 = pull the puck fully to the seam). The weight is the safety the shield
 # buys: the seam's clearance less the forward spot's, so it is nonzero only when
 # the forward puck is covered AND a safer seam exists. Zeroed while
-# ctx.protects_the_puck is false and on possession loss. Refreshed every re-eval;
+# ctx.protects_the_puck is false and on possession loss. A carry move won on its
+# shielded keep odds sets both to that hold, whole. Refreshed every re-eval;
 # staleness between re-evals is absorbed by the body-relative offset and the
 # mouse motion smoothing.
 var protect_offset: Vector3 = Vector3.ZERO
@@ -1116,6 +1117,9 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 		new_intent = INTENT_CARRY
 
 	intended_action = new_intent
+	if new_intent == INTENT_CARRY and carry_move >= 0 and _carry.shield_offset != Vector3.ZERO:
+		protect_gain = 1.0
+		protect_offset = _carry.shield_offset
 	if new_intent != INTENT_DUMP:
 		_dumping_in = false
 

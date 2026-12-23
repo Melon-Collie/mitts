@@ -767,6 +767,13 @@ not price. While the carrier has no break (`RoleContext.numbers_up` false):
   ordinary one, and one forward goes with him (`LANE_L`, in their zone
   `NET_FRONT`); the pair still holds our line.
 
+- **Nobody chases it either, unless he wins it.** The loose-puck chase
+  overrides a role, so the elected chaser a man down leaves a puck in their
+  zone that a man of theirs can play no later than he can
+  (`AILoosePuckChase.beaten_in_their_zone`), and holds his post. Left to the
+  election, the killer who cleared it skated the length of the ice after his
+  own clear.
+
 `tests/slow/ai/test_penalty_kill_clear.gd` runs a pressured killer in his
 corner, one alone up high and one free in the neutral zone.
 
@@ -1237,7 +1244,9 @@ And the cap is on width the defender would ADD: speed he already
 carries across, the way he is sent, he keeps, because braking it spends the push
 the depth needs.
 `tests/slow/ai/test_nz_turnover_recovery.gd` scores this against the best a body
-could do: a straight-line retreat on the same ramp.
+could do, a straight-line retreat on the same ramp, with the carrier on a fixed
+line; `tests/instruments/ai/test_rush_defence_sweep.gd` prints the same starts
+against a bot carrier.
 
 **But never the middle.** Depth before width is for a defender already between
 the carrier's line to our net and the middle of the ice. One the middle is open
@@ -1463,7 +1472,9 @@ reaches back into what remains.
     `AIGoalieModel.GOALIE_HOME_M` the net is empty.
   - **Odds are at one placement scatter** (`REFERENCE_SPREAD_RAD`): a property
     of the chance, not the shooter (a wobblier tier misses more of the same
-    shots). First contact is the outcome: rebounds and screens are not in it
+    shots). It is an angle, so along the goal line it widens with the range
+    and with how sharply the shot meets the line
+    (`AIShotOdds.crossing_sigma_m`). First contact is the outcome: rebounds and screens are not in it
     (#785), so a clean shot from range against a set keeper is worth ~0. The
     carrier's compete credits a shot that reaches the net with its rebound
     (`score_shoot_value`'s `rebound_credit`: `AIActionScoring.with_rebound`),
@@ -1579,6 +1590,31 @@ reaches back into what remains.
     the puck on the back hip against any checker in front — on neither a shot nor
     a pass. A beaten / behind man is filtered out (`PROTECT_SCREEN_BEHIND_M`), so
     the carrier squares up the instant it clears its man.
+  - **A rolled move is priced with the puck where the hands will hold it**
+    (`AICarrierRolledKeep`): presented toward the net while that carry is sure,
+    else the best of presented and each shielded hold — the carry-handle swung
+    a half or the whole of the protect aim's swing
+    (`AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG`) to either side, held off the
+    boards and the goal line as the cursor is. A move is read at one hold from
+    end to end, against every man, the least swing winning a tie, and the
+    swing out to a whole-swing hold is read where it passes the half swing:
+    the blade goes round the front of the body, on the side a man in front
+    of him is. A move won
+    on a shielded hold publishes it (`AICarrierCarrySearch.shield_offset`) and
+    the carrier's protect read takes it whole while his intent is the carry,
+    so the stick goes where the move was priced. A move whose worth is a shot
+    on the way is the shielded carry or the planned release, whichever is
+    worth more, never both: the release leaves the presented puck. Never price
+    the moves presented alone: a defender riding goal-side of the carrier is
+    on the presented puck's side, every move reads as a certain loss from a
+    stick and a half out, and with nothing left to compare but the turnover's
+    cost the carrier skates to the corner, the cheapest ice to lose it on
+    (`tests/instruments/ai/test_container_duel_sweep.gd` reports it). Never price the shield without
+    holding it: the carrier then skates past the man behind a shield his stick
+    has not put up. And never aim the hold off the nearest man sample by
+    sample: between two men the nearest changes mid-move, the priced puck
+    jumps from one side of the body to the other, and each side is held out
+    to the man the other hides it from.
   - **Every answer to pressure is a rolled move.** The carry search prices its
     hard cuts and its BRAKE (the stop that lets a committed checker's sweep fly
     past) by the same rollout as every other input; no separate maneuver
@@ -1614,7 +1650,11 @@ reaches back into what remains.
   forechecker reaching for the puck has his blade a metre nearer the lane than
   his body, and a stick on the puck plays it through the windup, so the first
   metres of a pass out past him are his. Only a pick his body can hold the stick at counts
-  (`AISkaterCaps.max_blade_reach`). **Our own men are on the lane too**
+  (`AISkaterCaps.max_blade_reach`), skated to on the arrival clock his body's
+  own block is read on (`AILaneReach.holds`): never at a constant closing
+  speed, which has a standing man a metre and a half over in the time his
+  acceleration gives a third of one. `test_feed_past_a_defender.gd` sets the
+  read against live defenders. **Our own men are on the lane too**
   (`AICarrierPassSearch._mate_take`): the pickup takes whoever's blade the path
   crosses, meant for him or not, and a mate a feed comes to goes to play it, so
   each in play is read on the same arrival clock, the receiver aside. What a mate
@@ -1764,6 +1804,11 @@ reaches back into what remains.
   a tactical rule, as the one-way valve is, read off their own rush read of our
   attack (`TeamBrain.their_rush_read`, `AIRushRead` filled from their side, so
   a backchecker on our hip counts as a man back exactly as he does for our D).
+  It counts only our men who are going (`AIRushRead.is_outnumbered`: the
+  carrier, a man ahead of the puck, a man behind it skating at their net): a
+  man standing behind the puck is defended as a late arrival but is not in a
+  break, or a carrier standing in his own end with his team at his crease
+  reads a 4-on-3.
   It stands in for what the possession read cannot price yet: a man taking a
   feed at their line is valued as one man carrying in, blind to the defender
   having to choose, so an odd-man rush reads as cheap as an even one (#892).
@@ -1933,7 +1978,7 @@ reaches back into what remains.
   `AICarryRollout`'s seven held inputs, skated a second toward it through the
   movement physics, the facing rule and the body's containment, and priced on
   where that leaves him — the arrival value there or the destination's carried
-  on, × the keep odds along the rolled path (`_rolled_safety`), − the strip
+  on, × the keep odds along the rolled path (`AICarrierRolledKeep.along`), − the strip
   cost. The chosen input is the carrier's stick until the next re-eval: what is
   priced is what is skated. Never price a near move by a straight line and a
   closed-form clock — that is what let a carrier plan spots it could not reach.

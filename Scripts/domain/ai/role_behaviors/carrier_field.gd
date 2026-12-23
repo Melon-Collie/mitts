@@ -151,8 +151,7 @@ func fill(ctx: RoleContext) -> void:
 			opponent_caps.append(ctx.caps_by_peer.get(peer_id))
 			opponents_release.append(AITrajectory.predict_at(
 					s.position, s.velocity, AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S))
-			opponent_blades_release.append(
-					Vector3(s.blade_contact_world.x, 0.0, s.blade_contact_world.z))
+			opponent_blades_release.append(AIBotMechanics.blade_on_ice(s))
 		else:
 			our_defenders.append(s.position)
 			our_defender_caps.append(ctx.caps_by_peer.get(peer_id))

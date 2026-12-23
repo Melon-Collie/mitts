@@ -172,7 +172,7 @@ static func _spots() -> Array[Vector2]:
 # `spread` radians from `release`.
 static func _odds_at(patterns: PackedStringArray, li: int, i: int, spread: float,
 		release: Vector3, goal: Vector3) -> float:
-	var sigma_m: float = spread * maxf(Vector2(release.x, release.z - goal.z).length(), 0.5)
+	var sigma_m: float = AIShotOdds.crossing_sigma_m(release, goal, spread)
 	return AIShotOdds.interval_odds(
 			AIShotOdds.decode_intervals(patterns[AIShotOdds.LOFTS.size() + li]),
 			AIShotOdds.aim_x(i), sigma_m)
@@ -199,10 +199,10 @@ func test_report_the_shot_value_at_the_spots_bots_fire_from() -> void:
 			var keeper := Vector3(gs.position_x, 0.0, gs.position_z)
 			var stance: int = AIShotOdds.stance_of(gs, goal)
 			var live: float = AIShotValue.now(release, goal, keeper, gs.velocity_x, stance,
-					gs.rotation_y)
+					gs.rotation_y, AIShotOdds.History.CARRIED)
 			var pick := AIShotOdds.Pick.new()
 			AIShotOdds.pick_shot_now(release, goal, keeper, gs.velocity_x, stance, pick,
-					gs.rotation_y)
+					gs.rotation_y, null, AIShotOdds.History.CARRIED)
 			var patterns: PackedStringArray = s.open_set(stage, false, false)
 			var li: int = maxi(AIShotOdds.LOFTS.find(pick.loft), 0)
 			var pi: int = 0

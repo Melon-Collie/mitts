@@ -117,6 +117,12 @@ const WRISTER_SHOT_SPEED_M_S: float = GameRules.DEFAULT_WRISTER_POWER_MAX_M_S
 # puck tight along the boards.
 const CARRY_BLADE_WALL_MARGIN_M: float = GameRules.DEFAULT_BLADE_LENGTH_M
 
+# How far off the play line the protect aim may swing the body. Facing chases
+# the carry cursor, so aiming straight at a seam on the far hip spins the carrier
+# out of the play; capped at side-on, the body turns just enough to interpose and
+# the blade's ~157° reach cone extends to the seam from there. Feel tunable.
+const CARRY_PROTECT_MAX_TURN_DEG: float = 90.0
+
 # The stick a bot's input skates. A bot's brake means stop, while its stick still
 # names where it is steering; slow, under the brake, that stick would make the
 # stop a shuffle (SkaterMovementRules.is_shuffle), which a bot decides on only
@@ -128,3 +134,12 @@ static func braked_stick(stick: Vector2, brake: bool, velocity: Vector3,
 	if brake and Vector2(velocity.x, velocity.z).length() <= SkaterMovementRules.SHUFFLE_MAX_SPEED:
 		return Vector2.ZERO
 	return stick
+
+
+# Where `s` has his blade on the ice. A state that publishes none is read with
+# the stick held out in front of him, not at the origin.
+static func blade_on_ice(s: SkaterNetworkState) -> Vector3:
+	if s.blade_contact_world != Vector3.ZERO:
+		return Vector3(s.blade_contact_world.x, 0.0, s.blade_contact_world.z)
+	return Vector3(s.position.x + s.facing.x * STICK_HELD_M, 0.0,
+			s.position.z + s.facing.y * STICK_HELD_M)

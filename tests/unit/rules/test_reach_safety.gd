@@ -380,3 +380,49 @@ func test_reach_safety_calibration_snapshot() -> void:
 	snap.record("wall-pinned carrier, defender 1.5 m off", wall[0])
 	snap.record("open-ice carrier, defender 1.5 m off", wall[1])
 	snap.verify(self)
+
+
+# ── Never further off than his coast has him ─────────────────────────────────
+
+# reach_clearance of a puck at the origin `t` from now against one defender.
+func _clearance(pos: Vector3, vel: Vector3, t: float) -> float:
+	var opps: Array[Vector3] = [pos]
+	var vels: Array[Vector3] = [vel]
+	return AICarrySpace.reach_clearance(Vector3.ZERO, t, opps, vels)
+
+
+# How far his stick is from the origin `t` from now if he only coasts.
+func _coast_clearance(pos: Vector3, vel: Vector3, t: float) -> float:
+	return (pos + vel * t).length() - AICarrySpace.EVADE_STICK_REACH_M
+
+
+func test_a_chaser_whose_coast_reaches_the_puck_is_on_it() -> void:
+	# Two metres behind at 9 m/s, a third of a second on: his momentum alone has
+	# his body a metre past the puck. Priced as shedding that speed to turn onto
+	# the point, he read as over a metre clear of it.
+	var pos := Vector3(0, 0, 2.0)
+	var vel := Vector3(0, 0, -9.0)
+	assert_lt(_clearance(pos, vel, 0.33), 0.0, "the puck is inside his stick")
+
+
+func test_no_defender_reads_further_off_than_his_coast() -> void:
+	var cases: Array = [
+		[Vector3(0, 0, 2.0), Vector3(0, 0, -9.0)],
+		[Vector3(1.0, 0, 3.0), Vector3(0, 0, -8.0)],
+		[Vector3(-2.0, 0, 4.0), Vector3(3.0, 0, -7.0)],
+		[Vector3(3.0, 0, 0), Vector3(-6.0, 0, 0)],
+		[Vector3(2.0, 0, 2.0), Vector3.ZERO],
+	]
+	for c: Array in cases:
+		for t: float in [0.2, 0.33, 0.5, 1.0]:
+			assert_lte(_clearance(c[0], c[1], t), _coast_clearance(c[0], c[1], t) + SLACK,
+					"from %s at %s, %.2f s on" % [c[0], c[1], t])
+
+
+func test_the_coast_bound_leaves_a_man_skating_away_as_far_as_he_is() -> void:
+	# The bound only ever lowers a read: a man leaving the puck is no nearer it
+	# for coasting, and his pursuit back is what prices him.
+	var pos := Vector3(0, 0, 3.0)
+	var vel := Vector3(0, 0, 8.0)
+	assert_lt(_clearance(pos, vel, 0.5), _coast_clearance(pos, vel, 0.5),
+			"turning back has him nearer than coasting away does")

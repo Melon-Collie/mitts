@@ -1056,3 +1056,34 @@ func test_a_stagger_inside_its_band_costs_the_race_nothing() -> void:
 	var down: SkaterNetworkState = _skater(Vector3(2, 0, 0))
 	down.knockdown_timer = 0.7
 	assert_almost_eq(AILoosePuckChase.out_of_play_s(down), 0.7, 0.0001)
+
+
+# ── A team a man down: a puck in their zone is chased only when won ──────────
+
+# A puck lying at `puck`, us at `me` (defending +Z, so their zone is -Z), one of
+# theirs standing at `him`.
+func _beaten_in_their_zone(puck: Vector3, me: Vector3, him: Vector3) -> bool:
+	var snap := WorldSnapshot.new()
+	snap.puck_state = PuckNetworkState.new()
+	snap.puck_state.position = puck
+	snap.puck_state.velocity = Vector3.ZERO
+	snap.skater_states[1] = _skater(me)
+	snap.skater_states[2] = _skater(him)
+	return AILoosePuckChase.beaten_in_their_zone(snap, me, Vector3.ZERO, REF, 0,
+			{1: 0, 2: 1}, {}, 1.0)
+
+
+func test_a_puck_in_their_zone_a_man_of_theirs_reaches_first_is_beaten() -> void:
+	# He is standing, not running it: he has the whole chase to set off in.
+	assert_true(_beaten_in_their_zone(Vector3(0, 0, -20), Vector3(0, 0, -5),
+			Vector3(3, 0, -14)))
+
+
+func test_a_puck_in_their_zone_we_reach_first_is_not_beaten() -> void:
+	assert_false(_beaten_in_their_zone(Vector3(0, 0, -20), Vector3(0, 0, -14),
+			Vector3(3, 0, 5)))
+
+
+func test_a_puck_short_of_their_line_is_never_beaten_this_way() -> void:
+	assert_false(_beaten_in_their_zone(Vector3(0, 0, -2), Vector3(0, 0, 8),
+			Vector3(1, 0, -3)))

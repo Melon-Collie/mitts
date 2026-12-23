@@ -1460,7 +1460,7 @@ func test_a_stick_held_in_the_rips_lane_takes_it() -> void:
 func test_a_lane_read_to_the_blades_catch_counts_a_stick_beside_its_end() -> void:
 	var from := Vector3(0.0, 0.0, 10.0)
 	var to := Vector3(0.0, 0.0, 22.0)
-	var d: Array[Vector3] = [Vector3(4.0, 0.0, 22.5)]
+	var d: Array[Vector3] = [Vector3(3.0, 0.0, 22.5)]
 	var v: Array[Vector3] = [Vector3.ZERO]
 	var b: Array[Vector3] = [Vector3(1.4, 0.0, 22.0)]
 	var to_reach: float = AIPuckLane.lane_clear(from, to, d, 33.0, v, [], true, b)

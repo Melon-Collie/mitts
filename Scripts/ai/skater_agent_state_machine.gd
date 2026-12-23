@@ -3730,9 +3730,11 @@ func _lead_intercept(self_pos: Vector3, self_vel: Vector3, puck_pos: Vector3,
 			AILoosePuckChase.race_playable_time(puck_pos, puck_vel))
 	# A puck passing within a stride of our stick is played where the stick first
 	# gets on it: the set-up margin prices settling a fast puck, and waiting for
-	# it chases a pass down the lane past the man it is going to.
+	# it chases a pass down the lane past the man it is going to. The stick is
+	# read at all the arm holds it out to, as the carrier's lane read has it
+	# (AIPuckLane.lane_clear): at less, a feed he can reach goes by him.
 	t = minf(t, AILoosePuckChase.reach_meet_time(traj, puck_pos, puck_vel,
-			self_pos, self_vel, cap, _blade_reach, true, true))
+			self_pos, self_vel, cap, _poke_reach - GameRules.POKE_RADIUS_M, true, true))
 	# The TIME is reach-aware; the steering target is not pulled back onto the
 	# reach circle. Where the blade can first touch the puck is the right answer
 	# to "am I in this race"; the body should still drive at the meeting point
@@ -3818,6 +3820,11 @@ func _should_chase_loose_puck(snapshot: WorldSnapshot, self_pos: Vector3) -> boo
 	# role positioning, where the CHASE slot pre-contains the pickup.
 	var self_state: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
 	var self_vel: Vector3 = self_state.velocity if self_state != null else Vector3.ZERO
+	# A man down, a puck in their zone is chased only when it is won.
+	if _current_strategy != null and _current_strategy.man_down() \
+			and AILoosePuckChase.beaten_in_their_zone(snapshot, self_pos, self_vel,
+					_self_max_speed, _team_id, _team_id_by_peer, _caps_by_peer, _own_goal_dir):
+		return false
 	return not AILoosePuckChase.loose_puck_race_lost(
 			snapshot, self_pos, self_vel, _self_max_speed,
 			_team_id, _team_id_by_peer, _caps_by_peer, _peer_id, _own_goal_dir)
