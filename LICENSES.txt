@@ -1,9 +1,10 @@
 ================================================================================
-MITTS — THIRD-PARTY SOFTWARE NOTICES AND LICENSES
+MITTS — THIRD-PARTY NOTICES AND LICENSES
 ================================================================================
 
-Mitts is built with open-source software. This file contains the copyright
-notices and license terms the game is required (and glad) to pass along.
+Mitts is built with open-source software and a few sounds shared under open
+licenses. This file contains the copyright notices and license terms the game
+is required (and glad) to pass along.
 
 Contents:
   1. Godot Engine
@@ -12,6 +13,7 @@ Contents:
   4. Steamworks SDK redistributables
   5. GUT (Godot Unit Test)
   6. Fonts
+  7. Sounds
   A. MIT License (full text)
   B. Apache License, Version 2.0 (full text)
   C. SIL Open Font License, Version 1.1 (full text)
@@ -112,6 +114,28 @@ Big Shoulders Display
 
 Both fonts are licensed under the SIL Open Font License, Version 1.1
 (see Appendix C).
+
+
+--------------------------------------------------------------------------------
+7. Sounds
+--------------------------------------------------------------------------------
+
+Three of the game's sounds are adapted from recordings shared under the
+Creative Commons Attribution 4.0 International license
+(https://creativecommons.org/licenses/by/4.0/). Each was edited for use in the
+game.
+
+Menu select
+  "Select - Impact Organic UI Bright.wav" by ryusa
+  (https://freesound.org/s/467603/)
+
+Slapshot
+  "Plastic Bang.wav" by djahren
+  (https://freesound.org/s/84803/)
+
+Puck pickup
+  "Mechanical Plastic Click 11" by SmallConfusion
+  (https://freesound.org/s/751089/)
 
 
 ================================================================================
