@@ -1,0 +1,49 @@
+#!/bin/bash
+# Builds the crowd's cheer and ooh takes from the recordings in
+# Sounds/crowd/sources/ (which Godot does not import). The recordings are of
+# different crowds in different rooms, so no take is one of them alone.
+#
+# Each cheer is all four recordings at once, a different one leading and the
+# rest under it at their own levels and delays: one building, four ways.
+# Each ooh is the crowd's shocked reaction with the gasp laid on its front,
+# always under the crowd.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SRC=Sounds/crowd/sources
+OUT=Sounds/crowd
+CHEER_S=6.5
+
+# take, then a "source:dB:delay_ms" for each layer, the lead first
+cheer() {
+  local take=$1; shift
+  local inputs=() graph="" mix="" n=0
+  for layer in "$@"; do
+    IFS=: read -r src db delay <<< "$layer"
+    inputs+=(-i "$SRC/cheer_$src.wav")
+    graph+="[$n:a]volume=${db}dB,adelay=${delay}:all=1[l$n];"
+    mix+="[l$n]"
+    n=$((n + 1))
+  done
+  ffmpeg -hide_banner -loglevel error -y "${inputs[@]}" -filter_complex \
+    "${graph}${mix}amix=inputs=$n:duration=longest:normalize=0,atrim=0:$CHEER_S,afade=t=out:st=4:d=2.5" \
+    -ar 48000 -ac 1 "$OUT/cheer_0$take.wav"
+}
+
+# take, the gasp's level against the crowd (dB), its delay (ms)
+ooh() {
+  ffmpeg -hide_banner -loglevel error -y -i "$SRC/shock.wav" -i "$SRC/gasp.wav" -filter_complex \
+    "[1:a]volume=$2dB,adelay=$3:all=1[g];[0:a][g]amix=inputs=2:duration=first:normalize=0" \
+    -ar 48000 -ac 1 "$OUT/ooh_0$1.wav"
+}
+
+cheer 1  1:0:0  2:-7:90   3:-9:40   4:-6:140
+cheer 2  2:0:0  3:-6:120  4:-8:30   1:-9:70
+cheer 3  3:0:0  4:-7:60   1:-6:150  2:-9:20
+cheer 4  4:0:0  1:-8:110  2:-6:50   3:-7:160
+
+ooh 1 -12 0
+ooh 2 -9 60
+ooh 3 -6 20
+ooh 4 -3 90
+
+python3 tools/normalize_sfx.py --apply "$OUT"/cheer_0?.wav "$OUT"/ooh_0?.wav

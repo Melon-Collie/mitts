@@ -4,7 +4,7 @@
 # stand-in by taking its file name; further takes are <reaction>_02.wav on.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SRC=Sounds/crowd/cheer_01.wav
+SRC=Sounds/crowd/sources/cheer_1.wav
 OUT=Sounds/crowd
 
 cut() {  # name, filter chain
