@@ -892,7 +892,7 @@ func _on_connected_to_server() -> void:
 			SteamManager.get_app_build_id(), PlayerPrefs.shot_power_sensitivity,
 			PlayerPrefs.worn_tape_code(), PlayerPrefs.skin_tone,
 			PlayerPrefs.worn_gear_style_code(), PlayerPrefs.preferred_position,
-			Titles.coerce(PlayerPrefs.equipped_title))
+			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats)
 	client_connected.emit()
 
 func _on_connection_failed() -> void:
@@ -1049,6 +1049,7 @@ func reset() -> void:
 	_peer_ping_ms.clear()
 	_peer_rtt_ema_ms.clear()
 	_host_pings_out.clear()
+	_peers_not_sharing_stats.clear()
 	_peer_shot_sensitivity.clear()
 	_last_smart_ping_ms.clear()
 	_peer_loss_rates.clear()
@@ -1305,7 +1306,8 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		tape_code: int = StickTapeConfig.DEFAULT_CODE,
 		skin_tone: int = SkinToneRegistry.DEFAULT_INDEX,
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE,
-		preferred_position: int = 0, title_id: String = "") -> void:
+		preferred_position: int = 0, title_id: String = "",
+		shares_stats: bool = true) -> void:
 	if not is_host:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1360,6 +1362,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	_peer_titles[sender_id] = Titles.coerce(title_id)
 	_peer_positions[sender_id] = clampi(preferred_position, 0,
 			PlayerRules.POSITION_NAMES.size() - 1)
+	_note_stat_sharing(sender_id, shares_stats)
 	# Seed the host-measured RTT immediately instead of waiting up to a full
 	# _PING_INTERVAL (2 s): until the first sample lands, claim-stamp
 	# plausibility runs on the conservative 150 ms no-sample fallback — a
@@ -2734,6 +2737,43 @@ func request_player_ready(is_ready: bool) -> void:
 @rpc("authority", "reliable")
 func notify_player_ready(peer_id: int, is_ready: bool) -> void:
 	player_ready_changed.emit(peer_id, is_ready)
+
+# ── Stat sharing ──────────────────────────────────────────────────────────────
+# The host uploads the match's shot log, every player's shots in it, so each
+# player's own choice about sharing has to reach the host: its own setting says
+# nothing for them. Kept past a disconnect, since the log outlives the player.
+var _peers_not_sharing_stats: Dictionary[int, bool] = {}
+
+
+func peer_shares_stats(peer_id: int) -> bool:
+	return not _peers_not_sharing_stats.has(peer_id)
+
+
+func _note_stat_sharing(peer_id: int, shares: bool) -> void:
+	if shares:
+		_peers_not_sharing_stats.erase(peer_id)
+	else:
+		_peers_not_sharing_stats[peer_id] = true
+
+
+# A client's setting changed mid-session. The host's own never travels: it
+# gates the whole upload (GameManager._report_match_end).
+func send_stat_sharing(shares: bool) -> void:
+	if is_host or is_offline_mode or multiplayer.multiplayer_peer == null \
+			or multiplayer.multiplayer_peer.get_connection_status() \
+			!= MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	request_stat_sharing.rpc_id(1, shares)
+
+
+@rpc("any_peer", "reliable")
+func request_stat_sharing(shares: bool) -> void:
+	if not is_host:
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(peer_id):
+		_note_stat_sharing(peer_id, shares)
+
 
 func send_player_ready(is_ready: bool) -> void:
 	if is_host:

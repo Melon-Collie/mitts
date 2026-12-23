@@ -108,6 +108,22 @@ func test_a_flood_of_lobby_requests_is_answered_only_up_to_the_cap() -> void:
 	NetworkManager._request_rate_count.erase(0)
 
 
+func test_a_peers_stat_sharing_choice_is_kept_and_can_change() -> void:
+	var peer: int = 515151
+	assert_true(NetworkManager.peer_shares_stats(peer), "a bot, or a peer never heard from")
+	NetworkManager._note_stat_sharing(peer, false)
+	assert_false(NetworkManager.peer_shares_stats(peer))
+	NetworkManager._note_stat_sharing(peer, true)
+	assert_true(NetworkManager.peer_shares_stats(peer))
+
+
+func test_a_client_cannot_set_another_peers_stat_sharing() -> void:
+	# The handler takes the peer from the sender, and only a host hears it.
+	NetworkManager.is_host = false
+	NetworkManager.request_stat_sharing(false)
+	assert_true(NetworkManager.peer_shares_stats(0))
+
+
 func test_a_spectators_snapshot_ack_sets_its_baseline() -> void:
 	# A spectator sends no input batches; without its own ack it got whole
 	# snapshots every broadcast.
