@@ -48,6 +48,13 @@ signal local_player_impact(direction: Vector3, intensity: float)
 # (crowd reaction in ArenaStands) after the burst/sound fire in
 # _on_body_check_landed. `force` is the same VFX-scale impact force.
 signal body_check_broadcast(force: float)
+# The same credited check, live only, with the hitter's team: what the crowd
+# takes sides on.
+signal body_check_by_team(hitter_team_id: int, force: float)
+# A live puck met a goalie or the iron at `speed` (m/s), on every peer, once a
+# contact. Not emitted for a replayed one.
+signal goalie_stopped_puck(position: Vector3, speed: float)
+signal post_struck(position: Vector3, speed: float)
 # Fired (before faceoff_prep_announced) on the opening faceoff of a match —
 # game start and rematch, never mid-game stoppages. The opening prep window is
 # host-extended by `duration`, so listeners (camera sweep, HUD matchup card,
@@ -2499,6 +2506,7 @@ func _wire_sound_signals() -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_POST, pos, _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
 				if puck != null:
 					puck.fire_post_ping_vfx(spd)
+				post_struck.emit(pos, spd)
 				_local_post_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_net_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
@@ -2513,6 +2521,7 @@ func _wire_sound_signals() -> void:
 		puck_controller.predicted_goalie_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
+				goalie_stopped_puck.emit(pos, spd)
 				_local_goalie_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_blade_touch.connect(
 			func(pos: Vector3, spd: float, left_at: float) -> void:
@@ -2540,6 +2549,7 @@ func _wire_sound_signals() -> void:
 		func(_g: Goalie) -> void:
 			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, puck.get_puck_position(), _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
+			goalie_stopped_puck.emit(puck.get_puck_position(), spd)
 			_local_goalie_cue_at = NetworkManager.local_time()
 			if NetworkManager.is_host:
 				NetworkManager.send_goalie_hit_to_all(puck.get_puck_position(), spd)
@@ -2549,6 +2559,7 @@ func _wire_sound_signals() -> void:
 			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_POST, puck.get_puck_position(), _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
 			puck.fire_post_ping_vfx(spd)
+			post_struck.emit(puck.get_puck_position(), spd)
 			_local_post_cue_at = NetworkManager.local_time()
 			if NetworkManager.is_host:
 				NetworkManager.send_post_hit_to_all(puck.get_puck_position(), spd)
@@ -2582,13 +2593,15 @@ func _wire_sound_signals() -> void:
 			if _cue_is_echo(_local_post_cue_at):
 				return
 			SoundManager.play_world(SoundManager.Sound.PUCK_POST, pos, _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
+			post_struck.emit(pos, spd)
 			if puck != null:
 				puck.fire_post_ping_vfx(spd))
 	NetworkManager.goalie_hit_received.connect(
 		func(pos: Vector3, spd: float) -> void:
 			if _cue_is_echo(_local_goalie_cue_at):
 				return
-			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05))
+			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
+			goalie_stopped_puck.emit(pos, spd))
 	NetworkManager.deflection_received.connect(
 		func(pos: Vector3, spd: float, left_at: float) -> void:
 			if _own_touch_cue_is_echo(_local_touch_cue_at):
@@ -5069,6 +5082,7 @@ func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
 		SoundManager.play_world(SoundManager.Sound.BODY_CHECK, victim_rec.skater.global_position,
 				SkaterVFX.check_sound_volume_db(force), 0.08, SkaterVFX.check_sound_pitch_scale(force))
 	body_check_broadcast.emit(force)
+	body_check_by_team.emit(_registry.resolve_team_id_for_peer(hitter_peer_id), force)
 	play_boards_check(BoardCheckRules.contact(victim_rec.skater.global_position, hit_dir), force)
 	# The hitter's check-delivery body pose (shoulder drive through the contact)
 	# rides the same broadcast as the burst/thud so all three land the identical
