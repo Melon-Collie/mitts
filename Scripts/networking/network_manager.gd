@@ -859,6 +859,8 @@ func _on_peer_disconnected(id: int) -> void:
 	_claim_rate_count.erase(id)
 	_input_rate_window_start.erase(id)
 	_input_rate_count.erase(id)
+	_request_rate_window_start.erase(id)
+	_request_rate_count.erase(id)
 	# Notify all remaining clients so they remove the stale skater. Host-only:
 	# the transport relays peer disconnects to clients too, and a client
 	# attempting this authority RPC would just be refused with error spam.
@@ -945,6 +947,8 @@ func prepare_for_new_game() -> void:
 	_claim_rate_count.clear()
 	_input_rate_window_start.clear()
 	_input_rate_count.clear()
+	_request_rate_window_start.clear()
+	_request_rate_count.clear()
 	_input_timer = 0.0
 	state_delta = 1.0 / Constants.STATE_RATE
 	_state_tick_divisor = Constants.PHYSICS_TICK / Constants.STATE_RATE
@@ -1053,6 +1057,8 @@ func reset() -> void:
 	_claim_rate_count.clear()
 	_input_rate_window_start.clear()
 	_input_rate_count.clear()
+	_request_rate_window_start.clear()
+	_request_rate_count.clear()
 	_jitter_samples.clear()
 	_last_ws_arrival_time = -1.0
 	_pdv_floor = INF
@@ -1875,6 +1881,11 @@ var _claim_rate_window_start: Dictionary[int, float] = {}
 var _claim_rate_count: Dictionary[int, int] = {}
 var _input_rate_window_start: Dictionary[int, float] = {}
 var _input_rate_count: Dictionary[int, int] = {}
+# The lobby and vote requests are a click each, and the host answers most with a
+# reliable RPC to every peer, so one peer's flood is everyone's reliable channel.
+const _REQUEST_RATE_CAP_PER_S: int = 10
+var _request_rate_window_start: Dictionary[int, float] = {}
+var _request_rate_count: Dictionary[int, int] = {}
 
 
 func _rate_ok(peer_id: int, cap: int, window_start: Dictionary[int, float],
@@ -1888,6 +1899,11 @@ func _rate_ok(peer_id: int, cap: int, window_start: Dictionary[int, float],
 	var n: int = count.get(peer_id, 0) + 1
 	count[peer_id] = n
 	return n <= cap
+
+
+func _request_ok(peer_id: int) -> bool:
+	return _rate_ok(peer_id, _REQUEST_RATE_CAP_PER_S,
+			_request_rate_window_start, _request_rate_count)
 
 
 func send_pickup_claim(host_timestamp: float, interp_delay_ms: float,
@@ -2115,6 +2131,8 @@ func send_skip_replay_request() -> void:
 @rpc("any_peer", "reliable")
 func receive_skip_replay_request() -> void:
 	if not is_host or SimClock.is_held():
+		return
+	if not _request_ok(multiplayer.get_remote_sender_id()):
 		return
 	skip_replay_request_received.emit(multiplayer.get_remote_sender_id())
 
@@ -2656,6 +2674,8 @@ func receive_shot_events(data: Array) -> void:
 func request_slot_swap(new_team_id: int, new_slot: int) -> void:
 	if not is_host or SimClock.is_held():
 		return
+	if not _request_ok(multiplayer.get_remote_sender_id()):
+		return
 	slot_swap_requested.emit(multiplayer.get_remote_sender_id(), new_team_id, new_slot)
 
 @rpc("authority", "reliable")
@@ -2705,6 +2725,8 @@ func request_player_ready(is_ready: bool) -> void:
 	if not is_host:
 		return
 	var peer_id: int = multiplayer.get_remote_sender_id()
+	if not _request_ok(peer_id):
+		return
 	for remote_id: int in connected_peer_ids():
 		notify_player_ready.rpc_id(remote_id, peer_id, is_ready)
 	player_ready_changed.emit(peer_id, is_ready)
@@ -2724,7 +2746,7 @@ func send_player_ready(is_ready: bool) -> void:
 # pool via RematchVoteRules; the host acts on the outcome).
 @rpc("any_peer", "reliable")
 func request_rematch_vote(vote: int) -> void:
-	if not is_host:
+	if not is_host or not _request_ok(multiplayer.get_remote_sender_id()):
 		return
 	rematch_vote_requested.emit(multiplayer.get_remote_sender_id(), vote)
 
@@ -2876,6 +2898,8 @@ func request_color_vote(color_slot: int) -> void:
 	# Host receives a peer's vote, mirrors it locally, then fans out to all
 	# peers (including the sender) so everyone holds the same vote map.
 	var peer_id: int = multiplayer.get_remote_sender_id()
+	if not _request_ok(peer_id):
+		return
 	pending_color_votes[peer_id] = color_slot
 	for remote_id: int in connected_peer_ids():
 		notify_color_vote.rpc_id(remote_id, peer_id, color_slot)

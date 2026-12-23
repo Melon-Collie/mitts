@@ -95,6 +95,19 @@ func test_a_reordered_snapshot_is_stale_and_a_restarted_sequence_is_not() -> voi
 	assert_false(NetworkManagerScript.ws_seq_is_stale(5000, 0), "a new match's sequence")
 
 
+func test_a_flood_of_lobby_requests_is_answered_only_up_to_the_cap() -> void:
+	# Each ready toggle is a reliable RPC to every peer.
+	NetworkManager.is_host = true
+	NetworkManager._request_rate_window_start.erase(0)
+	NetworkManager._request_rate_count.erase(0)
+	for i: int in range(NetworkManager._REQUEST_RATE_CAP_PER_S * 3):
+		NetworkManager.request_player_ready(i % 2 == 0)
+	assert_signal_emit_count(NetworkManager, "player_ready_changed",
+			NetworkManager._REQUEST_RATE_CAP_PER_S)
+	NetworkManager._request_rate_window_start.erase(0)
+	NetworkManager._request_rate_count.erase(0)
+
+
 func test_a_spectators_snapshot_ack_sets_its_baseline() -> void:
 	# A spectator sends no input batches; without its own ack it got whole
 	# snapshots every broadcast.

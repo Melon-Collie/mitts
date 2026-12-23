@@ -137,6 +137,7 @@ func _post(url: String, body: Dictionary) -> void:
 func _fire(url: String, method: HTTPClient.Method, body: Variant) -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _headers: PackedStringArray, resp: PackedByteArray) -> void:
 		if code < 200 or code >= 300:
@@ -155,6 +156,7 @@ func _call_rpc(name: String, body: Dictionary, callback: Callable) -> void:
 	var url: String = "%s/rest/v1/rpc/%s" % [SupabaseConfig.URL, name]
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _headers: PackedStringArray, body_bytes: PackedByteArray) -> void:
 		if code == 200:
@@ -180,6 +182,7 @@ func _call_rpc(name: String, body: Dictionary, callback: Callable) -> void:
 func _fetch_array(url: String, callback: Callable) -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _headers: PackedStringArray, body_bytes: PackedByteArray) -> void:
 		if code == 200:

@@ -3836,7 +3836,10 @@ func _update_wrister_charge(input: InputState) -> void:
 	# camera-immune frame — pixel motion captures the player's mouse drag intent
 	# independent of camera lag, body rotation, or skater locomotion.
 	var intent_pos := Vector3(input.mouse_screen_pos.x, 0.0, input.mouse_screen_pos.y)
-	_aiming.tick_wrister_charge(intent_pos, input.delta, wrister_mouse_speed_smoothing)
+	# The tick's own length, never input.delta: on the host that is a float off
+	# the wire, and a tiny one turns the speed average into a sum.
+	_aiming.tick_wrister_charge(intent_pos, Constants.TICK_DURATION,
+			wrister_mouse_speed_smoothing)
 	# The ROM-clamped blade TARGET (closed-form project_blade, computed in
 	# apply_blade_from_mouse this tick) — deterministic, so host and client agree.
 	var blade_world: Vector3 = _ik.last_target_blade_world

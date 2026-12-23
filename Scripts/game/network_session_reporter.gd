@@ -92,6 +92,7 @@ func _purge_old_dumps() -> void:
 func _post(url: String, body: Dictionary) -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _hdrs: PackedStringArray, resp: PackedByteArray) -> void:
 		if code < 200 or code >= 300:

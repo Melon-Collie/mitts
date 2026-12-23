@@ -96,6 +96,7 @@ func _telemetry_snapshot(telemetry: NetworkTelemetry) -> Dictionary:
 func _post(url: String, body: Dictionary) -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	req.process_mode = Node.PROCESS_MODE_ALWAYS  # a report sent from a paused match
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _response_headers: PackedStringArray, resp: PackedByteArray) -> void:
