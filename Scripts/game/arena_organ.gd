@@ -114,9 +114,14 @@ func _kill_fade(index: int) -> void:
 		_fades[index] = null
 
 
+# The organist is the home team's: a visitors' goal gets no song, and its
+# faceoff is answered like any other stoppage.
 func _on_goal_scored(scoring_team: Variant, _scorer: String, _a1: String, _a2: String) -> void:
+	var team: Team = scoring_team as Team
+	if team == null or not CrowdReactionRules.is_home(team.team_id):
+		return
 	_after_goal = true
-	_goal_slot = (scoring_team as Team).color_slot if scoring_team is Team else 0
+	_goal_slot = team.color_slot
 
 
 func _on_skate_in_started(delay: float) -> void:

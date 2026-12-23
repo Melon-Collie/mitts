@@ -44,8 +44,18 @@ func test_the_prep_announcement_does_not_play_over_its_own_skate_in() -> void:
 	assert_true(_is_take_of(_sounding(), Cue.STAB), "the next prep is its own")
 
 
-func test_the_faceoff_after_a_goal_plays_the_scorers_song() -> void:
+func test_a_visitors_goal_gets_no_song() -> void:
 	var team := Team.new()
+	team.team_id = 1
+	team.color_slot = 4
+	GameManager.goal_scored.emit(team, "", "", "")
+	GameManager.faceoff_skate_in_started.emit(3.0)
+	assert_true(_is_take_of(_sounding(), Cue.STOPPAGE))
+
+
+func test_the_faceoff_after_a_home_goal_plays_the_home_teams_song() -> void:
+	var team := Team.new()
+	team.team_id = CrowdReactionRules.HOME_TEAM
 	team.color_slot = 4
 	GameManager.goal_scored.emit(team, "", "", "")
 	assert_null(_sounding(), "the horn and the cheer have the goal itself")
