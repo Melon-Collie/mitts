@@ -59,7 +59,13 @@ const AWAY_CHANCE_WEIGHT: float = 0.55
 
 
 static func path(reaction: Reaction, take: int) -> String:
-	return _PATH % [(Reaction.keys()[reaction] as String).to_lower(), take + 1]
+	return _PATH % [(Reaction.keys()[_voiced_as(reaction)] as String).to_lower(), take + 1]
+
+
+# Applause is the cheer's recordings at a lower level: a crowd pleased, not
+# a crowd on its feet, is the same crowd.
+static func _voiced_as(reaction: Reaction) -> Reaction:
+	return Reaction.CHEER if reaction == Reaction.APPLAUSE else reaction
 
 
 static func is_home(team_id: int) -> bool:

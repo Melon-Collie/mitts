@@ -3,8 +3,8 @@
 # Sounds/crowd/sources/ (which Godot does not import). The recordings are of
 # different crowds in different rooms, so no take is one of them alone.
 #
-# Each cheer is all four recordings at once, a different one leading and the
-# rest under it at their own levels and delays: one building, four ways.
+# Each cheer is all five recordings at once, a different one leading and the
+# rest under it at their own levels and delays: one building, five ways.
 # Each ooh is the crowd's shocked reaction with the gasp laid on its front,
 # always under the crowd.
 set -euo pipefail
@@ -36,10 +36,11 @@ ooh() {
     -ar 48000 -ac 1 "$OUT/ooh_0$1.wav"
 }
 
-cheer 1  1:0:0  2:-7:90   3:-9:40   4:-6:140
-cheer 2  2:0:0  3:-6:120  4:-8:30   1:-9:70
-cheer 3  3:0:0  4:-7:60   1:-6:150  2:-9:20
-cheer 4  4:0:0  1:-8:110  2:-6:50   3:-7:160
+cheer 1  1:0:0  2:-7:90   3:-9:40   4:-6:140  5:-8:60
+cheer 2  2:0:0  3:-6:120  4:-8:30   5:-7:100  1:-9:70
+cheer 3  3:0:0  4:-7:60   5:-9:110  1:-6:150  2:-9:20
+cheer 4  4:0:0  5:-6:80   1:-8:110  2:-6:50   3:-7:160
+cheer 5  5:0:0  1:-7:130  2:-9:30   3:-6:90   4:-8:50
 
 ooh 1 -12 0
 ooh 2 -9 60

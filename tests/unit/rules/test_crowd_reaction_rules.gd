@@ -124,3 +124,8 @@ func test_an_away_chance_swells_the_building_less() -> void:
 	assert_eq(CrowdReactionRules.chance_weight(HOME), 1.0)
 	assert_lt(CrowdReactionRules.chance_weight(AWAY), 1.0)
 	assert_gt(CrowdReactionRules.chance_weight(AWAY), 0.0)
+
+
+func test_applause_is_the_cheers_recordings_played_under_a_cheer() -> void:
+	assert_eq(CrowdReactionRules.path(Reaction.APPLAUSE, 0), CrowdReactionRules.path(Reaction.CHEER, 0))
+	assert_lt(CrowdReactionRules.level_db(Reaction.APPLAUSE, 1.0), CrowdReactionRules.level_db(Reaction.CHEER, 1.0))
