@@ -197,6 +197,15 @@ func strength(team_id: int, team_size: int) -> int:
 	return team_size - _serving_count(team_id)
 
 
+# The team with fewer skaters on the ice, -1 at even strength.
+func short_handed_team(team_size: int) -> int:
+	var home: int = strength(0, team_size)
+	var away: int = strength(1, team_size)
+	if home == away:
+		return -1
+	return 0 if home < away else 1
+
+
 # In the box: serving, or waiting to.
 func is_boxed(peer_id: int) -> bool:
 	var entry: Entry = _find(peer_id)

@@ -36,6 +36,7 @@ var _phase: int = -1
 var _replaying: bool = false
 var _replay_carrier_team: int = -1
 var _replay_after_goal: bool = false
+var _pk_clear := PkClearWatch.new()
 
 # A goal's cheer, the travelling fans' under a groan, and a save and a hit in
 # the scramble before it can all be sounding at once.
@@ -228,6 +229,10 @@ func _advance_energy(delta: float) -> void:
 			sustained = CrowdEnergyRules.is_sustaining_pressure(pos.z, carrier_team)
 			chance = CrowdEnergyRules.chance(pos.x, pos.z, carrier_team) \
 					* CrowdReactionRules.chance_weight(CrowdEnergyRules.threatening_team(pos.z))
+			if not _replaying:
+				_watch_for_a_pk_clear(pos.z, carrier_team)
+	if not live or _replaying:
+		_pk_clear.reset()
 	_pressure = CrowdEnergyRules.advance_pressure(_pressure, sustained, delta)
 	# A dead puck targets silence outright rather than the decaying pressure:
 	# whatever the shift had built, the whistle ended it, and the settle swell
@@ -243,6 +248,15 @@ func _advance_energy(delta: float) -> void:
 	if _tween != null and _tween.is_valid():
 		return
 	_ambient_player.volume_db = _bed_db() + _energy * energy_swell_db
+
+
+func _watch_for_a_pk_clear(puck_z: float, carrier_team: int) -> void:
+	var ledger: PenaltyLedger = GameManager.get_penalty_ledger()
+	if ledger == null:
+		return
+	var short_handed: int = ledger.short_handed_team(GameManager.get_team_size())
+	if _pk_clear.update(short_handed, puck_z, carrier_team):
+		_react(CrowdReactionRules.pk_clear(short_handed), CrowdReactionRules.PK_CLEAR_INTENSITY)
 
 
 # The murmur's level with nothing happening: louder in a building that is up.
