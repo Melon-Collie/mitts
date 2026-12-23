@@ -329,6 +329,9 @@ var _peer_ping_ms: Dictionary[int, int] = {}  # peer_id -> latest RTT in ms (all
 # can't forge the value (the old client-self-reported report_ping). Float here
 # for smoothing; the rounded int is mirrored into _peer_ping_ms for consumers.
 var _peer_rtt_ema_ms: Dictionary[int, float] = {}
+# The send times of the host's probes each peer has yet to answer, oldest first.
+var _host_pings_out: Dictionary[int, PackedFloat64Array] = {}
+const _HOST_PINGS_OUT_MAX: int = 8
 const _PEER_RTT_EMA_ALPHA: float = 0.3
 
 # Host: peers that have connected but not yet sent request_join, keyed to
@@ -383,6 +386,8 @@ var _clock_sync: RefCounted = null  # ClockSync instance, client only
 # clock cannot stamp a per-tick event.
 const _SIM_SLEW_S: float = 0.0001   # 0.1 ms/tick = 9 ms/s of drift tracking at 90 Hz
 const _SIM_RESYNC_S: float = 0.1    # beyond this, snap: NTP warmup, not drift
+var _sim_resync_pending: bool = false
+var _sim_last_step_frame: int = -1
 var _sim_ticks: int = 0
 var _sim_offset: float = 0.0
 var _sim_started: bool = false
@@ -844,6 +849,9 @@ func _on_peer_disconnected(id: int) -> void:
 	# Per-peer telemetry books, else a stale peer's ping lingers on scoreboards.
 	_peer_ping_ms.erase(id)
 	_peer_rtt_ema_ms.erase(id)
+	_host_pings_out.erase(id)
+	_peer_shot_sensitivity.erase(id)
+	_last_smart_ping_ms.erase(id)
 	_peer_loss_rates.erase(id)
 	_peer_input_watermarks.erase(id)
 	_peer_snapshot_acks.erase(id)
@@ -1036,6 +1044,9 @@ func reset() -> void:
 	packet_loss_pct = 0.0
 	_peer_ping_ms.clear()
 	_peer_rtt_ema_ms.clear()
+	_host_pings_out.clear()
+	_peer_shot_sensitivity.clear()
+	_last_smart_ping_ms.clear()
 	_peer_loss_rates.clear()
 	_peer_input_watermarks.clear()
 	_claim_rate_window_start.clear()
@@ -1329,7 +1340,9 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	# nearest legal body instead of being rejected.
 	_peer_attributes[sender_id] = PlayerAttributes.new(attr_height, attr_weight,
 			attr_profile, attr_curve, attr_flex, attr_length)
-	_peer_shot_sensitivity[sender_id] = clampf(shot_power_sensitivity, 0.25, 4.0)
+	# clampf passes a NaN through, and a NaN sensitivity fires every wrister at its cap.
+	_peer_shot_sensitivity[sender_id] = clampf(shot_power_sensitivity, 0.25, 4.0) \
+			if is_finite(shot_power_sensitivity) else 1.0
 	# Cosmetic tape job — round-trip coerces a forged code to a legal one.
 	_peer_tape_codes[sender_id] = StickTapeConfig.from_code(tape_code).to_code()
 	# Cosmetic skin tone — same coercion discipline (clamp to the palette).
@@ -1662,6 +1675,10 @@ func _apply_world_state(packed: PackedByteArray) -> void:
 		return
 	var keepers: PackedByteArray = s.slice(keepers_at.x, keepers_at.y)
 	s = KeeperWireTail.without(s, keepers_at)
+	# After the delta rebuild, which must still file this snapshot as a baseline.
+	if s.size() >= WorldStateCodec.WS_SEQUENCE_OFFSET + 2 and ws_seq_is_stale(
+			_last_ws_seq_received, s.decode_u16(WorldStateCodec.WS_SEQUENCE_OFFSET)):
+		return
 	var now: float = local_time()
 	if _last_ws_arrival_time > 0.0 and is_cadence_gap(now - _last_ws_arrival_time) \
 			and not SimClock.is_held():
@@ -1750,7 +1767,33 @@ func receive_pong(client_send_time: float, host_time: float) -> void:
 func _send_host_pings() -> void:
 	var t: float = local_time()
 	for peer_id: int in connected_peer_ids():
+		note_host_ping_sent(_host_pings_out, peer_id, t)
 		host_ping.rpc_id(peer_id, t)
+
+
+static func note_host_ping_sent(out: Dictionary[int, PackedFloat64Array],
+		peer_id: int, sent: float) -> void:
+	var pending: PackedFloat64Array = out.get(peer_id, PackedFloat64Array())
+	if pending.size() >= _HOST_PINGS_OUT_MAX:
+		pending.remove_at(0)
+	pending.append(sent)
+	out[peer_id] = pending
+
+
+# A pong times a round trip only if it echoes a probe the host sent this peer
+# and has not yet heard back: the echoed stamp is the peer's to write, so any
+# other value would be a ping of its choosing. Each probe answers once.
+static func take_host_ping(out: Dictionary[int, PackedFloat64Array],
+		peer_id: int, echoed: float) -> bool:
+	if not out.has(peer_id):
+		return false
+	var pending: PackedFloat64Array = out[peer_id]
+	var at: int = pending.find(echoed)
+	if at < 0:
+		return false
+	pending.remove_at(at)
+	out[peer_id] = pending
+	return true
 
 @rpc("authority", "unreliable")
 func host_ping(host_send_time: float) -> void:
@@ -1771,7 +1814,7 @@ func host_pong(host_send_time: float) -> void:
 	_note_peer_alive(peer_id)
 	NetworkSimManager.send(
 		func(pid: int, sent: float) -> void:
-			if not _probe_spans_pause(sent):
+			if take_host_ping(_host_pings_out, pid, sent) and not _probe_spans_pause(sent):
 				_record_host_measured_rtt(pid, (local_time() - sent) * 1000.0),
 		[peer_id, host_send_time], false)
 
@@ -2145,7 +2188,14 @@ func _advance_sim_tick() -> void:
 		_sim_offset = wall
 		return
 	_sim_ticks += 1
-	_sim_offset = next_sim_offset(_sim_offset, _sim_ticks, wall)
+	var frame: int = Engine.get_process_frames()
+	var first_step_of_frame: bool = frame != _sim_last_step_frame
+	_sim_last_step_frame = frame
+	var resync: bool = sim_resync_now(
+			_sim_offset, _sim_ticks, wall, first_step_of_frame, _sim_resync_pending)
+	_sim_resync_pending = sim_resync_carried(
+			_sim_offset, _sim_ticks, wall, first_step_of_frame, _sim_resync_pending)
+	_sim_offset = next_sim_offset(_sim_offset, _sim_ticks, wall, resync)
 
 
 # Pure half of the slew, so the invariant that matters is unit-testable: whatever
@@ -2154,11 +2204,40 @@ func _advance_sim_tick() -> void:
 # inputs can never land on the same stamp. A large error is warmup or a step
 # change in the NTP offset rather than drift; crawling at the slew rate would
 # leave the input timeline wrong for tens of seconds, so it snaps instead.
-static func next_sim_offset(offset: float, ticks: int, wall: float) -> float:
+#
+# The snap is the caller's to time (`resync`), and it must not land mid-frame:
+# a hitch is followed by a burst of catch-up steps that all read one wall
+# instant, so a snap on the burst's first step leaves every later step of it a
+# tick further ahead of the wall, under the bound, for the slew to pay back over
+# seconds. `_advance_sim_tick` holds it to the first step of the next frame.
+static func next_sim_offset(offset: float, ticks: int, wall: float,
+		resync: bool = false) -> float:
 	var err: float = (wall - float(ticks) * Constants.TICK_DURATION) - offset
-	if absf(err) > _SIM_RESYNC_S:
+	if resync:
 		return offset + err
 	return offset + clampf(err, -_SIM_SLEW_S, _SIM_SLEW_S)
+
+
+# Whether this step takes the snap: only a frame's first step, and only one a
+# step of an earlier frame asked for. What is left of the error by then need
+# only pass a tick: the burst that followed a hitch ate most of it, and the rest
+# is a step the slew would take seconds over.
+static func sim_resync_now(offset: float, ticks: int, wall: float,
+		first_step_of_frame: bool, pending: bool) -> bool:
+	return first_step_of_frame and pending \
+			and _sim_error(offset, ticks, wall) > Constants.TICK_DURATION
+
+
+# Whether a snap is owed to the next frame's first step after this one.
+static func sim_resync_carried(offset: float, ticks: int, wall: float,
+		first_step_of_frame: bool, pending: bool) -> bool:
+	if _sim_error(offset, ticks, wall) > _SIM_RESYNC_S:
+		return not sim_resync_now(offset, ticks, wall, first_step_of_frame, pending)
+	return pending and not first_step_of_frame
+
+
+static func _sim_error(offset: float, ticks: int, wall: float) -> float:
+	return absf((wall - float(ticks) * Constants.TICK_DURATION) - offset)
 
 
 # The instant this peer's CURRENT physics step occupies on the host's timeline.
@@ -3062,6 +3141,19 @@ func get_peer_loss_rate(peer_id: int = -1) -> float:
 	if is_host:
 		return _peer_loss_rates.get(peer_id, 0.0)
 	return packet_loss_pct
+
+# A snapshot no newer than the last one applied, by at most a reorder's depth.
+# The actor buffers and the event watermark each refuse stale data themselves,
+# but the game-state block (score, phase, clock) is applied as it comes, so a
+# reordered packet would step the phase back and forth. The window is short
+# because the sequence restarts with each match: a restart must read as new.
+const _WS_REORDER_WINDOW: int = 16
+
+static func ws_seq_is_stale(last: int, seq: int) -> bool:
+	if last < 0:
+		return false
+	return ((last - seq) + 65536) % 65536 <= _WS_REORDER_WINDOW
+
 
 func _on_ws_sequence_received(seq: int) -> void:
 	if _last_ws_seq_received >= 0:

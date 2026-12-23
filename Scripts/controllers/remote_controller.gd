@@ -515,12 +515,13 @@ func _add_knock(state: SkaterNetworkState, bracket: BufferedStateInterpolator.Br
 
 
 # Beyond this the buffer is too stale to project honestly and the sample freezes
-# at the newest snapshot instead — the deep-loss fallback.
-# Steady state is well inside it: the gap is `input lead + one_way +
-# broadcast_interval/2` — ~115 ms even on a poor link — so the cap only engages
-# when snapshots have genuinely stopped arriving, where inventing a third of a
-# second of skating would fabricate contacts rather than reconstruct them.
-const _SAMPLE_PREDICT_MAX_S: float = 0.15
+# at the newest snapshot instead — the deep-loss fallback. The steady gap is the
+# input lead plus the snapshot's one-way trip plus up to a broadcast interval, so
+# the cap is that on the slowest link the lead covers, with one more broadcast
+# for a lost packet: under it a slow link's every replay would freeze.
+const _ClockSyncScript: GDScript = preload("res://Scripts/networking/clock_sync.gd")
+const _SAMPLE_PREDICT_MAX_S: float = _ClockSyncScript.MAX_INPUT_LEAD_SEC \
+		+ _ClockSyncScript.MAX_ONE_WAY_S + 2.0 / Constants.STATE_RATE
 
 
 # The last projection `_predict_sample_forward` made: the snapshot and config it

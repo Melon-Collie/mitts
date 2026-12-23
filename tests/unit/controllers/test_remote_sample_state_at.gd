@@ -78,6 +78,17 @@ func test_a_stalled_buffer_still_freezes() -> void:
 	assert_eq(s.position, Vector3.ZERO, "beyond the cap the sample holds at the newest snapshot")
 
 
+func test_the_slowest_supported_link_still_projects() -> void:
+	# A replay asks at an input stamp: the lead ahead of now, while the newest
+	# snapshot is a one-way trip and up to a broadcast old.
+	var rc := _controller()
+	_buffer(rc, 10.0, Vector3.ZERO, Vector3(0.0, 0.0, 6.0))
+	var gap: float = NetworkManager.MAX_INPUT_LEAD_SEC + RemoteController._ClockSyncScript.MAX_ONE_WAY_S \
+			+ 1.0 / Constants.STATE_RATE
+	assert_gt(rc.sample_state_at(10.0 + gap).position.z, 0.5,
+			"a 200 ms round trip is a link, not a stalled buffer")
+
+
 func test_a_stationary_remote_does_not_drift() -> void:
 	# No velocity, no intent — the projection must be the identity, so a standing
 	# player can never be projected into a contact that did not happen.

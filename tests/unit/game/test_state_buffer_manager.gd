@@ -145,6 +145,18 @@ func test_interpolated_snapshot_carries_stagger_timer() -> void:
 
 
 
+func test_interpolated_snapshot_carries_the_knockdown_timer() -> void:
+	# Dropped, a rewound victim was integrated skating while the client drew him
+	# sliding, and a downed claimant passed the resolvers' gates.
+	var older := _slot(0, false, Vector3.ZERO)
+	older.knockdown_timer = 0.6
+	var newer := _slot(0, false, Vector3.ONE)
+	newer.knockdown_timer = 0.5
+	_seed_two_slots(10.0, older, 10.1, newer)
+	var s: SkaterNetworkState = sbm.get_state_at(10.05).get_skater_state(PEER)
+	assert_almost_eq(s.knockdown_timer, 0.55, 1e-6)
+
+
 func test_interpolated_snapshot_carries_the_stick_state() -> void:
 	# The lift resolver accepts only a claimant rewound in HOOK, the tie resolver
 	# only one in TIE, and the pickup and poke resolvers refuse a tied or raised

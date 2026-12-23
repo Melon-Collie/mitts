@@ -18,6 +18,15 @@ static func encode(team: int, slot_index: int) -> int:
 	return team * PlayerRules.MAX_PER_TEAM + slot_index
 
 
+# Whether (team, slot) names a seat at this team size. `encode` aliases anything
+# else onto a real key (team 5 slot 0 is team 1's first seat), so a request off
+# the wire passes this before it is encoded.
+static func is_seat(team: int, slot_index: int, team_size: int) -> bool:
+	if team == GameRules.SPECTATOR_TEAM_ID:
+		return slot_index >= 0 and slot_index < GameRules.MAX_SPECTATORS
+	return (team == 0 or team == 1) and slot_index >= 0 and slot_index < team_size
+
+
 static func team_id(key: int) -> int:
 	if key >= SPECTATOR_KEY_BASE:
 		return GameRules.SPECTATOR_TEAM_ID
