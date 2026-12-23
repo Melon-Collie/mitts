@@ -72,9 +72,9 @@ boo 3 -3 300
 python3 tools/normalize_sfx.py --apply "$OUT"/cheer_0?.wav "$OUT"/ooh_0?.wav "$OUT"/boo_0?.wav
 
 # Cut from the mastered cheers, so after them.
-roar 1 1 -6
-roar 2 2 -3
-roar 3 3 0
-roar 4 4 -4
+roar 1 1 -2
+roar 2 2 1
+roar 3 3 4
+roar 4 4 0
 
 python3 tools/normalize_sfx.py --apply "$OUT"/roar_0?.wav
