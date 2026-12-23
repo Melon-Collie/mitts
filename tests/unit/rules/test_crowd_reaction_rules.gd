@@ -11,6 +11,11 @@ func test_the_building_cheers_its_own_goals_and_groans_at_the_others() -> void:
 	assert_eq(CrowdReactionRules.goal(AWAY), Reaction.GROAN)
 
 
+func test_the_horn_sounds_for_home_goals_only() -> void:
+	assert_true(CrowdReactionRules.sounds_horn(HOME))
+	assert_false(CrowdReactionRules.sounds_horn(AWAY))
+
+
 func test_a_save_is_applauded_at_the_home_end_and_rued_at_the_other() -> void:
 	assert_eq(CrowdReactionRules.save(AWAY, HARD), Reaction.APPLAUSE, "the home goalie's save")
 	assert_eq(CrowdReactionRules.save(HOME, HARD), Reaction.OOH, "the home team's shot stopped")

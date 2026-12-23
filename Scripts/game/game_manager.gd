@@ -2454,8 +2454,9 @@ func _wire_sound_signals() -> void:
 	# Per-game connections: puck / puck_controller / _phase_coord are recreated
 	# each match by _spawn_world, so these always get freshly wired here.
 	_phase_coord.goal_scored.connect(
-		func(_t: Team, _s: String, _a1: String, _a2: String) -> void:
-			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
+		func(team: Team, _s: String, _a1: String, _a2: String) -> void:
+			if CrowdReactionRules.sounds_horn(team.team_id):
+				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	if NetworkManager.is_host:
 		puck.puck_hit_boards.connect(func() -> void:
 			var spd: float = puck.contact_speed
@@ -2573,8 +2574,9 @@ func _wire_sound_signals() -> void:
 	NetworkManager.local_puck_pickup_confirmed.connect(_on_local_pickup_sound)
 	NetworkManager.remote_carrier_changed.connect(_on_remote_carrier_sound)
 	NetworkManager.goal_received.connect(
-		func(_tid: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
-			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
+		func(team_id: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
+			if CrowdReactionRules.sounds_horn(team_id):
+				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	NetworkManager.board_hit_received.connect(
 		func(pos: Vector3, spd: float, impact: float) -> void:
 			puck_marked_boards.emit(pos, spd, impact)

@@ -66,6 +66,11 @@ static func is_home(team_id: int) -> bool:
 	return team_id == HOME_TEAM
 
 
+# The building's horn is for its own team's goals.
+static func sounds_horn(scoring_team: int) -> bool:
+	return is_home(scoring_team)
+
+
 static func goal(scoring_team: int) -> Reaction:
 	return Reaction.CHEER if is_home(scoring_team) else Reaction.GROAN
 
