@@ -240,7 +240,7 @@ func _ready() -> void:
 
 
 func _ensure_buses() -> void:
-	for bus_name: String in ["SFX", "UI", "Arena"]:
+	for bus_name: String in ["SFX", "UI", "Arena", "Organ"]:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			var idx: int = AudioServer.bus_count
 			AudioServer.add_bus(idx)
