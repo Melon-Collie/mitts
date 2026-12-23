@@ -317,8 +317,6 @@ class Game:
         cmd = [godot, "--headless", "--path", PROJECT, "--audio-driver", "Dummy",
                "--fixed-fps", str(TICK_HZ), "-s", "res://tools/claude_play.gd", "--",
                "--port=%d" % PORT]
-        if os.environ.get("MITTS_PLAY_PACE") == "fast":
-            cmd.append("--pace=fast")
         detach = {} if self._own else (
             {"creationflags": 0x00000008} if os.name == "nt" else {"start_new_session": True})
         self._proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log,

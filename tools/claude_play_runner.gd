@@ -2,8 +2,9 @@ extends Node
 
 # The work behind tools/claude_play.gd: one skater in an offline match against
 # bots, driven through LocalController.input_source by commands read off a
-# loopback socket. Between commands the main thread blocks on that socket with
-# SimClock held, so the match stands still for as long as the player thinks.
+# loopback socket. Between commands the main thread blocks on that socket, and
+# SimClock is driven a tick a tick, so the match stands still for as long as
+# the player thinks and its clock agrees with its sim however fast it runs.
 #
 # The wire is one JSON object a line each way. Commands:
 #   {"cmd":"start", ...}    seat the player, fill the rest with bots, start
@@ -32,8 +33,6 @@ enum CursorMode { OFFSET, WORLD, PUCK, NET, OWN_NET, SKATER, SELF }
 var _server := TCPServer.new()
 var _client: StreamPeerTCP = null
 var _rx: String = ""
-var _real_time: bool = true
-var _tick_due_usec: int = 0
 
 var _busy: bool = false
 var _started: bool = false
@@ -57,8 +56,8 @@ var _arrived: bool = false
 var _hit_level: Dictionary[String, float] = {}
 
 
-func begin(port: int, real_time: bool) -> void:
-	_real_time = real_time
+func begin(port: int) -> void:
+	SimClock.drive()
 	process_physics_priority = 1_000_000_000
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var err: Error = _server.listen(port, "127.0.0.1")
@@ -69,7 +68,8 @@ func begin(port: int, real_time: bool) -> void:
 	print("[claude-play] listening on %d" % port)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	SimClock.advance(roundi(delta * 1000000.0))
 	if _busy:
 		return
 	if _started:
@@ -85,40 +85,18 @@ func _physics_process(_delta: float) -> void:
 				_stop_reason = "ticks"
 			_ticks_left = 0
 			_reply(_observe())
-	if _ticks_left > 0:
-		_pace()
-		return
-	_serve()
-
-
-# Spends what is left of this tick's wall time, so SimClock (the bots'
-# perception delays, cooldowns) advances a tick a tick.
-func _pace() -> void:
-	if not _real_time:
-		return
-	var tick_usec: int = int(1000000.0 / Engine.physics_ticks_per_second)
-	var now: int = Time.get_ticks_usec()
-	if _tick_due_usec > now:
-		OS.delay_usec(_tick_due_usec - now)
-		_tick_due_usec += tick_usec
-	else:
-		_tick_due_usec = now + tick_usec
+	if _ticks_left == 0:
+		_serve()
 
 
 # Blocks until a command sets the sim running again.
 func _serve() -> void:
-	var held_here: bool = not SimClock.is_held()
-	if held_here:
-		SimClock.hold()
 	while _ticks_left == 0 and not _busy:
 		var line: String = _read_line()
 		if line == "":
 			OS.delay_msec(_IDLE_POLL_MS)
 			continue
 		_handle(line)
-	if held_here:
-		SimClock.release()
-	_tick_due_usec = Time.get_ticks_usec() + int(1000000.0 / Engine.physics_ticks_per_second)
 
 
 func _read_line() -> String:
@@ -554,6 +532,7 @@ func _observe() -> Dictionary:
 				"butterfly": gc.is_butterfly()})
 	var out: Dictionary = {
 		"tick": Engine.get_physics_frames(),
+		"time": snappedf(NetworkManager.local_time(), 0.001),
 		"ran": _ticks_run,
 		"stopped": _stop_reason,
 		"phase": _phase_name(sm.current_phase),

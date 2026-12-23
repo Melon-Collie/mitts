@@ -302,8 +302,9 @@ there and nothing else is; you see positions, not pixels
 and each match's `.mreplay` recording to `replays/` under it, which is how the
 user watches what you did). `ping` is the smart ping, the one way to ask the
 bots for anything.
-Each tick spends its real 1/90 s, because the bots' reaction delays read
-`SimClock`, which is held while the game waits on you. It is a playtester, not a
+The runner drives `SimClock` a tick a tick (`SimClock.drive` / `advance`), so
+the bots' reaction delays and the recording's timestamps agree with the sim
+however long a tick takes to compute or you take to think. It is a playtester, not a
 measurement: use it to try a mechanic, hunt an exploit or reproduce a bug from a
 description, and stage anything you need to count.
 

@@ -6,8 +6,6 @@ extends SceneTree
 # loaded once the tree is up). Run it through tools/claude_play_mcp.py.
 #
 #   --port=<n>     the loopback port to listen on (default 24590)
-#   --pace=<real|fast>  real (default) spends a tick's wall time on every
-#                  tick; fast runs them as quickly as the CPU allows
 const RUNNER: String = "res://tools/claude_play_runner.gd"
 
 var _started: bool = false
@@ -22,12 +20,9 @@ func _on_frame() -> void:
 		return
 	_started = true
 	var port: int = 24590
-	var real_time: bool = true
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--port="):
 			port = int(a.trim_prefix("--port="))
-		elif a == "--pace=fast":
-			real_time = false
 	var runner: Node = (load(RUNNER) as GDScript).new() as Node
 	root.add_child(runner)
-	runner.call("begin", port, real_time)
+	runner.call("begin", port)
