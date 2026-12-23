@@ -425,7 +425,7 @@ Three layers; dependencies always flow downward:
   (static methods), the game state machine (RefCounted), enums, game-rule
   constants. Fully unit-testable without Godot.
 - **Application** — `GameManager` (autoload orchestrator), controllers,
-  `ActorSpawner`, and six RefCounted collaborators. Use the domain to decide;
+  `ActorSpawner`, and GameManager's RefCounted collaborators. Use the domain to decide;
   reach into infrastructure to execute.
 - **Infrastructure** — actor nodes (Skater, Puck, Goalie), `NetworkManager`, UI.
   The Godot-side glue.
