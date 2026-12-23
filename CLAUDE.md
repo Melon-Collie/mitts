@@ -292,7 +292,8 @@ a headless offline match against bots, or alone in free play (`practice`). The
 sim stands still between tool calls: `step` holds one `InputState`'s worth of
 input (a push direction, a cursor on the ice, the buttons) for a stretch of game
 time and returns where everyone is and what happened, as numbers and an optional
-text map; `skate_to`, `pass_to`, `shoot` and `wait` are built on it. Without the
+text map; `skate_to`, `pass_to`, `shoot` and `wait` are built on it. `stage` puts skaters and the puck where a situation
+needs them (a 2-on-1, a puck in a corner), in live play. Without the
 MCP loaded, `python3 tools/claude_play_mcp.py call <tool> '<json>'` makes the
 same call from a shell against a game left running between calls, and
 `... tools` lists them. Your skater goes through `LocalController.input_source`

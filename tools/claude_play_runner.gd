@@ -149,6 +149,9 @@ func _handle(line: String) -> void:
 				_reply({"error": "no match yet"})
 				return
 			_begin_step(msg)
+		"stage":
+			var why: String = _stage(msg) if _started else "no match yet"
+			_reply(_observe() if why == "" else {"error": why})
 		"quit":
 			_reply({"ok": true})
 			get_tree().quit()
@@ -303,6 +306,48 @@ func _adopt_cursor(spec: Dictionary) -> String:
 				return "cursor_on: no skater %s" % str(on)
 			_cursor_mode = CursorMode.SKATER
 			_cursor_skater = id
+	return ""
+
+
+# Puts the skaters named in `msg` and the puck where it says, in live play.
+# Everyone left out stays where he is; returns why not, or "".
+func _stage(msg: Dictionary) -> String:
+	if _state_machine().current_phase != GamePhase.Phase.PLAYING:
+		return "stage needs live play (phase PLAYING); wait for the drop first"
+	var players: Dictionary = GameManager.get_players()
+	var skaters: Dictionary = msg.get("skaters", {})
+	for key: Variant in skaters:
+		if not players.has(int(key)):
+			return "stage: no skater %s" % str(key)
+	for key: Variant in skaters:
+		var rec: PlayerRecord = players[int(key)]
+		var put: Dictionary = skaters[key]
+		var at: Vector3 = _xz(put.get("pos", [rec.skater.global_position.x,
+				rec.skater.global_position.z]))
+		var vel: Vector3 = _xz(put.get("vel", [0.0, 0.0]))
+		var facing: Vector3 = _xz(put["facing"]) if put.has("facing") else vel
+		rec.controller.teleport_to(at, Vector2(facing.x, facing.z).normalized())
+		rec.skater.velocity = vel
+	if bool(msg.get("reset_goalies", true)):
+		for gc: GoalieController in GameManager.goalie_controllers:
+			gc.reset_to_crease()
+	if not msg.has("puck"):
+		return ""
+	var puck: Dictionary = msg["puck"]
+	var puck_at: Vector3 = _xz(puck.get("pos", [0.0, 0.0]))
+	if puck.has("on"):
+		if not players.has(int(puck["on"])):
+			return "stage: no skater %s for the puck" % str(puck["on"])
+		var holder: PlayerRecord = players[int(puck["on"])]
+		puck_at = holder.skater.get_blade_contact_global()
+	puck_at.y = GameManager.puck.ice_height + float(puck.get("h", 0.0))
+	# Through the puck's controller, which restarts its swept contact tests where
+	# the puck lands (Puck.stage_at alone leaves the next tick sweeping the jump).
+	GameManager.puck_controller.stage_scripted(puck_at)
+	if puck.has("vel") and not puck.has("on"):
+		var pv: Vector3 = _xz(puck["vel"])
+		pv.y = float(puck.get("rise", 0.0))
+		GameManager.puck.apply_release_velocity(pv)
 	return ""
 
 

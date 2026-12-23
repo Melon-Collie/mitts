@@ -65,7 +65,9 @@ Controls, as a human has them:
 
 A cursor stays where the last call put it (cursor_off rides with your body).
 Move it the way a hand would: a cursor thrown across your body whips the blade
-through and can throw the puck off it. `new_match` with practice=true is free
+through and can throw the puck off it. `stage` sets up a situation (a 2-on-1, a puck in
+a corner, a bot with the puck in the slot) so you need not wait for a match to
+produce it. `new_match` with practice=true is free
 play, alone with a puck and the goalies, for learning a mechanic.
 Calls stop early when you gain or lose the puck or the phase changes (a goal, a
 whistle), so you can react; pass your own `until` to change that.
@@ -210,6 +212,30 @@ TOOLS = [
             "on": {"description": "\"me\" (default), \"puck\", a skater id, or [x, z].",
                    "type": ["string", "integer", "array"]},
             "move": INPUT_PROPS["move"], "move_to": INPUT_PROPS["move_to"],
+            **VIEW_PROPS,
+        }},
+    },
+    {
+        "name": "stage",
+        "description": "Set up a situation in live play: put any skaters (yours, a teammate, an "
+                       "opponent) at a spot with a velocity, and the puck loose, moving, or on "
+                       "someone's blade. Everyone you leave out stays where he is. Bots carry on "
+                       "from the new picture on the next step. Needs phase PLAYING (use wait "
+                       "first).",
+        "inputSchema": {"type": "object", "properties": {
+            "skaters": {
+                "type": "object",
+                "description": "Skater id -> {pos: [x, z], vel: [x, z] (default at rest), "
+                               "facing: [x, z] (default along vel)}.",
+                "additionalProperties": {"type": "object"}},
+            "puck": {
+                "type": "object",
+                "description": "{pos: [x, z], vel: [x, z], h: metres off the ice, rise: m/s "
+                               "upward} for a loose puck, or {on: skater id} to lay it on his "
+                               "blade (he picks it up on the next tick)."},
+            "reset_goalies": {"type": "boolean",
+                              "description": "Send both goalies back to their crease "
+                                             "(default true)."},
             **VIEW_PROPS,
         }},
     },
@@ -504,7 +530,16 @@ def tool_end_match(game, _a):
     return {"ended": True}
 
 
+def tool_stage(game, a):
+    msg = {"cmd": "stage"}
+    for k in ("skaters", "puck", "reset_goalies"):
+        if k in a:
+            msg[k] = a[k]
+    return game.send(msg)
+
+
 HANDLERS = {
+    "stage": tool_stage,
     "new_match": tool_new_match, "observe": tool_observe, "step": tool_step,
     "skate_to": tool_skate_to, "pass_to": tool_pass_to, "shoot": tool_shoot,
     "ping": tool_ping, "wait": tool_wait, "end_match": tool_end_match,
