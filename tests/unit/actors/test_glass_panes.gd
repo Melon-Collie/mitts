@@ -70,20 +70,30 @@ func test_each_leaf_of_the_crew_door_carries_one_pane_of_the_rinks_glass() -> vo
 	add_child_autofree(rink)
 	var door: Node = rink.find_child("ResurfacerDoor", false, false)
 	var leaf_w: float = GameRules.RESURFACER_DOOR_WIDTH * 0.5
+	var wall_glass: Material = null
+	for child: Node in rink.get_children():
+		var band := child as MeshInstance3D
+		if band != null and band.material_override is ShaderMaterial \
+				and (band.material_override as ShaderMaterial).shader == _GLASS_SHADER:
+			wall_glass = band.material_override
 	var panes: int = 0
+	var numbers: Array[int] = []
 	for mi: MeshInstance3D in door.find_children("*", "MeshInstance3D", true, false):
 		var mat := mi.material_override as ShaderMaterial
 		if mat == null:
 			continue
 		panes += 1
-		assert_eq(mat.shader, _GLASS_SHADER)
-		assert_eq(mat.get_shader_parameter("tint"), rink.glass_color)
+		assert_same(mat, wall_glass, "one material, so a hit rattles the leaf as it does the wall")
 		var arrays: Array = mi.mesh.surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		var bottom: float = INF
 		var top: float = -INF
+		var first_u: float = INF
+		var middle := Vector3.ZERO
 		for i: int in verts.size():
+			first_u = minf(first_u, uvs[i].x)
+			middle += mi.to_global(verts[i]) / verts.size()
 			bottom = minf(bottom, verts[i].y)
 			top = maxf(top, verts[i].y)
 			assert_almost_eq(uvs[i].y, leaf_w, 1e-4, "the pane is the leaf's width")
@@ -91,7 +101,13 @@ func test_each_leaf_of_the_crew_door_carries_one_pane_of_the_rinks_glass() -> vo
 		assert_almost_eq(bottom, rink.wall_height + HockeyRink.GLASS_LIFT, 1e-4)
 		assert_almost_eq(top, bottom + rink.glass_end_height, 1e-4,
 				"as tall as the end glass beside it")
+		# A puck that strikes the leaf rings the pane the leaf is.
+		var struck: Vector3 = rink.to_local(middle)
+		assert_eq(HockeyRink.glass_pane_at(rink._glass_positions, rink._glass_pane_uvs,
+				Vector2(struck.x, struck.z)), roundi(first_u))
+		numbers.append(roundi(first_u))
 	assert_eq(panes, 2)
+	assert_ne(numbers[0], numbers[1], "a pane each")
 
 
 func test_a_leaf_of_the_crew_door_is_wound_as_the_wall_is() -> void:

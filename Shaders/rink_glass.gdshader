@@ -44,7 +44,7 @@ uniform float separator_roughness : hint_range(0.0, 1.0) = 0.45;
 // dies away, its reflection swinging and the pane frosting and catching the
 // light as it goes. The glass is a few long flat quads, so this is drawn rather
 // than bent. `rattle_t` runs 0 → 1 over the rattle; `rattle_pos` is where it
-// struck, in the rink's space.
+// struck, in world space.
 uniform vec3 rattle_pos = vec3(0.0, -100.0, 0.0);
 uniform float rattle_t : hint_range(0.0, 1.0) = 1.0;
 uniform float rattle_strength : hint_range(0.0, 1.0) = 0.0;
@@ -63,7 +63,8 @@ const vec3 RATTLE_SHEEN = vec3(0.2, 0.22, 0.26);
 // A puck driven into the glass (BoardCheckVFX.puck_struck_glass) rings the one
 // pane it struck: the pane bows in and out between its seams, which hold, and
 // frosts for a moment round the mark. `puck_rattle_pane` is that pane's middle
-// in UV.x; `puck_rattle_t` runs 0 → 1 over the ring.
+// in UV.x and `puck_rattle_pos` the mark, in world space; `puck_rattle_t` runs
+// 0 → 1 over the ring.
 uniform vec3 puck_rattle_pos = vec3(0.0, -100.0, 0.0);
 uniform float puck_rattle_pane = -10.0;
 uniform float puck_rattle_t : hint_range(0.0, 1.0) = 1.0;
@@ -77,9 +78,12 @@ const float PUCK_MARK_REACH_M = 0.7;
 
 const float F0_GLASS = 0.04;
 
-// Mesh space, which is the rink's: the pane heights below are measured in it.
-varying vec3 v_local;
-varying vec3 v_local_normal;
+// World space, so a pane that is not the rink's own mesh (a leaf of the crew
+// door) rattles where it stands.
+varying vec3 v_world;
+varying vec3 v_world_normal;
+// Height in the mesh's space, the rink's: pane_bottom_y is measured in it.
+varying float v_height;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -94,8 +98,9 @@ float value_noise(vec2 p) {
 }
 
 void vertex() {
-	v_local = VERTEX;
-	v_local_normal = NORMAL;
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_height = VERTEX.y;
 }
 
 void fragment() {
@@ -105,12 +110,12 @@ void fragment() {
 
 	// Smudges: a low band of patchy haze. Noise runs along the pane (x + z, so
 	// both the side and end runs get it) and up it.
-	float along = v_local.x + v_local.z;
-	float haze = smoothstep(0.45, 0.8, value_noise(vec2(along * 1.7, v_local.y * 3.0)));
-	float low = 1.0 - smoothstep(pane_bottom_y, pane_bottom_y + smudge_height, v_local.y);
+	float along = v_world.x + v_world.z;
+	float haze = smoothstep(0.45, 0.8, value_noise(vec2(along * 1.7, v_height * 3.0)));
+	float low = 1.0 - smoothstep(pane_bottom_y, pane_bottom_y + smudge_height, v_height);
 	float smudge = haze * low;
 
-	float top_edge = step(0.9, v_local_normal.y);
+	float top_edge = step(0.9, v_world_normal.y);
 
 	// UV.x counts panes along the band, UV.y is their width (HockeyRink).
 	float to_seam = abs(fract(UV.x + 0.5) - 0.5) * UV.y;
@@ -119,7 +124,7 @@ void fragment() {
 	block = mix(block, 1.0, seam);
 
 	// The rattle: a damped swing of the pane near the hit, fading along it.
-	vec2 from_hit = v_local.xz - rattle_pos.xz;
+	vec2 from_hit = v_world.xz - rattle_pos.xz;
 	float reach = 1.0 - smoothstep(0.0, RATTLE_REACH_M, length(from_hit));
 	float life = rattle_strength * (1.0 - rattle_t) * (1.0 - rattle_t);
 	float run = (from_hit.x + from_hit.y) * RATTLE_ALONG;
@@ -128,7 +133,7 @@ void fragment() {
 	vec3 sheen = vec3(0.0);
 	if (life * reach > 1e-4) {
 		vec3 sideways = normalize(vec3(from_hit.x, 0.0, from_hit.y) + vec3(1e-4, 0.0, 0.0));
-		vec3 bend = (VIEW_MATRIX * MODEL_MATRIX * vec4(sideways, 0.0)).xyz;
+		vec3 bend = (VIEW_MATRIX * vec4(sideways, 0.0)).xyz;
 		NORMAL = normalize(NORMAL + bend * rattle * RATTLE_BEND);
 		block = min(block + life * reach * RATTLE_FROST, 1.0);
 		sheen = RATTLE_SHEEN * life * reach * (0.5 + 0.5 * swing);
@@ -141,12 +146,12 @@ void fragment() {
 		float puck_swing = sin(puck_rattle_t * PUCK_SWINGS * 6.2831853);
 		// The bow is cos across the pane, so its slope, which is what turns
 		// the normal, is -sin: none at the middle, most at the seams.
-		vec3 along_pane = cross(vec3(0.0, 1.0, 0.0), v_local_normal);
-		vec3 puck_bend = (VIEW_MATRIX * MODEL_MATRIX * vec4(along_pane, 0.0)).xyz;
+		vec3 along_pane = cross(vec3(0.0, 1.0, 0.0), v_world_normal);
+		vec3 puck_bend = (VIEW_MATRIX * vec4(along_pane, 0.0)).xyz;
 		NORMAL = normalize(NORMAL
 				- puck_bend * sin(across * 3.14159265) * puck_swing * ring * PUCK_BEND);
 		float bow = cos(across * 3.14159265);
-		float mark = 1.0 - smoothstep(0.0, PUCK_MARK_REACH_M, distance(v_local, puck_rattle_pos));
+		float mark = 1.0 - smoothstep(0.0, PUCK_MARK_REACH_M, distance(v_world, puck_rattle_pos));
 		block = min(block + ring * mark * PUCK_FROST, 1.0);
 		sheen += RATTLE_SHEEN * ring * bow * (0.5 + 0.5 * puck_swing);
 	}

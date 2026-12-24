@@ -391,7 +391,7 @@ func _rebuild() -> void:
 	_glass_positions = products.glass.positions
 	_glass_pane_uvs = products.glass.pane_uvs
 	_add_board_check_vfx(glass)
-	_add_resurfacer_door(kp_mat, board_mat, cap_mat)
+	_add_resurfacer_door(kp_mat, board_mat, cap_mat, glass)
 
 	# --- Painted stripes ---
 	# Goal-line stripes on each corner's white-board zone, drawn where the line
@@ -977,17 +977,22 @@ func _stations_with_door(stations: Array) -> Array:
 	return out
 
 
-func _add_resurfacer_door(kick_mat: Material, board_mat: Material, cap_mat: Material) -> void:
+func _add_resurfacer_door(kick_mat: Material, board_mat: Material, cap_mat: Material,
+		glass_mat: Material) -> void:
 	var door: Vector2 = _resurfacer_door_center()
 	_resurfacer_door = ResurfacerDoor.new()
 	_resurfacer_door.name = "ResurfacerDoor"
 	add_child(_resurfacer_door)
 	var board_top: float = wall_height - CAP_RAIL_HEIGHT
 	var leaf_w: float = GameRules.RESURFACER_DOOR_WIDTH * 0.5
-	_resurfacer_door.build(Vector3(door.x, 0.0, door.y), Vector3(0.0, 0.0, signf(door.y)),
+	var outward := Vector3(0.0, 0.0, signf(door.y))
+	# The door's own +X along the boards, as (x, z): its -Z looks into the rink.
+	var door_x := Vector2(outward.z, -outward.x)
+	_resurfacer_door.build(Vector3(door.x, 0.0, door.y), outward,
 			GameRules.RESURFACER_DOOR_WIDTH,
-			_door_leaf_bands(leaf_w, -1.0, door.y), _door_leaf_bands(leaf_w, 1.0, door.y),
-			[kick_mat, board_mat, cap_mat, _make_glass_material()] as Array[Material],
+			_door_leaf_bands(leaf_w, -1.0, door - door_x * leaf_w * 0.5),
+			_door_leaf_bands(leaf_w, 1.0, door + door_x * leaf_w * 0.5),
+			[kick_mat, board_mat, cap_mat, glass_mat] as Array[Material],
 			PackedFloat32Array([wall_thickness + KICKPLATE_PROTRUSION * 2.0, wall_thickness,
 					wall_thickness + CAP_RAIL_PROTRUSION * 2.0]),
 			PackedFloat32Array([kickplate_height, board_top, wall_height]))
@@ -995,9 +1000,10 @@ func _add_resurfacer_door(kick_mat: Material, board_mat: Material, cap_mat: Mate
 
 # One leaf of the ice crew's door as the wall's own bands: kickplate, white
 # board, cap rail and a single pane of glass, along +X from the hinge at the
-# origin, with the rink on the leaf's `rink_z` (+1 or -1) side. `wall_z` is the
-# end wall the door stands in, which sets its glass's height.
-func _door_leaf_bands(leaf_w: float, rink_z: float, wall_z: float) -> Array[ArrayMesh]:
+# origin, with the rink on the leaf's `rink_z` (+1 or -1) side. `shut_at` is
+# the leaf's middle when shut, as (x, z): the pane of the band's count it is,
+# and the end wall whose glass height it takes.
+func _door_leaf_bands(leaf_w: float, rink_z: float, shut_at: Vector2) -> Array[ArrayMesh]:
 	var inward := Vector2(0.0, rink_z)
 	# The perimeter is walked with the rink on one hand, and a band's faces are
 	# wound for that walk: a leaf walked the other way is lit from behind.
@@ -1012,14 +1018,15 @@ func _door_leaf_bands(leaf_w: float, rink_z: float, wall_z: float) -> Array[Arra
 	var cap_half: float = board_half + CAP_RAIL_PROTRUSION
 	var glass_half: float = glass_thickness / 2.0
 	var glass_bottom: float = wall_height + GLASS_LIFT
-	var pane_uvs := PackedVector2Array([Vector2(0.0, leaf_w), Vector2(1.0, leaf_w)])
+	var pane: float = glass_pane_at(_glass_positions, _glass_pane_uvs, shut_at)
+	var pane_uvs := PackedVector2Array([Vector2(pane, leaf_w), Vector2(pane + 1.0, leaf_w)])
 	return [
 		_perimeter_band_mesh(stations, kick_half, kick_half, -KICKPLATE_ICE_OFFSET, kickplate_height),
 		_perimeter_band_mesh(stations, board_half, board_half, kickplate_height, board_top,
 				false, false),
 		_perimeter_band_mesh(stations, cap_half, cap_half, board_top, wall_height),
 		_perimeter_band_mesh(stations, glass_half, glass_half, glass_bottom,
-				_glass_top(wall_z, glass_bottom), true, true, PackedFloat32Array(), pane_uvs),
+				_glass_top(shut_at.y, glass_bottom), true, true, PackedFloat32Array(), pane_uvs),
 	] as Array[ArrayMesh]
 
 
@@ -1634,6 +1641,15 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dicti
 		var b: Dictionary = stations[(i + 1) % n]
 		var az: float = (a.pos as Vector2).y
 		var bz: float = (b.pos as Vector2).y
+		# A doorway is a run of its own, so its leaves are panes in the band's
+		# count: each of its edges is two stations, the end of one run and the
+		# start of the next, as a step is.
+		var opens_door: bool = a.get("gap", false)
+		var closes_door: bool = stations[(i - 1 + n) % n].get("gap", false)
+		if opens_door or closes_door:
+			glass_stations.append({"pos": a.pos, "inward": a.inward})
+			tops.append(_glass_top(az, y_bot))
+			run_starts.append(glass_stations.size())
 		glass_stations.append(a)
 		tops.append(_glass_top(az, y_bot))
 		# The steps this side crosses, in the order the walk meets them.
@@ -1648,10 +1664,6 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dicti
 				glass_stations.append({"pos": at, "inward": a.inward})
 				tops.append(_glass_top(side_z, y_bot))
 			run_starts.append(glass_stations.size() - 1)
-		# The glass starts again on whole panes past a doorway, whose leaves
-		# are a pane each.
-		if a.get("gap", false) and i < n - 1:
-			run_starts.append(glass_stations.size())
 	if run_starts.is_empty():
 		# No step to start on: close the loop on a copy of its first station.
 		glass_stations.append(glass_stations[0])
