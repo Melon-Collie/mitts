@@ -54,7 +54,6 @@ const _OVERSIZED: Array[String] = [
 	"res://Scripts/ui/hud.gd",
 	"res://Scripts/ui/lobby_manager.gd",
 	"res://Scripts/ui/network_debug_overlay.gd",
-	"res://Scripts/ui/side_menu.gd",
 ]
 
 const _API_LIMIT: int = 25

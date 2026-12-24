@@ -29,6 +29,7 @@ const _SHOTS: Array[Dictionary] = [
 	# Free play lands with the side menu open; this is that landing, so it runs
 	# before side_player dismisses the first-run callout on the player card.
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
+	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},
 	{"name": "side_player_body", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.BODY},
@@ -642,6 +643,14 @@ func _open_side_menu(handler: String) -> void:
 	side.open()
 	if not handler.is_empty():
 		_invoke(side, handler)
+
+
+# The menu with a tournament's note on Play and one of its items lit.
+func _light_side_menu_row(index: int) -> void:
+	_open_side_menu("")
+	var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
+	(side.get("_play_row") as SideMenuRow).set_note("Semifinal vs Pineapples")
+	side.call("_light", (side.get("_items") as Array)[index])
 
 
 func _close_side_menu() -> void:

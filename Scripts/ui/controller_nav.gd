@@ -10,9 +10,7 @@ class_name ControllerNav
 # focus theme) lives in MenuStyle; this class is the input/focus BEHAVIOR.
 #
 # Four patterns cover every menu:
-#   * FOCUS   — grab focus when a panel opens (focus_first / grab_focus), and flip
-#               a list of custom rows focusable only in controller mode
-#               (set_list_focusable) so a mouse click never lands a focus ring.
+#   * FOCUS   — grab focus when a panel opens (focus_first / grab_focus).
 #   * MODAL   — open_modal / close_modal contain focus inside a popup so the D-pad
 #               can't wander back onto the menu behind it, and hand focus back to
 #               whatever opened the popup when it closes.
@@ -103,16 +101,6 @@ static func _first_focusable(node: Node) -> Control:
 		if found != null:
 			return found
 	return null
-
-
-# Make a list of custom Controls focusable. With the device-aware focus ring, this
-# is unconditional: a mouse click on a focusable row shows no ring (the ring is
-# invisible in mouse mode), and keeping them focusable is what lets a mouse→pad
-# switch land the pad on a row without rebuilding the menu. `on = false` opts back
-# out (kept for symmetry / teardown).
-static func set_list_focusable(items: Array, on: bool = true) -> void:
-	for item: Control in items:
-		item.focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
 
 
 # --- MODAL -------------------------------------------------------------------

@@ -579,7 +579,7 @@ STICK_ZONE_BAND2,Second band,Segunda franja
 STICK_ZONE_WORDMARK,Wordmark,Logotipo
 STICK_ZONE_BLADE,Blade,Pala
 TOURNAMENT_TITLE,Tournament,Torneo
-TOURNAMENT_CONTINUE,Continue Tournament,Continuar torneo
+TOURNAMENT_CONTINUE,Continue: %s,Continuar: %s
 TOURNAMENT_NEW,New Tournament,Nuevo torneo
 TOURNAMENT_ROUND_QF,Quarterfinal,Cuartos de final
 TOURNAMENT_ROUND_SF,Semifinal,Semifinal
@@ -648,3 +648,29 @@ LOBBY_HINT_FRIENDS,Steam friends can join.,Tus amigos de Steam pueden unirse.
 LOBBY_HINT_PUBLIC,Listed in the public game browser.,Aparece en el buscador público de partidas.
 LOBBY_HINT_CREATING,Creating Steam lobby…,Creando la sala de Steam…
 SLOT_YOU,YOU,TÚ
+MENU_PLAY,Play,Jugar
+MENU_TUTORIAL,Tutorial,Tutorial
+MENU_TUTORIAL_DONE,Done,Hecho
+MENU_DRILLS,Drills,Ejercicios
+MENU_CAREER,Career,Carrera
+MENU_OPTIONS,Options,Opciones
+MENU_CLOSE,Close,Cerrar
+MENU_EDIT_PLAYER,Edit,Editar
+MENU_SHOOTS_LEFT,Shoots left,Zurdo
+MENU_SHOOTS_RIGHT,Shoots right,Diestro
+MENU_FIRST_RUN,"New here? Set your name, number and look","¿Primera vez? Elige tu nombre, número y aspecto"
+PLAY_START_NOTE,"Bots, friends or an open lobby","Bots, amigos o una sala abierta"
+PLAY_TOURNAMENT_NOTE,"Eight clubs, one cup","Ocho clubes, una copa"
+PLAY_OPEN_GAMES,Open Games,Partidas abiertas
+PLAY_REFRESH,Refresh,Actualizar
+PLAY_SEARCHING,Searching for games…,Buscando partidas…
+PLAY_NO_GAMES,No open games right now. Start one and set it to Public.,No hay partidas abiertas. Empieza una y hazla pública.
+PLAY_UNNAMED_GAME,Game,Partida
+PLAY_STEAM_AS,on Steam as %s,en Steam como %s
+PLAY_STEAM_OFF,Steam is not running,Steam no está abierto
+PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Start Game still works.,Para unirte a partidas online necesitas Steam. Empezar partido sigue funcionando.
+JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
+JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
+JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj
+JOIN_LOADING,Loading,Cargando
+MENU_CLOSE_KEY,ESC,ESC

@@ -159,6 +159,14 @@ a real `Skater` and `Puck` on the ice for each fielded slot, driven by
 on the wire. A player steps on and leaves at his bench, so the roster changing
 never pops a body in or out.
 
+**The side menu lights one item at a time.** `SideMenu` (free play's Escape
+menu) is a `SideMenuPlayerCard` over `SideMenuRow`s, both `SideMenuItem`s: real
+`Button`s that report the pointer and the focus coming and going, while the menu
+picks the one that is lit. A lit row fills with the player's club colors. What a
+row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), whose choices are
+`MenuPlate`s, or one of the full screens; `_screens` and `_dialogs` list them all,
+which is what walls the pad off the rows behind.
+
 **The lobby's UI keeps the middle of the ice clear.** `LobbyManager` owns the
 session (seats, votes, readiness) and tells its parts what to draw: a
 `LobbyRosterColumn` down each side, on the half its team skates; the `LobbyBar`

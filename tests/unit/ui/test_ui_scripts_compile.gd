@@ -9,6 +9,10 @@ extends GutTest
 
 const _SCRIPTS: Array[String] = [
 	"res://Scripts/ui/side_menu.gd",
+	"res://Scripts/ui/side_menu_row.gd",
+	"res://Scripts/ui/side_menu_player_card.gd",
+	"res://Scripts/ui/practice_popup.gd",
+	"res://Scripts/ui/menu_plate.gd",
 	"res://Scripts/ui/hud.gd",
 	"res://Scripts/ui/boot.gd",
 	"res://Scripts/ui/menu_style.gd",

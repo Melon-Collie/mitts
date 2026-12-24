@@ -11,12 +11,6 @@ extends Control
 # the screen opened with (PlayerDraft.commit), Cancel / Esc / an overlay click
 # drop it.
 
-signal name_changed(new_name: String)
-signal jersey_number_changed(new_number: int)
-signal handedness_changed(is_left: bool)
-signal position_changed(position: int)
-signal preferred_color_changed(color_slot: int)
-
 enum Region { YOU, BODY, HEAD, STICK, SKATES }
 
 const _REGION_KEYS: Array[StringName] = [&"PLAYER_REGION_YOU", &"PLAYER_REGION_BODY",
@@ -777,16 +771,6 @@ func _apply() -> void:
 	if not _name_valid or not _number_valid:
 		return
 	_draft.commit(_saved)
-	if _draft.player_name != _saved.player_name:
-		name_changed.emit(_draft.player_name)
-	if _draft.jersey_number != _saved.jersey_number:
-		jersey_number_changed.emit(_draft.jersey_number)
-	if _draft.is_left_handed != _saved.is_left_handed:
-		handedness_changed.emit(_draft.is_left_handed)
-	if _draft.position != _saved.position:
-		position_changed.emit(_draft.position)
-	if _draft.color_slot != _saved.color_slot:
-		preferred_color_changed.emit(_draft.color_slot)
 	visible = false
 
 

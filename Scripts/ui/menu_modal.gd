@@ -4,6 +4,7 @@ extends CanvasLayer
 # A titled panel over a menu: a scrim, a heading, a × and a body to fill. Closes
 # on the × and on ui_cancel, and keeps the pad off the menu behind it.
 
+var _scrim: ColorRect = null
 var _title: Label = null
 var _note: Label = null
 var _body: VBoxContainer = null
@@ -20,11 +21,11 @@ func _init() -> void:
 	root.theme = MenuStyle.controller_focus_theme()
 	add_child(root)
 
-	var scrim := ColorRect.new()
-	scrim.color = MenuStyle.SCRIM
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
-	root.add_child(scrim)
+	_scrim = ColorRect.new()
+	_scrim.color = MenuStyle.SCRIM
+	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(_scrim)
 
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override(&"panel", MenuStyle.panel())
@@ -61,6 +62,13 @@ func _show_over(background: Control, first: Control = null) -> void:
 	_focus_restore = ControllerNav.focus_owner(self)
 	visible = true
 	ControllerNav.open_modal(background, self, first if first != null else _close_btn)
+
+
+# For a popup that holds nothing to lose: a click outside the panel closes it too.
+func _close_on_outside_click() -> void:
+	_scrim.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.is_pressed():
+			close())
 
 
 func close() -> void:
