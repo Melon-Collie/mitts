@@ -28,6 +28,9 @@ var tape_code: int = StickTapeConfig.DEFAULT_CODE
 var gear_code: int = GearStyleConfig.DEFAULT_CODE
 # Titles id worn, "" for none.
 var title_id: String = ""
+# The FigurePoses struck in the opening lineup and among the three stars.
+var lineup_pose: int = FigurePoses.DEFAULT_LINEUP
+var star_pose: int = FigurePoses.DEFAULT_STAR
 
 
 static func from_prefs() -> PlayerDraft:
@@ -46,6 +49,9 @@ static func from_prefs() -> PlayerDraft:
 	d.tape_code = PlayerPrefs.worn_tape_code()
 	d.gear_code = PlayerPrefs.worn_gear_style_code()
 	d.title_id = Titles.coerce(PlayerPrefs.equipped_title)
+	var poses: int = PlayerPrefs.worn_pose_code()
+	d.lineup_pose = FigurePoses.lineup_of(poses)
+	d.star_pose = FigurePoses.star_of(poses)
 	return d
 
 
@@ -66,6 +72,8 @@ func copy() -> PlayerDraft:
 	d.tape_code = tape_code
 	d.gear_code = gear_code
 	d.title_id = title_id
+	d.lineup_pose = lineup_pose
+	d.star_pose = star_pose
 	return d
 
 
@@ -133,6 +141,10 @@ func set_stick_zone(zone: int, color: int) -> void:
 	set_tape(t)
 
 
+func pose_code() -> int:
+	return FigurePoses.pack(lineup_pose, star_pose)
+
+
 func team_colors() -> Dictionary:
 	return TeamColorRegistry.get_colors(maxi(color_slot, 0), 0)
 
@@ -147,7 +159,7 @@ func differs(other: PlayerDraft) -> bool:
 			or jersey_number != other.jersey_number or is_left_handed != other.is_left_handed \
 			or position != other.position or color_slot != other.color_slot \
 			or skin != other.skin or tape_code != other.tape_code or gear_code != other.gear_code \
-			or title_id != other.title_id
+			or title_id != other.title_id or pose_code() != other.pose_code()
 
 
 # Saves and applies every field that differs from `since`.
@@ -189,4 +201,7 @@ func commit(since: PlayerDraft) -> void:
 	if title_id != since.title_id:
 		PlayerPrefs.equipped_title = title_id
 		NetworkManager.apply_local_title(title_id)
+	if pose_code() != since.pose_code():
+		PlayerPrefs.pose_code = pose_code()
+		NetworkManager.apply_local_poses(pose_code())
 	PlayerPrefs.save()

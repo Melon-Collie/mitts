@@ -25,6 +25,9 @@ extends Node3D
 # helmet scales uniformly by its own mild table rather than stretching with
 # height.
 #
+# On a broadcast graphic he strikes one of the FigurePoses instead (`pose`): the
+# same body, with the stick and arms where its FigureStance puts them.
+#
 # The stick hangs at rest — no flex pulse. Both fists are pinned to the shaft,
 # and a bow that leaves the hands behind reads as broken rather than as flex.
 # The FLEX row carries the fitted stiffness number instead.
@@ -99,6 +102,8 @@ const _FOREARM_M: float = 0.33
 # so the elbow always has a bend left in it and the fists never float off the
 # hand they belong to.
 const _GRIP_REACH_FRAC: float = 0.88
+# An empty hand may reach nearly straight.
+const _FREE_REACH_FRAC: float = 0.97
 # Elbow pole hint, the rig's own (Skater.arm_pole_local) — mirrored per side so
 # each elbow swings out and back rather than folding into the ribs.
 const _ARM_POLE := Vector3(0.55, -1.0, 0.1)
@@ -201,6 +206,8 @@ var _blade_side: float = 1.0
 
 # Set before the first apply(): sit on a bench rather than stand on the ice.
 var seated: bool = false
+# The FigurePoses pose the next apply() stands him in.
+var pose: int = FigurePoses.Pose.READY
 # The figure's yaw as its hem last saw it, and the frame's step before this
 # one (the cloth's verlet reads the ratio of the two).
 var _hem_yaw: float = 0.0
@@ -344,7 +351,9 @@ func _pose(attrs: PlayerAttributes, tape: StickTapeConfig,
 	# The helmet takes its own mild multiplier on all three axes and never
 	# stretches with height: adult heads are near-constant across statures, and
 	# that constancy is what sells a tall build as big rather than zoomed.
-	var helmet := Transform3D(Basis.from_scale(Vector3.ONE * m_head * _HELMET_SCALE),
+	var stance: FigureStance = null if seated else FigureStance.of(pose)
+	var chin_up := Basis(Vector3.RIGHT, stance.chin_up) if stance != null else Basis.IDENTITY
+	var helmet := Transform3D(chin_up.scaled_local(Vector3.ONE * m_head * _HELMET_SCALE),
 			Vector3(0.0, _lift(_HELMET_Y, m_height), 0.0))
 	_skeleton.set_bone_pose(_UpperBone.HELMET, helmet)
 
@@ -391,8 +400,21 @@ func _pose(attrs: PlayerAttributes, tape: StickTapeConfig,
 		var yaw: float = deg_to_rad(-_blade_side * _STICK_YAW_DEG)
 		heel = Vector3(-_blade_side * _KNOB_OUT_M - sin(yaw) * span, floor_y + _HEEL_LIFT_M,
 				_KNOB_FWD_M - cos(yaw) * span)
-	_pose_stick(attrs, tape, heel, stick_len, lean_deg)
-	_pose_arms(is_left_handed, shoulder_x, shoulder_y, m_girth, m_height)
+	var turn := Basis(Vector3.UP, deg_to_rad(-_blade_side * _STICK_YAW_DEG))
+	if stance != null:
+		var held: Vector3 = Vector3(0.0, shoulder_y, 0.0) + _sided(stance.hold) * m_height
+		var hold_m: float = stance.hold_along * stick_len
+		var up: Vector3 = _sided(stance.shaft)
+		var toe: Vector3 = _sided(stance.toe)
+		if stance.planted:
+			var rise: float = clampf((held.y - floor_y - _HEEL_LIFT_M) / hold_m, 0.0, 1.0)
+			lean_deg = rad_to_deg(asin(rise))
+			toe = -up
+			up = up * sqrt(1.0 - rise * rise) + Vector3.UP * rise
+		heel = held - up * hold_m
+		turn = _stick_basis(up, toe, deg_to_rad(lean_deg))
+	_pose_stick(attrs, tape, heel, turn, stick_len, lean_deg)
+	_pose_arms(is_left_handed, shoulder_x, shoulder_y, m_girth, m_height, stance)
 
 	# Anchors so far are rig-local (the stick and arm passes wrote theirs the
 	# same way); the two body framings join them here.
@@ -407,6 +429,9 @@ func _pose(attrs: PlayerAttributes, tape: StickTapeConfig,
 	# Across, it holds the figure and the blade out to its side: centred between
 	# them, wide enough for both.
 	var blade_x: float = _anchors[Focus.BLADE].x
+	if stance != null:
+		# A stick held up stands over the crown.
+		crown = maxf(crown, maxf(_anchors[Focus.BLADE].y, _anchors[Focus.GRIP].y) + 0.12)
 	_anchors[Focus.FULL] = Vector3(blade_x * 0.5, (_ICE_Y + crown) * 0.5, 0.0)
 	_extents[Focus.FULL] = Vector2(
 			maxf(_FOCUS_EXTENT[Focus.FULL].x + absf(blade_x) * 0.5, _extents[Focus.STICK].x),
@@ -427,10 +452,28 @@ func _pose(attrs: PlayerAttributes, tape: StickTapeConfig,
 		_anchors[i].y -= contact_y
 
 
+# A stance's point or direction, on the side this figure's blade is.
+func _sided(v: Vector3) -> Vector3:
+	return Vector3(v.x * _blade_side, v.y, v.z)
+
+
+# The stick assembly's turn that runs its shaft (heel to butt) along `up` with
+# the blade's toe on the `toe` side of it. The assembly is built with the shaft
+# leaning `lean` off a flat blade that points −Z.
+static func _stick_basis(up: Vector3, toe: Vector3, lean: float) -> Basis:
+	var across: Vector3 = toe - up * toe.dot(up)
+	if across.length_squared() < 0.0001:
+		across = Vector3.FORWARD - up * Vector3.FORWARD.dot(up)
+	var back: Vector3 = -across.normalized()
+	var built := Basis(Vector3.RIGHT, Vector3(0.0, sin(lean), cos(lean)),
+			Vector3(0.0, -cos(lean), sin(lean)))
+	return Basis(up.cross(back), up, back) * built.transposed()
+
+
 # The stick, then the grips derived from it. Placing the assembly first is what
 # lets the hands sit ON the shaft instead of near it.
 func _pose_stick(attrs: PlayerAttributes, tape: StickTapeConfig, heel: Vector3,
-		stick_len: float, lean_deg: float) -> void:
+		turn: Basis, stick_len: float, lean_deg: float) -> void:
 	var curve: int = attrs.curve
 	var p := StickBladeMeshBuilder.Params.new()
 	p.length = GameRules.DEFAULT_BLADE_LENGTH_M
@@ -468,10 +511,7 @@ func _pose_stick(attrs: PlayerAttributes, tape: StickTapeConfig, heel: Vector3,
 			Basis.looking_at(axis, Vector3.UP) * Basis(Vector3.RIGHT, PI * 0.5),
 			axis * (stick_len - FigureKit.KNOB_HEIGHT_M * 0.5 + 0.01))
 
-	# Seat the assembly: heel on the floor out to the shooting side, yawed so the
-	# shaft leans back across the body rather than straight out in front.
-	var yaw: float = deg_to_rad(-_blade_side * _STICK_YAW_DEG)
-	_stick_root.transform = Transform3D(Basis(Vector3.UP, yaw), heel)
+	_stick_root.transform = Transform3D(turn, heel)
 
 	# Cached for the arm pass, which solves the grips onto this line.
 	_shaft_heel = heel
@@ -508,7 +548,7 @@ func _pose_stick(attrs: PlayerAttributes, tape: StickTapeConfig, heel: Vector3,
 # hand outside its arm's reach. Sliding each grip to where its arm can hold it
 # is what keeps both arms the rig's own length.
 func _pose_arms(is_left_handed: bool, shoulder_x: float, shoulder_y: float,
-		m_girth: float, m_height: float) -> void:
+		m_girth: float, m_height: float, stance: FigureStance) -> void:
 	var top_side: float = 1.0 if is_left_handed else -1.0
 	var upper: float = _UPPER_ARM_M * m_height
 	var fore: float = _FOREARM_M * m_height
@@ -521,10 +561,26 @@ func _pose_arms(is_left_handed: bool, shoulder_x: float, shoulder_y: float,
 		var bones: Array = _ARM_BONES[i]
 		var side: float = top_side if i == 0 else -top_side
 		var shoulder := Vector3(side * shoulder_x, shoulder_y, 0.0)
-		var hand: Vector3 = _shaft_heel + _shaft_up \
-				* _grip_along_shaft(shoulder, wanted[i], reach_limit)
-		grips[i] = hand
 		var pole := Vector3(_ARM_POLE.x * side, _ARM_POLE.y, _ARM_POLE.z)
+		# The way the shaft leaves the fist past its thumb; ZERO off the stick.
+		var past_thumb: Vector3 = -_shaft_up
+		var hold: FigureStance.Hand = null
+		if stance != null:
+			hold = stance.top if i == 0 else stance.bottom
+			pole = _sided(hold.pole)
+			wanted[i] = hold.along * _shaft_len
+			if hold.along < 0.0:
+				past_thumb = Vector3.ZERO
+			elif hold.thumb_to_butt:
+				past_thumb = _shaft_up
+		var hand: Vector3
+		if past_thumb == Vector3.ZERO:
+			var out: Vector3 = Vector3(0.0, shoulder_y, 0.0) + _sided(hold.target) * m_height \
+					- shoulder
+			hand = shoulder + out.limit_length((upper + fore) * _FREE_REACH_FRAC)
+		else:
+			hand = _shaft_heel + _shaft_up * _grip_along_shaft(shoulder, wanted[i], reach_limit)
+		grips[i] = hand
 		var elbow: Vector3 = _solve_elbow(shoulder, hand, pole, upper, fore)
 		var arm := Vector3(arm_r, arm_r, 1.0)
 		_skeleton.set_bone_pose(bones[0], SkaterArmPoses.segment_pose(shoulder, elbow, arm))
@@ -532,13 +588,13 @@ func _pose_arms(is_left_handed: bool, shoulder_x: float, shoulder_y: float,
 		_skeleton.set_bone_pose(bones[2], SkaterArmPoses.elbow_pose(shoulder, elbow, hand, pole,
 				Vector3.ONE * _ELBOW_RADIUS * m_girth))
 		var roll: float = 0.0 if i != 0 else SkaterArmPoses.grip_roll(
-				(hand - elbow).normalized(), -_shaft_up,
+				(hand - elbow).normalized(), past_thumb,
 				deg_to_rad(_GRIP_ANGLE_DEG[i]), deg_to_rad(_WRIST_ULNAR_MAX_DEG),
 				deg_to_rad(_WRIST_RADIAL_MAX_DEG),
 				SkaterArmPoses.neutral_thumb(shoulder, elbow, hand),
 				deg_to_rad(_FOREARM_TWIST_MAX_DEG), deg_to_rad(_WRIST_FLEX_MAX_DEG),
 				SkaterArmPoses.knuckles_forward(is_left_handed))
-		_skeleton.set_bone_pose(bones[3], SkaterArmPoses.glove_pose(elbow, hand, -_shaft_up,
+		_skeleton.set_bone_pose(bones[3], SkaterArmPoses.glove_pose(elbow, hand, past_thumb,
 				deg_to_rad(_GRIP_ANGLE_DEG[i]), deg_to_rad(_WRIST_ULNAR_MAX_DEG),
 				deg_to_rad(_WRIST_RADIAL_MAX_DEG), Vector3.ONE * _HAND_RADIUS * m_girth, roll))
 		var cuff_r: float = _CUFF_RADIUS * m_girth

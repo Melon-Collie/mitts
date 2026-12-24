@@ -631,3 +631,8 @@ here whenever you bump, in the same format.
 #      150 ms (RemoteController._SAMPLE_PREDICT_MAX_S), and a lobby seat
 #      request off the wire must name a real seat. Replay FORMAT_VERSION
 #      unchanged.
+# v115: the poses a player strikes on the star graphics (FigurePoses): one
+#      packed int on request_join, spawn_remote_skater, a lobby roster entry
+#      and a joiner's roster entry (both after the title; the joiner's
+#      carrier flag moves to field 20).
+#      RPC signature changes. Replay FORMAT_VERSION unchanged.

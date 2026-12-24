@@ -194,6 +194,11 @@ Two seams put players on the screen as figures rather than names:
   (`MatchupIntroOverlay`) and the three stars (`GameOverPopup`). It draws no live
   actor, since the skaters on the ice are skating in, or airing the reel, while
   it is up.
+  Each figure strikes a `FigurePoses` pose, one the player picked for each of the
+  two moments; a new pose is an enum entry, a locale row and a `FigureStance`,
+  plus a `CosmeticUnlocks` row or `FREE_POSES` entry. Only the narrow ones go in
+  `FigurePoses.LINEUP`: a wide or raised stick is cut by that panel or crosses
+  the next player. `render-stars.sh poses` draws them all.
 - `ScorerCamera` cuts to the live scorer after a goal. `GameCamera` owns it and
   keeps framing underneath, because the aim cursor is read through `GameCamera`
   even while another camera has the screen. It must let go on

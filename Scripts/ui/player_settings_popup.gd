@@ -103,6 +103,7 @@ var _shoots_btns: Array[Button] = []
 var _position_btns: Array[Button] = []
 var _color_dropdown: PaletteDropdown = null
 var _title_row: PlayerTitleRow = null
+var _pose_rows: PlayerPoseRows = null
 # BODY.
 var _height_slider: HSlider = null
 var _height_value: Label = null
@@ -432,6 +433,9 @@ func _build_you(page: VBoxContainer) -> void:
 			func(id: String) -> void:
 				_draft.title_id = id
 				_edited())
+	_pose_rows = PlayerPoseRows.new(page, func(moment: int, pose: int) -> void:
+		_draft.set(&"lineup_pose" if moment == PlayerPoseRows.Moment.LINEUP else &"star_pose", pose)
+		_edited(), _case.show_pose)
 
 
 func _warning(parent: Container) -> Label:
@@ -711,6 +715,7 @@ func _refresh() -> void:
 	_knob_color_dd.set_selected(tape.knob_color)
 	_lace_dd.set_selected(gear.lace_color)
 	_coverage.select(tape.span)
+	_pose_rows.select(_draft.lineup_pose, _draft.star_pose)
 	_stick_paint.show(gear.stick_model, tape)
 	_toe_color_dd.set_selected(tape.toe_color)
 	_toe_color_dd.get_parent().get_parent().visible = tape.has_toe_cap()
@@ -756,6 +761,7 @@ func _paint_team_rows() -> void:
 	CosmeticSwatches.fill(_toe_color_dd, CosmeticUnlocks.TAPE_TOE, team, accent, raised)
 	_stick_paint.reload(team, accent, raised)
 	_coverage.reload(raised)
+	_pose_rows.reload(raised)
 
 
 func _update_apply_state() -> void:

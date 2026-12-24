@@ -36,6 +36,8 @@ var _viewport: SubViewport = null
 var _mannequin: LockerMannequin = null
 var _camera: Camera3D = null
 var _hint: Label = null
+# The last dress(), to put the figure in another pose without its caller.
+var _redress: Callable = Callable()
 var _focus: int = LockerMannequin.Focus.FULL
 # Eased camera state — the target is whatever the current focus asks for.
 var _anchor: Vector3 = Vector3.ZERO
@@ -68,7 +70,8 @@ func _ready() -> void:
 
 func dress(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig,
 		team_colors: Dictionary, skin_tone: int, is_left_handed: bool) -> void:
-	_mannequin.apply(attrs, gear, tape, team_colors, skin_tone, is_left_handed)
+	_redress = _mannequin.apply.bind(attrs, gear, tape, team_colors, skin_tone, is_left_handed)
+	_redress.call()
 
 
 func set_jersey_info(player_name: String, jersey_number: int) -> void:
@@ -78,6 +81,25 @@ func set_jersey_info(player_name: String, jersey_number: int) -> void:
 # Re-aims only on a CHANGE, which is what lets a drag hold its angle: the
 # presented yaw is a starting point for the piece, not a per-frame target.
 func frame(focus: int) -> void:
+	_hold(FigurePoses.Pose.READY)
+	_aim(focus)
+
+
+# The whole figure, striking a FigurePoses pose until the next frame().
+func show_pose(pose: int) -> void:
+	_hold(pose)
+	_aim(LockerMannequin.Focus.FULL)
+
+
+func _hold(pose: int) -> void:
+	if _mannequin.pose == pose:
+		return
+	_mannequin.pose = pose
+	if _redress.is_valid():
+		_redress.call()
+
+
+func _aim(focus: int) -> void:
 	if focus == _focus:
 		return
 	_focus = focus

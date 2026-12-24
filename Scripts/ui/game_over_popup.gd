@@ -71,10 +71,11 @@ const _SCORE_CREST_PX: float = 124.0
 const _SCORE_ABBR_SIZE: int = 32
 const _SCORE_ABBR_INSET: float = 24.0
 
-# The stars' figures, cut at the shin by the foot band.
-const _STAGE_SIZE := Vector2(_FOOT_WIDTH, 470.0)
-const _STAGE_PX_PER_M: float = 255.0
-const _STAGE_GROUND: float = -72.0
+# The stars' figures, cut below the knee by the foot band, with room round them
+# for a raised stick. The stage runs up behind the top band.
+const _STAGE_SIZE := Vector2(_FOOT_WIDTH + 280.0, 620.0)
+const _STAGE_PX_PER_M: float = 212.0
+const _STAGE_GROUND: float = -100.0
 const _FIRST_STAR_SIZE: float = 1.1
 
 var _root: Control = null
@@ -154,6 +155,7 @@ func _build_ui() -> void:
 	root.add_child(layout)
 
 	_top_band = _band(_build_header(), _TOP_WIDTH)
+	_top_band.z_index = 1
 	layout.add_child(_top_band)
 	var open_middle := Control.new()
 	open_middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -545,9 +547,10 @@ func _stand_the_stars(summary: GameOverSummary, star_count: int) -> void:
 		x += _STAR_CARD_WIDTHS[rank] + _STAR_CARD_GAP
 		if rank >= summary.star_looks.size():
 			continue
-		_star_stage.add_figure(summary.star_looks[rank], summary.star_goalies[rank],
+		var look: PlayerLook = summary.star_looks[rank]
+		_star_stage.add_figure(look, summary.star_goalies[rank],
 				TeamColorRegistry.get_colors(maxi(summary.star_clubs[rank], 0),
-				summary.star_sides[rank]), center, signf(_STAGE_SIZE.x * 0.5 - center),
+				summary.star_sides[rank]), FigurePoses.star_of(look.pose_code), center, signf(_STAGE_SIZE.x * 0.5 - center),
 				_ENTER_TIME + _STAR_REVEAL_DELAY
 				+ (star_count - 1 - rank) * (_STAR_REVEAL_GAP + _STAR_LAND_TIME),
 				_FIRST_STAR_SIZE if rank == 0 else 1.0)

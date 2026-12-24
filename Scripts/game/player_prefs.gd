@@ -236,6 +236,8 @@ var stick_tape_code: int = StickTapeConfig.DEFAULT_CODE
 # face gear + jersey tuck, and the hair) — the gear cosmetics, carried through
 # the join handshake like the tape job.
 var gear_style_code: int = GearStyleConfig.DEFAULT_CODE
+# The packed FigurePoses picks for the opening lineup and the three stars.
+var pose_code: int = FigurePoses.DEFAULT_CODE
 
 # Per-player build (attributes v4, body + gear): a free HEIGHT in inches
 # (5'7"..6'8"), a free WEIGHT in lbs (clamped to the height's BMI band), and
@@ -530,7 +532,7 @@ func _release_custom_cursor() -> void:
 	Input.set_custom_mouse_cursor(null)
 
 
-# The saved tape and gear codes as the local player may wear them: a reward
+# The saved tape, gear and pose codes as the local player may wear them: a reward
 # option whose Game Puck is not earned is worn as the slot's default.
 func worn_tape_code() -> int:
 	return CosmeticUnlocks.worn_tape_code(stick_tape_code, earned_rewards())
@@ -538,6 +540,10 @@ func worn_tape_code() -> int:
 
 func worn_gear_style_code() -> int:
 	return CosmeticUnlocks.worn_gear_code(gear_style_code, earned_rewards())
+
+
+func worn_pose_code() -> int:
+	return CosmeticUnlocks.worn_pose_code(pose_code, earned_rewards())
 
 
 # The reward requirements (CosmeticUnlocks.reward_pucks) the player has met.
@@ -557,6 +563,7 @@ func save() -> void:
 	cfg.set_value("player", "preferred_color_slot", preferred_color_slot)
 	cfg.set_value("player", "stick_tape", stick_tape_code)
 	cfg.set_value("player", "gear_style", gear_style_code)
+	cfg.set_value("player", "poses", pose_code)
 	cfg.set_value("player", "skin_tone", skin_tone)
 	cfg.set_value("player", "attr_height",  attr_height)
 	cfg.set_value("player", "attr_weight",  attr_weight)
@@ -1197,6 +1204,8 @@ func _load() -> void:
 		gear_style_code = CosmeticUnlocks.worn_gear_code(int(cfg.get_value(
 				"player", "gear_style", GearStyleConfig.DEFAULT_CODE)),
 				CosmeticUnlocks.reward_pucks())
+		pose_code = FigurePoses.coerce(int(cfg.get_value(
+				"player", "poses", FigurePoses.DEFAULT_CODE)))
 		var stick_gear: GearStyleConfig = GearStyleConfig.from_code(gear_style_code)
 		var stick_tape: StickTapeConfig = StickTapeConfig.from_code(stick_tape_code)
 		StickModelRegistry.unalias(stick_gear, stick_tape)

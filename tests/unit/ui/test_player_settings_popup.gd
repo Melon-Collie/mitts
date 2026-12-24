@@ -101,6 +101,23 @@ func test_the_coverage_list_offers_only_what_the_player_may_wear() -> void:
 		assert_has(open, btn.get_item_id(i))
 
 
+func test_a_pose_row_shows_its_pose_until_another_row_is_reached() -> void:
+	var rows: PlayerPoseRows = _popup.get("_pose_rows")
+	var btns: Array[OptionButton] = rows.get("_btns")
+	var figure: LockerMannequin = _case().get("_mannequin") as LockerMannequin
+	assert_eq(figure.pose, FigurePoses.Pose.READY)
+	var star: OptionButton = btns[PlayerPoseRows.Moment.STAR]
+	star.item_selected.emit(star.get_item_index(FigurePoses.Pose.FIST_PUMP))
+	assert_eq(_draft().star_pose, FigurePoses.Pose.FIST_PUMP)
+	assert_eq(_draft().lineup_pose, PlayerDraft.from_prefs().lineup_pose, "the lineup keeps its own")
+	assert_eq(figure.pose, FigurePoses.Pose.FIST_PUMP)
+	btns[PlayerPoseRows.Moment.LINEUP].mouse_entered.emit()
+	assert_eq(figure.pose, _draft().lineup_pose)
+	btns[PlayerPoseRows.Moment.STAR].mouse_entered.emit()
+	_case().frame(F.HELMET)
+	assert_eq(figure.pose, FigurePoses.Pose.READY)
+
+
 # The model items are rebuilt when the team changes — their TEAM zones resolve
 # against the kit — so re-opening and re-picking must re-list, not append.
 func test_reopening_and_a_team_change_do_not_stack_items() -> void:

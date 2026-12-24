@@ -35,6 +35,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_player_head", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.HEAD},
 	{"name": "side_player_stick", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.STICK},
 	{"name": "side_player_skates", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.SKATES},
+	{"name": "side_player_pose", "stage": _STAGE_FREE_PLAY, "open": "_open_player_pose", "arg": PlayerPoseRows.Moment.STAR},
 	{"name": "side_tournament_setup", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tournament_new_pressed"},
 	{"name": "side_career", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_career_pressed"},
 	{"name": "side_trophy_case", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_trophy_case_pressed"},
@@ -599,6 +600,15 @@ func _open_player_region(region: int) -> void:
 		_fail("the side menu has no PlayerSettingsPopup")
 		return
 	popup.call("_show_region", region)
+
+
+# The player screen with a pose row reached: its pose on the case figure.
+func _open_player_pose(moment: int) -> void:
+	_open_player_region(PlayerSettingsPopup.Region.YOU)
+	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+			as PlayerSettingsPopup
+	if popup != null:
+		(popup.get("_pose_rows") as PlayerPoseRows).call("_show", moment)
 
 
 # A past game's analytics, as the career screen opens a local replay: a fixed

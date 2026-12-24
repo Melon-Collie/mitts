@@ -244,8 +244,10 @@ func _fill_line(side: Dictionary, records: Array[PlayerRecord], club: int, ink: 
 	for i: int in line.size():
 		var record: PlayerRecord = line[i]
 		names.add_child(_build_name(record, is_5v5, cell, ink))
-		stage.add_figure(record.look(), false, TeamColorRegistry.get_colors(
-				maxi(club, 0), record.team.team_id), cell * (i + 0.5), side.inward,
+		var look: PlayerLook = record.look()
+		stage.add_figure(look, false, TeamColorRegistry.get_colors(
+				maxi(club, 0), record.team.team_id), FigurePoses.lineup_of(look.pose_code),
+				cell * (i + 0.5), side.inward,
 				_ENTER_TIME * 0.5 + _FIGURE_GAP * (i + side.lag))
 
 

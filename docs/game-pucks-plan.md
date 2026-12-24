@@ -276,6 +276,8 @@ Lower layers never reach up (CLAUDE.md → *Layer Architecture*).
   `TrophyCopy` holds the words it and the toast share.
 - An earn toast on the HUD's toast stack, at game-over and live for moments.
 - A title row in the player screen's YOU region (`PlayerTitleRow`).
+- Two pose rows under it (`PlayerPoseRows`): the pose struck in the opening
+  lineup and the one among the three stars. An earned pose is earned for both.
 - The title on the lobby slot card, the scoreboard and the Three Stars on the
   game-over screen.
 - Locked cosmetics (Phase 4): `CosmeticUnlocks` holds what is free in each slot
@@ -334,6 +336,9 @@ Lower layers never reach up (CLAUDE.md → *Layer Architecture*).
       | *Spaced* tape | `hat_trick` — a player's first hat trick |
       | *Bottom strip* tape | *Breadman*, a combo: `assists@50` + `three_helpers` (3 assists in a game) |
       | Yellow laces | *The Office* (`one_timer_dot`), a feat: a one-timer goal released inside any offensive-zone faceoff circle |
+      | *Over the shoulder* pose | *Freight Train* (`freight_train`), a hard hit |
+      | *Arms wide* pose | `overtime_hero` — an overtime goal |
+      | *Overhead* pose | `cup_winner` — a tournament won |
 
       The host's goal context carries the release point (`release_xz`, the
       goal scored on at +z) beside the release distance the snipe reads.

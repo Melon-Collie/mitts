@@ -16,6 +16,10 @@ const _REST_YAW: float = deg_to_rad(20.0)
 const _TURN_TIME: float = 1.0
 const _RISE_TIME: float = 0.55
 
+# Where a celebrating goalie's hands are, in keeper space.
+const _KEEPER_GLOVE_UP := Vector3(-0.50, 1.85, -0.15)
+const _KEEPER_BLOCKER_UP := Vector3(0.50, 1.80, -0.15)
+
 const _KEY_ENERGY: float = 1.2
 const _FILL_ENERGY: float = 0.45
 const _RIM_ENERGY: float = 1.6
@@ -68,13 +72,13 @@ func _match_screen() -> void:
 	_viewport.size = Vector2i(custom_minimum_size * get_viewport().get_screen_transform().get_scale())
 
 
-# `x_px` is measured from the stage's left edge. `inward` is the side the figure
+# `pose` is a FigurePoses pose. `x_px` is measured from the stage's left edge. `inward` is the side the figure
 # turns toward: 1 right, -1 left. It comes on `delay` seconds from now,
 # `scale_up` times life size.
-func add_figure(look: PlayerLook, is_goalie: bool, colors: Dictionary, x_px: float,
-		inward: float, delay: float = 0.0, scale_up: float = 1.0) -> void:
-	_waiting.append({"look": look, "is_goalie": is_goalie, "colors": colors, "x_px": x_px,
-			"inward": inward, "at_s": _clock_s + delay, "scale_up": scale_up})
+func add_figure(look: PlayerLook, is_goalie: bool, colors: Dictionary, pose: int,
+		x_px: float, inward: float, delay: float = 0.0, scale_up: float = 1.0) -> void:
+	_waiting.append({"look": look, "is_goalie": is_goalie, "colors": colors, "pose": pose,
+			"x_px": x_px, "inward": inward, "at_s": _clock_s + delay, "scale_up": scale_up})
 	set_process(true)
 
 
@@ -103,7 +107,9 @@ func _bring_on(spot: Dictionary) -> void:
 	var look: PlayerLook = spot["look"]
 	var colors: Dictionary = spot["colors"]
 	var inward: float = spot["inward"]
-	var figure: Node3D = _keeper(look, colors) if spot["is_goalie"] else _skater(look, colors)
+	var pose: int = spot["pose"]
+	var figure: Node3D = _keeper(look, colors, pose) if spot["is_goalie"] \
+			else _skater(look, colors, pose)
 	_figures.append(figure)
 	figure.scale = Vector3.ONE * (spot["scale_up"] as float)
 	# The camera looks along +Z, so the screen's right is the world's −X.
@@ -118,23 +124,32 @@ func _bring_on(spot: Dictionary) -> void:
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-func _skater(look: PlayerLook, colors: Dictionary) -> Node3D:
+func _skater(look: PlayerLook, colors: Dictionary, pose: int) -> Node3D:
 	var figure := LockerMannequin.new()
 	_viewport.add_child(figure)
+	figure.pose = pose
 	figure.set_jersey_info(look.player_name, look.jersey_number)
 	figure.apply(look.attributes, GearStyleConfig.from_code(look.gear_style_code),
 			StickTapeConfig.from_code(look.tape_code), colors, look.skin_tone, look.is_left_handed)
 	return figure
 
 
-func _keeper(look: PlayerLook, colors: Dictionary) -> Node3D:
+# The poses are written for a skater's arms: a goalie stands upright for a
+# lineup pose and throws both hands up for any other.
+func _keeper(look: PlayerLook, colors: Dictionary, pose: int) -> Node3D:
 	var keeper := Keeper.new()
 	keeper.apply_uniform(colors)
 	keeper.apply_jersey_info(look.player_name, look.jersey_number)
 	_viewport.add_child(keeper)
-	var pose := KeeperPose.new()
-	KeeperPoses.upright(pose)
-	keeper.apply_pose(pose)
+	var stance := KeeperPose.new()
+	KeeperPoses.upright(stance)
+	if not FigurePoses.LINEUP.has(pose):
+		stance.glove_hand = _KEEPER_GLOVE_UP
+		stance.glove_fingers = Vector3.UP
+		stance.glove_palm = Vector3.FORWARD
+		stance.blocker_reach = true
+		stance.blocker_grip = _KEEPER_BLOCKER_UP
+	keeper.apply_pose(stance)
 	return keeper
 
 

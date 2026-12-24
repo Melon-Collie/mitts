@@ -72,6 +72,22 @@ func test_every_player_gets_a_figure_over_his_name() -> void:
 			assert_almost_eq(xs[i] as float, cell * (i + 0.5), 0.01)
 
 
+func test_each_moment_strikes_its_own_pick() -> void:
+	var record: PlayerRecord = _record(0, 0)
+	record.pose_code = FigurePoses.pack(FigurePoses.Pose.ANTHEM, FigurePoses.Pose.OVERHEAD)
+	var overlay := MatchupIntroOverlay.new()
+	add_child_autofree(overlay)
+	overlay.present([record], [_record(0, 1)], _HOME, _AWAY)
+	var home: FigureStage = (overlay.get("_home") as Dictionary).stage
+	assert_eq((home.get("_waiting") as Array)[0]["pose"], FigurePoses.Pose.ANTHEM)
+	var summary: GameOverSummary = _final(1)
+	summary.star_looks[0] = record.look()
+	var popup := GameOverPopup.new()
+	add_child_autofree(popup)
+	popup.present(summary)
+	assert_eq((_stage_of(popup).get("_waiting") as Array)[0]["pose"], FigurePoses.Pose.OVERHEAD)
+
+
 # ── Podium ───────────────────────────────────────────────────────────────────
 
 func test_each_star_stands_over_his_card() -> void:
@@ -103,8 +119,10 @@ func test_a_figure_comes_on_when_its_turn_comes() -> void:
 	var stage := FigureStage.new(Vector2(400.0, 300.0), 150.0, 10.0)
 	add_child_autofree(stage)
 	stage.set_process(false)
-	stage.add_figure(PlayerLook.new(), false, TeamColorRegistry.get_colors(_HOME, 0), 100.0, 1.0)
-	stage.add_figure(PlayerLook.new(), true, TeamColorRegistry.get_colors(_HOME, 0), 300.0, 1.0, 1.0)
+	stage.add_figure(PlayerLook.new(), false, TeamColorRegistry.get_colors(_HOME, 0),
+			FigurePoses.Pose.READY, 100.0, 1.0)
+	stage.add_figure(PlayerLook.new(), true, TeamColorRegistry.get_colors(_HOME, 0),
+			FigurePoses.Pose.SALUTE, 300.0, 1.0, 1.0)
 	stage._process(0.1)
 	assert_eq((stage.get("_figures") as Array).size(), 1)
 	stage._process(0.1)

@@ -120,8 +120,8 @@ costs one launch. The check for a change to the lights, the grade or the ice.
 Its `scorer` and `scorer_boards` shots are the goal close-up (`ScorerCamera`).
 
 **To see the STAR GRAPHICS, render them.** `.claude/hooks/render-stars.sh [shots]`
-draws the opening lineup at 3v3 and 5v5 and the three stars with a made-up roster
-to `.preview/stars/` (`tools/star_moments_runner.gd`; about half a minute, where
+draws the opening lineup at 3v3 and 5v5, the three stars and every pose a player
+can strike (`poses`) with a made-up roster to `.preview/stars/` (`tools/star_moments_runner.gd`; about half a minute, where
 `render-ui.sh` plays a match to reach them).
 
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`

@@ -505,6 +505,16 @@ TITLE_SHUTDOWN,Shutdown,Cerrojo
 TITLE_TWO_WAY,Two-Way,Ida y vuelta
 TITLE_IRON_MAN,Iron Man,Hombre de hierro
 PLAYER_TITLE_LABEL,Title,Título
+PLAYER_POSE_LINEUP_LABEL,Lineup pose,Pose inicial
+PLAYER_POSE_STAR_LABEL,Star pose,Pose de estrella
+POSE_READY,Ready,Listo
+POSE_ANTHEM,Anthem,Himno
+POSE_HAND_ON_HIP,Hand on hip,Mano en la cadera
+POSE_OVER_SHOULDER,Over the shoulder,Al hombro
+POSE_SALUTE,Stick salute,Saludo con el palo
+POSE_FIST_PUMP,Fist pump,Puño en alto
+POSE_OVERHEAD,Overhead,Sobre la cabeza
+POSE_ARMS_WIDE,Arms wide,Brazos abiertos
 PLAYER_TITLE_NONE,None,Ninguno
 PLAYER_TITLE_HINT,Earn Game Pucks in the Trophy Case to unlock a title.,Consigue discos en la vitrina para desbloquear un título.
 SCOREBOARD_NAME_TITLE,%s  ·  %s,%s  ·  %s
@@ -546,6 +556,7 @@ PUCK_SNIPER,Sniper,Francotirador
 TROPHY_UNLOCKS_TITLE,Unlocks the %s title,Desbloquea el título %s
 TROPHY_UNLOCKS_TAPE,Unlocks the %s tape job,Desbloquea el encintado %s
 TROPHY_UNLOCKS_LACES,Unlocks %s laces,Desbloquea cordones: %s
+TROPHY_UNLOCKS_POSE,Unlocks the %s pose,Desbloquea la pose %s
 TROPHY_UNLOCKS_COLOR,Unlocks %s,Desbloquea %s
 TROPHY_TIER_UNLOCK,%s: %s,%s: %s
 TITLE_PLAYMAKER,Playmaker,Organizador

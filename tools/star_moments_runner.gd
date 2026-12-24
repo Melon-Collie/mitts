@@ -1,7 +1,8 @@
 extends Node
 
 # The match's star graphics with a made-up roster and no match behind them: the
-# opening lineups at 3v3 and 5v5, and the three stars, with a goalie among them.
+# opening lineups at 3v3 and 5v5, and the three stars, with a goalie among them,
+# and `poses`: every pose, a right shot above a left one.
 # The same screens in a real match are render-ui.sh's, at minutes a shot.
 
 const OUT_DEFAULT: String = "user://stars"
@@ -11,7 +12,9 @@ const BACKDROP := Color(0.55, 0.60, 0.68)
 # Past every entrance: the last star is up inside this.
 const SETTLE_S: float = 3.2
 
-const SHOTS: Array[String] = ["lineup3", "lineup5", "stars", "stars_one"]
+const SHOTS: Array[String] = ["lineup3", "lineup5", "stars", "stars_one", "poses"]
+const STAR_POSES: Array[int] = [FigurePoses.Pose.SALUTE, FigurePoses.Pose.ARMS_WIDE,
+		FigurePoses.Pose.SALUTE]
 const NAMES: Array[String] = ["Player", "Ferro", "Vasko", "Dahl", "Kovac",
 		"Lindqvistsson", "Cobb", "Tesar", "Foley", "Lind"]
 
@@ -38,6 +41,8 @@ func begin(args: PackedStringArray) -> void:
 				screen = _lineup(5)
 			"stars":
 				screen = _stars(3)
+			"poses":
+				screen = _poses()
 			"stars_one":
 				screen = _stars(1)
 			_:
@@ -64,6 +69,8 @@ func _record(index: int, team: Team, slot: int) -> PlayerRecord:
 	record.attributes = PlayerAttributes.new(69 + (index * 3) % 9, 180 + (index * 13) % 45, 1, 1, 1, 1)
 	record.skin_tone = index % SkinToneRegistry.TONES.size()
 	record.tape_code = look.tape_code
+	record.pose_code = FigurePoses.pack(FigurePoses.LINEUP[index % FigurePoses.LINEUP.size()],
+			FigurePoses.DEFAULT_STAR)
 	record.gear_style_code = BotIdentityRegistry.fallback_gear_style_code(record.player_name)
 	return record
 
@@ -88,6 +95,21 @@ func _lineup(size: int) -> CanvasLayer:
 	return overlay
 
 
+func _poses() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	for row: int in 2:
+		var stage := FigureStage.new(Vector2(1920.0, 530.0), 170.0, 10.0)
+		stage.position.y = 545.0 * row
+		layer.add_child(stage)
+		for pose: int in FigurePoses.count():
+			var look: PlayerLook = _record(pose, _team(row), pose).look()
+			look.is_left_handed = row == 1
+			stage.add_figure(look, false, TeamColorRegistry.get_colors(HOME if row == 0 else AWAY, row),
+					pose, 240.0 * (pose + 0.5), 1.0 if row == 0 else -1.0)
+	return layer
+
+
 func _stars(count: int) -> CanvasLayer:
 	var popup := GameOverPopup.new()
 	add_child(popup)
@@ -101,6 +123,7 @@ func _stars(count: int) -> CanvasLayer:
 	for i: int in count:
 		var side: int = 1 if i == 1 else 0
 		var record: PlayerRecord = _record(i, _team(side), i)
+		record.pose_code = FigurePoses.pack(FigurePoses.DEFAULT_LINEUP, STAR_POSES[i])
 		summary.star_names.append(record.player_name)
 		summary.star_lines.append("2G · 1A" if i != 2 else "28 SAVES")
 		summary.star_titles.append("")

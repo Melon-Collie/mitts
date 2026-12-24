@@ -1,7 +1,7 @@
 #!/bin/bash
 # Renders the match's star graphics with a made-up roster and no match behind
 # them: the opening lineups (lineup3, lineup5) and the three stars (stars,
-# stars_one), on the renderer the game ships. tools/star_moments_runner.gd.
+# stars_one), and every pose at once (poses), on the renderer the game ships. tools/star_moments_runner.gd.
 #
 #   .claude/hooks/render-stars.sh               # every shot, into ./.preview/stars
 #   .claude/hooks/render-stars.sh lineup5       # named shots only
