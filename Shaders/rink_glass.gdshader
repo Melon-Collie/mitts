@@ -14,8 +14,7 @@ shader_type spatial;
 render_mode blend_premul_alpha, cull_disabled, specular_schlick_ggx;
 
 // rgb is the tint; a is how much it blocks head-on.
-// Clear glass with the faint green its iron gives it.
-uniform vec4 tint : source_color = vec4(0.94, 0.97, 0.95, 0.1);
+uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.03);
 // Godot's grazing reflectance is clamp(50 * F0, 0, 1), with F0 = 0.16 * SPECULAR².
 // Real glass (IOR ~1.5, F0 0.04) is SPECULAR 0.5. But in linear light the ice is
 // far brighter than the crowd behind the pane (eight spots on a white sheet,
@@ -23,22 +22,22 @@ uniform vec4 tint : source_color = vec4(0.94, 0.97, 0.95, 0.1);
 // washes the crowd out to a white band. 0.12 keeps the sheen and the crowd.
 uniform float specular_strength : hint_range(0.0, 1.0) = 0.12;
 // The most of the background the pane hides, however edge-on it is seen.
-uniform float grazing_block : hint_range(0.0, 1.0) = 0.45;
+uniform float grazing_block : hint_range(0.0, 1.0) = 0.18;
 uniform float roughness_clean : hint_range(0.0, 1.0) = 0.03;
 // Puck marks and glove smudges collect low on the pane, where play hits it.
 uniform float smudge_roughness : hint_range(0.0, 1.0) = 0.3;
 uniform float smudge_height = 0.6;
 // Height of the pane's bottom edge in the rink's space, written by HockeyRink.
 uniform float pane_bottom_y;
-// The top edge of a pane glows green, as real tempered glass does along its
-// cut edge: it is the line that tells you where the glass stops.
-uniform vec3 edge_colour : source_color = vec3(0.55, 0.85, 0.75);
-uniform float edge_strength : hint_range(0.0, 2.0) = 0.35;
-// The seam between two panes: their cut edges butted together, seen through the
-// glass as a line of the same green. Half its width, in metres.
-uniform float seam_half_width = 0.014;
-// How much of what is behind it a seam hides: two polished edges, not a post.
-uniform float seam_block : hint_range(0.0, 1.0) = 0.55;
+// The top edge of a pane catches the light along its polished cut: it is the
+// line that tells you where the glass stops.
+uniform vec3 edge_colour : source_color = vec3(0.82, 0.86, 0.88);
+uniform float edge_strength : hint_range(0.0, 2.0) = 0.15;
+// Two panes meet in a steel separator, drawn on the pane rather than stood
+// beside it. Half its width, in metres.
+uniform float seam_half_width = 0.022;
+uniform vec3 separator_colour : source_color = vec3(0.47, 0.49, 0.53);
+uniform float separator_roughness : hint_range(0.0, 1.0) = 0.45;
 
 // A body driven into the boards rattles the pane (BoardCheckVFX): the glass
 // either side of where he hit it flexes back and forth, its whole height, and
@@ -117,7 +116,7 @@ void fragment() {
 	float to_seam = abs(fract(UV.x + 0.5) - 0.5) * UV.y;
 	float seam_soft = max(fwidth(to_seam), 1e-4);
 	float seam = 1.0 - smoothstep(seam_half_width, seam_half_width + seam_soft, to_seam);
-	block = mix(block, max(block, seam_block), seam);
+	block = mix(block, 1.0, seam);
 
 	// The rattle: a damped swing of the pane near the hit, fading along it.
 	vec2 from_hit = v_local.xz - rattle_pos.xz;
@@ -152,10 +151,10 @@ void fragment() {
 		sheen += RATTLE_SHEEN * ring * bow * (0.5 + 0.5 * puck_swing);
 	}
 
-	ALBEDO = tint.rgb * tint.a;
+	ALBEDO = mix(tint.rgb * tint.a, separator_colour, seam);
 	ALPHA = block;
 	METALLIC = 0.0;
-	SPECULAR = specular_strength;
-	ROUGHNESS = mix(roughness_clean, smudge_roughness, smudge);
-	EMISSION = edge_colour * edge_strength * max(top_edge, seam) + sheen;
+	SPECULAR = mix(specular_strength, 0.5, seam);
+	ROUGHNESS = mix(mix(roughness_clean, smudge_roughness, smudge), separator_roughness, seam);
+	EMISSION = edge_colour * edge_strength * top_edge * (1.0 - seam) + sheen;
 }

@@ -80,7 +80,7 @@ extends Node3D
 	set(v):
 		glass_thickness = v
 		_rebuild()
-@export var glass_color: Color = Color(0.94, 0.97, 0.95, 0.1):
+@export var glass_color: Color = Color(1.0, 1.0, 1.0, 0.03):
 	set(v):
 		glass_color = v
 		_rebuild()
