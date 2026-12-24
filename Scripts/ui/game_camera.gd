@@ -134,6 +134,8 @@ var _goal_cine_left: float = 0.0           # seconds of push remaining (counts d
 var _goal_cine_blend: float = 0.0          # eased 0..1 push weight
 var _goal_cine_scorer: Skater = null       # the scoring player — followed live (primary subject)
 var _goal_cine_net: Vector3 = Vector3.ZERO # scored-on net position (xz, y = 0) — fallback subject
+var _close_up: ScorerCamera = null         # the cut to the scorer that follows the push
+var _close_up_in: float = 0.0              # seconds until that cut (0 = none coming)
 var _goal_cine_has_net: bool = false       # whether the net fallback is valid this goal
 
 # ── Pre-game intro sweep ──────────────────────────────────────────────────────
@@ -307,6 +309,26 @@ func _arm_goal_cinematic(scoring_team: Team, scorer_name: String) -> void:
 	if not have_target:
 		return  # nothing to frame — the shake carries the moment alone
 	_goal_cine_left = _GOAL_CINE_DURATION
+	if _goal_cine_scorer != null:
+		_close_up_in = ScorerCamera.CUT_DELAY_S
+
+
+# Cuts to the scorer once the goal's own beat has had the screen. Only from this
+# camera: a spectator's or a penalized player's view is his to keep.
+func _tick_close_up(delta: float) -> void:
+	if _close_up_in <= 0.0:
+		return
+	_close_up_in -= delta
+	if _close_up_in > 0.0 or not current or not is_instance_valid(_goal_cine_scorer) \
+			or not GameManager.is_in_goal_celebration():
+		return
+	var others := PackedVector2Array()
+	for group: StringName in [&"skaters", IceRingField.GOALIE_GROUP]:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			var body: Node3D = node as Node3D
+			if body != null and body != _goal_cine_scorer:
+				others.append(Vector2(body.global_position.x, body.global_position.z))
+	_close_up.cut_to(_goal_cine_scorer, others)
 
 # Frame-rate-independent factor for an exponential smoother. Never use a raw
 # `speed * delta` in its place: that form converges at a rate depending on how
@@ -341,6 +363,12 @@ func _ready() -> void:
 	GameManager.period_intro_started.connect(
 			func(_period: int, duration: float) -> void: play_intro(duration))
 	GameManager.goal_scored.connect(_on_goal_scored_cinematic)
+	_close_up = ScorerCamera.new()
+	add_child(_close_up)
+	GameManager.goal_replay_taking_over.connect(_close_up.release)
+	GameManager.faceoff_prep_announced.connect(func() -> void:
+		_close_up_in = 0.0
+		_close_up.release())
 	GameManager.local_player_hit.connect(func(mag: float) -> void:
 		if mag >= 3.0:
 			shake(clampf(mag / 12.0, 0.2, 0.4)))
@@ -385,6 +413,7 @@ func _process(delta: float) -> void:
 	if not skater:
 		return
 
+	_tick_close_up(delta)
 	var has_puck: bool = puck != null and is_instance_valid(puck)
 	# Locked framing pins the center on the player. Engaged by the user's
 	# camera-mode pref, forced on by the tutorial for the puckless movement

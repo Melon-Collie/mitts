@@ -5,8 +5,9 @@ extends CanvasLayer
 # panels on the scorebug's dark surface, away on the left as the scorebug lists
 # it, a VS disc between them and the title in a pill above. Each panel is headed
 # by its club's badge at hero scale (TeamBadge: the crest cropped at the
-# panel's outer edge, the club's name), with the lineup below. The camera
-# sweep and the skate-on stay visible round it through a medium dim wash.
+# panel's outer edge, the club's name), with the line below it as themselves
+# (FigureStage), each player over his number and name. The camera sweep and the
+# skate-on stay visible round it through a medium dim wash.
 #
 # Deliberately no build readout: the attribute system is all-lateral (two body
 # dials and gear leans, no build is "better"), so any summary would imply a
@@ -24,7 +25,7 @@ const _DIM := MenuStyle.BROADCAST_DIM
 const _INTRO_SCRIM := Color(0.024, 0.039, 0.071, 0.40)
 const _PANEL_BG := Color(MenuStyle.BROADCAST_BG, 0.94)
 
-const _PANEL_WIDTH: float = 500.0
+const _PANEL_WIDTH: float = 810.0
 const _PANEL_RADIUS: int = 6
 const _TEAM_STRIPE: int = 5
 # The panel's head: the club's badge, the crest about twice its height.
@@ -32,7 +33,14 @@ const _HEAD_HEIGHT: float = 78.0
 const _HEAD_CREST_PX: float = 156.0
 const _HEAD_NAME_SIZE: int = 30
 const _HEAD_NAME_INSET: float = 64.0
-const _ROW_MARGIN: int = 26
+# The figures' stage: the tallest build in a helmet, and the ice under the skates.
+const _STAGE_HEIGHT: float = 440.0
+const _STAGE_PX_PER_M: float = 205.0
+const _STAGE_GROUND: float = 14.0
+# Team slots left to right across the stage: LD, LW, C, RW, RD.
+const _LINE_ORDER: Array[int] = [3, 1, 0, 2, 4]
+# Between one figure coming on and the next; the two teams' alternate.
+const _FIGURE_GAP: float = 0.14
 const _VS_DISC: float = 68.0
 # Entry: the panels settle in from a touch small, the VS lands after them.
 const _ENTER_SCALE: float = 0.96
@@ -132,14 +140,15 @@ func _build_team_panel(mirrored: bool) -> Dictionary:
 	rule.custom_minimum_size = Vector2(0, 1)
 	col.add_child(rule)
 
-	var rows_margin := MarginContainer.new()
-	rows_margin.add_theme_constant_override("margin_left", _ROW_MARGIN)
-	rows_margin.add_theme_constant_override("margin_right", _ROW_MARGIN)
-	col.add_child(rows_margin)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
-	rows_margin.add_child(rows)
-	return {"panel": panel, "style": style, "badge": badge, "rows": rows}
+	var stage := FigureStage.new(Vector2(_PANEL_WIDTH, _STAGE_HEIGHT), _STAGE_PX_PER_M, _STAGE_GROUND)
+	col.add_child(stage)
+	# One cell a player, as wide as his share of the stage, so each name sits
+	# under its figure.
+	var names := HBoxContainer.new()
+	names.add_theme_constant_override("separation", 0)
+	col.add_child(names)
+	return {"panel": panel, "style": style, "badge": badge, "stage": stage, "names": names,
+			"inward": -1.0 if mirrored else 1.0, "lag": 0.5 if mirrored else 0.0}
 
 
 func _build_vs() -> Control:
@@ -203,7 +212,10 @@ func hide_overlay() -> void:
 	_present_tween = create_tween()
 	_present_tween.tween_property(_scrim, "modulate:a", 0.0, 0.25)
 	_present_tween.parallel().tween_property(_content, "modulate:a", 0.0, 0.25)
-	_present_tween.tween_callback(func() -> void: visible = false)
+	_present_tween.tween_callback(func() -> void:
+		visible = false
+		for side: Dictionary in [_away, _home]:
+			(side.stage as FigureStage).clear())
 
 
 func _club_name(club: int, fallback_key: StringName) -> String:
@@ -214,54 +226,47 @@ func _fill_panel(side: Dictionary, records: Array[PlayerRecord], club: int,
 		stripe: Color, ink: Color, team_name: String) -> void:
 	(side.style as StyleBoxFlat).border_color = stripe
 	(side.badge as TeamBadge).set_team(club, team_name)
-	_fill_rows(side.rows, records, ink)
+	_fill_line(side, records, club, ink)
 
 
-# Roster rebuilt per present(): once per match, a handful of rows. Each row: a
-# position badge, the jersey number in the team's ink, the name. Records arrive
-# slot-sorted (see hud.gd._show_matchup_overlay), so in 5v5 the forward group
-# (C/LW/RW) always precedes defense (LD/RD) — "FORWARDS" / "DEFENSE" dividers
-# label both groups (3v3 is position-free rovers, so it gets none).
-func _fill_rows(rows: VBoxContainer, records: Array[PlayerRecord], ink: Color) -> void:
-	for child: Node in rows.get_children():
+# The line as it stands on the ice, wings either side of the centre and in 5v5
+# the defense outside them, each over his number, name and position. Records
+# arrive slot-sorted (HUD._show_matchup_overlay).
+func _fill_line(side: Dictionary, records: Array[PlayerRecord], club: int, ink: Color) -> void:
+	var stage: FigureStage = side.stage
+	var names: HBoxContainer = side.names
+	stage.clear()
+	for child: Node in names.get_children():
 		child.queue_free()
 	var is_5v5: bool = records.size() >= 5
-	var open_group: int = -1  # -1 = none yet, 0 = forwards, 1 = defense
-	for record: PlayerRecord in records:
-		var group: int = 1 if PlayerRules.is_defense_slot(record.team_slot) else 0
-		if is_5v5 and group != open_group:
-			_add_group_header(rows,
-					tr(&"MATCHUP_GROUP_DEFENSE") if group == 1 else tr(&"MATCHUP_GROUP_FORWARDS"),
-					open_group != -1)
-			open_group = group
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		var pos := _lbl(tr(PositionLabels.badge_key(record.team_slot, is_5v5)), 15, _DIM)
-		pos.custom_minimum_size = Vector2(30, 0)
-		pos.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(pos)
-		# Right-aligned so 7 lines up with 71.
-		var num := _lbl("%d" % record.jersey_number, 20, ink)
-		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		num.custom_minimum_size = Vector2(32, 0)
-		num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(num)
-		var name_label := _lbl(record.display_name(), 23, _WHITE)
-		name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(name_label)
-		rows.add_child(row)
+	var line: Array[PlayerRecord] = _left_to_right(records)
+	var cell: float = _PANEL_WIDTH / maxf(line.size(), 1.0)
+	for i: int in line.size():
+		var record: PlayerRecord = line[i]
+		names.add_child(_build_name(record, is_5v5, cell, ink))
+		stage.add_figure(record.look(), false, TeamColorRegistry.get_colors(
+				maxi(club, 0), record.team.team_id), cell * (i + 0.5), side.inward,
+				_ENTER_TIME * 0.5 + _FIGURE_GAP * (i + side.lag))
 
 
-# A group divider over the rows that follow it, on the position badges' rail.
-# `lead_gap` opens a little air above a group that follows another one.
-func _add_group_header(rows: VBoxContainer, text: String, lead_gap: bool) -> void:
-	if lead_gap:
-		var spacer := Control.new()
-		spacer.custom_minimum_size = Vector2(0, 4)
-		rows.add_child(spacer)
-	var head := _lbl(text, 12, _DIM)
-	head.add_theme_font_override("font", MenuStyle.display_font_spaced())
-	rows.add_child(head)
+static func _left_to_right(records: Array[PlayerRecord]) -> Array[PlayerRecord]:
+	var line: Array[PlayerRecord] = records.duplicate()
+	line.sort_custom(func(a: PlayerRecord, b: PlayerRecord) -> bool:
+		return _LINE_ORDER.find(a.team_slot) < _LINE_ORDER.find(b.team_slot))
+	return line
+
+
+func _build_name(record: PlayerRecord, is_5v5: bool, width: float, ink: Color) -> Control:
+	var cell := VBoxContainer.new()
+	cell.custom_minimum_size = Vector2(width, 0)
+	cell.add_theme_constant_override("separation", -2)
+	var pos: String = tr(PositionLabels.badge_key(record.team_slot, is_5v5))
+	for label: Label in [_lbl("%d" % record.jersey_number, 30, ink),
+			_lbl(record.display_name(), 21, _WHITE), _lbl(pos, 14, _DIM)]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cell.add_child(label)
+	return cell
 
 
 func _lbl(text: String, size: int, color: Color) -> Label:

@@ -18,6 +18,7 @@ const SHOT_FRAMES: int = 3
 # The GPU time printed is the fastest of these: on a software rasterizer it only
 # compares one run with another on the same machine, not with a real card.
 const TIMED_FRAMES: int = 6
+const CELEBRATION_S: float = 2.0
 const WEAR_SEED: int = 7
 const WEAR_STROKES: int = 2600
 
@@ -41,6 +42,8 @@ const SHOTS: Dictionary = {
 	"play": {"height": 21.0, "over": Vector2(0.0, 19.0)},
 	"close": {"height": 10.0, "over": Vector2(0.6, 19.5)},
 	"hardcam": {"from": Vector3(20.0, 18.0, 13.0), "look_at": Vector3(0.0, 0.0, 19.0), "fov": 28.0},
+	"scorer": {"scorer": 0},
+	"scorer_boards": {"scorer": 4, "at": Vector2(-11.6, 20.0)},
 	"net": {"from": Vector3(3.0, 1.9, 14.0), "look_at": Vector3(-0.6, 0.8, 24.0), "fov": 45.0},
 }
 
@@ -48,6 +51,8 @@ var _arena: Node3D = null
 var _camera: Camera3D = null
 var _state: Node = null
 var _skaters: Array[Skater] = []
+var _controllers: Array[SkaterController] = []
+var _close_up := ScorerCamera.new()
 
 
 class StubGameState extends Node:
@@ -86,6 +91,7 @@ func begin(args: PackedStringArray) -> void:
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_camera)
 	_camera.make_current()
+	add_child(_close_up)
 	_frame(SHOTS[wanted[0]] as Dictionary)
 	var puck: Puck = _place_puck()
 	for spec: Dictionary in SKATERS:
@@ -130,6 +136,10 @@ func _shoot(wanted: PackedStringArray, out: String, prefix: String) -> void:
 			push_warning("unknown shot: %s (have %s)" % [shot, ", ".join(SHOTS.keys())])
 			continue
 		_frame(SHOTS[shot] as Dictionary)
+		if _close_up.is_on_air():
+			# His rendered pose is kept a frame, and settling him outran it.
+			await _draw(1)
+			_close_up._frame()
 		await _draw(SHOT_FRAMES)
 		var gpu_ms: float = INF
 		for _i: int in TIMED_FRAMES:
@@ -147,7 +157,38 @@ func _draw(frames: int) -> void:
 		await get_tree().process_frame
 
 
+# The goal close-up, on a skater holding his celebration.
+func _cut_to_scorer(shot: Dictionary) -> void:
+	var skater: Skater = _skaters[shot["scorer"] as int]
+	var controller: SkaterController = _controllers[shot["scorer"] as int]
+	var at: Vector2 = shot.get("at", Vector2(skater.global_position.x, skater.global_position.z))
+	skater.global_position = Vector3(at.x, skater.global_position.y, at.y)
+	controller.start_celebration(CELEBRATION_S)
+	var input := InputState.new()
+	input.delta = DT
+	for _i: int in SETTLE_TICKS:
+		input.host_timestamp += DT
+		var face: Vector2 = skater.get_facing()
+		input.mouse_world_pos = skater.global_position + Vector3(face.x, 0.0, face.y) * 2.0
+		controller._process_input(input, DT)
+		skater._process(DT)
+	skater.global_position = Vector3(at.x, skater.global_position.y, at.y)
+	var others := PackedVector2Array()
+	for other: Skater in _skaters:
+		if other != skater:
+			others.append(Vector2(other.global_position.x, other.global_position.z))
+	_close_up.cut_to(skater, others)
+	# Held at the cut: a software renderer outlasts the shot's time on the air.
+	_close_up.set_process(false)
+
+
 func _frame(shot: Dictionary) -> void:
+	_close_up.release()
+	if shot.has("scorer"):
+		# The first shot is framed once before anyone is on the ice.
+		if not _skaters.is_empty():
+			_cut_to_scorer(shot)
+		return
 	if shot.has("height"):
 		var height: float = shot["height"]
 		var over: Vector2 = shot["over"]
@@ -202,6 +243,7 @@ func _place_skater(spec: Dictionary, puck: Puck) -> void:
 		skater._process(DT)
 	skater.global_position = Vector3(at.x, skater.global_position.y, at.y)
 	_skaters.append(skater)
+	_controllers.append(controller)
 
 
 func _place_goalie(puck: Puck) -> void:

@@ -861,6 +861,9 @@ func _present_game_over_screen(result_text: String, result_color: Color) -> void
 		else:
 			summary.star_lines.append(_star_stat_line(star.stats))
 		summary.star_clubs.append(HudChrome.team_club(star.team.team_id))
+		summary.star_looks.append(star.look())
+		summary.star_sides.append(star.team.team_id)
+		summary.star_goalies.append(star.is_goalie)
 	# Before present: it decides which actions exist, and present focuses one.
 	_refresh_tournament_outcome()
 	_game_over_popup.present(summary)

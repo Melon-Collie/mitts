@@ -77,6 +77,9 @@ signal period_break_started(duration: float)
 signal period_intro_started(period: int, duration: float)
 signal replay_started
 signal replay_stopped
+# The goal replay's wipe covers the screen, before it reads which camera to hand
+# back to: whatever cut in for the goal lets go here.
+signal goal_replay_taking_over
 signal goal_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 # The same frame feed from every other airing of a stored goal — the
 # intermission and post-game reels and a goal re-aired for its GIF — and the
@@ -180,6 +183,9 @@ signal match_pause_changed(paused: bool)
 signal match_resume_countdown(seconds: float)
 
 # ── Domain state ──────────────────────────────────────────────────────────────
+# The goal close-up (ScorerCamera) has the screen: on-ice chrome drawn for the
+# play camera stands down, as it does for a replay.
+var is_close_up_on_air: bool = false
 var _state_machine: GameStateMachine = null
 var _last_emitted_clock_secs: int = -1
 # True once any faceoff prep has been announced this match. The first prep
@@ -2199,6 +2205,7 @@ func _wire_subsystems() -> void:
 	# highlight loop has all of them (the recorder ring only holds ~18 s).
 	_goal_replay_store = GoalReplayStore.new()
 	_goal_replay_driver.replay_started.connect(_on_goal_replay_started_capture)
+	_goal_replay_driver.taking_over.connect(goal_replay_taking_over.emit)
 	_goal_replay_driver.replay_frame_changed.connect(goal_replay_frame_changed.emit)
 	_goal_replay_driver.body_check_replayed.connect(replay_body_check.emit)
 	_goal_replay_driver.boards_check_replayed.connect(play_boards_check)

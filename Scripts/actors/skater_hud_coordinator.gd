@@ -197,7 +197,8 @@ func setup(skater: Skater) -> void:
 # global_position. Mixing the two clocks is what makes a plate or a marker crawl
 # against the body it belongs to on a high-refresh display.
 func update(delta: float) -> void:
-	if _force_world_hud_hidden or NetworkManager.is_replay_mode() or GameManager.is_local_spectator():
+	if _force_world_hud_hidden or NetworkManager.is_replay_mode() \
+			or GameManager.is_close_up_on_air or GameManager.is_local_spectator():
 		if not _hidden_for_replay:
 			_hidden_for_replay = true
 			_ring_visible = false

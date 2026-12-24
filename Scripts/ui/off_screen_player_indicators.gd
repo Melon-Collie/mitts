@@ -25,9 +25,9 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	# Replay cuts to broadcast cameras with no "local player" frame of reference,
+	# A replay or the goal close-up cuts to broadcast cameras with no "local player" frame of reference,
 	# so the teammate arrows would point from a stale anchor through the wrong cam.
-	if NetworkManager.is_replay_mode():
+	if NetworkManager.is_replay_mode() or GameManager.is_close_up_on_air:
 		return
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera == null:

@@ -185,6 +185,22 @@ Two consequences that look contradictory and are not:
 its own `_process`, so the camera has to move first or a fast pan drifts the aim
 point behind the view.
 
+## Players shown as themselves
+
+Two seams put players on the screen as figures rather than names:
+
+- `FigureStage` stands `LockerMannequin`s (or the rink's `Keeper`) in a row on a
+  transparent stage a graphic lays its lettering under: the opening lineup
+  (`MatchupIntroOverlay`) and the three stars (`GameOverPopup`). It draws no live
+  actor, since the skaters on the ice are skating in, or airing the reel, while
+  it is up.
+- `ScorerCamera` cuts to the live scorer after a goal. `GameCamera` owns it and
+  keeps framing underneath, because the aim cursor is read through `GameCamera`
+  even while another camera has the screen. It must let go on
+  `GameManager.goal_replay_taking_over`: the replay hands the view back to
+  whichever camera was current when its wipe covered. While it is on the air
+  (`GameManager.is_close_up_on_air`) chrome drawn for the play camera hides.
+
 ## Controller focus rings are one shared stylebox
 
 `InputDeviceTracker` (an autoload) owns a single `StyleBoxFlat` handed to every

@@ -117,6 +117,13 @@ brightness and the GPU time (`tools/look_capture_runner.gd`; under a minute).
 `"--try=name:env.x=1;ice.y=2"` shoots the set again with those values, so a sweep
 costs one launch. The check for a change to the lights, the grade or the ice.
 
+Its `scorer` and `scorer_boards` shots are the goal close-up (`ScorerCamera`).
+
+**To see the STAR GRAPHICS, render them.** `.claude/hooks/render-stars.sh [shots]`
+draws the opening lineup at 3v3 and 5v5 and the three stars with a made-up roster
+to `.preview/stars/` (`tools/star_moments_runner.gd`; about half a minute, where
+`render-ui.sh` plays a match to reach them).
+
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the
 gait, an arm-IK reach at its ROM rim, both shot wind-ups and follow-throughs,

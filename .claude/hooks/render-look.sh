@@ -48,5 +48,5 @@ fi
 
 "${RUNNER[@]}" "$GODOT" --path "$PROJECT_DIR" \
   --rendering-driver vulkan --rendering-method forward_plus \
-  --audio-driver Dummy --resolution "${LOOK_SIZE:-1280x720}" \
+  --audio-driver Dummy --windowed --resolution "${LOOK_SIZE:-1280x720}" \
   -s res://tools/look_capture.gd -- "${ARGS[@]}" "$@"

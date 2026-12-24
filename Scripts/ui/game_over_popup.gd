@@ -7,7 +7,8 @@ extends CanvasLayer
 # middle under the lightest of dims. Top: the local player's VICTORY / DEFEAT
 # tag, FINAL and the score row (the scorebug's team badges at hero scale, away
 # first), the winner line and the tournament outcome. Foot: the stars on a
-# podium (2nd, 1st, 3rd; landing 3rd → 2nd → 1st, arena order), then the lead
+# podium (2nd, 1st, 3rd; landing 3rd → 2nd → 1st, arena order), each standing
+# over his card in his kit (FigureStage), then the lead
 # action, the others, Watch Replays and Exit set apart. Watch Replays fades
 # both bands away and leaves Show Results to bring them back. HUD owns the
 # timing (it lets the final-horn beat play on the ice first) and fills a
@@ -41,6 +42,7 @@ const _AWAY_TIME: float = 0.30
 # so the first star is the climax beat.
 const _STAR_REVEAL_DELAY: float = 0.45
 const _STAR_REVEAL_GAP: float = 0.5
+const _STAR_LAND_TIME: float = 0.35
 
 const _MAX_STARS: int = 3
 # The tournament line under the result: a quiet note for most games, and the
@@ -55,6 +57,7 @@ const _RANK_TAG_KEYS: Array[String] = ["STAR_FIRST", "STAR_SECOND", "STAR_THIRD"
 # its name bigger: rank is carried by scale and colour, not by borders.
 const _PODIUM_ORDER: Array[int] = [1, 0, 2]
 const _STAR_CARD_WIDTHS: Array[float] = [320.0, 260.0, 260.0]
+const _STAR_CARD_GAP: float = 14.0
 const _RANK_NAME_SIZES: Array[int] = [32, 24, 24]
 const _RANK_LINE_SIZES: Array[int] = [17, 15, 15]
 # A star's team badge (TeamBadge), the scorebug's at its own size.
@@ -67,6 +70,12 @@ const _SCORE_BADGE_HEIGHT: float = 60.0
 const _SCORE_CREST_PX: float = 124.0
 const _SCORE_ABBR_SIZE: int = 32
 const _SCORE_ABBR_INSET: float = 24.0
+
+# The stars' figures, cut at the shin by the foot band.
+const _STAGE_SIZE := Vector2(_FOOT_WIDTH, 470.0)
+const _STAGE_PX_PER_M: float = 255.0
+const _STAGE_GROUND: float = -72.0
+const _FIRST_STAR_SIZE: float = 1.1
 
 var _root: Control = null
 var _scrim: ColorRect = null
@@ -86,6 +95,7 @@ var _home_score_label: Label = null
 var _away_score_label: Label = null
 var _result_label: Label = null
 var _podium: Control = null
+var _star_stage: FigureStage = null
 var _star_rows: Array[Control] = []
 var _star_badges: Array[TeamBadge] = []
 var _star_name_labels: Array[Label] = []
@@ -137,6 +147,7 @@ func _build_ui() -> void:
 
 	var layout := VBoxContainer.new()
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layout.add_theme_constant_override("separation", 0)
 	layout.offset_top = _EDGE_GAP
 	layout.offset_bottom = -_EDGE_GAP
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,6 +159,12 @@ func _build_ui() -> void:
 	open_middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	open_middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(open_middle)
+	# The stars standing behind the foot band, each over his own card.
+	_star_stage = FigureStage.new(_STAGE_SIZE, _STAGE_PX_PER_M, _STAGE_GROUND)
+	_star_stage.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_star_stage.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_star_stage.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	open_middle.add_child(_star_stage)
 	var foot := VBoxContainer.new()
 	foot.add_theme_constant_override("separation", 0)
 	_podium = _margin(22, 20, 18)
@@ -280,7 +297,7 @@ func _build_podium() -> Control:
 	block.add_child(tag)
 	var cards := HBoxContainer.new()
 	cards.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards.add_theme_constant_override("separation", 14)
+	cards.add_theme_constant_override("separation", int(_STAR_CARD_GAP))
 	block.add_child(cards)
 	for rank: int in _MAX_STARS:
 		_star_rows.append(_build_star_card(rank))
@@ -491,6 +508,7 @@ func present(summary: GameOverSummary) -> void:
 		band.modulate.a = 0.0
 	for rank: int in star_count:
 		_star_rows[rank].modulate.a = 0.0
+	_stand_the_stars(summary, star_count)
 	_present_tween = create_tween()
 	_present_tween.tween_property(_scrim, "modulate:a", 1.0, 0.30)
 	for band: Control in [_top_band, _foot_band]:
@@ -508,6 +526,31 @@ func present(summary: GameOverSummary) -> void:
 			_append_star_reveal(rank)
 			if rank > 0:
 				_present_tween.tween_interval(_STAR_REVEAL_GAP)
+
+
+# Each star's figure rises over his card as the card lands. The podium is
+# centred with the stars it has, so the places come from the filled cards.
+func _stand_the_stars(summary: GameOverSummary, star_count: int) -> void:
+	_star_stage.clear()
+	_star_stage.visible = true
+	_star_stage.modulate.a = 1.0
+	var width: float = _STAR_CARD_GAP * (star_count - 1)
+	for rank: int in star_count:
+		width += _STAR_CARD_WIDTHS[rank]
+	var x: float = (_STAGE_SIZE.x - width) * 0.5
+	for rank: int in _PODIUM_ORDER:
+		if rank >= star_count:
+			continue
+		var center: float = x + _STAR_CARD_WIDTHS[rank] * 0.5
+		x += _STAR_CARD_WIDTHS[rank] + _STAR_CARD_GAP
+		if rank >= summary.star_looks.size():
+			continue
+		_star_stage.add_figure(summary.star_looks[rank], summary.star_goalies[rank],
+				TeamColorRegistry.get_colors(maxi(summary.star_clubs[rank], 0),
+				summary.star_sides[rank]), center, signf(_STAGE_SIZE.x * 0.5 - center),
+				_ENTER_TIME + _STAR_REVEAL_DELAY
+				+ (star_count - 1 - rank) * (_STAR_REVEAL_GAP + _STAR_LAND_TIME),
+				_FIRST_STAR_SIZE if rank == 0 else 1.0)
 
 
 # VICTORY in gold for the winners, DEFEAT on a quiet plate for the losers; no
@@ -529,7 +572,7 @@ func _append_star_reveal(rank: int) -> void:
 		row.pivot_offset = row.size / 2.0
 		row.scale = Vector2(overscale, overscale))
 	_present_tween.tween_property(row, "modulate:a", 1.0, 0.18)
-	_present_tween.parallel().tween_property(row, "scale", Vector2.ONE, 0.35) \
+	_present_tween.parallel().tween_property(row, "scale", Vector2.ONE, _STAR_LAND_TIME) \
 		.set_trans(Tween.TRANS_SPRING).set_ease(Tween.EASE_OUT)
 
 
@@ -544,7 +587,9 @@ func _hide_bands() -> void:
 	_bands_tween.tween_property(_scrim, "modulate:a", 0.0, _AWAY_TIME)
 	for band: Control in [_top_band, _foot_band]:
 		_bands_tween.parallel().tween_property(band, "modulate:a", 0.0, _AWAY_TIME)
+	_bands_tween.parallel().tween_property(_star_stage, "modulate:a", 0.0, _AWAY_TIME)
 	_bands_tween.tween_callback(func() -> void:
+		_star_stage.visible = false
 		_top_band.visible = false
 		_foot_band.visible = false)
 	_show_btn.visible = true
@@ -563,6 +608,8 @@ func _show_bands() -> void:
 	for band: Control in [_top_band, _foot_band]:
 		band.visible = true
 		_bands_tween.parallel().tween_property(band, "modulate:a", 1.0, _AWAY_TIME)
+	_star_stage.visible = true
+	_bands_tween.parallel().tween_property(_star_stage, "modulate:a", 1.0, _AWAY_TIME)
 	if _primary != null and _primary.visible:
 		ControllerNav.grab_focus(_primary)
 
@@ -665,6 +712,7 @@ func hide_popup() -> void:
 		_present_tween.kill()
 	if _cup_tween != null and _cup_tween.is_running():
 		_cup_tween.kill()
+	_star_stage.clear()
 	visible = false
 
 
