@@ -72,6 +72,10 @@ var receivers := PackedVector2Array()
 var meets: bool = false
 var meet := Vector2.ZERO
 var meet_s: float = INF
+# Whether that stick is loaded for a one-timer, and in how long the puck is on
+# it to be struck: its closest to him, past where his reach first meets it.
+var meet_loaded: bool = false
+var strike_s: float = INF
 
 var _reception := GoaliePassRead.Reception.new()
 var _sticks := PackedVector3Array()
@@ -189,10 +193,13 @@ func read_receivers(attackers: PackedVector2Array, defenders: PackedVector2Array
 
 # Where the puck, while he sees it loose, is met by the first of the opposing
 # skaters at `attackers` its line reaches before it stops; one it is going
-# away from (its passer) it does not.
-func read_pass(attackers: PackedVector2Array) -> void:
+# away from (its passer) it does not. `loaded` is 1 for each of them wound up
+# for a one-timer (none given, nobody is).
+func read_pass(attackers: PackedVector2Array, loaded := PackedByteArray()) -> void:
 	meets = false
 	meet_s = INF
+	meet_loaded = false
+	strike_s = INF
 	if not loose:
 		return
 	_sticks.clear()
@@ -210,7 +217,15 @@ func read_pass(attackers: PackedVector2Array) -> void:
 		return
 	meets = true
 	meet = Vector2(_reception.point.x, _reception.point.z)
-	meet_s = (speed - sqrt(maxf(speed * speed - 2.0 * decel * along, 0.0))) / decel
+	meet_s = _slides_in(along, speed)
+	meet_loaded = _reception.receiver < loaded.size() and loaded[_reception.receiver] == 1
+	strike_s = _slides_in(speed * _reception.pass_time, speed)
+
+
+# How long a puck sliding at `speed` takes over `along`, as far as it slides.
+static func _slides_in(along: float, speed: float) -> float:
+	var decel: float = GameRules.PUCK_ICE_DECEL_M_S2
+	return (speed - sqrt(maxf(speed * speed - 2.0 * decel * along, 0.0))) / decel
 
 
 static func _lane_open(from: Vector2, to: Vector2, defenders: PackedVector2Array) -> bool:

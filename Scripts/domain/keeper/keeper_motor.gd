@@ -590,6 +590,12 @@ func drops() -> bool:
 	return (_mover == Mover.SAVE and _landing) or (_mover == Mover.DROP and drop.state == KeeperDrop.State.DROPPING)
 
 
+# Whether he is in a low save that rests him down: on his feet still by `rest`
+# until it is over, though his pads are on the ice.
+func down_in_a_save() -> bool:
+	return save_move.state != KeeperSaveMove.State.NONE and save_move.rests_down()
+
+
 # Whether the speed he dropped with as he skated is still sliding him.
 func carries() -> bool:
 	return _mover == Mover.SAVE and _landing and save_move.velocity != Vector2.ZERO

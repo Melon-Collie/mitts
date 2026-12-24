@@ -237,3 +237,19 @@ func test_a_pass_is_read_to_the_stick_that_meets_it() -> void:
 	_loose(slow, Vector2(3.0, -6.0), Vector2(-1.5, 0.0), 0.5)
 	slow.read_pass(PackedVector2Array([receiver]))
 	assert_false(slow.meets, "one that stops short of him: none")
+
+
+# Whether the stick a pass meets is loaded for a one-timer, and the strike, the
+# puck at its nearest to him, a reach's travel after his reach first meets it.
+func test_a_pass_to_a_loaded_stick_is_read_as_a_one_timer() -> void:
+	var play := KeeperPlayRead.new()
+	var receivers := PackedVector2Array([Vector2(3.0, -12.0), Vector2(-3.0, -6.0)])
+	_loose(play, Vector2(3.0, -6.0), Vector2(-15.0, 0.0), play.delay_s + 2.0 * DT)
+	play.read_pass(receivers, PackedByteArray([1, 0]))
+	assert_true(play.meets)
+	assert_false(play.meet_loaded, "the loaded one is not the one it goes to")
+	play.read_pass(receivers, PackedByteArray([0, 1]))
+	assert_true(play.meet_loaded)
+	assert_almost_eq(play.strike_s - play.meet_s, KeeperPlayRead.LANE_REACH_M / 15.0, 0.02)
+	play.read_pass(receivers)
+	assert_false(play.meet_loaded, "none given, nobody is")

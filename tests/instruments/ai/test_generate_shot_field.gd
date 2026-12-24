@@ -184,7 +184,7 @@ func _stage_for(cell: Array) -> Callable:
 		"FEED":
 			var passer := Vector3(cell[4], 0.0, spot.z)
 			var speed: float = cell[5]
-			return func() -> Vector3: return _s.stage_feed(spot, passer, speed)
+			return func() -> Vector3: return _s.stage_feed(spot, passer, speed, cell[3] == "O")
 		"DECOY":
 			var decoy := Vector3(cell[4], 0.0, GOAL_Z + float(cell[5]))
 			return func() -> Vector3: return _s.stage_decoy(spot, decoy)
@@ -194,7 +194,7 @@ func _stage_for(cell: Array) -> Callable:
 		"PASSOUT":
 			var from := Vector3(cell[4], 0.0, GOAL_Z + AIShotOdds.PASS_OUT_PASSER_FWD_M)
 			var pace: float = cell[5]
-			return func() -> Vector3: return _s.stage_pass_out(spot, from, pace)
+			return func() -> Vector3: return _s.stage_pass_out(spot, from, pace, cell[3] == "O")
 		"DRIVE":
 			var lane := Vector3(cell[4], 0.0, spot.z)
 			return func() -> Vector3: return _s.stage_drive(lane)

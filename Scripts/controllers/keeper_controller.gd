@@ -524,7 +524,8 @@ func _read_receivers() -> void:
 			var mine: Vector3 = to_net * at
 			_defenders.append(Vector2(mine.x, mine.z))
 	play.read_receivers(_attackers, _defenders)
-	play.read_pass(_opponents)
+	play.read_pass(_opponents, _view.opponent_one_timer_loaded)
+	brain.opponents = _opponents
 
 
 # Once his legs have read a shot on net, the save, the brain resting until it
@@ -822,11 +823,7 @@ func _report_state() -> void:
 
 
 func is_butterfly() -> bool:
-	return motor.rest != KeeperRoute.Rest.FEET or _down_in_a_save()
-
-
-func _down_in_a_save() -> bool:
-	return motor.save_move.state != KeeperSaveMove.State.NONE and motor.save_move.rests_down()
+	return motor.rest != KeeperRoute.Rest.FEET or motor.down_in_a_save()
 
 
 func reset_to_crease() -> void:
@@ -904,7 +901,7 @@ func apply_wire_state(blob: PackedByteArray) -> bool:
 # His rest as the wire's stances, for the bots' read of him: down in a low
 # save that rests him there as in the butterfly.
 func _stance() -> GoalieStateMachine.State:
-	if motor.rest == KeeperRoute.Rest.FEET and _down_in_a_save():
+	if motor.rest == KeeperRoute.Rest.FEET and motor.down_in_a_save():
 		return GoalieStateMachine.State.BUTTERFLY
 	match motor.rest:
 		KeeperRoute.Rest.DOWN:
