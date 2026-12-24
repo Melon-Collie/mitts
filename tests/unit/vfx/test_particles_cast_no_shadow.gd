@@ -39,3 +39,7 @@ func test_blade_spray_vfx() -> void:
 
 func test_goal_vfx() -> void:
 	_assert_none_cast(GoalVFX.new())
+
+
+func test_goalie_vfx() -> void:
+	_assert_none_cast(GoalieVFX.new())

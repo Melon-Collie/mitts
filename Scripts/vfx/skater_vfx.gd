@@ -2,10 +2,12 @@ class_name SkaterVFX
 extends Node3D
 
 const TRAIL_MIN_SPEED: float = 0.5
-const SPEED_LINE_MIN_SPEED: float = 5.5
 
 # Hockey stop: a forward snowplow fan, thrown while braking above this speed.
 const STOP_MIN_SPEED: float = 2.5
+# The fan leaves the ice this far ahead of the midpoint of the two blades, on
+# the leading edge of the plow.
+const STOP_SPRAY_LEAD_M: float = 0.2
 
 # Acceleration chips — a hard forward push bites the ice and kicks chips back
 # off the loaded blade. Thrust tops out at ~10.5 m/s²
@@ -17,21 +19,27 @@ const ACCEL_SPRAY_MIN_ACCEL: float = 3.5   # m/s² smoothed forward accel to spr
 const ACCEL_SMOOTH_RATE: float = 10.0      # 1/s exponential smoothing toward the live value
 const ACCEL_SPRAY_MIN_SPEED: float = 0.8   # standing-start scuffle stays quiet
 
+# Carve spray — a hard turn's loaded edge shaves the ice and throws it to the
+# outside of the arc. Gated on the smoothed acceleration across the travel
+# direction (v²/r): 7 m/s² is a 3 m arc at 4.6 m/s, tighter than a cruising bend.
+const CARVE_SPRAY_MIN_ACCEL: float = 7.0
+const CARVE_SPRAY_MIN_SPEED: float = 3.0
+
+# Slide snow — a body down on the ice (a dive, a stumble, a knockdown) plows
+# snow ahead of it while it still has this much speed.
+const SLIDE_SPRAY_MIN_SPEED: float = 1.5
+# The plow is this far ahead of the body's centre, along the slide.
+const SLIDE_SPRAY_LEAD_M: float = 0.35
+
 # Body-check feedback scales with hit strength (the impact_force = weight x
 # closing-speed the signal carries), normalized 0..1 between a light bump and a
-# big hit. Burst size/velocity read this so a freight-train check throws bigger,
-# faster debris than a glancing bump.
+# big hit.
 const _CHECK_FORCE_MIN: float = HitRules.MIN_HIT_IMPULSE  # a glancing bump — the bar to register at all
-const _CHECK_FORCE_REF: float = 14.0  # a hard head-on mutual collision — the top of the burst ramp
-# Burst particle budget at the low/high end of the intensity range.
-const _CHECK_BURST_AMOUNT_MIN: int = 10
-const _CHECK_BURST_AMOUNT_MAX: int = 30
-const _CHECK_BURST_VEL_MIN: float = 2.5   # initial_velocity_max at a light hit
-const _CHECK_BURST_VEL_MAX: float = 9.0   # initial_velocity_max at a full hit
+const _CHECK_FORCE_REF: float = 14.0  # a hard head-on mutual collision — the top of the intensity ramp
 
 # --- Body-check SOUND: reserved for hits with real weight behind them ---------
-# The impact BURST fires for every credited check; the THUD is gated harder and
-# rides its OWN curve, so an incidental bump or a board rub — two committed
+# The thud is gated harder than check_intensity and rides its OWN curve, so an
+# incidental bump or a board rub — two committed
 # bodies grinding without a real collision behind them — makes no sound at all
 # and the hit audio can't machine-gun through a scrum. Both ends are in
 # impact_force (weight × closing-speed) units, the scale HitRules' landmarks own.
@@ -75,8 +83,9 @@ var _blade_trail_particles: Array[GPUParticles3D] = []
 var _stop_spray_emitter: CPUParticles3D = null  # forward fan spray on brake
 var _accel_spray_emitter: CPUParticles3D = null  # backward chips on a hard push
 var _accel_fwd_avg: float = 0.0
-var _speed_lines: CPUParticles3D = null
-var _body_check_burst: CPUParticles3D = null
+var _carve_spray_emitter: CPUParticles3D = null  # outward snow off a hard turn's edge
+var _accel_across_avg: Vector3 = Vector3.ZERO
+var _slide_spray_emitter: CPUParticles3D = null  # snow plowed by a body down on the ice
 var _prev_pos: Vector3 = Vector3.ZERO
 var _prev_vel: Vector3 = Vector3.ZERO
 # Edge-trigger for the measurement freeze, so emitters are silenced once on the
@@ -105,12 +114,11 @@ func _ready() -> void:
 	_accel_spray_emitter = _make_accel_spray_emitter()
 	add_child(_accel_spray_emitter)
 
-	_speed_lines = _make_speed_lines_emitter()
-	_speed_lines.position = Vector3(0.0, 0.3, 0.0)
-	add_child(_speed_lines)
+	_carve_spray_emitter = _make_carve_spray_emitter()
+	add_child(_carve_spray_emitter)
 
-	_body_check_burst = _make_body_check_emitter()
-	add_child(_body_check_burst)
+	_slide_spray_emitter = _make_slide_spray_emitter()
+	add_child(_slide_spray_emitter)
 
 	var skater: Skater = get_parent() as Skater
 	if skater != null:
@@ -130,10 +138,7 @@ func _process(delta: float) -> void:
 	if CosmeticFreeze.vfx:
 		if not _frozen:
 			_frozen = true
-			_set_blade_trails_emitting(false)
-			_stop_spray_emitter.emitting = false
-			_accel_spray_emitter.emitting = false
-			_speed_lines.emitting = false
+			_silence()
 		return
 	_frozen = false
 	var skater: Skater = get_parent() as Skater
@@ -144,14 +149,13 @@ func _process(delta: float) -> void:
 	var curr_vel: Vector3 = skater.velocity
 
 	# Reconcile / faceoff teleport guard: skip emission on large position jumps
-	# so reconcile snaps don't trigger false trail marks or stop bursts.
+	# so reconcile snaps don't trigger false trail marks or stop sprays.
 	if (curr_pos - _prev_pos).length() > IceVFX.TELEPORT_THRESHOLD:
 		_prev_pos = curr_pos
 		_prev_vel = curr_vel
 		_accel_fwd_avg = 0.0
-		_set_blade_trails_emitting(false)
-		_accel_spray_emitter.emitting = false
-		_speed_lines.emitting = false
+		_accel_across_avg = Vector3.ZERO
+		_silence()
 		return
 
 	_prev_pos = curr_pos
@@ -161,17 +165,21 @@ func _process(delta: float) -> void:
 	# Forward acceleration, smoothed (see ACCEL_SMOOTH_RATE): the flat-velocity
 	# delta since last frame projected on the travel direction.
 	var accel_fwd: float = 0.0
+	var accel_across: Vector3 = Vector3.ZERO
 	if speed > 0.1:
 		var prev_flat: Vector3 = Vector3(_prev_vel.x, 0.0, _prev_vel.z)
-		accel_fwd = (flat_vel - prev_flat).dot(flat_vel / speed) / delta
-	_accel_fwd_avg = lerpf(_accel_fwd_avg, accel_fwd, minf(delta * ACCEL_SMOOTH_RATE, 1.0))
+		var along: Vector3 = flat_vel / speed
+		var accel: Vector3 = (flat_vel - prev_flat) / delta
+		accel_fwd = accel.dot(along)
+		accel_across = accel - along * accel_fwd
+	var smooth: float = minf(delta * ACCEL_SMOOTH_RATE, 1.0)
+	_accel_fwd_avg = lerpf(_accel_fwd_avg, accel_fwd, smooth)
+	_accel_across_avg = _accel_across_avg.lerp(accel_across, smooth)
 	_prev_vel = curr_vel
 
 	# Suppress all VFX when ghosted (offsides / icing)
 	if skater.is_ghost:
-		_set_blade_trails_emitting(false)
-		_accel_spray_emitter.emitting = false
-		_speed_lines.emitting = false
+		_silence()
 		return
 
 	# Blade-accurate trails: each emitter rides its FOOT bone (pinned to ice
@@ -190,32 +198,38 @@ func _process(delta: float) -> void:
 
 	# Hockey stop: emit continuously while pure braking, stop when not.
 	if skater.is_braking and speed > STOP_MIN_SPEED:
-		_emit_hockey_stop(skater, flat_vel)
+		_emit_hockey_stop(flat_vel, blade_l, blade_r)
 	else:
 		_stop_spray_emitter.emitting = false
 
 	# Acceleration chips: kicked backward off the pushing blade while digging
 	# in. Braking owns the spray channel when both could fire — a stop's plow
 	# reads louder than a push.
-	if not skater.is_braking and speed > ACCEL_SPRAY_MIN_SPEED \
+	var down: bool = skater.is_diving or skater.is_stumbling or skater.is_knocked_down
+	if not skater.is_braking and not down and speed > ACCEL_SPRAY_MIN_SPEED \
 			and _accel_fwd_avg > ACCEL_SPRAY_MIN_ACCEL:
-		_emit_accel_spray(skater, flat_vel, blade_l, blade_r, blade_base_y)
+		_emit_from_loaded_blade(_accel_spray_emitter, skater, -flat_vel.normalized(), 0.5,
+				blade_l, blade_r, blade_base_y)
 	else:
 		_accel_spray_emitter.emitting = false
 
-	# Speed lines: small streaks behind the skater at high speed.
-	# direction is in local space — convert world-space backward vector via basis inverse
-	# so particles go backward along velocity regardless of the skater's facing.
-	if speed > SPEED_LINE_MIN_SPEED and flat_vel.length() > 0.1:
-		_speed_lines.emitting = true
-		_speed_lines.direction = skater.global_transform.basis.inverse() * (-flat_vel.normalized())
+	# Carve spray: thrown to the outside of the arc, away from the way the
+	# edge is turning him. Braking owns the channel here too.
+	if not skater.is_braking and not down and speed > CARVE_SPRAY_MIN_SPEED \
+			and _accel_across_avg.length() > CARVE_SPRAY_MIN_ACCEL:
+		_emit_from_loaded_blade(_carve_spray_emitter, skater, -_accel_across_avg.normalized(),
+				0.3, blade_l, blade_r, blade_base_y)
 	else:
-		_speed_lines.emitting = false
+		_carve_spray_emitter.emitting = false
 
+	if down and speed > SLIDE_SPRAY_MIN_SPEED:
+		_emit_slide_spray(skater, flat_vel)
+	else:
+		_slide_spray_emitter.emitting = false
 
 
 # 0..1 hit hardness from the impact_force the body_checked_player signal carries.
-# Static so the burst, the sound, and the replay path all map strength the same way.
+# Static so every reader of a hit's strength maps it the same way.
 static func check_intensity(force: float) -> float:
 	if _CHECK_FORCE_REF <= _CHECK_FORCE_MIN:
 		return 0.0
@@ -230,7 +244,7 @@ static func check_sound_audible(force: float) -> bool:
 	return force >= _CHECK_SOUND_MIN_FORCE
 
 
-# 0..1 sound hardness — a SEPARATE, harder-gated curve than the burst's
+# 0..1 sound hardness — a SEPARATE, harder-gated curve than
 # check_intensity: 0 at the full-check floor, 1 by the knockdown point. Only
 # meaningful once check_sound_audible() has passed.
 static func check_sound_intensity(force: float) -> float:
@@ -247,34 +261,13 @@ static func check_sound_pitch_scale(force: float) -> float:
 	return lerpf(_CHECK_PITCH_LIGHT, _CHECK_PITCH_HEAVY, check_sound_intensity(force))
 
 
-# Driven by the host-authoritative broadcast (GameManager._on_body_check_landed),
-# never by the local body_checked_player signal, so the impact reads identically
-# on every client instead of off each machine's non-authoritative collision.
-# Public for the same reason on the replay side: ReplayEventReplayer fires the
-# burst directly, because re-emitting the signal would re-trigger GameManager's
-# hit-landed / replay-record closures — wrong during playback, recursive for the
-# recorder. Burst size + velocity scale with the impact_force.
-func fire_body_check_burst(victim: Skater, force: float, hit_dir: Vector3) -> void:
-	fire_impact_burst(victim, check_intensity(force), hit_dir)
+func _silence() -> void:
+	_set_blade_trails_emitting(false)
+	_stop_spray_emitter.emitting = false
+	_accel_spray_emitter.emitting = false
+	_carve_spray_emitter.emitting = false
+	_slide_spray_emitter.emitting = false
 
-
-# The burst at 0..1 hardness `t`: a check's from its impact force, a shove's from
-# the stagger it lands.
-func fire_impact_burst(victim: Skater, t: float, hit_dir: Vector3) -> void:
-	if victim == null:
-		return
-	_body_check_burst.amount = int(lerpf(float(_CHECK_BURST_AMOUNT_MIN), float(_CHECK_BURST_AMOUNT_MAX), t))
-	var vel_max: float = lerpf(_CHECK_BURST_VEL_MIN, _CHECK_BURST_VEL_MAX, t)
-	_body_check_burst.initial_velocity_min = vel_max * 0.4
-	_body_check_burst.initial_velocity_max = vel_max
-	# Burst at the victim's position, emitting outward along the hit direction.
-	# direction must be in the emitter's local space — convert the world-space
-	# hit vector using the emitter's inverse basis (inherited from the skater's facing).
-	_body_check_burst.global_position = victim.global_position + Vector3(0.0, 0.5, 0.0)
-	var flat_hit: Vector3 = Vector3(hit_dir.x, 0.0, hit_dir.z)
-	var world_dir: Vector3 = (flat_hit + Vector3(0.0, 0.4, 0.0)).normalized()
-	_body_check_burst.direction = _body_check_burst.global_transform.basis.inverse() * world_dir
-	_body_check_burst.restart()
 
 func _set_blade_trails_emitting(active: bool) -> void:
 	for emitter: GPUParticles3D in _blade_trail_emitters:
@@ -369,20 +362,22 @@ func _make_blade_trail_sub_emitter(sub_name: String) -> GPUParticles3D:
 	e.draw_pass_1 = disk
 	return e
 
-func _emit_hockey_stop(skater: Skater, flat_vel: Vector3) -> void:
+func _emit_hockey_stop(flat_vel: Vector3, blade_l: Vector3, blade_r: Vector3) -> void:
 	# Snow fans forward in the direction of travel — snowplow look.
 	var forward: Vector3 = flat_vel.normalized()
 	var world_dir: Vector3 = (forward + Vector3(0.0, 0.36, 0.0)).normalized()
 	var local_dir: Vector3 = _stop_spray_emitter.global_transform.basis.inverse() * world_dir
-	_stop_spray_emitter.global_position = skater.global_position + forward * 0.7 + Vector3(0.0, 0.005, 0.0)
+	var plow: Vector3 = (blade_l + blade_r) * 0.5 + forward * STOP_SPRAY_LEAD_M
+	_stop_spray_emitter.global_position = Vector3(plow.x, IceVFX.ICE_Y, plow.z)
 	_stop_spray_emitter.direction = local_dir
 	_stop_spray_emitter.emitting = true
 
-# Spray from the pushing blade: the grounded one carrying the higher edge
-# load (the gait publishes per-blade load exactly for the ice VFX to read).
-# Both airborne — mid-stride swap, a bump — emits nothing this frame.
-func _emit_accel_spray(skater: Skater, flat_vel: Vector3,
-		blade_l: Vector3, blade_r: Vector3, blade_base_y: float) -> void:
+# Snow off the working blade: the grounded one carrying the higher edge load
+# (the gait publishes per-blade load exactly for the ice VFX to read), thrown
+# along `flat_dir` (world, unit) with `lift` of upward. Both airborne —
+# mid-stride swap, a bump — emits nothing this frame.
+func _emit_from_loaded_blade(emitter: CPUParticles3D, skater: Skater, flat_dir: Vector3,
+		lift: float, blade_l: Vector3, blade_r: Vector3, blade_base_y: float) -> void:
 	var l_grounded: bool = blade_l.y - blade_base_y < LIFT_EPS_M
 	var r_grounded: bool = blade_r.y - blade_base_y < LIFT_EPS_M
 	var use_left: bool
@@ -391,15 +386,67 @@ func _emit_accel_spray(skater: Skater, flat_vel: Vector3,
 	elif l_grounded or r_grounded:
 		use_left = l_grounded
 	else:
-		_accel_spray_emitter.emitting = false
+		emitter.emitting = false
 		return
 	var blade: Vector3 = blade_l if use_left else blade_r
-	var backward: Vector3 = -flat_vel.normalized()
-	var world_dir: Vector3 = (backward + Vector3(0.0, 0.5, 0.0)).normalized()
-	_accel_spray_emitter.global_position = Vector3(blade.x, IceVFX.ICE_Y, blade.z)
-	_accel_spray_emitter.direction = \
-			_accel_spray_emitter.global_transform.basis.inverse() * world_dir
-	_accel_spray_emitter.emitting = true
+	var world_dir: Vector3 = (flat_dir + Vector3(0.0, lift, 0.0)).normalized()
+	emitter.global_position = Vector3(blade.x, IceVFX.ICE_Y, blade.z)
+	emitter.direction = emitter.global_transform.basis.inverse() * world_dir
+	emitter.emitting = true
+
+
+func _emit_slide_spray(skater: Skater, flat_vel: Vector3) -> void:
+	var forward: Vector3 = flat_vel.normalized()
+	var at: Vector3 = skater.global_position + forward * SLIDE_SPRAY_LEAD_M
+	var world_dir: Vector3 = (forward + Vector3(0.0, 0.3, 0.0)).normalized()
+	_slide_spray_emitter.global_position = Vector3(at.x, IceVFX.ICE_Y, at.z)
+	_slide_spray_emitter.direction = \
+			_slide_spray_emitter.global_transform.basis.inverse() * world_dir
+	_slide_spray_emitter.emitting = true
+
+
+func _make_carve_spray_emitter() -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	e.emitting = false
+	e.amount = 60
+	e.lifetime = 0.3
+	e.one_shot = false
+	e.explosiveness = 0.0
+	e.randomness = 0.35
+	e.local_coords = false
+	e.direction = Vector3(1.0, 0.0, 0.0)  # overwritten per frame
+	e.spread = 30.0
+	e.initial_velocity_min = 1.5
+	e.initial_velocity_max = 4.5
+	e.gravity = Vector3(0.0, -25.0, 0.0)
+	e.scale_amount_min = 0.02
+	e.scale_amount_max = 0.05
+	e.mesh = IceVFX.blob(IceVFX.snow(0.75))
+	return e
+
+
+func _make_slide_spray_emitter() -> CPUParticles3D:
+	var e := CPUParticles3D.new()
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	e.emitting = false
+	e.amount = 70
+	e.lifetime = 0.3
+	e.one_shot = false
+	e.explosiveness = 0.0
+	e.randomness = 0.4
+	e.local_coords = false
+	e.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	e.emission_sphere_radius = 0.3  # a body is wider than a blade
+	e.direction = Vector3(1.0, 0.0, 0.0)  # overwritten per frame
+	e.spread = 50.0
+	e.initial_velocity_min = 1.0
+	e.initial_velocity_max = 4.0
+	e.gravity = Vector3(0.0, -25.0, 0.0)
+	e.scale_amount_min = 0.03
+	e.scale_amount_max = 0.06
+	e.mesh = IceVFX.blob(IceVFX.snow(0.8))
+	return e
 
 
 func _make_accel_spray_emitter() -> CPUParticles3D:
@@ -441,44 +488,4 @@ func _make_stop_spray_emitter() -> CPUParticles3D:
 	e.scale_amount_min = 0.03
 	e.scale_amount_max = 0.06
 	e.mesh = IceVFX.blob(IceVFX.snow(0.85))
-	return e
-
-func _make_speed_lines_emitter() -> CPUParticles3D:
-	var e := CPUParticles3D.new()
-	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	e.emitting = false
-	e.amount = 8
-	e.lifetime = 0.12
-	e.one_shot = false
-	e.explosiveness = 0.0
-	e.randomness = 0.3
-	e.local_coords = false
-	e.direction = Vector3(0.0, 0.0, 1.0)  # updated each frame to face backward along velocity
-	e.spread = 10.0
-	e.initial_velocity_min = 5.0
-	e.initial_velocity_max = 8.0
-	e.gravity = Vector3.ZERO
-	e.scale_amount_min = 0.015
-	e.scale_amount_max = 0.03
-	e.mesh = IceVFX.blob(Color(0.85, 0.92, 1.0, 0.5))
-	return e
-
-func _make_body_check_emitter() -> CPUParticles3D:
-	var e := CPUParticles3D.new()
-	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	e.emitting = false
-	e.amount = 20
-	e.lifetime = 0.4
-	e.one_shot = true
-	e.explosiveness = 0.95
-	e.randomness = 0.4
-	e.local_coords = false
-	e.direction = Vector3(0.0, 1.0, 0.0)  # overwritten per hit
-	e.spread = 50.0
-	e.initial_velocity_min = 3.0
-	e.initial_velocity_max = 7.0
-	e.gravity = Vector3(0.0, -25.0, 0.0)
-	e.scale_amount_min = 0.04
-	e.scale_amount_max = 0.08
-	e.mesh = IceVFX.blob(Color(0.9, 0.95, 1.0, 0.9))
 	return e

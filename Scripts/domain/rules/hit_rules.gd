@@ -25,7 +25,7 @@ enum Verdict { REJECT, CREDIT, CREDIT_PENDING }
 # Minimum impulse magnitude (hitter weight × closing speed, m/s).
 const MIN_HIT_IMPULSE: float = 3.0
 # Empirical landmarks on the SAME impact_force scale, for presentation code that
-# has to decide "how big did that hit read?" (VFX burst, thud gate, camera kick).
+# has to decide "how big did that hit read?" (thud gate, camera kick).
 # They live here so the scale is described in ONE place instead of being restated
 # as bare literals at each consumer.
 #
@@ -54,7 +54,7 @@ static func classify_contact(
 	# A "hit" now requires the attacker to have COMMITTED with the Hit button — an
 	# uncommitted bump (e.g. drifting into someone right after a stick check, while
 	# not holding Ctrl) is incidental contact, not a body check, and isn't credited.
-	# This also gates the impact burst/sound (HitTracker only fires those on a
+	# This also gates the impact sound (HitTracker only fires it on a
 	# credited-or-pending verdict), so incidental contact stops reading as a hit.
 	if not attacker_committed:
 		return Verdict.REJECT

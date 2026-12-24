@@ -13,6 +13,12 @@ const LAMP_RISE_TIME: float = 0.10
 const LAMP_FALL_TIME: float = 0.24
 const LAMP_FADE_TIME: float = 0.6
 const NET_RIPPLE_PEAK: float = 0.22
+# A puck into the mesh shakes it this much at the softest hit that shows and
+# at the hardest, well under a goal's; the speeds (m/s) those are.
+const NET_HIT_RIPPLE_SOFT: float = 0.03
+const NET_HIT_RIPPLE_HARD: float = 0.12
+const NET_HIT_MIN_M_S: float = 4.0
+const NET_HIT_FULL_M_S: float = 30.0
 const LAMP_BASE_HEIGHT: float = 0.10
 # Clamp bracket under the base, wrapping the glass top edge (glass is 0.05
 # thick, centered on the fixture) so the lamp reads as mounted, not floating.
@@ -25,6 +31,7 @@ var _lamp_light: OmniLight3D = null
 var _dome_mat: StandardMaterial3D = null
 var _net_material: ShaderMaterial = null
 var _lamp_tween: Tween = null
+var _ripple_tween: Tween = null
 
 func _ready() -> void:
 	_particles = GPUParticles3D.new()
@@ -78,7 +85,15 @@ func celebrate() -> void:
 	var tween := create_tween()
 	tween.tween_property(_light, "light_energy", 0.0, 1.8)
 	_strobe_lamp()
-	_ripple_net()
+	_ripple_net(NET_RIPPLE_PEAK)
+
+
+# A puck at `speed` (m/s) into the net's mesh or skirt, from either side.
+func puck_struck_net(speed: float) -> void:
+	if speed < NET_HIT_MIN_M_S:
+		return
+	_ripple_net(lerpf(NET_HIT_RIPPLE_SOFT, NET_HIT_RIPPLE_HARD,
+			clampf(inverse_lerp(NET_HIT_MIN_M_S, NET_HIT_FULL_M_S, speed), 0.0, 1.0)))
 
 
 func _build_lamp(lamp_seat: Vector3) -> void:
@@ -147,12 +162,18 @@ func _apply_lamp(intensity: float) -> void:
 	_dome_mat.emission_energy_multiplier = intensity * DOME_MAX_EMISSION
 
 
-func _ripple_net() -> void:
+func _ripple_net(peak: float) -> void:
 	if _net_material == null:
 		return
+	if _ripple_tween != null and _ripple_tween.is_valid():
+		# A hit inside a bigger ripple still settling (a goal's) leaves it be.
+		if float(_net_material.get_shader_parameter("ripple_amount")) > peak:
+			return
+		_ripple_tween.kill()
 	_net_material.set_shader_parameter("ripple_amount", 0.0)
 	var tween := create_tween()
-	tween.tween_property(_net_material, "shader_parameter/ripple_amount", NET_RIPPLE_PEAK, 0.06)
+	_ripple_tween = tween
+	tween.tween_property(_net_material, "shader_parameter/ripple_amount", peak, 0.06)
 	var settle := tween.tween_property(_net_material, "shader_parameter/ripple_amount", 0.0, 0.9)
 	settle.set_trans(Tween.TRANS_CUBIC)
 	settle.set_ease(Tween.EASE_OUT)

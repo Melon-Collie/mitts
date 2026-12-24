@@ -41,13 +41,20 @@ const TRAIL_SPEED_MAX: float = 18.0  # m/s — at or above this, full fast color
 const TRAIL_AABB_HALF_XZ: float = 20.0
 const TRAIL_AABB_HALF_Y: float = 10.0
 
-# Board impact puff: ice chips kicked up where the puck slams the boards.
-# Amount/velocity scale with impact speed; soft touches get nothing. The
-# cooldown coalesces the per-contact re-fires of a puck grinding along the
-# boards into one puff (the sound path throttles the same way).
+# Board impact puff: snow kicked off the foot of the boards where the puck
+# slams the kickplate. Amount/velocity scale with impact speed; soft touches
+# get nothing. The cooldown coalesces the per-contact re-fires of a puck
+# grinding along the boards into one puff (the sound path throttles the same way).
 const BOARD_PUFF_MIN_SPEED: float = 4.0
 const BOARD_PUFF_MAX_SPEED: float = 22.0
 const BOARD_PUFF_COOLDOWN_MS: int = 150
+# The snow lies on the ice along the boards, so a puck striking the boards or
+# the glass higher than this above the ice shakes none loose.
+const BOARD_PUFF_MAX_HEIGHT_M: float = 0.3
+# Landing puff: a puck coming down out of the air at least this fast (m/s,
+# vertical) knocks snow up where it lands, all it will at the higher speed.
+const LANDING_PUFF_MIN_FALL_M_S: float = 1.5
+const LANDING_PUFF_FULL_FALL_M_S: float = 7.0
 # Post ping: bright spark snap off the iron. Only a genuinely hard shot rings.
 const POST_PING_MIN_SPEED: float = 8.0
 
@@ -58,6 +65,11 @@ var _trail_mat: ParticleProcessMaterial = null
 var _stick_lift_burst: CPUParticles3D = null
 var _board_puff: CPUParticles3D = null
 var _post_ping: CPUParticles3D = null
+var _landing_puff: CPUParticles3D = null
+var _was_airborne: bool = false
+# The puck's vertical speed a frame ago: by the frame it reads as landed, the
+# ice has already taken its fall away.
+var _prev_vel_y: float = 0.0
 var _last_board_puff_ms: int = 0
 var _prev_pos: Vector3 = Vector3.ZERO
 # Last trail-colour lerp factor pushed to the material. The colour is constant
@@ -88,6 +100,11 @@ func _ready() -> void:
 	_post_ping = _make_post_ping_emitter()
 	add_child(_post_ping)
 
+	_landing_puff = _make_board_puff_emitter()
+	_landing_puff.name = "LandingPuff"
+	_landing_puff.spread = 80.0
+	add_child(_landing_puff)
+
 	_prev_pos = global_position
 
 
@@ -99,11 +116,13 @@ func fire_stick_lift_burst() -> void:
 		_stick_lift_burst.restart()
 
 
-# One-shot ice-chip puff for a board hit, scaled by impact speed (the puck's
-# post-bounce speed, same value the sound volume uses). Anchored to the puck,
-# which sits at the contact point when the signal fires.
+# One-shot snow puff for a low board hit, scaled by impact speed (the puck's
+# post-bounce speed, same value the sound volume uses). On the ice under the
+# puck, which sits at the contact point when the signal fires.
 func fire_board_impact_burst(speed: float) -> void:
 	if _board_puff == null or speed < BOARD_PUFF_MIN_SPEED:
+		return
+	if global_position.y - _puck.ice_height > BOARD_PUFF_MAX_HEIGHT_M:
 		return
 	var now: int = Time.get_ticks_msec()
 	if now - _last_board_puff_ms < BOARD_PUFF_COOLDOWN_MS:
@@ -114,6 +133,7 @@ func fire_board_impact_burst(speed: float) -> void:
 			0.0, 1.0)
 	_board_puff.amount = int(lerpf(8.0, 26.0, t))
 	_board_puff.initial_velocity_max = lerpf(2.5, 6.5, t)
+	_board_puff.global_position = Vector3(global_position.x, IceVFX.ICE_Y, global_position.z)
 	_board_puff.restart()
 
 
@@ -126,11 +146,18 @@ func fire_post_ping_burst(speed: float) -> void:
 func _process(delta: float) -> void:
 	var curr_pos: Vector3 = global_position
 	var vel: Vector3 = (curr_pos - _prev_pos) / delta if delta > 0.0 else Vector3.ZERO
+	var teleported: bool = (curr_pos - _prev_pos).length() > IceVFX.TELEPORT_THRESHOLD
 	_prev_pos = curr_pos
+
+	var airborne: bool = _puck.is_airborne()
+	if _was_airborne and not airborne and not teleported:
+		_fire_landing_puff(-_prev_vel_y)
+	_was_airborne = airborne
+	_prev_vel_y = vel.y
 
 	# When grounded, pin the emitter to ice level so trail dots scrape the ice surface.
 	# When airborne, follow the puck's actual Y so the trail goes with it.
-	var target_y: float = curr_pos.y if _puck.is_airborne() else IceVFX.ICE_Y
+	var target_y: float = curr_pos.y if airborne else IceVFX.ICE_Y
 	var offset_y: float = target_y - curr_pos.y  # local offset relative to PuckVFX parent
 	if absf(_trail_emitter.position.y - offset_y) > _WRITE_EPSILON:
 		_trail_emitter.position.y = offset_y
@@ -143,6 +170,17 @@ func _process(delta: float) -> void:
 	if absf(t - _trail_color_t) > _WRITE_EPSILON:
 		_trail_color_t = t
 		_trail_mat.color = TRAIL_COLOR_SLOW.lerp(TRAIL_COLOR_FAST, t)
+
+func _fire_landing_puff(fall_m_s: float) -> void:
+	if fall_m_s < LANDING_PUFF_MIN_FALL_M_S:
+		return
+	var t: float = clampf(inverse_lerp(LANDING_PUFF_MIN_FALL_M_S, LANDING_PUFF_FULL_FALL_M_S,
+			fall_m_s), 0.0, 1.0)
+	_landing_puff.amount = int(lerpf(6.0, 18.0, t))
+	_landing_puff.initial_velocity_max = lerpf(1.5, 3.5, t)
+	_landing_puff.global_position = Vector3(global_position.x, IceVFX.ICE_Y, global_position.z)
+	_landing_puff.restart()
+
 
 # Puck-centred visibility box, generous enough to overlap the frustum whenever a
 # live trail dot could be on-screen (see the TRAIL_AABB_HALF_* block).
@@ -245,9 +283,8 @@ func _make_trail_sub_emitter() -> GPUParticles3D:
 
 	return e
 
-# Ice chips off the boards: white flecks kicked up and back down under heavy
-# gravity, like the snow a real board slam shakes loose. Amount and velocity
-# are overwritten per fire in fire_board_impact_burst.
+# White flecks kicked up and back down under heavy gravity, like the snow a
+# real board slam shakes loose. Amount and velocity are overwritten per fire.
 func _make_board_puff_emitter() -> CPUParticles3D:
 	var e := CPUParticles3D.new()
 	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

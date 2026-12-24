@@ -18,7 +18,7 @@ const SoundManagerScript := preload("res://Scripts/game/sound_manager.gd")
 # writes velocity=ZERO to the frozen RigidBody).
 #
 # Pass `registry` for body_check events so the dispatcher can find the
-# checker and victim skaters and drive SkaterVFX.fire_body_check_burst
+# checker and victim skaters and drive the checker's check-delivery pose
 # directly. We deliberately do NOT re-emit body_checked_player: that signal
 # is wired to GameManager closures (sound, hit-landed stats, replay-event
 # recording) that should not run during playback — the third would recurse.
@@ -98,7 +98,7 @@ static func dispatch_with_records(event: Dictionary, records: Dictionary) -> voi
 			var sound: SoundManager.Sound = SoundManager.Sound.SHOT_SLAPPER if is_slapper else SoundManager.Sound.SHOT_WRISTER
 			SoundManager.play_world(sound, pos, SoundManagerScript.shot_volume_db(speed), 0.04)
 		"body_check":
-			# "speed" carries the recorded impact_force; scale sound + burst by it
+			# "speed" carries the recorded impact_force; scale the sound by it
 			# the same way live play does (SkaterVFX.check_*). The thud is gated to
 			# stagger-class-or-harder hits (bumps/rubs stay silent), matching live play.
 			var check_force: float = float(event.get("speed", 0.0))
@@ -106,9 +106,6 @@ static func dispatch_with_records(event: Dictionary, records: Dictionary) -> voi
 				SoundManager.play_world(SoundManager.Sound.BODY_CHECK, pos,
 						SkaterVFX.check_sound_volume_db(check_force), 0.08,
 						SkaterVFX.check_sound_pitch_scale(check_force))
-			# Drive the burst directly (not via body_checked_player) so we don't
-			# re-trigger GameManager's hit-landed / replay-record closures — the
-			# latter would recursively record a new event.
 			var checker_peer_id: int = int(event.get("checker_peer_id", -1))
 			var victim_peer_id: int = int(event.get("victim_peer_id", -1))
 			var checker_rec: PlayerRecord = records.get(checker_peer_id)
@@ -116,11 +113,9 @@ static func dispatch_with_records(event: Dictionary, records: Dictionary) -> voi
 			if checker_rec != null and checker_rec.skater != null \
 					and victim_rec != null and victim_rec.skater != null:
 				var hit_dir: Vector3 = _pos_from_array(event.get("hit_dir", []))
-				var vfx: SkaterVFX = checker_rec.skater.get_node_or_null("VFX") as SkaterVFX
-				if vfx != null:
-					vfx.fire_body_check_burst(victim_rec.skater, check_force, hit_dir)
-				# The hitter's check-delivery body pose, driven directly for the
-				# same reason as the burst — the replayed actor's gait runs via
+				# The hitter's check-delivery body pose, driven directly rather
+				# than via body_checked_player, whose GameManager closures would
+				# record a new event. The replayed actor's gait runs via
 				# apply_replay_state, so the drive plays out in playback too.
 				if checker_rec.controller != null:
 					checker_rec.controller.start_check_drive(
