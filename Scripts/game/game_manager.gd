@@ -3786,6 +3786,10 @@ func _enrich_snapshot_for_ai(snap: WorldSnapshot) -> void:
 			or PhaseRules.is_puck_live_phase(_state_machine.current_phase)
 	snap.short_handed_team_id = _state_machine.short_handed_team_id \
 			if _state_machine != null else -1
+	if _state_machine != null:
+		snap.draw_on = _state_machine.current_phase == GamePhase.Phase.FACEOFF_PREP \
+				or _state_machine.current_phase == GamePhase.Phase.FACEOFF
+		snap.draw_dot = _state_machine.active_faceoff_dot
 	_fill_game_situation(snap)
 	for pid: int in _tag_up_peers:
 		snap.tag_up_peers[pid] = true

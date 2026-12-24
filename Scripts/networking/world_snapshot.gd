@@ -58,6 +58,10 @@ var short_handed_team_id: int = -1
 # Seconds of play left in the period, INF with no clock running. AI-only,
 # host-filled.
 var period_left_s: float = INF
+# A faceoff is being set up, or its puck has dropped and nobody has touched it
+# yet; and the dot (XZ) the last one was at. AI-only, host-filled.
+var draw_on: bool = false
+var draw_dot: Vector2 = Vector2.ZERO
 # By team id: what a goal against costs that side next to a goal for
 # (AIGameSituation.concede_weight). AI-only, host-filled.
 var concede_weight_by_team: Array[float] = [1.0, 1.0]

@@ -17,6 +17,7 @@ var man_down_val: bool = false
 var man_up_val: bool = false
 var covers_whistled_val: bool = false
 var numbers_up_val: bool = false
+var live_draw_dot_val: Vector2 = Vector2.INF
 var ping_chase_peer_val: int = -1
 var pressure_slot_override_val: int = AIRoleSlots.Slot.NONE
 var slot_by_peer: Dictionary[int, int] = {}
@@ -97,6 +98,10 @@ func covers_whistled() -> bool:
 
 func numbers_up() -> bool:
 	return numbers_up_val
+
+
+func live_draw_dot() -> Vector2:
+	return live_draw_dot_val
 
 
 func get_threat_shoot_base_by_opp() -> Dictionary[int, float]:

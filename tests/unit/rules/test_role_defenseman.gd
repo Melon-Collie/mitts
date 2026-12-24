@@ -812,3 +812,59 @@ func test_no_point_pinch_he_cannot_get_on_before_the_play() -> void:
 	var d: RoleDecision = AIRoleDefenseman.decide(_point_pinch_ctx(Vector3(1.0, 0.0, -9.6)),
 			AIRoleSlots.Slot.POINT_STRONG)
 	assert_false(d.pressures_puck, "too far to pressure the pickup")
+
+
+# ── A live draw ──────────────────────────────────────────────────────────────
+
+class LiveDraw extends TeamStrategyView:
+	var dot: Vector2 = Vector2.INF
+
+	func live_draw_dot() -> Vector2:
+		return dot
+
+
+func _faceoff_ctx(dot: Vector2, seat: int) -> RoleContext:
+	var spot: Vector3 = PlayerRules.faceoff_position(
+			TEAM_ID, seat, dot, -1.0, PlayerRules.MAX_PER_TEAM)
+	var ctx: RoleContext = _make_ctx(Vector3(spot.x, 0.0, spot.z), [], -1,
+			Vector3(dot.x, 0.0, dot.y))
+	var view := LiveDraw.new()
+	view.dot = dot
+	ctx.team_brain = view
+	return ctx
+
+
+func test_the_back_pair_is_never_up_ice_of_its_faceoff_depth_or_our_line() -> void:
+	for dot: Vector2 in GameRules.NEUTRAL_ZONE_FACEOFF_DOTS + [GameRules.CENTER_ICE_DOT]:
+		# Team 0 faces -Z: its left defenseman is on -X, DBACK_L.
+		for pairing: Array in [[3, AIRoleSlots.Slot.DBACK_L], [4, AIRoleSlots.Slot.DBACK_R]]:
+			var ctx: RoleContext = _faceoff_ctx(dot, pairing[0])
+			var d: RoleDecision = AIRoleDefenseman.decide(ctx, pairing[1])
+			var who: String = "seat %d at %s" % [pairing[0], dot]
+			assert_almost_eq(d.target_position.x, ctx.self_pos.x, 0.01, who)
+			assert_almost_eq(d.target_position.z,
+					maxf(ctx.self_pos.z, GameRules.BLUE_LINE_Z), 0.01, who)
+
+
+func test_the_points_keep_their_faceoff_spots_until_the_draw_is_won() -> void:
+	for dot_x: float in [-1.0, 1.0]:
+		var dot := Vector2(dot_x * GameRules.END_ZONE_FACEOFF_DOT_X,
+				-GameRules.ICING_FACEOFF_DOT_Z)
+		var strong_seat: int = 4 if dot_x > 0.0 else 3
+		for pairing: Array in [
+				[strong_seat, AIRoleSlots.Slot.POINT_STRONG],
+				[7 - strong_seat, AIRoleSlots.Slot.POINT_WEAK],
+				[strong_seat, AIRoleSlots.Slot.DP_STRONG],
+				[7 - strong_seat, AIRoleSlots.Slot.DP_WEAK]]:
+			var ctx: RoleContext = _faceoff_ctx(dot, pairing[0])
+			var d: RoleDecision = AIRoleDefenseman.decide(ctx, pairing[1])
+			assert_almost_eq(AIRoleReads.xz_distance(d.target_position, ctx.self_pos),
+					0.0, 0.01, "seat %d at %s" % [pairing[0], dot])
+
+
+func test_a_settled_draw_frees_the_pair() -> void:
+	var dot: Vector2 = GameRules.NEUTRAL_ZONE_FACEOFF_DOTS[0]
+	var ctx: RoleContext = _faceoff_ctx(dot, 3)
+	(ctx.team_brain as LiveDraw).dot = Vector2.INF
+	var d: RoleDecision = AIRoleDefenseman.decide(ctx, AIRoleSlots.Slot.DBACK_L)
+	assert_almost_eq(d.target_position.z, GameRules.BLUE_LINE_Z, 0.01)

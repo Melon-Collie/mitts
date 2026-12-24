@@ -199,3 +199,18 @@ func test_stale_slot_cleared_on_rebuild() -> void:
 	brain.build_view()
 	assert_false(brain.get_view().ping_move_by_peer.has(P1),
 			"P1 ping dropped after losing its slot")
+
+
+func test_a_live_draw_reaches_the_view_until_it_is_won() -> void:
+	var brain := _make_brain()
+	var snap: WorldSnapshot = _make_snapshot(Vector3.ZERO)
+	snap.draw_on = true
+	snap.draw_dot = Vector2(6.7, 6.0)
+	brain.tick(0.0, snap)
+	brain.build_view()
+	assert_eq(brain.get_view().live_draw_dot(), snap.draw_dot)
+	snap.draw_on = false
+	snap.puck_state.position = Vector3(0.0, 0.0, 20.0)
+	brain.tick(0.0, snap)
+	brain.build_view()
+	assert_false(brain.get_view().live_draw_dot().is_finite())

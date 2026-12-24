@@ -54,6 +54,9 @@ static var _league_caps := AISkaterCaps.new()
 
 
 static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
+	var going_home: RoleDecision = AIBackLineStands.start_home(ctx)
+	if going_home != null:
+		return going_home
 	var bracket: float = AIBackLineStands.bracket_side(ctx, slot)
 	var owner: bool = AIRoleSlots.owns_back_line_carrier(ctx.team_brain, slot)
 	var squeeze: RoleDecision = AIWallSqueeze.decide_back_line(ctx, owner and bracket == 0.0)
@@ -737,8 +740,25 @@ static func _decide_d2(ctx: RoleContext) -> RoleDecision:
 		set_retreat_floor(ctx, ap, d, man_pid)
 		d.arrive_at_speed = true
 		return d
-	d.target_position = post
+	d.target_position = _reachable_post(ctx, ap, post)
 	return d
+
+
+# BACK_MID's post, stepped up to only as BACK_STRONG steps up to the line: set
+# on it before the carrier eats the slack (AIBackLineStands.set_on_line_in_time).
+# Out of time, he keeps his depth and lets the carrier come.
+static func _reachable_post(ctx: RoleContext, ap: AICarrierApproach,
+		post: Vector3) -> Vector3:
+	if ap.dir_net == Vector3.ZERO or AIRoleNeutralZone.depth_of(ctx, post) \
+			- AIRoleNeutralZone.depth_of(ctx, ctx.self_pos) <= stick_m(ctx):
+		return post
+	var standing_gap: float = ladder_gap_m(ap.carrier_pos, ctx.own_goal_dir, stick_m(ctx),
+			standing_cushion_m(ctx, ap, ctx.rush_read.carrier_peer))
+	var standing_stand: Vector3 = AIDefensiveVerbs.carrier_stand(
+			ap, minf(standing_gap, ap.net_dist))
+	if AIBackLineStands.set_on_line_in_time(ctx, ap, post, standing_stand):
+		return post
+	return Vector3(post.x, 0.0, ctx.self_pos.z)
 
 
 # The attacker (excluding the carrier) driving the MIDDLE — the most central one

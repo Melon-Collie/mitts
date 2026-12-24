@@ -158,10 +158,12 @@ static func assign(
 	var assigned: Dictionary = {}
 	var carrier_pid: int = snapshot.puck_state.carrier_peer_id if snapshot.puck_state else -1
 
-	# Fixed CARRIER for the possession states, exactly like 3v3.
+	# Fixed CARRIER for the possession states, exactly like 3v3. NEUTRAL has one
+	# only while a draw is live (AIDrawRead): he is the chaser the shape needs.
 	if state == AIPossessionState.State.OZONE \
 			or state == AIPossessionState.State.TRANS_OFFENSE \
-			or state == AIPossessionState.State.BREAKOUT:
+			or state == AIPossessionState.State.BREAKOUT \
+			or state == AIPossessionState.State.NEUTRAL:
 		if carrier_pid != -1 and team_id_by_peer.get(carrier_pid, -1) == team_id:
 			result[carrier_pid] = AIRoleSlots.Slot.CARRIER
 			assigned[carrier_pid] = true
@@ -208,6 +210,8 @@ static func assign(
 	# would be the one left open, and the lower posts would be full.
 	var short_handed: bool = teammates.size() < specs.size()
 	_seat_the_kept(specs, kept, teammates, result, assigned)
+	if state == AIPossessionState.State.NEUTRAL and assigned.has(carrier_pid):
+		specs.remove_at(0)
 	var carrier_depth_z: float = NAN
 	if carrier_pid != -1 and snapshot.skater_states.has(carrier_pid):
 		carrier_depth_z = snapshot.skater_states[carrier_pid].position.z

@@ -27,7 +27,7 @@ out" line of `docs/defensive-play-plan.md`, and the rule-set paragraph of
 | Drawing a call | **Boarding reads the victim's facing 0.3 s before the contact**, so turning your back as the hit arrives draws nothing. |
 | Stacked minors | **The floor is three skaters** in 5v5: a third minor is queued until the first ends. |
 | First build | **Real calls from the start.** No silent phase that only reports what it would have called. |
-| Faceoffs a man short | **A winger takes the draw** when the centre is off the ice, and **both wing spots are always filled**: an empty one costs the draw's scramble, so that side's defenseman steps up into it. He is still a defenseman to the team brain. |
+| Faceoffs a man short | **A winger takes the draw** when the centre is off the ice, and **both hash marks are always filled**: an empty one costs the draw's scramble, so somebody moves into it. They are the wing spots everywhere but a team's own end, where the boards one is a defenseman's. He is still a defenseman to the team brain. |
 | Which box | **The one on the team's own bench's side of centre.** Benches are assigned by team for the walk-out (`PlayerRules.bench_start_position`); the box follows the same assignment. |
 
 ## Why
@@ -207,8 +207,10 @@ seat, end-zone alignments included. Nobody stands anywhere new.
 | Men | Spots filled |
 |---|---|
 | 5 | the dot, two wings, two D: seat for seat, unchanged |
-| 4 | the dot, two wings, one D |
+| 4 | the dot, two wings, one D (in their end, at the middle of the line) |
+| 4, in our own end | the dot, both hash marks (the boards D and the boards-side wing), the net front |
 | 3 | the dot, two wings (3v3 at full strength is this, unchanged) |
+| 3, in our own end | the dot, both hash marks |
 | 2 | the dot, one wing |
 
 Casting, the same on every machine:
@@ -216,10 +218,12 @@ Casting, the same on every machine:
 1. **The dot** goes to the lowest seat on the ice. Seats run C, LW, RW, LD, RD,
    so that is the centre, then the left wing, then the right, and a defenseman
    only with no forward left.
-2. **Each wing** keeps its own winger if he is on the ice and not taking the
-   draw. An open wing is filled by its own side's defenseman; only when he is
-   gone too does the other defenseman cross the ice for it.
-3. **A defenseman not cast up** keeps his own spot.
+2. **The spots the table names** are filled before any other, with the men who
+   give up least to stand in them: a man's own spot costs nothing, the other
+   line's (a winger back, a defenseman up) a little, the other side of the ice
+   more. So an open wing is filled by its own side's defenseman, and in our own
+   end a boxed defenseman's spot by the winger from his side.
+3. **A man not needed there** keeps his own spot.
 
 - **"The centre" is the draw-taker** wherever the faceoff used to read the seat:
   the reach-derived distance from the dot (`faceoff_center_distance`), the swipe
