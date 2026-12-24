@@ -7,6 +7,7 @@ extends Button
 # at, or focused by the pad, whose X presses it.
 
 signal acted
+signal pointed_changed(pointed: bool)
 
 const HEIGHT: float = 58.0
 const _STRIPE_PX: float = 6.0
@@ -19,6 +20,7 @@ const _COLOR_READY := Color(0.36, 0.85, 0.45, 1.0)
 const _COLOR_WAITING := Color(0.95, 0.78, 0.22, 1.0)
 
 var _seat := LobbySeat.new()
+var _pointed: bool = false
 var _over_row: bool = false
 var _over_action: bool = false
 var _rest_style: StyleBoxFlat = null
@@ -192,6 +194,9 @@ func _refresh_pointed() -> void:
 		if by_pad:
 			_action.text = "%s  %s" % [ControllerGlyphs.joy_label(JOY_BUTTON_X), _action.text]
 	_letter_name(pointed)
+	if pointed != _pointed:
+		_pointed = pointed
+		pointed_changed.emit(pointed)
 
 
 func _action_text() -> String:

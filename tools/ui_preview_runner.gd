@@ -401,6 +401,7 @@ func _point_at_lobby_row() -> void:
 			var hover := InputEventMouseMotion.new()
 			hover.position = row.get_global_rect().get_center()
 			get_viewport().push_input(hover)
+			await _settle(8, 1.5)
 			return
 	_fail("no lobby row has a button for the host")
 

@@ -17,6 +17,7 @@ class Player:
 	var puck: Puck = null
 	var controller: WarmupController = null
 	var club: int = -1
+	var look: PlayerLook = null
 
 
 # Keyed by who he is (_keyed), so a refresh that changes nobody changes nothing.
@@ -26,7 +27,7 @@ var _going_off: Array[Player] = []
 var _skaters: Array[Skater] = []
 # By team: _time_s when its first man stepped on.
 var _started_s: Array[float] = [0.0, 0.0]
-# Key -> [PlayerLook, team, place in the spacing, players on that team].
+# Key -> [PlayerLook, team, place in the spacing, players on that team, slot key].
 var _roster: Dictionary[String, Array] = {}
 var _clubs: Array[int] = [-1, -1]
 var _no_match := WarmupController.NoMatch.new()
@@ -49,6 +50,14 @@ func set_players(looks: Dictionary[int, PlayerLook], home_club: int, away_club: 
 			_players[key].controller.leaving = true
 			_going_off.append(_players[key])
 			_players.erase(key)
+
+
+# Who is out for this slot key; null while nobody is.
+func player_at(slot: int) -> Player:
+	for key: String in _players:
+		if _roster[key][4] == slot:
+			return _players[key]
+	return null
 
 
 func _physics_process(delta: float) -> void:
@@ -122,6 +131,7 @@ func _spawn(look: PlayerLook, team_id: int) -> Player:
 func _place(key: String) -> void:
 	var player: Player = _players[key]
 	var look: PlayerLook = _roster[key][0]
+	player.look = look
 	var team_id: int = _roster[key][1]
 	var changes_side: bool = player.controller.team_id != team_id
 	player.controller.team_id = team_id
@@ -153,7 +163,7 @@ static func _keyed(looks: Dictionary[int, PlayerLook]) -> Dictionary[String, Arr
 		var team_id: int = LobbySlotKey.team_id(slot)
 		var key: String = looks[slot].figure_key()
 		alike[key] = alike.get(key, 0) + 1
-		roster["%s/%d" % [key, alike[key]]] = [looks[slot], team_id, counts[team_id], 0]
+		roster["%s/%d" % [key, alike[key]]] = [looks[slot], team_id, counts[team_id], 0, slot]
 		counts[team_id] += 1
 	for entry: Array in roster.values():
 		entry[3] = counts[entry[1]]

@@ -106,6 +106,20 @@ func test_the_away_rows_are_the_home_rows_mirrored() -> void:
 		assert_true(bounds.encloses(lettering), "the name stays on the row")
 
 
+func test_a_row_says_when_it_is_pointed_at_once_each_way() -> void:
+	var row: LobbyRosterRow = _row(_seat(LobbySeat.Kind.BOT, LobbySeat.Action.REMOVE_BOT))
+	watch_signals(row)
+	row.mouse_entered.emit()
+	await wait_process_frames(2)
+	row.mouse_exited.emit()
+	_action_of(row).mouse_entered.emit()
+	await wait_process_frames(2)
+	assert_signal_emit_count(row, "pointed_changed", 1, "its own button is still the row")
+	_action_of(row).mouse_exited.emit()
+	await wait_process_frames(2)
+	assert_signal_emit_count(row, "pointed_changed", 2)
+
+
 # ── Columns ──────────────────────────────────────────────────────────────────
 
 func _column(team_size: int) -> LobbyRosterColumn:

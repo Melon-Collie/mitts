@@ -165,7 +165,9 @@ session (seats, votes, readiness) and tells its parts what to draw: a
 along the bottom; `LobbySettingsPopup` and `ClubPickerPopup` on demand. A row is
 drawn from one `LobbySeat`, which says who sits there and what the local player
 may do with it; the parts signal what was pressed and decide nothing. Anything
-else the lobby needs goes in the bar or a `MenuModal`, not over the ice.
+else the lobby needs goes in the bar or a `MenuModal`, not over the ice. The one
+thing on the ice is the name over the player whose row is pointed at
+(`LobbySpotlight`).
 
 ## Seeing a screen
 

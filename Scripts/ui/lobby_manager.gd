@@ -259,6 +259,7 @@ func _build_ui() -> void:
 		roster.club_pressed.connect(_on_club_pressed.bind(team_id))
 		roster.seat_pressed.connect(_on_seat_pressed.bind(team_id))
 		roster.seat_acted.connect(_on_seat_acted.bind(team_id))
+		roster.seat_pointed.connect(_on_seat_pointed.bind(team_id))
 		_rosters.append(roster)
 	sides.add_child(_rosters[0])
 	var open_ice := Control.new()
@@ -699,6 +700,14 @@ func _on_peer_disconnected(peer_id: int) -> void:
 func _on_seat_pressed(slot: int, team_id: int) -> void:
 	if _seat_at(team_id, slot).can_take:
 		NetworkManager.send_request_slot_swap(team_id, slot)
+
+
+func _on_seat_pointed(slot: int, pointed: bool, team_id: int) -> void:
+	var key: int = LobbySlotKey.encode(team_id, slot)
+	if pointed:
+		_backdrop.point_at(key)
+	else:
+		_backdrop.point_away(key)
 
 
 # The host's button on a row.

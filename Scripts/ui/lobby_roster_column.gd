@@ -7,6 +7,7 @@ extends VBoxContainer
 signal club_pressed
 signal seat_pressed(slot: int)
 signal seat_acted(slot: int)
+signal seat_pointed(slot: int, pointed: bool)
 
 const _WIDTH: float = 420.0
 const _HEADER_PX: float = 96.0
@@ -37,6 +38,7 @@ func _init(team_id: int) -> void:
 		var row := LobbyRosterRow.new(_is_mirrored())
 		row.pressed.connect(func() -> void: seat_pressed.emit(slot))
 		row.acted.connect(func() -> void: seat_acted.emit(slot))
+		row.pointed_changed.connect(func(on: bool) -> void: seat_pointed.emit(slot, on))
 		_rows[slot] = row
 		add_child(row)
 
