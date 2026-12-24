@@ -61,7 +61,9 @@ func _exact_through(play: int) -> void:
 	# moves a contact near a tick's boundary across it.
 	assert_almost_eq(plain.first_contact, host.first_contact, 1, "met when it is with the snap as without it")
 	assert_eq(plain.caught, host.caught, "and the same way")
-	assert_almost_eq(plain.puck.global_position, host.puck.global_position, Vector3.ONE * 0.05,
+	# Coming off him a tick sooner or later moves it a tick's travel.
+	var off_him: float = 0.05 + host.puck.linear_velocity.length() / Engine.physics_ticks_per_second
+	assert_almost_eq(plain.puck.global_position, host.puck.global_position, Vector3.ONE * off_him,
 			"the puck ends where it did")
 
 

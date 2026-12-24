@@ -120,6 +120,7 @@ func reset() -> void:
 	winding_up = false
 	watched_s = 0.0
 	meets = false
+	seeks = false
 	theirs = false
 	carrier = NO_CARRIER
 
