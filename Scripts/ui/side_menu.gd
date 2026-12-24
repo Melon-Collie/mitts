@@ -278,7 +278,7 @@ func _build_panel() -> void:
 
 
 # The player card — the entry to the player screen, dressed exactly like a
-# lobby slot card (SlotGridPanel): the preferred kit's UI palette as the card
+# change-position card (SlotGridPanel): the preferred kit's UI palette as the card
 # body, its stripe as the left band, the big display-font number, the
 # uppercase name, and the position badge top-right wearing the handedness
 # chevron ("< C" lefty, "C >" righty). The edit pencil sits where the lobby

@@ -21,7 +21,6 @@ const _POPUP_COLUMNS: int = 4
 const _POPUP_SEPARATION: int = 6
 
 var _selected_slot: int = 0
-var _disabled: bool = false
 var _closed_btn: Button = null
 var _closed_stripe_style: StyleBoxFlat = null
 var _closed_panel_style: StyleBoxFlat = null
@@ -102,20 +101,13 @@ func set_selected(slot: int) -> void:
 	_apply_closed_colors()
 
 
-func set_disabled(b: bool) -> void:
-	_disabled = b
-	if _closed_btn != null:
-		_closed_btn.disabled = b
-	modulate = Color(1, 1, 1, 0.5) if b else Color(1, 1, 1, 1)
-
-
 # Popup ──────────────────────────────────────────────────────────────────────
 
 # Controller: LEFT/RIGHT on the focused closed state cycle the color directly — the
 # reliable path (the popup is a separate window, which controller focus handles
 # poorly). Handled at _input so it cycles instead of moving focus off the widget.
 func _input(event: InputEvent) -> void:
-	if _disabled or _closed_btn == null or not _closed_btn.has_focus() or not ControllerNav.active():
+	if _closed_btn == null or not _closed_btn.has_focus() or not ControllerNav.active():
 		return
 	if event.is_action_pressed(&"ui_left"):
 		_cycle_slot(-1)
@@ -138,8 +130,6 @@ func _cycle_slot(dir: int) -> void:
 
 
 func _on_closed_pressed() -> void:
-	if _disabled:
-		return
 	_ensure_popup()
 	# Anchor the popup directly under the closed state. Godot's PopupPanel
 	# expects a screen-space rect, so translate the closed-state's global

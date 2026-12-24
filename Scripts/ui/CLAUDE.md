@@ -159,6 +159,14 @@ a real `Skater` and `Puck` on the ice for each fielded slot, driven by
 on the wire. A player steps on and leaves at his bench, so the roster changing
 never pops a body in or out.
 
+**The lobby's UI keeps the middle of the ice clear.** `LobbyManager` owns the
+session (seats, votes, readiness) and tells its parts what to draw: a
+`LobbyRosterColumn` down each side, on the half its team skates; the `LobbyBar`
+along the bottom; `LobbySettingsPopup` and `ClubPickerPopup` on demand. A row is
+drawn from one `LobbySeat`, which says who sits there and what the local player
+may do with it; the parts signal what was pressed and decide nothing. Anything
+else the lobby needs goes in the bar or a `MenuModal`, not over the ice.
+
 ## Seeing a screen
 
 `.claude/hooks/render-ui.sh` renders the menus and HUD offscreen (root

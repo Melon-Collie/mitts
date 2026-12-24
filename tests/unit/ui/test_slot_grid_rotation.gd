@@ -1,6 +1,6 @@
 extends GutTest
 
-# The lobby grid draws the two teams as a faceoff lineup seen from the home
+# The change-position grid draws the two teams as a faceoff lineup seen from the home
 # end: away's rows are home's rotated a half turn, never mirrored, so a card
 # sits on the side of the ice its slot plays (PlayerRules.home_side_x).
 

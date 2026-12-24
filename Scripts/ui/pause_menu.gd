@@ -387,10 +387,8 @@ func _on_stats_updated() -> void:
 
 
 func _refresh_slot_grid() -> void:
-	# No bot add/remove mid-match, but the host keeps the kick X on connected
-	# peers' cards.
-	_slot_grid.refresh(GameManager.get_slot_roster(), _get_team_colors(), {},
-			NetworkManager.is_host, {}, false)
+	_slot_grid.set_active_team_size(GameManager.get_team_size())
+	_slot_grid.refresh(GameManager.get_slot_roster(), _get_team_colors(), NetworkManager.is_host)
 
 
 func _get_team_colors() -> Array[Dictionary]:

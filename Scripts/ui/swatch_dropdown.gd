@@ -28,7 +28,6 @@ var _names: Array[String] = []
 var _chip_labels: Array[String] = []
 var _ids: Array[int] = []
 var _selected_index: int = 0
-var _disabled: bool = false
 var _closed_btn: Button = null
 var _closed_style: StyleBoxFlat = null
 var _popup: PopupPanel = null
@@ -91,12 +90,6 @@ func set_selected(index: int) -> void:
 	_apply_closed_chip()
 
 
-func set_disabled(b: bool) -> void:
-	_disabled = b
-	_closed_btn.disabled = b
-	modulate = Color(1, 1, 1, 0.5) if b else Color(1, 1, 1, 1)
-
-
 func _apply_closed_chip() -> void:
 	if _colors.is_empty():
 		return
@@ -127,7 +120,7 @@ func _set_chip_text(btn: Button, index: int, font_size: int) -> void:
 # Controller: LEFT/RIGHT on the focused chip cycle the pick directly (popup
 # windows and pad focus don't mix — same fallback as PaletteDropdown).
 func _input(event: InputEvent) -> void:
-	if _disabled or not _closed_btn.has_focus() or not ControllerNav.active():
+	if not _closed_btn.has_focus() or not ControllerNav.active():
 		return
 	if event.is_action_pressed(&"ui_left"):
 		_cycle(-1)
@@ -146,7 +139,7 @@ func _cycle(dir: int) -> void:
 
 
 func _on_closed_pressed() -> void:
-	if _disabled or _colors.is_empty():
+	if _colors.is_empty():
 		return
 	_ensure_popup()
 	_popup.position = Vector2i(get_screen_position() + Vector2(0, size.y + 4))

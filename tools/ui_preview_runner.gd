@@ -56,6 +56,9 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
 	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
+	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
+	{"name": "lobby_settings", "stage": _STAGE_LOBBY, "open": "_open_lobby_settings"},
+	{"name": "lobby_clubs", "stage": _STAGE_LOBBY, "open": "_open_lobby_clubs"},
 	# A tournament lobby opens on its bracket; these run in bracket order, each
 	# playing the tournament on from where the last left it.
 	{"name": "tournament_draw", "stage": _STAGE_TOURNAMENT, "open": "_open_nothing"},
@@ -202,7 +205,10 @@ func _enter_stage(stage: String) -> void:
 	# Bottom centre is below every menu column and dialog, so no shot catches a
 	# button in its hover state.
 	var view: Vector2 = get_viewport().get_visible_rect().size
-	Input.warp_mouse(view * Vector2(0.5, 0.97))
+	# The lobby's bar is there; its middle is open ice.
+	var idle := Vector2(0.5, 0.45) if stage in [_STAGE_LOBBY, _STAGE_TOURNAMENT] \
+			else Vector2(0.5, 0.97)
+	Input.warp_mouse(view * idle)
 	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
 
 
@@ -328,6 +334,10 @@ func _overlay_open() -> bool:
 					PostGameAnalytics) as PostGameAnalytics
 			return (side != null and side.visible) \
 					or (analytics != null and analytics.visible)
+		_STAGE_LOBBY:
+			for node: Node in get_tree().current_scene.find_children("*", "CanvasLayer", true, false):
+				if node is MenuModal and (node as MenuModal).visible:
+					return true
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -375,9 +385,34 @@ func _open_nothing() -> void:
 # 5v5 with a bot in every open slot, once each portrait has come on.
 func _open_full_lobby() -> void:
 	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
-	lobby._apply_team_size(5)
+	var settings: LobbySettingsPanel = _find(lobby, LobbySettingsPanel) as LobbySettingsPanel
+	settings.call("_on_mode_selected", GameRules.TEAM_SIZE_OPTIONS.find(5))
 	_invoke(lobby, "_fill_open_slots_with_bots")
 	await _settle(40, 3.0)
+
+
+# The host's button on a bot's row, as pointing at it shows it.
+func _point_at_lobby_row() -> void:
+	for node: Node in get_tree().current_scene.find_children("*", "Button", true, false):
+		var row := node as LobbyRosterRow
+		if row != null and (row.get("_seat") as LobbySeat).action != LobbySeat.Action.NONE:
+			var hover := InputEventMouseMotion.new()
+			hover.position = row.get_global_rect().get_center()
+			get_viewport().push_input(hover)
+			return
+	_fail("no lobby row has a button for the host")
+
+
+func _open_lobby_settings() -> void:
+	var bar: LobbyBar = _find(get_tree().current_scene, LobbyBar) as LobbyBar
+	bar.settings_pressed.emit()
+
+
+# The local player's vote, on the side they are seated.
+func _open_lobby_clubs() -> void:
+	var home: LobbyRosterColumn = _find(get_tree().current_scene, LobbyRosterColumn) \
+			as LobbyRosterColumn
+	home.club_pressed.emit()
 
 
 # Stat lines for the game-over shot's stars, by side: away's three goals, home's

@@ -594,7 +594,6 @@ TOURNAMENT_CHAMPION,Champion,Campeón
 TOURNAMENT_BRACKET,Bracket,Cuadro
 TOURNAMENT_SCORE_OT,%d OT,%d PR
 TOURNAMENT_LOBBY_TITLE,Tournament: %s,Torneo: %s
-TOURNAMENT_MATCHUP,MATCHUP,PARTIDO
 TOURNAMENT_FINISH,Finish,Terminar
 TOURNAMENT_SETUP_CLUB,YOUR CLUB,TU CLUB
 TOURNAMENT_SETUP_SETTINGS,MATCH SETTINGS,AJUSTES DEL PARTIDO
@@ -616,3 +615,36 @@ PAUSE_MENU_UNPAUSE,Unpause,Reanudar
 PAUSE_MENU_PAUSED,Paused,En pausa
 PAUSE_CARD_BY_HOST,by %s,por %s
 PAUSE_CARD_RESUMING,Resuming in %d,Se reanuda en %d
+LOBBY_TITLE,Lobby,Sala
+LOBBY_BACK,Back to Menu,Volver al menú
+LOBBY_START,Start Game,Empezar partido
+LOBBY_READY,Ready,Listo
+LOBBY_UNREADY,Unready,No listo
+LOBBY_FILL_BOTS,Fill with Bots,Llenar con bots
+LOBBY_SPECTATE,Spectate,Observar
+LOBBY_WATCHING,Watching: %s,Observando: %s
+LOBBY_SETTINGS,Match Settings,Ajustes del partido
+LOBBY_SETTINGS_HOST_ONLY,Only the host can change these.,Solo el anfitrión puede cambiarlos.
+LOBBY_SETTINGS_TOURNAMENT,Set for the whole tournament.,Fijados para todo el torneo.
+LOBBY_SUMMARY,%s · %d × %d min · %s · %s bots,%s · %d × %d min · %s · Bots: %s
+LOBBY_RULES_OFF,No rules,Sin reglas
+LOBBY_TAKE_SPOT,TAKE THIS SPOT,OCUPAR ESTA PLAZA
+LOBBY_ADD_BOT,Add bot,Añadir bot
+LOBBY_REMOVE,Remove,Quitar
+LOBBY_VOTE_TEAM,Vote for a team,Vota por un equipo
+LOBBY_VOTE_NOTE,The team with the most votes on your side wins.,Gana el equipo con más votos de tu lado.
+LOBBY_PICK_TEAM,Choose a team,Elige un equipo
+LOBBY_PICK_NOTE,"No players are on this side, so the host picks its team.","No hay jugadores en este lado, así que el anfitrión elige su equipo."
+LOBBY_KICK_CONFIRM,Remove %s from the lobby?,¿Quitar a %s de la sala?
+LOBBY_LEAVE,Leave this lobby?,¿Salir de esta sala?
+LOBBY_LEAVE_HOST,Leave this lobby? It closes for everyone.,¿Salir de esta sala? Se cierra para todos.
+LOBBY_OFFLINE,Offline,Sin conexión
+LOBBY_FRIENDS,Friends,Amigos
+LOBBY_PUBLIC,Public,Pública
+LOBBY_HINT_NO_STEAM,Steam isn't running. Offline only.,Steam no está abierto. Solo sin conexión.
+LOBBY_HINT_CONNECTED,Remove connected players to go offline.,Quita a los jugadores conectados para jugar sin conexión.
+LOBBY_HINT_OFFLINE,Just you and bots. Open it up anytime.,Solo tú y los bots. Ábrela cuando quieras.
+LOBBY_HINT_FRIENDS,Steam friends can join.,Tus amigos de Steam pueden unirse.
+LOBBY_HINT_PUBLIC,Listed in the public game browser.,Aparece en el buscador público de partidas.
+LOBBY_HINT_CREATING,Creating Steam lobby…,Creando la sala de Steam…
+SLOT_YOU,YOU,TÚ

@@ -6,14 +6,9 @@ extends Control
 
 signal start_pressed(draft: TournamentState)
 
-const _CLUB_COLUMNS: int = 4
-const _CLUB_BUTTON_SIZE: Vector2 = Vector2(150.0, 44.0)
-const _CLUB_CREST_PX: float = 30.0
-
 var _draft: TournamentState = null
 var _panel: PanelContainer = null
-var _club_buttons: Dictionary[int, Button] = {}
-var _club_styles: Dictionary[int, StyleBoxFlat] = {}
+var _clubs: ClubGrid = null
 var _settings_box: VBoxContainer = null
 var _start_btn: Button = null
 
@@ -32,7 +27,7 @@ func open() -> void:
 	_draft.bot_difficulty = PlayerPrefs.bot_difficulty
 	_draft.goalie_difficulty = PlayerPrefs.goalie_difficulty
 	_rebuild_settings()
-	_refresh_clubs()
+	_clubs.select(_draft.player_club)
 	visible = true
 	ControllerNav.focus_first(self)
 
@@ -87,13 +82,9 @@ func _build() -> void:
 	vbox.add_child(note)
 
 	vbox.add_child(_section_header(tr(&"TOURNAMENT_SETUP_CLUB")))
-	var grid := GridContainer.new()
-	grid.columns = _CLUB_COLUMNS
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	vbox.add_child(grid)
-	for club: int in TeamColorRegistry.get_all_slots():
-		grid.add_child(_build_club_button(club))
+	_clubs = ClubGrid.new()
+	_clubs.picked.connect(_on_club_picked)
+	vbox.add_child(_clubs)
 
 	vbox.add_child(_section_header(tr(&"TOURNAMENT_SETUP_SETTINGS")))
 	_settings_box = VBoxContainer.new()
@@ -114,51 +105,6 @@ func _section_header(text: String) -> Label:
 	return label
 
 
-func _build_club_button(club: int) -> Button:
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.SURFACE_ELEV
-	style.set_corner_radius_all(4)
-	style.set_border_width_all(2)
-	style.set_content_margin_all(6)
-
-	var btn := Button.new()
-	btn.custom_minimum_size = _CLUB_BUTTON_SIZE
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_stylebox_override("hover", style)
-	btn.add_theme_stylebox_override("pressed", style)
-	MenuStyle.apply_focus_ring(btn)
-	SoundManager.wire_button(btn)
-	btn.pressed.connect(_on_club_pressed.bind(club))
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(row)
-	var crest := ClubCrest.new(_CLUB_CREST_PX, club)
-	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(crest)
-	var name_label := Label.new()
-	name_label.text = TournamentCopy.club_name(club)
-	name_label.add_theme_font_size_override("font_size", 15)
-	name_label.add_theme_font_override("font", MenuStyle.NAME_FONT)
-	name_label.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(name_label)
-
-	_club_buttons[club] = btn
-	_club_styles[club] = style
-	return btn
-
-
-func _refresh_clubs() -> void:
-	for club: int in _club_styles:
-		_club_styles[club].border_color = MenuStyle.TEAL if club == _draft.player_club \
-				else MenuStyle.SURFACE_ELEV
-
-
 # The panel is rebuilt per open so its controls start from this draft.
 func _rebuild_settings() -> void:
 	for child: Node in _settings_box.get_children():
@@ -170,9 +116,9 @@ func _rebuild_settings() -> void:
 	_settings_box.add_child(settings)
 
 
-func _on_club_pressed(club: int) -> void:
+func _on_club_picked(club: int) -> void:
 	_draft.player_club = club
-	_refresh_clubs()
+	_clubs.select(club)
 
 
 func _on_settings_changed(num_periods: int, period_duration: float, _ot_enabled: bool,

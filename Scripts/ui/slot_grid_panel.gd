@@ -1,43 +1,29 @@
 class_name SlotGridPanel
 extends VBoxContainer
 
-# Lobby slot grid. One 3-across forward row per team (AWAY/HOME × LW/C/RW
-# columns); in 5v5 each team adds a centered two-card D row behind its
-# forwards (above the away row, below the home row). Each card shows:
+# The match's seats as a grid of cards, for the pause menu's change-position
+# screen. One 3-across forward row per team (AWAY/HOME × LW/C/RW columns); in 5v5
+# each team adds a centered two-card D row behind its forwards (above the away
+# row, below the home row). Each card shows:
 #
 #   ┌──────────────────────────────────┐
-#   │ ▶  88  PLAYERNAME            <L │   ← action icon (X / +) top-left;
-#   │ │                       ●  32ms  │     position badge top-right with the
+#   │ ▶  88  PLAYERNAME            <L │   ← kick X top-left (host only);
+#   │ │                          32ms ●│     position badge top-right with the
 #   └──────────────────────────────────┘     shooter's handedness as a chevron
 #                                            on the matching side ("< L" lefty,
-#                                            "L >" righty); name in middle;
-#                                            ping or AI label bottom-right;
-#                                            left stripe in the team's UI
-#                                            stripe color.
+#                                            "L >" righty); name in middle; ping
+#                                            bottom-right; left stripe in the
+#                                            team's UI stripe color.
 #
 # Cards use the team's canonical UI palette (TeamColorRegistry.get_ui_colors):
-# home = primary body + secondary stripe, away = light body + primary stripe.
+# home = primary body + secondary stripe, away = light body + primary stripe. An
+# empty slot is dark and neutral.
 #
-# Card visual semantics:
-#   - Empty slot      → dark neutral bg, no stripe color, "+" icon (host).
-#   - Bot slot        → team body color bg, stripe, "BOT" badge bottom-right, "X" icon (host).
-#   - Remote human    → jersey color bg, stripe, "##ms ●" ping with status dot,
-#                       a green "READY" / amber "WAITING" tag in the status row
-#                       (lobby only, non-host humans), "X" kick icon (host only,
-#                       connected transport peers only).
-#   - Your slot       → jersey color bg, stripe, ping, plus a 1px TEAL_DIM
-#                       border around the whole card so the local player can
-#                       recognize their own slot at a glance.
-#
-# Clicking the card body emits slot_selected (used by LobbyManager to swap
-# into the slot). Clicking the action icon emits bot_toggled (add/remove a
-# bot on empty/bot cards) or kick_requested (remote-human cards), both
-# host-only. The two click targets are siblings under the card root
-# and use mouse_filter STOP, so clicking the icon does NOT propagate to the
-# card's swap handler.
+# Clicking the card body emits slot_selected; clicking the X emits
+# kick_requested. The two are siblings under the card root and use mouse_filter
+# STOP, so clicking the X does NOT propagate to the card.
 
 signal slot_selected(team_id: int, slot: int)
-signal bot_toggled(team_id: int, slot: int, is_bot: bool)
 signal kick_requested(peer_id: int, player_name: String)
 
 const _FORWARD_SLOTS: Array[int] = [0, 1, 2]
@@ -46,25 +32,13 @@ const _D_SLOTS: Array[int] = [3, 4]
 const _CARD_HEIGHT: int = 96
 const _STRIPE_WIDTH: int = 6
 const _ICON_SIZE: int = 20
-const _TEAM_COLUMN_WIDTH: int = 64
-const _TEAM_CREST_PX: float = 60.0
+const _TEAM_LABEL_WIDTH: int = 56
 
 # Name label font sizing: the preferred size on filled cards, and the smaller
 # centred "OPEN SLOT" placeholder's. A long name shrinks from it to fit
 # (MenuStyle.fit_label_to_width).
 const _NAME_FONT_SIZE: int = 24
 const _NAME_FONT_SIZE_OPEN: int = 18
-
-# Ping color bands (ms).
-const _PING_GREEN: int  = 60
-const _PING_YELLOW: int = 120
-const _COLOR_PING_GOOD := Color(0.36, 0.85, 0.45, 1.0)
-const _COLOR_PING_OKAY := Color(0.95, 0.78, 0.22, 1.0)
-const _COLOR_PING_BAD  := Color(0.92, 0.40, 0.40, 1.0)
-
-# Ready-status tag colors (green = readied up, amber = still waiting).
-const _COLOR_READY   := Color(0.36, 0.85, 0.45, 1.0)
-const _COLOR_WAITING := Color(0.95, 0.78, 0.22, 1.0)
 
 # Controller navigation: the cards as a flat focusable list + parallel A-handlers
 # (each emits slot_selected for its slot — the primary card click). Rebuilt with
@@ -78,31 +52,22 @@ var _cards:        Array = [[], []]
 var _stylebox:     Array = [[], []]   # StyleBoxFlat — recolored per refresh
 var _stripe:       Array = [[], []]   # Panel — left edge band, rounded outside / flat inside
 var _stripe_style: Array = [[], []]   # StyleBoxFlat backing each stripe (for recolor)
-var _crests:       Array[ClubCrest] = [null, null]
 var _num_labels:   Array = [[], []]
 var _name_labels:  Array = [[], []]
 var _title_labels: Array = [[], []]   # the worn title under a human's name
 var _pos_labels:   Array = [[], []]
 var _right_cols:   Array = [[], []]   # VBoxContainer holding pos + status
-var _status_box:   Array = [[], []]   # HBoxContainer holding ping/AI
-var _ping_label:   Array = [[], []]
-var _ping_dot:     Array = [[], []]
-var _ai_label:     Array = [[], []]
-var _ready_label:  Array = [[], []]   # READY / WAITING tag (lobby only, non-host humans)
-var _action_btn:   Array = [[], []]   # X / + button (host only, hidden on remote-human)
+var _ping:         Array = [[], []]   # PingReadout
+var _action_btn:   Array = [[], []]   # kick X (host only)
 var _peer_ids:     Array = [[], []]
 # Occupant handedness per slot (-1 none / 0 left / 1 right) — cached so the
 # mode flip's badge re-stamp keeps the arrow without needing the roster.
 var _hand_state:   Array = [[], []]
 
 var _team_colors: Array[Dictionary] = []
-var _bot_slots: Dictionary = {}
-var _bot_identities: Dictionary = {}
 var _is_local_host: bool = false
-var _bot_editing: bool = true
-var _show_ready: bool = false
 
-# Live lobby mode: how many of the capacity slots are fielded. The grid is
+# How many of the capacity slots are fielded. The grid is
 # always built at full capacity; 3v3 hides the two D rows.
 var _active_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var _d_rows: Array = [null, null]   # [team_id] — the D-pair HBox, hidden in 3v3
@@ -117,8 +82,7 @@ func _init() -> void:
 	_apply_mode_visibility()
 
 
-# Show/hide the D rows to match the lobby's selected mode. Called by
-# LobbyManager on build and whenever the host flips the Mode row.
+# Show/hide the D rows to match the size the match is played at.
 func set_active_team_size(team_size: int) -> void:
 	_active_team_size = clampi(team_size, 1, PlayerRules.MAX_PER_TEAM)
 	_apply_mode_visibility()
@@ -145,8 +109,7 @@ func _position_badge(slot: int) -> String:
 
 
 # Writes the position badge with the occupant's handedness as a chevron on
-# the matching side ("< L" lefty, "L >" righty). State -1 (empty card,
-# identity-less bot) keeps the bare badge.
+# the matching side ("< L" lefty, "L >" righty). State -1 (empty card) keeps the bare badge.
 func _stamp_position(team_id: int, slot: int) -> void:
 	var lbl: Label = _pos_labels[team_id][slot]
 	if lbl == null:
@@ -191,11 +154,7 @@ func _build_grid() -> void:
 		_title_labels[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_pos_labels[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_right_cols[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_status_box[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_ping_label[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_ping_dot[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_ai_label[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_ready_label[team_id].resize(PlayerRules.MAX_PER_TEAM)
+		_ping[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_action_btn[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_peer_ids[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_peer_ids[team_id].fill(-1)
@@ -227,8 +186,7 @@ static func row_order(team_id: int, slots: Array[int]) -> Array[int]:
 	return ordered
 
 
-# The 3-across forward row, with the team's crest over its AWAY/HOME label on its
-# left edge.
+# The 3-across forward row, with the AWAY/HOME team label on its left edge.
 func _build_forward_row(team_id: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -238,18 +196,9 @@ func _build_forward_row(team_id: int) -> HBoxContainer:
 	team_label.text = tr(&"TEAM_AWAY") if team_id == 1 else tr(&"TEAM_HOME")
 	team_label.add_theme_font_size_override("font_size", 13)
 	team_label.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	team_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var team_col := VBoxContainer.new()
-	team_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	team_col.add_theme_constant_override("separation", 2)
-	team_col.custom_minimum_size = Vector2(_TEAM_COLUMN_WIDTH, 0)
-	var crest := ClubCrest.new(_TEAM_CREST_PX)
-	crest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	crest.visible = false
-	_crests[team_id] = crest
-	team_col.add_child(crest)
-	team_col.add_child(team_label)
-	row.add_child(team_col)
+	team_label.custom_minimum_size = Vector2(_TEAM_LABEL_WIDTH, 0)
+	team_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(team_label)
 
 	for s: int in row_order(team_id, _FORWARD_SLOTS):
 		row.add_child(_build_card(team_id, s))
@@ -267,7 +216,7 @@ func _build_d_row(team_id: int) -> HBoxContainer:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var label_spacer := Control.new()
-	label_spacer.custom_minimum_size = Vector2(_TEAM_COLUMN_WIDTH, 0)
+	label_spacer.custom_minimum_size = Vector2(_TEAM_LABEL_WIDTH, 0)
 	row.add_child(label_spacer)
 
 	var lead := Control.new()
@@ -293,7 +242,7 @@ func _build_header(team_id: int) -> void:
 	_header_rows[team_id] = header
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(_TEAM_COLUMN_WIDTH, 0)
+	spacer.custom_minimum_size = Vector2(_TEAM_LABEL_WIDTH, 0)
 	header.add_child(spacer)
 
 	for s: int in row_order(team_id, _FORWARD_SLOTS):
@@ -456,56 +405,16 @@ func _build_card(team_id: int, slot: int) -> PanelContainer:
 	col_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_col.add_child(col_spacer)
 
-	# Status row carries either the ping ("32ms ●") or the AI badge.
-	var status_box := HBoxContainer.new()
-	status_box.alignment = BoxContainer.ALIGNMENT_END
-	status_box.add_theme_constant_override("separation", 6)
-	status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_col.add_child(status_box)
-	_status_box[team_id][slot] = status_box
-
-	var ping_lbl := Label.new()
-	ping_lbl.add_theme_font_size_override("font_size", 11)
-	ping_lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	ping_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ping_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_box.add_child(ping_lbl)
-	_ping_label[team_id][slot] = ping_lbl
-
-	var dot := ColorRect.new()
-	dot.custom_minimum_size = Vector2(6, 6)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_box.add_child(dot)
-	_ping_dot[team_id][slot] = dot
-
-	# Ready tag, sitting after the ping ("32ms ● READY"). Color carries the
-	# meaning (green ready / amber waiting); default-hidden and only shown for
-	# non-host human cards in a lobby (see _update_card).
-	var ready_lbl := Label.new()
-	ready_lbl.add_theme_font_size_override("font_size", 11)
-	ready_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ready_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ready_lbl.visible = false
-	status_box.add_child(ready_lbl)
-	_ready_label[team_id][slot] = ready_lbl
-
-	var ai_lbl := Label.new()
-	ai_lbl.text = tr(&"SLOT_BOT")
-	ai_lbl.add_theme_font_size_override("font_size", 11)
-	ai_lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	ai_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ai_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ai_lbl.visible = false
-	status_box.add_child(ai_lbl)
-	_ai_label[team_id][slot] = ai_lbl
+	var ping := PingReadout.new()
+	ping.alignment = BoxContainer.ALIGNMENT_END
+	right_col.add_child(ping)
+	_ping[team_id][slot] = ping
 
 	# Action button: small outline square in the top-left corner of the
 	# CARD itself (not the content area). Negative offsets escape the
 	# panel's content_margin so the icon sits at card-position (10, 6),
 	# clear of both the centered jersey number AND the left stripe band.
-	# Default-hidden; refresh() shows it for empty (+) and bot (X) slots
-	# when the local peer is the host.
+	# Default-hidden; refresh() shows it to the host on a connected peer's card.
 	var action := Button.new()
 	action.custom_minimum_size = Vector2(_ICON_SIZE, _ICON_SIZE)
 	action.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -521,8 +430,8 @@ func _build_card(team_id: int, slot: int) -> PanelContainer:
 
 	# The card is the focusable nav target and A selects the slot (the primary
 	# click). A focus-ring overlay reads the selection since a PanelContainer draws
-	# no focus of its own. The host's +/X action stays out of the focus order so the
-	# card is the single pad target (bots via Fill with Bots; kick via mouse). Set up
+	# no focus of its own. The host's kick X stays out of the focus order so the
+	# card is the single pad target; the pad's X button reaches it. Set up
 	# unconditionally — the overlay uses the device-aware focus ring (invisible in
 	# mouse mode), so this also lets a mouse→pad switch land the pad on a card without
 	# rebuilding the grid.
@@ -547,8 +456,7 @@ func _build_card(team_id: int, slot: int) -> PanelContainer:
 # Controller card input on the focused card:
 #   * A / ui_accept → select the slot (slot_selected — the primary click). Cards are
 #     custom PanelContainers, so ui_accept is routed here, not via gui_input.
-#   * X → the card's +/X action (add/remove bot, or kick a peer), matching the mouse
-#     action button — only fired when that action is actually shown for the slot.
+#   * X → the card's kick X, only when it is shown for the slot.
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -567,8 +475,7 @@ func _input(event: InputEvent) -> void:
 				return
 
 
-# Drop controller focus on the first VISIBLE slot card — the Lobby calls this on
-# open. In 3v3 the D-row cards are hidden, so the first entry may not be visible.
+# Drop controller focus on the first VISIBLE slot card. In 3v3 the D-row cards are hidden, so the first entry may not be visible.
 func focus_first_card() -> void:
 	for card: Control in _nav_cards:
 		if card.is_visible_in_tree():
@@ -578,30 +485,13 @@ func focus_first_card() -> void:
 
 # ── Refresh ──────────────────────────────────────────────────────────────────
 
-# roster: Array of { team_id, slot, peer_id, player_name, jersey_number, is_left_handed, is_ready }
+# roster: Array of { team_id, slot, peer_id, player_name, jersey_number, is_left_handed, title }
 # team_colors: Array[Dictionary] indexed by team_id, each with ui_base/ui_stripe/ui_text fields
-# bot_slots: slot_key (team*3+slot) -> bool. Marks empty slots that should
-#   render as bots and (host-only) show the X action.
-# is_local_host: whether the local peer is the host. Drives X/+ visibility.
-# bot_identities: slot_key -> { name, number, is_left_handed }. Picked at
-#   lobby-toggle time so the bot card previews the actual name/number that
-#   will spawn instead of a generic "BOT" placeholder.
-# allow_bot_edit: shows the host's +/X bot actions. The pause menu's mid-match
-#   grid passes false (no bot add/remove once the game is running) while still
-#   passing is_local_host so the kick X stays available on peer cards.
-# show_ready: render the per-player READY / WAITING tag. Lobby passes true; the
-#   mid-match grid leaves it off (ready state is a lobby concept and the
-#   mid-match roster doesn't carry is_ready).
+# is_local_host: whether the local peer is the host. Drives the kick X.
 func refresh(roster: Array[Dictionary], team_colors: Array[Dictionary] = [],
-		bot_slots: Dictionary = {}, is_local_host: bool = false,
-		bot_identities: Dictionary = {}, allow_bot_edit: bool = true,
-		show_ready: bool = false) -> void:
+		is_local_host: bool = false) -> void:
 	_team_colors = team_colors
-	_bot_slots = bot_slots
-	_bot_identities = bot_identities
 	_is_local_host = is_local_host
-	_bot_editing = allow_bot_edit
-	_show_ready = show_ready
 
 	var by_slot: Dictionary = {}
 	for entry: Dictionary in roster:
@@ -614,13 +504,6 @@ func refresh(roster: Array[Dictionary], team_colors: Array[Dictionary] = [],
 			_update_card(team_id, s, entry)
 
 
-# Each club a TeamColorRegistry slot. A grid never told its clubs shows no crest.
-func show_crests(home_club: int, away_club: int) -> void:
-	for team_id: int in 2:
-		_crests[team_id].visible = true
-		_crests[team_id].set_club(home_club if team_id == 0 else away_club)
-
-
 func _update_card(team_id: int, slot: int, entry) -> void:
 	var style:        StyleBoxFlat = _stylebox[team_id][slot]
 	var stripe_style: StyleBoxFlat = _stripe_style[team_id][slot]
@@ -629,10 +512,6 @@ func _update_card(team_id: int, slot: int, entry) -> void:
 	var title_lbl: Label = _title_labels[team_id][slot]
 	var pos_lbl:  Label = _pos_labels[team_id][slot]
 	var right_col: VBoxContainer = _right_cols[team_id][slot]
-	var ping_lbl: Label = _ping_label[team_id][slot]
-	var dot:      ColorRect = _ping_dot[team_id][slot]
-	var ai_lbl:   Label = _ai_label[team_id][slot]
-	var ready_lbl: Label = _ready_label[team_id][slot]
 	var action:   Button = _action_btn[team_id][slot]
 
 	var jersey_c:  Color = MenuStyle.PANEL_BG
@@ -644,17 +523,15 @@ func _update_card(team_id: int, slot: int, entry) -> void:
 		stripe_c = tc.get("ui_stripe", stripe_c)
 		text_c   = tc.get("ui_text", text_c)
 
-	var slot_key: int = LobbySlotKey.encode(team_id, slot)
-	var is_bot_slot: bool = entry == null and _bot_slots.get(slot_key, false)
 	title_lbl.visible = false
 
-	if entry == null and not is_bot_slot:
+	if entry == null:
 		# === Empty slot ============================================
 		_peer_ids[team_id][slot] = -1
 		_hand_state[team_id][slot] = -1
 		_stamp_position(team_id, slot)
 		# Slightly elevated card bg so the empty slot still reads as a
-		# card against the dark lobby panel.
+		# card against the dark panel.
 		style.bg_color = MenuStyle.SURFACE_ELEV
 		stripe_style.bg_color = MenuStyle.TEXT_SEP
 		# Hide the number column and the right column entirely on empty
@@ -669,44 +546,16 @@ func _update_card(team_id: int, slot: int, entry) -> void:
 		name_lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_fit_name(name_lbl)
-		_set_action(action, "+", _is_local_host and _bot_editing, MenuStyle.TEXT_DIM)
+		action.visible = false
 		return
 
-	# Filled cards (bot or human) — restore the number + right columns and
-	# the default left-aligned full-size name.
+	# Filled cards — restore the number + right columns and the default left-aligned
+	# full-size name.
 	num_lbl.visible = true
 	right_col.visible = true
 	name_lbl.set_meta("fit_base", _NAME_FONT_SIZE)
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
-	if is_bot_slot:
-		# === Bot slot ==============================================
-		_peer_ids[team_id][slot] = -1
-		style.bg_color = jersey_c
-		stripe_style.bg_color = stripe_c
-		var identity: Dictionary = _bot_identities.get(slot_key, {})
-		var bot_name: String = identity.get("name", tr(&"SLOT_BOT"))
-		var bot_num: int = identity.get("number", 0)
-		num_lbl.text = str(bot_num) if bot_num > 0 else "#"
-		num_lbl.add_theme_color_override("font_color", text_c)
-		name_lbl.text = bot_name.to_upper()
-		name_lbl.add_theme_color_override("font_color", text_c)
-		_fit_name(name_lbl)
-		# A curated bot identity carries real handedness; the generic
-		# placeholder shows the bare badge.
-		_hand_state[team_id][slot] = -1 if not identity.has("is_left_handed") \
-				else (0 if bool(identity.is_left_handed) else 1)
-		_stamp_position(team_id, slot)
-		pos_lbl.add_theme_color_override("font_color", _muted(text_c, 0.7))
-		ping_lbl.visible = false
-		dot.visible = false
-		ai_lbl.visible = true
-		ai_lbl.add_theme_color_override("font_color", _muted(text_c, 0.75))
-		ready_lbl.visible = false
-		_set_action(action, "x", _is_local_host and _bot_editing, text_c)
-		return
-
-	# === Human-filled slot (local or remote) =====================
 	var peer_id: int = entry.get("peer_id", -1)
 	_peer_ids[team_id][slot] = peer_id
 	style.bg_color = jersey_c
@@ -727,26 +576,12 @@ func _update_card(team_id: int, slot: int, entry) -> void:
 	_stamp_position(team_id, slot)
 	pos_lbl.add_theme_color_override("font_color", _muted(text_c, 0.7))
 
-	ai_lbl.visible = false
-	ping_lbl.visible = true
-	dot.visible = true
-	_apply_ping(ping_lbl, dot, peer_id, text_c)
-	# READY / WAITING tag — lobby only, and never for the host (peer 1), who
-	# gates the start via the Start button rather than readying up. Bots are
-	# handled in the bot branch above (no tag).
-	if _show_ready and peer_id != 1:
-		ready_lbl.visible = true
-		var is_ready: bool = entry.get("is_ready", false)
-		ready_lbl.text = tr(&"SLOT_READY") if is_ready else tr(&"SLOT_WAITING")
-		ready_lbl.add_theme_color_override(
-				"font_color", _COLOR_READY if is_ready else _COLOR_WAITING)
-	else:
-		ready_lbl.visible = false
+	(_ping[team_id][slot] as PingReadout).show_peer(peer_id, _muted(text_c, 0.75))
 	# Host gets a kick X on other connected peers' cards — never its own, and
 	# never a mid-match bot (bot actor ids aren't transport peers).
 	if _is_local_host and peer_id != NetworkManager.local_peer_id() \
 			and peer_id in NetworkManager.connected_peer_ids():
-		_set_action(action, "x", true, text_c)
+		_show_kick(action, text_c)
 	else:
 		action.visible = false
 
@@ -759,14 +594,10 @@ func _fit_name(lbl: Label) -> void:
 
 
 # Small outline-only square in the top-left corner of a card. `accent` is
-# the team's text color (on a jersey background) or TEXT_DIM (on an empty
-# card) — guaranteed contrast since `text` is the registry's contrast-
-# engineered color. Transparent fill at rest, lightly-tinted on hover.
-func _set_action(action: Button, icon: String, should_show: bool, accent: Color) -> void:
-	action.visible = should_show
-	if not should_show:
-		return
-	action.text = icon
+# the team's text color, which the registry engineers to contrast with the card. Transparent fill at rest, lightly-tinted on hover.
+func _show_kick(action: Button, accent: Color) -> void:
+	action.visible = true
+	action.text = "x"
 	var normal_style := StyleBoxFlat.new()
 	normal_style.bg_color = Color(0, 0, 0, 0)
 	normal_style.border_color = accent
@@ -790,34 +621,6 @@ func _set_action(action: Button, icon: String, should_show: bool, accent: Color)
 	action.add_theme_color_override("font_pressed_color", accent)
 
 
-func _apply_ping(ping_lbl: Label, dot: ColorRect, peer_id: int, text_c: Color) -> void:
-	var ms: int = _peer_ping(peer_id)
-	if ms <= 0:
-		ping_lbl.text = ""
-		dot.visible = false
-		return
-	ping_lbl.text = tr(&"PING_MS_TIGHT") % ms
-	ping_lbl.add_theme_color_override("font_color", _muted(text_c, 0.75))
-	dot.visible = true
-	if ms <= _PING_GREEN:
-		dot.color = _COLOR_PING_GOOD
-	elif ms <= _PING_YELLOW:
-		dot.color = _COLOR_PING_OKAY
-	else:
-		dot.color = _COLOR_PING_BAD
-
-
-func _peer_ping(peer_id: int) -> int:
-	if peer_id < 0:
-		return -1
-	var local_id: int = NetworkManager.local_peer_id()
-	if peer_id == local_id:
-		if NetworkManager.is_host:
-			return -1
-		return int(NetworkManager.get_rtt_ms())
-	return NetworkManager.get_peer_ping_ms(peer_id)
-
-
 func _muted(c: Color, alpha: float) -> Color:
 	return Color(c.r, c.g, c.b, alpha)
 
@@ -825,16 +628,8 @@ func _muted(c: Color, alpha: float) -> Color:
 # Refresh ping displays without rebuilding the whole grid.
 func _refresh_pings() -> void:
 	for team_id: int in 2:
-		for s: int in PlayerRules.MAX_PER_TEAM:
-			var peer_id: int = _peer_ids[team_id][s]
-			if peer_id < 0:
-				continue
-			var ping_lbl: Label = _ping_label[team_id][s]
-			var dot: ColorRect = _ping_dot[team_id][s]
-			var text_c: Color = MenuStyle.TEXT_BODY
-			if _team_colors.size() > team_id:
-				text_c = _team_colors[team_id].get("ui_text", text_c)
-			_apply_ping(ping_lbl, dot, peer_id, text_c)
+		for ping: PingReadout in _ping[team_id]:
+			ping.refresh()
 
 
 # ── Input ────────────────────────────────────────────────────────────────────
@@ -846,14 +641,5 @@ func _on_card_input(event: InputEvent, team_id: int, slot: int) -> void:
 
 func _on_action_pressed(team_id: int, slot: int) -> void:
 	var peer_id: int = _peer_ids[team_id][slot]
-	if peer_id > 0:
-		# Card held by a live actor — the only action shown here is the
-		# host's kick X (gated to connected transport peers in _update_card).
-		if peer_id in NetworkManager.connected_peer_ids():
-			var name_lbl: Label = _name_labels[team_id][slot]
-			kick_requested.emit(peer_id, name_lbl.text)
-		return
-	# is_bot=true when slot was empty (+ icon → add), false when bot (X icon → remove).
-	var slot_key: int = LobbySlotKey.encode(team_id, slot)
-	var was_bot: bool = _bot_slots.get(slot_key, false)
-	bot_toggled.emit(team_id, slot, not was_bot)
+	if peer_id > 0 and peer_id in NetworkManager.connected_peer_ids():
+		kick_requested.emit(peer_id, (_name_labels[team_id][slot] as Label).text)
