@@ -93,8 +93,11 @@ is solved again (`KeeperIron.limbs_off`), in rounds since an arm follows its
 hand only part of the way (`KeeperController.LIMB_ROUNDS`), the pose that goes on the wire being the moved one.
 A pad is not reached out where its leg would lie through a post where he is
 (`KeeperReach._lies_in_a_post`); where he is going is not asked, since a pad
-leading a slide across is what stops a deke and the post stops it when it
-gets there. Planted and not yet on the seal, a pad is asked out only where
+leading a slide across is what stops a deke, and when the post meets it the
+pad folds back under him as far as clears it while he slides on to his spot
+(`KeeperController._fold_the_pad`): stopped by it he would lie short of the
+post with his body off it. Only what the butterfly itself lays on the post
+stops him. Planted and not yet on the seal, a pad is asked out only where
 the slide to the plant is one that pad leads
 (`KeeperController._pad_leads_to_the_plant`): any other way there, the pad
 out turns him side-on to the post he is going to. His ways into and out of the RVH are solid too: a boot that would pass through

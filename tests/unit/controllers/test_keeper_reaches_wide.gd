@@ -91,3 +91,28 @@ func test_on_his_feet_he_reaches_for_nothing() -> void:
 		_tick(Vector2.ZERO, Vector2(1.6, 0.0))
 		assert_eq(_keeper.motor.pad_out.asked, 0.0, "tick %d" % i)
 	assert_eq(_keeper.motor.rest, KeeperRoute.Rest.FEET)
+
+
+# A carrier driving straight in who brakes from 4.5 m out and walks across to
+# `side` past the post, the puck out ahead of him that way: he is down for it
+# and slides to the post, the pad on that side out ahead of him.
+func test_a_pad_out_that_meets_the_post_folds_and_he_slides_on() -> void:
+	const DRIVE_M_S: float = 7.5
+	const WALK_M_S: float = 4.0
+	const WALK_ACCEL_M_S2: float = 8.0
+	for side: float in [1.0, -1.0]:
+		before_each()
+		var what: String = "%+.0f" % side
+		var moving := Vector2(0.0, DRIVE_M_S)
+		while _body.y < -4.5:
+			_tick(moving, Vector2(side * 0.45, 0.3))
+		var pad: float = 0.0
+		for i: int in int(0.9 / DT):
+			moving.y = maxf(moving.y - GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2 * DT, 0.0)
+			moving.x = side * minf(absf(moving.x) + WALK_ACCEL_M_S2 * DT, WALK_M_S)
+			_tick(moving, Vector2(side * 0.45, 0.3))
+			pad = maxf(pad, _keeper.motor.pad_out.share)
+		var to: Vector2 = _keeper.motor.route.spot
+		assert_gt(pad, 0.3, "%s: the pad out on the way" % what)
+		assert_almost_eq(Vector2(_keeper.motor.x, _keeper.motor.z), to, Vector2.ONE * 0.12,
+				"%s: on to the post behind it" % what)
