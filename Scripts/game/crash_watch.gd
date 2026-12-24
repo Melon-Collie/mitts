@@ -42,6 +42,10 @@ func _ready() -> void:
 	# Dedicated headless / CI runs neither crash-report nor litter user:// state.
 	if OS.has_feature("headless"):
 		return
+	# A `-s` tool run under a display compiles this script before the autoloads
+	# ahead of it have registered, and GameManager is null: not a game to watch.
+	if GameManager == null:
+		return
 	_active = true
 	_session_start_unix = int(Time.get_unix_time_from_system())
 	# Snapshot the previous run's last breadcrumb BEFORE our timer overwrites it,

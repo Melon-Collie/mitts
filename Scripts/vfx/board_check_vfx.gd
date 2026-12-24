@@ -67,13 +67,13 @@ static func puck_rattle_intensity(impact: float) -> float:
 			minf(impact, PUCK_RATTLE_FULL_M_S))
 
 
-# `contact` is where the puck met the glass, in the rink's frame, `pane` the
+# `contact` is where the puck met the glass, in this node's frame, `pane` the
 # pane it met (HockeyRink.glass_pane_at) and `impact` its speed square into it.
 func puck_struck_glass(contact: Vector3, pane: int, impact: float) -> void:
 	var t: float = puck_rattle_intensity(impact)
 	if t < 0.0 or _glass == null:
 		return
-	_glass.set_shader_parameter(&"puck_rattle_pos", contact)
+	_glass.set_shader_parameter(&"puck_rattle_pos", to_global(contact))
 	_glass.set_shader_parameter(&"puck_rattle_pane", float(pane) + 0.5)
 	_glass.set_shader_parameter(&"puck_rattle_strength", lerpf(PUCK_RATTLE_STRENGTH_SOFT, 1.0, t))
 	_puck_rattle_span = lerpf(PUCK_RATTLE_TIME_SOFT, PUCK_RATTLE_TIME_HARD, t)
@@ -84,7 +84,7 @@ func puck_struck_glass(contact: Vector3, pane: int, impact: float) -> void:
 func _rattle(contact: Vector3, t: float) -> void:
 	if _glass == null:
 		return
-	_glass.set_shader_parameter(&"rattle_pos", contact)
+	_glass.set_shader_parameter(&"rattle_pos", to_global(contact))
 	_glass.set_shader_parameter(&"rattle_strength", lerpf(RATTLE_STRENGTH_SOFT, 1.0, t))
 	_rattle_span = lerpf(RATTLE_TIME_SOFT, RATTLE_TIME_HARD, t)
 	_set_rattle(0.0)
