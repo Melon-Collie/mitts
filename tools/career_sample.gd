@@ -30,7 +30,7 @@ static func fill(screen: CareerStatsScreen) -> void:
 		ledger.earn(id, 1766000000)
 	var trophies: TrophyCaseTab = screen.get("_trophies") as TrophyCaseTab
 	trophies.show_trophies(_COUNTERS, ledger)
-	((screen.get("_tabs") as Array)[CareerStatsScreen.Tab.TROPHIES] as SideMenuRow) \
+	(screen.get("_tabs") as MenuTabs).button(CareerStatsScreen.Tab.TROPHIES) \
 			.set_note(trophies.tally())
 
 

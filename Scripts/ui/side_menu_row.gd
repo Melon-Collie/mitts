@@ -58,6 +58,11 @@ func set_note(note: String) -> void:
 	_note.text = note
 
 
+# Where a mark can follow the lettering, clear of it lit or not.
+func lettering_end() -> float:
+	return LEFT_PX + _label.get_minimum_size().x + _STEP_PX * 1.5
+
+
 func set_club(club: int) -> void:
 	var colors: Dictionary = TeamColorRegistry.get_ui_colors(club, 0)
 	_bar.color = colors["base"]

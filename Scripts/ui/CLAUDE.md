@@ -80,8 +80,7 @@ the device **commits** (e.g. wrister power) is a replicated input field. Treat
 
 ## Composite controls take focus on the inside
 
-`SwatchDropdown` and `PaletteDropdown` are wrappers: the outer `Control` is
-`FOCUS_NONE` and an inner `Button` fills it edge to edge. So the **wrapper's own
+`SwatchDropdown` is a wrapper: the outer `Control` is `FOCUS_NONE` and an inner `Button` fills it edge to edge. So the **wrapper's own
 `focus_entered` / `mouse_entered` never fire** — the inner button is what the pad
 focuses and what the pointer lands on. Connecting to the wrapper compiles, runs,
 and silently does nothing.
@@ -89,8 +88,6 @@ and silently does nothing.
 `SwatchDropdown.focus_target()` returns the control that actually receives both.
 Use it wherever a row reacts to being reached (the player screen's camera
 framing).
-`PaletteDropdown` has the same shape and no accessor yet — add one the same way
-if something needs to watch it.
 
 ## The HUD is a coordinator over panels
 
@@ -167,8 +164,12 @@ row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), whose choices are
 `MenuPlate`s, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
 
-**The career screen is a shell over three tabs.** `CareerStatsScreen` owns the
-club banner and which tab is up; `CareerTotalsTab`, `CareerGamesTab` and
+**A full screen about the player wears their club.** `PlayerBanner` (number, name,
+crest, ×) across the top and `MenuTabs` under it, both told the club to wear: the
+career screen shows the saved player, the player screen its unsaved draft.
+
+**The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
+tab is up; `CareerTotalsTab`, `CareerGamesTab` and
 `TrophyCaseTab` each own their page, refresh when the screen opens and say for
 themselves why they are empty. A past game is read once, into a `CareerGame`
 (backend row, replay file or both), and drawn from that by a `CareerGameCard`.

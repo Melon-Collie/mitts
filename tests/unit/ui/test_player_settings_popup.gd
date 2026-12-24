@@ -49,6 +49,10 @@ func _draft() -> PlayerDraft:
 	return _popup.get("_draft") as PlayerDraft
 
 
+func _club_row() -> PlayerClubRow:
+	return _popup.get("_club_row") as PlayerClubRow
+
+
 func _case() -> PlayerCase:
 	return _popup.get("_case") as PlayerCase
 
@@ -123,7 +127,7 @@ func test_a_pose_row_shows_its_pose_until_another_row_is_reached() -> void:
 func test_reopening_and_a_team_change_do_not_stack_items() -> void:
 	_popup.call("_cancel")
 	_popup.open()
-	(_popup.get("_color_dropdown") as PaletteDropdown).selected.emit(1)
+	_club_row().picker().picked.emit(1)
 	assert_eq(_btn("_skate_btn").item_count, GearModelRegistry.skate_count())
 	assert_eq(_btn("_glove_btn").item_count, GearModelRegistry.glove_count())
 	assert_eq(_btn("_skate_btn").selected, GearModelRegistry.SKATE_RETRO)
@@ -318,7 +322,7 @@ func test_the_swatch_rows_reframe_the_case_too() -> void:
 func test_every_row_control_is_pad_reachable() -> void:
 	var controls: Array[Control] = [_btn("_skate_btn"), _btn("_glove_btn"),
 		_paint().pattern_button(), (_popup.get("_coverage") as TapeCoverageList).button(),
-		_btn("_style_btn"), _btn("_tuck_btn"),
+		_btn("_style_btn"), _btn("_tuck_btn"), _club_row().button(),
 		_btn("_hair_btn"), _btn("_facial_btn"), _popup.get("_height_slider") as Control,
 		_popup.get("_weight_slider") as Control, _popup.get("_name_field") as Control,
 		_popup.get("_number_field") as Control]
@@ -333,6 +337,34 @@ func test_every_row_control_is_pad_reachable() -> void:
 			controls.append(b)
 	for c: Control in controls:
 		assert_ne(c.focus_mode, Control.FOCUS_NONE, "%s can be focused" % c)
+
+
+# The banner is the draft's, so a change reads there before it is applied.
+func test_the_banner_follows_the_draft() -> void:
+	var banner: PlayerBanner = _popup.get("_banner") as PlayerBanner
+	_popup.call("_on_name_text_changed", "Rocket")
+	_popup.call("_on_number_text_changed", "9")
+	assert_eq((banner.get("_name") as Label).text, "ROCKET")
+	assert_eq((banner.get("_number") as Label).text, "9")
+	var club: int = (_draft().color_slot + 1) % TeamColorRegistry.get_all_slots().size()
+	_club_row().button().pressed.emit()
+	assert_true(_club_row().picker().visible)
+	((_club_row().picker().get("_grid")) as ClubGrid).button(club).pressed.emit()
+	assert_false(_club_row().picker().visible, "a pick closes the picker")
+	assert_eq(_draft().color_slot, club)
+	assert_eq(banner.ink(), TeamColorRegistry.get_ui_colors(club, 0)["text"])
+
+
+func test_escape_closes_the_club_picker_and_then_the_screen() -> void:
+	_club_row().button().pressed.emit()
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	get_viewport().push_input(escape)
+	assert_false(_club_row().picker().visible)
+	assert_true(_popup.visible, "the edits are still up")
+	get_viewport().push_input(escape)
+	assert_false(_popup.visible)
 
 
 func test_position_buttons_run_in_rink_order() -> void:

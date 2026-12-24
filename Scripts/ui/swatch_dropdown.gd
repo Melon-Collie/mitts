@@ -2,10 +2,8 @@ class_name SwatchDropdown
 extends Control
 
 # Compact color picker: closed state is a single chip showing the current
-# pick; clicking opens a popup grid of every palette color. PaletteDropdown's
-# interaction model (button chip + PopupPanel grid, D-pad left/right cycling
-# for controllers) over a plain caller-supplied palette instead of the team
-# registry — the stick editor uses it for tape colors.
+# pick; clicking opens a popup grid of every palette color. A
+# controller's D-pad left/right cycles the pick in place.
 #
 # Owns no domain state. Caller supplies colors + tooltip names via
 # set_palette (re-supply on open to re-resolve live entries like the TEAM
@@ -50,7 +48,7 @@ func _init(min_size: Vector2 = Vector2(96, 36)) -> void:
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		_closed_btn.add_theme_stylebox_override(state, _closed_style)
 	# Controller: the focus stylebox IS the chip (no ring) — brighten the
-	# border as the focus indicator, like PaletteDropdown.
+	# border as the focus indicator.
 	if ControllerNav.active():
 		_closed_btn.focus_entered.connect(func() -> void:
 			_closed_style.border_color = MenuStyle.TEAL
@@ -118,7 +116,7 @@ func _set_chip_text(btn: Button, index: int, font_size: int) -> void:
 # ── Popup ────────────────────────────────────────────────────────────────────
 
 # Controller: LEFT/RIGHT on the focused chip cycle the pick directly (popup
-# windows and pad focus don't mix — same fallback as PaletteDropdown).
+# windows and pad focus don't mix).
 func _input(event: InputEvent) -> void:
 	if not _closed_btn.has_focus() or not ControllerNav.active():
 		return

@@ -155,6 +155,18 @@ static func panel(corner: int = 6, margin: int = 32) -> StyleBoxFlat:
 	return s
 
 
+# A borderless panel on a full-screen page.
+static func broadcast_panel(margin_x: int, margin_y: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = BROADCAST_BG
+	s.set_corner_radius_all(4)
+	s.content_margin_left = margin_x
+	s.content_margin_right = margin_x
+	s.content_margin_top = margin_y
+	s.content_margin_bottom = margin_y
+	return s
+
+
 # Custom × close button — a full control factory, not just styling.
 static func close_button() -> Button:
 	var btn := Button.new()

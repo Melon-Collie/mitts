@@ -36,6 +36,8 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_player_head", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.HEAD},
 	{"name": "side_player_stick", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.STICK},
 	{"name": "side_player_skates", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.SKATES},
+	{"name": "side_player_edited", "stage": _STAGE_FREE_PLAY, "open": "_open_player_edited"},
+	{"name": "side_player_club", "stage": _STAGE_FREE_PLAY, "open": "_open_player_club"},
 	{"name": "side_player_pose", "stage": _STAGE_FREE_PLAY, "open": "_open_player_pose", "arg": PlayerPoseRows.Moment.STAR},
 	{"name": "side_tournament_setup", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tournament_new_pressed"},
 	{"name": "side_career", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_career_pressed"},
@@ -683,6 +685,31 @@ func _open_player_region(region: int) -> void:
 		_fail("the side menu has no PlayerSettingsPopup")
 		return
 	popup.call("_show_region", region)
+
+
+# Another club, a big build and the stick with the most rows, not yet applied.
+func _open_player_edited() -> void:
+	_open_player_region(PlayerSettingsPopup.Region.STICK)
+	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+			as PlayerSettingsPopup
+	if popup == null:
+		return
+	var draft: PlayerDraft = popup.get("_draft") as PlayerDraft
+	draft.player_name = "Hammersmith"
+	draft.jersey_number = 44
+	draft.color_slot = 3
+	draft.set_height(PlayerAttributes.HEIGHT_MAX)
+	draft.flex = 2
+	draft.set_stick_pattern(StickModelRegistry.PATTERN_SPLIT)
+	popup.call("_edited")
+
+
+func _open_player_club() -> void:
+	_open_player_region(PlayerSettingsPopup.Region.YOU)
+	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+			as PlayerSettingsPopup
+	if popup != null:
+		(popup.get("_club_row") as PlayerClubRow).button().pressed.emit()
 
 
 # The player screen with a pose row reached: its pose on the case figure.

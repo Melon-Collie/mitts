@@ -42,7 +42,7 @@ func test_it_opens_on_the_games_when_they_are_not() -> void:
 
 func test_the_third_tab_is_the_trophy_case() -> void:
 	_screen.open()
-	((_screen.get("_tabs") as Array)[2] as Button).pressed.emit()
+	(_screen.get("_tabs") as MenuTabs).button(2).pressed.emit()
 	assert_eq(_shown(), [false, false, true] as Array[bool])
 
 

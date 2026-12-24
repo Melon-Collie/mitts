@@ -273,11 +273,5 @@ static func _heading(text: String) -> Label:
 
 static func _panel(margin: int) -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.BROADCAST_BG
-	style.set_corner_radius_all(4)
-	style.set_content_margin_all(margin)
-	style.content_margin_left = 22.0
-	style.content_margin_right = 22.0
-	panel.add_theme_stylebox_override(&"panel", style)
+	panel.add_theme_stylebox_override(&"panel", MenuStyle.broadcast_panel(22, margin))
 	return panel
