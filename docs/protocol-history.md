@@ -631,3 +631,7 @@ here whenever you bump, in the same format.
 #      150 ms (RemoteController._SAMPLE_PREDICT_MAX_S), and a lobby seat
 #      request off the wire must name a real seat. Replay FORMAT_VERSION
 #      unchanged.
+# v115: the goalie's block carries whether he is committed to a slide across for
+#      a one-timer (KeeperPositioning.crossing) and how much later he reads a
+#      shot released as he goes across (KeeperShotRead._unset_s). An older
+#      build decodes the block out of step; mixed builds must be refused.

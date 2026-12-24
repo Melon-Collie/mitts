@@ -206,6 +206,8 @@ func _loose(play: KeeperPlayRead, from: Vector2, v: Vector2, seconds: float) -> 
 
 func test_a_pass_is_read_to_the_stick_that_meets_it() -> void:
 	var play := KeeperPlayRead.new()
+	# Down the pass's own line: the receiver in the look he has.
+	play.eyes = Vector2(20.0, -6.0)
 	var receiver := Vector2(-3.0, -6.0)
 	var reach: float = KeeperPlayRead.LANE_REACH_M
 	var v := Vector2(-15.0, 0.0)
@@ -243,6 +245,7 @@ func test_a_pass_is_read_to_the_stick_that_meets_it() -> void:
 # puck at its nearest to him, a reach's travel after his reach first meets it.
 func test_a_pass_to_a_loaded_stick_is_read_as_a_one_timer() -> void:
 	var play := KeeperPlayRead.new()
+	play.eyes = Vector2(20.0, -6.0)
 	var receivers := PackedVector2Array([Vector2(3.0, -12.0), Vector2(-3.0, -6.0)])
 	_loose(play, Vector2(3.0, -6.0), Vector2(-15.0, 0.0), play.delay_s + 2.0 * DT)
 	play.read_pass(receivers, PackedByteArray([1, 0]))
@@ -253,3 +256,31 @@ func test_a_pass_to_a_loaded_stick_is_read_as_a_one_timer() -> void:
 	assert_almost_eq(play.strike_s - play.meet_s, KeeperPlayRead.LANE_REACH_M / 15.0, 0.02)
 	play.read_pass(receivers)
 	assert_false(play.meet_loaded, "none given, nobody is")
+
+
+# Seconds from a pass leaving the passer's stick at `from` until he has found
+# the stick at `to` it goes to.
+func _finds_after(from: Vector2, to: Vector2) -> float:
+	var play := KeeperPlayRead.new()
+	play.eyes = Vector2(0.0, -1.5)
+	for i: int in 60:
+		play.step(DT, from, Vector2.ZERO, false, from, true)
+	var pass_v: Vector2 = (to - from).normalized() * 14.0
+	var at: Vector2 = from
+	for i: int in 90:
+		at += pass_v * DT
+		play.step(DT, at, pass_v)
+		play.read_pass(PackedVector2Array([to]))
+		if play.meets:
+			assert_false(play.seeks, "found, no longer looked for")
+			return (i + 1) * DT
+	return INF
+
+
+func test_he_looks_round_to_the_stick_a_pass_goes_to() -> void:
+	var read_s: float = KeeperPlayRead.new().delay_s
+	var straight: float = _finds_after(Vector2(0.0, -16.0), Vector2(0.0, -6.0))
+	var across: float = _finds_after(Vector2(-6.0, -16.0), Vector2(6.0, -6.0))
+	assert_almost_eq(straight, read_s, 0.03, "in the look he already has: his read alone")
+	assert_gt(across, read_s + KeeperPlayRead.FIND_S, "across the zone: the look, and the head's turn")
+	assert_lt(across, read_s + KeeperPlayRead.FIND_S + 0.3, "no more than that")

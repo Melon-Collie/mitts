@@ -573,7 +573,7 @@ func _save_the_shot() -> void:
 # once there, or once there is no time left to move before he sets.
 func _square_up() -> bool:
 	_squaring = false
-	if motor.rest != KeeperRoute.Rest.FEET:
+	if motor.rest != KeeperRoute.Rest.FEET or motor.drops():
 		return false
 	var spot: Vector2 = KeeperSave.square_up_spot(read, motor, save.drop_s * motor.fall)
 	if spot == Vector2.INF:
@@ -589,7 +589,7 @@ func _choose() -> void:
 	save.choose(read, motor, _keeper.skeleton.mirrored)
 	if save.low != KeeperSaveMove.Low.NONE:
 		motor.save(save.low, save.low_side)
-	elif motor.rest == KeeperRoute.Rest.FEET:
+	elif motor.rest == KeeperRoute.Rest.FEET and not motor.drops():
 		# Set for it where he is: the hand was aimed from here.
 		motor.go_to(Vector2(motor.x, motor.z), motor.route.facing)
 
@@ -918,14 +918,21 @@ func _stance() -> GoalieStateMachine.State:
 func _on_puck_released() -> void:
 	_launch = puck.get_release_velocity()
 	_end_save()
-	read.start(play.primed(), 0.0, screen_delay_for(_launch))
+	read.start(play.primed(), 0.0, screen_delay_for(_launch), _across_m_s())
+
+
+# How fast he is going across the puck's line.
+func _across_m_s() -> float:
+	var at: Vector3 = _net.affine_inverse() * puck.global_position
+	var line := Vector2(at.x - motor.x, at.z - motor.z).normalized()
+	return absf(motor.moving().cross(line))
 
 
 # A tip or a deflection: a new shot to read from the start.
 func _on_puck_touched_loose(_skater: Skater) -> void:
 	if read.reading():
 		_end_save()
-		read.start(false, 0.0, screen_delay_for(puck.get_puck_velocity()))
+		read.start(false, 0.0, screen_delay_for(puck.get_puck_velocity()), _across_m_s())
 
 
 # The puck off the boards, a post or the net: the shot is over.

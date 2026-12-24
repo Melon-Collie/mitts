@@ -124,6 +124,9 @@ var _racing: bool = false
 # down for one in tight in front of him.
 var planted: bool = false
 var kept_down: bool = false
+# Down and sliding across for a one-timer he could not get set for
+# (`_beaten_across`): committed until the slide is spent.
+var crossing: bool = false
 # The seal's turn, as `_seal` leaves it.
 var _seal_turn: float = 0.0
 
@@ -131,6 +134,9 @@ var _seal_turn: float = 0.0
 # Sets `motor`'s goal for the puck at `puck` moving at `velocity`, both in the
 # net's frame.
 func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
+	crossing = crossing and (motor.drops() or motor.carries())
+	if crossing:
+		return
 	var meeting: bool = play != null and play.meets
 	if meeting:
 		puck = play.meet
@@ -162,8 +168,8 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 	# line he plays from his knees, pushed across onto that stick's angle, as he
 	# would the carrier: getting up shows the low net for as long as it takes,
 	# and from where no shot can be lifted over his hands standing covers nothing
-	# the butterfly does not.
-	if meeting and was_down and zone != Zone.BELOW and not _clears_his_hands(puck, me):
+	# the butterfly does not. Still looking for that stick, he stays down too.
+	if (meeting or (play != null and play.seeks)) and was_down and zone != Zone.BELOW and not _clears_his_hands(puck, me):
 		kept_down = true
 	# A loose puck, a rebound of his, an opponent gets to before he could be up
 	# he waits on down, from as far as a carrier coming at that pace takes him
@@ -191,6 +197,11 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 			return
 		motor.seal(post, side)
 		return
+	# Eyes before feet: on his feet he only turns with a pass until he has found
+	# the stick it goes to, rather than chase the puck across.
+	if play != null and play.seeks and motor.rest == KeeperRoute.Rest.FEET:
+		motor.go_to(me, facing(me, puck))
+		return
 	# His spot moves with the puck: the same spot a look ahead along its
 	# motion, which the motor skates him with.
 	var spot: Vector2 = _spot(_hedged(puck, motor), motor)
@@ -202,25 +213,42 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 				motor.low_ready.asked)
 		spot += screen.step
 		ahead += screen.step
-	if meeting and play.meet_loaded:
+	if meeting and play.meet_loaded and motor.rest == KeeperRoute.Rest.FEET:
 		var set_at: Vector2 = _set_for_strike(me, spot, motor)
-		if set_at != Vector2.INF:
+		if set_at != Vector2.INF and set_at.distance_to(spot) <= KeeperSave.SQUARE_M:
 			spot = set_at
 			ahead = set_at
+		elif _beaten_across(me, spot, puck, motor):
+			crossing = true
+			motor.go_to(spot, facing(spot, puck), KeeperRoute.Rest.DOWN)
+			return
 	motor.go_to(spot, facing(spot, puck), KeeperRoute.Rest.FEET, (ahead - spot) / LOOK_AHEAD_S, meeting)
 
 
-# Where he stops to be set as a one-timer he skates across for is struck: a
-# goalie sets for the release wherever the push has got him, short of his spot
-# included, rather than being shot at on the move. The stop his edges make from
-# the speed he has, and the time it takes to leave his body, done by the strike
-# as the brain will next look at it; INF while he has time to go on.
+# Where he stops to be set as a one-timer he skates across for is struck: the
+# stop his edges make from the speed he has, and the time it takes to leave his
+# body, done by the strike as the brain will next look at it; INF while he has
+# time to go on.
 func _set_for_strike(me: Vector2, spot: Vector2, motor: KeeperMotor) -> Vector2:
 	var v: Vector2 = motor.moving()
 	var edge: float = motor.footwork.accel * GameRules.GOALIE_EDGE_STOP_DECEL_RATIO
 	if play.strike_s > v.length() / edge + KeeperFootwork.SETTLE_S + LOOK_AHEAD_S:
 		return Vector2.INF
 	return me + v.limit_length(1.0) * minf(v.length_squared() / (2.0 * edge), me.distance_to(spot))
+
+
+# Whether he is beaten across by a one-timer from `puck` he is still skating
+# for, and goes down to slide on with the push's speed, the low net first,
+# rather than stop short with it open: once his drop would only just land as the
+# shot gets to him, or it is about to be struck. Only with the speed to slide
+# within half his chest of his spot on; short of it he drives on.
+func _beaten_across(me: Vector2, spot: Vector2, puck: Vector2, motor: KeeperMotor) -> bool:
+	var before_strike: float = motor.save_move.drop_s * motor.low_ready.fall_share() - me.distance_to(puck) / SHOT_M_S
+	if play.strike_s > maxf(before_strike, LOOK_AHEAD_S) + LOOK_AHEAD_S:
+		return false
+	var left: float = me.distance_to(spot) - KeeperSave.SQUARE_M
+	var speed: float = maxf(motor.moving().dot((spot - me).normalized()), 0.0)
+	return left > 0.0 and speed * speed / (2.0 * motor.save_move.pad_friction) >= left
 
 
 # Whether an opponent gets a stick on a loose puck at `puck` before he, seeing
@@ -713,4 +741,5 @@ func wire(w: KeeperWire) -> void:
 	_racing = w.bit(_racing)
 	planted = w.bit(planted)
 	kept_down = w.bit(kept_down)
+	crossing = w.bit(crossing)
 	_seal_turn = w.s32(_seal_turn, KeeperWire.ANGLE)

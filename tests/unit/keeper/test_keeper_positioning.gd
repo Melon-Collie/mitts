@@ -822,7 +822,7 @@ func test_a_pass_across_from_in_tight_is_gone_for_on_his_knees() -> void:
 			_motor.step(DT)
 			tick += 1
 			assert_ne(_motor.route.rest, R.FEET, "%s: never asked up for the pass" % what)
-		assert_true(_brain.play.meets, "%s: the pass read to its stick" % what)
+		assert_true(_brain.play.meets or _brain.play.seeks, "%s: the pass read to a stick" % what)
 		assert_gt(side * _motor.route.spot.x, 0.0, "%s: his spot across on the stick's side" % what)
 		for i: int in int(0.6 / DT):
 			_brain.play.step(DT, stick, Vector2.ZERO, false, stick, true)
@@ -1320,6 +1320,7 @@ func _pass_to_the_far_dot(pace: float, loaded: bool) -> Vector2:
 	_motor.x = at.x
 	_motor.z = at.y
 	_motor.yaw = KeeperPositioning.facing(at, puck)
+	_brain.play.eyes = at
 	var tick: int = 0
 	var passed := Vector2.ZERO
 	for i: int in 90:
@@ -1340,15 +1341,27 @@ func _pass_to_the_far_dot(pace: float, loaded: bool) -> Vector2:
 	return Vector2(absf(stick.normalized().cross(Vector2(_motor.x, _motor.z))), _motor.moving().length())
 
 
-func test_a_one_timer_across_is_met_set_wherever_the_push_got_him() -> void:
-	var hard: Vector2 = _pass_to_the_far_dot(26.0, true)
-	assert_lt(hard.y, 0.2, "set as a hard pass is struck")
-	assert_gt(hard.x, 0.5, "short of its angle: beaten across")
-	var soft: Vector2 = _pass_to_the_far_dot(14.0, true)
-	assert_lt(soft.x, 0.35, "a soft one he is across for")
-	assert_gt(hard.x, soft.x + 0.3, "the harder pass leaves more")
-	var unloaded: Vector2 = _pass_to_the_far_dot(26.0, false)
-	assert_gt(unloaded.y, 1.0, "no shot loaded: still going across")
+func test_a_one_timer_he_gets_across_for_is_met_set() -> void:
+	var soft: Vector2 = _pass_to_the_far_dot(12.0, true)
+	assert_lt(soft.x, 0.35, "across for it")
+	assert_lt(soft.y, 0.2, "and set")
+	assert_false(_brain.crossing, "on his feet")
+
+
+func test_a_one_timer_that_beats_him_across_he_slides_for() -> void:
+	var hard: Vector2 = _pass_to_the_far_dot(16.0, true)
+	assert_gt(hard.x, KeeperSave.SQUARE_M, "short of its angle as it is struck")
+	assert_gt(hard.y, 1.0, "still coming")
+	assert_true(_brain.crossing and _motor.drops(), "on his way down across")
+	var x: float = _motor.x
+	for i: int in int(0.3 / DT):
+		if i % PLANNER_EVERY == 0:
+			_brain.decide(Vector2(0.0, -30.0), Vector2.ZERO, _motor)
+		_motor.step(DT)
+	assert_gt(_motor.x, x + 0.2, "carried on across, whatever the puck does now")
+	assert_true(_motor.rest != R.FEET or _motor.down_in_a_save(), "down")
+	_pass_to_the_far_dot(16.0, false)
+	assert_false(_brain.crossing, "no shot loaded: still going across on his feet")
 
 
 # Down in a save he has just let go, his rebound lying loose out front and an

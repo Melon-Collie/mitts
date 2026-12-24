@@ -42,6 +42,9 @@ const PRIME_S: float = 0.40
 # from the saccade that catches it up.
 const PURSUIT_RAD_S: float = deg_to_rad(60.0)
 const LOOK_WINDOW_RAD: float = deg_to_rad(3.0)
+# Finding who a pass goes to: the eyes' latency before they leave the puck for
+# him, a saccade's to a target not known beforehand (about 200 ms).
+const FIND_S: float = 0.20
 const NO_CARRIER := Vector2(INF, INF)
 
 var delay_s: float = GameRules.DEFAULT_GOALIE_REACTION_DELAY_S
@@ -72,6 +75,8 @@ var receivers := PackedVector2Array()
 var meets: bool = false
 var meet := Vector2.ZERO
 var meet_s: float = INF
+# Whether he sees a pass go to a stick he is still looking round for.
+var seeks: bool = false
 # Whether that stick is loaded for a one-timer, and in how long the puck is on
 # it to be struck: its closest to him, past where his reach first meets it.
 var meet_loaded: bool = false
@@ -91,6 +96,8 @@ var _hidden := PackedByteArray()
 # Where his gaze is, the bearing from his eyes; NAN with nothing to hold.
 var _gaze: float = NAN
 var _head: int = -1
+# How many ticks behind the newest sample his read is.
+var _lag: int = 0
 var _count: int = 0
 
 
@@ -133,20 +140,20 @@ func step(dt: float, at: Vector2, moving: Vector2, winding: bool = false, carrie
 	_theirs[_head] = 1 if carrier_theirs else 0
 	_hidden[_head] = 1 if hidden else 0
 	_count = mini(_count + 1, size)
-	var lag: int = mini(ceili(delay_s / maxf(dt, 1e-6) - 1e-6), _count - 1)
-	var seen: int = (_head - lag + size) % size
+	_lag = mini(ceili(delay_s / maxf(dt, 1e-6) - 1e-6), _count - 1)
+	var seen: int = (_head - _lag + size) % size
 	motion = _moving[seen]
-	puck = _at[seen] + motion * (lag * dt)
+	puck = _at[seen] + motion * (_lag * dt)
 	winding_up = _winding[seen] == 1
 	loose = _loose[seen] == 1
 	theirs = not loose and _theirs[seen] == 1
-	carrier = NO_CARRIER if loose else _bodies[seen] + motion * (lag * dt)
+	carrier = NO_CARRIER if loose else _bodies[seen] + motion * (_lag * dt)
 	var before_last: int = (seen - 2 + size) % size
-	if not loose and lag + 2 < _count and _loose[before_last] == 0:
+	if not loose and _lag + 2 < _count and _loose[before_last] == 0:
 		var own: Vector2 = (_at[seen] - _at[before_last]) / (2.0 * dt)
-		puck = carrier + (_at[seen] + own * (lag * dt) - carrier).limit_length(CARRIER_REACH_M)
+		puck = carrier + (_at[seen] + own * (_lag * dt) - carrier).limit_length(CARRIER_REACH_M)
 	var in_sight: bool = _hidden[seen] == 0
-	watched_s = watched_s + dt if theirs and in_sight and lag + 1 < _count and _gaze_holds(_at[seen], dt) else 0.0
+	watched_s = watched_s + dt if theirs and in_sight and _lag + 1 < _count and _gaze_holds(_at[seen], dt) else 0.0
 	if not theirs or not in_sight:
 		_gaze = NAN
 
@@ -197,6 +204,7 @@ func read_receivers(attackers: PackedVector2Array, defenders: PackedVector2Array
 # for a one-timer (none given, nobody is).
 func read_pass(attackers: PackedVector2Array, loaded := PackedByteArray()) -> void:
 	meets = false
+	seeks = false
 	meet_s = INF
 	meet_loaded = false
 	strike_s = INF
@@ -215,11 +223,35 @@ func read_pass(attackers: PackedVector2Array, loaded := PackedByteArray()) -> vo
 	var slides: float = speed * speed * 0.5 / decel
 	if along > slides:
 		return
+	if not _found(Vector2(_reception.point.x, _reception.point.z)):
+		seeks = true
+		return
 	meets = true
 	meet = Vector2(_reception.point.x, _reception.point.z)
 	meet_s = _slides_in(along, speed)
 	meet_loaded = _reception.receiver < loaded.size() and loaded[_reception.receiver] == 1
 	strike_s = _slides_in(speed * _reception.pass_time, speed)
+
+
+# Whether he has looked round to the stick at `at` a pass goes to. A goalie's
+# eyes lead his feet: once his read has the pass off the passer's stick (or off
+# a touch that turned it) they leave that spot for the receiver, his head
+# turning with them. A stick in the look he already has he need not look for;
+# past the history kept, he has found it.
+func _found(at: Vector2) -> bool:
+	var size: int = _at.size()
+	var seen: int = _count - 1 - _lag
+	var since: int = 0
+	while since < seen:
+		var before: int = (_head - _lag - since - 1 + 2 * size) % size
+		if _loose[before] == 0 or absf(_moving[before].angle_to(motion)) > LOOK_WINDOW_RAD:
+			break
+		since += 1
+	if since == seen and _count == size:
+		return true
+	var left: Vector2 = _at[(_head - _lag - since + 2 * size) % size]
+	var swing: float = absf((left - eyes).angle_to(at - eyes))
+	return swing <= LOOK_WINDOW_RAD or float(since) / TICK_HZ >= FIND_S + swing / KeeperLook.TURN_RAD_S
 
 
 # How long a puck sliding at `speed` takes over `along`, as far as it slides.
