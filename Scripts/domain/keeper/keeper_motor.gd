@@ -103,9 +103,10 @@ func _init() -> void:
 # Be on his feet at `spot` facing `facing`, or down at `spot` (`on` Rest.DOWN);
 # on his feet, the spot moving at `velocity`, or skated to however far it is
 # (`skate`: he goes at once, whichever way it lies, turning as he goes, and
-# stops on it).
+# stops on it), striding forward to it where he is out of his net to play the
+# puck (`stride`, KeeperGlide.STRIDE_M_S).
 func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector2.ZERO,
-		skate: bool = false) -> void:
+		skate: bool = false, stride: bool = false) -> void:
 	_queue.clear()
 	_goal = true
 	route.rest = on
@@ -113,6 +114,7 @@ func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
 	_skate = skate and on == Rest.FEET
+	glide.stride = stride and _skate
 	_spot_since = 0.0
 	_retarget()
 
@@ -156,6 +158,7 @@ static func _off(velocity: Vector2, push: Vector2) -> Vector2:
 func seal(iron: Vector2, side: float) -> void:
 	_queue.clear()
 	_goal = true
+	glide.stride = false
 	route.rest = Rest.POST
 	route.iron = iron
 	route.side = side
@@ -395,6 +398,10 @@ func _step_mover(dt: float) -> void:
 				_start_glide()
 			elif not _start(route.first, route.first_spot, route.first_side, INF):
 				refused += 1
+	# Off out of his net he goes as he turns, rather than turning first.
+	elif _goal and glide.stride and (_mover == Mover.PIVOT
+			or (_mover == Mover.FOOTWORK and footwork.is_recovered())):
+		_start_glide()
 	match _mover:
 		Mover.PIVOT:
 			footwork.step(dt)

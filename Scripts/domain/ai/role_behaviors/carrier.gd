@@ -659,8 +659,7 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 	# gate.
 	var shot_unavailable: bool = shot_from_behind_line \
 			or (not AIActionScoring.in_offensive_zone(self_pos, attacking_goal)
-					and goalie_now.distance_to(attacking_goal)
-							< AIActionScoring.THREAT_GOALIE_HOME_M)
+					and AIGoalieModel.is_home(goalie_now, attacking_goal))
 
 	# Top-level SHOOT: the hold sweep over AIShotHolds' listed spots (the loaded
 	# pocket, a reach to either side of the shot line, the snapshot out front).
@@ -833,7 +832,7 @@ static func _shootable_from(released_at: Vector3, attacking_goal: Vector3,
 	if not AICarrierField.leaves_ahead_of_line(released_at, attacking_goal):
 		return false
 	return AIActionScoring.in_offensive_zone(released_at, attacking_goal) \
-			or goalie_now.distance_to(attacking_goal) >= AIActionScoring.THREAT_GOALIE_HOME_M
+			or not AIGoalieModel.is_home(goalie_now, attacking_goal)
 
 
 # COMMIT phase of the compete: the CARRY candidate argmax, and the

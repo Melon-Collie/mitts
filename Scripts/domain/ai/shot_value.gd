@@ -26,8 +26,7 @@ class_name AIShotValue
 static func now(release: Vector3, goal: Vector3, keeper_pos: Vector3,
 		keeper_vel_x: float, stance: int, keeper_yaw: float = NAN,
 		history: int = AIShotOdds.History.ANY) -> float:
-	if Vector2(keeper_pos.x - goal.x, keeper_pos.z - goal.z).length() \
-			> AIGoalieModel.GOALIE_HOME_M:
+	if not AIGoalieModel.is_home(keeper_pos, goal):
 		return AIShotOdds.empty_net(release, goal)
 	return AIShotOdds.shot_now(release, goal, keeper_pos, keeper_vel_x, stance, keeper_yaw,
 			null, history)
@@ -39,8 +38,7 @@ static func now_at_spread(release: Vector3, goal: Vector3, keeper_pos: Vector3,
 		keeper_vel_x: float, stance: int, spread_rad: float,
 		keeper_yaw: float = NAN, query: AIShotOdds.Query = null,
 		history: int = AIShotOdds.History.ANY) -> float:
-	if Vector2(keeper_pos.x - goal.x, keeper_pos.z - goal.z).length() \
-			> AIGoalieModel.GOALIE_HOME_M:
+	if not AIGoalieModel.is_home(keeper_pos, goal):
 		return AIShotOdds.empty_net(release, goal, spread_rad)
 	return AIShotOdds.shot_now_at_spread(release, goal, keeper_pos, keeper_vel_x, stance,
 			spread_rad, keeper_yaw, query, history)
@@ -76,7 +74,6 @@ static func _feed_keeper(passer: Vector3, goal: Vector3, keeper_pos: Vector3) ->
 	if not keeper_pos.is_finite():
 		return AIGoalieModel.goalie_squared_pos(goal - Vector3(0.0, 0.0,
 				signf(goal.z) * AIGoalieModel.GOALIE_RESTING_DEPTH_M), goal, passer)
-	if Vector2(keeper_pos.x - goal.x, keeper_pos.z - goal.z).length() \
-			> AIGoalieModel.GOALIE_HOME_M:
+	if not AIGoalieModel.is_home(keeper_pos, goal):
 		return Vector3.INF
 	return keeper_pos

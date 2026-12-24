@@ -547,7 +547,7 @@ func threat_of_carrier(pos: Vector3, vel: Vector3, keeper: Vector3, start_s: flo
 	var shot: float = 0.0
 	# Outside the zone with the keeper home a shot is dead by the hole geometry.
 	if AIActionScoring.in_offensive_zone(pos, _goal) \
-			or keeper.distance_to(_goal) >= AIActionScoring.THREAT_GOALIE_HOME_M:
+			or not AIGoalieModel.is_home(keeper, _goal):
 		var defence: Array[Vector3] = _defenders
 		if start_s > 0.0:
 			_shot_defence.clear()

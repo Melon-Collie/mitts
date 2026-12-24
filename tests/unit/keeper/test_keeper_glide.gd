@@ -177,3 +177,21 @@ func test_in_depth_he_skates_no_faster_than_his_c_cuts() -> void:
 	assert_almost_eq(t, KeeperFootwork.push_time(0.9, cap, _motor.footwork.accel), 3.0 * DT,
 			"in the glide's time at the C-cuts' speed")
 	_checked("in depth")
+
+
+# Out of his net to play the puck he strides forward at his stride's speed, no
+# faster than the T-push across, and stops on his spot.
+func test_striding_he_skates_the_way_he_faces_and_stops_there() -> void:
+	var to := Vector2(0.0, -8.0)
+	var top: float = 0.0
+	var t: float = 0.0
+	while t < 3.0:
+		_motor.go_to(to, 0.0, KeeperRoute.Rest.FEET, Vector2.ZERO, true, true)
+		_motor.step(DT)
+		top = maxf(top, _motor.moving().length())
+		assert_gt(_motor.z, to.y - 0.05, "never by it")
+		t += DT
+		if _motor.moving().length() < 0.05 and Vector2(_motor.x, _motor.z).distance_to(to) < 0.05:
+			break
+	assert_almost_eq(top, KeeperGlide.STRIDE_M_S, 0.1, "his stride's top speed")
+	assert_almost_eq(t, KeeperTrip.stride_s(7.0, _motor), 0.25, "in the time his trip is priced at")

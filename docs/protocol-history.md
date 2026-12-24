@@ -631,3 +631,9 @@ here whenever you bump, in the same format.
 #      150 ms (RemoteController._SAMPLE_PREDICT_MAX_S), and a lobby seat
 #      request off the wire must name a real seat. Replay FORMAT_VERSION
 #      unchanged.
+# v115: the keeper's wire set (KeeperWireTail) grows by his trip out of his net
+#      to play the puck (KeeperTrip), his stride (KeeperGlide) and who played
+#      the puck last and from how far out. A v114 client would read a blob of
+#      the wrong length, so mixed builds must be refused. Replay FORMAT_VERSION
+#      unchanged: a replay poses him from the goalie block, which no field of
+#      this changes.

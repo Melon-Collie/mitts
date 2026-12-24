@@ -2138,6 +2138,10 @@ func _spawn_goalies() -> void:
 		goalie.apply_jersey_info(GOALIE_NAMES[team_id], GOALIE_NUMBERS[team_id])
 
 
+func _calls_icing() -> bool:
+	return _state_machine != null and _state_machine.rule_set == GameRules.RuleSet.NHL
+
+
 func _wire_subsystems() -> void:
 	_registry = PlayerRegistry.new()
 	_registry.setup(_spawner, _state_machine, teams,
@@ -2156,6 +2160,8 @@ func _wire_subsystems() -> void:
 		return _registry.skaters() if _registry != null else []
 	for gc: GoalieController in goalie_controllers:
 		gc.set_skater_getter(goalie_skater_getter)
+		if gc is KeeperController:
+			(gc as KeeperController).icing_getter = _calls_icing
 		# Cover/freeze resolution is ruleset-split in _on_goalie_covered_puck:
 		# NHL and ARCADE whistle a defensive-zone faceoff; OFF lets the
 		# controller's own hold-and-release play it out.

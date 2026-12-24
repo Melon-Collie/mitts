@@ -381,7 +381,8 @@ func _race(ctx: RoleContext, origin: Vector3, dir: Vector3, pace: float, lead_s:
 	_t_theirs[k] = t_theirs
 	_t_keeper[k] = keeper_t
 	_keeper_covers[k] = false
-	if keeper_t <= t_theirs and is_finite(keeper_t):
+	if keeper_t <= t_theirs and is_finite(keeper_t) \
+			and meet_theirs.z * signf(ctx.attacking_goal_pos.z) < GameRules.GOAL_LINE_Z:
 		var after: Vector3 = AILoosePuckChase.path_intercept_point(_path, STEP_DT, origin,
 				keeper_t + STEP_DT)
 		_keeper_covers[k] = meet_theirs.distance_to(after) / STEP_DT <= AIGoalieModel.COVER_STOPS_M_S
@@ -516,9 +517,9 @@ func _regain_odds(meet: Vector3, away_s: float, lead_s: float) -> float:
 
 # When their keeper first gets a piece of the path just walked: a point in front
 # of his goal line inside what his push and his stick reach by then (INF: none).
-# One slowing at his feet he covers (_keeper_covers), one going by he saves;
-# he skates out to play neither, and nothing behind his net. Unreplicated, he is home on his
-# crease.
+# One slowing at his feet he covers (_keeper_covers), one going by he saves; or
+# one coming round behind his net, once he can be set there to stop it.
+# Unreplicated, he is home on his crease.
 func _keeper_time(ctx: RoleContext) -> float:
 	var goal: Vector3 = ctx.attacking_goal_pos
 	var attack_z: float = signf(goal.z)
@@ -526,6 +527,8 @@ func _keeper_time(ctx: RoleContext) -> float:
 	var gs: GoalieNetworkState = ctx.snapshot.goalie_states.get(1 - ctx.team_id)
 	if gs != null:
 		keeper = Vector3(gs.position_x, 0.0, gs.position_z)
+	var behind_s: float = AIGoalieModel.stops_behind_net_s(_path, ctx.self_pos, STEP_DT, keeper, goal,
+			_field.rushers)
 	for i: int in STEPS:
 		var p: Vector3 = _path[i]
 		if p.z * attack_z >= GameRules.GOAL_LINE_Z:
@@ -533,8 +536,8 @@ func _keeper_time(ctx: RoleContext) -> float:
 		var t: float = float(i + 1) * STEP_DT
 		if AIRoleReads.xz_distance(p, keeper) <= AIGoalieModel.goalie_lateral_reach(t) \
 				+ AIBotMechanics.BLADE_REACH_M:
-			return t
-	return INF
+			return minf(t, behind_s)
+	return behind_s
 
 
 # A puck their keeper covers, the cover whistled (ctx.covers_whistled): the

@@ -36,13 +36,11 @@ const OZ_RECEIVE_LINE_BUFFER_M: float = GameRules.DEFAULT_BLADE_LENGTH_M \
 # Haircut on the pass-OPTION value a carry candidate inherits (see
 # pass_option_from): the option is a coarse read — receiver valued at his
 # CURRENT spot, lane judged against CURRENT defenders — and it still has to
-# survive until the carrier arrives and releases. Tactical haircut; the grounded
-# terms are inside the option itself.
+# survive until the carrier arrives and releases.
 const PASS_OPTION_DISCOUNT: float = 0.8
 # Minimum forward distance (m) the PUCK must sit in front of the goal-line plane
 # for a direct shot to be scored at all — on/behind the line the mouth faces
-# away and the only play is a wrap/walk-out carry. Feel gate; a walk-out shooter
-# is well past this by release.
+# away and the only play is a wrap/walk-out carry. Feel gate.
 const SHOT_MIN_FORWARD_OF_LINE_M: float = 0.3
 
 # Opponents, index-matched: positions, velocities, AISkaterCaps (entries may be
@@ -74,6 +72,8 @@ var mates_now: Array[Vector3] = []
 var mates_release: Array[Vector3] = []
 var mate_vels: Array[Vector3] = []
 var mate_caps: Array[AISkaterCaps] = []
+# Our side, the carrier with it, as their keeper has them in his net's frame.
+var rushers := KeeperTrip.Bodies.new()
 # Teammate ETAs to the counter point (5v5), candidate-invariant across a phase,
 # and the counter-threat memo by covering-body count, -1-seeded with them.
 var exposure_mate_etas: Array[float] = []
@@ -163,6 +163,7 @@ func fill(ctx: RoleContext) -> void:
 						s.position, s.velocity, AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S))
 				mate_vels.append(s.velocity)
 				mate_caps.append(ctx.caps_by_peer.get(peer_id))
+	rushers.fill_attack(ctx.attacking_goal_pos, ctx.self_pos, ctx.self_velocity, mates_now, mate_vels)
 	screens_release.assign(opponents_release)
 	screens_release.append_array(our_defenders)
 	if ctx.team_size >= 5:
@@ -430,8 +431,7 @@ static func goalie_unsettled_at(ctx: RoleContext, release_time_s: float,
 static func shot_reads(ctx: RoleContext, from_pos: Vector3, release: Vector3) -> bool:
 	return AIActionScoring.in_offensive_zone(from_pos, ctx.attacking_goal_pos) \
 			or AIActionScoring.in_offensive_zone(release, ctx.attacking_goal_pos) \
-			or goalie_now(ctx).distance_to(ctx.attacking_goal_pos) \
-					>= AIActionScoring.THREAT_GOALIE_HOME_M
+			or not AIGoalieModel.is_home(goalie_now(ctx), ctx.attacking_goal_pos)
 
 
 # The hold a carry candidate's shot on arrival is taken from (AIShotHolds
@@ -539,7 +539,7 @@ func _shot_is_dead_from_here(ctx: RoleContext, pos: Vector3, from_pos: Vector3,
 	return keeper_vel_x == 0.0 \
 			and not AIActionScoring.in_offensive_zone(pos, ctx.attacking_goal_pos) \
 			and not AIActionScoring.in_offensive_zone(from_pos, ctx.attacking_goal_pos) \
-			and keeper.distance_to(ctx.attacking_goal_pos) < AIActionScoring.THREAT_GOALIE_HOME_M
+			and AIGoalieModel.is_home(keeper, ctx.attacking_goal_pos)
 
 
 # What the puck at `pos`, outside the attacking zone, is worth past the end of
