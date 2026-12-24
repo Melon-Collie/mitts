@@ -52,7 +52,7 @@ func test_benches_seat_humans_and_bots_in_slot_order() -> void:
 	var bot_key: int = LobbySlotKey.encode(0, 1)
 	NetworkManager.pending_bot_slots[bot_key] = true
 	NetworkManager.pending_bot_identities[bot_key] = {"name": "Botty", "number": 88}
-	var benches: Array = _bench.benches(slots, 3)
+	var benches: Array = LobbyBench.benches(_bench.looks_by_slot(slots, 3))
 	var home: Array[String] = []
 	for look: PlayerLook in benches[0]:
 		home.append(look.player_name)
@@ -66,4 +66,4 @@ func test_slots_past_the_team_size_stay_off_the_bench() -> void:
 		LobbySlotKey.encode(0, 0): _slot(10, "Forward", 1),
 		LobbySlotKey.encode(0, 4): _slot(11, "Defense", 2),
 	}
-	assert_eq((_bench.benches(slots, 3)[0] as Array).size(), 1)
+	assert_eq((LobbyBench.benches(_bench.looks_by_slot(slots, 3))[0] as Array).size(), 1)

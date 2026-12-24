@@ -36,27 +36,31 @@ func look_for(entry: Dictionary) -> PlayerLook:
 	return look
 
 
-# [home, away], each an Array of PlayerLook in slot order. Slots beyond the
-# live team size aren't fielded, so they don't sit on the bench either.
-func benches(lobby_slots: Dictionary, team_size: int) -> Array:
-	var seats: Array = [[], []]
+# Slot key -> PlayerLook of every fielded slot, humans and bots. Slots beyond the
+# live team size aren't fielded.
+func looks_by_slot(lobby_slots: Dictionary, team_size: int) -> Dictionary[int, PlayerLook]:
+	var looks: Dictionary[int, PlayerLook] = {}
 	for k: int in lobby_slots:
 		if LobbySlotKey.is_spectator(k) or LobbySlotKey.slot(k) >= team_size:
 			continue
-		seats[LobbySlotKey.team_id(k)].append([LobbySlotKey.slot(k), look_for(lobby_slots[k])])
+		looks[k] = look_for(lobby_slots[k])
 	var bot_id: int = 0
 	for bot_key: int in NetworkManager.pending_bot_slots:
 		if not NetworkManager.pending_bot_slots[bot_key]:
 			continue
 		if LobbySlotKey.is_spectator(bot_key) or LobbySlotKey.slot(bot_key) >= team_size:
 			continue
-		var slot: int = LobbySlotKey.slot(bot_key)
-		seats[LobbySlotKey.team_id(bot_key)].append([slot, PlayerLook.for_bot(
-				NetworkManager.pending_bot_identities.get(bot_key, {}), bot_id, slot)])
+		looks[bot_key] = PlayerLook.for_bot(NetworkManager.pending_bot_identities.get(bot_key, {}),
+				bot_id, LobbySlotKey.slot(bot_key))
 		bot_id += 1
+	return looks
+
+
+# looks_by_slot as [home, away], each an Array of PlayerLook in slot order.
+static func benches(looks: Dictionary[int, PlayerLook]) -> Array:
+	var keys: Array[int] = looks.keys()
+	keys.sort()
 	var out: Array = [[], []]
-	for team_id: int in 2:
-		seats[team_id].sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-		for seat: Array in seats[team_id]:
-			out[team_id].append(seat[1])
+	for key: int in keys:
+		out[LobbySlotKey.team_id(key)].append(looks[key])
 	return out

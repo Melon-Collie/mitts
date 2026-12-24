@@ -42,6 +42,14 @@ static func for_bot(identity: Dictionary, bot_id: int, team_slot: int) -> Player
 	return look
 
 
+# Equal for two looks a figure is drawn the same from: the title and the poses
+# are not worn.
+func figure_key() -> String:
+	return "%s#%d%s:%s:%d:%d:%d" % [player_name, jersey_number,
+			"L" if is_left_handed else "R", str(attributes.to_dict()),
+			skin_tone, tape_code, gear_style_code]
+
+
 # The build and cosmetics, as a lobby roster entry carries them after the
 # name, hand and number it already had.
 func cosmetics_to_wire() -> Array:

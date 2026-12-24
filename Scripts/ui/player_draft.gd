@@ -55,6 +55,20 @@ static func from_prefs() -> PlayerDraft:
 	return d
 
 
+func look() -> PlayerLook:
+	var l := PlayerLook.new()
+	l.player_name = player_name
+	l.jersey_number = jersey_number
+	l.is_left_handed = is_left_handed
+	l.attributes = attributes()
+	l.skin_tone = skin
+	l.tape_code = tape_code
+	l.gear_style_code = gear_code
+	l.title_id = title_id
+	l.pose_code = pose_code()
+	return l
+
+
 func copy() -> PlayerDraft:
 	var d := PlayerDraft.new()
 	d.player_name = player_name

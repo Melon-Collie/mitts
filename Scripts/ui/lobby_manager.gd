@@ -298,7 +298,7 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(960, 0)
+	panel.custom_minimum_size = Vector2(1240, 0)
 	root.add_child(panel)
 	_panel = panel
 
@@ -929,9 +929,11 @@ func _refresh_grid() -> void:
 	if _slot_grid == null:
 		return
 	_recompute_resolved_colors()
+	var looks: Dictionary[int, PlayerLook] = _bench.looks_by_slot(_lobby_slots, _team_size)
 	if _backdrop != null:
 		_backdrop.set_team_color_slots(_home_color_slot, _away_color_slot)
-		_backdrop.set_benches(_bench.benches(_lobby_slots, _team_size))
+		_backdrop.set_benches(LobbyBench.benches(looks))
+	_slot_grid.show_players(looks, _home_color_slot, _away_color_slot)
 	_slot_grid.refresh(_build_slot_grid_roster(), _get_team_colors(),
 			NetworkManager.pending_bot_slots, NetworkManager.is_host,
 			NetworkManager.pending_bot_identities, _tournament == null, true)

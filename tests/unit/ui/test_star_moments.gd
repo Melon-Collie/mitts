@@ -123,10 +123,13 @@ func test_a_figure_comes_on_when_its_turn_comes() -> void:
 			FigurePoses.Pose.READY, 100.0, 1.0)
 	stage.add_figure(PlayerLook.new(), true, TeamColorRegistry.get_colors(_HOME, 0),
 			FigurePoses.Pose.SALUTE, 300.0, 1.0, 1.0)
+	await get_tree().process_frame
 	stage._process(0.1)
 	assert_eq((stage.get("_figures") as Array).size(), 1)
 	stage._process(0.1)
 	assert_eq((stage.get("_figures") as Array).size(), 1, "the second is not due")
+	# One figure is built a frame.
+	await get_tree().process_frame
 	stage._process(1.0)
 	var figures: Array[Node3D] = stage.get("_figures")
 	assert_eq(figures.size(), 2)

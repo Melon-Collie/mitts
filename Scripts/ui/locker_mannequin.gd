@@ -269,6 +269,14 @@ func apply(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig
 	_hem_dt = 0.0
 
 
+# Dress as one player, lettering and all.
+func wear(look: PlayerLook, team_colors: Dictionary) -> void:
+	set_jersey_info(look.player_name, look.jersey_number)
+	apply(look.attributes, GearStyleConfig.from_code(look.gear_style_code),
+			StickTapeConfig.from_code(look.tape_code), team_colors, look.skin_tone,
+			look.is_left_handed)
+
+
 # The jersey's tail settled on the pose. Seated, it is settled standing and the
 # thighs swung up under it, as a player sits down: dropped straight onto a
 # seated pose, a tail that hangs into the lap is pushed out the nearest way,

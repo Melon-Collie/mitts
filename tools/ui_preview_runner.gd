@@ -55,6 +55,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_spot", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
+	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
 	# A tournament lobby opens on its bracket; these run in bracket order, each
 	# playing the tournament on from where the last left it.
 	{"name": "tournament_draw", "stage": _STAGE_TOURNAMENT, "open": "_open_nothing"},
@@ -192,7 +193,9 @@ func _enter_stage(stage: String) -> void:
 	tree.change_scene_to_file(path)
 	while tree.current_scene == null or tree.current_scene.scene_file_path != path:
 		await tree.process_frame
-	if stage == _STAGE_MATCH:
+	if stage == _STAGE_BOOT:
+		await _title_uncovered()
+	elif stage == _STAGE_MATCH:
 		await _start_match()
 	elif stage == _STAGE_TOURNAMENT_FINAL:
 		await _start_tournament_final()
@@ -201,6 +204,17 @@ func _enter_stage(stage: String) -> void:
 	var view: Vector2 = get_viewport().get_visible_rect().size
 	Input.warp_mouse(view * Vector2(0.5, 0.97))
 	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+# The title card's arena is up and the cover over it has lifted.
+func _title_uncovered() -> void:
+	var waited: int = 0
+	while (_boot().get("_cover") as Control).visible:
+		await get_tree().process_frame
+		waited += 1
+		if waited > _MATCH_START_TIMEOUT_FRAMES:
+			_fail("the title card never showed its arena")
+			return
 
 
 # From the offline lobby: the host's Fill with Bots and Start Game, then play
@@ -356,6 +370,14 @@ func _boot() -> Boot:
 
 func _open_nothing() -> void:
 	pass
+
+
+# 5v5 with a bot in every open slot, once each portrait has come on.
+func _open_full_lobby() -> void:
+	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
+	lobby._apply_team_size(5)
+	_invoke(lobby, "_fill_open_slots_with_bots")
+	await _settle(40, 3.0)
 
 
 # Stat lines for the game-over shot's stars, by side: away's three goals, home's

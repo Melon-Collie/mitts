@@ -138,6 +138,21 @@ lifted until it reads at 4.5:1 (`HudChrome.team_ink` on the HUD). Half the
 league's primaries are near-invisible on `BROADCAST_BG`, so a raw primary used
 as ink is a bug, and so is a hand-rolled `lightened()`.
 
+## Players and the arena behind a menu
+
+`ArenaBackdrop` is the real `RinkArena` behind a menu; the title card
+(`TitleBackdrop`: the player at center ice in their club's kit and star pose) and
+the lobby (`LobbyArenaBackdrop`: an orbit, the roster on the benches) each add
+their camera and figures. `Boot` builds its one only after the threaded load of
+`Hockey.tscn`, under the ice card, which then lifts: the first arena in a process
+costs about a second and the rest reuse its meshes, so Play gets it for free.
+
+**Build one figure a frame, through `FigurePacer.claim()`.** A `LockerMannequin`
+costs tens of milliseconds, so a roster built in one call freezes the screen.
+Keep a figure while `PlayerLook.figure_key()` and its club are unchanged; the
+lobby refreshes on every ready toggle. A figure on a screen that stays up is
+drawn once and left (`FigureStage.holds_still`, as `PlayerPortrait` does).
+
 ## Seeing a screen
 
 `.claude/hooks/render-ui.sh` renders the menus and HUD offscreen (root
