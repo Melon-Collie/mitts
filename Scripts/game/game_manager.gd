@@ -2447,6 +2447,14 @@ func _wire_subsystems() -> void:
 	_wire_sound_signals()
 
 
+# The net at the end of the rink `pos` is in shakes to a puck at `spd` into it.
+func _shake_net_at(pos: Vector3, spd: float) -> void:
+	for team: Team in teams:
+		var goal: HockeyGoal = team.defended_goal
+		if goal != null and goal.vfx != null and signf(goal.goal_line_z()) == signf(pos.z):
+			goal.vfx.puck_struck_net(spd)
+
+
 func _wire_sound_signals() -> void:
 	# Per-game connections: puck / puck_controller / _phase_coord are recreated
 	# each match by _spawn_world, so these always get freshly wired here.
@@ -2465,6 +2473,7 @@ func _wire_sound_signals() -> void:
 		puck.puck_hit_goal_body.connect(func() -> void:
 			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, puck.get_puck_position(), _puck_speed_volume(spd), 0.06)
+			_shake_net_at(puck.get_puck_position(), spd)
 			NetworkManager.send_goal_body_hit_to_all(puck.get_puck_position(), spd)
 			_record_replay_audio_event("puck_goal_body", puck.get_puck_position(), spd))
 		puck.puck_touched_loose.connect(func(s: Skater) -> void:
@@ -2509,6 +2518,7 @@ func _wire_sound_signals() -> void:
 		puck_controller.predicted_net_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, pos, _puck_speed_volume(spd), 0.06)
+				_shake_net_at(pos, spd)
 				_local_net_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_board_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
@@ -2586,7 +2596,8 @@ func _wire_sound_signals() -> void:
 		func(pos: Vector3, spd: float) -> void:
 			if _cue_is_echo(_local_net_cue_at):
 				return
-			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, pos, _puck_speed_volume(spd), 0.06))
+			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, pos, _puck_speed_volume(spd), 0.06)
+			_shake_net_at(pos, spd))
 	NetworkManager.post_hit_received.connect(
 		func(pos: Vector3, spd: float) -> void:
 			if _cue_is_echo(_local_post_cue_at):
