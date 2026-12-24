@@ -142,7 +142,7 @@ as ink is a bug, and so is a hand-rolled `lightened()`.
 
 `ArenaBackdrop` is the real `RinkArena` behind a menu; the title card
 (`TitleBackdrop`: the player at center ice in their club's kit and star pose) and
-the lobby (`LobbyArenaBackdrop`: an orbit, the roster on the benches) each add
+the lobby (`LobbyArenaBackdrop`: the pregame skate, seen from over the benches) each add
 their camera and figures. `Boot` builds its one only after the threaded load of
 `Hockey.tscn`, under the ice card, which then lifts: the first arena in a process
 costs about a second and the rest reuse its meshes, so Play gets it for free.
@@ -150,8 +150,14 @@ costs about a second and the rest reuse its meshes, so Play gets it for free.
 **Build one figure a frame, through `FigurePacer.claim()`.** A `LockerMannequin`
 costs tens of milliseconds, so a roster built in one call freezes the screen.
 Keep a figure while `PlayerLook.figure_key()` and its club are unchanged; the
-lobby refreshes on every ready toggle. A figure on a screen that stays up is
-drawn once and left (`FigureStage.holds_still`, as `PlayerPortrait` does).
+lobby refreshes on every ready toggle.
+
+**The lobby's players are the rink's, not display figures.** `LobbyWarmup` puts
+a real `Skater` and `Puck` on the ice for each fielded slot, driven by
+`WarmupController` through the live tick with no match round it
+(`WarmupRules` steers the laps). Each machine skates its own; nothing of it is
+on the wire. A player steps on and leaves at his bench, so the roster changing
+never pops a body in or out.
 
 ## Seeing a screen
 

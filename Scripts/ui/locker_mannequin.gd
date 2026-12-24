@@ -3,7 +3,7 @@ extends Node3D
 
 # A full kit-dressed skater (FigureKit) holding the picked stick in both hands:
 # the player screen's display figure, standing in its case (PlayerCase), and —
-# `seated` — a player on the lobby's bench. Every piece the player screen edits
+# `seated` — a player on a bench. Every piece the player screen edits
 # is worn HERE — skates on the feet, gloves gripping the shaft, face gear and
 # hair on the head — so a pick is judged in the place it will actually be seen.
 #

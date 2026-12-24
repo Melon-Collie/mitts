@@ -68,7 +68,7 @@ var _visibility_hint: Label = null
 
 # key = peer_id → bool; tracks non-host peers only (host uses Start instead)
 var _ready_states: Dictionary = {}
-var _bench := LobbyBench.new()
+var _looks := LobbyLooks.new()
 var _local_is_ready: bool = false
 
 # Settings (host only editable; all players see them). The two AI difficulty
@@ -298,7 +298,7 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(1240, 0)
+	panel.custom_minimum_size = Vector2(960, 0)
 	root.add_child(panel)
 	_panel = panel
 
@@ -881,7 +881,7 @@ func _build_roster_array() -> Array:
 		var entry: Dictionary = _lobby_slots[k]
 		var is_ready: bool = _ready_states.get(entry.peer_id, false)
 		result.append([entry.peer_id, team_id, slot, entry.player_name, entry.is_left_handed,
-				entry.get("jersey_number", 10), is_ready] + _bench.look_for(entry).cosmetics_to_wire())
+				entry.get("jersey_number", 10), is_ready] + _looks.look_for(entry).cosmetics_to_wire())
 	return result
 
 func _build_slot_grid_roster() -> Array[Dictionary]:
@@ -900,7 +900,7 @@ func _build_slot_grid_roster() -> Array[Dictionary]:
 			"jersey_number":  entry.get("jersey_number", 10),
 			"is_left_handed": entry.is_left_handed,
 			"is_ready":       _ready_states.get(entry.peer_id, false),
-			"title":          _bench.look_for(entry).title_id,
+			"title":          _looks.look_for(entry).title_id,
 		})
 	return result
 
@@ -929,11 +929,10 @@ func _refresh_grid() -> void:
 	if _slot_grid == null:
 		return
 	_recompute_resolved_colors()
-	var looks: Dictionary[int, PlayerLook] = _bench.looks_by_slot(_lobby_slots, _team_size)
 	if _backdrop != null:
-		_backdrop.set_team_color_slots(_home_color_slot, _away_color_slot)
-		_backdrop.set_benches(LobbyBench.benches(looks))
-	_slot_grid.show_players(looks, _home_color_slot, _away_color_slot)
+		_backdrop.set_players(_looks.looks_by_slot(_lobby_slots, _team_size),
+				_home_color_slot, _away_color_slot)
+	_slot_grid.show_crests(_home_color_slot, _away_color_slot)
 	_slot_grid.refresh(_build_slot_grid_roster(), _get_team_colors(),
 			NetworkManager.pending_bot_slots, NetworkManager.is_host,
 			NetworkManager.pending_bot_identities, _tournament == null, true)
@@ -1142,7 +1141,7 @@ func _on_lobby_roster_synced(roster: Array) -> void:
 		var is_left: bool = entry[4] if entry.size() > 4 else true
 		var p_number: int = entry[5] if entry.size() > 5 else 10
 		var is_ready: bool = entry[6] if entry.size() > 6 else false
-		_bench.remember(entry)
+		_looks.remember(entry)
 		_lobby_slots[LobbySlotKey.encode(team_id, slot)] = {
 			"peer_id": peer_id,
 			"player_name": p_name,

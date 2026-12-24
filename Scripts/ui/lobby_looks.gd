@@ -1,11 +1,11 @@
-class_name LobbyBench
+class_name LobbyLooks
 extends RefCounted
 
-# Who sits on the lobby backdrop's benches, and as whom: one PlayerLook per
-# fielded slot, humans and bots, in slot order. The host reads a human's build
-# and cosmetics from NetworkManager's join-time copy; a client keeps what the
-# host's roster relayed, keyed by peer rather than slot because a slot swap
-# rebuilds the slot's entry from its lettering alone.
+# Who is out behind the lobby panel, and as whom: one PlayerLook per fielded
+# slot, humans and bots. The host reads a human's build and cosmetics from
+# NetworkManager's join-time copy; a client keeps what the host's roster relayed,
+# keyed by peer rather than slot because a slot swap rebuilds the slot's entry
+# from its lettering alone.
 
 var _peer_looks: Dictionary[int, PlayerLook] = {}
 
@@ -54,13 +54,3 @@ func looks_by_slot(lobby_slots: Dictionary, team_size: int) -> Dictionary[int, P
 				bot_id, LobbySlotKey.slot(bot_key))
 		bot_id += 1
 	return looks
-
-
-# looks_by_slot as [home, away], each an Array of PlayerLook in slot order.
-static func benches(looks: Dictionary[int, PlayerLook]) -> Array:
-	var keys: Array[int] = looks.keys()
-	keys.sort()
-	var out: Array = [[], []]
-	for key: int in keys:
-		out[LobbySlotKey.team_id(key)].append(looks[key])
-	return out

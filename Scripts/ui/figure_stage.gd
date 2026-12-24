@@ -20,19 +20,11 @@ const _RISE_TIME: float = 0.55
 const _KEEPER_GLOVE_UP := Vector3(-0.50, 1.85, -0.15)
 const _KEEPER_BLOCKER_UP := Vector3(0.50, 1.80, -0.15)
 
-# A picture is drawn this much finer than the screen: it costs one frame, and a
-# small one shows its edges.
-const _STILL_OVERSAMPLE: float = 2.0
-
 const _KEY_ENERGY: float = 1.2
 const _FILL_ENERGY: float = 0.45
 const _RIM_ENERGY: float = 1.6
 const _AMBIENT := Color(0.62, 0.70, 0.85)
 const _AMBIENT_ENERGY: float = 0.35
-
-# A figure that has come on is drawn once more and left as a picture, for a
-# screen that stays up: neither the stage nor its figures cost anything then.
-var holds_still: bool = false
 
 var _px_per_m: float = 100.0
 var _viewport: SubViewport = null
@@ -76,11 +68,7 @@ func _ready() -> void:
 
 # Drawn at the screen's own resolution, not the 1080p the UI is laid out in.
 func _match_screen() -> void:
-	var oversample: float = _STILL_OVERSAMPLE if holds_still else 1.0
-	_viewport.size = Vector2i(custom_minimum_size * oversample
-			* get_viewport().get_screen_transform().get_scale())
-	if _viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED:
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_viewport.size = Vector2i(custom_minimum_size * get_viewport().get_screen_transform().get_scale())
 
 
 # `pose` is a FigurePoses pose. `x_px` is measured from the stage's left edge. `inward` is the side the figure
@@ -90,7 +78,6 @@ func add_figure(look: PlayerLook, is_goalie: bool, colors: Dictionary, pose: int
 		x_px: float, inward: float, delay: float = 0.0, scale_up: float = 1.0) -> void:
 	_waiting.append({"look": look, "is_goalie": is_goalie, "colors": colors, "pose": pose,
 			"x_px": x_px, "inward": inward, "at_s": _clock_s + delay, "scale_up": scale_up})
-	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	set_process(true)
 
 
@@ -99,7 +86,6 @@ func clear() -> void:
 	for figure: Node3D in _figures:
 		figure.queue_free()
 	_figures.clear()
-	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 
 
 func figure_count() -> int:
@@ -136,16 +122,6 @@ func _bring_on(spot: Dictionary) -> void:
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(figure, "rotation:y", inward * _REST_YAW, _TURN_TIME) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	if holds_still:
-		tween.chain().tween_callback(_hold.bind(figure))
-
-
-func _hold(figure: Node3D) -> void:
-	figure.process_mode = Node.PROCESS_MODE_DISABLED
-	var all_still: bool = _figures.all(func(f: Node3D) -> bool:
-		return f.process_mode == Node.PROCESS_MODE_DISABLED)
-	if _waiting.is_empty() and all_still:
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _skater(look: PlayerLook, colors: Dictionary, pose: int) -> Node3D:

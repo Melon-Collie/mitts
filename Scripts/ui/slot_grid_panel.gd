@@ -46,10 +46,6 @@ const _D_SLOTS: Array[int] = [3, 4]
 const _CARD_HEIGHT: int = 96
 const _STRIPE_WIDTH: int = 6
 const _ICON_SIZE: int = 20
-# The lobby's portrait, flush with the card's stripe and its top and bottom, and
-# where the number starts past it.
-const _PORTRAIT_WIDTH: int = 96
-const _PORTRAIT_INSET: int = 92
 const _TEAM_COLUMN_WIDTH: int = 64
 const _TEAM_CREST_PX: float = 60.0
 
@@ -82,8 +78,6 @@ var _cards:        Array = [[], []]
 var _stylebox:     Array = [[], []]   # StyleBoxFlat — recolored per refresh
 var _stripe:       Array = [[], []]   # Panel — left edge band, rounded outside / flat inside
 var _stripe_style: Array = [[], []]   # StyleBoxFlat backing each stripe (for recolor)
-var _main_rows:    Array = [[], []]   # HBoxContainer of number, name and status
-var _portraits:    Array = [[], []]   # PlayerPortrait, null until show_players
 var _crests:       Array[ClubCrest] = [null, null]
 var _num_labels:   Array = [[], []]
 var _name_labels:  Array = [[], []]
@@ -192,8 +186,6 @@ func _build_grid() -> void:
 		_stylebox[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_stripe[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_stripe_style[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_main_rows[team_id].resize(PlayerRules.MAX_PER_TEAM)
-		_portraits[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_num_labels[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_name_labels[team_id].resize(PlayerRules.MAX_PER_TEAM)
 		_title_labels[team_id].resize(PlayerRules.MAX_PER_TEAM)
@@ -386,7 +378,6 @@ func _build_card(team_id: int, slot: int) -> PanelContainer:
 	main_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	main_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(main_row)
-	_main_rows[team_id][slot] = main_row
 
 	var num := Label.new()
 	num.add_theme_font_override("font", MenuStyle.DISPLAY_FONT)
@@ -623,40 +614,11 @@ func refresh(roster: Array[Dictionary], team_colors: Array[Dictionary] = [],
 			_update_card(team_id, s, entry)
 
 
-# The lobby's own dressing, called ahead of refresh(): `looks` is slot key ->
-# PlayerLook of everyone fielded, each club a TeamColorRegistry slot.
-func show_players(looks: Dictionary[int, PlayerLook], home_club: int, away_club: int) -> void:
+# Each club a TeamColorRegistry slot. A grid never told its clubs shows no crest.
+func show_crests(home_club: int, away_club: int) -> void:
 	for team_id: int in 2:
-		var club: int = home_club if team_id == 0 else away_club
 		_crests[team_id].visible = true
-		_crests[team_id].set_club(club)
-		for slot: int in PlayerRules.MAX_PER_TEAM:
-			var look: PlayerLook = looks.get(LobbySlotKey.encode(team_id, slot))
-			var portrait: PlayerPortrait = _portraits[team_id][slot]
-			if portrait == null:
-				if look == null:
-					continue
-				portrait = _add_portrait(team_id, slot)
-			portrait.show_player(look, club, team_id)
-			(_main_rows[team_id][slot] as HBoxContainer).offset_left = \
-					0.0 if look == null else float(_PORTRAIT_INSET)
-
-
-# The action button sits on the portrait's dark backing where there is one.
-func _action_ink(team_id: int, slot: int, text_c: Color) -> Color:
-	var portrait: PlayerPortrait = _portraits[team_id][slot]
-	return MenuStyle.BROADCAST_CREAM if portrait != null and portrait.visible else text_c
-
-
-# Under the card's lettering and its action button.
-func _add_portrait(team_id: int, slot: int) -> PlayerPortrait:
-	var portrait := PlayerPortrait.new(Vector2(_PORTRAIT_WIDTH, _CARD_HEIGHT), 1.0)
-	portrait.position = Vector2(-18 + _STRIPE_WIDTH, -12)
-	var row: HBoxContainer = _main_rows[team_id][slot]
-	row.get_parent().add_child(portrait)
-	row.get_parent().move_child(portrait, row.get_index())
-	_portraits[team_id][slot] = portrait
-	return portrait
+		_crests[team_id].set_club(home_club if team_id == 0 else away_club)
 
 
 func _update_card(team_id: int, slot: int, entry) -> void:
@@ -741,8 +703,7 @@ func _update_card(team_id: int, slot: int, entry) -> void:
 		ai_lbl.visible = true
 		ai_lbl.add_theme_color_override("font_color", _muted(text_c, 0.75))
 		ready_lbl.visible = false
-		_set_action(action, "x", _is_local_host and _bot_editing,
-				_action_ink(team_id, slot, text_c))
+		_set_action(action, "x", _is_local_host and _bot_editing, text_c)
 		return
 
 	# === Human-filled slot (local or remote) =====================
@@ -785,7 +746,7 @@ func _update_card(team_id: int, slot: int, entry) -> void:
 	# never a mid-match bot (bot actor ids aren't transport peers).
 	if _is_local_host and peer_id != NetworkManager.local_peer_id() \
 			and peer_id in NetworkManager.connected_peer_ids():
-		_set_action(action, "x", true, _action_ink(team_id, slot, text_c))
+		_set_action(action, "x", true, text_c)
 	else:
 		action.visible = false
 

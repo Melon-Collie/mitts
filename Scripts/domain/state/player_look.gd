@@ -3,7 +3,7 @@ extends RefCounted
 
 # Everything a player looks like, apart from the team kit: the lettering, the
 # hand they shoot, the build, and the cosmetic picks. The lobby carries one per
-# seated player so its bench figures are the players; a bot's comes from its
+# seated player so its skaters are the players; a bot's comes from its
 # identity card, the same way its skater's does when it spawns.
 
 var player_name: String = ""
