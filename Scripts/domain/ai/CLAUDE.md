@@ -282,10 +282,15 @@ long enough to make a play, or the puck has left the scramble. While it is:
   stand.
 - The D hold the spots they lined up on (`AIRoleDefenseman._hold_faceoff_spot`):
   the back pair its depth behind the dot, or our line when that is deeper (off
-  a dot beside their line the spots are at centre ice), the points their place on the line,
-  unwalked and unpinched. Off a dot beside our line the blue-line post is *up
+  a dot beside their line the spots are at centre ice), the points their place on
+  the line, unwalked and unpinched. Off a dot beside our line the blue-line post is *up
   the ice* of where the back pair lined up, and skating to it spends the only
   gap there is.
+- Lost off a dot between the lines, the deepest of us skates for our line until
+  the draw is over (`AIBackLineStands.start_home`), and transition defence takes
+  him from there with his feet moving. The gap ladder alone stops him: it reads a
+  carrier still collecting the puck as no threat, and he is flat-footed when that
+  man gets going.
 
 `.claude/hooks/measure-faceoff-rushes.sh` is the measurement.
 

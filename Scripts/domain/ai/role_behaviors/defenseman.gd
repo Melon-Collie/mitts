@@ -116,9 +116,10 @@ static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 
 # The spot this slot's defenseman lined up on, held while the draw is still
 # being fought over: off a dot between the lines his depth behind it, or our
-# line when that is deeper; in their end his point on the line, unwalked and unpinched. Both teams are level round
-# the dot, so the ground the alignment gives him is all the gap there is. Null
-# once somebody has it, and for a slot whose stand is not at that dot.
+# line when that is deeper; in their end his point on the line, unwalked and
+# unpinched. Both teams are level round the dot, so the ground the alignment
+# gives him is all the gap there is. Null once somebody has it, and for a slot
+# whose stand is not at that dot.
 static func _hold_faceoff_spot(ctx: RoleContext, slot: int) -> RoleDecision:
 	if ctx.team_brain == null:
 		return null

@@ -1155,3 +1155,49 @@ func test_on_a_stalled_carrier_one_d_steps_up_and_his_partner_keeps_his_depth() 
 	var p: Vector3 = AIRoleRushD.decide(partner, AIRoleSlots.Slot.BACK_MID).target_position
 	assert_gt(p.z, own.z + 2.0,
 			"his partner holds the middle deep, not up beside him; got %s vs %s" % [p, own])
+
+
+# ── A lost draw ──────────────────────────────────────────────────────────────
+
+class LiveDraw extends TeamStrategyView:
+	var dot := Vector2.INF
+
+	func live_draw_dot() -> Vector2:
+		return dot
+
+
+# Their man collecting the puck just past the dot, our three level behind it.
+func _lost_draw_ctx(self_pos: Vector3, live: bool) -> RoleContext:
+	var dot := Vector2(GameRules.NEUTRAL_ZONE_FACEOFF_DOTS[0].x, -6.0)
+	var ctx: RoleContext = _ctx(self_pos, [
+			[3, TEAM_ID, Vector3(dot.x, 0.0, -4.5)],
+			[4, TEAM_ID, Vector3(dot.x + 4.7, 0.0, -5.0)],
+			[10, 1, Vector3(dot.x, 0.0, -8.5), Vector3(0.0, 0.0, -1.0)]],
+			10, AIRushRead.Numbers.EVEN_OR_UP, INF, false)
+	ctx.team_size = 3
+	var view := LiveDraw.new()
+	if live:
+		view.dot = dot
+	ctx.team_brain = view
+	return ctx
+
+
+func test_the_last_man_skates_for_our_line_off_a_lost_draw() -> void:
+	var back := Vector3(0.0, 0.0, -2.0)
+	var ctx: RoleContext = _lost_draw_ctx(back, true)
+	for slot: int in [AIRoleSlots.Slot.BACK_STRONG, AIRoleSlots.Slot.BACK_MID]:
+		var d: RoleDecision = AIRoleRushD.decide(ctx, slot)
+		assert_almost_eq(d.target_position.z,
+				OUR_NET_Z - AIRoleNeutralZone.line_depth_m(), 0.01)
+		assert_true(d.arrive_at_speed, "through it, not to a stop short of it")
+
+
+func test_only_the_deepest_man_leaves_a_lost_draw() -> void:
+	assert_not_null(AIBackLineStands.start_home(_lost_draw_ctx(Vector3(0.0, 0.0, -2.0), true)))
+	assert_null(AIBackLineStands.start_home(_lost_draw_ctx(Vector3(0.0, 0.0, -5.5), true)))
+
+
+func test_transition_defence_has_him_once_the_draw_is_over_or_he_is_home() -> void:
+	assert_null(AIBackLineStands.start_home(_lost_draw_ctx(Vector3(0.0, 0.0, -2.0), false)))
+	assert_null(AIBackLineStands.start_home(
+			_lost_draw_ctx(Vector3(0.0, 0.0, GameRules.BLUE_LINE_Z + 0.5), true)))

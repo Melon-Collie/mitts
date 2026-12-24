@@ -23,6 +23,45 @@ static func line_stand(ctx: RoleContext, ap: AICarrierApproach,
 	return held
 
 
+# A lost draw: the deepest of us skates for our line while it is still live
+# (TeamStrategyView.live_draw_dot), on the line from their man to our net. The
+# gap ladder reads a man still collecting the puck as no threat and stops the
+# defender on it, flat-footed when that man gets going. Null for anyone else,
+# off an end-zone dot, and once the puck or the defender is home.
+static func start_home(ctx: RoleContext) -> RoleDecision:
+	if ctx.team_brain == null or not ctx.rush_read.is_live \
+			or ctx.rush_read.carrier_peer == -1:
+		return null
+	var dot: Vector2 = ctx.team_brain.live_draw_dot()
+	if not dot.is_finite() or absf(dot.y) > GameRules.BLUE_LINE_Z or not _is_deepest(ctx):
+		return null
+	var ap: AICarrierApproach = ctx.scratch_carrier_approach
+	if not AIDefensiveVerbs.read_carrier_approach(ctx, ap) or ap.dir_net == Vector3.ZERO:
+		return null
+	var home: Vector3 = line_stand(ctx, ap, ap.carrier_pos)
+	if not home.is_finite() or AIRoleNeutralZone.depth_of(ctx, ctx.self_pos) \
+			<= AIRoleNeutralZone.line_depth_m():
+		return null
+	var d := RoleDecision.new()
+	d.target_position = home
+	d.arrive_at_speed = true
+	AIRoleRushD.set_retreat_facing(ctx, ap, d, false, home)
+	return d
+
+
+# Level bodies go by peer id, so exactly one of them is.
+static func _is_deepest(ctx: RoleContext) -> bool:
+	var mine: float = AIRoleNeutralZone.depth_of(ctx, ctx.self_pos)
+	for pid: int in ctx.snapshot.skater_states:
+		if pid == ctx.peer_id or ctx.team_id_by_peer.get(pid, -1) != ctx.team_id:
+			continue
+		var mate: SkaterNetworkState = ctx.snapshot.skater_states[pid]
+		var his: float = AIRoleNeutralZone.depth_of(ctx, mate.position)
+		if not mate.is_ghost and (his < mine or (his == mine and pid < ctx.peer_id)):
+			return false
+	return true
+
+
 # Can a back man deep in his zone be SET on `held`, the line stand (there, his skate
 # braked out) before the carrier eats the slack a man standing on it has — the
 # ice from `standing_stand` (the stand a standing start needs) down to the line?
