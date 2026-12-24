@@ -386,7 +386,9 @@ func _open_nothing() -> void:
 func _open_full_lobby() -> void:
 	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
 	var settings: LobbySettingsPanel = _find(lobby, LobbySettingsPanel) as LobbySettingsPanel
-	settings.call("_on_mode_selected", GameRules.TEAM_SIZE_OPTIONS.find(5))
+	var mode: OptionButton = settings.get("_mode_btn") as OptionButton
+	mode.select(GameRules.TEAM_SIZE_OPTIONS.find(5))
+	mode.item_selected.emit(mode.selected)
 	_invoke(lobby, "_fill_open_slots_with_bots")
 	await _settle(40, 3.0)
 
