@@ -932,7 +932,7 @@ func _ad_arc_is_reserved(point: Vector2) -> bool:
 		if point.distance_to(target) < GATE_WIDTH * 0.5 + GATE_CLEARANCE:
 			return true
 	return point.distance_to(_resurfacer_door_center()) \
-			< GameRules.RESURFACER_DOOR_WIDTH * 0.5 + ResurfacerDoor.POST_WIDTH_M + GATE_CLEARANCE
+			< GameRules.RESURFACER_DOOR_WIDTH * 0.5 + GATE_CLEARANCE
 
 
 # Gate centres on the perimeter centerline, as (x, z) in metres, each pushed
@@ -982,11 +982,45 @@ func _add_resurfacer_door(kick_mat: Material, board_mat: Material, cap_mat: Mate
 	_resurfacer_door = ResurfacerDoor.new()
 	_resurfacer_door.name = "ResurfacerDoor"
 	add_child(_resurfacer_door)
+	var board_top: float = wall_height - CAP_RAIL_HEIGHT
+	var leaf_w: float = GameRules.RESURFACER_DOOR_WIDTH * 0.5
 	_resurfacer_door.build(Vector3(door.x, 0.0, door.y), Vector3(0.0, 0.0, signf(door.y)),
-			GameRules.RESURFACER_DOOR_WIDTH, wall_thickness,
-			kickplate_height, wall_height - CAP_RAIL_HEIGHT, wall_height,
-			_glass_top(door.y, wall_height + GLASS_LIFT),
-			kick_mat, board_mat, cap_mat, glass_color)
+			GameRules.RESURFACER_DOOR_WIDTH,
+			_door_leaf_bands(leaf_w, -1.0, door.y), _door_leaf_bands(leaf_w, 1.0, door.y),
+			[kick_mat, board_mat, cap_mat, _make_glass_material()] as Array[Material],
+			PackedFloat32Array([wall_thickness + KICKPLATE_PROTRUSION * 2.0, wall_thickness,
+					wall_thickness + CAP_RAIL_PROTRUSION * 2.0]),
+			PackedFloat32Array([kickplate_height, board_top, wall_height]))
+
+
+# One leaf of the ice crew's door as the wall's own bands: kickplate, white
+# board, cap rail and a single pane of glass, along +X from the hinge at the
+# origin, with the rink on the leaf's `rink_z` (+1 or -1) side. `wall_z` is the
+# end wall the door stands in, which sets its glass's height.
+func _door_leaf_bands(leaf_w: float, rink_z: float, wall_z: float) -> Array[ArrayMesh]:
+	var inward := Vector2(0.0, rink_z)
+	# The perimeter is walked with the rink on one hand, and a band's faces are
+	# wound for that walk: a leaf walked the other way is lit from behind.
+	var from_x: float = 0.0 if rink_z > 0.0 else leaf_w
+	var stations: Array = [
+		{"pos": Vector2(from_x, 0.0), "inward": inward},
+		{"pos": Vector2(leaf_w - from_x, 0.0), "inward": inward, "gap": true},
+	]
+	var board_top: float = wall_height - CAP_RAIL_HEIGHT
+	var board_half: float = wall_thickness / 2.0
+	var kick_half: float = board_half + KICKPLATE_PROTRUSION
+	var cap_half: float = board_half + CAP_RAIL_PROTRUSION
+	var glass_half: float = glass_thickness / 2.0
+	var glass_bottom: float = wall_height + GLASS_LIFT
+	var pane_uvs := PackedVector2Array([Vector2(0.0, leaf_w), Vector2(1.0, leaf_w)])
+	return [
+		_perimeter_band_mesh(stations, kick_half, kick_half, -KICKPLATE_ICE_OFFSET, kickplate_height),
+		_perimeter_band_mesh(stations, board_half, board_half, kickplate_height, board_top,
+				false, false),
+		_perimeter_band_mesh(stations, cap_half, cap_half, board_top, wall_height),
+		_perimeter_band_mesh(stations, glass_half, glass_half, glass_bottom,
+				_glass_top(wall_z, glass_bottom), true, true, PackedFloat32Array(), pane_uvs),
+	] as Array[ArrayMesh]
 
 
 func _set_resurfacer_door_open(share: float) -> void:
@@ -1586,7 +1620,8 @@ func _perimeter_band_mesh(stations: Array,
 # Returns the mesh with the loop it was built round ("positions", "pane_uvs"),
 # which is how a hit on the glass finds its pane.
 #
-# The band is cut into panes (glass_pane_uvs), a seam on every step. The loop
+# The band is cut into panes (glass_pane_uvs), a seam on every step and at each
+# edge of a doorway. The loop
 # starts on a step, so the quad that closes it is the zero-length one between a
 # step's two copies and no pane coordinate is interpolated across the wrap.
 func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dictionary:
@@ -1613,6 +1648,10 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dicti
 				glass_stations.append({"pos": at, "inward": a.inward})
 				tops.append(_glass_top(side_z, y_bot))
 			run_starts.append(glass_stations.size() - 1)
+		# The glass starts again on whole panes past a doorway, whose leaves
+		# are a pane each.
+		if a.get("gap", false) and i < n - 1:
+			run_starts.append(glass_stations.size())
 	if run_starts.is_empty():
 		# No step to start on: close the loop on a copy of its first station.
 		glass_stations.append(glass_stations[0])
