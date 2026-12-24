@@ -40,7 +40,7 @@ var _lit := StyleBoxFlat.new()
 
 
 func _init(p_title: String, p_note: String, p_control: Control,
-		p_impact: Impact = Impact.UNRATED) -> void:
+		p_impact: Impact = Impact.UNRATED, label_px: float = LABEL_PX) -> void:
 	title = p_title
 	note = p_note
 	control = p_control
@@ -63,7 +63,7 @@ func _init(p_title: String, p_note: String, p_control: Control,
 	add_child(line)
 	_label = LobbyRosterRow.label(_LABEL_FONT_PX, MenuStyle.TEXT_BODY, MenuStyle.NAME_FONT)
 	_label.text = title
-	_label.custom_minimum_size.x = LABEL_PX
+	_label.custom_minimum_size.x = label_px
 	line.add_child(_label)
 	line.add_child(control)
 	if impact != Impact.UNRATED:

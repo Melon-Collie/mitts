@@ -917,3 +917,21 @@ CAREER_WATCH_MISSING,Replay not on this computer,La repetición no está en este
 CAREER_ANALYTICS,Analytics,Analíticas
 CAREER_ANALYTICS_MISSING,No shots were logged for this game,No se registraron tiros en este partido
 CAREER_ANALYTICS_LABEL,%s · replayed from the game's shot log,%s · reconstruido del registro de tiros
+LOBBY_MODE,Mode,Modo
+LOBBY_MODE_NOTE,How many skaters a side. In 3v3 everyone roams. In 5v5 each player has a position.,Cuántos patinadores por equipo. En 3v3 todos se mueven libremente. En 5v5 cada jugador tiene una posición.
+LOBBY_PERIODS,Periods,Periodos
+LOBBY_PERIODS_NOTE,How many periods a game has.,Cuántos periodos tiene un partido.
+LOBBY_PERIOD_LENGTH,Period Length,Duración
+LOBBY_PERIOD_LENGTH_NOTE,Minutes on the clock each period. It stops at every whistle.,Minutos de reloj en cada periodo. Se para con cada silbato.
+LOBBY_MINUTES,%d min,%d min
+LOBBY_OVERTIME,Overtime,Prórroga
+LOBBY_OVERTIME_NOTE,A tied game plays on until someone scores. With this off it ends in a tie.,"Un partido empatado sigue hasta que alguien marque. Si está desactivada, termina en empate."
+LOBBY_RULES,Rules,Reglas
+LOBBY_RULES_NOTE,"Arcade: an offside player cannot touch the puck until they are back onside, and there is no icing and no penalties. NHL: whistles for offside and icing, and penalties. Off: none of it.","Arcade: quien está en fuera de juego no puede tocar el disco hasta volver a estar en regla, y no hay icing ni penalizaciones. NHL: silbato por fuera de juego e icing, y penalizaciones. No: nada de eso."
+LOBBY_FIGHTING_NOTE,Two players can drop the gloves if both agree to it. There are no fights with the rules off.,Dos jugadores pueden pelearse si ambos aceptan. Sin reglas no hay peleas.
+LOBBY_BOTS,Bot Difficulty,Nivel de los bots
+LOBBY_BOTS_NOTE,"How well the computer skaters play, on both teams.","Lo bien que juegan los patinadores de la máquina, en ambos equipos."
+LOBBY_GOALIES,Goalie Difficulty,Nivel del portero
+LOBBY_GOALIES_NOTE,How well both goalies play.,Lo bien que juegan ambos porteros.
+TOURNAMENT_SETUP_ROAD,THE ROAD TO THE CUP,EL CAMINO A LA COPA
+TOURNAMENT_SETUP_GAME,Game %d,Partido %d

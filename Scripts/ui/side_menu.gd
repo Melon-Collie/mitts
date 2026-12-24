@@ -496,7 +496,7 @@ func _on_tournament_setup_confirmed(draft: TournamentState) -> void:
 	_pending_tournament = draft
 	var saved: TournamentState = GameManager.tournament.saved()
 	if saved != null and TournamentRules.status(saved) == TournamentRules.Status.IN_PROGRESS:
-		_tournament_replace_confirm.open(tr(&"TOURNAMENT_REPLACE_CONFIRM"))
+		_tournament_replace_confirm.open(tr(&"TOURNAMENT_REPLACE_CONFIRM"), _tournament_setup)
 		return
 	_start_pending_tournament()
 

@@ -343,15 +343,43 @@ func test_setup_hands_back_the_club_and_settings_picked() -> void:
 	assert_true(popup.visible)
 	watch_signals(popup)
 	(popup.get("_clubs") as ClubGrid).button(7).pressed.emit()
-	var settings: LobbySettingsPanel = (popup.get("_settings_box") as Node).get_child(0)
-	settings.call("_on_bot_difficulty_selected", BotSkillProfile.Difficulty.HARD)
+	assert_eq((popup.get("_road") as TournamentRoad).get("_cup_club").text,
+			TournamentCopy.club_name(7), "the road leads to the club picked")
+	var settings := popup.get("_settings") as LobbySettingsPanel
+	(settings.get("_bots") as PickStrip).segment(BotSkillProfile.Difficulty.HARD).pressed.emit()
 	(popup.get("_start_btn") as Button).pressed.emit()
-	assert_false(popup.visible)
+	assert_true(popup.visible, "it stays up behind the question about the cup in progress")
 	assert_signal_emitted(popup, "start_pressed")
 	var draft: TournamentState = get_signal_parameters(popup, "start_pressed")[0]
 	assert_eq(draft.player_club, 7)
 	assert_eq(draft.bot_difficulty, BotSkillProfile.Difficulty.HARD)
 	assert_eq(draft.team_size, PlayerPrefs.preferred_team_size)
+
+
+func test_backing_out_of_replacing_a_cup_returns_to_the_setup() -> void:
+	var popup := TournamentSetupPopup.new()
+	add_child_autofree(popup)
+	var question := ConfirmDialog.new()
+	add_child_autofree(question)
+	popup.open()
+	question.open("Replace it?", popup)
+	var press := InputEventAction.new()
+	press.action = &"ui_cancel"
+	press.pressed = true
+	get_viewport().push_input(press)
+	assert_false(question.visible)
+	assert_true(popup.visible, "one Escape answers the question and no more")
+
+
+func test_the_setup_fits_the_screen() -> void:
+	var popup := TournamentSetupPopup.new()
+	add_child_autofree(popup)
+	popup.open()
+	await wait_process_frames(2)
+	var needed: Vector2 = (popup.get("_banner") as Control).get_parent_control() \
+			.get_combined_minimum_size()
+	assert_lte(needed.x, 1920.0)
+	assert_lte(needed.y, 1080.0)
 
 
 func test_a_tournaments_difficulty_leaves_the_lobby_preference_alone() -> void:
@@ -362,7 +390,7 @@ func test_a_tournaments_difficulty_leaves_the_lobby_preference_alone() -> void:
 			GameRules.FIGHTING_ENABLED, true)
 	add_child_autofree(panel)
 	watch_signals(panel)
-	panel.call("_on_bot_difficulty_selected", pick)
+	(panel.get("_bots") as PickStrip).segment(pick).pressed.emit()
 	assert_eq(PlayerPrefs.bot_difficulty, before)
 	assert_signal_emitted(panel, "settings_changed")
 	assert_eq(get_signal_parameters(panel, "settings_changed")[5], pick)
@@ -372,5 +400,4 @@ func test_a_tournament_offers_no_overtime_switch() -> void:
 	var panel := LobbySettingsPanel.new(3, 240.0, true, GameRules.DEFAULT_RULE_SET, true,
 			GameRules.DEFAULT_TEAM_SIZE, 0, 0, GameRules.FIGHTING_ENABLED, true)
 	add_child_autofree(panel)
-	var overtime: CheckButton = panel.get("_ot_check") as CheckButton
-	assert_false(overtime.is_visible_in_tree())
+	assert_null(panel.get("_overtime"))

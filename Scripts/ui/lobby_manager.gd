@@ -336,7 +336,7 @@ func _summary() -> String:
 	var rules: String = tr(&"LOBBY_RULES_OFF") if _rule_set == GameRules.RuleSet.OFF \
 			else GameRules.RULE_SET_NAMES[_rule_set]
 	return tr(&"LOBBY_SUMMARY") % [mode, _num_periods, int(_period_duration / 60.0), rules,
-			PlayerPrefs.BOT_DIFFICULTY_LABELS[_bot_difficulty]]
+			LobbySettingsPanel.difficulty_name(_bot_difficulty)]
 
 
 # A fielded seat nobody has, human or bot.

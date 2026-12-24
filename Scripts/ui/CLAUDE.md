@@ -177,6 +177,12 @@ setting is an `OptionsRow` built by `OptionsTab`'s `_add_*` helpers from one key
 `KEY` is its name and `KEY_NOTE` what `OptionsInfoPanel` says while the row is lit,
 by mouse or pad. Nothing is saved before Apply, and closing drops the rest.
 
+**A tournament is set up in the colors of the club that will play it.**
+`TournamentSetupPopup` is a full screen whose banner, `TournamentRoad` and row marks
+follow the `ClubTile` picked. It shares `LobbySettingsPanel` (a `PickStrip` or a
+switch a row) with the lobby's settings popup, and `ClubGrid` with every club picker.
+It stays up behind the question of replacing a cup in progress, so a "no" loses nothing.
+
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and
 `TrophyCaseTab` each own their page, refresh when the screen opens and say for

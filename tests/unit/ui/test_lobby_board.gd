@@ -187,6 +187,27 @@ func test_escape_closes_the_settings_and_reaches_nothing_behind() -> void:
 	assert_true(get_viewport().is_input_handled())
 
 
+func test_a_guest_sees_the_settings_and_cannot_change_them() -> void:
+	var panel := LobbySettingsPanel.new(2, 600.0, true, GameRules.RuleSet.NHL, false)
+	add_child_autofree(panel)
+	for node: Node in panel.find_children("*", "Button", true, false):
+		assert_true((node as Button).disabled)
+	panel.apply_settings(1, 300.0, false, GameRules.RuleSet.OFF)
+	for node: Node in panel.find_children("*", "Button", true, false):
+		assert_true((node as Button).disabled, "still, after the host changed them")
+
+
+func test_the_period_length_stops_at_both_ends() -> void:
+	var panel := LobbySettingsPanel.new(3, 540.0, true, GameRules.DEFAULT_RULE_SET, true)
+	add_child_autofree(panel)
+	watch_signals(panel)
+	var longer := panel.get("_longer") as Button
+	longer.pressed.emit()
+	assert_eq(get_signal_parameters(panel, "settings_changed")[1], 600.0)
+	assert_true(longer.disabled)
+	assert_false((panel.get("_shorter") as Button).disabled)
+
+
 func test_picking_a_club_closes_the_picker_and_reports_it() -> void:
 	var popup := ClubPickerPopup.new()
 	add_child_autofree(popup)
