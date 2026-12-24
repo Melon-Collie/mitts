@@ -109,6 +109,35 @@ func test_f3_sag_deepens_with_the_threat() -> void:
 			"a hotter recovery threat holds a deeper line; mild=%f hot=%f" % [mild_z, hot_z])
 
 
+# F3 at their line, nobody home behind him, their carrier coming out at him at
+# `pace` from `carrier_z`.
+func _high_man_against(carrier_z: float, pace: float) -> RoleDecision:
+	var self_pos := Vector3(5, 0, -8)
+	var ctx := _make_ctx(self_pos, 200, [
+			[1, TEAM_ID, self_pos],
+			[200, 1, Vector3(0, 0, carrier_z)],
+	], 1.0)
+	ctx.snapshot.skater_states[200].velocity = Vector3(0, 0, pace)
+	ctx.rush_read.fill(ctx.snapshot, TEAM_ID, OUR_NET_Z, ctx.team_id_by_peer, {}, {})
+	ctx.prev_held_forward_stand = true
+	return AIRoleForecheck.decide_high(ctx)
+
+
+func test_f3_left_the_last_man_rides_their_carrier_back() -> void:
+	# A place to back off to carries no pace: against a carrier at speed the
+	# last man publishes a stand that rides him, as the carrier's D does.
+	var d: RoleDecision = _high_man_against(-12.0, 8.0)
+	assert_gt(d.target_velocity.z, 0.0,
+			"the stand rides the carrier toward our net; got %s" % d.target_velocity)
+	assert_false(d.held_forward_stand)
+
+
+func test_f3_holds_the_line_against_a_carrier_deep_in_his_zone() -> void:
+	var d: RoleDecision = _high_man_against(-26.0, 0.0)
+	assert_almost_eq(d.target_position.z, -GameRules.BLUE_LINE_Z, 0.001,
+			"a bottled carrier does not move him; got %s" % d.target_position)
+
+
 func test_f3_follows_strong_x_flip() -> void:
 	var self_pos := Vector3(-5, 0, -10)
 	var ctx := _make_ctx(self_pos, 200, [

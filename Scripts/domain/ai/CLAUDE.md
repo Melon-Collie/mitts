@@ -394,8 +394,9 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   and holding the lane instead leaves the seam between the D to the carrier
   (`test_five_on_five_set_shape.gd`). The carrier's D **stands him up at our line**: while even a
   man standing on the line would make his retreat in time (the stand priced with
-  a standing start's ramp cushion is still up-ice of it), he waits on it, inside
-  the dots, and the carrier comes to him. Then the gap ladder and its route as
+  a standing start's ramp cushion is still up-ice of it) and he does not yet owe
+  the carrier his pace ("Speed first", below), he waits on it, inside the dots,
+  and the carrier comes to him. Then the gap ladder and its route as
   below. A back man deeper in the zone steps up to the line only if he can be
   set on it before the carrier eats that slack: arriving with up-ice momentum is
   how he gets walked into his net (`test_defensive_routing.gd`). A man already
@@ -1121,7 +1122,20 @@ for.
 gap than a draped man's, the advance cap below turns into a floor on the
 retreat: the route commands at least the pace toward our net that has him at
 `MEET_DEPTH_M` as the carrier reaches `MEET_CARRIER_M` (`_meet_pace`), or his
-retreat's top speed. The closing term spends spare depth by slowing the
+retreat's top speed.
+
+**Speed first.** That timed pace holds only while his depth still buys the time
+to build the carrier's. Once the carrier would gain, on the retreat this body
+skates from the pace it has now, all the depth it holds past the ladder's gap
+(`_pace_is_owed`, `retreat_gains`' race), every stride is owed to matching him:
+the floor is the retreat's top speed, and the line stand below is given up.
+Timed to the meet alone, a defender spent the neutral zone at half the carrier's
+pace and was level with him at our line. The same read sends the forecheck's
+high man back: left the last man on their carrier
+(`AILastManDiscipline.is_last_man_on_their_carrier`), 3v3's F3_HIGH rides him as
+the carrier's D does (`AIRoleRushD.decide_last_man`) rather than backing to a
+post, which is a place and carries no pace
+(`tools/rush_hunt.gd` counts the breakaways either way). The closing term spends spare depth by slowing the
 retreat, sized as if it could be won back at the brake's rate, but the stride
 is power-limited at speed, so a retreat let slow is not rebuilt in time. Never
 the carrier's whole pace: a defender with a gap then keeps it to the crease,

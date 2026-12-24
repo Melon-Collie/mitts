@@ -250,11 +250,7 @@ func tick(delta: float, team_size: int) -> void:
 
 # The team with fewer skaters on the ice, -1 at even strength.
 func short_handed_team(team_size: int) -> int:
-	var home: int = ledger.strength(0, team_size)
-	var away: int = ledger.strength(1, team_size)
-	if home == away:
-		return -1
-	return 0 if home < away else 1
+	return ledger.short_handed_team(team_size)
 
 
 # ── Every peer: the box ──────────────────────────────────────────────────────

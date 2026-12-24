@@ -50,6 +50,11 @@ func test_only_a_big_hit_brings_the_crowd_up() -> void:
 	assert_eq(CrowdReactionRules.hit(AWAY, 1.0), Reaction.OOH, "a home player on the wrong end of it")
 
 
+func test_the_home_kill_clearing_is_applauded_and_the_visitors_is_not() -> void:
+	assert_eq(CrowdReactionRules.pk_clear(HOME), Reaction.APPLAUSE)
+	assert_eq(CrowdReactionRules.pk_clear(AWAY), Reaction.NONE)
+
+
 func test_a_penalty_is_booed_against_the_home_side_and_welcomed_against_the_other() -> void:
 	assert_eq(CrowdReactionRules.penalty(HOME), Reaction.BOO)
 	assert_eq(CrowdReactionRules.penalty(AWAY), Reaction.APPLAUSE)

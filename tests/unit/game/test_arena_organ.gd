@@ -1,7 +1,7 @@
 extends GutTest
 
 # ArenaOrgan off GameManager's signals: which riff answers which moment, and
-# that he is off the keys when the puck is live.
+# what takes the room from him.
 
 const Cue := OrganCueRules.Cue
 
@@ -91,10 +91,33 @@ func test_an_empty_intermission_gets_a_tune() -> void:
 	assert_true(_is_take_of(_sounding(), Cue.INTERMISSION))
 
 
-func test_he_is_off_the_keys_at_the_drop() -> void:
+func test_a_riff_plays_out_over_the_drop() -> void:
 	GameManager.faceoff_skate_in_started.emit(3.0)
 	GameManager.phase_changed.emit(GamePhase.Phase.FACEOFF)
+	GameManager.phase_changed.emit(GamePhase.Phase.PLAYING)
+	assert_true(_organ.is_playing())
+
+
+func test_a_fight_takes_the_room() -> void:
+	GameManager.faceoff_skate_in_started.emit(3.0)
+	GameManager.phase_changed.emit(GamePhase.Phase.FIGHT)
 	assert_false(_organ.is_playing())
+
+
+func test_a_man_stepping_out_into_the_play_gets_a_ditty() -> void:
+	GameManager.phase_changed.emit(GamePhase.Phase.PLAYING)
+	GameManager.skater_left_box.emit(1 - CrowdReactionRules.HOME_TEAM)
+	assert_null(_sounding(), "the stoppage that let him out may not be in yet")
+	_organ._on_box_exit_due()
+	assert_true(_is_take_of(_sounding(), Cue.BOX_EXIT))
+
+
+func test_a_man_let_out_by_a_goal_gets_none() -> void:
+	GameManager.phase_changed.emit(GamePhase.Phase.PLAYING)
+	GameManager.skater_left_box.emit(CrowdReactionRules.HOME_TEAM)
+	GameManager.phase_changed.emit(GamePhase.Phase.GOAL_SCORED)
+	_organ._on_box_exit_due()
+	assert_null(_sounding())
 
 
 func test_a_replay_takes_the_room() -> void:

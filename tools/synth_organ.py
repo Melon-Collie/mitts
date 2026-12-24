@@ -366,6 +366,15 @@ SCORE = {
                     chords=[("Eb", 4), ("Ab", 2), ("Bb7", 2), ("Eb", 2)], style="pad"),
     "goal_12": dict(bpm=150, lead="D5:1 A4:.5 D5:.5 F5:1 A5:1 A#5:.5 A5:.5 G5:.5 A#5:.5 A5:1 C#6:1 D6:2",
                     chords=[("Dm", 4), ("Bb", 2), ("A", 2), ("D", 2)], style="march"),
+    # ── a man steps out of the box ───────────────────────────────────────────
+    # Pop Goes the Weasel, its last line.
+    "box_exit_01": dict(bpm=224, lead="C5:1 C5:.5 D5:1 D5:.5 E5:.5 G5:.5 E5:.5 C5:1.5 "
+                                      "A5:1.5 D5:1 F5:.5 E5:1.5 C5+E5+G5+C6:1.5",
+                        bass="C3:3 C3:3 F2:1.5 G2:1.5 C3:1.5 C2:1.5"),
+    # Handel, the Hallelujah chorus.
+    "box_exit_02": dict(bpm=160, lead="D5:1.5 A4:.5 B4:.5 A4:1 r:.5 D5:1.5 A4:.5 B4:.5 A4:1 r:.5 "
+                                      "A4+D5+F#5+A5:2",
+                        bass="D3:4 D3:4 D2:2"),
 }
 
 

@@ -250,6 +250,17 @@ where (`tools/special_teams_runner.gd`; logs to `.preview/special_teams/`).
 Goals swing several-fold between two runs of the same code; read the shares,
 or run it long.
 
+**To count the rush chances the bots give up, measure them.**
+`.claude/hooks/measure-rushes.sh [size] [seconds]` plays an all-bot match
+headless and classes every carried blue-line entry by the defenders goal-side
+of it (breakaway, odd, even, covered), with the nearest defender's gap and his
+share of the carrier's pace, how the rush ended and its xG, a minute of live
+play; `RUSH_TRACE=1` adds a line an entry, where each defender was as the puck
+was won and at the line, and every skater five times a second before each
+breakaway (`tools/rush_hunt_runner.gd`; log to `.preview/rush_hunt/`). One
+match is one seed: goals swing widely between runs, so read the entry classes,
+or run it long.
+
 **To see what the bots do off a faceoff, stage it.** `.claude/hooks/stage-faceoffs.sh
 [size] [draw]` plays an all-bot match headless and whistles a draw at each
 end-zone dot in turn, won clean one way (a center takes it off the drop with the

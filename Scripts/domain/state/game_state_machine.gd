@@ -100,6 +100,9 @@ var _all_tagged_up_scratch: Array[bool] = [true, true]
 # Team that last touched the puck (-1 unknown): only the attacking team bringing
 # the puck in can put itself offside.
 var _last_touch_team_id: int = -1
+# Whether that team was short-handed as it touched it: strength is read at the
+# release (NHL Rule 81.6), so a man out of the box since does not make it icing.
+var _last_touch_short_handed: bool = false
 # Followed from every puck position the offside paths are handed; updating it
 # twice with one position is a no-op, so each path updates it itself.
 var _puck_zone: PuckZoneTracker = PuckZoneTracker.new()
@@ -205,7 +208,7 @@ func _end_faceoff_if_active() -> bool:
 # PUCK's position (the blade) — the icing release point. A pickup during an
 # icing race decides it (IcingRace.note_touch).
 func notify_puck_carried(carrier_team_id: int, puck_z: float, puck_x: float = 0.0) -> void:
-	_last_touch_team_id = carrier_team_id
+	_note_last_touch(carrier_team_id)
 	_apply_icing_call(icing.note_touch(carrier_team_id, puck_z, puck_x, false))
 
 
@@ -234,8 +237,13 @@ func notify_possession_established(team_id: int, puck_z: float) -> void:
 # an unknown toucher. The touch moves the icing release point, and during an
 # icing race decides it.
 func notify_icing_touch(team_id: int, puck_z: float, puck_x: float, by_goalie: bool = false) -> void:
-	_last_touch_team_id = team_id
+	_note_last_touch(team_id)
 	_apply_icing_call(icing.note_touch(team_id, puck_z, puck_x, by_goalie))
+
+
+func _note_last_touch(team_id: int) -> void:
+	_last_touch_team_id = team_id
+	_last_touch_short_handed = team_id != -1 and team_id == short_handed_team_id
 
 # Host-side: called every physics frame when the puck is loose. Opens the
 # hybrid icing race when the puck crosses the far goal line and judges it until
@@ -244,7 +252,7 @@ func check_icing_for_loose_puck(puck_z: float, player_positions: Dictionary = {}
 		player_velocities: Dictionary = {}) -> void:
 	if rule_set != GameRules.RuleSet.NHL or current_phase != GamePhase.Phase.PLAYING:
 		return
-	if short_handed_team_id != -1 and _last_touch_team_id == short_handed_team_id:
+	if _last_touch_short_handed:
 		return
 	if clock_held:
 		return  # a penalty shot that misses the net is not an icing
@@ -647,7 +655,7 @@ func reset_all() -> void:
 	power_play_goals[1] = 0
 	_power_play_open = false
 	clock_held = false
-	_last_touch_team_id = -1
+	_note_last_touch(-1)
 	_offside_peer_ids.clear()
 	_delayed_offside_peer_ids.clear()
 	delayed_offside_team_id = -1
@@ -679,7 +687,7 @@ func apply_config(p_num_periods: int, p_period_duration: float, p_ot_enabled: bo
 func begin_faceoff_prep(dot_xz: Vector2 = GameRules.CENTER_ICE_DOT,
 		extra_prep_time: float = 0.0) -> void:
 	icing.reset()
-	_last_touch_team_id = -1
+	_note_last_touch(-1)
 	_offside_peer_ids.clear()
 	_delayed_offside_peer_ids.clear()
 	delayed_offside_team_id = -1

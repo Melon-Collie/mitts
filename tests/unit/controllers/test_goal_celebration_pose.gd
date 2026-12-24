@@ -227,3 +227,23 @@ func test_a_celebrating_bot_coasting_at_the_boards_stops_short_of_them() -> void
 	assert_gt(fastest_in, 0.0, "he reaches the boards")
 	assert_false(BoardWallRules.is_slam(fastest_in),
 			"no faster than his brace: %.2f m/s" % fastest_in)
+
+
+# The winners' celebration at the final horn runs under the movement lock, where
+# the live tick that ages the window and raises the stick never runs.
+func test_a_locked_tick_raises_the_stick_and_ages_the_window() -> void:
+	_spawn(SkaterController.new())
+	for _i: int in 30:
+		_tick()
+	var resting_blade: Vector3 = _skater.get_blade_position()
+	_controller.start_celebration(WINDOW_S, 0.5)
+	for _i: int in int(0.4 / DT):
+		_controller.tick_locked_celebration(DT)
+	assert_almost_eq(_skater.get_blade_position().y, resting_blade.y, 0.01,
+			"nothing is posed through the lead")
+	for _i: int in int((0.1 + WINDOW_S * 0.5) / DT):
+		_controller.tick_locked_celebration(DT)
+	assert_gt(_skater.get_blade_position().y, resting_blade.y + 0.5, "the stick is up")
+	for _i: int in int((WINDOW_S * 0.5 + 0.1) / DT):
+		_controller.tick_locked_celebration(DT)
+	assert_false(_controller.has_celebration_window(), "and the window closes on its own")

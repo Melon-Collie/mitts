@@ -269,6 +269,7 @@ func _step_tick(delta: float) -> void:
 		if tick_faceoff_approach(delta):
 			return
 		skater.velocity = Vector3.ZERO
+		tick_locked_celebration(delta)
 		if _blade_aim_allowed_in_lock() and _gatherer != null:
 			# FACEOFF_PREP: keep the stick alive so centers can pre-angle the draw
 			# during the countdown. We neutralize move_vector and the shot flags

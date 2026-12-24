@@ -291,6 +291,21 @@ func test_a_short_handed_team_may_ice_the_puck() -> void:
 	sm.check_icing_for_loose_puck(-30.0)
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 
+func test_a_puck_released_short_handed_is_not_iced_by_the_man_stepping_out() -> void:
+	sm.rule_set = GameRules.RuleSet.NHL
+	sm.set_short_handed_team(0)
+	sm.notify_puck_carried(0, 5.0)
+	sm.set_short_handed_team(-1)
+	sm.check_icing_for_loose_puck(-30.0)
+	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
+
+func test_a_puck_released_at_even_strength_is_iced_by_a_team_that_goes_short() -> void:
+	sm.rule_set = GameRules.RuleSet.NHL
+	sm.notify_puck_carried(0, 5.0)
+	sm.set_short_handed_team(0)
+	sm.check_icing_for_loose_puck(-30.0)
+	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
+
 func test_a_team_going_short_gives_the_other_a_power_play() -> void:
 	sm.set_short_handed_team(1)
 	assert_eq(sm.power_plays, [1, 0])

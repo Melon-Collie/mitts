@@ -76,13 +76,31 @@ func test_a_home_goal_is_cheered() -> void:
 	assert_gt(crowd._mood, 0.0)
 
 
+func test_a_reaction_comes_from_both_sides_of_the_building() -> void:
+	var crowd: CrowdAudioController = _crowd()
+	crowd.goal(HOME)
+	var near: AudioStreamPlayer = _sounding(crowd, Reaction.CHEER)[0]
+	var far: AudioStreamPlayer = crowd._far_voices[crowd._voices.find(near)]
+	assert_true(far.playing)
+	assert_ne(far.stream, near.stream, "another take, so the two sides are two crowds")
+	assert_ne(far.bus, near.bus)
+	for bus: StringName in [near.bus, far.bus]:
+		var idx: int = AudioServer.get_bus_index(bus)
+		assert_true(AudioServer.get_bus_effect(idx, 0) is AudioEffectPanner)
+		assert_eq(AudioServer.get_bus_send(idx), SoundManager.CROWD_BUS)
+	var room: int = AudioServer.get_bus_index(SoundManager.CROWD_BUS)
+	assert_true(AudioServer.get_bus_effect(room, 0) is AudioEffectReverb)
+	assert_eq(AudioServer.get_bus_send(room), &"Arena", "one slider is the building")
+
+
 func test_an_away_goal_is_groaned_at_under_a_pocket_of_cheering() -> void:
 	var crowd: CrowdAudioController = _crowd()
 	crowd.goal(AWAY)
 	assert_eq(_sounding(crowd, Reaction.GROAN).size(), 1)
 	var pocket: Array[AudioStreamPlayer] = _sounding(crowd, Reaction.CHEER)
 	assert_eq(pocket.size(), 1)
-	assert_almost_eq(pocket[0].volume_db, CrowdReactionRules.AWAY_POCKET_DB, 1e-4)
+	assert_almost_eq(pocket[0].volume_db,
+			CrowdReactionRules.AWAY_POCKET_DB - CrowdAudioController._PAIR_SUM_DB, 1e-4)
 	assert_lt(crowd._mood, 0.0)
 
 

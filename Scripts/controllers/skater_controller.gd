@@ -1219,8 +1219,8 @@ var _game_state_has_period_break: bool = false
 var _celebration_timer: float = 0.0
 var _celebration_total: float = 1.0
 var _celebration_lead: float = 0.0
-# Hops across the window: the knee bounce and the fist pump share them.
-const CELEBRATION_PUMPS: float = 3.0
+# Hops a second through the window: the knee bounce and the fist pump share them.
+const CELEBRATION_PUMPS_PER_S: float = 1.5
 
 # ── Faceoff / intro skate-in approach ─────────────────────────────────────────
 # During FACEOFF_PREP the skater glides from a start point (its bench for the
@@ -1290,6 +1290,19 @@ func end_celebration() -> void:
 	_ik.hold_free_hand(Vector3.ZERO, 0.0)
 
 
+# A movement-locked tick's share of a celebration (the winners' at the final
+# horn): the tick that ages the window and poses the stick never runs there.
+func tick_locked_celebration(delta: float) -> void:
+	if not has_celebration_window():
+		return
+	tick_celebration(delta)
+	if is_celebrating():
+		_shot_pose.apply_celebration_pose(_celebration_total - _celebration_timer,
+				_celebration_timer)
+	else:
+		_ik.hold_free_hand(Vector3.ZERO, 0.0)
+
+
 # The window is open: the pose is live.
 func is_celebrating() -> bool:
 	return _celebration_timer > 0.0 and _celebration_lead <= 0.0
@@ -1320,13 +1333,13 @@ func celebration_progress() -> float:
 	return 1.0 - _celebration_timer / _celebration_total
 
 
-# 0 standing to 1 at the bottom of a hop, CELEBRATION_PUMPS times across the
+# 0 standing to 1 at the bottom of a hop, a whole number of times across the
 # window: the gait's knee bounce and the pose's fist pump both ride it.
 func celebration_pump() -> float:
 	var progress: float = celebration_progress()
 	if progress <= 0.0:
 		return 0.0
-	return 0.5 - 0.5 * cos(progress * TAU * CELEBRATION_PUMPS)
+	return 0.5 - 0.5 * cos(progress * TAU * roundf(_celebration_total * CELEBRATION_PUMPS_PER_S))
 
 
 # Ages the celebration window, at physics rate on real ticks from both the

@@ -38,6 +38,8 @@ const SAVE_MIN_SPEED_M_S: float = 7.0
 const SAVE_FULL_SPEED_M_S: float = GameRules.DEFAULT_SLAPPER_POWER_MAX_M_S
 # The crowd rises for a hit from this hard up (SkaterVFX.check_intensity).
 const BIG_HIT_INTENSITY: float = 0.35
+# A penalty kill's clear draws what a routine save does.
+const PK_CLEAR_INTENSITY: float = 0.4
 # A scramble's second and third touches are one reaction.
 const REPEAT_GAP_S: float = 1.5
 
@@ -110,6 +112,12 @@ static func hit(hitter_team: int, intensity: float) -> Reaction:
 
 static func penalty(penalized_team: int) -> Reaction:
 	return Reaction.BOO if is_home(penalized_team) else Reaction.APPLAUSE
+
+
+# The building is behind its own penalty kill; the visitors' clear is nothing
+# to it.
+static func pk_clear(clearing_team: int) -> Reaction:
+	return Reaction.APPLAUSE if is_home(clearing_team) else Reaction.NONE
 
 
 # The horn at the end of a period or the game, on `home_margin` goals.
