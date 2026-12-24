@@ -28,6 +28,14 @@ var gate_time: float = INF
 # the carrier spent inside the blue line.
 var margin_at_gate: float = INF
 var worst_inside: float = INF
+# As the carrier crossed our blue line (never: unset): the ice between the two,
+# how far goal-side the defender was, his pace toward our net as a share of the
+# carrier's, and whether he had turned to skate.
+var crossed_line: bool = false
+var gap_at_line: float = INF
+var margin_at_line: float = INF
+var pace_share_at_line: float = 0.0
+var turned_at_line: bool = false
 
 
 static func gate_z() -> float:
@@ -67,6 +75,8 @@ static func run(path: Array[Vector3], speed: float, top_speed: float, secs: floa
 			margin = goal_side(car.pos, duel._skater(DEFENDER).pos)
 			if car.pos.z < -GameRules.BLUE_LINE_Z:
 				out.worst_inside = minf(out.worst_inside, margin)
+				if not out.crossed_line:
+					out._read_the_line(car, duel._skater(DEFENDER), margin)
 		if car.pos.z <= gate_z():
 			out.gate_pos = car.pos
 			out.gate_time = float(t + 1) * DT
@@ -74,3 +84,11 @@ static func run(path: Array[Vector3], speed: float, top_speed: float, secs: floa
 			return out
 	out.held = true
 	return out
+
+
+func _read_the_line(car: Object, def: Object, margin: float) -> void:
+	crossed_line = true
+	gap_at_line = car.pos.distance_to(def.pos)
+	margin_at_line = margin
+	pace_share_at_line = def.vel.z / minf(car.vel.z, -0.01)
+	turned_at_line = def.facing.y < 0.0

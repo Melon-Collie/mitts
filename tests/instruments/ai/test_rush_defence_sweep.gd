@@ -64,3 +64,43 @@ func test_report_a_defender_caught_flat_at_a_turnover() -> void:
 							Vector3(x, 0.0, 3.0 - depth), Vector3(0.0, 0.0, up), 4.0)]
 			gut.p(row)
 	assert_true(true)
+
+
+# The gap as the carrier crosses our line and at the tops of the circles: metres
+# between the two, how far goal-side the defender is, and whether he has turned
+# to skate (T) or faces the play (F).
+func _gap_at_the_line(c_pos: Vector3, c_speed: float, d_pos: Vector3) -> String:
+	var duel := Duel.new()
+	duel.add_skater(1, 0, c_pos, BotSkillProfile.hard(), Vector3(0.0, 0.0, -c_speed))
+	duel.add_skater(2, 1, d_pos, BotSkillProfile.hard(), Vector3.ZERO)
+	duel.start(1)
+	duel._skater(1).facing = Vector2(0.0, -1.0)
+	duel._skater(2).facing = Vector2(0.0, 1.0)
+	var out: String = ""
+	var marks: Array[float] = [-GameRules.BLUE_LINE_Z, -GameRules.BLUE_LINE_Z - 7.0]
+	var next: int = 0
+	for _t: int in int(8.0 / DT):
+		duel.step()
+		if duel.strips > 0 or duel.carrier_id != 1:
+			return out + " strip"
+		var car: Object = duel._skater(1)
+		var def: Object = duel._skater(2)
+		if car.pos.z <= marks[next]:
+			out += " %4.1f/%+5.1f%s" % [car.pos.distance_to(def.pos),
+					Race.goal_side(car.pos, def.pos), "T" if def.facing.y < 0.0 else "F"]
+			next += 1
+			if next == marks.size():
+				return out
+	return out + " stall"
+
+
+func test_report_the_gap_held_at_our_line() -> void:
+	gut.p("gap m / goal-side m, facing: at our line, then 7 m inside it")
+	for speed: float in [6.0, 7.5, 9.0]:
+		for runway: float in [10.0, 16.0, 24.0]:
+			var row: String = "  v%.1f %2.0f m runway :" % [speed, runway]
+			for lane: Array in [[0.0, 0.0], [-8.0, -3.0], [8.0, 8.0]]:
+				row += "  c%+2.0f/d%+2.0f%s" % [lane[0], lane[1], _gap_at_the_line(
+						Vector3(lane[0], 0.0, 4.0 + runway), speed, Vector3(lane[1], 0.0, 4.0))]
+			gut.p(row)
+	assert_true(true)
