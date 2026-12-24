@@ -540,15 +540,29 @@ class StubStrategy extends TeamStrategyView:
 
 
 func test_the_back_man_waits_for_him_on_our_line() -> void:
-	# A carrier coming up the middle at the red line: the ladder would put the
-	# stand out in the neutral zone. The back line does not go out to him.
-	var carrier := Vector3(2.0, 0.0, 0.0)
-	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, GameRules.BLUE_LINE_Z - 0.29),
-			[[10, 1, carrier, Vector3(0.0, 0.0, 3.0)]], 10)
-	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
+	# A carrier coming slowly up the middle short of the red line: the ladder
+	# would put the stand out in the neutral zone. The back line does not go out
+	# to him.
+	var d: RoleDecision = _on_the_line_against(-4.0, 3.0)
 	assert_almost_eq(OUR_NET_Z - d.target_position.z, AIRoleNeutralZone.line_depth_m(),
 			0.05, "the stand is on our line; got %s" % d.target_position)
 	assert_false(d.arrive_at_speed, "he stops on the line")
+
+
+func test_the_back_man_leaves_the_line_for_a_carrier_he_owes_his_pace() -> void:
+	# The same man, the carrier at the red line at full pace: standing, he is
+	# passed before he has built it.
+	var d: RoleDecision = _on_the_line_against(0.0, 9.0)
+	assert_gt(OUR_NET_Z - d.target_position.z, AIRoleNeutralZone.line_depth_m() + 1.0,
+			"the stand rides the carrier back off the line; got %s" % d.target_position)
+
+
+# A back man standing on our line, the carrier up the middle at `carrier_z`
+# coming at `pace`.
+func _on_the_line_against(carrier_z: float, pace: float) -> RoleDecision:
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, GameRules.BLUE_LINE_Z - 0.29),
+			[[10, 1, Vector3(2.0, 0.0, carrier_z), Vector3(0.0, 0.0, pace)]], 10)
+	return AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
 
 
 func test_the_line_stand_stays_inside_the_dots() -> void:
@@ -832,28 +846,39 @@ func test_a_step_up_on_a_stalled_carrier_may_attack() -> void:
 
 # ── A carrier gaining on him buys no step-up ─────────────────────────────────
 
-# A D 12 m goal-side of a carrier coming straight down the middle at 9 m/s,
-# backpedalling at `self_speed`.
+# A D 14 m off our net's far side of centre, backpedalling at `self_speed`, a
+# carrier coming straight down the middle from `carrier_z` at `pace`.
 const CAUGHT_SELF_Z: float = 14.0
 const CAUGHT_CARRIER_Z: float = 2.0
 const CAUGHT_PACE_M_S: float = 9.0
+const EARLY_PACE_M_S: float = 5.0
+const EARLY_CARRIER_Z: float = 0.0
 
-func _caught(self_speed: float) -> RoleDecision:
-	var carrier := Vector3(0.0, 0.0, CAUGHT_CARRIER_Z)
+func _caught(self_speed: float, carrier_z: float = CAUGHT_CARRIER_Z,
+		pace: float = CAUGHT_PACE_M_S) -> RoleDecision:
 	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, CAUGHT_SELF_Z),
-			[[10, 1, carrier, Vector3(0.0, 0.0, CAUGHT_PACE_M_S)]], 10,
+			[[10, 1, Vector3(0.0, 0.0, carrier_z), Vector3(0.0, 0.0, pace)]], 10,
 			AIRushRead.Numbers.DOWN_ONE)
 	ctx.self_velocity = Vector3(0.0, 0.0, self_speed)
 	return AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
 
 
-func test_a_defender_with_a_gap_retreats_no_slower_than_the_meet_asks() -> void:
-	var d: RoleDecision = _caught(2.0)
+func test_a_defender_with_depth_to_spare_retreats_no_slower_than_the_meet_asks() -> void:
+	var d: RoleDecision = _caught(2.0, EARLY_CARRIER_Z, EARLY_PACE_M_S)
 	assert_lt(d.advance_cap_m_s, 0.0, "a floor on the retreat, not a cap on the step")
 	var my_ice: float = OUR_NET_Z - CAUGHT_SELF_Z - AIRoleRushD.MEET_DEPTH_M
-	var his_ice: float = OUR_NET_Z - CAUGHT_CARRIER_Z - AIRoleRushD.MEET_CARRIER_M
-	assert_almost_eq(-d.advance_cap_m_s, CAUGHT_PACE_M_S * my_ice / his_ice, 0.01,
+	var his_ice: float = OUR_NET_Z - EARLY_CARRIER_Z - AIRoleRushD.MEET_CARRIER_M
+	assert_almost_eq(-d.advance_cap_m_s, EARLY_PACE_M_S * my_ice / his_ice, 0.01,
 			"the pace that has him at the meet depth as the carrier gets a stick off it")
+
+
+func test_a_defender_who_owes_the_carrier_his_pace_retreats_flat_out() -> void:
+	var early: RoleDecision = _caught(2.0, EARLY_CARRIER_Z, EARLY_PACE_M_S)
+	var owed: RoleDecision = _caught(2.0)
+	assert_lt(owed.advance_cap_m_s, early.advance_cap_m_s,
+			"a carrier who would gain all his spare depth is retreated from harder")
+	assert_gt(-owed.advance_cap_m_s, CAUGHT_PACE_M_S * 0.89,
+			"at his backpedal's top speed; got %.2f" % -owed.advance_cap_m_s)
 
 
 func test_at_the_carriers_pace_the_step_up_bound_is_back() -> void:

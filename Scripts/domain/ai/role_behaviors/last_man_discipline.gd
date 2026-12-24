@@ -38,6 +38,18 @@ static func may_hold_forward_stand(ctx: RoleContext, was_holding: bool,
 	return has_support_behind(ctx) or not _attacker_behind(ctx, stand, was_holding)
 
 
+# True when a station has lost its forward stand to their carrier coming at it
+# (may_hold_forward_stand's gap half) with nobody home behind it: it is the
+# carrier's last man, and a post to back off to is not a retreat at his pace.
+static func is_last_man_on_their_carrier(ctx: RoleContext, was_holding: bool,
+		stand: Vector3) -> bool:
+	var read: AIRushRead = ctx.rush_read
+	return read.is_live and read.carrier_peer != -1 \
+			and read.mode == AIRushRead.Mode.RUSH \
+			and _gap_shortfall_m(ctx, stand) > (0.0 if was_holding else -BEHIND_HOLD_EXTRA_M) \
+			and not has_support_behind(ctx)
+
+
 # How far inside the gap this body has to keep on their puck `stand` is, down
 # the puck's line to our net (negative: that far outside it, where holding gives
 # up nothing). The gap is the ladder's there plus the ground the puck's man

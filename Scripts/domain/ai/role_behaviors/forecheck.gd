@@ -93,6 +93,9 @@ static func decide_high(ctx: RoleContext) -> RoleDecision:
 		return d
 
 	var line_stand := Vector3(wall_x, 0.0, blue_z)
+	if AILastManDiscipline.is_last_man_on_their_carrier(
+			ctx, ctx.prev_held_forward_stand, line_stand):
+		return AIRoleRushD.decide_last_man(ctx)
 	# F3_HIGH (3v3 only) IS the team's back layer, so he retreats to the
 	# DEFENSEMAN's home post (as_back_layer).
 	d.target_position = AILastManDiscipline.offensive_station_target(

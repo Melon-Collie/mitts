@@ -71,6 +71,13 @@ static func _decide_off_carrier(ctx: RoleContext, slot: int) -> RoleDecision:
 	return AIRoleNeutralZone.decide_back_lane(ctx, ctx.strong_x)
 
 
+# The carrier's D's stand and route for a body that is not on the back line yet:
+# a forward station left as the last man on their carrier
+# (AILastManDiscipline.is_last_man_on_their_carrier).
+static func decide_last_man(ctx: RoleContext) -> RoleDecision:
+	return _decide_d1(ctx)
+
+
 # ── The carrier's D (BACK_STRONG, or BACK_MID by election) ─────────────────────
 
 # `bracket`: ±1 while the carrier has not picked a side of the pair
@@ -133,6 +140,7 @@ static func _decide_d1(ctx: RoleContext, bracket: float = 0.0,
 			- AIRoleNeutralZone.line_depth_m()
 	var holding_line: bool = line_stand.is_finite() and off_line <= stick_m(ctx) \
 			and not is_stalled(ctx, ap, cushion) \
+			and not _pace_is_owed(ctx, ap, false) \
 			and (off_line >= -stick_m(ctx)
 					or AIBackLineStands.set_on_line_in_time(ctx, ap, line_stand, standing_stand))
 	if holding_line:
@@ -366,6 +374,19 @@ static func _meet_pace(ctx: RoleContext, ap: AICarrierApproach) -> float:
 	return ap.closing * minf(my_ice / his_ice, 1.0)
 
 
+# Speed first: true while the carrier would gain, on the retreat this body
+# skates (`forward`: turned to skate, else backpedalling) from the pace it has
+# now, all the depth it holds past the ladder's gap. From then every stride is
+# owed to matching him; sooner, the depth still buys the time to build it.
+static func _pace_is_owed(ctx: RoleContext, ap: AICarrierApproach, forward: bool) -> bool:
+	var threat: int = ctx.rush_read.carrier_peer if ctx.rush_read != null else -1
+	var gains: Vector2 = retreat_gains(ctx, ap.dir_net, ap.carrier_vel, ap.net_dist,
+			threat, RETREAT_FINISH_M)
+	var spare: float = _depth_along(ctx, ap.carrier_pos, ap.dir_net) \
+			- ladder_gap_m(ap.carrier_pos, ctx.own_goal_dir, stick_m(ctx), 0.0)
+	return (gains.y if forward else gains.x) >= spare
+
+
 # Bounds a ridden stand's step toward the carrier, set with the retreat floor:
 # no more speed up-ice than the defender can still turn into the carrier's pace
 # before the carrier eats the depth he holds past `gap`
@@ -381,7 +402,8 @@ static func set_advance_cap(ctx: RoleContext, ap: AICarrierApproach,
 		return
 	var undraped: bool = d.retreat_floor_radius_m > RETREAT_FINISH_M
 	if may_give_ice and undraped and ap.closing >= GAP_UP_CLOSING_M_S:
-		var least: float = _meet_pace(ctx, ap)
+		var least: float = retreat_max_speed(ctx, d.face_travel) \
+				if _pace_is_owed(ctx, ap, d.face_travel) else _meet_pace(ctx, ap)
 		if least > 0.0 and ctx.self_velocity.x * ap.dir_net.x \
 				+ ctx.self_velocity.z * ap.dir_net.z < least:
 			d.advance_cap_m_s = -minf(least, retreat_max_speed(ctx, d.face_travel))
