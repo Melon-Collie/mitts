@@ -269,7 +269,7 @@ Lower layers never reach up (CLAUDE.md → *Layer Architecture*).
   only an id that is a feat puck.
 
 **Infrastructure and UI:**
-- The Trophy Case screen (`TrophyCaseScreen`), beside Career on the side menu:
+- The Trophy Case (`TrophyCaseTab`), the third tab of the Career screen:
   one list of pucks in catalogue order, each card showing what earns it (its
   description, its tiers, or a combo's prerequisite pucks, each ticked when
   earned) and what it unlocks (`TrophyCopy.unlock_lines`).

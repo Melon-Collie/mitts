@@ -39,7 +39,9 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_player_pose", "stage": _STAGE_FREE_PLAY, "open": "_open_player_pose", "arg": PlayerPoseRows.Moment.STAR},
 	{"name": "side_tournament_setup", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tournament_new_pressed"},
 	{"name": "side_career", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_career_pressed"},
-	{"name": "side_trophy_case", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_trophy_case_pressed"},
+	{"name": "side_career_totals", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 0},
+	{"name": "side_career_games", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 1},
+	{"name": "side_career_trophies", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 2},
 	{"name": "side_tutorials", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tutorial_pressed"},
 	{"name": "side_drills", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_drills_pressed"},
 	{"name": "side_options", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_options_pressed"},
@@ -659,6 +661,18 @@ func _close_side_menu() -> void:
 		_fail("free play has no SideMenu")
 		return
 	side.close()
+
+
+# The career screen on one tab, with a made-up career in it.
+func _open_career(tab: int) -> void:
+	_open_side_menu("_on_career_pressed")
+	var screen: CareerStatsScreen = _find(get_tree().current_scene, CareerStatsScreen) \
+			as CareerStatsScreen
+	if screen == null:
+		_fail("the side menu has no CareerStatsScreen")
+		return
+	CareerSample.fill(screen)
+	screen.call("_activate", tab)
 
 
 func _open_player_region(region: int) -> void:

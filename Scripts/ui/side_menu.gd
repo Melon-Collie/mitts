@@ -43,7 +43,6 @@ var _tournament_replace_confirm: ConfirmDialog = null
 # The setup popup's draft, held while the replace confirm is up.
 var _pending_tournament: TournamentState = null
 var _career_screen: CareerStatsScreen = null
-var _trophy_case: TrophyCaseScreen = null
 var _options_container: Control = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
@@ -72,7 +71,7 @@ func _wire_focus_wall() -> void:
 
 
 func _screens() -> Array[Control]:
-	return [_options_container, _player_popup, _tournament_setup, _career_screen, _trophy_case]
+	return [_options_container, _player_popup, _tournament_setup, _career_screen]
 
 
 func _dialogs() -> Array[CanvasLayer]:
@@ -210,11 +209,9 @@ func _build_panel() -> void:
 	_tutorial_row = _add_row(column, tr(&"MENU_TUTORIAL"), SideMenuRow.Rank.MAIN,
 			_on_tutorial_pressed)
 	_add_row(column, tr(&"MENU_DRILLS"), SideMenuRow.Rank.MAIN, _on_drills_pressed)
-	# Career hosts both the Supabase-backed stats tabs and the local Replays
-	# tab, so the row is never gated — the stats tabs surface their own
-	# stat-sharing notice, while replays always work.
+	# Never gated: the totals carry their own stat-sharing notice, while replays
+	# and the trophy case always work.
 	_add_row(column, tr(&"MENU_CAREER"), SideMenuRow.Rank.MAIN, _on_career_pressed)
-	_add_row(column, tr(&"MENU_TROPHY_CASE"), SideMenuRow.Rank.MAIN, _on_trophy_case_pressed)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -426,8 +423,6 @@ func _build_popups() -> void:
 
 	_career_screen = CareerStatsScreen.new()
 	add_child(_career_screen)
-	_trophy_case = TrophyCaseScreen.new()
-	add_child(_trophy_case)
 	_build_options_overlay()
 
 	# The dialogs hand focus back themselves.
@@ -572,10 +567,6 @@ func _launch_drill(id: String) -> void:
 
 func _on_career_pressed() -> void:
 	_career_screen.open()
-
-
-func _on_trophy_case_pressed() -> void:
-	_trophy_case.open()
 
 
 func _on_options_pressed() -> void:

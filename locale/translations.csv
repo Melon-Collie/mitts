@@ -482,7 +482,6 @@ PUCK_CUSTOM_BUILD_DESC,Edit your player's build.,Edita el físico de tu jugador.
 PUCK_PLAY_WITH_BUUKIE,Buukie's Buddy,Colega de Buukie
 PUCK_PLAY_WITH_BUUKIE_DESC,Play an online game with Buukie.,Juega un partido online con Buukie.
 MENU_TROPHY_CASE,Trophy Case,Vitrina
-TROPHY_CASE_TITLE,TROPHY CASE,VITRINA
 TROPHY_PROGRESS,%d / %d,%d / %d
 TROPHY_LADDER_DONE,Every tier earned,Todos los niveles conseguidos
 TROPHY_EARNED_ON,Earned %s,Conseguido el %s
@@ -498,7 +497,7 @@ TROPHY_TIER_4,IV,IV
 TROPHY_TIER_5,V,V
 TROPHY_NEEDS_STEAM,Career pucks count through Steam. Launch Mitts from Steam to track them.,Los discos de carrera se cuentan a través de Steam. Abre Mitts desde Steam para seguirlos.
 TOAST_GAME_PUCK,GAME PUCK · %s,DISCO · %s
-TROPHY_SUMMARY,%d / %d game pucks,%d / %d discos
+TROPHY_OF_TOTAL,OF %d GAME PUCKS,DE %d DISCOS
 TROPHY_REQUIREMENT_PROGRESS,%s  ·  %d / %d,%s  ·  %d / %d
 TITLE_POWER_FORWARD,Power Forward,Delantero de potencia
 TITLE_SHUTDOWN,Shutdown,Cerrojo
@@ -674,3 +673,56 @@ JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,
 JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj
 JOIN_LOADING,Loading,Cargando
 MENU_CLOSE_KEY,ESC,ESC
+CAREER_TAB_TOTALS,Totals,Totales
+CAREER_TAB_GAMES,Games,Partidos
+CAREER_LOADING,Loading…,Cargando…
+CAREER_NEEDS_SHARING,Career totals need stat sharing.\nTurn on Share Gameplay Stats in Options → Gameplay.,Los totales necesitan que compartas tus estadísticas.\nActiva Share Gameplay Stats en Opciones → Gameplay.
+CAREER_NEEDS_STEAM,Sign in to Steam to see your career totals.,Inicia sesión en Steam para ver tus totales.
+CAREER_NO_TOTALS,No games recorded yet.,Aún no hay partidos registrados.
+CAREER_NO_GAMES,"No games yet. Play a match, online or against bots, to fill this list.","Aún no hay partidos. Juega uno, online o contra bots, para llenar esta lista."
+CAREER_NO_GOALS,No goals recorded yet,Aún no hay goles registrados
+CAREER_SUMMARY,Games: %s · On ice: %s,Partidos: %s · En el hielo: %s
+CAREER_ALL_MODES,All modes,Todos los modos
+CAREER_POINTS,Points,Puntos
+CAREER_GOALS,Goals,Goles
+CAREER_ASSISTS,Assists,Asistencias
+CAREER_RECORD,Record,Balance
+CAREER_P60,Points / 60,Puntos / 60
+CAREER_GROUP_SCORING,Scoring,Anotación
+CAREER_GROUP_CHANCES,Chances,Ocasiones
+CAREER_GROUP_TWO_WAY,Two-way,Dos direcciones
+CAREER_GROUP_PHYSICAL,Physical,Juego físico
+CAREER_SOG,Shots on goal,Tiros a puerta
+CAREER_SHOOTING_PCT,Shooting %,% de tiro
+CAREER_G60,Goals / 60,Goles / 60
+CAREER_A60,Assists / 60,Asistencias / 60
+CAREER_CORSI,Shot attempts (Corsi),Intentos de tiro (Corsi)
+CAREER_FENWICK,Fenwick,Fenwick
+CAREER_XG,Expected goals,Goles esperados
+CAREER_GAX,Goals above expected,Goles sobre lo esperado
+CAREER_XGF_PCT,xGF %,% de xGF
+CAREER_PDO,PDO,PDO
+CAREER_PLUS_MINUS,+/-,+/-
+CAREER_TAKEAWAYS,Takeaways,Recuperaciones
+CAREER_GIVEAWAYS,Giveaways,Pérdidas
+CAREER_FACEOFF_PCT,Faceoff %,% de saques
+CAREER_HITS,Hits,Cargas
+CAREER_HITS_TAKEN,Hits taken,Cargas recibidas
+CAREER_BLOCKS,Shots blocked,Tiros bloqueados
+CAREER_GOAL_MAP,Goal Map,Mapa de goles
+CAREER_MAP_NOTE,Offensive zone. Brighter means more goals.,Zona ofensiva. Más brillo significa más goles.
+CAREER_MAP_NOTE_OUTSIDE,Offensive zone. Brighter means more goals. From outside: %d.,Zona ofensiva. Más brillo significa más goles. Desde fuera: %d.
+CAREER_RESULT_WIN,W,V
+CAREER_RESULT_LOSS,L,D
+CAREER_RESULT_DRAW,T,E
+CAREER_OVERTIME,OT,PR
+CAREER_HOME,HOME,LOCAL
+CAREER_AWAY,AWAY,VISIT.
+CAREER_LOCAL,replay only,solo repetición
+CAREER_LOCAL_REPLAY,Local replay,Repetición local
+CAREER_YOU_LINE,YOU · %dG %dA · %d SOG,TÚ · %dG %dA · %d TP
+CAREER_WATCH,Watch Replay,Ver repetición
+CAREER_WATCH_MISSING,Replay not on this computer,La repetición no está en este equipo
+CAREER_ANALYTICS,Analytics,Analíticas
+CAREER_ANALYTICS_MISSING,No shots were logged for this game,No se registraron tiros en este partido
+CAREER_ANALYTICS_LABEL,%s · replayed from the game's shot log,%s · reconstruido del registro de tiros

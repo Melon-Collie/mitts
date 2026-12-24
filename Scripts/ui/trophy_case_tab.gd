@@ -1,10 +1,11 @@
-class_name TrophyCaseScreen extends Control
+class_name TrophyCaseTab
+extends VBoxContainer
 
-# The Trophy Case (docs/game-pucks-plan.md): every Game Puck, in catalogue
-# order, one card each showing what earns it — its description, a ladder's
-# tiers, or a combo's prerequisite pucks ticked as they are earned — and what it
-# unlocks. Read-only — it shows what TrophyService and the Steam counters
-# already hold, rebuilt on open.
+# The Trophy Case (docs/game-pucks-plan.md): how many Game Pucks are earned,
+# then every one, in catalogue order, one card each showing what earns it — its
+# description, a ladder's tiers, or a combo's prerequisite pucks ticked as they
+# are earned — and what it unlocks. Read-only: it shows what TrophyService and
+# the Steam counters already hold.
 
 const _CARD_WIDTH: float = 290.0
 const _SCROLL_STEP_PX: int = 90
@@ -12,118 +13,102 @@ const _EARNED := MenuStyle.GOLD
 const _CHECK: String = "✓"
 const _OPEN: String = "○"
 
-var _body: VBoxContainer = null
 var _scroll: ScrollContainer = null
-var _summary: Label = null
-var _close_btn: Button = null
+var _cards: HFlowContainer = null
+var _count: Label = null
+var _of: Label = null
+var _bar: _Bar = null
+var _steam_note: Label = null
+var _earned: int = 0
+var _total: int = 0
 
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-
-	var overlay := ColorRect.new()
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.color = Color(0.024, 0.039, 0.071, 0.96)
-	add_child(overlay)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 56)
-	margin.add_theme_constant_override("margin_right", 56)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 22)
-	add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	margin.add_child(vbox)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	vbox.add_child(head)
-	head.add_child(_label(tr(&"TROPHY_CASE_TITLE"), 30, MenuStyle.BROADCAST_CREAM, true))
-	_summary = _label("", 13, MenuStyle.TEXT_MUTED, false)
-	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	head.add_child(_summary)
-	_close_btn = MenuStyle.close_button()
-	_close_btn.pressed.connect(hide)
-	SoundManager.wire_button(_close_btn)
-	head.add_child(_close_btn)
+func _init() -> void:
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_theme_constant_override(&"separation", 16)
+	var summary := HBoxContainer.new()
+	summary.add_theme_constant_override(&"separation", 16)
+	add_child(summary)
+	_count = _label("", 52, _EARNED, true)
+	summary.add_child(_count)
+	_of = _label("", 20, MenuStyle.TEXT_BODY, true)
+	summary.add_child(_of)
+	_bar = _Bar.new(14.0)
+	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	summary.add_child(_bar)
+	_steam_note = _label(tr(&"TROPHY_NEEDS_STEAM"), 14, MenuStyle.TEXT_DIM, false)
+	add_child(_steam_note)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(_scroll)
-	_body = VBoxContainer.new()
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.add_theme_constant_override("separation", 12)
-	_scroll.add_child(_body)
+	_scroll.focus_mode = Control.FOCUS_ALL
+	add_child(_scroll)
+	_cards = HFlowContainer.new()
+	_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cards.add_theme_constant_override(&"h_separation", 12)
+	_cards.add_theme_constant_override(&"v_separation", 12)
+	_scroll.add_child(_cards)
 
-	hide()
 
-
-func open() -> void:
+func refresh() -> void:
 	var ledger: TrophyLedger = PlayerPrefs.trophy_ledger
 	if TrophyService.import_steam_unlocks(ledger):
 		PlayerPrefs.save()
-	_rebuild(SteamStatRecorder.new().totals(), ledger)
+	_steam_note.visible = not SteamManager.is_available
+	show_trophies(SteamStatRecorder.new().totals(), ledger)
 	_scroll.scroll_vertical = 0
-	show()
-	if ControllerNav.active():
-		_close_btn.grab_focus()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+func tally() -> String:
+	return tr(&"TROPHY_PROGRESS") % [_earned, _total]
+
+
+# Nothing here takes focus but the list, so up and down scroll it while it has
+# the pad, and the pad leaves it upward from the top. Read here because pad
+# buttons never reach a plain Control's gui_input.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
 		return
-	if event.is_action_pressed(&"ui_cancel"):
-		hide()
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"ui_down", true):
+	var held: Control = ControllerNav.focus_owner(self)
+	if held != null and held != _scroll:
+		return
+	if event.is_action_pressed(&"ui_down", true):
 		_scroll.scroll_vertical += _SCROLL_STEP_PX
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"ui_up", true):
+	elif event.is_action_pressed(&"ui_up", true) and _scroll.scroll_vertical > 0:
 		_scroll.scroll_vertical -= _SCROLL_STEP_PX
-		get_viewport().set_input_as_handled()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
-func _rebuild(totals: Dictionary, ledger: TrophyLedger) -> void:
-	for child: Node in _body.get_children():
-		_body.remove_child(child)
+func show_trophies(totals: Dictionary, ledger: TrophyLedger) -> void:
+	for child: Node in _cards.get_children():
+		_cards.remove_child(child)
 		child.queue_free()
-	if not SteamManager.is_available:
-		var note := _label(tr(&"TROPHY_NEEDS_STEAM"), 13, MenuStyle.TEXT_DIM, false)
-		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_body.add_child(note)
-
-	var cards := HFlowContainer.new()
-	cards.add_theme_constant_override("h_separation", 12)
-	cards.add_theme_constant_override("v_separation", 12)
-	_body.add_child(cards)
-
-	var earned: int = 0
-	var total: int = 0
+	_earned = 0
+	_total = 0
 	for entry: Dictionary in GamePucks.ALL:
 		var id: String = entry["id"]
 		if GamePucks.is_ladder(entry):
 			var reached: int = GamePuckRules.tiers_reached(entry, totals)
-			earned += reached
-			total += GamePucks.tiers_of(entry).size()
-			cards.add_child(_ladder_card(entry, totals, reached))
+			_earned += reached
+			_total += GamePucks.tiers_of(entry).size()
+			_cards.add_child(_ladder_card(entry, totals, reached))
 			continue
-		total += 1
+		_total += 1
 		if GamePucks.is_combo(entry):
 			if GamePuckRules.requirement_met(id, totals, ledger):
-				earned += 1
-			cards.add_child(_combo_card(entry, totals, ledger))
+				_earned += 1
+			_cards.add_child(_combo_card(entry, totals, ledger))
 		else:
 			if ledger.has(id):
-				earned += 1
-			cards.add_child(_puck_card(entry, ledger))
-	_summary.text = tr(&"TROPHY_SUMMARY") % [earned, total]
+				_earned += 1
+			_cards.add_child(_puck_card(entry, ledger))
+	_count.text = str(_earned)
+	_of.text = tr(&"TROPHY_OF_TOTAL") % _total
+	_bar.set_filled(float(_earned) / float(_total))
 
 
 func _combo_card(entry: Dictionary, totals: Dictionary, ledger: TrophyLedger) -> Control:
@@ -157,17 +142,21 @@ func _ladder_card(entry: Dictionary, totals: Dictionary, reached: int) -> Contro
 	var field: String = String((entry["cond"] as Dictionary)["field"])
 	var value: int = GamePuckRules.counter(totals, field)
 	var head := HBoxContainer.new()
-	head.add_child(_label(TrophyCopy.puck_name(id).to_upper(), 18, MenuStyle.BROADCAST_CREAM, true))
-	var count := _label(str(value), 22, _EARNED if reached > 0 else MenuStyle.TEXT_DIM, true)
+	head.add_child(_label(TrophyCopy.puck_name(id).to_upper(), 20, MenuStyle.BROADCAST_CREAM, true))
+	var count := _label(str(value), 28, _EARNED if reached > 0 else MenuStyle.TEXT_DIM, true)
 	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(count)
 	col.add_child(head)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 14)
 	for i: int in tiers.size():
 		row.add_child(_tier_mark(tiers[i], i < reached))
 	col.add_child(row)
+	if not done:
+		var bar := _Bar.new(5.0)
+		bar.set_filled(float(value) / float(tiers[reached]))
+		col.add_child(bar)
 	var next: String = tr(&"TROPHY_LADDER_DONE") if done \
 			else TrophyCopy.puck_desc(id, tiers[reached])
 	col.add_child(_label(next, 13, _EARNED if done else MenuStyle.TEXT_DIM, false))
@@ -205,7 +194,7 @@ func _head(text: String, has_it: bool) -> HBoxContainer:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	head.add_child(_PuckMark.new(has_it))
-	head.add_child(_label(text, 16, _EARNED if has_it else MenuStyle.BROADCAST_CREAM, true))
+	head.add_child(_label(text.to_upper(), 18, _EARNED if has_it else MenuStyle.BROADCAST_CREAM, true))
 	return head
 
 
@@ -229,17 +218,19 @@ func _tier_mark(target: int, reached: bool) -> Control:
 	return col
 
 
-# A broadcast panel holding a column; returns the column; the panel is its
-# parent.
+# A panel holding a column, with a gold edge when earned; returns the column, and
+# the panel is its parent.
 func _card(lit: bool) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(_CARD_WIDTH, 0)
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.BROADCAST_BG
-	style.set_corner_radius_all(8)
-	style.set_border_width_all(1)
-	style.border_color = _EARNED if lit else MenuStyle.BROADCAST_SEP
+	style.bg_color = MenuStyle.SURFACE_ELEV if lit else MenuStyle.BROADCAST_BG
+	style.set_corner_radius_all(4)
+	style.border_width_left = 5
+	style.border_color = _EARNED if lit else MenuStyle.TEXT_SEP
 	style.set_content_margin_all(14)
+	style.content_margin_left = 18.0
 	panel.add_theme_stylebox_override("panel", style)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -258,7 +249,7 @@ func _label(text: String, font_size: int, color: Color, display: bool) -> Label:
 
 # A puck seen from above: a filled disc when earned, a ring when not.
 class _PuckMark extends Control:
-	const RADIUS: float = 9.0
+	const RADIUS: float = 11.0
 	var _earned: bool = false
 
 	func _init(earned: bool) -> void:
@@ -273,3 +264,20 @@ class _PuckMark extends Control:
 			draw_arc(c, RADIUS * 0.62, 0.0, TAU, 24, Color(0, 0, 0, 0.25), 1.5, true)
 		else:
 			draw_arc(c, RADIUS, 0.0, TAU, 32, MenuStyle.TEXT_MUTED, 1.5, true)
+
+
+# How far along something is: a gold run in a dark track.
+class _Bar extends Control:
+	var _filled: float = 0.0
+
+	func _init(height: float) -> void:
+		custom_minimum_size.y = height
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_filled(filled: float) -> void:
+		_filled = clampf(filled, 0.0, 1.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), MenuStyle.TEXT_SEP)
+		draw_rect(Rect2(Vector2.ZERO, Vector2(size.x * _filled, size.y)), MenuStyle.GOLD)

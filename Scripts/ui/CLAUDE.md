@@ -167,6 +167,12 @@ row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), whose choices are
 `MenuPlate`s, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
 
+**The career screen is a shell over three tabs.** `CareerStatsScreen` owns the
+club banner and which tab is up; `CareerTotalsTab`, `CareerGamesTab` and
+`TrophyCaseTab` each own their page, refresh when the screen opens and say for
+themselves why they are empty. A past game is read once, into a `CareerGame`
+(backend row, replay file or both), and drawn from that by a `CareerGameCard`.
+
 **The lobby's UI keeps the middle of the ice clear.** `LobbyManager` owns the
 session (seats, votes, readiness) and tells its parts what to draw: a
 `LobbyRosterColumn` down each side, on the half its team skates; the `LobbyBar`

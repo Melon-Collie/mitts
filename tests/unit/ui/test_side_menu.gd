@@ -63,7 +63,7 @@ func test_the_panel_ends_its_slide_at_the_edge() -> void:
 
 func test_escape_closes_each_popup_before_the_menu() -> void:
 	for handler: String in ["_on_play_pressed", "_on_tutorial_pressed", "_on_drills_pressed",
-			"_on_career_pressed", "_on_trophy_case_pressed", "_on_options_pressed",
+			"_on_career_pressed", "_on_options_pressed",
 			"_on_exit_pressed", "_on_tournament_new_pressed"]:
 		_menu.call(handler)
 		assert_true(_is_walled(), "%s leaves the rows reachable" % handler)

@@ -52,7 +52,6 @@ const _GRANDFATHERED: Dictionary[String, int] = {
 	"res://Scripts/ui/boot.gd": 7,
 	"res://Scripts/ui/bug_report_dialog.gd": 10,
 	"res://Scripts/ui/camera_director.gd": 4,
-	"res://Scripts/ui/career_stats_screen.gd": 41,
 	"res://Scripts/ui/confirm_dialog.gd": 2,
 	"res://Scripts/ui/controller_glyphs.gd": 18,
 	"res://Scripts/ui/controller_keyboard.gd": 5,

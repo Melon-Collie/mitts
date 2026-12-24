@@ -7,7 +7,6 @@ extends SideMenuItem
 
 const _HEIGHT: float = 188.0
 const _CREST_PX: float = 250.0
-const _CREST_OFF_EDGE: float = 0.3
 const _CREST_REST_ALPHA: float = 0.32
 const _CREST_LIT_ALPHA: float = 0.6
 const _STRIPE_PX: float = 6.0
@@ -18,9 +17,7 @@ const _DETAIL_SIZE: int = 14
 const _EDIT_PX: float = 16.0
 const _EDIT_REST_ALPHA: float = 0.75
 
-var _base: ColorRect = null
-var _stripe: ColorRect = null
-var _crest: ClubCrest = null
+var _banner: ClubBanner = null
 var _number: Label = null
 var _name: Label = null
 var _detail: Label = null
@@ -30,30 +27,10 @@ var _edit: HBoxContainer = null
 func _init() -> void:
 	super()
 	custom_minimum_size.y = _HEIGHT
-	clip_contents = true
 
-	_base = ColorRect.new()
-	_base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_base)
-
-	_crest = ClubCrest.new(_CREST_PX)
-	_crest.anchor_left = 1.0
-	_crest.anchor_right = 1.0
-	_crest.anchor_top = 0.5
-	_crest.anchor_bottom = 0.5
-	_crest.offset_left = -_CREST_PX * (1.0 - _CREST_OFF_EDGE)
-	_crest.offset_right = _CREST_PX * _CREST_OFF_EDGE
-	_crest.offset_top = -_CREST_PX * 0.5
-	_crest.offset_bottom = _CREST_PX * 0.5
-	_crest.modulate.a = _CREST_REST_ALPHA
-	add_child(_crest)
-
-	_stripe = ColorRect.new()
-	_stripe.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_stripe.offset_top = -_STRIPE_PX
-	_stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_stripe)
+	_banner = ClubBanner.new(_CREST_PX, _STRIPE_PX, _CREST_REST_ALPHA)
+	_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_banner)
 
 	var lines: VBoxContainer = LobbyRosterRow.column()
 	lines.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -83,27 +60,30 @@ func _init() -> void:
 
 
 func show_player(draft: PlayerDraft) -> void:
-	var colors: Dictionary = TeamColorRegistry.get_ui_colors(draft.color_slot, 0)
-	var ink: Color = colors["text"]
-	_base.color = colors["base"]
-	_stripe.color = colors["stripe"]
-	_crest.set_club(draft.color_slot)
+	_banner.set_club(draft.color_slot)
+	var ink: Color = _banner.ink()
 	for label: Label in [_number, _name, _detail]:
 		label.add_theme_color_override(&"font_color", ink)
 	_edit.modulate = Color(ink, _edit.modulate.a)
 	_number.text = str(draft.jersey_number)
 	_name.text = draft.player_name.to_upper()
 	_fit_name()
-	_detail.text = "%s · %s" % [PlayerRules.position_name(draft.position),
-			tr(&"MENU_SHOOTS_LEFT") if draft.is_left_handed else tr(&"MENU_SHOOTS_RIGHT")]
+	_detail.text = detail_line(draft)
+
+
+# Position, shooting side and the title worn, if any.
+static func detail_line(draft: PlayerDraft) -> String:
+	var line: String = "%s · %s" % [PlayerRules.position_name(draft.position),
+			TrophyCopy.t(&"MENU_SHOOTS_LEFT" if draft.is_left_handed else &"MENU_SHOOTS_RIGHT")]
 	if Titles.is_known(draft.title_id):
-		_detail.text += " · " + TrophyCopy.title_name(draft.title_id)
+		line += " · " + TrophyCopy.title_name(draft.title_id)
+	return line
 
 
 func _tween_light(tween: Tween, lit: bool) -> void:
-	tween.tween_property(_crest, "modulate:a",
+	tween.tween_property(_banner.crest, "modulate:a",
 			_CREST_LIT_ALPHA if lit else _CREST_REST_ALPHA, _LIGHT_S)
-	tween.tween_property(_stripe, "offset_top",
+	tween.tween_property(_banner.stripe, "offset_top",
 			-_STRIPE_LIT_PX if lit else -_STRIPE_PX, _LIGHT_S)
 	tween.tween_property(_edit, "modulate:a", 1.0 if lit else _EDIT_REST_ALPHA, _LIGHT_S)
 

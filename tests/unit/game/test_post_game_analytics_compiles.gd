@@ -18,11 +18,3 @@ func test_game_over_popup_compiles() -> void:
 	# Carries the Analytics button that opens the screen above.
 	var gd: GDScript = load("res://Scripts/ui/game_over_popup.gd")
 	assert_not_null(gd, "game_over_popup.gd failed to compile")
-
-
-func test_career_stats_screen_compiles() -> void:
-	# Same shape: nested CareerHeatMap / HeatRamp Controls with _draw overrides,
-	# and the legend swatch reaches across into the map's ramp constants — all
-	# runtime-only failures otherwise.
-	var gd: GDScript = load("res://Scripts/ui/career_stats_screen.gd")
-	assert_not_null(gd, "career_stats_screen.gd failed to compile")
