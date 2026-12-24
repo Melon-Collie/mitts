@@ -2,7 +2,6 @@ class_name SkaterVFX
 extends Node3D
 
 const TRAIL_MIN_SPEED: float = 0.5
-const SPEED_LINE_MIN_SPEED: float = 5.5
 
 # Hockey stop: a forward snowplow fan, thrown while braking above this speed.
 const STOP_MIN_SPEED: float = 2.5
@@ -22,19 +21,13 @@ const ACCEL_SPRAY_MIN_SPEED: float = 0.8   # standing-start scuffle stays quiet
 
 # Body-check feedback scales with hit strength (the impact_force = weight x
 # closing-speed the signal carries), normalized 0..1 between a light bump and a
-# big hit. Burst size/velocity read this so a freight-train check throws bigger,
-# faster debris than a glancing bump.
+# big hit.
 const _CHECK_FORCE_MIN: float = HitRules.MIN_HIT_IMPULSE  # a glancing bump — the bar to register at all
-const _CHECK_FORCE_REF: float = 14.0  # a hard head-on mutual collision — the top of the burst ramp
-# Burst particle budget at the low/high end of the intensity range.
-const _CHECK_BURST_AMOUNT_MIN: int = 10
-const _CHECK_BURST_AMOUNT_MAX: int = 30
-const _CHECK_BURST_VEL_MIN: float = 2.5   # initial_velocity_max at a light hit
-const _CHECK_BURST_VEL_MAX: float = 9.0   # initial_velocity_max at a full hit
+const _CHECK_FORCE_REF: float = 14.0  # a hard head-on mutual collision — the top of the intensity ramp
 
 # --- Body-check SOUND: reserved for hits with real weight behind them ---------
-# The impact BURST fires for every credited check; the THUD is gated harder and
-# rides its OWN curve, so an incidental bump or a board rub — two committed
+# The thud is gated harder than check_intensity and rides its OWN curve, so an
+# incidental bump or a board rub — two committed
 # bodies grinding without a real collision behind them — makes no sound at all
 # and the hit audio can't machine-gun through a scrum. Both ends are in
 # impact_force (weight × closing-speed) units, the scale HitRules' landmarks own.
@@ -78,8 +71,6 @@ var _blade_trail_particles: Array[GPUParticles3D] = []
 var _stop_spray_emitter: CPUParticles3D = null  # forward fan spray on brake
 var _accel_spray_emitter: CPUParticles3D = null  # backward chips on a hard push
 var _accel_fwd_avg: float = 0.0
-var _speed_lines: CPUParticles3D = null
-var _body_check_burst: CPUParticles3D = null
 var _prev_pos: Vector3 = Vector3.ZERO
 var _prev_vel: Vector3 = Vector3.ZERO
 # Edge-trigger for the measurement freeze, so emitters are silenced once on the
@@ -108,13 +99,6 @@ func _ready() -> void:
 	_accel_spray_emitter = _make_accel_spray_emitter()
 	add_child(_accel_spray_emitter)
 
-	_speed_lines = _make_speed_lines_emitter()
-	_speed_lines.position = Vector3(0.0, 0.3, 0.0)
-	add_child(_speed_lines)
-
-	_body_check_burst = _make_body_check_emitter()
-	add_child(_body_check_burst)
-
 	var skater: Skater = get_parent() as Skater
 	if skater != null:
 		var spray := BladeSprayVFX.new()
@@ -136,7 +120,6 @@ func _process(delta: float) -> void:
 			_set_blade_trails_emitting(false)
 			_stop_spray_emitter.emitting = false
 			_accel_spray_emitter.emitting = false
-			_speed_lines.emitting = false
 		return
 	_frozen = false
 	var skater: Skater = get_parent() as Skater
@@ -147,7 +130,7 @@ func _process(delta: float) -> void:
 	var curr_vel: Vector3 = skater.velocity
 
 	# Reconcile / faceoff teleport guard: skip emission on large position jumps
-	# so reconcile snaps don't trigger false trail marks or stop bursts.
+	# so reconcile snaps don't trigger false trail marks or stop sprays.
 	if (curr_pos - _prev_pos).length() > IceVFX.TELEPORT_THRESHOLD:
 		_prev_pos = curr_pos
 		_prev_vel = curr_vel
@@ -155,7 +138,6 @@ func _process(delta: float) -> void:
 		_set_blade_trails_emitting(false)
 		_stop_spray_emitter.emitting = false
 		_accel_spray_emitter.emitting = false
-		_speed_lines.emitting = false
 		return
 
 	_prev_pos = curr_pos
@@ -176,7 +158,6 @@ func _process(delta: float) -> void:
 		_set_blade_trails_emitting(false)
 		_stop_spray_emitter.emitting = false
 		_accel_spray_emitter.emitting = false
-		_speed_lines.emitting = false
 		return
 
 	# Blade-accurate trails: each emitter rides its FOOT bone (pinned to ice
@@ -208,19 +189,9 @@ func _process(delta: float) -> void:
 	else:
 		_accel_spray_emitter.emitting = false
 
-	# Speed lines: small streaks behind the skater at high speed.
-	# direction is in local space — convert world-space backward vector via basis inverse
-	# so particles go backward along velocity regardless of the skater's facing.
-	if speed > SPEED_LINE_MIN_SPEED and flat_vel.length() > 0.1:
-		_speed_lines.emitting = true
-		_speed_lines.direction = skater.global_transform.basis.inverse() * (-flat_vel.normalized())
-	else:
-		_speed_lines.emitting = false
-
-
 
 # 0..1 hit hardness from the impact_force the body_checked_player signal carries.
-# Static so the burst, the sound, and the replay path all map strength the same way.
+# Static so every reader of a hit's strength maps it the same way.
 static func check_intensity(force: float) -> float:
 	if _CHECK_FORCE_REF <= _CHECK_FORCE_MIN:
 		return 0.0
@@ -235,7 +206,7 @@ static func check_sound_audible(force: float) -> bool:
 	return force >= _CHECK_SOUND_MIN_FORCE
 
 
-# 0..1 sound hardness — a SEPARATE, harder-gated curve than the burst's
+# 0..1 sound hardness — a SEPARATE, harder-gated curve than
 # check_intensity: 0 at the full-check floor, 1 by the knockdown point. Only
 # meaningful once check_sound_audible() has passed.
 static func check_sound_intensity(force: float) -> float:
@@ -251,35 +222,6 @@ static func check_sound_volume_db(force: float) -> float:
 static func check_sound_pitch_scale(force: float) -> float:
 	return lerpf(_CHECK_PITCH_LIGHT, _CHECK_PITCH_HEAVY, check_sound_intensity(force))
 
-
-# Driven by the host-authoritative broadcast (GameManager._on_body_check_landed),
-# never by the local body_checked_player signal, so the impact reads identically
-# on every client instead of off each machine's non-authoritative collision.
-# Public for the same reason on the replay side: ReplayEventReplayer fires the
-# burst directly, because re-emitting the signal would re-trigger GameManager's
-# hit-landed / replay-record closures — wrong during playback, recursive for the
-# recorder. Burst size + velocity scale with the impact_force.
-func fire_body_check_burst(victim: Skater, force: float, hit_dir: Vector3) -> void:
-	fire_impact_burst(victim, check_intensity(force), hit_dir)
-
-
-# The burst at 0..1 hardness `t`: a check's from its impact force, a shove's from
-# the stagger it lands.
-func fire_impact_burst(victim: Skater, t: float, hit_dir: Vector3) -> void:
-	if victim == null:
-		return
-	_body_check_burst.amount = int(lerpf(float(_CHECK_BURST_AMOUNT_MIN), float(_CHECK_BURST_AMOUNT_MAX), t))
-	var vel_max: float = lerpf(_CHECK_BURST_VEL_MIN, _CHECK_BURST_VEL_MAX, t)
-	_body_check_burst.initial_velocity_min = vel_max * 0.4
-	_body_check_burst.initial_velocity_max = vel_max
-	# Burst at the victim's position, emitting outward along the hit direction.
-	# direction must be in the emitter's local space — convert the world-space
-	# hit vector using the emitter's inverse basis (inherited from the skater's facing).
-	_body_check_burst.global_position = victim.global_position + Vector3(0.0, 0.5, 0.0)
-	var flat_hit: Vector3 = Vector3(hit_dir.x, 0.0, hit_dir.z)
-	var world_dir: Vector3 = (flat_hit + Vector3(0.0, 0.4, 0.0)).normalized()
-	_body_check_burst.direction = _body_check_burst.global_transform.basis.inverse() * world_dir
-	_body_check_burst.restart()
 
 func _set_blade_trails_emitting(active: bool) -> void:
 	for emitter: GPUParticles3D in _blade_trail_emitters:
@@ -447,44 +389,4 @@ func _make_stop_spray_emitter() -> CPUParticles3D:
 	e.scale_amount_min = 0.03
 	e.scale_amount_max = 0.06
 	e.mesh = IceVFX.blob(IceVFX.snow(0.85))
-	return e
-
-func _make_speed_lines_emitter() -> CPUParticles3D:
-	var e := CPUParticles3D.new()
-	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	e.emitting = false
-	e.amount = 8
-	e.lifetime = 0.12
-	e.one_shot = false
-	e.explosiveness = 0.0
-	e.randomness = 0.3
-	e.local_coords = false
-	e.direction = Vector3(0.0, 0.0, 1.0)  # updated each frame to face backward along velocity
-	e.spread = 10.0
-	e.initial_velocity_min = 5.0
-	e.initial_velocity_max = 8.0
-	e.gravity = Vector3.ZERO
-	e.scale_amount_min = 0.015
-	e.scale_amount_max = 0.03
-	e.mesh = IceVFX.blob(Color(0.85, 0.92, 1.0, 0.5))
-	return e
-
-func _make_body_check_emitter() -> CPUParticles3D:
-	var e := CPUParticles3D.new()
-	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	e.emitting = false
-	e.amount = 20
-	e.lifetime = 0.4
-	e.one_shot = true
-	e.explosiveness = 0.95
-	e.randomness = 0.4
-	e.local_coords = false
-	e.direction = Vector3(0.0, 1.0, 0.0)  # overwritten per hit
-	e.spread = 50.0
-	e.initial_velocity_min = 3.0
-	e.initial_velocity_max = 7.0
-	e.gravity = Vector3(0.0, -25.0, 0.0)
-	e.scale_amount_min = 0.04
-	e.scale_amount_max = 0.08
-	e.mesh = IceVFX.blob(Color(0.9, 0.95, 1.0, 0.9))
 	return e

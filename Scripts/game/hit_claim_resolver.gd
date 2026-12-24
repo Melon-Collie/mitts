@@ -83,7 +83,7 @@ func notify_local_hit(hitter_peer_id: int, victim: Skater, impulse_magnitude: fl
 		if puck_ctrl == null:
 			return false
 		var puck_carrier: int = puck_ctrl.get_carrier_peer_id()
-		# Direction for the impact burst — hitter → victim on the horizontal plane,
+		# Direction of the impact — hitter → victim on the horizontal plane,
 		# the same vector the lag-comp claim path derives from rewound positions.
 		var hitter_rec: PlayerRecord = _registry.get_record(hitter_peer_id)
 		var hit_dir: Vector3 = Vector3.ZERO
@@ -221,7 +221,7 @@ func receive_claim(hitter_peer_id: int, victim_peer_id: int, host_timestamp: flo
 	# Scaled by the hitter's weight before the tracker validates, so the claim
 	# path meets the same weight-scaled bar as the host-observed path
 	# (body_checked_player carries weight × approach). `normal` is the
-	# hitter → victim direction for the burst.
+	# hitter → victim direction of the impact.
 	var hit_force: float = impulse * hitter_rec.skater.weight
 	# Commit read from the hitter's own rewind snapshot (their predicted body at
 	# the instant they committed) — the same replicated hit_committed the live

@@ -45,7 +45,7 @@ signal local_player_landed_hit(magnitude: float)
 # just consumes 0..1. Drives the directional impact kick.
 signal local_player_impact(direction: Vector3, intensity: float)
 # Host-authoritative body-check impact, re-emitted for cosmetic listeners
-# (crowd reaction in ArenaStands) after the burst/sound fire in
+# (crowd reaction in ArenaStands) after the sound fires in
 # _on_body_check_landed. `force` is the same VFX-scale impact force.
 signal body_check_broadcast(force: float)
 # The same credited check, live only, with the hitter's team: what the crowd
@@ -369,9 +369,8 @@ const _PUNCH_VOL_MIN_DB: float = -16.0
 const _PUNCH_VOL_MAX_DB: float = -4.0
 const _PUNCH_PITCH_LIGHT: float = 1.5
 const _PUNCH_PITCH_HEAVY: float = 1.2
-# A punch's burst and knockback lead, as a share of a check's of the same
-# intensity.
-const _PUNCH_BURST_SHARE: float = 0.5
+# A punch's knockback lead, as a share of a check's of the same intensity.
+const _PUNCH_KNOCKBACK_SHARE: float = 0.5
 var _fighters_scratch: Array[Skater] = []
 var _stick_tie_draw := StickTieDraw.new()
 var _frozen_puck := FrozenPuckRules.State.new()
@@ -1206,8 +1205,8 @@ func _on_punch_landed(attacker: Skater, victim: Skater, hit: int, speed: float,
 
 
 # Every peer: the smack of a punch on `victim_peer_id`'s head or body, harder
-# and duller the harder it lands, with the check's burst and, on a client's
-# remote victim, the check's knockback lead.
+# and duller the harder it lands, with, on a client's remote victim, the
+# check's knockback lead.
 func _play_punch(victim_peer_id: int, intensity: float, dir_x: float, dir_z: float) -> void:
 	var rec: PlayerRecord = _registry.get_record(victim_peer_id) if _registry != null else null
 	if rec == null or rec.skater == null:
@@ -1216,12 +1215,9 @@ func _play_punch(victim_peer_id: int, intensity: float, dir_x: float, dir_z: flo
 	SoundManager.play_world(SoundManager.Sound.BODY_CHECK, FightPunchJudge.head_center(rec.skater),
 			lerpf(_PUNCH_VOL_MIN_DB, _PUNCH_VOL_MAX_DB, intensity), 0.06,
 			lerpf(_PUNCH_PITCH_LIGHT, _PUNCH_PITCH_HEAVY, intensity))
-	var vfx: SkaterVFX = rec.skater.get_node_or_null("VFX") as SkaterVFX
-	if vfx != null:
-		vfx.fire_impact_burst(rec.skater, intensity * _PUNCH_BURST_SHARE, dir)
 	var rc: RemoteController = rec.controller as RemoteController
 	if rc != null:
-		rc.start_knockback_lead(dir, intensity * _PUNCH_BURST_SHARE)
+		rc.start_knockback_lead(dir, intensity * _PUNCH_KNOCKBACK_SHARE)
 	punch_landed.emit(victim_peer_id, intensity)
 
 
@@ -3709,7 +3705,7 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 	)
 	record.controller.crashed_into_boards.connect(
 			_on_skater_crashed_into_boards.bind(pid, record.skater, record.is_local))
-	# Impact burst + sound + replay recording are NOT driven here — they fire from
+	# Impact sound + replay recording are NOT driven here — they fire from
 	# the host-authoritative body_check_landed broadcast (_on_body_check_landed)
 	# once the contact validates (HitTracker.impact_landed), so they read
 	# identically on every client AND the replay captures only the credited,
@@ -5026,7 +5022,7 @@ func _on_hit_landed(hitter_peer_id: int, victim: Skater, impulse_magnitude: floa
 
 
 # Host-only (impact_landed fires only on the host, from the deduped contact
-# path). Broadcast the authoritative impact at CONTACT time — the burst/thud
+# path). Broadcast the authoritative impact at CONTACT time — the thud
 # can't wait on the possession-loss verdict that gates the stat — and self-fire
 # locally since the RPC reaches only remote peers (and so offline/free-play
 # still gets the impact).
@@ -5045,9 +5041,8 @@ func _on_hit_credited(_victim_peer_id: int, _force: float, _hit_dir: Vector3) ->
 	_stats_sync_gate.mark_dirty()
 
 
-# Drives the body-check VFX + sound on every machine (clients via the RPC signal,
-# host via the self-fire above). The burst self-positions at the victim, so the
-# victim's VFX node is the right owner. `force` is VFX-scale impact force, fed
+# Drives the body-check feedback on every machine (clients via the RPC signal,
+# host via the self-fire above). `force` is VFX-scale impact force, fed
 # straight into SkaterVFX.check_* — the same path the replay system uses. Local
 # victim camera shake is NOT driven here: it already fires immediately off the
 # predicted body_check_impulse_applied → local_player_hit path.
@@ -5087,19 +5082,15 @@ func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
 	var victim_rec: PlayerRecord = _registry.get_record(victim_peer_id)
 	if victim_rec == null or victim_rec.skater == null:
 		return
-	var vfx: SkaterVFX = victim_rec.skater.get_node_or_null("VFX") as SkaterVFX
-	if vfx != null:
-		vfx.fire_body_check_burst(victim_rec.skater, force, hit_dir)
-	# Record the replay audio/burst event from THIS authoritative funnel — the
+	# Record the replay event from THIS authoritative funnel — the
 	# same credited-and-deduped contact that plays live — rather than the raw
 	# body_checked_player signal, which fires on every closing contact (bumps,
 	# uncommitted collisions, per-tick re-fires). Self-gates to host + not-replaying;
 	# the replayer's own check_sound_audible gate then matches the live silence
-	# floor for soft hits, while the burst still fires for every credited check.
+	# floor for soft hits.
 	_record_body_check_replay_event(hitter_peer_id, victim_rec.skater, force, hit_dir)
-	# The burst fires for every credited check, but the thud is reserved for
-	# stagger-class-or-harder hits — a committed bump / board rub bursts faintly
-	# and stays silent (see SkaterVFX.check_sound_audible).
+	# The thud is reserved for stagger-class-or-harder hits — a committed bump /
+	# board rub stays silent (see SkaterVFX.check_sound_audible).
 	if SkaterVFX.check_sound_audible(force):
 		SoundManager.play_world(SoundManager.Sound.BODY_CHECK, victim_rec.skater.global_position,
 				SkaterVFX.check_sound_volume_db(force), 0.08, SkaterVFX.check_sound_pitch_scale(force))
@@ -5107,7 +5098,7 @@ func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
 	body_check_by_team.emit(_registry.resolve_team_id_for_peer(hitter_peer_id), force)
 	play_boards_check(BoardCheckRules.contact(victim_rec.skater.global_position, hit_dir), force)
 	# The hitter's check-delivery body pose (shoulder drive through the contact)
-	# rides the same broadcast as the burst/thud so all three land the identical
+	# rides the same broadcast as the thud so both land the identical
 	# frame on every machine. Intensity shares the VFX hardness curve.
 	var hitter_rec: PlayerRecord = _registry.get_record(hitter_peer_id)
 	if hitter_rec != null and hitter_rec.controller != null:

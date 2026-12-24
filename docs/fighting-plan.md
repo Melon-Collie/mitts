@@ -368,7 +368,7 @@ Each phase ends with the suite green, lint clean and a local playtest by you.
     (`FightPunchRules.puts_down`): see the rework below.
 - **A rattled fist** is slower (`FightPunchRules.fist_scale`).
 - **Feedback** on every peer (`notify_punch_landed`, reliable): the check's
-  thud played shorter and brighter at his head, a half-size impact burst, a
+  thud played shorter and brighter at his head, a
   remote victim's knockback lead, and a crowd swell on a hard one
   (`GameManager.punch_landed`). The crowd roars as the gloves drop
   (`fight_called`). There's no new audio file: the punch is the check's thud

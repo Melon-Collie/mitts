@@ -269,7 +269,7 @@ func set_fight_focus(focus: Callable) -> void:
 
 
 # Big hits, live or replayed, get a rumble out of the crowd, scaled by the same
-# intensity curve the impact burst/sound use. Soft contact barely registers.
+# intensity curve the impact sound uses. Soft contact barely registers.
 func check_landed(force: float) -> void:
 	excite(SkaterVFX.check_intensity(force) * _CHECK_EXCITEMENT)
 

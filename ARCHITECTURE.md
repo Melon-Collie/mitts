@@ -365,7 +365,7 @@ The `GameStateMachine` exposes `is_movement_locked()` — true during `FACEOFF_P
 | 6 | Full game flow (goals, faceoffs, score) | Done |
 | 7 | Testable domain layer (rules extraction, state machine, GUT tests, CI) | Done |
 | 8 | Period-based game loop (clock, period transitions, game over) | Done |
-| 9 | Visual polish (puck trail, ice spray, skate trails, goal burst, wall impact, body check, speed lines) | Done — a blade shot-charge glow was tried and **cut by design**; the on-ice charge ring is gone too. Charge feedback is fully diegetic (wind-up pose + stick flex), so don't re-add a dedicated charge widget |
+| 9 | Visual polish (puck trail, ice spray, skate trails, goal burst, wall impact) | Done — a blade shot-charge glow was tried and **cut by design**; the on-ice charge ring is gone too. Charge feedback is fully diegetic (wind-up pose + stick flex), so don't re-add a dedicated charge widget |
 | 10 | Playtester distribution (auto-versioned GitHub Releases + in-game update notifier) | Done |
 | 11 | In-game team/position swap | Done |
 | 12 | Pre-game lobby (slot picking + rule config) + in-game "Return to Lobby" | Done |
