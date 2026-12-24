@@ -23,6 +23,9 @@ const LANES: Array = [[0.0, 0.0], [-8.0, -3.0], [8.0, 8.0]]
 # The runway from which a standing defender has the time to build the
 # carrier's pace: the longest staged.
 const FULL_RUNWAY_M: float = 24.0
+# Seconds of two bodies skating differ by millimetres between machines; a row
+# that moves by more than this is the retreat changing.
+const ROW_TOLERANCE: float = 0.02
 
 
 func _rush(speed: float, runway: float, lane: Array) -> RefCounted:
@@ -32,7 +35,7 @@ func _rush(speed: float, runway: float, lane: Array) -> RefCounted:
 
 
 func test_the_gap_a_standing_defender_holds_at_our_line() -> void:
-	var snap := Snapshot.new(SNAPSHOT_PATH)
+	var snap := Snapshot.new(SNAPSHOT_PATH, ROW_TOLERANCE)
 	for speed: float in SPEEDS:
 		for runway: float in RUNWAYS_M:
 			for lane: Array in LANES:
