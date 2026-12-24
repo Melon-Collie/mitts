@@ -210,6 +210,14 @@ stripe textures, so it is the check for a kit edit. It loads through
 `TeamColorRegistry`, so a `user://team_colors.json` shadows the bundled file
 here as it does in the game, and the run says which one won.
 
+**To see what the bots have MEASURED about the goalie, map it.**
+`.claude/hooks/render-fields.sh [rev]` draws the four generated fields (shot,
+rebound, screen, tip: `Scripts/domain/ai/generated/`) as one page,
+`.preview/fields/index.html`, on the rink they were measured on: click a spot for
+the shots behind its number, and with a git revision the same fields as they were
+there and the change since. Values come through the bots' own readers
+(`tools/field_map_export.gd`), and a field older than the goalie says so.
+
 **To see what a Video setting COSTS, measure it.** `.claude/hooks/measure-graphics.sh
 [settings]` plays a 5v5 against bots on Forward+, changes one Video setting at a
 time from the defaults, and writes a markdown table of GPU time, frame time and
