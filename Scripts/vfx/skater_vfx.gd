@@ -6,6 +6,9 @@ const SPEED_LINE_MIN_SPEED: float = 5.5
 
 # Hockey stop: a forward snowplow fan, thrown while braking above this speed.
 const STOP_MIN_SPEED: float = 2.5
+# The fan leaves the ice this far ahead of the midpoint of the two blades, on
+# the leading edge of the plow.
+const STOP_SPRAY_LEAD_M: float = 0.2
 
 # Acceleration chips — a hard forward push bites the ice and kicks chips back
 # off the loaded blade. Thrust tops out at ~10.5 m/s²
@@ -150,6 +153,7 @@ func _process(delta: float) -> void:
 		_prev_vel = curr_vel
 		_accel_fwd_avg = 0.0
 		_set_blade_trails_emitting(false)
+		_stop_spray_emitter.emitting = false
 		_accel_spray_emitter.emitting = false
 		_speed_lines.emitting = false
 		return
@@ -170,6 +174,7 @@ func _process(delta: float) -> void:
 	# Suppress all VFX when ghosted (offsides / icing)
 	if skater.is_ghost:
 		_set_blade_trails_emitting(false)
+		_stop_spray_emitter.emitting = false
 		_accel_spray_emitter.emitting = false
 		_speed_lines.emitting = false
 		return
@@ -190,7 +195,7 @@ func _process(delta: float) -> void:
 
 	# Hockey stop: emit continuously while pure braking, stop when not.
 	if skater.is_braking and speed > STOP_MIN_SPEED:
-		_emit_hockey_stop(skater, flat_vel)
+		_emit_hockey_stop(flat_vel, blade_l, blade_r)
 	else:
 		_stop_spray_emitter.emitting = false
 
@@ -369,12 +374,13 @@ func _make_blade_trail_sub_emitter(sub_name: String) -> GPUParticles3D:
 	e.draw_pass_1 = disk
 	return e
 
-func _emit_hockey_stop(skater: Skater, flat_vel: Vector3) -> void:
+func _emit_hockey_stop(flat_vel: Vector3, blade_l: Vector3, blade_r: Vector3) -> void:
 	# Snow fans forward in the direction of travel — snowplow look.
 	var forward: Vector3 = flat_vel.normalized()
 	var world_dir: Vector3 = (forward + Vector3(0.0, 0.36, 0.0)).normalized()
 	var local_dir: Vector3 = _stop_spray_emitter.global_transform.basis.inverse() * world_dir
-	_stop_spray_emitter.global_position = skater.global_position + forward * 0.7 + Vector3(0.0, 0.005, 0.0)
+	var plow: Vector3 = (blade_l + blade_r) * 0.5 + forward * STOP_SPRAY_LEAD_M
+	_stop_spray_emitter.global_position = Vector3(plow.x, IceVFX.ICE_Y, plow.z)
 	_stop_spray_emitter.direction = local_dir
 	_stop_spray_emitter.emitting = true
 
