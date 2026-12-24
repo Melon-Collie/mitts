@@ -268,6 +268,27 @@ The gate is asymmetric on purpose. Becoming UNSET is instant, while leaving
 coverage takes a sustained stretch, because a body straddling the blue line to
 pressure the point is not a broken structure.
 
+## A draw is nobody's puck until somebody has it
+
+Both teams stand level round a faceoff dot, so a man sent up the ice by a touch
+leaves his side short when the next stick takes it back. `AIDrawRead` calls the
+draw **live** from the drop until a carrier of either side has been left alone
+long enough to make a play, or the puck has left the scramble. While it is:
+
+- Off a dot between the lines the brain holds the NEUTRAL shape whoever last
+  touched the puck, and never forechecks (`AIDrawRead.shape`). A touch of ours
+  is not an attack: the shape seats him as the CARRIER in the chaser's place and
+  everybody else stays where the loose puck had them. Our own zone's shapes
+  stand.
+- The D hold the spots they lined up on (`AIRoleDefenseman._hold_faceoff_spot`):
+  the back pair its depth behind the dot, or our line when that is deeper (off
+  a dot beside their line the spots are at centre ice), the points their place on the line,
+  unwalked and unpinched. Off a dot beside our line the blue-line post is *up
+  the ice* of where the back pair lined up, and skating to it spends the only
+  gap there is.
+
+`.claude/hooks/measure-faceoff-rushes.sh` is the measurement.
+
 ## Forecheck or set up
 
 Their puck in their zone is a forecheck only while we can pressure it: our

@@ -256,7 +256,7 @@ func _enter_faceoff_prep(puck: Puck) -> void:
 		return
 	var placed: Array[int] = []
 	placed.assign(_registry.all().keys())
-	var casts: Array[PackedInt32Array] = _placement.casts(placed)
+	var casts: Array[PackedInt32Array] = _placement.casts(placed, _state_machine)
 	for peer_id: int in placed:
 		var record: PlayerRecord = _registry.get_record(peer_id)
 		if _placement.is_boxed(record):
@@ -588,7 +588,7 @@ func on_faceoff_positions(positions: Array, preroll: float) -> void:
 	var placed_peers: Array[int] = []
 	for at: int in range(0, positions.size(), _POSITION_STRIDE):
 		placed_peers.append(int(positions[at]))
-	var casts: Array[PackedInt32Array] = _placement.casts(placed_peers)
+	var casts: Array[PackedInt32Array] = _placement.casts(placed_peers, _state_machine)
 	var i: int = 0
 	while i < positions.size():
 		var peer_id: int = positions[i]

@@ -89,6 +89,9 @@ static var _loose := AIForecheckRead.LoosePlay.new()
 
 
 static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
+	var held: RoleDecision = _hold_faceoff_spot(ctx, slot)
+	if held != null:
+		return held
 	match slot:
 		AIRoleSlots.Slot.POINT_STRONG:
 			return _decide_point(ctx, true)
@@ -109,6 +112,50 @@ static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 			var d := RoleDecision.new()
 			d.target_position = ctx.self_pos
 			return d
+
+
+# The spot this slot's defenseman lined up on, held while the draw is still
+# being fought over: off a dot between the lines his depth behind it, or our
+# line when that is deeper; in their end his point on the line, unwalked and unpinched. Both teams are level round
+# the dot, so the ground the alignment gives him is all the gap there is. Null
+# once somebody has it, and for a slot whose stand is not at that dot.
+static func _hold_faceoff_spot(ctx: RoleContext, slot: int) -> RoleDecision:
+	if ctx.team_brain == null:
+		return null
+	var dot: Vector2 = ctx.team_brain.live_draw_dot()
+	if not dot.is_finite():
+		return null
+	var own_dir: float = ctx.own_goal_dir
+	var between_lines: bool = absf(dot.y) <= GameRules.BLUE_LINE_Z
+	var side: float
+	match slot:
+		AIRoleSlots.Slot.DBACK_L, AIRoleSlots.Slot.DBACK_R:
+			if not between_lines:
+				return null
+			side = -1.0 if slot == AIRoleSlots.Slot.DBACK_L else 1.0
+		AIRoleSlots.Slot.POINT_STRONG, AIRoleSlots.Slot.DP_STRONG:
+			side = signf(dot.x)
+		AIRoleSlots.Slot.POINT_WEAK, AIRoleSlots.Slot.DP_WEAK:
+			side = -signf(dot.x)
+		_:
+			return null
+	if not between_lines and signf(dot.y) == own_dir:
+		return null
+	var seat: int = PlayerRules.FIRST_DEFENSE_SLOT
+	if PlayerRules.home_side_x(seat, own_dir) != side:
+		seat += 1
+	var spot: Vector3 = PlayerRules.faceoff_position(
+			ctx.team_id, seat, dot, -1.0, PlayerRules.MAX_PER_TEAM)
+	var stand := Vector3(spot.x, 0.0, spot.z)
+	if between_lines:
+		stand.z = own_dir * maxf(own_dir * spot.z, GameRules.BLUE_LINE_Z)
+	var d := RoleDecision.new()
+	d.target_position = AILastManDiscipline.neutral_station_target(
+			ctx, stand, ctx.prev_held_forward_stand) if between_lines \
+			else AILastManDiscipline.offensive_station_target(
+					ctx, stand, ctx.prev_held_forward_stand)
+	d.held_forward_stand = d.target_position.distance_to(stand) < 0.5
+	return d
 
 
 # ── OZONE point play: hold the line, walk it for a lane ─────────────────────

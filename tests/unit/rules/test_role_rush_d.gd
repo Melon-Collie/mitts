@@ -484,6 +484,23 @@ func test_the_shade_is_mirror_symmetric() -> void:
 			"both wings are angled the same way; got %s vs %s" % [left, right])
 
 
+func test_d2_deep_in_his_zone_lets_a_carrier_at_the_line_come_to_him() -> void:
+	# Gathering his feet a stride off our line: up at the post, D2 meets him with
+	# up-ice momentum and is skated past.
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, 12.0),
+			[[10, 1, Vector3(5.0, 0.0, 4.0), Vector3(0.0, 0.0, 2.0)]], 10)
+	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID)
+	assert_gte(d.target_position.z, 12.0 - 0.01, "he keeps the ice he has")
+
+
+func test_d2_deep_in_his_zone_steps_up_while_the_carrier_is_far_off() -> void:
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, 12.0),
+			[[10, 1, Vector3(5.0, 0.0, -20.0), Vector3(0.0, 0.0, 2.0)]], 10)
+	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID)
+	assert_almost_eq(d.target_position.z,
+			OUR_NET_Z - AIRoleNeutralZone.line_depth_m(), 0.01)
+
+
 # ── BACK_MID only leaves mid-ice for a genuinely mid-lane man ───────────────
 # D2's whole job is the middle. Picking argmin|x| over the rush with no bound
 # meant a lone second attacker on the boards read as "the mid-lane drive" and

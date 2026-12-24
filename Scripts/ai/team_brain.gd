@@ -123,6 +123,8 @@ var _free_s: float = 0.0
 # .loose_puck_released_by), and whether it is our dump-in.
 var _seen_release_by: int = -1
 var _dumping_in: bool = false
+# The faceoff, while it is still being fought over.
+var draw := AIDrawRead.new()
 # Team 1's natural ticks run half a period out of phase with team 0's (see
 # Scripts/ai/CLAUDE.md → "Two brains, two cadences"). Re-applied at every
 # forced-tick accumulator reset, since both brains are force-reticked together.
@@ -174,6 +176,7 @@ func tick(delta: float, snapshot: WorldSnapshot) -> void:
 	ping_directives.advance(delta)
 	if snapshot != null:
 		_short_handed = snapshot.short_handed_team_id == team_id
+		draw.update(delta, snapshot, _team_id_by_peer, _caps_by_peer)
 	if snapshot != null and snapshot.puck_state != null:
 		var carrier: int = snapshot.puck_state.carrier_peer_id
 		if carrier != _held_by:
@@ -296,6 +299,10 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 				forecheck_margin_s, _forechecking, forecheck_depth_margin_s)
 		state = AIPossessionState.State.FORECHECK if _forechecking \
 				else AIPossessionState.State.TRANS_DEFENSE
+
+	if draw.live:
+		state = draw.shape(state, rush_read.carrier_peer != -1)
+		_forechecking = _forechecking and state == AIPossessionState.State.FORECHECK
 
 	# Strong-side X with hysteresis (see STRONG_SIDE_HYSTERESIS_M).
 	if snapshot != null and snapshot.puck_state != null:
@@ -733,6 +740,10 @@ func numbers_up() -> bool:
 	return their_rush_read.is_outnumbered()
 
 
+func live_draw_dot() -> Vector2:
+	return draw.dot if draw.live else Vector2.INF
+
+
 func get_threat_shoot_base_by_opp() -> Dictionary[int, float]:
 	return threat_shoot_base_by_opp
 
@@ -764,13 +775,14 @@ func build_view() -> void:
 	v.man_up_val = _edge > 0
 	v.covers_whistled_val = covers_whistled()
 	v.numbers_up_val = numbers_up()
+	v.live_draw_dot_val = live_draw_dot()
 	v.ping_chase_peer_val = ping_directives.chase_peer()
 	v.pressure_slot_override_val = _pressure_slot_override
-	_freeze_int_dict(slot_assignments, v.slot_by_peer)
-	_freeze_int_dict(threat_assignments, v.assigned_threat_by_peer)
-	_freeze_int_dict(_position_by_peer, v.position_by_peer)
-	_freeze_bool_dict(_one_timer_ready_by_peer, v.one_timer_ready_by_peer)
-	_freeze_float_dict(threat_shoot_base_by_opp, v.threat_shoot_base)
+	v.slot_by_peer.assign(slot_assignments)
+	v.assigned_threat_by_peer.assign(threat_assignments)
+	v.position_by_peer.assign(_position_by_peer)
+	v.one_timer_ready_by_peer.assign(_one_timer_ready_by_peer)
+	v.threat_shoot_base.assign(threat_shoot_base_by_opp)
 	v.rush.copy_from(rush_read)
 	v.ping_move_by_peer.clear()
 	v.ping_shoot_by_peer.clear()
@@ -779,22 +791,3 @@ func build_view() -> void:
 		v.ping_move_by_peer[pid] = ping_directives.move_target_for(pid)
 		v.ping_shoot_by_peer[pid] = ping_directives.shoot_ping_for(pid)
 		v.ping_pass_by_peer[pid] = ping_directives.pass_target_for(pid)
-
-
-# Clear-and-refill rather than allocate: these run every AI batch.
-func _freeze_int_dict(src: Dictionary, dst: Dictionary[int, int]) -> void:
-	dst.clear()
-	for k: int in src:
-		dst[k] = src[k]
-
-
-func _freeze_bool_dict(src: Dictionary, dst: Dictionary[int, bool]) -> void:
-	dst.clear()
-	for k: int in src:
-		dst[k] = src[k]
-
-
-func _freeze_float_dict(src: Dictionary, dst: Dictionary[int, float]) -> void:
-	dst.clear()
-	for k: int in src:
-		dst[k] = src[k]

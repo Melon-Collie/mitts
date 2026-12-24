@@ -71,6 +71,10 @@ func covers_whistled() -> bool:
 func numbers_up() -> bool:
 	return false
 
+# The dot of a faceoff nobody has won yet (AIDrawRead), Vector2.INF with none.
+func live_draw_dot() -> Vector2:
+	return Vector2.INF
+
 func get_threat_shoot_base_by_opp() -> Dictionary[int, float]:
 	return {}
 

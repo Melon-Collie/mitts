@@ -261,6 +261,15 @@ breakaway (`tools/rush_hunt_runner.gd`; log to `.preview/rush_hunt/`). One
 match is one seed: goals swing widely between runs, so read the entry classes,
 or run it long.
 
+**To count the rushes the bots give up off a faceoff, measure them.**
+`.claude/hooks/measure-faceoff-rushes.sh [size] [trials]` whistles a draw at
+every dot in turn in an all-bot match and classes the entries of the next eight
+seconds as `measure-rushes.sh` does, split by whose zone the draw was in;
+`FACEOFF_BOXED="3"` sits seats of team 1 in the penalty box, `RUSH_TRACE=1` adds
+the lineup and every skater five times a second before each bad one
+(`tools/faceoff_rush_runner.gd`). About 20 s a draw, so run several at once from
+different dots (`FACEOFF_FIRST_DOT`, `RUSH_OUT`) and compare fifty draws or more.
+
 **To see what the bots do off a faceoff, stage it.** `.claude/hooks/stage-faceoffs.sh
 [size] [draw]` plays an all-bot match headless and whistles a draw at each
 end-zone dot in turn, won clean one way (a center takes it off the drop with the

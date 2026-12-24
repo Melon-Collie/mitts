@@ -292,6 +292,41 @@ func test_assign_forecheck_f1_pressures_puck_f3_is_high() -> void:
 	assert_eq(assignments[120], AIRoleSlots.Slot.F2_NET, "leftover bot reads in front of the net")
 
 
+func test_the_last_man_skating_home_stays_the_safety() -> void:
+	# Beaten: the carrier is through two of us and the safety is backing off up
+	# the middle. The forechecker trailing in is sooner to the blue line itself.
+	var skaters: Array = [
+			[100, 0, Vector3(-7.0, 0.0, -2.8), Vector3(0.0, 0.0, 3.0)],
+			[110, 0, Vector3(-4.7, 0.0, -10.0), Vector3(0.0, 0.0, 5.3)],
+			[120, 0, Vector3(-3.7, 0.0, -19.0), Vector3(0.0, 0.0, 4.0)],
+			[200, 1, Vector3(-3.1, 0.0, -11.3), Vector3(1.0, 0.0, 5.3)],
+	]
+	var snap := _make_snapshot(skaters, 200)
+	for held: int in [AIRoleSlots.Slot.F3_HIGH, AIRoleSlots.Slot.F2_NET]:
+		var prev: Dictionary = {100: held, 110: AIRoleSlots.Slot.F1_PRESSURE,
+				120: AIRoleSlots.Slot.F2_NET}
+		var assignments: Dictionary[int, int] = AIRoleSlots.assign(
+				snap, TEAM_ID, OUR_NET_Z, AIPossessionState.State.FORECHECK,
+				_resolver(skaters), prev)
+		assert_eq(assignments[100], AIRoleSlots.Slot.F3_HIGH, "was slot %d" % held)
+		assert_eq(assignments[110], AIRoleSlots.Slot.F1_PRESSURE, "the nearest man chases")
+
+
+func test_a_carrier_of_ours_on_a_live_draw_is_the_chaser() -> void:
+	var skaters: Array = [
+			[100, 0, Vector3(0.0, 0.0, 0.5)],
+			[110, 0, Vector3(-4.0, 0.0, 1.0)],
+			[120, 0, Vector3(4.0, 0.0, 1.0)],
+			[200, 1, Vector3(0.0, 0.0, -1.5)],
+	]
+	var assignments: Dictionary[int, int] = AIRoleSlots.assign(
+			_make_snapshot(skaters, 100), TEAM_ID, OUR_NET_Z,
+			AIPossessionState.State.NEUTRAL, _resolver(skaters), {})
+	assert_eq(assignments[100], AIRoleSlots.Slot.CARRIER)
+	assert_eq(assignments[110], AIRoleSlots.Slot.FLANK_L)
+	assert_eq(assignments[120], AIRoleSlots.Slot.FLANK_R)
+
+
 func test_assign_trans_def_fills_our_line_first() -> void:
 	# TRANS_DEFENSE is the 1-2, filled from the back: the two bodies soonest to
 	# our line's posts hold it, and the one left up the ice is the high "1".
