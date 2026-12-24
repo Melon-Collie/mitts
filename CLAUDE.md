@@ -109,6 +109,14 @@ struck there (the `glass` shots frame x 12.9, z -11); the `crew` shots frame
 the ice crew's door, its bay and tunnel, and with `ARENA_PREVIEW_CREW=<seconds>`
 the two resurfacers that far into their lap.
 
+**To see how live play LOOKS, render it.** `.claude/hooks/render-look.sh [shots]`
+holds skaters in both kits, a keeper and a worn sheet still in the real arena on
+Forward+ and the Video defaults, from the play camera (`play`, `close`), the hard
+cam and ice level, to `.preview/look/`, printing the ice's and the bowl's
+brightness and the GPU time (`tools/look_capture_runner.gd`; under a minute).
+`"--try=name:env.x=1;ice.y=2"` shoots the set again with those values, so a sweep
+costs one launch. The check for a change to the lights, the grade or the ice.
+
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the
 gait, an arm-IK reach at its ROM rim, both shot wind-ups and follow-throughs,
