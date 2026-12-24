@@ -43,7 +43,6 @@ var _tournament_replace_confirm: ConfirmDialog = null
 # The setup popup's draft, held while the replace confirm is up.
 var _pending_tournament: TournamentState = null
 var _career_screen: CareerStatsScreen = null
-var _options_container: Control = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
 var _loading_screen: LoadingScreen = null
@@ -71,7 +70,7 @@ func _wire_focus_wall() -> void:
 
 
 func _screens() -> Array[Control]:
-	return [_options_container, _player_popup, _tournament_setup, _career_screen]
+	return [_options_panel, _player_popup, _tournament_setup, _career_screen]
 
 
 func _dialogs() -> Array[CanvasLayer]:
@@ -110,16 +109,13 @@ func _maybe_offer_reconnect() -> void:
 			func() -> void: _on_join_pressed(lobby_id))
 
 
-# Every popup but Options closes itself on ui_cancel.
+# Every popup closes itself on ui_cancel.
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not event.is_action_pressed(&"ui_cancel"):
 		return
-	if _options_container.visible:
-		_options_container.visible = false
-	elif _is_covered():
+	if _is_covered():
 		return
-	else:
-		close()
+	close()
 	get_viewport().set_input_as_handled()
 
 
@@ -140,7 +136,7 @@ func open() -> void:
 func close() -> void:
 	if not visible:
 		return
-	_options_container.visible = false
+	_options_panel.close()
 	_play_popup.close()
 	_practice.close()
 	_exit_confirm.visible = false
@@ -423,7 +419,7 @@ func _build_popups() -> void:
 
 	_career_screen = CareerStatsScreen.new()
 	add_child(_career_screen)
-	_build_options_overlay()
+	_build_options()
 
 	# The dialogs hand focus back themselves.
 	for screen: Control in _screens():
@@ -449,36 +445,13 @@ func _on_invite_accepted(lobby_id: int) -> void:
 	_on_join_pressed(lobby_id)
 
 
-func _build_options_overlay() -> void:
-	var overlay := ColorRect.new()
-	overlay.color = MenuStyle.SCRIM
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			_options_container.visible = false)
+func _build_options() -> void:
+	_options_panel = OptionsPanel.new()
+	# Its window onto the game would otherwise show this menu.
+	_options_panel.visibility_changed.connect(func() -> void:
+		_root.visible = not _options_panel.visible)
+	add_child(_options_panel)
 
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var options := OptionsPanel.new()
-	options.close_requested.connect(func() -> void:
-		_options_container.visible = false)
-	panel.add_child(options)
-	_options_panel = options
-
-	_options_container = Control.new()
-	_options_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_options_container.visible = false
-	_options_container.add_child(overlay)
-	_options_container.add_child(panel)
-	add_child(_options_container)
-
-
-# ── Action handlers ──────────────────────────────────────────────────────────
 
 func _on_player_card_pressed() -> void:
 	_dismiss_callout()
@@ -570,9 +543,7 @@ func _on_career_pressed() -> void:
 
 
 func _on_options_pressed() -> void:
-	_options_container.visible = true
-	# Land the pad on the active tab's first control (not the close button).
-	_options_panel.focus_active_tab()
+	_options_panel.open()
 
 
 func _on_exit_pressed() -> void:

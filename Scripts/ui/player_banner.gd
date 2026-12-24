@@ -1,8 +1,8 @@
 class_name PlayerBanner
 extends ClubBanner
 
-# The band across the top of a full screen about the player: their number, name
-# and place on the team in their club's colors, and the screen's ×.
+# The band across the top of a full screen: the player's number, name and place on
+# the team in their club's colors, or just the screen's name in them, and its ×.
 
 signal close_pressed
 
@@ -12,6 +12,7 @@ const _HEIGHT_PX: float = 132.0
 const _CREST_PX: float = 280.0
 const _CREST_ALPHA: float = 0.4
 const _STRIPE_PX: float = 6.0
+const _TITLE_PX: int = 72
 
 var _number: Label = null
 var _name: Label = null
@@ -50,6 +51,16 @@ func show_player(draft: PlayerDraft, more: String = "") -> void:
 	_name.text = draft.player_name.to_upper()
 	var who: String = SideMenuPlayerCard.detail_line(draft)
 	_detail.text = who if more.is_empty() else "%s   |   %s" % [who, more]
+
+
+# For a screen that is not about the player.
+func show_title(club: int, title: String) -> void:
+	set_club(club)
+	_number.hide()
+	_detail.hide()
+	_name.text = title.to_upper()
+	_name.add_theme_font_size_override(&"font_size", _TITLE_PX)
+	_name.add_theme_color_override(&"font_color", ink())
 
 
 # On its own dark ground: the crest runs behind it.

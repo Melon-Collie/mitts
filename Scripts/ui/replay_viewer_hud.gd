@@ -50,7 +50,6 @@ var _speed_btn: OptionButton = null
 var _camera_label: Label = null
 var _seeking_user: bool = false
 var _pause_menu_container: Control = null
-var _pause_options_container: Control = null
 # The viewer chrome (transport bar, back button, seek slider) — all real
 # focusable controls, so it's walled off while the pause menu is up.
 var _chrome_root: Control = null
@@ -337,7 +336,7 @@ func _build_pause_menu() -> void:
 	vbox.add_child(resume_btn)
 
 	var options_btn := MenuStyle.popup_button("Options")
-	options_btn.pressed.connect(_open_pause_options)
+	options_btn.pressed.connect(func() -> void: _pause_options_panel.open())
 	vbox.add_child(options_btn)
 
 	var exit_btn := MenuStyle.popup_button("Return to Free Play")
@@ -345,40 +344,17 @@ func _build_pause_menu() -> void:
 	vbox.add_child(exit_btn)
 
 	add_child(_pause_menu_container)
-	_build_pause_options_overlay()
+	_build_pause_options()
 
 
-# OptionsPanel lives on its own layer above the pause menu so the user can
-# scrub video / audio / control settings without the pause menu visually
-# overlapping. Mirror PauseMenu's layout (layer 21 above the menu's 20).
-func _build_pause_options_overlay() -> void:
-	_pause_options_container = Control.new()
-	_pause_options_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_options_container.mouse_filter = Control.MOUSE_FILTER_STOP
-	_pause_options_container.visible = false
-
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.0, 0.0, 0.0, 0.55)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	_pause_options_container.add_child(backdrop)
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var options := OptionsPanel.new()
-	options.close_requested.connect(_close_pause_options)
-	panel.add_child(options)
-	_pause_options_panel = options
-	_pause_options_container.add_child(panel)
-
+# On its own layer above the pause menu's, as in PauseMenu.
+func _build_pause_options() -> void:
+	_pause_options_panel = OptionsPanel.new()
 	var canvas_layer := CanvasLayer.new()
 	canvas_layer.layer = 21
-	canvas_layer.add_child(_pause_options_container)
+	canvas_layer.add_child(_pause_options_panel)
 	add_child(canvas_layer)
+	_pause_options_panel.visibility_changed.connect(_on_pause_options_visibility_changed)
 
 
 func _build_bottom_bar(root: Control) -> void:
@@ -665,8 +641,8 @@ func _exit_to_free_play() -> void:
 # Escape and the × button funnel through here. Cascades: options open → close
 # options; menu open → close menu (resume); nothing open → open menu (pause).
 func _toggle_pause_menu() -> void:
-	if _pause_options_container != null and _pause_options_container.visible:
-		_close_pause_options()
+	if _pause_options_panel != null and _pause_options_panel.visible:
+		_pause_options_panel.close()
 		return
 	if _pause_menu_container != null and _pause_menu_container.visible:
 		_close_pause_menu()
@@ -699,18 +675,14 @@ func _close_pause_menu() -> void:
 		_update_play_pause_text()
 
 
-func _open_pause_options() -> void:
-	if _pause_options_container != null:
-		_pause_options_container.visible = true
-		ControllerNav.set_subtree_focusable(_pause_menu_container, false)
-		if _pause_options_panel != null:
-			_pause_options_panel.focus_active_tab()
-
-
-func _close_pause_options() -> void:
-	if _pause_options_container != null:
-		_pause_options_container.visible = false
-		ControllerNav.set_subtree_focusable(_pause_menu_container, true)
+# The options screen's window onto the replay would otherwise show the pause menu.
+# Cleared rather than hidden: the menu counts as up, which keeps the playback
+# keys off.
+func _on_pause_options_visibility_changed() -> void:
+	var open: bool = _pause_options_panel.visible
+	_pause_menu_container.modulate.a = 0.0 if open else 1.0
+	ControllerNav.set_subtree_focusable(_pause_menu_container, not open)
+	if not open:
 		ControllerNav.focus_first(_pause_menu_vbox)
 
 

@@ -50,3 +50,8 @@ func set_club(club: int) -> void:
 
 func ink() -> Color:
 	return _ink
+
+
+# The stripe's color, adjusted to show on `surface`.
+func stripe_on(surface: Color) -> Color:
+	return TeamColorRegistry.readable_on(stripe.color, surface)

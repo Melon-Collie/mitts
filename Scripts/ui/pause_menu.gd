@@ -7,12 +7,11 @@ signal closed
 signal bug_report_requested
 
 var _slot_grid_container: Control = null
-var _options_container: Control = null
 var _leave_container: Control = null
 var _slot_grid: SlotGridPanel = null
 var _menu_vbox: VBoxContainer = null      # main button column, for controller focus-on-open
 var _menu_root: Control = null            # main menu layer, walled off while a sub-overlay is up
-var _options_panel: OptionsPanel = null   # for focus_active_tab on open
+var _options_panel: OptionsPanel = null
 var _change_position_btn: Button = null
 var _spectate_btn: Button = null
 var _pause_btn: Button = null
@@ -42,7 +41,7 @@ func _ready() -> void:
 	# overlay and onto Resume behind it. Driven off visibility_changed rather than
 	# the individual show/hide sites so no close path (X button, Escape, close(),
 	# a toggle) can forget to lift it.
-	for c: Control in [_options_container, _slot_grid_container, _leave_container]:
+	for c: Control in [_options_panel, _slot_grid_container, _leave_container]:
 		c.visibility_changed.connect(_sync_menu_focus_wall)
 	GameManager.stats_updated.connect(_on_stats_updated)
 	GameManager.match_pause_changed.connect(func(_paused: bool) -> void: _sync_pause_chrome())
@@ -57,10 +56,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _confirm.visible:
 		return
-	if _options_container.visible:
-		_options_container.visible = false
-		ControllerNav.focus_first(_menu_vbox)
-	elif _slot_grid_container.visible:
+	if _slot_grid_container.visible:
 		_slot_grid_container.visible = false
 		ControllerNav.focus_first(_menu_vbox)
 	elif _leave_container.visible:
@@ -78,7 +74,7 @@ func focus_root() -> Control:
 
 
 func _sync_menu_focus_wall() -> void:
-	var covered: bool = _options_container.visible or _slot_grid_container.visible \
+	var covered: bool = _options_panel.visible or _slot_grid_container.visible \
 			or _leave_container.visible
 	ControllerNav.set_subtree_focusable(_menu_root, not covered)
 
@@ -96,7 +92,7 @@ func close() -> void:
 	if not visible:
 		return
 	_slot_grid_container.visible = false
-	_options_container.visible = false
+	_options_panel.close()
 	_leave_container.visible = false
 	visible = false
 	closed.emit()
@@ -170,10 +166,7 @@ func _build_menu() -> void:
 	vbox.add_child(_spectate_btn)
 
 	var options_btn := MenuStyle.popup_button("Options")
-	options_btn.pressed.connect(func() -> void:
-		_options_container.visible = true
-		if _options_panel != null:
-			_options_panel.focus_active_tab())
+	options_btn.pressed.connect(func() -> void: _options_panel.open())
 	vbox.add_child(options_btn)
 
 	# The pad's route to the bug reporter mid-match — the HUD's bug icon is a
@@ -244,26 +237,16 @@ func _build_slot_grid_overlay() -> void:
 
 
 func _build_options_overlay() -> void:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var options := OptionsPanel.new()
-	options.close_requested.connect(func() -> void: _options_container.visible = false)
-	panel.add_child(options)
-	_options_panel = options
-
-	_options_container = Control.new()
-	_options_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_options_container.add_child(panel)
-	_options_container.visible = false
-
+	_options_panel = OptionsPanel.new()
 	var canvas_layer := CanvasLayer.new()
 	canvas_layer.layer = 21
-	canvas_layer.add_child(_options_container)
+	canvas_layer.add_child(_options_panel)
 	add_child(canvas_layer)
+	# Its window onto the game would otherwise show this menu.
+	_options_panel.visibility_changed.connect(func() -> void:
+		_menu_root.visible = not _options_panel.visible
+		if _menu_root.visible:
+			ControllerNav.focus_first(_menu_vbox))
 
 
 func _build_leave_overlay() -> void:
@@ -413,8 +396,8 @@ func _covered_layer() -> Control:
 		return _leave_container
 	if _slot_grid_container.visible:
 		return _slot_grid_container
-	if _options_container.visible:
-		return _options_container
+	if _options_panel.visible:
+		return _options_panel
 	return _menu_root
 
 

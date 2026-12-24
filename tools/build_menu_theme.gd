@@ -33,8 +33,6 @@ func _build_theme() -> Theme:
 	_apply_tooltip(theme)
 	_apply_scroll_bar(theme, "VScrollBar")
 	_apply_scroll_bar(theme, "HScrollBar")
-	_apply_tab_inactive_variation(theme)
-	_apply_tab_active_variation(theme)
 	return theme
 
 
@@ -268,34 +266,6 @@ func _empty_icon() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-# ── Type variations ──────────────────────────────────────────────────────────
-
-# Underline tabs — transparent everywhere except a 2px bottom border on the
-# active tab. Active tab gets brighter text + teal underline; inactive is dim,
-# brightens on hover. A tab button must not be `flat`: a flat Button skips its
-# background stylebox, which is where the underline lives.
-func _apply_tab_inactive_variation(theme: Theme) -> void:
-	const TYPE: StringName = &"TabButton"
-	theme.set_type_variation(TYPE, &"Button")
-	theme.set_color("font_color",       TYPE, MenuStyle.TEXT_DIM)
-	theme.set_color("font_focus_color", TYPE, MenuStyle.TEXT_DIM)
-	theme.set_color("font_hover_color", TYPE, MenuStyle.TEXT_BODY)
-	var s := _tab_box(false)
-	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
-		theme.set_stylebox(state, TYPE, s)
-
-
-func _apply_tab_active_variation(theme: Theme) -> void:
-	const TYPE: StringName = &"TabButtonActive"
-	theme.set_type_variation(TYPE, &"Button")
-	theme.set_color("font_color",       TYPE, MenuStyle.TEAL_HOVER)
-	theme.set_color("font_focus_color", TYPE, MenuStyle.TEAL_HOVER)
-	theme.set_color("font_hover_color", TYPE, MenuStyle.TEAL_HOVER)
-	var s := _tab_box(true)
-	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
-		theme.set_stylebox(state, TYPE, s)
-
-
 # ── Stylebox / icon factories ────────────────────────────────────────────────
 
 func _btn_box(bg: Color, border: Color, border_width: int) -> StyleBoxFlat:
@@ -305,21 +275,6 @@ func _btn_box(bg: Color, border: Color, border_width: int) -> StyleBoxFlat:
 	s.border_color = border
 	s.set_border_width_all(border_width)
 	s.set_content_margin_all(10)
-	return s
-
-
-func _tab_box(active: bool) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.set_corner_radius_all(0)
-	s.set_content_margin(SIDE_LEFT,   18)
-	s.set_content_margin(SIDE_RIGHT,  18)
-	s.set_content_margin(SIDE_TOP,    10)
-	s.set_content_margin(SIDE_BOTTOM, 10)
-	s.bg_color = Color(0.0, 0.0, 0.0, 0.0)   # transparent — no box for either state
-	s.border_color = MenuStyle.TEAL if active else Color(0.0, 0.0, 0.0, 0.0)
-	s.set_border_width_all(0)
-	if active:
-		s.border_width_bottom = 2
 	return s
 
 

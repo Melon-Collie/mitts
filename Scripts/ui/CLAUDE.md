@@ -168,6 +168,15 @@ which is what walls the pad off the rows behind.
 crest, ×) across the top and `MenuTabs` under it, both told the club to wear: the
 career screen shows the saved player, the player screen its unsaved draft.
 
+**Options is a full screen that shows the game behind it.** `OptionsPanel` wears the
+club too, under its own name (`PlayerBanner.show_title`). Hosts (the title screen,
+the side menu, the pause menu, the replay viewer) add it, call `open()`, hide their
+own menu while it is up, and let it close itself: part of its surround is a hole
+onto the 3D, so an applied Video or Camera change is seen without leaving. A
+setting is an `OptionsRow` built by `OptionsTab`'s `_add_*` helpers from one key:
+`KEY` is its name and `KEY_NOTE` what `OptionsInfoPanel` says while the row is lit,
+by mouse or pad. Nothing is saved before Apply, and closing drops the rest.
+
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and
 `TrophyCaseTab` each own their page, refresh when the screen opens and say for

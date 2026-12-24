@@ -25,6 +25,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "options_video_performance", "stage": _STAGE_BOOT, "open": "_open_video_performance"},
 	{"name": "options_audio", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 3},
 	{"name": "options_controls", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 4},
+	{"name": "options_controls_conflict", "stage": _STAGE_BOOT, "open": "_open_binding_conflict"},
 	{"name": "options_accessibility", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 5},
 	# Free play lands with the side menu open; this is that landing, so it runs
 	# before side_player dismisses the first-run callout on the player card.
@@ -75,6 +76,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
+	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
 	{"name": "game_over_match", "stage": _STAGE_MATCH, "open": "_open_game_over"},
@@ -331,7 +333,7 @@ func _dismiss(shot_name: String) -> void:
 func _overlay_open() -> bool:
 	match _stage:
 		_STAGE_BOOT:
-			var options: Control = _boot().get("_settings_container") as Control
+			var options: Control = _boot().get("_settings_panel") as Control
 			return options != null and options.visible
 		_STAGE_FREE_PLAY:
 			var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
@@ -503,6 +505,14 @@ func _open_paused_menu() -> void:
 		_fail("a solo match against bots refused to pause")
 
 
+# Options over a paused match, its window onto the ice.
+func _open_pause_options() -> void:
+	_open_paused_menu()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get("_options_panel") as OptionsPanel).open()
+
+
 # An ordinary match's opening matchup card. Closes the box score and the
 # game-over screen the shots before it left up.
 func _open_matchup_intro() -> void:
@@ -547,37 +557,31 @@ func _open_boot_options(tab: int) -> void:
 	panel.call("_activate_tab", tab)
 
 
-# The Video tab scrolled to its Performance section, where the cost notes are.
+# The Video tab down in its Performance section, with Shadow Quality lit.
 func _open_video_performance() -> void:
 	_open_boot_options(2)
 	await _settle(2, 0.0)
 	var tab: OptionsVideoTab = _find(_boot(), OptionsVideoTab) as OptionsVideoTab
-	var scroll: ScrollContainer = null
-	var up: Node = tab
-	while up != null and scroll == null:
-		scroll = up as ScrollContainer
-		up = up.get_parent()
-	if scroll == null:
-		_fail("the Video tab is not in a ScrollContainer")
+	for row: OptionsRow in tab.rows():
+		if row.title != tr(&"OPTIONS_SHADOW_QUALITY"):
+			continue
+		var scroll: ScrollContainer = tab.get_parent().get_parent() as ScrollContainer
+		scroll.scroll_vertical = int(row.position.y - scroll.size.y * 0.5)
+		row.reached.emit(row)
 		return
-	var header: Label = null
-	var rating: Control = null
-	for child: Node in tab.get_children():
-		if child is Label and (child as Label).text == "PERFORMANCE":
-			header = child as Label
-		elif child is HBoxContainer \
-				and ((child as HBoxContainer).get_child(0) as Label).text == "Shadow Quality":
-			rating = (child as HBoxContainer).get_child(child.get_child_count() - 1) as Control
-	if header == null or rating == null or not rating.has_meta(&"impact"):
-		_fail("the Video tab has no PERFORMANCE section with a rated Shadow Quality")
-		return
-	scroll.scroll_vertical = int(header.position.y)
+	_fail("the Video tab has no Shadow Quality row")
+
+
+# The Controls tab down at its bindings, with two actions on one key.
+func _open_binding_conflict() -> void:
+	_open_boot_options(4)
 	await _settle(2, 0.0)
-	# Hovered, so the shot shows a rating's explanation as a player gets it.
-	var hover := InputEventMouseMotion.new()
-	hover.position = rating.get_global_rect().get_center()
-	get_viewport().push_input(hover)
-	await _settle(2, ProjectSettings.get_setting("gui/timers/tooltip_delay_sec", 0.5) + 0.3)
+	var tab: OptionsControlsTab = _find(_boot(), OptionsControlsTab) as OptionsControlsTab
+	var bindings: Dictionary = tab.get("_pending_bindings")
+	bindings["block"] = bindings["quick_pass"]
+	tab.call("_update_binding_btns")
+	tab.changed.emit()
+	(tab.get_parent().get_parent() as ScrollContainer).scroll_vertical = 1000
 
 
 func _close_tournament_bracket() -> void:

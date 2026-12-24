@@ -1,90 +1,252 @@
 class_name OptionsPanel
-extends VBoxContainer
+extends Control
 
-# Root of the Options overlay. Owns the tab switcher, the Apply/Defaults/Cancel
-# footer, and the shared Apply/Cancel/dirty-tracking machinery; each tab
-# (OptionsTab subclass under Scripts/ui/options/) owns its own controls and its
-# own slice of the settings dict. The parent merges every tab's read_controls()
-# into one dictionary, compares it against the on-open snapshot to drive the
-# Apply-enabled state, and writes it back to PlayerPrefs on Apply.
+# The Options screen, full size over whatever opened it: the settings of one tab
+# at a time, beside what the lit one does and a window onto the game behind, so
+# an applied change to the picture is seen without leaving.
+#
+# Owns the tabs, the Apply/Defaults/Cancel footer, and the shared
+# Apply/dirty-tracking machinery; each tab (OptionsTab subclass under
+# Scripts/ui/options/) owns its own controls and its own slice of the settings
+# dict. The screen merges every tab's read_controls() into one dictionary,
+# compares it against the on-open snapshot to drive the Apply-enabled state, and
+# writes it back to PlayerPrefs on Apply.
+#
+# A host adds it, calls open(), and watches visibility_changed: it closes itself.
 
-signal close_requested
+const _TAB_KEYS: Array[StringName] = [
+	&"OPTIONS_TAB_GAMEPLAY", &"OPTIONS_TAB_CAMERA", &"OPTIONS_TAB_VIDEO",
+	&"OPTIONS_TAB_AUDIO", &"OPTIONS_TAB_CONTROLS", &"OPTIONS_TAB_ACCESSIBILITY",
+]
+const _SURFACE := Color(0.024, 0.039, 0.071, 0.97)
+const _TAB_PX: float = 300.0
+const _SIDE_COLUMN_PX: float = 560.0
+const _GAP: int = 16
+const _SCROLL_PX: int = 14   # reserved on every tab so columns line up scroll-or-not
 
-const _SEP := MenuStyle.TEXT_SEP
-
-# Hard cap on the tab-content viewport. Each tab is wrapped in a fixed-height
-# ScrollContainer of this size, so every tab is identically tall (the popup never
-# resizes when switching) and any tab whose content exceeds the cap scrolls
-# instead of overflowing. The UI is laid out at 1920×1080 and stretched, so the
-# whole panel (~950 px tall at this size) always fits the screen.
-const _TAB_VIEWPORT_SIZE := Vector2(860, 680)
-const _SCROLLBAR_GUTTER := 12   # reserved on every tab so columns line up scroll-or-not
-
-const _TAB_LABELS: Array[String] = ["Gameplay", "Camera", "Video", "Audio", "Controls", "Accessibility"]
-
-var _tab_contents: Array[Control] = []
-var _tab_btns: Array[Button] = []
+var _banner: PlayerBanner = null
+var _tab_bar: MenuTabs = null
+var _info: OptionsInfoPanel = null
+var _pages: Array[ScrollContainer] = []
 var _tabs: Array[OptionsTab] = []
 var _video_tab: OptionsVideoTab = null   # kept typed for the display-revert resync
+var _status: Label = null
 var _apply_btn: Button = null
 var _original: Dictionary = {}
-var _active_idx: int = 0  # active tab, for controller bumper switching + focus
+var _active_idx: int = 0
+var _lit_row: OptionsRow = null
+var _mark: Color = MenuStyle.TEAL
+
+
+# The dimmed surround, all but the rectangle of `window`.
+class Surround extends Control:
+	const _FRAME_PX: float = 2.0
+	var window: Control = null
+
+	func _draw() -> void:
+		var hole: Rect2 = get_global_transform().affine_inverse() * window.get_global_rect()
+		draw_rect(Rect2(0.0, 0.0, size.x, hole.position.y), _SURFACE)
+		draw_rect(Rect2(0.0, hole.end.y, size.x, size.y - hole.end.y), _SURFACE)
+		draw_rect(Rect2(0.0, hole.position.y, hole.position.x, hole.size.y), _SURFACE)
+		draw_rect(Rect2(hole.end.x, hole.position.y, size.x - hole.end.x, hole.size.y), _SURFACE)
+		draw_rect(hole, MenuStyle.TEXT_SEP, false, _FRAME_PX)
+
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 16)
-	alignment = BoxContainer.ALIGNMENT_CENTER
-	# Controller mode: give toggles/dropdowns a visible focus ring (CheckButton's
-	# default focus is invisible here). Only defines "focus", so all other styling
-	# falls through to the project theme. Null (mouse mode) leaves the theme unset.
-	var focus_theme: Theme = MenuStyle.controller_focus_theme()
-	if focus_theme != null:
-		theme = focus_theme
-
-	# The close button shares the title's row; a spacer as wide as it on the
-	# other side keeps the title centred.
-	var title_row := HBoxContainer.new()
-	var close_btn := MenuStyle.close_button()
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_btn.pressed.connect(_on_cancel_pressed)
-	SoundManager.wire_button(close_btn)
-	var balance := Control.new()
-	balance.custom_minimum_size = close_btn.custom_minimum_size
-	title_row.add_child(balance)
-	var title := Label.new()
-	title.text = "Options"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	MenuStyle.apply_heading(title)
-	title_row.add_child(title)
-	title_row.add_child(close_btn)
-	add_child(title_row)
-
-	add_child(_build_tab_switcher())
-
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = MenuStyle.controller_focus_theme()
+	theme.default_font = MenuStyle.UI_FONT
+	_build()
 	_original = _snapshot()
+	visible = false
 
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 12)
-	add_child(btn_row)
 
-	var reset_btn := _make_small_button("Defaults")
-	reset_btn.tooltip_text = "Reset all options to their defaults (preview — applies on Apply)"
-	reset_btn.pressed.connect(_on_reset_pressed)
-	btn_row.add_child(reset_btn)
+func open() -> void:
+	var club: int = PlayerDraft.from_prefs().color_slot
+	_banner.show_title(club, tr(&"OPTIONS_TITLE"))
+	_tab_bar.set_club(club)
+	_mark = _banner.stripe_on(MenuStyle.SURFACE_ELEV)
+	_original = _snapshot()
+	_apply_values_to_controls(_original)
+	visible = true
+	_activate_tab(_active_idx)
+	_focus_active_tab()
 
-	_apply_btn = _make_small_button("Apply")
-	MenuStyle.apply_primary_cta(_apply_btn)
-	_apply_btn.pressed.connect(_on_apply_pressed)
+
+# Drops whatever was not applied.
+func close() -> void:
+	visible = false
+
+
+# ── Input ────────────────────────────────────────────────────────────────────
+
+# LB / RB cycle tabs — the console convention — so the pad doesn't have to walk
+# the tab bar.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	var delta: int = ControllerNav.bumper_tab_delta(event)
+	if delta != 0:
+		_activate_tab((_active_idx + delta + _tabs.size()) % _tabs.size())
+		_focus_active_tab()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed(&"ui_cancel"):
+		close()
+		get_viewport().set_input_as_handled()
+
+
+# ── Construction ─────────────────────────────────────────────────────────────
+
+func _build() -> void:
+	var surround := Surround.new()
+	surround.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surround.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(surround)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.add_theme_constant_override("separation", 0)
+	add_child(column)
+	_banner = PlayerBanner.new()
+	_banner.close_pressed.connect(close)
+	column.add_child(_banner)
+	var titles: Array[String] = []
+	for key: StringName in _TAB_KEYS:
+		titles.append(tr(key))
+	_tab_bar = MenuTabs.new(titles, _TAB_PX)
+	_tab_bar.picked.connect(_activate_tab)
+	for i: int in titles.size():
+		SoundManager.wire_button(_tab_bar.button(i))
+	column.add_child(_tab_bar)
+
+	var page := MarginContainer.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_theme_constant_override("margin_left", PlayerBanner.SIDE_PX)
+	page.add_theme_constant_override("margin_right", PlayerBanner.SIDE_PX)
+	page.add_theme_constant_override("margin_top", _GAP)
+	page.add_theme_constant_override("margin_bottom", _GAP)
+	column.add_child(page)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", _GAP)
+	page.add_child(body)
+	body.add_child(_build_settings())
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = _SIDE_COLUMN_PX
+	side.add_theme_constant_override("separation", _GAP)
+	body.add_child(side)
+	surround.window = Control.new()
+	surround.window.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	surround.window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_child(surround.window)
+	_info = OptionsInfoPanel.new()
+	side.add_child(_info)
+	for moved: Control in [surround.window, side, page]:
+		moved.item_rect_changed.connect(surround.queue_redraw)
+	column.add_child(_build_footer())
+
+
+# Every tab in its own scroll viewport on the one panel; the tab bar shows one.
+func _build_settings() -> Control:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", MenuStyle.broadcast_panel(14, 16))
+	_video_tab = OptionsVideoTab.new()
+	_tabs = [
+		OptionsGameplayTab.new(),
+		OptionsCameraTab.new(),
+		_video_tab,
+		OptionsAudioTab.new(),
+		OptionsControlsTab.new(),
+		OptionsAccessibilityTab.new(),
+	]
+	for tab: OptionsTab in _tabs:
+		tab.build()
+		tab.changed.connect(_update_apply_state)
+		for row: OptionsRow in tab.rows():
+			row.reached.connect(_light)
+		var scroll: ScrollContainer = _scroll_wrap(tab)
+		_pages.append(scroll)
+		panel.add_child(scroll)
+	return panel
+
+
+func _scroll_wrap(content: Control) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Keeps the pad's control in view as focus walks down a tall tab.
+	scroll.follow_focus = true
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_right", _SCROLL_PX)
+	margin.add_child(content)
+	scroll.add_child(margin)
+	return scroll
+
+
+func _build_footer() -> Control:
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel",
+			MenuStyle.broadcast_panel(PlayerBanner.SIDE_PX, 12))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	strip.add_child(row)
+	var defaults_btn: Button = _footer_button(tr(&"OPTIONS_DEFAULTS"), _on_reset_pressed)
+	defaults_btn.tooltip_text = tr(&"OPTIONS_DEFAULTS_NOTE")
+	row.add_child(defaults_btn)
+	_status = LobbyRosterRow.label(16, MenuStyle.GOLD, MenuStyle.NAME_FONT)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_status)
+	row.add_child(_footer_button(tr(&"EDITOR_CANCEL"), close))
+	_apply_btn = _footer_button(tr(&"PLAYER_APPLY"), _on_apply_pressed)
+	MenuStyle.apply_primary_cta(_apply_btn, 18)
 	_apply_btn.disabled = true
-	btn_row.add_child(_apply_btn)
+	row.add_child(_apply_btn)
+	return strip
 
-	var cancel_btn := _make_small_button("Cancel")
-	cancel_btn.pressed.connect(_on_cancel_pressed)
-	btn_row.add_child(cancel_btn)
 
-# The live PlayerPrefs values at open time — the baseline the dirty-compare and
-# Cancel restore against. Keys must match the union of every tab's
+func _footer_button(label: String, on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = label
+	btn.custom_minimum_size = Vector2(160, 48)
+	btn.add_theme_font_override("font", MenuStyle.NAME_FONT)
+	btn.add_theme_font_size_override("font_size", 18)
+	MenuStyle.apply_focus_ring(btn)
+	SoundManager.wire_button(btn)
+	btn.pressed.connect(on_pressed)
+	return btn
+
+
+# ── Tabs ─────────────────────────────────────────────────────────────────────
+
+func _activate_tab(idx: int) -> void:
+	_active_idx = idx
+	for i: int in _pages.size():
+		_pages[i].visible = i == idx
+	_tab_bar.select(idx)
+	_light(_tabs[idx].rows()[0])
+
+
+func _light(row: OptionsRow) -> void:
+	if _lit_row != null and _lit_row != row:
+		_lit_row.set_lit(false, _mark)
+	_lit_row = row
+	row.set_lit(true, _mark)
+	_info.show_row(row)
+
+
+# The pad lands in the settings, not on the banner's close button.
+func _focus_active_tab() -> void:
+	ControllerNav.focus_first(_pages[_active_idx])
+
+
+# ── Settings ─────────────────────────────────────────────────────────────────
+
+# The live PlayerPrefs values at open time — the baseline the dirty-compare
+# reads against. Keys must match the union of every tab's
 # read_controls(), which test_options_snapshot_keys.gd holds.
 func _snapshot() -> Dictionary:
 	return {
@@ -156,117 +318,15 @@ func _read_controls() -> Dictionary:
 	return merged
 
 func _update_apply_state() -> void:
-	if _apply_btn == null:
-		return
 	var changed: bool = _read_controls() != _original
-	_apply_btn.disabled = not changed or not _all_tabs_valid()
-
-func _all_tabs_valid() -> bool:
+	var trouble: String = ""
 	for tab: OptionsTab in _tabs:
-		if not tab.is_valid():
-			return false
-	return true
-
-func _build_tab_switcher() -> Control:
-	var wrapper := VBoxContainer.new()
-	wrapper.add_theme_constant_override("separation", 0)
-	wrapper.custom_minimum_size = Vector2(340, 0)
-
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 0)
-	wrapper.add_child(bar)
-
-	var sep := ColorRect.new()
-	sep.color = _SEP
-	sep.custom_minimum_size = Vector2(0, 1)
-	wrapper.add_child(sep)
-
-	# Pin the tab-content viewport to a fixed cap so the popup never resizes when
-	# switching between tabs of different heights. Each tab is wrapped in a
-	# fixed-height scroll viewport (see _scroll_wrap), so short tabs simply leave
-	# headroom and tall tabs scroll rather than overflowing the popup.
-	var content_margin := MarginContainer.new()
-	content_margin.custom_minimum_size = _TAB_VIEWPORT_SIZE
-	content_margin.add_theme_constant_override("margin_top", 16)
-	content_margin.add_theme_constant_override("margin_bottom", 8)
-	content_margin.add_theme_constant_override("margin_left", 0)
-	content_margin.add_theme_constant_override("margin_right", 0)
-	wrapper.add_child(content_margin)
-
-	_video_tab = OptionsVideoTab.new()
-	_tabs = [
-		OptionsGameplayTab.new(),
-		OptionsCameraTab.new(),
-		_video_tab,
-		OptionsAudioTab.new(),
-		OptionsControlsTab.new(),
-		OptionsAccessibilityTab.new(),
-	]
-
-	# _tab_contents holds the scroll wrappers — those are the nodes whose
-	# visibility _activate_tab toggles.
-	for tab: OptionsTab in _tabs:
-		tab.build()
-		tab.changed.connect(_update_apply_state)
-		var scroll := _scroll_wrap(tab)
-		_tab_contents.append(scroll)
-		content_margin.add_child(scroll)
-
-	for i: int in _TAB_LABELS.size():
-		var btn := Button.new()
-		btn.text = _TAB_LABELS[i]
-		btn.custom_minimum_size = Vector2(0, 40)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 15)
-		bar.add_child(btn)
-		_tab_btns.append(btn)
-		SoundManager.wire_button(btn)
-		btn.pressed.connect(_activate_tab.bind(i))
-
-	_activate_tab(0)
-	return wrapper
-
-func _activate_tab(idx: int) -> void:
-	_active_idx = idx
-	for i: int in _tab_contents.size():
-		_tab_contents[i].visible = (i == idx)
-	for i: int in _tab_btns.size():
-		_apply_tab_style(_tab_btns[i], i == idx)
-
-
-# Controller: put focus on the first control of the active tab's page, so a pad
-# lands in the settings (not on the close button) when Options opens or a tab
-# switches. Called by the Side Menu on open. No-op for mouse (focus_first gates).
-func focus_active_tab() -> void:
-	if _active_idx >= 0 and _active_idx < _tab_contents.size():
-		ControllerNav.focus_first(_tab_contents[_active_idx])
-
-
-# LB / RB cycle tabs — the console convention — so the pad doesn't have to walk
-# the tab bar. Only while the panel is on screen; guarded so it never touches the
-# game's LB (hit) during play. Refocuses the new page's first control.
-func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
-		return
-	var delta: int = ControllerNav.bumper_tab_delta(event)
-	if delta != 0:
-		_cycle_tab(delta)
-		get_viewport().set_input_as_handled()
-
-
-func _cycle_tab(dir: int) -> void:
-	var n: int = _tab_btns.size()
-	if n == 0:
-		return
-	_activate_tab((_active_idx + dir + n) % n)
-	focus_active_tab()
-
-func _apply_tab_style(btn: Button, active: bool) -> void:
-	MenuStyle.apply_tab_button(btn, active)
-
-# ---------------------------------------------------------------------------
-# Apply / Cancel / Defaults
-# ---------------------------------------------------------------------------
+		if trouble.is_empty():
+			trouble = tab.problem()
+	_apply_btn.disabled = not changed or not trouble.is_empty()
+	_status.text = tr(&"EDIT_PENDING_NOTE") if changed and trouble.is_empty() else trouble
+	_status.add_theme_color_override("font_color",
+			MenuStyle.GOLD if trouble.is_empty() else MenuStyle.DANGER)
 
 func _on_apply_pressed() -> void:
 	var c: Dictionary = _read_controls()
@@ -352,15 +412,15 @@ func _on_apply_pressed() -> void:
 	# no match reload, so this is how the dropdown takes effect (no-op elsewhere).
 	GameManager.refresh_freeplay_goalie_difficulty()
 	_original = _snapshot()
-	_apply_btn.disabled = true
+	_update_apply_state()
 	if display_changed:
 		_show_display_revert_dialog(prev_mode, prev_res, prev_mon)
 
 # Spawns a 15-second "Keep these display settings?" confirmation after a window
 # mode / resolution / monitor change. Lives at the scene-tree root so it stays
-# reachable regardless of the Options overlay; on timeout or "Revert" it restores
-# the prior display values, re-applies, and resyncs the panel so the still-open
-# (or later reopened) panel doesn't show stale settings.
+# reachable regardless of the Options screen; on timeout or "Revert" it restores
+# the prior display values, re-applies, and resyncs the panel so an open one
+# doesn't show stale settings.
 func _show_display_revert_dialog(prev_mode: int, prev_res: Vector2i, prev_mon: int) -> void:
 	var dialog := DisplayRevertDialog.new()
 	var revert := func() -> void:
@@ -371,26 +431,19 @@ func _show_display_revert_dialog(prev_mode: int, prev_res: Vector2i, prev_mon: i
 		PlayerPrefs.save()
 		if is_instance_valid(self):
 			_video_tab.resync_display_from_prefs()
-			_original = _read_controls()
+			_original = _snapshot()
 			_update_apply_state()
 	get_tree().root.add_child(dialog)
 	dialog.open(15.0, revert, self)
 
-func _on_cancel_pressed() -> void:
-	_apply_values_to_controls(_original)
-	close_requested.emit()
-
 # Reverts every control to its factory default (the same values PlayerPrefs
-# initializes to), as a preview only — nothing is written until Apply, and Cancel
-# still restores the pre-open state. Bindings reset to the project defaults
+# initializes to), as a preview only — nothing is written until Apply. Bindings reset to the project defaults
 # captured at load.
 func _on_reset_pressed() -> void:
 	_apply_values_to_controls(_defaults())
 
-# The factory-default control values. Mirrors the var initializers in PlayerPrefs
-# — keep the two in sync when a default changes. No `locale` key by design: the
-# language dropdown is never reverted by Cancel/Defaults (see
-# OptionsGameplayTab.apply_values).
+# The factory-default control values. No `locale` key by design: Defaults leaves
+# the language alone.
 func _defaults() -> Dictionary:
 	return {
 		"window_mode": PlayerPrefs.WINDOW_MODE_BORDERLESS,
@@ -452,43 +505,8 @@ func _defaults() -> Dictionary:
 	}
 
 # Pushes a values dictionary (shaped like _snapshot / _read_controls) into every
-# tab. Shared by Cancel (restores _original) and Reset (loads _defaults). Each tab
-# reads only its own keys.
+# tab. Each tab reads only its own keys.
 func _apply_values_to_controls(v: Dictionary) -> void:
 	for tab: OptionsTab in _tabs:
 		tab.apply_values(v)
 	_update_apply_state()
-
-# ---------------------------------------------------------------------------
-# Layout helpers owned by the parent (the tabs share their own via OptionsTab)
-# ---------------------------------------------------------------------------
-
-# Wraps a tab's content box in a fixed-height scroll viewport. Horizontal scroll
-# is disabled (content fills the width), and the scrollbar gutter is reserved on
-# every tab via margin_right so the two-column layout lines up identically whether
-# or not a given tab is tall enough to actually scroll.
-func _scroll_wrap(content: Control) -> ScrollContainer:
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Controller: keep the focused control in view as focus walks down a tall tab,
-	# so navigating past the visible area scrolls the page instead of focus moving
-	# to off-screen controls the player can't see (it looked like it jumped to the
-	# footer). Harmless for mouse (only acts on focus changes).
-	scroll.follow_focus = true
-
-	var margin := MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_theme_constant_override("margin_right", _SCROLLBAR_GUTTER)
-	margin.add_child(content)
-	scroll.add_child(margin)
-	return scroll
-
-func _make_small_button(label: String) -> Button:
-	var btn := Button.new()
-	btn.text = label
-	btn.custom_minimum_size = Vector2(148, 48)
-	btn.add_theme_font_size_override("font_size", 20)
-	SoundManager.wire_button(btn)
-	return btn

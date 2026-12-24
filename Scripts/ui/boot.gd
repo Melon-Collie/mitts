@@ -26,8 +26,7 @@ enum BackdropStage { LOADING, ARENA, SETTLING, SHOWN }
 var _title_column: Control = null  # logo + menu; hidden under the settings overlay
 var _button_column: Control = null
 var _loading_label: Label = null
-var _settings_container: Control = null
-var _settings_panel: OptionsPanel = null  # for controller focus_active_tab on open
+var _settings_panel: OptionsPanel = null
 var _input_received: bool = false
 var _transitioned: bool = false
 var _cover: Control = null  # the ice card, over the arena until it is ready
@@ -180,7 +179,7 @@ func _build_ui() -> void:
 		add_child(_build_kernel_warning())
 
 	# Settings overlay sits on top of everything; hidden until Options is hit.
-	_build_settings_overlay()
+	_build_settings()
 
 
 # Dark behind the menu, clear over the player: the ice is near white, and the
@@ -231,56 +230,26 @@ func _title_button(label: String) -> Button:
 	return btn
 
 
-func _build_settings_overlay() -> void:
-	var overlay := ColorRect.new()
-	overlay.color = MenuStyle.SCRIM
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			_settings_container.visible = false)
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var options := OptionsPanel.new()
-	options.close_requested.connect(func() -> void: _settings_container.visible = false)
-	panel.add_child(options)
-	_settings_panel = options
-
-	_settings_container = Control.new()
-	_settings_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_settings_container.visible = false
-	_settings_container.add_child(overlay)
-	_settings_container.add_child(panel)
-	_settings_container.visibility_changed.connect(_on_settings_visibility_changed)
-	add_child(_settings_container)
+func _build_settings() -> void:
+	_settings_panel = OptionsPanel.new()
+	add_child(_settings_panel)
+	_settings_panel.visibility_changed.connect(_on_settings_visibility_changed)
 
 
 func _on_settings_pressed() -> void:
-	if _settings_container != null:
-		_settings_container.visible = true
+	_settings_panel.open()
 
 
-# Driven off visibility so every close path (X, Cancel, Escape, a scrim click)
-# restores the title menu. The logo's glow halo and the player's plate reach past
-# the options panel and show through the scrim, so both hide outright.
+# The title menu and the player's plate would show through the screen's window
+# onto the arena, so both hide while it is up.
 func _on_settings_visibility_changed() -> void:
-	var open: bool = _settings_container.visible
+	var open: bool = _settings_panel.visible
 	_title_column.visible = not open
 	if _plate != null:
 		_plate.visible = not open
+	ControllerNav.set_subtree_focusable(_button_column, not open)
 	if not open:
 		_focus_title_menu()
-		return
-	# Controller: wall focus off the title buttons; the pad lands on the active
-	# tab's first control.
-	ControllerNav.set_subtree_focusable(_button_column, false)
-	if _settings_panel != null:
-		_settings_panel.focus_active_tab()
 
 
 # Focus the title menu's first button (Play), deferred so it lands after layout.
@@ -310,14 +279,6 @@ func _on_play_pressed() -> void:
 
 func _on_exit_pressed() -> void:
 	get_tree().quit()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	# While the settings overlay is up, Escape closes it.
-	if _settings_container != null and _settings_container.visible:
-		if event.is_action_pressed(&"ui_cancel"):
-			_settings_container.visible = false
-			get_viewport().set_input_as_handled()
 
 
 func _process(_delta: float) -> void:
@@ -366,7 +327,7 @@ func _add_plate(draft: PlayerDraft) -> void:
 	plate.offset_bottom = -_PLATE_BOTTOM
 	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	plate.visible = not _settings_container.visible
+	plate.visible = not _settings_panel.visible
 	add_child(plate)
 	move_child(plate, _cover.get_index())
 	_plate = plate

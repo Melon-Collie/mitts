@@ -61,14 +61,11 @@ func build_buttons(host: Control) -> HBoxContainer:
 	return row
 
 
-# The status line, indented under the buttons like the tab's row notes, with
-# the confirm dialog parked beside it in the tree.
+# The status line, with the confirm dialog parked beside it in the tree.
 func build_status() -> Control:
 	var box := MarginContainer.new()
-	box.add_theme_constant_override("margin_left",
-			OptionsTab._LABEL_COL_WIDTH + OptionsTab._ROW_SEPARATION)
 	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", 12)
+	_status.add_theme_font_size_override("font_size", 14)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
 	_confirm = ConfirmDialog.new()

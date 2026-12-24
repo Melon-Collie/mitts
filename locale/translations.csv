@@ -399,24 +399,216 @@ OPTIONS_IMPACT_LOW,Low,Bajo
 OPTIONS_IMPACT_MEDIUM,Medium,Medio
 OPTIONS_IMPACT_HIGH,High,Alto
 OPTIONS_IMPACT_PROCESSOR,CPU,CPU
-OPTIONS_VIDEO_PERFORMANCE_INTRO,"Low frame rate? Lower the settings rated High first, and hover a rating to see what the setting does. Shadow Quality, Render Scale and Reflections save the most. If lowering them changes nothing, your processor is the limit rather than your graphics card, and the graphics settings will not help much.","¿Pocos FPS? Baja primero los ajustes con impacto «Alto», y pasa el ratón por encima de la valoración para ver qué hace cada ajuste. «Shadow Quality», «Render Scale» y «Reflections» son los que más ahorran. Si bajarlos no cambia nada, el límite es tu procesador y no tu tarjeta gráfica, y los ajustes gráficos no ayudarán mucho."
-OPTIONS_VIDEO_NOTE_VSYNC,Locks the frame rate to your monitor to stop tearing. It costs nothing but adds a little input delay. Disable it to see the most frames your computer can draw.,"Sincroniza los fotogramas con tu monitor para evitar cortes en la imagen. No cuesta rendimiento, pero añade un poco de retraso de entrada. Desactívalo para ver cuántos fotogramas puede dibujar tu equipo."
-OPTIONS_VIDEO_NOTE_GAMMA,How bright the picture is. A color adjustment only.,El brillo de la imagen. Solo es un ajuste de color.
-OPTIONS_VIDEO_NOTE_COLOR_GRADE,The TV-broadcast color look. A color adjustment only.,El aspecto de color de una retransmisión de televisión. Solo es un ajuste de color.
-OPTIONS_VIDEO_NOTE_ARENA_ADS,"Sponsor boards and the logos on the ice. They are painted once when the arena loads, so hiding them saves nothing.","Los paneles de patrocinadores y los logotipos sobre el hielo. Se pintan una sola vez al cargar el pabellón, así que ocultarlos no ahorra nada."
-OPTIONS_VIDEO_NOTE_RENDER_SCALE,"Draws the 3D scene at a fraction of your resolution and scales it up. At 75% it draws about half the pixels, and the picture gets softer.","Dibuja la escena 3D a una fracción de tu resolución y la amplía. Al 75% dibuja más o menos la mitad de los píxeles, y la imagen se ve más suave."
-OPTIONS_VIDEO_NOTE_UPSCALING,"How a Render Scale below 100% is scaled back up. Bilinear is free but blurry, FSR is sharper for a small cost, and FSR2 is the sharpest and costs the most. Does nothing at 100%.","Cómo se amplía una «Render Scale» por debajo del 100%. «Bilinear» no cuesta nada pero se ve borroso, «FSR» es más nítido por un coste pequeño y «FSR2» es el más nítido y el más caro. No hace nada al 100%."
-OPTIONS_VIDEO_NOTE_ANTI_ALIASING,"Smooths jagged edges. MSAA 2x is the balanced default; 4x and 8x cost much more for little visible difference. FXAA is cheap but blurs, and TAA is smooth but can smear in motion.","Suaviza los bordes dentados. «MSAA 2x» es el equilibrio por defecto; «4x» y «8x» cuestan mucho más con poca diferencia visible. «FXAA» es barato pero desenfoca, y «TAA» es suave pero puede dejar estela en movimiento."
-OPTIONS_VIDEO_NOTE_GI,"SDFGI bounces light around the arena for softer, richer lighting. One of the most expensive effects, and off by default.",«SDFGI» hace rebotar la luz por el pabellón para una iluminación más suave y rica. Es uno de los efectos más caros y está desactivado por defecto.
-OPTIONS_VIDEO_NOTE_SHADOWS,"Eight ceiling lights cast shadows, and each one redraws the arena every frame while players move. Medium keeps four and Low keeps two: shadows get lighter, and the ice looks almost the same.","Ocho luces del techo proyectan sombras, y cada una vuelve a dibujar el pabellón en cada fotograma mientras los jugadores se mueven. «Medium» mantiene cuatro y «Low» dos: las sombras se aclaran y el hielo se ve casi igual."
-OPTIONS_VIDEO_NOTE_CROWD,Fans in the stands. Low draws every fan with a simpler figure and Off empties the seats.,Aficionados en las gradas. «Low» dibuja a todos con una figura más simple y «Off» vacía las gradas.
-OPTIONS_VIDEO_NOTE_ICE_SCRATCHES,Skate marks that build up on the ice during a period.,Marcas de patines que se acumulan en el hielo durante un periodo.
-OPTIONS_VIDEO_NOTE_PUCK_SHADOW,"The soft shadow under the puck that shows how high it is in the air. Cheap, and worth keeping for reading shots and passes.",La sombra suave bajo el disco que muestra a qué altura va por el aire. Es barata y vale la pena mantenerla para leer tiros y pases.
-OPTIONS_VIDEO_NOTE_PLAYER_SHADOWS,Shadows under the skaters. Each skater's shadow is one cheap draw per light.,Sombras bajo los patinadores. La sombra de cada patinador es un único dibujo barato por luz.
-OPTIONS_VIDEO_NOTE_ANIMATION_DETAIL,"How often far-away skaters' animation updates. This one uses your processor, not your graphics card: lower it if the game is slow even with low graphics.","Con qué frecuencia se actualiza la animación de los patinadores lejanos. Este ajuste usa tu procesador, no tu tarjeta gráfica: bájalo si el juego va lento incluso con gráficos bajos."
-OPTIONS_VIDEO_NOTE_FOG,"Light shafts and haze under the arena lights. One of the most expensive effects, and off by default.",Haces de luz y bruma bajo los focos del pabellón. Es uno de los efectos más caros y está desactivado por defecto.
-OPTIONS_VIDEO_NOTE_REFLECTIONS,The ice's mirror-like reflections of the players and lights. Off makes the ice look matte.,Los reflejos tipo espejo de los jugadores y las luces sobre el hielo. Desactivarlo hace que el hielo se vea mate.
-OPTIONS_VIDEO_NOTE_AMBIENT_OCCLUSION,"Soft contact shadows where surfaces meet, like skates on the ice and the base of the boards.","Sombras de contacto suaves donde se juntan las superficies, como los patines sobre el hielo y la base de las vallas."
+OPTIONS_PERFORMANCE_INTRO,"Low frame rate? Lower the settings rated High first: Shadow Quality, Render Scale and Reflections save the most. If that changes nothing, your processor is the limit rather than your graphics card, and the graphics settings will not help much.","¿Pocos FPS? Baja primero los ajustes con impacto «Alto»: «Calidad de sombras», «Escala de renderizado» y «Reflejos» son los que más ahorran. Si eso no cambia nada, el límite es tu procesador y no tu tarjeta gráfica, y los ajustes gráficos no ayudarán mucho."
+OPTIONS_VSYNC_NOTE,Locks the frame rate to your monitor to stop tearing. It costs nothing but adds a little input delay. Disable it to see the most frames your computer can draw.,"Sincroniza los fotogramas con tu monitor para evitar cortes en la imagen. No cuesta rendimiento, pero añade un poco de retraso de entrada. Desactívalo para ver cuántos fotogramas puede dibujar tu equipo."
+OPTIONS_GAMMA_NOTE,How bright the picture is. A color adjustment only.,El brillo de la imagen. Solo es un ajuste de color.
+OPTIONS_COLOR_GRADE_NOTE,The TV-broadcast color look. A color adjustment only.,El aspecto de color de una retransmisión de televisión. Solo es un ajuste de color.
+OPTIONS_ARENA_ADS_NOTE,"Sponsor boards and the logos on the ice. They are painted once when the arena loads, so hiding them saves nothing.","Los paneles de patrocinadores y los logotipos sobre el hielo. Se pintan una sola vez al cargar el pabellón, así que ocultarlos no ahorra nada."
+OPTIONS_RENDER_SCALE_NOTE,"Draws the 3D scene at a fraction of your resolution and scales it up. At 75% it draws about half the pixels, and the picture gets softer.","Dibuja la escena 3D a una fracción de tu resolución y la amplía. Al 75% dibuja más o menos la mitad de los píxeles, y la imagen se ve más suave."
+OPTIONS_UPSCALING_NOTE,"How a Render Scale below 100% is scaled back up. Bilinear is free but blurry, FSR is sharper for a small cost, and FSR2 is the sharpest and costs the most. Does nothing at 100%.","Cómo se amplía una «Escala de renderizado» por debajo del 100%. «Bilineal» no cuesta nada pero se ve borroso, «FSR» es más nítido por un coste pequeño y «FSR2» es el más nítido y el más caro. No hace nada al 100%."
+OPTIONS_ANTI_ALIASING_NOTE,"Smooths jagged edges. MSAA 2x is the balanced default; 4x and 8x cost much more for little visible difference. FXAA is cheap but blurs, and TAA is smooth but can smear in motion.","Suaviza los bordes dentados. «MSAA 2x» es el equilibrio por defecto; «4x» y «8x» cuestan mucho más con poca diferencia visible. «FXAA» es barato pero desenfoca, y «TAA» es suave pero puede dejar estela en movimiento."
+OPTIONS_GI_NOTE,"SDFGI bounces light around the arena for softer, richer lighting. One of the most expensive effects, and off by default.",«SDFGI» hace rebotar la luz por el pabellón para una iluminación más suave y rica. Es uno de los efectos más caros y está desactivado por defecto.
+OPTIONS_SHADOW_QUALITY_NOTE,"Eight ceiling lights cast shadows, and each one redraws the arena every frame while players move. Medium keeps four and Low keeps two: shadows get lighter, and the ice looks almost the same.","Ocho luces del techo proyectan sombras, y cada una vuelve a dibujar el pabellón en cada fotograma mientras los jugadores se mueven. «Media» mantiene cuatro y «Baja» dos: las sombras se aclaran y el hielo se ve casi igual."
+OPTIONS_CROWD_DENSITY_NOTE,Fans in the stands. Low draws every fan with a simpler figure and Off empties the seats.,Aficionados en las gradas. «Baja» dibuja a todos con una figura más simple y «No» vacía las gradas.
+OPTIONS_ICE_SCRATCHES_NOTE,Skate marks that build up on the ice during a period.,Marcas de patines que se acumulan en el hielo durante un periodo.
+OPTIONS_PUCK_SHADOW_NOTE,"The soft shadow under the puck that shows how high it is in the air. Cheap, and worth keeping for reading shots and passes.",La sombra suave bajo el disco que muestra a qué altura va por el aire. Es barata y vale la pena mantenerla para leer tiros y pases.
+OPTIONS_PLAYER_SHADOWS_NOTE,Shadows under the skaters. Each skater's shadow is one cheap draw per light.,Sombras bajo los patinadores. La sombra de cada patinador es un único dibujo barato por luz.
+OPTIONS_ANIMATION_DETAIL_NOTE,"How often far-away skaters' animation updates. This one uses your processor, not your graphics card: lower it if the game is slow even with low graphics.","Con qué frecuencia se actualiza la animación de los patinadores lejanos. Este ajuste usa tu procesador, no tu tarjeta gráfica: bájalo si el juego va lento incluso con gráficos bajos."
+OPTIONS_FOG_NOTE,"Light shafts and haze under the arena lights. One of the most expensive effects, and off by default.",Haces de luz y bruma bajo los focos del pabellón. Es uno de los efectos más caros y está desactivado por defecto.
+OPTIONS_REFLECTIONS_NOTE,The ice's mirror-like reflections of the players and lights. Off makes the ice look matte.,Los reflejos tipo espejo de los jugadores y las luces sobre el hielo. Desactivarlo hace que el hielo se vea mate.
+OPTIONS_AMBIENT_OCCLUSION_NOTE,"Soft contact shadows where surfaces meet, like skates on the ice and the base of the boards.","Sombras de contacto suaves donde se juntan las superficies, como los patines sobre el hielo y la base de las vallas."
+OPTIONS_TITLE,Options,Opciones
+OPTIONS_TAB_GAMEPLAY,Gameplay,Juego
+OPTIONS_TAB_CAMERA,Camera,Cámara
+OPTIONS_TAB_VIDEO,Video,Vídeo
+OPTIONS_TAB_AUDIO,Audio,Audio
+OPTIONS_TAB_CONTROLS,Controls,Controles
+OPTIONS_TAB_ACCESSIBILITY,Accessibility,Accesibilidad
+OPTIONS_DEFAULTS,Defaults,Restablecer
+OPTIONS_DEFAULTS_NOTE,Puts every setting on every tab back to its default. Nothing is saved until you apply.,Devuelve todos los ajustes de todas las pestañas a su valor por defecto. No se guarda nada hasta que apliques.
+OPTIONS_COST,Performance cost,Coste de rendimiento
+OPTIONS_ON,On,Sí
+OPTIONS_OFF,Off,No
+OPTIONS_LEVEL_LOW,Low,Baja
+OPTIONS_LEVEL_MEDIUM,Medium,Media
+OPTIONS_LEVEL_HIGH,High,Alta
+OPTIONS_AUTOMATIC,Automatic,Automático
+OPTIONS_SECTION_GENERAL,General,General
+OPTIONS_SECTION_ON_ICE,On the ice,En el hielo
+OPTIONS_SECTION_PRIVACY,Privacy,Privacidad
+OPTIONS_SECTION_FRAMING,Framing,Encuadre
+OPTIONS_SECTION_DISPLAY,Display,Pantalla
+OPTIONS_SECTION_IMAGE,Image,Imagen
+OPTIONS_SECTION_PERFORMANCE,Performance,Rendimiento
+OPTIONS_SECTION_VOLUME,Volume,Volumen
+OPTIONS_SECTION_MUTING,Muting,Silencio
+OPTIONS_SECTION_DEVICES,Devices,Dispositivos
+OPTIONS_SECTION_BINDINGS,Bindings,Asignaciones
+OPTIONS_SECTION_VISUAL,Visual,Visual
+OPTIONS_SECTION_RINGS,Ring colors,Colores de los anillos
+OPTIONS_SECTION_CURSOR,Cursor,Cursor
+OPTIONS_LANGUAGE,Language,Idioma
+OPTIONS_LANGUAGE_NOTE,The language the game is written in. Screens that are already open change the next time you open them.,El idioma del juego. Las pantallas que ya están abiertas cambian la próxima vez que las abras.
+OPTIONS_LANGUAGE_SYSTEM,System default,Idioma del sistema
+OPTIONS_ATTACK_UP,Always Attack Up,Atacar siempre hacia arriba
+OPTIONS_ATTACK_UP_NOTE,Turns the camera and the minimap so your team always attacks toward the top of the screen.,Gira la cámara y el minimapa para que tu equipo siempre ataque hacia la parte superior de la pantalla.
+OPTIONS_SELF_MARKER,Self Marker,Marcador propio
+OPTIONS_SELF_MARKER_NOTE,The marker floating over your own player. Smart shows it only in a crowd and while you are ghosted.,El marcador que flota sobre tu jugador. «Inteligente» solo lo muestra entre varios jugadores y mientras eres un fantasma.
+OPTIONS_BEACON_ALWAYS,Always On,Siempre
+OPTIONS_BEACON_SMART,Smart,Inteligente
+OPTIONS_BEACON_DISABLED,Disabled,Desactivado
+OPTIONS_FREEPLAY_GOALIE,Free Play Goalie,Portero de juego libre
+OPTIONS_FREEPLAY_GOALIE_NOTE,How good the goalies are in free play. Matches use the difficulty picked in the lobby.,Lo buenos que son los porteros en el juego libre. Los partidos usan la dificultad elegida en la sala.
+OPTIONS_DIFFICULTY_EASY,Easy,Fácil
+OPTIONS_DIFFICULTY_NORMAL,Normal,Normal
+OPTIONS_DIFFICULTY_HARD,Hard,Difícil
+OPTIONS_SHARE_STATS,Share Gameplay Stats,Compartir estadísticas
+OPTIONS_SHARE_STATS_NOTE,"Uploads match results so you can track your career. With this off, the Career menu and replay playback are unavailable: both are built from your uploaded games.","Sube los resultados de los partidos para que puedas seguir tu carrera. Si lo desactivas, el menú Carrera y las repeticiones no están disponibles: ambos se crean con los partidos que subes."
+OPTIONS_CAMERA_MODE,Mode,Modo
+OPTIONS_CAMERA_MODE_NOTE,Dynamic frames you and the puck together and leans toward the attacking zone. Locked keeps you in the middle and only zooms out to hold the puck in view.,«Dinámica» encuadra a tu jugador y al disco a la vez y se inclina hacia la zona de ataque. «Fija» te mantiene en el centro y solo se aleja para no perder de vista el disco.
+OPTIONS_CAMERA_DYNAMIC,Dynamic,Dinámica
+OPTIONS_CAMERA_LOCKED,Locked,Fija
+OPTIONS_CAMERA_TILT,Tilt,Inclinación
+OPTIONS_CAMERA_TILT_NOTE,How far the camera leans back from looking straight down.,Cuánto se inclina la cámara respecto a mirar en vertical hacia abajo.
+OPTIONS_FOV,Field of View,Campo de visión
+OPTIONS_FOV_NOTE,How wide the camera's lens is. Wider shows more ice and makes everything smaller.,Lo ancha que es la lente de la cámara. Más ancha muestra más hielo y hace todo más pequeño.
+OPTIONS_CAMERA_DISTANCE,Distance,Distancia
+OPTIONS_CAMERA_DISTANCE_NOTE,How far the camera sits from the play.,A qué distancia de la jugada está la cámara.
+OPTIONS_MINIMAP,Minimap,Minimapa
+OPTIONS_MINIMAP_NOTE,A small map of the whole rink in the bottom left corner.,Un pequeño mapa de toda la pista en la esquina inferior izquierda.
+OPTIONS_WINDOW_MODE,Window Mode,Modo de ventana
+OPTIONS_WINDOW_MODE_NOTE,Borderless fills the screen and switches to other programs instantly. Exclusive takes the screen over.,«Sin bordes» llena la pantalla y cambia a otros programas al instante. «Exclusiva» toma el control de la pantalla.
+OPTIONS_WINDOW_WINDOWED,Windowed,Ventana
+OPTIONS_WINDOW_BORDERLESS,Borderless Fullscreen,Completa sin bordes
+OPTIONS_WINDOW_EXCLUSIVE,Exclusive Fullscreen,Completa exclusiva
+OPTIONS_MONITOR,Monitor,Monitor
+OPTIONS_MONITOR_NOTE,Which screen the game opens on. Automatic stays on the one it is already on.,En qué pantalla se abre el juego. «Automático» se queda en la que ya está.
+OPTIONS_MONITOR_N,Monitor %d,Monitor %d
+OPTIONS_RESOLUTION,Resolution,Resolución
+OPTIONS_RESOLUTION_NOTE,The size of the window. Fullscreen always uses your monitor's own resolution: lower Render Scale there instead.,El tamaño de la ventana. La pantalla completa siempre usa la resolución de tu monitor: ahí baja la «Escala de renderizado».
+OPTIONS_RESOLUTION_NATIVE,%s  (Native),%s  (Nativa)
+OPTIONS_VSYNC,VSync,VSync
+OPTIONS_VSYNC_DISABLED,Disabled,Desactivada
+OPTIONS_VSYNC_ENABLED,Enabled,Activada
+OPTIONS_VSYNC_ADAPTIVE,Adaptive,Adaptativa
+OPTIONS_VSYNC_MAILBOX,Mailbox,Mailbox
+OPTIONS_FPS_CAP,FPS Cap,Límite de FPS
+OPTIONS_FPS_CAP_NOTE,The most frames drawn each second. A cap just under what your computer can hold gives a steadier picture and a quieter fan.,El máximo de fotogramas por segundo. Un límite algo por debajo de lo que aguanta tu equipo da una imagen más estable y menos ruido de ventilador.
+OPTIONS_FPS_UNLIMITED,Unlimited,Sin límite
+OPTIONS_SHOW_FPS,Show FPS,Mostrar FPS
+OPTIONS_SHOW_FPS_NOTE,Shows how many frames are being drawn each second.,Muestra cuántos fotogramas se dibujan por segundo.
+OPTIONS_GAMMA,Gamma,Gamma
+OPTIONS_COLOR_GRADE,Color Grade,Gradación de color
+OPTIONS_GRADE_NONE,None,Ninguna
+OPTIONS_GRADE_BROADCAST,Broadcast,Retransmisión
+OPTIONS_RENDER_SCALE,Render Scale,Escala de renderizado
+OPTIONS_UPSCALING,Upscaling,Reescalado
+OPTIONS_UPSCALING_BILINEAR,Bilinear,Bilineal
+OPTIONS_ANTI_ALIASING,Anti-Aliasing,Antialiasing
+OPTIONS_GI,Global Illumination,Iluminación global
+OPTIONS_SHADOW_QUALITY,Shadow Quality,Calidad de sombras
+OPTIONS_CROWD_DENSITY,Crowd Density,Densidad del público
+OPTIONS_ICE_SCRATCHES,Ice Scratches,Marcas en el hielo
+OPTIONS_PUCK_SHADOW,Puck Shadow,Sombra del disco
+OPTIONS_FOG,Volumetric Fog,Niebla volumétrica
+OPTIONS_REFLECTIONS,Reflections,Reflejos
+OPTIONS_AMBIENT_OCCLUSION,Ambient Occlusion,Oclusión ambiental
+OPTIONS_VOLUME_MASTER,Master,General
+OPTIONS_VOLUME_MASTER_NOTE,Everything at once.,Todo a la vez.
+OPTIONS_VOLUME_SFX,Effects,Efectos
+OPTIONS_VOLUME_SFX_NOTE,"Skates, sticks, the puck and the boards.","Patines, sticks, el disco y las vallas."
+OPTIONS_VOLUME_UI,Menus,Menús
+OPTIONS_VOLUME_UI_NOTE,Button clicks and other menu sounds.,Clics de botones y otros sonidos de los menús.
+OPTIONS_VOLUME_ARENA,Arena,Pabellón
+OPTIONS_VOLUME_ARENA_NOTE,"The crowd, the goal horn and the buzzer.","El público, la bocina de gol y la sirena."
+OPTIONS_VOLUME_ORGAN_NOTE,"The organist, and the song after a goal.",El organista y la canción después de un gol.
+OPTIONS_MUTE_ALL,Mute All,Silenciar todo
+OPTIONS_MUTE_ALL_NOTE,Turns every sound off without losing the levels above.,Quita todo el sonido sin perder los niveles de arriba.
+OPTIONS_MUTE_UNFOCUSED,Mute When Unfocused,Silenciar en segundo plano
+OPTIONS_MUTE_UNFOCUSED_NOTE,Goes quiet while you are in another window.,Se queda en silencio mientras estás en otra ventana.
+OPTIONS_NO_GAMEPAD,Keyboard/Mouse Only,Solo teclado y ratón
+OPTIONS_NO_GAMEPAD_NOTE,"Ignores every controller. The game follows whichever device you touched last, so turn this on only for a pad that drifts and cannot be unplugged.","Ignora todos los mandos. El juego sigue al último dispositivo que tocaste, así que actívalo solo si un mando se mueve solo y no puedes desconectarlo."
+OPTIONS_SHOT_POWER,Shot Power Sensitivity,Sensibilidad de potencia
+OPTIONS_SHOT_POWER_NOTE,How hard you flick the mouse for a full-power wrister. Higher reaches full power from a gentler flick.,Con cuánta fuerza mueves el ratón para un tiro de muñeca a toda potencia. Más alto llega al máximo con un gesto más suave.
+OPTIONS_CONFINE_CURSOR,Confine Cursor to Window,Mantener el cursor en la ventana
+OPTIONS_CONFINE_CURSOR_NOTE,Keeps the mouse from sliding onto another monitor while you play.,Evita que el ratón se vaya a otro monitor mientras juegas.
+OPTIONS_BIND_HELP,"Pick a binding, then press the key or button you want. Escape cancels, and so do Start and Back on a pad.","Elige una asignación y pulsa la tecla o el botón que quieras. Escape cancela, y también Start y Back en un mando."
+OPTIONS_BIND_KEYBOARD,Keyboard & mouse,Teclado y ratón
+OPTIONS_BIND_GAMEPAD,Gamepad,Mando
+OPTIONS_BIND_WAITING,Press…,Pulsa…
+OPTIONS_BIND_CONFLICT,Two actions share a binding,Dos acciones comparten asignación
+OPTIONS_BIND_LEFT_STICK,Left stick,Stick izquierdo
+OPTIONS_BIND_RIGHT_STICK,Right stick,Stick derecho
+OPTIONS_BIND_MOUSE,Mouse,Ratón
+OPTIONS_BIND_LMB,Left click,Clic izquierdo
+OPTIONS_BIND_RMB,Right click,Clic derecho
+OPTIONS_BIND_MMB,Middle click,Clic central
+OPTIONS_BIND_WHEEL_UP,Scroll up,Rueda arriba
+OPTIONS_BIND_WHEEL_DOWN,Scroll down,Rueda abajo
+OPTIONS_BIND_MOUSE_N,Mouse %d,Ratón %d
+CONTROLS_AIM,Aim / Stickhandle,Apuntar / manejar el disco
+CONTROLS_AIM_NOTE,"Your blade follows the cursor. It carries the puck, and it is where passes and shots go.",La pala sigue al cursor. Lleva el disco y marca adónde van los pases y los tiros.
+CONTROLS_MOVE_UP,Move Up,Mover arriba
+CONTROLS_MOVE_DOWN,Move Down,Mover abajo
+CONTROLS_MOVE_LEFT,Move Left,Mover a la izquierda
+CONTROLS_MOVE_RIGHT,Move Right,Mover a la derecha
+CONTROLS_MOVE_NOTE,"Skate. You carry momentum: let go and you glide, push across it and you turn on your edges.","Patina. Llevas inercia: si sueltas, te deslizas; si empujas de lado, giras sobre los cantos."
+CONTROLS_STANCE,Stance,Postura baja
+CONTROLS_STANCE_NOTE,"Drops you low and wide: you turn much harder, but your stride gets shorter.","Te agacha con una base ancha: giras mucho más cerrado, pero tu zancada se acorta."
+CONTROLS_BRAKE,Brake / Shuffle,Frenar / paso lateral
+CONTROLS_BRAKE_NOTE,"A hockey stop at speed. When you are slow, hold it to shuffle.","Una frenada en seco cuando vas rápido. Si vas despacio, mantenlo para dar pasos laterales."
+CONTROLS_SHOOT,Wrister,Tiro de muñeca
+CONTROLS_SHOOT_NOTE,"Hold to wind up and aim, let go to fire.","Mantén para cargar y apuntar, suelta para tirar."
+CONTROLS_SLAPSHOT,Slapshot,Slapshot
+CONTROLS_SLAPSHOT_NOTE,"Hold to set up and swing back, let go to fire. The longer you hold, the harder it goes.","Mantén para prepararte y armar el golpe, suelta para tirar. Cuanto más mantengas, más fuerte sale."
+CONTROLS_QUICK_PASS,Quick Pass,Pase rápido
+CONTROLS_QUICK_PASS_NOTE,"Snaps the puck toward your cursor at once, always at the same pace.","Lanza el disco hacia el cursor al instante, siempre a la misma velocidad."
+CONTROLS_HIT_NOTE,Throws a body check. Time it into the contact.,Lanza una carga con el cuerpo. Hazlo justo en el momento del contacto.
+CONTROLS_BLOCK,Block,Bloquear
+CONTROLS_BLOCK_NOTE,Drops to a knee to put your body in front of a shot.,Te arrodillas para poner el cuerpo delante de un tiro.
+CONTROLS_LOFT_UP,Loft Up,Subir elevación
+CONTROLS_LOFT_UP_NOTE,"Raises the loft of your passes and shots one step: flat, low, mid, high.","Sube un nivel la elevación de tus pases y tiros: raso, bajo, medio, alto."
+CONTROLS_LOFT_DOWN,Loft Down,Bajar elevación
+CONTROLS_LOFT_DOWN_NOTE,Lowers the loft of your passes and shots one step.,Baja un nivel la elevación de tus pases y tiros.
+CONTROLS_DEFLECT_NOTE,"Hold it to tip a puck off your blade instead of catching it. With the puck, tap it for a drop pass.","Mantenlo para desviar el disco con la pala en vez de pararlo. Con el disco, púlsalo para dejarlo atrás."
+CONTROLS_STICK_LIFT_NOTE,"Lifts an opponent's stick off the ice, or ties it up.","Levanta el palo de un rival del hielo, o lo traba."
+CONTROLS_SMART_PING,Smart Ping,Aviso inteligente
+CONTROLS_SMART_PING_NOTE,Calls out to your team about whatever is under your cursor. Hold it to see the call first.,Avisa a tu equipo sobre lo que haya bajo el cursor. Mantenlo para ver antes el aviso.
+CONTROLS_FIGHT_NOTE,"Challenges a nearby opponent to drop the gloves, and answers a challenge.","Reta a un rival cercano a quitarse los guantes, y acepta un reto."
+CONTROLS_SCOREBOARD,Scoreboard,Marcador
+CONTROLS_SCOREBOARD_NOTE,Shows both teams' box score during play.,Muestra las estadísticas de los dos equipos durante el juego.
+CONTROLS_MENU,Menu,Menú
+CONTROLS_MENU_NOTE,"Opens the menu, and closes whatever is on top.",Abre el menú y cierra lo que esté encima.
+CONTROLS_KEY_TAB,Tab,Tab
+CONTROLS_KEY_ESC,Esc,Esc
+OPTIONS_SCREEN_FLASH,Screen Flash Effects,Destellos de pantalla
+OPTIONS_SCREEN_FLASH_NOTE,The full-screen flash on a goal and the red tint on a hard hit.,El destello en toda la pantalla tras un gol y el tinte rojo tras un golpe fuerte.
+OPTIONS_CAMERA_SHAKE,Camera Shake,Temblor de cámara
+OPTIONS_CAMERA_SHAKE_NOTE,The camera's jolt on hits and goals.,La sacudida de la cámara en golpes y goles.
+OPTIONS_HUD_SCALE,HUD Scale,Tamaño del HUD
+OPTIONS_HUD_SCALE_NOTE,"The size of the score, the clock and everything else drawn over play.","El tamaño del marcador, el reloj y todo lo que se dibuja sobre el juego."
+OPTIONS_RING_PRESET,Preset,Paleta
+OPTIONS_RING_PRESET_NOTE,Ring colors that stay apart with each kind of color blindness. Start from one and change any color below.,Colores de anillos que se distinguen con cada tipo de daltonismo. Parte de una y cambia cualquier color de abajo.
+OPTIONS_RING_CUSTOM,Custom,Personalizada
+OPTIONS_RING_DEFAULT,Default,Por defecto
+OPTIONS_RING_DEUTERANOPIA,Deuteranopia,Deuteranopía
+OPTIONS_RING_PROTANOPIA,Protanopia,Protanopía
+OPTIONS_RING_TRITANOPIA,Tritanopia,Tritanopía
+OPTIONS_RING_SELF,Your Ring,Tu anillo
+OPTIONS_RING_SELF_NOTE,"The ring under your own skater, and the marker over them.",El anillo bajo tu patinador y el marcador que lleva encima.
+OPTIONS_RING_TEAM,Ally Rings,Anillos aliados
+OPTIONS_RING_TEAM_NOTE,The rings under your teammates.,Los anillos bajo tus compañeros.
+OPTIONS_RING_ENEMY,Enemy Rings,Anillos rivales
+OPTIONS_RING_ENEMY_NOTE,The rings under your opponents.,Los anillos bajo tus rivales.
+OPTIONS_CURSOR_STYLE,Style,Estilo
+OPTIONS_CURSOR_STYLE_NOTE,The shape of the mouse cursor over the ice.,La forma del cursor del ratón sobre el hielo.
+OPTIONS_CURSOR_DOT,Dot,Punto
+OPTIONS_CURSOR_CROSSHAIR,Crosshair,Cruz
+OPTIONS_CURSOR_RING,Ring,Anillo
+OPTIONS_CURSOR_COLOR,Color,Color
+OPTIONS_CURSOR_COLOR_NOTE,Pick one that stands out on white ice.,Elige uno que resalte sobre el hielo blanco.
+OPTIONS_CURSOR_SIZE,Size,Tamaño
+OPTIONS_CURSOR_SIZE_NOTE,How big the cursor is.,Lo grande que es el cursor.
 CUSTOM_FILE_CREATE,Create Editable Copy,Crear copia editable
 CUSTOM_FILE_RECREATE,Start Copy Over,Empezar la copia de nuevo
 CUSTOM_FILE_OPEN_FOLDER,Open Folder,Abrir carpeta
@@ -675,7 +867,7 @@ MENU_CLOSE_KEY,ESC,ESC
 CAREER_TAB_TOTALS,Totals,Totales
 CAREER_TAB_GAMES,Games,Partidos
 CAREER_LOADING,Loading…,Cargando…
-CAREER_NEEDS_SHARING,Career totals need stat sharing.\nTurn on Share Gameplay Stats in Options → Gameplay.,Los totales necesitan que compartas tus estadísticas.\nActiva Share Gameplay Stats en Opciones → Gameplay.
+CAREER_NEEDS_SHARING,Career totals need stat sharing.\nTurn on Share Gameplay Stats in Options → Gameplay.,Los totales necesitan que compartas tus estadísticas.\nActiva Compartir estadísticas en Opciones → Juego.
 CAREER_NEEDS_STEAM,Sign in to Steam to see your career totals.,Inicia sesión en Steam para ver tus totales.
 CAREER_NO_TOTALS,No games recorded yet.,Aún no hay partidos registrados.
 CAREER_NO_GAMES,"No games yet. Play a match, online or against bots, to fill this list.","Aún no hay partidos. Juega uno, online o contra bots, para llenar esta lista."
