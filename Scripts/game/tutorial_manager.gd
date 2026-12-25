@@ -662,12 +662,7 @@ func _begin_step(index: int) -> void:
 			# puck_stripped handler); a stray poke re-pins the puck (see _process).
 			_update_rep_objective()
 			_stage_rep()
-			_on_stick_lift_callable = func(_ex: Skater) -> void:
-				# Only the hook phase lifts and it never pokes, so a strip while
-				# the player is hooking is a stick lift. A poke falls through to
-				# the _process re-pin.
-				if _skater.stick_check_phase == StickCheckRules.Phase.HOOK:
-					_complete_rep()
+			_on_stick_lift_callable = _on_stick_lift_step_strip
 			_puck.puck_stripped.connect(_on_stick_lift_callable)
 
 		STEP_STICKCHECK:
@@ -680,8 +675,7 @@ func _begin_step(index: int) -> void:
 			# opposing, so the strip fires when the blade sweeps through.
 			_update_rep_objective()
 			_stage_rep()
-			_on_stickcheck_callable = func(_ex: Skater) -> void:
-				_complete_rep()
+			_on_stickcheck_callable = _on_stickcheck_step_strip
 			_puck.puck_stripped.connect(_on_stickcheck_callable)
 
 		STEP_BODY_CHECK:
@@ -1156,6 +1150,20 @@ func _feed_watch_tick(delta: float) -> void:
 		return
 	if _prefire_timer < 0.0 and _puck.carrier == null and _feed_missed(delta):
 		_restage_feed_on_bot()
+
+
+# Completion handlers for the stick-check and stick-lift steps (Puck.puck_stripped).
+# Only the player's own strip counts: the boards and a goalie strip with no checker.
+func _on_stickcheck_step_strip(_ex_carrier: Skater, checker: Skater) -> void:
+	if checker == _skater:
+		_complete_rep()
+
+
+func _on_stick_lift_step_strip(_ex_carrier: Skater, checker: Skater) -> void:
+	# Only the hook phase lifts and it never pokes, so a strip while the player is
+	# hooking is a stick lift. A poke falls through to the _process re-pin.
+	if checker == _skater and _skater.stick_check_phase == StickCheckRules.Phase.HOOK:
+		_complete_rep()
 
 
 # Completion handler for the deflect / one-touch / blade-lift steps: the puck-touch signal
