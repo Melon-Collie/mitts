@@ -279,8 +279,24 @@ func _finds_after(from: Vector2, to: Vector2) -> float:
 
 func test_he_looks_round_to_the_stick_a_pass_goes_to() -> void:
 	var read_s: float = KeeperPlayRead.new().delay_s
-	var straight: float = _finds_after(Vector2(0.0, -16.0), Vector2(0.0, -6.0))
+	var straight: float = _finds_after(Vector2(-8.4, -13.5), Vector2(-4.2, -7.5))
 	var across: float = _finds_after(Vector2(-6.0, -16.0), Vector2(6.0, -6.0))
 	assert_almost_eq(straight, read_s, 0.03, "in the look he already has: his read alone")
 	assert_gt(across, read_s + KeeperPlayRead.FIND_S, "across the zone: the look, and the head's turn")
 	assert_lt(across, read_s + KeeperPlayRead.FIND_S + 0.3, "no more than that")
+
+
+# A shot with a stick of theirs on its line, a screen or a tipper, is no pass
+# to it; the same puck wide of the net, or too slow to get there, is.
+func test_a_puck_going_in_goes_to_nobody_on_its_way() -> void:
+	var from := Vector2(0.0, -15.0)
+	var stops_short: float = sqrt(2.0 * GameRules.PUCK_ICE_DECEL_M_S2 * 13.0)
+	for c: Array in [[0.0, 30.0, true], [0.8, 30.0, true], [-0.8, 30.0, true], [1.3, 30.0, false],
+			[-1.3, 30.0, false], [0.0, stops_short, false]]:
+		var going_in: bool = c[2]
+		var v: Vector2 = (Vector2(c[0], 0.0) - from).normalized() * float(c[1])
+		var play := KeeperPlayRead.new()
+		play.eyes = Vector2(0.0, -1.8)
+		_loose(play, from, v, play.delay_s + 2.0 * DT)
+		play.read_pass(PackedVector2Array([from + v.normalized() * 11.0]))
+		assert_eq(play.meets or play.seeks, not going_in, "to %+.1f at %.0f m/s" % [c[0], c[1]])

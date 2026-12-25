@@ -201,7 +201,8 @@ func read_receivers(attackers: PackedVector2Array, defenders: PackedVector2Array
 
 # Where the puck, while he sees it loose, is met by the first of the opposing
 # skaters at `attackers` its line reaches before it stops; one it is going
-# away from (its passer) it does not. `loaded` is 1 for each of them wound up
+# away from (its passer) it does not. A puck on its way into his net is a shot,
+# whosever stick stands in front of it: it goes to nobody. `loaded` is 1 for each of them wound up
 # for a one-timer (none given, nobody is).
 func read_pass(attackers: PackedVector2Array, loaded := PackedByteArray()) -> void:
 	meets = false
@@ -209,7 +210,7 @@ func read_pass(attackers: PackedVector2Array, loaded := PackedByteArray()) -> vo
 	meet_s = INF
 	meet_loaded = false
 	strike_s = INF
-	if not loose:
+	if not loose or _goes_in():
 		return
 	_sticks.clear()
 	for a: Vector2 in attackers:
@@ -232,6 +233,15 @@ func read_pass(attackers: PackedVector2Array, loaded := PackedByteArray()) -> vo
 	meet_s = _slides_in(along, speed)
 	meet_loaded = _reception.receiver < loaded.size() and loaded[_reception.receiver] == 1
 	strike_s = _slides_in(speed * _reception.pass_time, speed)
+
+
+# Whether the puck as he sees it slides over his goal line between the posts.
+func _goes_in() -> bool:
+	if puck.y >= 0.0 or motion.y <= 0.0:
+		return false
+	var to_line: Vector2 = motion * (-puck.y / motion.y)
+	return absf(puck.x + to_line.x) <= GameRules.NET_HALF_WIDTH \
+			and to_line.length() <= motion.length_squared() * 0.5 / GameRules.PUCK_ICE_DECEL_M_S2
 
 
 # Whether he has looked round to the stick at `at` a pass goes to. A goalie's
