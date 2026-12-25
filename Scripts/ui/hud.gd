@@ -26,6 +26,7 @@ var _votes: HudRematchVotes = HudRematchVotes.new()
 var _game_over_popup: GameOverPopup = null
 var _post_game_analytics: PostGameAnalytics = null
 var _goal_gif_picker: GoalGifPicker = null
+var _indicators: OffScreenPlayerIndicators = null
 var _intermission_overlay: IntermissionOverlay = null
 var _matchup_overlay: MatchupIntroOverlay = null
 var _pause_menu: PauseMenu = null
@@ -86,16 +87,13 @@ func _ready() -> void:
 	_prompts.skip_text_changed.connect(_on_skip_text_changed)
 	_prompts.build_skip(_scale_root)
 	_prompts.build_clip(_scale_root)
-	_bug_dialog = BugReportDialog.new()
-	# Reachable from the pause menu, which runs through a pause.
-	_bug_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_bug_dialog)
 	_game_over_popup = GameOverPopup.new()
 	_game_over_popup.rematch_toggled.connect(_on_rematch_vote_pressed)
 	_game_over_popup.lobby_vote_toggled.connect(_on_lobby_vote_pressed)
 	_game_over_popup.free_play_pressed.connect(_on_game_over_free_play)
 	_game_over_popup.exit_pressed.connect(_on_game_over_exit)
 	_game_over_popup.analytics_pressed.connect(_on_game_over_analytics)
+	_game_over_popup.ui_hidden.connect(func(hidden: bool) -> void: _scale_root.visible = not hidden)
 	add_child(_game_over_popup)
 	_post_game_analytics = PostGameAnalytics.new()
 	# Controller: the analytics reader covers the game-over screen, so focus is
@@ -103,7 +101,6 @@ func _ready() -> void:
 	_post_game_analytics.set_focus_background(_game_over_popup.focus_root())
 	add_child(_post_game_analytics)
 	_goal_gif_picker = GoalGifPicker.new()
-	_goal_gif_picker.set_focus_background(_game_over_popup.focus_root())
 	_goal_gif_picker.goal_picked.connect(_on_goal_gif_picked)
 	add_child(_goal_gif_picker)
 	_game_over_popup.save_goal_pressed.connect(_on_game_over_save_goal)
@@ -131,6 +128,15 @@ func _ready() -> void:
 	_side_menu.bug_report_requested.connect(func() -> void:
 		_on_bug_report_pressed(_side_menu.focus_root()))
 	add_child(_side_menu)
+	# After both menus, so Escape reaches it before the one behind it.
+	_bug_dialog = BugReportDialog.new()
+	# Reachable from the pause menu, which runs through a pause.
+	_bug_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	# Its text is typed on the keys that skate, and its icon opens it mid-play.
+	_bug_dialog.visibility_changed.connect(func() -> void:
+		GameManager.set_input_blocked(
+				_bug_dialog.visible or _pause_menu.visible or _side_menu.visible))
+	add_child(_bug_dialog)
 	# Free play IS the main menu, so land with the SideMenu open (it's obvious
 	# one exists) and keep a pulsing "[ESC] MENU" affordance up whenever it's
 	# closed. Only in free play — a real match uses the PauseMenu instead.
@@ -312,7 +318,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# The game-over popup is persistent chrome, not a dismissable modal —
 		# closing it would strand the player with no post-game actions. Esc
 		# instead opens the pause menu over it so Options stays reachable.
-		_pause_menu.open()
+		_pause_menu.open(_game_over_popup.focus_root())
 		get_viewport().set_input_as_handled()
 		return
 	if NetworkManager.is_free_play_mode:
@@ -375,8 +381,8 @@ func _apply_spectator_chrome() -> void:
 		_pause_menu.apply_spectator_chrome(is_spec)
 
 func _build_offscreen_indicators() -> void:
-	var indicators := OffScreenPlayerIndicators.new()
-	add_child(indicators)
+	_indicators = OffScreenPlayerIndicators.new()
+	add_child(_indicators)
 
 # Top-down rink minimap, bottom-left corner. Lives under _scale_root so it honors
 # the HUD-scale pref and anchors to the true screen corner; it self-gates on
@@ -441,9 +447,9 @@ func _build_version_tag() -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scale_root.add_child(label)
 
-func _show_confirm(message: String, callback: Callable) -> void:
+func _show_confirm(question: String, yes: String, callback: Callable, note: String = "") -> void:
 	_confirm_callback = callback
-	_confirm_dialog.open(message)
+	_confirm_dialog.open(question, yes, null, note)
 
 func _on_confirm_dialog_confirmed() -> void:
 	var cb := _confirm_callback
@@ -528,6 +534,16 @@ func _update_hud_scale() -> void:
 # ---------------------------------------------------------------------------
 # Signal handlers
 # ---------------------------------------------------------------------------
+
+# For a tutorial or a drill, which keeps no score and no clock. `screen` is its own
+# HUD, down while the pause menu is up: its card is where the menu's rows go. The
+# callables are PauseMenu.offer_practice's.
+func enter_practice(screen: CanvasLayer, restart: Callable, skip: Callable) -> void:
+	_scorebug.hide_bug()
+	_pause_menu.opened.connect(screen.hide)
+	_pause_menu.closed.connect(screen.show)
+	_pause_menu.offer_practice(restart, skip)
+
 
 func _on_goal_scored(scoring_team: Team, scorer_name: String, assist1_name: String, assist2_name: String) -> void:
 	# Pull the scoring team's contrast pair: primary fills the panels/flashes,
@@ -861,6 +877,9 @@ func _present_game_over_screen(result_text: String, result_color: Color) -> void
 		else:
 			summary.star_lines.append(_star_stat_line(star.stats))
 		summary.star_clubs.append(HudChrome.team_club(star.team.team_id))
+		summary.star_looks.append(star.look())
+		summary.star_sides.append(star.team.team_id)
+		summary.star_goalies.append(star.is_goalie)
 	# Before present: it decides which actions exist, and present focuses one.
 	_refresh_tournament_outcome()
 	_game_over_popup.present(summary)
@@ -879,9 +898,11 @@ func _personal_result() -> GameOverSummary.Personal:
 			else GameOverSummary.Personal.DEFEAT
 
 
-# The in-play chrome the game-over screen would otherwise sit among: the minimap
-# and the event feed.
+# The in-play chrome the game-over screen would otherwise sit among: the minimap,
+# the event feed and the arrows to players off screen.
 func _set_play_chrome_visible(shown: bool) -> void:
+	if _indicators != null:
+		_indicators.visible = shown
 	if _minimap != null:
 		_minimap.visible = shown
 	if _toast_stack != null:
@@ -982,12 +1003,11 @@ func _on_vote_resolved(choice: int) -> void:
 # Drop to solo free play. For an online host this tears down the server, so the
 # confirm spells out that it ends the match for everyone.
 func _on_game_over_free_play() -> void:
-	var msg: String = tr(&"CONFIRM_RETURN_FREE_PLAY")
-	if NetworkManager.is_host and not NetworkManager.is_offline_mode:
-		msg = tr(&"CONFIRM_RETURN_FREE_PLAY_HOST")
-	_show_confirm(msg, func() -> void:
+	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
 		await NetworkManager.announce_match_end()
-		GameManager.return_to_free_play())
+		GameManager.return_to_free_play(),
+		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")
 
 # Opens the post-game analytics views (shot map / tale of the tape)
 # over the game-over screen. Reads only local per-game data, so it works
@@ -999,7 +1019,8 @@ func _on_game_over_analytics() -> void:
 
 # Lists the match's goals to save as GIFs, over the game-over screen.
 func _on_game_over_save_goal() -> void:
-	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif())
+	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif(),
+			_game_over_popup.focus_root())
 
 
 func _on_goal_gif_picked(index: int) -> void:
@@ -1014,7 +1035,7 @@ func _refresh_goal_saving() -> void:
 
 
 func _on_game_over_exit() -> void:
-	_show_confirm(tr(&"CONFIRM_EXIT_GAME"), func() -> void:
+	_show_confirm(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), func() -> void:
 		await NetworkManager.announce_match_end()
 		GameManager.on_scene_exit()
 		NetworkManager.reset()

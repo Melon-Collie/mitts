@@ -30,16 +30,36 @@ const STEP_OFFSIDES:    int = TutorialRegistry.STEP_OFFSIDES
 
 # ── Step definition ───────────────────────────────────────────────────────────
 
-class TutorialStep:
-	var title: String
-	var instruction: String
-	var hint: String
-
-	func _init(t: String, i: String, h: String = "") -> void:
-		title = t
-		instruction = i
-		hint = h
-
+# A step's name in the catalogue; with a suffix, its instruction, its hint, and
+# either as a pad player reads it.
+const _STEP_KEYS: Dictionary[int, String] = {
+	STEP_SKATE: "TUT_SKATE",
+	STEP_STANCE: "TUT_STANCE",
+	STEP_BRAKE: "TUT_BRAKE",
+	STEP_STICKHANDLE: "TUT_STICKHANDLE",
+	STEP_DEFLECT: "TUT_DEFLECT",
+	STEP_HIT: "TUT_ONE_TOUCH",
+	STEP_BLADE_LIFT: "TUT_BLADE_LIFT",
+	STEP_DROP_PUCK: "TUT_DROP",
+	STEP_SHOOT_WRIST: "TUT_WRIST",
+	STEP_SHOOT_BACKHAND: "TUT_BACKHAND",
+	STEP_SHOOT_TARGETS: "TUT_TARGETS",
+	STEP_SHOOT_SLAP: "TUT_SLAP",
+	STEP_ONE_TIMER: "TUT_ONE_TIMER",
+	STEP_SHOOT_FINISH: "TUT_FINISH",
+	STEP_QUICK_PASS: "TUT_QUICK_PASS",
+	STEP_TOUCH_PASS: "TUT_TOUCH_PASS",
+	STEP_SAUCER_PASS: "TUT_SAUCER",
+	STEP_RECEIVE: "TUT_RECEIVE",
+	STEP_STICKCHECK: "TUT_STICK_CHECK",
+	STEP_BODY_CHECK: "TUT_BODY_CHECK",
+	STEP_STICK_LIFT: "TUT_STICK_LIFT",
+	STEP_SHOT_BLOCK: "TUT_BLOCK",
+	STEP_OFFSIDES: "TUT_OFFSIDES",
+}
+const _TEXT_SUFFIX: String = "_TEXT"
+const _HINT_SUFFIX: String = "_HINT"
+const _PAD_SUFFIX: String = "_PAD"
 
 # Duration thresholds for sustained-hold steps
 const _SKATE_HOLD:           float = 1.5
@@ -209,7 +229,9 @@ var _puppet_team:   int          = 1
 # Ordered list of step IDs for this tutorial, sourced from TutorialRegistry.
 # _step_index walks this array; _current_step_id() is the active step's ID.
 var _step_ids:           Array[int]            = []
-var _step_defs:          Array[TutorialStep]   = []
+# The keys of what the card is showing, to say it again when the device changes.
+var _beat:               String = ""
+var _alert_key:          String = ""
 var _step_index:         int   = 0
 var _step_timer:         float = 0.0
 var _hint_timer:         float = 0.0
@@ -324,7 +346,6 @@ var _targets_remaining: int = 0
 # 0 flat wave, 1 saucer wave, 2 MID slot wave, 3 HIGH doorstep wave,
 # 4 toggle-off beat.
 var _targets_phase:     int = 0
-var _target_noun:       String = "Targets hit"
 var _target_node: TutorialTargets = null
 var _wall_node:   TutorialWall    = null
 var _on_shooting_shot_callable: Callable = Callable()
@@ -381,16 +402,15 @@ func _ready() -> void:
 	_puck = GameManager.get_puck()
 
 	_build_key_tokens()
-	_build_steps()
+	_step_ids = TutorialRegistry.get_step_ids(tutorial_id)
 	if _step_ids.is_empty():
 		push_error("TutorialManager: no steps for tutorial id '%s'" % tutorial_id)
 		return
 
-	_hud = TutorialHUD.new()
-	_hud.set_tutorial_id(tutorial_id)
+	_hud = TutorialHUD.new(tutorial_id)
 	add_child(_hud)
-	_hud.skip_pressed.connect(_on_skip)
-	_hud.reset_pressed.connect(_on_reset)
+	_hud.skip_pressed.connect(skip_step)
+	_hud.reset_pressed.connect(restart_step)
 	# Teaching copy follows the ACTIVE device (not just "gamepad allowed"), so a
 	# mouse player who clicked Play sees keyboard prose and a pad player sees pad
 	# prose — and it hot-swaps if they switch mid-tutorial (auto-disconnected on free).
@@ -416,6 +436,8 @@ func _exit_tree() -> void:
 
 func _build_key_tokens() -> void:
 	_key_tokens = _pad_key_tokens() if InputDeviceTracker.is_gamepad_active() else _keyboard_key_tokens()
+	for slot: String in _key_tokens:
+		_key_tokens[slot] = PracticeCard.key_name(str(_key_tokens[slot]))
 
 
 func _keyboard_key_tokens() -> Dictionary:
@@ -443,10 +465,10 @@ func _keyboard_key_tokens() -> Dictionary:
 # stick; aim/shoot are the right stick + triggers (fixed); the discrete actions
 # read the player's live pad binds so a rebind shows here too. The step prose that
 # describes a device-specific MECHANIC (cursor aim, drag-speed wrister) has its own
-# pad variant via _pick(); these tokens fill the button names inside both.
+# pad variant (_say); these tokens fill the button names inside both.
 func _pad_key_tokens() -> Dictionary:
 	return {
-		"move_keys":      "Left Stick",
+		"move_keys":      tr(&"KEY_LEFT_STICK"),
 		"stance":         ControllerGlyphs.joy_label(PlayerPrefs.pad_button("stance")),
 		"brake":          ControllerGlyphs.joy_label(PlayerPrefs.pad_button("brake")),
 		"hit":            ControllerGlyphs.joy_label(PlayerPrefs.pad_button("hit")),
@@ -461,188 +483,32 @@ func _pad_key_tokens() -> Dictionary:
 	}
 
 
-func _fmt(text: String) -> String:
-	return text.format(_key_tokens)
+# The catalogue's copy for `key`, with the active device's button names in its
+# {token}s. A lesson whose mechanic differs on a pad (the cursor's aim and
+# drag-speed wrister, the right stick's aim and push) has a `<key>_PAD` row too.
+func _say(key: String) -> String:
+	var pad_key: String = key + _PAD_SUFFIX
+	if InputDeviceTracker.is_gamepad_active() and tr(pad_key) != pad_key:
+		key = pad_key
+	return tr(key).format(_key_tokens)
 
 
-# Device-aware copy: the pad variant in controller mode, else the mouse/keyboard
-# one. Used for the steps whose MECHANIC differs by device — the cursor's aim-by-
-# position + drag-speed wrister vs. the pad's right-stick aim + push-magnitude
-# commit. Both variants still run through _fmt, so their {token}s resolve to the
-# active device's button labels. Steps that read the same on both devices keep a
-# single string. (See docs/gameplay-design.md for the two schemes.)
-func _pick(keyboard_copy: String, pad_copy: String) -> String:
-	return pad_copy if InputDeviceTracker.is_gamepad_active() else keyboard_copy
+# Puts up one part of the current step: `beat` is the step's key, or the key of
+# what it moves on to (a wave change, a second beat).
+func _set_live_copy(beat: String) -> void:
+	_beat = beat
+	_hud.set_step(_step_index, _step_ids.size())
+	_show_copy()
 
 
-# TutorialStep factory that runs every string through the keybinding tokens.
-func _step(title: String, instruction: String, hint: String = "") -> TutorialStep:
-	return TutorialStep.new(_fmt(title), _fmt(instruction), _fmt(hint))
+func _show_copy() -> void:
+	_hud.set_copy(_say(_STEP_KEYS[_current_step_id()]), _say(_beat + _TEXT_SUFFIX),
+			_say(_beat + _HINT_SUFFIX))
 
 
-# Mid-step copy swap (wave changes, two-beat steps), tokenised the same way.
-func _set_live_copy(title: String, instruction: String, hint: String) -> void:
-	_hud.set_step(_step_index, _step_ids.size(), _fmt(title), _fmt(instruction), _fmt(hint))
-
-
-# ── Step definitions ──────────────────────────────────────────────────────────
-
-func _build_steps() -> void:
-	_step_ids = TutorialRegistry.get_step_ids(tutorial_id)
-	_step_defs.clear()
-	for step_id: int in _step_ids:
-		_step_defs.append(_step_def_for(step_id))
-
-
-# Returns the TutorialStep (title/instruction/hint) for a given step ID. Keeps
-# all teaching copy in one place; the registry decides ordering per tutorial.
-func _step_def_for(step_id: int) -> TutorialStep:
-	match step_id:
-		STEP_SKATE:
-			return _step(
-				"Skate",
-				"Press {move_keys} to skate around the ice.",
-				"Hold a direction to build up speed — you keep gliding when you let go.")
-		STEP_STANCE:
-			return _step(
-				"Stance",
-				"Get some speed, then hold {stance} to drop into a low stance and cut hard toward a new direction with {move_keys}.",
-				"The stance digs your edges in for tight cuts but chops your stride — let go of {stance} to accelerate away.")
-		STEP_BRAKE:
-			return _step(
-				"Brake",
-				"Hold {brake} to brake hard and stop quickly.",
-				"It stops you whatever direction you're pressing — stop on a dime to change lanes or hold your ground.")
-		STEP_STICKHANDLE:
-			return _step(
-				"Stickhandling",
-				_pick(
-					"Your blade follows your cursor — every frame, no button. Pick up the puck and sweep the cursor side to side to dangle it across your body.",
-					"Your blade follows the right stick — every frame, no button. Pick up the puck and sweep the right stick side to side to dangle it across your body."),
-				"Big, smooth sweeps. The blade lifts slightly through centre, so the puck rides forehand to backhand.")
-		STEP_DEFLECT:
-			return _step(
-				"Deflect",
-				_pick(
-					"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with your cursor to tip the pass as it arrives.",
-					"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with the right stick to tip the pass as it arrives."),
-				"Holding {stick_lift} means redirect, don't receive. At MID or HIGH loft the tip flicks the puck UP — that's the deflection goal.")
-		STEP_HIT:
-			return _step(
-				"One-Touch",
-				_pick(
-					"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on your cursor and strikes the puck instead of catching it. Swing through your teammate's feed to send it on.",
-					"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on the right stick and strikes the puck instead of catching it. Swing through your teammate's feed to send it on."),
-				"The puck leaves along your swing — the harder the blade is moving, the harder it goes. A still blade just bounces it.")
-		STEP_BLADE_LIFT:
-			return _step(
-				"Blade Lift",
-				"Now play the air. Tap {elevation_down} to drop your loft to LOW, then press and hold {stick_lift} once your teammate's lob is on its way — your blade rises to meet it. Bat it down out of the air.",
-				"Pressing {stick_lift} reads the puck and takes the blade to its height, but it takes a moment — press too early and it stays down, too late and it's still on its way. FLAT or LOW knocks the puck DOWN.")
-		STEP_DROP_PUCK:
-			return _step(
-				"Drop the Puck",
-				"With the puck, tap {stick_lift} to drop it — a soft push off the blade that keeps your momentum. Drop it, then skate onto it again.",
-				"Slip it through a defender's feet and collect it on the far side — the nutmeg.")
-		STEP_SHOOT_WRIST:
-			return _step(
-				"Wrist Shot",
-				_pick(
-					"You've got the puck. Hold {shoot}, drag toward the net, and release. The way you drag is your aim — and the faster you drag, the harder the shot.",
-					"You've got the puck. Hold {shoot}, point the right stick at the net, and release. The stick direction is your aim — and the harder you push the stick, the harder the shot."),
-				_pick(
-					"A slow sweep is a soft pass — snap the drag toward the net to really rip it.",
-					"A gentle push is a soft pass — shove the stick to the edge to really rip it."))
-		STEP_SHOOT_BACKHAND:
-			return _step(
-				"Backhand",
-				_pick(
-					"Same wrister, other face of the blade: pull the puck across to your backhand side, hold {shoot} and drag toward the net, then release — that's the backhand. It comes off softer than your forehand, but in tight it's the release you already have.",
-					"Same wrister, other face of the blade: pull the puck across to your backhand side, hold {shoot} and point the stick at the net, then release — that's the backhand. It comes off softer than your forehand, but in tight it's the release you already have."),
-				"Where the puck sits picks the hand: out on your stick side it's a forehand, across your body it's a backhand. It won't beat anyone with pace, so pick your spot.")
-		STEP_SHOOT_TARGETS:
-			# Live copy is set per-wave by _show_targets_wave; this is the wave-0 default.
-			return _step(
-				"Pick Your Spot",
-				"A goalie's in the net — but he's frozen stiff. Three targets mark the holes he leaves low. Stay flat and knock each one out — any order.",
-				_pick(
-					"Aim is the direction you drag, not where the cursor sits.",
-					"Aim is the direction you push the stick."))
-		STEP_SHOOT_SLAP:
-			return _step(
-				"Slapshot",
-				_pick(
-					"Hold {slapshot} to wind up a slapshot. It fires toward your mouse, and the shot's direction locks the moment you press — so aim with the cursor first. You'll keep gliding, but you can't steer or change the shot mid-wind-up.",
-					"Hold {slapshot} to wind up a slapshot. It fires where the right stick points, and the shot's direction locks the moment you press — so aim the stick first. You'll keep gliding, but you can't steer or change the shot mid-wind-up."),
-				_pick(
-					"Point the cursor where you want it before you press. The longer you hold, the harder it goes.",
-					"Point the stick where you want it before you press. The longer you hold, the harder it goes."))
-		STEP_ONE_TIMER:
-			return _step(
-				"One-Timer",
-				"Your teammate's about to slide a pass across from the far dot. Hold {slapshot} to wind up before it arrives, then release the instant it hits your tape.",
-				"Start charging {slapshot} now — don't wait for the puck to get there.")
-		STEP_SHOOT_FINISH:
-			return _step(
-				"Finish",
-				"Last one. You've got the puck and a goalie ahead of you. Score however you like.",
-				"Everything you've practiced is fair game — pick a corner, go five-hole, walk him side to side.")
-		STEP_QUICK_PASS:
-			return _step(
-				"Quick Pass",
-				_pick(
-					"That instant snap on {quick_pass} is your pass — flat, fixed pace, fired toward your cursor the moment you tap. Put one on your teammate's blade.",
-					"That instant snap on {quick_pass} is your pass — flat, fixed pace, fired where the right stick points the moment you tap. Put one on your teammate's blade."),
-				_pick(
-					"Lead with the cursor: point at their blade, tap {quick_pass}.",
-					"Lead with the stick: point at their blade, tap {quick_pass}."))
-		STEP_TOUCH_PASS:
-			return _step(
-				"Touch Pass",
-				_pick(
-					"Now with the wrister: hold {shoot} and sweep slowly toward your teammate. Sweep speed is pass weight — a hard flick at this range just bounces off their blade.",
-					"Now with the wrister: hold {shoot} and push the stick gently toward your teammate. Push strength is pass weight — a hard shove at this range just bounces off their blade."),
-				_pick(
-					"Feather it. The slow, deliberate sweep is a genuinely soft touch pass.",
-					"Feather it. A soft, deliberate push is a genuinely soft touch pass."))
-		STEP_SAUCER_PASS:
-			return _step(
-				"Saucer Pass",
-				"A board's in the passing lane — a flat pass can't get through. Tap {elevation_up} to loft the pass, then {quick_pass}: the saucer flips over the board and lands flat on the far side.",
-				"Same quick pass, lofted. A LOW saucer clears blades and boards mid-flight, then sits down and slides to the target.")
-		STEP_RECEIVE:
-			# Live copy is swapped per-wave; this is the soft-feed default.
-			return _step(
-				"Receiving",
-				"Your teammate's feeding you passes. Meet each one with your blade to catch it.",
-				"A soft pass sticks to almost any blade angle — just get the blade on the line.")
-		STEP_STICKCHECK:
-			return _step(
-				"Stick Check",
-				"Skate your stick into the opponent's puck to knock it loose — that's a stick check.",
-				"Get close and sweep your stick through the puck.")
-		STEP_BODY_CHECK:
-			return _step(
-				"Body Check",
-				"Skate at the opponent and press {hit} just as you reach them: your legs drive through the hit and knock them off the puck.",
-				"Timing is the hit. Pressed as you arrive it lands hard even at a controlled pace; held early it lands soft, and a bump without {hit} barely moves them. Come in too fast and the hit rocks you as well.")
-		STEP_STICK_LIFT:
-			return _step(
-				"Stick Lift",
-				"Get beside the opponent with your blade under their stick and tap {stick_check} to lift it — the puck comes loose off their blade.",
-				"Let go of {stick_check} and your blade drops straight back onto the puck. Hold it too long and your stick stays up while the puck gets away.")
-		STEP_SHOT_BLOCK:
-			return _step(
-				"Shot Block",
-				"A shot is coming at you. Hold {block} to drop into a blocking stance, get your body in its path, and eat it.",
-				"Line up with the puck — dropping to a knee widens you. The step completes when a shot actually hits you.")
-		STEP_OFFSIDES:
-			return _step(
-				"Offsides",
-				"The puck has to cross the blue line into the attacking zone before you do. You went in first, so you're offside — and now you're a ghost until you skate back out past the blue line.",
-				"Skate back toward your own end and cross the blue line to reset.")
-	push_error("TutorialManager: unknown step id %d" % step_id)
-	return TutorialStep.new("", "", "")
+func _warn(key: String) -> void:
+	_alert_key = key
+	_hud.set_alert(_say(key))
 
 
 # Returns the active step's ID, or -1 if outside the step list. Helpers use
@@ -653,26 +519,15 @@ func _current_step_id() -> int:
 	return _step_ids[_step_index]
 
 
-# Steps that override their own copy mid-step (two-beat gates / per-wave live copy).
-# The device hot-swap skips them so it can't clobber the beat-specific text; their
-# next live-copy beat re-picks with the now-current device via _pick.
-func _step_has_live_copy(step_id: int) -> bool:
-	return step_id == STEP_OFFSIDES \
-		or step_id == STEP_SHOOT_TARGETS or step_id == STEP_RECEIVE
-
-
-# Active-device handoff (InputDeviceTracker.device_changed): re-resolve the copy
-# tokens and re-emit the current step so its prose + button glyphs match whoever's
-# driving now. Skips live-copy steps (see above) and the between-steps gap.
+# Active-device handoff (InputDeviceTracker.device_changed): says what is up again
+# in the new device's words. The count, and whether the hint has come up, stand.
 func _on_device_changed(_is_gamepad: bool) -> void:
-	if _hud == null:
-		return
 	_build_key_tokens()
-	var step_id: int = _current_step_id()
-	if step_id < 0 or _step_has_live_copy(step_id):
+	if _current_step_id() < 0:
 		return
-	var step: TutorialStep = _step_def_for(step_id)
-	_hud.set_step(_step_index, _step_ids.size(), step.title, step.instruction, step.hint)
+	_show_copy()
+	if _hud.has_alert():
+		_warn(_alert_key)
 
 
 # ── Step sequencing ───────────────────────────────────────────────────────────
@@ -710,8 +565,7 @@ func _begin_step(index: int) -> void:
 	_rep_restage_timer      = -1.0
 
 	var step_id: int = _current_step_id()
-	var step: TutorialStep = _step_defs[index]
-	_hud.set_step(index, _step_ids.size(), step.title, step.instruction, step.hint)
+	_set_live_copy(_STEP_KEYS[step_id])
 	_local_controller.set_camera_force_locked(_step_uses_locked_camera(step_id))
 	# Offsides detection runs only during the OFFSIDES step. Steps that put
 	# the player deep in the O-zone with the puck temporarily off-rink
@@ -849,12 +703,12 @@ func _begin_step(index: int) -> void:
 			# Open net, puck on the stick in the slot. Type-gated completion
 			# (dragged wrister / slapper) handled in _on_shooting_shot.
 			_setup_shooting_drill(_slot_z())
-			_hud.set_objective("Score on the open net.")
+			_hud.set_objective(_say("TUT_GOAL_OPEN_NET"))
 
 		STEP_SHOOT_BACKHAND:
 			# Same open-net slot drill, hand-gated in _on_shooting_shot.
 			_setup_shooting_drill(_slot_z())
-			_hud.set_objective("Score off the backhand.")
+			_hud.set_objective(_say("TUT_GOAL_BACKHAND"))
 
 		STEP_SHOOT_TARGETS:
 			_setup_shooting_drill(_slot_z())
@@ -869,7 +723,7 @@ func _begin_step(index: int) -> void:
 			# "walk him side to side").
 			_setup_shooting_drill(_FINISH_START_Z)
 			GameManager.spawn_tutorial_goalie(true)
-			_hud.set_objective("Score.")
+			_hud.set_objective(_say("TUT_GOAL_SCORE"))
 
 		STEP_QUICK_PASS, STEP_TOUCH_PASS:
 			_setup_passing_drill(true)
@@ -923,17 +777,17 @@ func _complete_rep() -> void:
 func _update_rep_objective() -> void:
 	if _reps_required() <= 1:
 		return
-	var noun: String
+	var noun: StringName
 	match _current_step_id():
-		STEP_STICKCHECK: noun = "Strips"
-		STEP_STICK_LIFT: noun = "Lifts"
-		STEP_BODY_CHECK: noun = "Hits"
-		STEP_DEFLECT: noun = "Tips"
-		STEP_HIT: noun = "One-touches"
-		STEP_BLADE_LIFT: noun = "Knock-downs"
-		STEP_QUICK_PASS: noun = "Passes"
-		_: noun = "Reps"
-	_hud.set_objective("%s — %d / %d" % [noun, _reps_done, _reps_required()])
+		STEP_STICKCHECK: noun = &"TUT_COUNT_STRIPS"
+		STEP_STICK_LIFT: noun = &"TUT_COUNT_LIFTS"
+		STEP_BODY_CHECK: noun = &"TUT_COUNT_HITS"
+		STEP_DEFLECT: noun = &"TUT_COUNT_TIPS"
+		STEP_HIT: noun = &"TUT_COUNT_ONE_TOUCHES"
+		STEP_BLADE_LIFT: noun = &"TUT_COUNT_KNOCK_DOWNS"
+		STEP_QUICK_PASS: noun = &"TUT_COUNT_PASSES"
+		_: noun = &"TUT_COUNT_REPS"
+	_hud.set_objective(tr(&"TUT_COUNT") % [tr(noun), _reps_done, _reps_required()])
 
 
 # (Re)stages the active step's positions for the CURRENT rep index — called at
@@ -977,10 +831,11 @@ func _stage_rep() -> void:
 			_stage_puck_for_player()
 
 
-func _complete_step() -> void:
+func _complete_step(skipped: bool = false) -> void:
 	_disconnect_all_signals()
-	_complete_flash_timer = TutorialHUD._COMPLETE_FLASH_DURATION
-	_hud.flash_complete()
+	_complete_flash_timer = TutorialHUD.COMPLETE_FLASH_S
+	if not skipped:
+		_hud.flash_complete(_step_index + 1, _step_ids.size())
 	# Drop any corrective prompt so it doesn't linger over the completion flash.
 	_hud.clear_alert()
 	_elev_alert_shown = false
@@ -1006,7 +861,6 @@ func _step_uses_puppet(step_id: int) -> bool:
 
 
 func _advance_step() -> void:
-	_hud.hide_complete_flash()
 	_step_index += 1
 	if _step_index >= _step_ids.size():
 		# Mark this tutorial complete so first-launch routing skips it next time
@@ -1019,8 +873,16 @@ func _advance_step() -> void:
 		_begin_step(_step_index)
 
 
-func _on_skip() -> void:
+# Null when there was nobody to teach.
+func screen() -> CanvasLayer:
+	return _hud
+
+
+# Nothing once the last step is behind: the results are up.
+func skip_step() -> void:
 	var step_id: int = _current_step_id()
+	if step_id < 0:
+		return
 	if step_id == STEP_SHOT_BLOCK or step_id == STEP_DEFLECT \
 			or step_id == STEP_HIT \
 			or step_id == STEP_BLADE_LIFT or step_id == STEP_RECEIVE \
@@ -1028,10 +890,12 @@ func _on_skip() -> void:
 		GameManager.tutorial_place_puck(Vector3(100.0, _ICE_Y, 100.0))  # clear the in-flight puck
 	if _step_uses_puppet(step_id):
 		_free_puppet()
-	_complete_step()
+	_complete_step(true)
 
 
-func _on_reset() -> void:
+func restart_step() -> void:
+	if _current_step_id() < 0:
+		return
 	_begin_step(_step_index)
 
 
@@ -1048,7 +912,7 @@ func _process(delta: float) -> void:
 		return
 
 	_hint_timer += delta
-	if _hint_timer >= TutorialHUD._HINT_DELAY:
+	if _hint_timer >= TutorialHUD.HINT_DELAY_S:
 		_hud.show_hint()
 
 	# Prefire delay — dispatches to the per-step fire helper once the
@@ -1175,7 +1039,7 @@ func _process(delta: float) -> void:
 			# short-circuits _process.
 			if _puppet_record != null and is_instance_valid(_puppet_record.skater):
 				if _puck.carrier == _skater:
-					_hud.set_alert(_fmt("You took it without a lift. Get your blade under their stick and tap {stick_check} to pop it free."))
+					_warn("TUT_ALERT_NO_LIFT")
 					GameManager.tutorial_give_puck(_puppet_record)
 				elif _puck.carrier == null:
 					var puck_v: float = _puck.get_puck_velocity().length()
@@ -1199,10 +1063,7 @@ func _process(delta: float) -> void:
 			if not _offside_ghost_seen:
 				if _skater.is_ghost:
 					_offside_ghost_seen = true
-					_set_live_copy(
-						"Offsides",
-						"Now you're a ghost — passes go right through you. Skate back out past the blue line to get back in the play.",
-						"Skate toward your own end and cross the blue line.")
+					_set_live_copy("TUT_OFFSIDES_GHOST")
 			else:
 				if not _skater.is_ghost:
 					_complete_step()
@@ -1241,9 +1102,9 @@ func _stickhandle_tick() -> void:
 # Directive objective line: the count plus what to do RIGHT NOW, so the drill
 # never reads as an unexplained counter.
 func _update_stickhandle_objective() -> void:
-	var prompt: String = "swing the puck out to one side" if _stickhandle_side == 0 \
-			else "now sweep it across to the other side"
-	_hud.set_objective("Sweeps — %d / %d — %s" % [
+	var prompt: String = tr(&"TUT_SWEEP_OUT") if _stickhandle_side == 0 \
+			else tr(&"TUT_SWEEP_ACROSS")
+	_hud.set_objective(tr(&"TUT_SWEEPS") % [
 			_stickhandle_crossings, _STICKHANDLE_CROSSINGS, prompt])
 
 
@@ -1284,13 +1145,13 @@ func _feed_watch_tick(delta: float) -> void:
 		# Caught the feed instead of playing it. Take it back, explain, re-feed.
 		match _current_step_id():
 			STEP_DEFLECT:
-				_hud.set_alert(_fmt("You caught that one — hold {stick_lift} before it arrives to deflect instead."))
+				_warn("TUT_ALERT_CAUGHT_DEFLECT")
 			STEP_HIT:
-				_hud.set_alert(_fmt("You caught that one — hold {shoot} before it arrives and swing through it."))
+				_warn("TUT_ALERT_CAUGHT_ONE_TOUCH")
 			STEP_BLADE_LIFT:
-				_hud.set_alert(_fmt("You caught that one — press {stick_lift} once the lob is in the air, and your blade rises to meet it."))
+				_warn("TUT_ALERT_CAUGHT_LOB")
 			STEP_SHOT_BLOCK:
-				_hud.set_alert(_fmt("You caught that one — hold {block} before the shot arrives so it hits your body, not your stick."))
+				_warn("TUT_ALERT_CAUGHT_SHOT")
 		_restage_feed_on_bot()
 		return
 	if _prefire_timer < 0.0 and _puck.carrier == null and _feed_missed(delta):
@@ -1499,7 +1360,6 @@ func _setup_shooting_drill(start_z: float) -> void:
 	_last_shot_qualifies = false
 	_shot_live           = false
 	_targets_phase       = 0
-	_target_noun         = "Targets hit"
 	_local_controller.teleport_to(Vector3(0.0, 1.0, start_z), Vector2(0.0, -1.0))
 	_stage_puck_for_player()
 	_on_shooting_shot_callable = func(d: Vector3, p: float, s: bool) -> void:
@@ -1590,10 +1450,10 @@ func _update_elevation_prompt() -> void:
 			_elev_alert_shown = false
 		return
 	if _skater.elevation_level < expected:
-		_hud.set_alert(_fmt("Your loft is too low — tap {elevation_up} for more."))
+		_warn("TUT_ALERT_LOFT_LOW")
 		_elev_alert_shown = true
 	elif _skater.elevation_level > expected:
-		_hud.set_alert(_fmt("Your loft is too high — tap {elevation_down} to bring it down."))
+		_warn("TUT_ALERT_LOFT_HIGH")
 		_elev_alert_shown = true
 	elif _elev_alert_shown:
 		_hud.clear_alert()
@@ -1662,8 +1522,7 @@ func _shooting_tick(delta: float) -> void:
 				# The backhand drill explains why the goal didn't count — a
 				# silent reset there reads as the drill eating a clean finish.
 				if _current_step_id() == STEP_SHOOT_BACKHAND:
-					_hud.set_alert(
-							"In — but off the forehand. Pull the puck across your body first and let it go from the backhand.")
+					_warn("TUT_ALERT_FOREHAND")
 				_begin_restage()
 			return
 
@@ -1760,11 +1619,8 @@ func _on_targets_wave_cleared() -> bool:
 			_targets = []
 			if _target_node != null and is_instance_valid(_target_node):
 				_target_node.clear()
-			_set_live_copy(
-				"Pick Your Spot",
-				"Nice. Your loft is still on full, though — tap {elevation_down} three times to flatten back out, or your next shot flies high too.",
-				"Loft is a mode you manage: up for more, down for less.")
-			_hud.set_objective("Take the loft back off.")
+			_set_live_copy("TUT_TARGETS_LOWER")
+			_hud.set_objective(_say("TUT_GOAL_LOWER_LOFT"))
 			return false
 	return true
 
@@ -1776,31 +1632,19 @@ func _on_targets_wave_cleared() -> bool:
 # the pairing is the range lesson (see _DOORSTEP_DIST_M).
 func _show_targets_wave(phase: int) -> void:
 	_targets_phase = phase
-	_target_noun = "Targets hit"
 	match phase:
 		0:
-			_set_live_copy(
-				"Pick Your Spot",
-				"A goalie's in the net — but he's frozen stiff. Three targets mark the holes he leaves low. Stay flat and knock each one out — any order.",
-				_pick(
-					"Aim is the direction you drag, not where the cursor sits.",
-					"Aim is the direction you push the stick."))
+			_set_live_copy("TUT_TARGETS")
 			_clear_wall()
 			_show_target_set(_LOW_TARGETS)
 		1:
-			_set_live_copy(
-				"Pick Your Spot",
-				"Same low holes — but now a board's in the lane. Tap {elevation_up} to raise your loft one level: the saucer flips over the board and comes back down onto them.",
-				"LOW loft clears sticks and pads mid-flight, then lands and slides. It's a mode — it stays on until you change it.")
+			_set_live_copy("TUT_TARGETS_SAUCER")
 			_ensure_wall_node()
 			_wall_node.show_wall(
 					Vector3(0.0, 0.0, _slot_z() - _TARGET_WALL_AHEAD), _TARGET_WALL_SIZE, _puck)
 			_show_target_set(_LOW_TARGETS)
 		2:
-			_set_live_copy(
-				"Pick Your Spot",
-				"Up top. Tap {elevation_up} once more to MID, and put both away in the top corners over his shoulders.",
-				"Loft buys the height, pace picks where the arc peaks — from out here an easy shot crests right at the bar.")
+			_set_live_copy("TUT_TARGETS_HIGH")
 			_clear_wall()
 			_show_target_set(_HIGH_TARGETS)
 		3:
@@ -1813,10 +1657,7 @@ func _show_targets_wave(phase: int) -> void:
 			# _DOORSTEP_DIST_M).
 			_local_controller.teleport_to(
 					Vector3(0.0, 1.0, _doorstep_z()), Vector2(0.0, -1.0))
-			_set_live_copy(
-				"Pick Your Spot",
-				"Now you're on the doorstep — and MID can't climb this fast. Tap {elevation_up} once more to HIGH and roof both corners from in tight.",
-				"Every rung has a range. From here HIGH gets over him in a stride and can't sail — out in the slot it'd be over the glass.")
+			_set_live_copy("TUT_TARGETS_DOORSTEP")
 			_clear_wall()
 			_show_target_set(_HIGH_TARGETS)
 
@@ -1835,7 +1676,8 @@ func _show_target_set(targets: Array[Vector2]) -> void:
 
 func _update_target_objective() -> void:
 	var hit: int = _targets.size() - _targets_remaining
-	_hud.set_objective("%s — %d / %d" % [_target_noun, hit, _targets.size()])
+	_hud.set_objective(tr(&"TUT_COUNT") % [
+			tr(&"TUT_COUNT_TARGETS"), hit, _targets.size()])
 
 
 func _ensure_target_node() -> void:
@@ -1970,14 +1812,14 @@ func _passing_tick(delta: float) -> void:
 			_complete_rep()
 			return
 		if _pass_hot:
-			_hud.set_alert("Too hot — sweep slower for a touch pass.")
+			_warn("TUT_ALERT_PASS_HOT")
 		elif not _pass_qualifies:
 			# He caught it, but off the wrong release — say so, or the reset
 			# reads as the drill eating a good pass.
 			if _current_step_id() == STEP_TOUCH_PASS:
-				_hud.set_alert(_fmt("He got it — but that was the quick snap. Hold {shoot} and sweep it over slowly."))
+				_warn("TUT_ALERT_WAS_SNAP")
 			else:
-				_hud.set_alert(_fmt("He got it — but off a sweep. Tap {quick_pass} for the snap pass instead."))
+				_warn("TUT_ALERT_WAS_SWEEP")
 		if _pass_restage_timer < 0.0:
 			_pass_restage_timer = _REATTEMPT_DELAY
 		# Fall through to the countdown below while he holds the dead attempt.
@@ -2027,7 +1869,7 @@ func _passing_tick(delta: float) -> void:
 			or _pass_air_time >= 2.0 * _SHOT_MAX_TIME:
 		_pass_live = false
 		if _current_step_id() == STEP_TOUCH_PASS and _pass_hot:
-			_hud.set_alert("Too hot — it bounced off. Sweep slower.")
+			_warn("TUT_ALERT_PASS_BOUNCED")
 		_pass_restage_timer = _REATTEMPT_DELAY
 
 
@@ -2041,10 +1883,7 @@ func _receive_tick(delta: float) -> void:
 			if _receive_wave == 0:
 				_receive_wave = 1
 				_receive_catches = 0
-				_set_live_copy(
-					"Receiving",
-					"These are coming in hot. Square your blade to the incoming line — face the pass head-on — or soften it by skating backward as it arrives.",
-					"A hard pass off an angled blade deflects away. Squared up (or giving ground), it sticks.")
+				_set_live_copy("TUT_RECEIVE_HOT")
 				_update_receive_objective()
 			else:
 				_complete_step()
@@ -2058,8 +1897,10 @@ func _receive_tick(delta: float) -> void:
 
 
 func _update_receive_objective() -> void:
-	var wave_name: String = "Soft feeds" if _receive_wave == 0 else "Hot feeds"
-	_hud.set_objective("%s — %d / %d" % [wave_name, _receive_catches, _RECEIVE_CATCHES_PER_WAVE])
+	var wave_name: String = tr(&"TUT_COUNT_SOFT_FEEDS") if _receive_wave == 0 \
+			else tr(&"TUT_COUNT_HOT_FEEDS")
+	_hud.set_objective(tr(&"TUT_COUNT") % [
+			wave_name, _receive_catches, _RECEIVE_CATCHES_PER_WAVE])
 
 
 # Clears all passing-drill state. Safe to call on any step.

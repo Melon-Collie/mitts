@@ -10,12 +10,15 @@ extends Node
 # handler is reported as a failure naming it, never a silently wrong picture.
 
 const _STAGE_BOOT: String = "boot"
+const _BUG_TEXT: String = "The puck went through the side of the net and the goal counted. I expected it to bounce off. "
 const _STAGE_FREE_PLAY: String = "free_play"
 const _STAGE_TUTORIAL: String = "tutorial"
+const _STAGE_DRILL: String = "drill"
 const _STAGE_LOBBY: String = "lobby"
 const _STAGE_TOURNAMENT: String = "tournament"
 const _STAGE_TOURNAMENT_FINAL: String = "tournament_final"
 const _STAGE_MATCH: String = "match"
+const _STAGE_REPLAY: String = "replay"
 
 const _SHOTS: Array[Dictionary] = [
 	{"name": "boot", "stage": _STAGE_BOOT, "open": "_open_nothing"},
@@ -25,23 +28,37 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "options_video_performance", "stage": _STAGE_BOOT, "open": "_open_video_performance"},
 	{"name": "options_audio", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 3},
 	{"name": "options_controls", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 4},
+	{"name": "options_controls_conflict", "stage": _STAGE_BOOT, "open": "_open_binding_conflict"},
 	{"name": "options_accessibility", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 5},
+	{"name": "display_revert", "stage": _STAGE_BOOT, "open": "_ask_to_keep_display"},
 	# Free play lands with the side menu open; this is that landing, so it runs
 	# before side_player dismisses the first-run callout on the player card.
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
+	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
+	{"name": "side_play_games", "stage": _STAGE_FREE_PLAY, "open": "_open_play_with_games"},
+	{"name": "side_replace_cup", "stage": _STAGE_FREE_PLAY, "open": "_ask_to_replace_cup"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},
 	{"name": "side_player_body", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.BODY},
 	{"name": "side_player_head", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.HEAD},
 	{"name": "side_player_stick", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.STICK},
 	{"name": "side_player_skates", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.SKATES},
+	{"name": "side_player_edited", "stage": _STAGE_FREE_PLAY, "open": "_open_player_edited"},
+	{"name": "side_player_club", "stage": _STAGE_FREE_PLAY, "open": "_open_player_club"},
+	{"name": "side_player_pose", "stage": _STAGE_FREE_PLAY, "open": "_open_player_pose", "arg": PlayerPoseRows.Moment.STAR},
 	{"name": "side_tournament_setup", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tournament_new_pressed"},
 	{"name": "side_career", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_career_pressed"},
-	{"name": "side_trophy_case", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_trophy_case_pressed"},
+	{"name": "side_career_totals", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 0},
+	{"name": "side_career_games", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 1},
+	{"name": "side_career_trophies", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 2},
 	{"name": "side_tutorials", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tutorial_pressed"},
 	{"name": "side_drills", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_drills_pressed"},
 	{"name": "side_options", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_options_pressed"},
 	{"name": "side_exit", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_exit_pressed"},
+	{"name": "bug_report", "stage": _STAGE_FREE_PLAY, "open": "_open_bug_report", "arg": ""},
+	{"name": "bug_report_written", "stage": _STAGE_FREE_PLAY, "open": "_open_bug_report", "arg": _BUG_TEXT},
+	{"name": "keyboard_report", "stage": _STAGE_FREE_PLAY, "open": "_open_keyboard", "arg": true},
+	{"name": "keyboard_name", "stage": _STAGE_FREE_PLAY, "open": "_open_keyboard", "arg": false},
 	{"name": "hud_free_play", "stage": _STAGE_FREE_PLAY, "open": "_close_side_menu"},
 	{"name": "hud_penalty_delayed", "stage": _STAGE_FREE_PLAY, "open": "_show_penalty_hud", "arg": false},
 	{"name": "hud_penalty_box", "stage": _STAGE_FREE_PLAY, "open": "_show_penalty_hud", "arg": true},
@@ -53,7 +70,19 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
 	{"name": "hud_ping_spot", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
+	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
+	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
+	{"name": "hud_tutorial_pause", "stage": _STAGE_TUTORIAL, "open": "_open_practice_pause"},
+	{"name": "hud_tutorial_exit", "stage": _STAGE_TUTORIAL, "open": "_ask_to_exit_tutorial"},
+	{"name": "hud_tutorial_complete", "stage": _STAGE_TUTORIAL, "open": "_complete_tutorial"},
+	{"name": "drill_make", "stage": _STAGE_DRILL, "open": "_open_drill_call", "arg": true},
+	{"name": "drill_miss", "stage": _STAGE_DRILL, "open": "_open_drill_call", "arg": false},
+	{"name": "drill_results", "stage": _STAGE_DRILL, "open": "_open_drill_results"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
+	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
+	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
+	{"name": "lobby_settings", "stage": _STAGE_LOBBY, "open": "_open_lobby_settings"},
+	{"name": "lobby_clubs", "stage": _STAGE_LOBBY, "open": "_open_lobby_clubs"},
 	# A tournament lobby opens on its bracket; these run in bracket order, each
 	# playing the tournament on from where the last left it.
 	{"name": "tournament_draw", "stage": _STAGE_TOURNAMENT, "open": "_open_nothing"},
@@ -65,11 +94,22 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
+	{"name": "pause_menu_position", "stage": _STAGE_MATCH, "open": "_open_pause_position"},
+	{"name": "pause_menu_leave", "stage": _STAGE_MATCH, "open": "_open_pause_leave"},
+	{"name": "pause_menu_rematch", "stage": _STAGE_MATCH, "open": "_open_pause_rematch"},
+	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
 	{"name": "game_over_match", "stage": _STAGE_MATCH, "open": "_open_game_over"},
-	{"name": "game_over_watch_replays", "stage": _STAGE_MATCH, "open": "_open_watch_replays"},
+	{"name": "game_over_goal_picker", "stage": _STAGE_MATCH, "open": "_open_goal_picker"},
+	{"name": "game_over_ui_hidden", "stage": _STAGE_MATCH, "open": "_open_ui_hidden"},
 	{"name": "matchup_intro_match", "stage": _STAGE_MATCH, "open": "_open_matchup_intro"},
+	{"name": "replay_viewer", "stage": _STAGE_REPLAY, "open": "_open_replay_middle"},
+	{"name": "replay_goal", "stage": _STAGE_REPLAY, "open": "_open_replay_goal"},
+	{"name": "replay_follow", "stage": _STAGE_REPLAY, "open": "_open_replay_follow"},
+	{"name": "replay_menu", "stage": _STAGE_REPLAY, "open": "_open_replay_menu"},
+	# Leaves the viewer, so it is last.
+	{"name": "replay_back_to_games", "stage": _STAGE_REPLAY, "open": "_open_replay_exit"},
 ]
 
 # Long enough for a match scene's first-frame setup (camera ease-in, HUD
@@ -115,6 +155,9 @@ func begin(only: String, out_dir: String, list_only: bool) -> void:
 		get_tree().quit(1)
 		return
 	_out_dir = out_dir
+	var locale: String = OS.get_environment("UI_PREVIEW_LOCALE")
+	if not locale.is_empty():
+		LocaleManager.apply(locale)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	for shot: Dictionary in shots:
 		if shot.stage != _stage:
@@ -160,6 +203,9 @@ func _select(only: String) -> Array[Dictionary]:
 
 
 func _enter_stage(stage: String) -> void:
+	var replay: String = ""
+	if stage == _STAGE_REPLAY:
+		replay = await _pick_replay()
 	var tree: SceneTree = get_tree()
 	# The side menu's own teardown before it launches a scene.
 	if _stage != "" and _stage != _STAGE_BOOT:
@@ -167,6 +213,9 @@ func _enter_stage(stage: String) -> void:
 		NetworkSimManager.clear_pending()
 		NetworkManager.reset()
 	var path: String = Constants.SCENE_HOCKEY
+	if stage == _STAGE_REPLAY:
+		NetworkManager.pending_replay_path = replay
+		path = Constants.SCENE_REPLAY_VIEWER
 	match stage:
 		_STAGE_BOOT:
 			path = Constants.SCENE_BOOT
@@ -174,6 +223,8 @@ func _enter_stage(stage: String) -> void:
 			NetworkManager.start_free_play()
 		_STAGE_TUTORIAL:
 			NetworkManager.start_tutorial(TutorialRegistry.MOVEMENT_ID)
+		_STAGE_DRILL:
+			NetworkManager.start_drill(DrillRegistry.SHOT_ACCURACY_ID)
 		_STAGE_LOBBY, _STAGE_MATCH:
 			NetworkManager.start_offline()
 			path = Constants.SCENE_LOBBY
@@ -191,15 +242,31 @@ func _enter_stage(stage: String) -> void:
 	tree.change_scene_to_file(path)
 	while tree.current_scene == null or tree.current_scene.scene_file_path != path:
 		await tree.process_frame
-	if stage == _STAGE_MATCH:
+	if stage == _STAGE_BOOT:
+		await _title_uncovered()
+	elif stage == _STAGE_MATCH:
 		await _start_match()
 	elif stage == _STAGE_TOURNAMENT_FINAL:
 		await _start_tournament_final()
 	# Bottom centre is below every menu column and dialog, so no shot catches a
 	# button in its hover state.
 	var view: Vector2 = get_viewport().get_visible_rect().size
-	Input.warp_mouse(view * Vector2(0.5, 0.97))
+	# The lobby's bar is there; its middle is open ice.
+	var idle := Vector2(0.5, 0.45) if stage in [_STAGE_LOBBY, _STAGE_TOURNAMENT] \
+			else Vector2(0.5, 0.97)
+	Input.warp_mouse(view * idle)
 	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+# The title card's arena is up and the cover over it has lifted.
+func _title_uncovered() -> void:
+	var waited: int = 0
+	while (_boot().get("_cover") as Control).visible:
+		await get_tree().process_frame
+		waited += 1
+		if waited > _MATCH_START_TIMEOUT_FRAMES:
+			_fail("the title card never showed its arena")
+			return
 
 
 # From the offline lobby: the host's Fill with Bots and Start Game, then play
@@ -263,6 +330,26 @@ func _win_tournament_games(wins: int) -> void:
 			return
 
 
+# UI_PREVIEW_REPLAY plays that .mreplay; without it, one recorded here from the
+# match stage's few seconds, with a goal for each side written into it.
+func _pick_replay() -> String:
+	var given: String = OS.get_environment("UI_PREVIEW_REPLAY")
+	if not given.is_empty():
+		DirAccess.make_dir_recursive_absolute(ReplayFileIndex.REPLAY_DIR)
+		var copy: String = ReplayFileIndex.REPLAY_DIR.path_join(given.get_file())
+		if DirAccess.copy_absolute(given, copy) != OK:
+			_fail("could not read %s" % given)
+		return copy
+	await _enter_stage(_STAGE_MATCH)
+	var names: Array[String] = ["COBB", "DAHL"]
+	for side: int in 2:
+		GameManager.call("_on_goal_for_replay_event", GameManager.teams[side], names[side], "", "")
+		await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+	GameManager.on_scene_exit()
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+	return ReplayFileIndex.list()[0]
+
+
 func _settle(frames: int, seconds: float) -> void:
 	var start_ms: int = Time.get_ticks_msec()
 	var n: int = 0
@@ -305,14 +392,31 @@ func _dismiss(shot_name: String) -> void:
 func _overlay_open() -> bool:
 	match _stage:
 		_STAGE_BOOT:
-			var options: Control = _boot().get("_settings_container") as Control
+			var options: Control = _boot().get("_settings_panel") as Control
 			return options != null and options.visible
 		_STAGE_FREE_PLAY:
 			var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
 			var analytics: PostGameAnalytics = _find(get_tree().current_scene,
 					PostGameAnalytics) as PostGameAnalytics
-			return (side != null and side.visible) \
+			var bug: BugReportDialog = _find(get_tree().current_scene, BugReportDialog) as BugReportDialog
+			return (side != null and side.visible) or (bug != null and bug.visible) \
 					or (analytics != null and analytics.visible)
+		_STAGE_LOBBY:
+			for node: Node in get_tree().current_scene.find_children("*", "CanvasLayer", true, false):
+				if node is MenuModal and (node as MenuModal).visible:
+					return true
+		_STAGE_MATCH:
+			# The game-over screen under it stays: Escape does not close that one.
+			var picker: GoalGifPicker = _find(get_tree().current_scene,
+					GoalGifPicker) as GoalGifPicker
+			var pause: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+			return (picker != null and picker.visible) or (pause != null and pause.visible)
+		_STAGE_TUTORIAL:
+			return (_tutorial_hud().get("_exit_confirm") as ConfirmDialog).visible \
+					or (_find(get_tree().current_scene, PauseMenu) as PauseMenu).visible
+		_STAGE_REPLAY:
+			var viewer: ReplayViewerHUD = _replay_hud()
+			return viewer != null and (viewer.get("_menu") as ReplayMenu).visible
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -355,6 +459,41 @@ func _boot() -> Boot:
 
 func _open_nothing() -> void:
 	pass
+
+
+# 5v5 with a bot in every open slot, once each portrait has come on.
+func _open_full_lobby() -> void:
+	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
+	var settings: LobbySettingsPanel = _find(lobby, LobbySettingsPanel) as LobbySettingsPanel
+	var mode: PickStrip = settings.get("_mode") as PickStrip
+	mode.segment(GameRules.TEAM_SIZE_OPTIONS.find(5)).pressed.emit()
+	_invoke(lobby, "_fill_open_slots_with_bots")
+	await _settle(40, 3.0)
+
+
+# The host's button on a bot's row, as pointing at it shows it.
+func _point_at_lobby_row() -> void:
+	for node: Node in get_tree().current_scene.find_children("*", "Button", true, false):
+		var row := node as LobbyRosterRow
+		if row != null and (row.get("_seat") as LobbySeat).action != LobbySeat.Action.NONE:
+			var hover := InputEventMouseMotion.new()
+			hover.position = row.get_global_rect().get_center()
+			get_viewport().push_input(hover)
+			await _settle(8, 1.5)
+			return
+	_fail("no lobby row has a button for the host")
+
+
+func _open_lobby_settings() -> void:
+	var bar: LobbyBar = _find(get_tree().current_scene, LobbyBar) as LobbyBar
+	bar.settings_pressed.emit()
+
+
+# The local player's vote, on the side they are seated.
+func _open_lobby_clubs() -> void:
+	var home: LobbyRosterColumn = _find(get_tree().current_scene, LobbyRosterColumn) \
+			as LobbyRosterColumn
+	home.club_pressed.emit()
 
 
 # Stat lines for the game-over shot's stars, by side: away's three goals, home's
@@ -406,21 +545,37 @@ func _stage_star_lines() -> void:
 		record.stats.hits = line[3]
 
 
-# The game-over screen with its bands faded off the reel, as Watch Replays
-# leaves it. Follows game_over_match, which put the screen up.
-func _open_watch_replays() -> void:
+# Save a Goal over the game-over screen game_over_match put up, with made-up goals.
+func _open_goal_picker() -> void:
+	var scene: Node = get_tree().current_scene
+	var popup: GameOverPopup = _find(scene, GameOverPopup) as GameOverPopup
+	var picker: GoalGifPicker = _find(scene, GoalGifPicker) as GoalGifPicker
+	if popup == null or picker == null:
+		_fail("no game-over screen to pick a goal over")
+		return
+	var clips: Array[Dictionary] = [
+		{"period": 1, "scorer_name": "Ferro", "scoring_team_id": 1, "assist1_name": "Vasko",
+				"assist2_name": "Lindqvist"},
+		{"period": 2, "scorer_name": "Player", "scoring_team_id": 0},
+		{"period": 3, "scorer_name": "Vasko", "scoring_team_id": 1, "assist1_name": "Ferro"},
+	]
+	picker.present(clips, true, popup.focus_root())
+
+
+# The game-over screen after Hide UI. Follows game_over_match, which put the screen up.
+func _open_ui_hidden() -> void:
 	var tree: SceneTree = get_tree()
 	var popup: GameOverPopup = _find(tree.current_scene, GameOverPopup) as GameOverPopup
 	if popup == null or not popup.visible:
-		_fail("no game-over screen up to watch the replays behind")
+		_fail("no game-over screen up to hide")
 		return
-	_invoke(popup, "_hide_bands")
+	_invoke(popup, "_hide_ui")
 	var waited: int = 0
-	while _tween_running(popup, "_bands_tween"):
+	while _tween_running(popup, "_hide_tween"):
 		await tree.process_frame
 		waited += 1
 		if waited > _MATCH_START_TIMEOUT_FRAMES:
-			_fail("the bands never faded off")
+			_fail("the UI never faded off")
 			return
 
 
@@ -435,6 +590,86 @@ func _open_paused_menu() -> void:
 	GameManager.set_match_paused(true)
 	if not get_tree().paused:
 		_fail("a solo match against bots refused to pause")
+
+
+# Changing position, the match running.
+func _open_pause_position() -> void:
+	_open_pause_popup(false, "_position_popup")
+
+
+func _open_pause_leave() -> void:
+	_open_pause_popup(true, "_leave_popup")
+
+
+func _open_pause_popup(paused: bool, popup: String) -> void:
+	_open_paused_menu()
+	GameManager.set_match_paused(paused)
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get(popup) as MenuModal).call("open", menu.focus_root())
+
+
+func _open_pause_rematch() -> void:
+	_open_paused_menu()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		menu.call("_on_rematch_pressed")
+
+
+func _replay_hud() -> ReplayViewerHUD:
+	return _find(get_tree().current_scene, ReplayViewerHUD) as ReplayViewerHUD
+
+
+func _open_replay_middle() -> void:
+	var driver: FileReplayDriver = _replay_hud().get("_driver") as FileReplayDriver
+	driver.seek(driver.get_start_ts() + driver.get_duration() * 0.55)
+	driver.pause()
+
+
+# A moment after the first goal, played across so its banner comes up.
+func _open_replay_goal() -> void:
+	var hud: ReplayViewerHUD = _replay_hud()
+	var driver: FileReplayDriver = hud.get("_driver") as FileReplayDriver
+	var goals: Array[float] = (hud.get("_transport") as ReplayTransport).timeline().goal_times()
+	if goals.is_empty():
+		_fail("the replay has no goal in it")
+		return
+	driver.seek(goals[0] - 0.05)
+	driver.play()
+	while driver.get_virtual_clock() < goals[0]:
+		await get_tree().process_frame
+	driver.pause()
+
+
+# The camera behind a player, the pointer on the first goal's crest.
+func _open_replay_follow() -> void:
+	var hud: ReplayViewerHUD = _replay_hud()
+	(hud.get("_director") as CameraDirector).show_mode(CameraDirector.Mode.CHASE)
+	var timeline: ReplayTimeline = (hud.get("_transport") as ReplayTransport).timeline()
+	Input.warp_mouse(timeline.global_position + Vector2(float(timeline.call("_x_of",
+			timeline.goal_times()[0])), 12.0))
+
+
+func _open_replay_menu() -> void:
+	_invoke(_replay_hud(), "_open_menu")
+
+
+# Back to Replays: the career screen, on the game just watched.
+func _open_replay_exit() -> void:
+	_replay_hud().replays_requested.emit()
+	var tree: SceneTree = get_tree()
+	while tree.current_scene == null \
+			or tree.current_scene.scene_file_path != Constants.SCENE_HOCKEY:
+		await tree.process_frame
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+# Options over a paused match, its window onto the ice.
+func _open_pause_options() -> void:
+	_open_paused_menu()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get("_options_panel") as OptionsPanel).open()
 
 
 # An ordinary match's opening matchup card. Closes the box score and the
@@ -481,37 +716,31 @@ func _open_boot_options(tab: int) -> void:
 	panel.call("_activate_tab", tab)
 
 
-# The Video tab scrolled to its Performance section, where the cost notes are.
+# The Video tab down in its Performance section, with Shadow Quality lit.
 func _open_video_performance() -> void:
 	_open_boot_options(2)
 	await _settle(2, 0.0)
 	var tab: OptionsVideoTab = _find(_boot(), OptionsVideoTab) as OptionsVideoTab
-	var scroll: ScrollContainer = null
-	var up: Node = tab
-	while up != null and scroll == null:
-		scroll = up as ScrollContainer
-		up = up.get_parent()
-	if scroll == null:
-		_fail("the Video tab is not in a ScrollContainer")
+	for row: OptionsRow in tab.rows():
+		if row.title != tr(&"OPTIONS_SHADOW_QUALITY"):
+			continue
+		var scroll: ScrollContainer = tab.get_parent().get_parent() as ScrollContainer
+		scroll.scroll_vertical = int(row.position.y - scroll.size.y * 0.5)
+		row.reached.emit(row)
 		return
-	var header: Label = null
-	var rating: Control = null
-	for child: Node in tab.get_children():
-		if child is Label and (child as Label).text == "PERFORMANCE":
-			header = child as Label
-		elif child is HBoxContainer \
-				and ((child as HBoxContainer).get_child(0) as Label).text == "Shadow Quality":
-			rating = (child as HBoxContainer).get_child(child.get_child_count() - 1) as Control
-	if header == null or rating == null or not rating.has_meta(&"impact"):
-		_fail("the Video tab has no PERFORMANCE section with a rated Shadow Quality")
-		return
-	scroll.scroll_vertical = int(header.position.y)
+	_fail("the Video tab has no Shadow Quality row")
+
+
+# The Controls tab down at its bindings, with two actions on one key.
+func _open_binding_conflict() -> void:
+	_open_boot_options(4)
 	await _settle(2, 0.0)
-	# Hovered, so the shot shows a rating's explanation as a player gets it.
-	var hover := InputEventMouseMotion.new()
-	hover.position = rating.get_global_rect().get_center()
-	get_viewport().push_input(hover)
-	await _settle(2, ProjectSettings.get_setting("gui/timers/tooltip_delay_sec", 0.5) + 0.3)
+	var tab: OptionsControlsTab = _find(_boot(), OptionsControlsTab) as OptionsControlsTab
+	var bindings: Dictionary = tab.get("_pending_bindings")
+	bindings["block"] = bindings["quick_pass"]
+	tab.call("_update_binding_btns")
+	tab.changed.emit()
+	(tab.get_parent().get_parent() as ScrollContainer).scroll_vertical = 1000
 
 
 func _close_tournament_bracket() -> void:
@@ -560,7 +789,7 @@ func _open_tournament_champion() -> void:
 	var popup: GameOverPopup = _find(tree.current_scene, GameOverPopup) as GameOverPopup
 	# The reveal runs on game time, which crawls here: wait for it by its tweens.
 	var waited: int = 0
-	while _tween_running(popup, "_present_tween") or _tween_running(popup, "_cup_tween"):
+	while _tween_running(popup, "_present_tween") or _tween_running(popup.get("_banner") as GameOverBanner, "_cup_tween"):
 		await tree.process_frame
 		waited += 1
 		if waited > _MATCH_START_TIMEOUT_FRAMES:
@@ -583,12 +812,120 @@ func _open_side_menu(handler: String) -> void:
 		_invoke(side, handler)
 
 
+# The Play popup with a cup under way and three open games, the second pointed at.
+func _open_play_with_games() -> void:
+	_save_a_tournament()
+	_open_side_menu("_on_play_pressed")
+	var popup: PlayPopup = _find(get_tree().current_scene, PlayPopup) as PlayPopup
+	popup.call("_show_browser", true)
+	popup.call("_on_lobby_list", [
+			{"name": "Friday Night Shinny", "members": 4, "max": 6, "lobby_id": 1},
+			{"name": "Beer League", "members": 7, "max": 10, "lobby_id": 2},
+			{"name": "Cup Run", "members": 2, "max": 6, "lobby_id": 3, "tournament_round": "1"}])
+	var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
+	list.call("_light", list.get_child(1))
+
+
+func _ask_to_replace_cup() -> void:
+	_save_a_tournament()
+	_open_side_menu("_on_tournament_new_pressed")
+	var setup: TournamentSetupPopup = _find(get_tree().current_scene, TournamentSetupPopup) \
+			as TournamentSetupPopup
+	(setup.get("_start_btn") as Button).pressed.emit()
+
+
+func _save_a_tournament() -> void:
+	var draft := TournamentState.new()
+	draft.player_club = TeamColorRegistry.DEFAULT_AWAY_SLOT
+	if not GameManager.tournament.begin_new(draft, _TOURNAMENT_SEED,
+			TeamColorRegistry.get_all_slots()):
+		_fail("could not draw the preview tournament")
+	GameManager.tournament.end_session()
+
+
+func _ask_to_keep_display() -> void:
+	_open_boot_options(2)
+	var panel: OptionsPanel = _find(_boot(), OptionsPanel) as OptionsPanel
+	var dialog := DisplayRevertDialog.new()
+	panel.add_child(dialog)
+	dialog.open(600.0, func() -> void: pass, panel)
+
+
+func _tutorial_hud() -> TutorialHUD:
+	return _find(get_tree().root, TutorialHUD) as TutorialHUD
+
+
+# The stance step with everything the card can hold on it.
+func _open_tutorial_step() -> void:
+	(_find(get_tree().root, TutorialHUD).get_parent()).call("_begin_step", 1)
+	_tutorial_hud().show_hint()
+	_tutorial_hud().set_objective(tr(&"TUT_COUNT") % [tr(&"TUT_COUNT_REPS"), 1, 3])
+	_tutorial_hud().set_alert(tr(&"TUT_ALERT_FOREHAND"))
+
+
+func _open_tutorial_done() -> void:
+	_tutorial_hud().flash_complete(2, 3)
+
+
+func _open_practice_pause() -> void:
+	(_find(get_tree().current_scene, PauseMenu) as PauseMenu).open()
+
+
+func _complete_tutorial() -> void:
+	_tutorial_hud().show_tutorial_complete()
+
+
+# The score after a few attempts, the last one going `made`'s way.
+func _open_drill_call(made: bool) -> void:
+	var hud: DrillHUD = _find(get_tree().root, DrillHUD) as DrillHUD
+	hud.set_progress(1, 10, 0)
+	var makes: int = 0
+	for result: bool in [true, false, true, true, made]:
+		makes += int(result)
+		hud.flash_result(result, makes, 10)
+
+
+func _open_drill_results() -> void:
+	var hud: DrillHUD = _find(get_tree().root, DrillHUD) as DrillHUD
+	hud.set_progress(1, 10, 0)
+	var makes: int = 0
+	for attempt: int in 10:
+		var made: bool = attempt % 4 != 1
+		makes += int(made)
+		hud.flash_result(made, makes, 10)
+	hud.show_results(makes, 10)
+
+
+func _ask_to_exit_tutorial() -> void:
+	_invoke(_find(get_tree().root, TutorialHUD), "_show_exit_confirm")
+
+
+# The menu with a tournament's note on Play and one of its items lit.
+func _light_side_menu_row(index: int) -> void:
+	_open_side_menu("")
+	var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
+	(side.get("_play_row") as SideMenuRow).set_note("Semifinal vs Pineapples")
+	side.call("_light", (side.get("_items") as Array)[index])
+
+
 func _close_side_menu() -> void:
 	var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
 	if side == null:
 		_fail("free play has no SideMenu")
 		return
 	side.close()
+
+
+# The career screen on one tab, with a made-up career in it.
+func _open_career(tab: int) -> void:
+	_open_side_menu("_on_career_pressed")
+	var screen: CareerStatsScreen = _find(get_tree().current_scene, CareerStatsScreen) \
+			as CareerStatsScreen
+	if screen == null:
+		_fail("the side menu has no CareerStatsScreen")
+		return
+	CareerSample.fill(screen)
+	screen.call("_activate", tab)
 
 
 func _open_player_region(region: int) -> void:
@@ -599,6 +936,67 @@ func _open_player_region(region: int) -> void:
 		_fail("the side menu has no PlayerSettingsPopup")
 		return
 	popup.call("_show_region", region)
+
+
+# Another club, a big build and the stick with the most rows, not yet applied.
+func _open_bug_report(text: String) -> void:
+	_open_side_menu("")
+	var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
+	side.bug_report_requested.emit()
+	var dialog: BugReportDialog = _find(get_tree().current_scene, BugReportDialog) as BugReportDialog
+	(dialog.get("_description") as TextEdit).text = text
+	dialog.call("_refresh")
+
+
+# The pad's way in is a button press on the field, so its keyboard is opened by hand,
+# and lit by hand where the pad would be.
+func _open_keyboard(for_report: bool) -> void:
+	var keyboard: ControllerKeyboard = null
+	if for_report:
+		_open_bug_report(_BUG_TEXT)
+		var dialog: BugReportDialog = _find(get_tree().current_scene, BugReportDialog) as BugReportDialog
+		keyboard = dialog.get("_keyboard") as ControllerKeyboard
+		keyboard.open(tr(&"REPORT_BUG"), _BUG_TEXT.repeat(3), 500, dialog.focus_root(), true)
+	else:
+		_open_side_menu("_on_player_card_pressed")
+		var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+				as PlayerSettingsPopup
+		keyboard = popup.get("_keyboard") as ControllerKeyboard
+		keyboard.open(tr(&"PLAYER_NAME_LABEL"), "HAMMER", NameFilter.MAX_LENGTH, popup)
+	(keyboard.get("_keys") as Array[Button])[14].grab_focus()
+
+
+func _open_player_edited() -> void:
+	_open_player_region(PlayerSettingsPopup.Region.STICK)
+	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+			as PlayerSettingsPopup
+	if popup == null:
+		return
+	var draft: PlayerDraft = popup.get("_draft") as PlayerDraft
+	draft.player_name = "Hammersmith"
+	draft.jersey_number = 44
+	draft.color_slot = 3
+	draft.set_height(PlayerAttributes.HEIGHT_MAX)
+	draft.flex = 2
+	draft.set_stick_pattern(StickModelRegistry.PATTERN_SPLIT)
+	popup.call("_edited")
+
+
+func _open_player_club() -> void:
+	_open_player_region(PlayerSettingsPopup.Region.YOU)
+	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+			as PlayerSettingsPopup
+	if popup != null:
+		(popup.get("_club_row") as PlayerClubRow).button().pressed.emit()
+
+
+# The player screen with a pose row reached: its pose on the case figure.
+func _open_player_pose(moment: int) -> void:
+	_open_player_region(PlayerSettingsPopup.Region.YOU)
+	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+			as PlayerSettingsPopup
+	if popup != null:
+		(popup.get("_pose_rows") as PlayerPoseRows).call("_show", moment)
 
 
 # A past game's analytics, as the career screen opens a local replay: a fixed
@@ -707,16 +1105,15 @@ func _open_post_game_analytics() -> void:
 		{"team_id": 1, "hits": 13, "takeaways": 3, "giveaways": 8,
 				"faceoff_wins": 8, "faceoff_losses": 11},
 	]
-	screen.present_history(events, -1, -1, "preview game", _hardest_team_inks(), box)
+	screen.present_history(events, -1, -1, "preview game", _hardest_clubs(), box)
 
 
-# The two teams whose primaries read worst on the panel, in the inks the screen
-# gets for them — the case its contrast has to survive.
-func _hardest_team_inks() -> Array[Color]:
+# The two teams whose primaries read worst on the panel: the case the screen's
+# contrast has to survive.
+func _hardest_clubs() -> Array[int]:
 	var surface: Color = MenuStyle.BROADCAST_BG
 	var slots: Array[int] = TeamColorRegistry.get_all_slots()
 	slots.sort_custom(func(a: int, b: int) -> bool:
 		return TeamColorRegistry.contrast_ratio(TeamColorRegistry.get_preset(a).primary, surface) \
 				< TeamColorRegistry.contrast_ratio(TeamColorRegistry.get_preset(b).primary, surface))
-	var pair: Dictionary = TeamColorRegistry.get_score_ink_pair(slots[0], slots[1], surface)
-	return [pair.home, pair.away]
+	return [slots[0], slots[1]]

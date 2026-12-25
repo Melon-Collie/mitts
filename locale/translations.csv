@@ -12,22 +12,75 @@ PING_ACK,On it!,¡Voy!
 STAR_FIRST,1ST STAR,1.ª ESTRELLA
 STAR_SECOND,2ND STAR,2.ª ESTRELLA
 STAR_THIRD,3RD STAR,3.ª ESTRELLA
-STARS_OF_THE_GAME,★  STARS OF THE GAME  ★,★  ESTRELLAS DEL PARTIDO  ★
 TUTORIAL_MOVEMENT,Movement,Movimiento
-TUTORIAL_STICK_BASICS,Stick Basics,Manejo del Stick
+TUTORIAL_STICK_BASICS,Stick Basics,Manejo del palo
 TUTORIAL_SHOOTING,Shooting,Tiro
 TUTORIAL_PASSING,Passing,Pases
 TUTORIAL_DEFENSE,Defense,Defensa
 TUTORIAL_RULES,Rules,Reglas
+TUTORIAL_MOVEMENT_LINE,"Skating, your stance and stopping","Patinar, la postura y frenar"
+TUTORIAL_STICK_BASICS_LINE,"Stickhandling, tips and batting pucks down","Manejo del disco, desvíos y bajar discos altos"
+TUTORIAL_SHOOTING_LINE,"Wristers, backhands, slapshots and one-timers","Tiros de muñeca, de revés, de golpe y de primera"
+TUTORIAL_PASSING_LINE,"Quick passes, saucers and taking a feed","Pases rápidos, elevados y recepción"
+TUTORIAL_DEFENSE_LINE,"Poke checks, hits, stick lifts and blocks","Robos con el palo, cargas, levantar el palo y bloqueos"
+TUTORIAL_RULES_LINE,How offside works,Cómo funciona el fuera de juego
 TUTORIAL_PART_N_OF_M,Part %d of %d,Parte %d de %d
-TUTORIAL_COMPLETE_NAMED,%s Complete!,¡Has completado %s!
-TUTORIAL_COMPLETE_GENERIC,Tutorial Complete!,¡Tutorial completado!
-TUTORIAL_NEXT_SUBTITLE,That's %s done. Up next — %s: %s. Finish the set before you hit the ice.,Has completado %s. A continuación — %s: %s. Termina la serie antes de saltar al hielo.
 TUTORIAL_ALL_DONE,You know the ropes — now get out there.,Ya lo dominas — ahora salta al hielo.
-TUTORIAL_CONTINUE_CTA,Continue → %s: %s,Continuar → %s: %s
 DRILL_PENALTY_SHOTS,Penalty Shots,Penaltis
 DRILL_SHOT_ACCURACY,Shot Accuracy,Precisión de Tiro
 DRILL_PASSING,Passing,Pases
+DRILL_PENALTY_SHOTS_LINE,Ten breakaways against the goalie,Diez mano a mano contra el portero
+DRILL_SHOT_ACCURACY_LINE,Ten shots at a lit target,Diez tiros a la diana iluminada
+DRILL_PASSING_LINE,Ten passes to a teammate,Diez pases a un compañero
+TUTORIAL_COMPLETE,Complete,Completado
+TUTORIAL_STEP,Step %d of %d,Paso %d de %d
+TUTORIAL_STEP_DONE,Got it!,¡Hecho!
+TUTORIAL_RESET,Start Step Over,Repetir paso
+PRACTICE_SKIP,Skip,Saltar
+DRILL_TRY_AGAIN,Try Again,Otra vez
+DRILL_PENALTY_SHOTS_HINT,"Grab the puck, skate in, and beat the goalie.","Recoge el disco, avanza y supera al portero."
+DRILL_PENALTY_SHOTS_NOUN,Goals,Goles
+DRILL_PENALTY_SHOTS_ATTEMPT,Shot %d of %d,Tiro %d de %d
+DRILL_PENALTY_SHOTS_MAKE,Goal!,¡Gol!
+DRILL_PENALTY_SHOTS_MISS,No goal,No es gol
+DRILL_PENALTY_SHOTS_ALL,Perfect. You buried every one.,Perfecto. Los has metido todos.
+DRILL_PENALTY_SHOTS_MOST,Solid shooting. The goalie got a few of them.,Buenos tiros. El portero paró unos cuantos.
+DRILL_PENALTY_SHOTS_SOME,A few found the net. Run it back and sharpen up.,Entraron algunos. Repite y afina.
+DRILL_PENALTY_SHOTS_NONE,Robbed every time. The goalie wins this round.,Los paró todos. Esta ronda es del portero.
+DRILL_SHOT_ACCURACY_HINT,Hit the lit target. Every release counts as a shot.,Dale a la diana iluminada. Cada disparo cuenta.
+DRILL_SHOT_ACCURACY_NOUN,Hits,Aciertos
+DRILL_SHOT_ACCURACY_ATTEMPT,Shot %d of %d,Tiro %d de %d
+DRILL_SHOT_ACCURACY_MAKE,Hit!,¡Diana!
+DRILL_SHOT_ACCURACY_MISS,Miss,Fallo
+DRILL_SHOT_ACCURACY_ALL,"Sniper. Every call, buried.",Francotirador. Todas dentro.
+DRILL_SHOT_ACCURACY_MOST,Sharp shooting. Most of your calls found the mark.,Buena puntería. La mayoría dio en el blanco.
+DRILL_SHOT_ACCURACY_SOME,A few connected. Run it back and tighten up.,Acertaste algunas. Repite y afina.
+DRILL_SHOT_ACCURACY_NONE,"Blanked. Slow down, read the spot, and pick your loft first.","Ninguna. Ve más despacio, mira la diana y elige antes la altura."
+DRILL_PASSING_HINT,"Lead the skater and put it on their tape. A board in the lane means saucer it over.","Adelanta el pase y ponlo en su pala. Si hay una tabla en medio, elévalo por encima."
+DRILL_PASSING_NOUN,Completed,Completados
+DRILL_PASSING_ATTEMPT,Pass %d of %d,Pase %d de %d
+DRILL_PASSING_MAKE,Tape to tape!,¡A la pala!
+DRILL_PASSING_MISS,Missed,Fallado
+DRILL_PASSING_ALL,Every pass on the tape. A real playmaker.,Todos los pases a la pala. Todo un creador de juego.
+DRILL_PASSING_MOST,Crisp feeds. Most found a blade.,Buenos pases. La mayoría encontró una pala.
+DRILL_PASSING_SOME,A few connected. Run it back and sharpen the lead.,Llegaron algunos. Repite y afina el adelanto.
+DRILL_PASSING_NONE,Nobody home. Read the skater and lead them into the lane.,Ninguno llegó. Lee al patinador y adelántale el pase.
+DRILL_TARGET_BOTTOM_LEFT,Bottom left,Abajo a la izquierda
+DRILL_TARGET_BOTTOM_RIGHT,Bottom right,Abajo a la derecha
+DRILL_TARGET_TOP_LEFT,Top left,Arriba a la izquierda
+DRILL_TARGET_TOP_RIGHT,Top right,Arriba a la derecha
+DRILL_TARGET_FIVE_HOLE,Five-hole,Entre las piernas
+DRILL_TARGET_LEFT_SIDE,Left side,Lado izquierdo
+DRILL_TARGET_RIGHT_SIDE,Right side,Lado derecho
+DRILL_PASS_SLOT,Short to the slot,Corto al slot
+DRILL_PASS_CROSS_ICE,Cross-ice,De lado a lado
+DRILL_PASS_STRETCH,Stretch: lead it,Pase largo: adelántalo
+DRILL_PASS_GIVE_AND_GO,Give and go: across,Pared: cruzando
+DRILL_PASS_SAUCER,Saucer over the board,Elevado sobre la tabla
+DRILL_PASS_WIDE,Wide and deep,Abierto y profundo
+DRILL_PASS_BACKDOOR,Backdoor: sliding,Segundo palo: en carrera
+DRILL_PASS_TOUCH,Touch pass: closing,Pase suave: se acerca
+DRILL_PASS_SAUCER_FAR,Saucer to the far lane,Elevado al carril lejano
 PLAYER_CASE_HINT_MOUSE,Drag to turn · up and down to zoom,Arrastra para girar · arriba y abajo para acercar
 PLAYER_CASE_HINT_PAD,Right Stick to turn · up and down to zoom,Stick derecho para girar · arriba y abajo para acercar
 EDITOR_CANCEL,Cancel,Cancelar
@@ -132,7 +185,6 @@ HAIR_COLOR_BLONDE,Blonde,Rubio
 HAIR_COLOR_RED,Red,Pelirrojo
 HAIR_COLOR_GREY,Grey,Canoso
 HAIR_COLOR_WHITE,White,Blanco
-PLAYER_TITLE,Player,Jugador
 PLAYER_REGION_YOU,YOU,TÚ
 PLAYER_REGION_BODY,BODY,CUERPO
 PLAYER_REGION_HEAD,HEAD,CABEZA
@@ -257,6 +309,15 @@ TAPE_ICINGS,Icings,Despejes prohibidos
 TAPE_PIM,Penalty minutes,Minutos de penalización
 TAPE_POWER_PLAYS,Power plays,Superioridades
 TAPE_PP_GOALS,Power-play goals,Goles en superioridad
+ANALYTICS_SUMMARY,%d shot attempts,%d intentos de tiro
+ANALYTICS_SUMMARY_LABEL,%d shot attempts · %s,%d intentos de tiro · %s
+ANALYTICS_SHOT_MAP,Shot map,Mapa de tiros
+ANALYTICS_DOT_SIZE,A bigger dot is a better chance,Un punto más grande es una mejor ocasión
+ANALYTICS_GOAL,Goal,Gol
+ANALYTICS_ON_GOAL,On goal,A puerta
+ANALYTICS_MISSED,Missed,Fuera
+ANALYTICS_BLOCKED,Blocked,Bloqueado
+ANALYTICS_DONE,Done,Listo
 TAPE_TITLE,Tale of the tape,Cara a cara
 TAPE_GOALS,Goals,Goles
 TAPE_SHOTS_ON_GOAL,Shots on goal,Tiros a puerta
@@ -306,8 +367,21 @@ CAREER_PP_PCT,Power play %,% en superioridad
 CAREER_PK_PCT,Penalty kill %,% en inferioridad
 CAREER_PIM,Penalty minutes,Minutos de penalización
 STAT_FEED_FACEOFF_WIN,FACEOFF WON,SAQUE GANADO
+CONFIRM_REMATCH,Start a rematch?,¿Empezar la revancha?
+CONFIRM_REMATCH_NOTE,This game ends here and the score goes back to 0.,El partido termina aquí y el marcador vuelve a 0.
+CONFIRM_RETURN_LOBBY,Return to the lobby?,¿Volver a la sala?
 CONFIRM_RETURN_FREE_PLAY,Return to free play?,¿Volver al juego libre?
-CONFIRM_RETURN_FREE_PLAY_HOST,Return to free play? This ends the match for everyone.,¿Volver al juego libre? Esto termina el partido para todos.
+CONFIRM_ENDS_FOR_ALL,This ends the match for everyone.,Esto termina el partido para todos.
+CONFIRM_LEAVE_MATCH,Leave Match,Salir del partido
+PAUSE_KICK_CONFIRM,Remove %s from the game?,¿Quitar a %s del partido?
+DISPLAY_REVERT_ASK,Keep these display settings?,¿Mantener esta configuración de pantalla?
+DISPLAY_REVERT_COUNT,Changing back in %d…,Se deshará en %d…
+DISPLAY_REVERT_KEEP,Keep,Mantener
+DISPLAY_REVERT_NOW,Change Back,Deshacer
+TUTORIAL_EXIT_ASK,Exit the tutorial?,¿Salir del tutorial?
+TUTORIAL_EXIT_NOTE,You can replay it any time from the menu.,Puedes repetirlo cuando quieras desde el menú.
+TUTORIAL_EXIT_YES,Exit,Salir
+TUTORIAL_EXIT_NO,Keep Learning,Seguir aprendiendo
 CONFIRM_EXIT_GAME,Exit game?,¿Salir del juego?
 GAME_OVER_ANALYTICS,Game Analytics,Analíticas del partido
 GAME_OVER_REMATCH,Rematch,Revancha
@@ -320,20 +394,17 @@ GAME_OVER_VOTE_TALLY_LOBBY,%d / %d voted · returning to lobby,%d / %d han votad
 GAME_OVER_SAVE_GOAL,Save Goal GIF,Guardar GIF de gol
 GAME_OVER_VICTORY,VICTORY,VICTORIA
 GAME_OVER_DEFEAT,DEFEAT,DERROTA
-GAME_OVER_WATCH_REPLAYS,Watch Replays,Ver repeticiones
-GAME_OVER_SHOW_RESULTS,Show Results,Ver resultados
+GAME_OVER_HIDE_UI,Hide UI,Ocultar interfaz
+GAME_OVER_SHOW_UI,Show UI,Mostrar interfaz
 GOAL_PICKER_TITLE,SAVE A GOAL,GUARDAR UN GOL
 GOAL_PICKER_HINT,The goal replays behind this screen while its GIF saves.,El gol se repite detrás de esta pantalla mientras se guarda su GIF.
-GOAL_PICKER_ROW,%s · %s,%s · %s
-GOAL_PICKER_ROW_ASSISTS,%s · %s  (ASST: %s),%s · %s  (ASIST.: %s)
-GOAL_PICKER_CLOSE,Close,Cerrar
+GOAL_PICKER_ASSISTS,Assists: %s,Asistencias: %s
+GOAL_PICKER_UNASSISTED,Unassisted,Sin asistencia
 HINT_TAB_BOX_SCORE,TAB · BOX SCORE,TAB · ESTADÍSTICAS
 INTERMISSION_GOAL_TAG,GOAL,GOL
 INTERMISSION_ASSIST_LINE,ASST: %s,ASIST.: %s
 MATCHUP_TITLE,TONIGHT'S MATCHUP,EL PARTIDO DE HOY
 MATCHUP_VS,VS,VS
-MATCHUP_GROUP_FORWARDS,FORWARDS,DELANTEROS
-MATCHUP_GROUP_DEFENSE,DEFENSE,DEFENSAS
 SLOT_BOT,BOT,BOT
 SLOT_OPEN,OPEN SLOT,PLAZA LIBRE
 SLOT_PLAYER,PLAYER,JUGADOR
@@ -402,24 +473,216 @@ OPTIONS_IMPACT_LOW,Low,Bajo
 OPTIONS_IMPACT_MEDIUM,Medium,Medio
 OPTIONS_IMPACT_HIGH,High,Alto
 OPTIONS_IMPACT_PROCESSOR,CPU,CPU
-OPTIONS_VIDEO_PERFORMANCE_INTRO,"Low frame rate? Lower the settings rated High first, and hover a rating to see what the setting does. Shadow Quality, Render Scale and Reflections save the most. If lowering them changes nothing, your processor is the limit rather than your graphics card, and the graphics settings will not help much.","¿Pocos FPS? Baja primero los ajustes con impacto «Alto», y pasa el ratón por encima de la valoración para ver qué hace cada ajuste. «Shadow Quality», «Render Scale» y «Reflections» son los que más ahorran. Si bajarlos no cambia nada, el límite es tu procesador y no tu tarjeta gráfica, y los ajustes gráficos no ayudarán mucho."
-OPTIONS_VIDEO_NOTE_VSYNC,Locks the frame rate to your monitor to stop tearing. It costs nothing but adds a little input delay. Disable it to see the most frames your computer can draw.,"Sincroniza los fotogramas con tu monitor para evitar cortes en la imagen. No cuesta rendimiento, pero añade un poco de retraso de entrada. Desactívalo para ver cuántos fotogramas puede dibujar tu equipo."
-OPTIONS_VIDEO_NOTE_GAMMA,How bright the picture is. A color adjustment only.,El brillo de la imagen. Solo es un ajuste de color.
-OPTIONS_VIDEO_NOTE_COLOR_GRADE,The TV-broadcast color look. A color adjustment only.,El aspecto de color de una retransmisión de televisión. Solo es un ajuste de color.
-OPTIONS_VIDEO_NOTE_ARENA_ADS,"Sponsor boards and the logos on the ice. They are painted once when the arena loads, so hiding them saves nothing.","Los paneles de patrocinadores y los logotipos sobre el hielo. Se pintan una sola vez al cargar el pabellón, así que ocultarlos no ahorra nada."
-OPTIONS_VIDEO_NOTE_RENDER_SCALE,"Draws the 3D scene at a fraction of your resolution and scales it up. At 75% it draws about half the pixels, and the picture gets softer.","Dibuja la escena 3D a una fracción de tu resolución y la amplía. Al 75% dibuja más o menos la mitad de los píxeles, y la imagen se ve más suave."
-OPTIONS_VIDEO_NOTE_UPSCALING,"How a Render Scale below 100% is scaled back up. Bilinear is free but blurry, FSR is sharper for a small cost, and FSR2 is the sharpest and costs the most. Does nothing at 100%.","Cómo se amplía una «Render Scale» por debajo del 100%. «Bilinear» no cuesta nada pero se ve borroso, «FSR» es más nítido por un coste pequeño y «FSR2» es el más nítido y el más caro. No hace nada al 100%."
-OPTIONS_VIDEO_NOTE_ANTI_ALIASING,"Smooths jagged edges. MSAA 2x is the balanced default; 4x and 8x cost much more for little visible difference. FXAA is cheap but blurs, and TAA is smooth but can smear in motion.","Suaviza los bordes dentados. «MSAA 2x» es el equilibrio por defecto; «4x» y «8x» cuestan mucho más con poca diferencia visible. «FXAA» es barato pero desenfoca, y «TAA» es suave pero puede dejar estela en movimiento."
-OPTIONS_VIDEO_NOTE_GI,"SDFGI bounces light around the arena for softer, richer lighting. One of the most expensive effects, and off by default.",«SDFGI» hace rebotar la luz por el pabellón para una iluminación más suave y rica. Es uno de los efectos más caros y está desactivado por defecto.
-OPTIONS_VIDEO_NOTE_SHADOWS,"Eight ceiling lights cast shadows, and each one redraws the arena every frame while players move. Medium keeps four and Low keeps two: shadows get lighter, and the ice looks almost the same.","Ocho luces del techo proyectan sombras, y cada una vuelve a dibujar el pabellón en cada fotograma mientras los jugadores se mueven. «Medium» mantiene cuatro y «Low» dos: las sombras se aclaran y el hielo se ve casi igual."
-OPTIONS_VIDEO_NOTE_CROWD,Fans in the stands. Low draws every fan with a simpler figure and Off empties the seats.,Aficionados en las gradas. «Low» dibuja a todos con una figura más simple y «Off» vacía las gradas.
-OPTIONS_VIDEO_NOTE_ICE_SCRATCHES,Skate marks that build up on the ice during a period.,Marcas de patines que se acumulan en el hielo durante un periodo.
-OPTIONS_VIDEO_NOTE_PUCK_SHADOW,"The soft shadow under the puck that shows how high it is in the air. Cheap, and worth keeping for reading shots and passes.",La sombra suave bajo el disco que muestra a qué altura va por el aire. Es barata y vale la pena mantenerla para leer tiros y pases.
-OPTIONS_VIDEO_NOTE_PLAYER_SHADOWS,Shadows under the skaters. Each skater's shadow is one cheap draw per light.,Sombras bajo los patinadores. La sombra de cada patinador es un único dibujo barato por luz.
-OPTIONS_VIDEO_NOTE_ANIMATION_DETAIL,"How often far-away skaters' animation updates. This one uses your processor, not your graphics card: lower it if the game is slow even with low graphics.","Con qué frecuencia se actualiza la animación de los patinadores lejanos. Este ajuste usa tu procesador, no tu tarjeta gráfica: bájalo si el juego va lento incluso con gráficos bajos."
-OPTIONS_VIDEO_NOTE_FOG,"Light shafts and haze under the arena lights. One of the most expensive effects, and off by default.",Haces de luz y bruma bajo los focos del pabellón. Es uno de los efectos más caros y está desactivado por defecto.
-OPTIONS_VIDEO_NOTE_REFLECTIONS,The ice's mirror-like reflections of the players and lights. Off makes the ice look matte.,Los reflejos tipo espejo de los jugadores y las luces sobre el hielo. Desactivarlo hace que el hielo se vea mate.
-OPTIONS_VIDEO_NOTE_AMBIENT_OCCLUSION,"Soft contact shadows where surfaces meet, like skates on the ice and the base of the boards.","Sombras de contacto suaves donde se juntan las superficies, como los patines sobre el hielo y la base de las vallas."
+OPTIONS_PERFORMANCE_INTRO,"Low frame rate? Lower the settings rated High first: Shadow Quality, Render Scale and Reflections save the most. If that changes nothing, your processor is the limit rather than your graphics card, and the graphics settings will not help much.","¿Pocos FPS? Baja primero los ajustes con impacto «Alto»: «Calidad de sombras», «Escala de renderizado» y «Reflejos» son los que más ahorran. Si eso no cambia nada, el límite es tu procesador y no tu tarjeta gráfica, y los ajustes gráficos no ayudarán mucho."
+OPTIONS_VSYNC_NOTE,Locks the frame rate to your monitor to stop tearing. It costs nothing but adds a little input delay. Disable it to see the most frames your computer can draw.,"Sincroniza los fotogramas con tu monitor para evitar cortes en la imagen. No cuesta rendimiento, pero añade un poco de retraso de entrada. Desactívalo para ver cuántos fotogramas puede dibujar tu equipo."
+OPTIONS_GAMMA_NOTE,How bright the picture is. A color adjustment only.,El brillo de la imagen. Solo es un ajuste de color.
+OPTIONS_COLOR_GRADE_NOTE,The TV-broadcast color look. A color adjustment only.,El aspecto de color de una retransmisión de televisión. Solo es un ajuste de color.
+OPTIONS_ARENA_ADS_NOTE,"Sponsor boards and the logos on the ice. They are painted once when the arena loads, so hiding them saves nothing.","Los paneles de patrocinadores y los logotipos sobre el hielo. Se pintan una sola vez al cargar el pabellón, así que ocultarlos no ahorra nada."
+OPTIONS_RENDER_SCALE_NOTE,"Draws the 3D scene at a fraction of your resolution and scales it up. At 75% it draws about half the pixels, and the picture gets softer.","Dibuja la escena 3D a una fracción de tu resolución y la amplía. Al 75% dibuja más o menos la mitad de los píxeles, y la imagen se ve más suave."
+OPTIONS_UPSCALING_NOTE,"How a Render Scale below 100% is scaled back up. Bilinear is free but blurry, FSR is sharper for a small cost, and FSR2 is the sharpest and costs the most. Does nothing at 100%.","Cómo se amplía una «Escala de renderizado» por debajo del 100%. «Bilineal» no cuesta nada pero se ve borroso, «FSR» es más nítido por un coste pequeño y «FSR2» es el más nítido y el más caro. No hace nada al 100%."
+OPTIONS_ANTI_ALIASING_NOTE,"Smooths jagged edges. MSAA 2x is the balanced default; 4x and 8x cost much more for little visible difference. FXAA is cheap but blurs, and TAA is smooth but can smear in motion.","Suaviza los bordes dentados. «MSAA 2x» es el equilibrio por defecto; «4x» y «8x» cuestan mucho más con poca diferencia visible. «FXAA» es barato pero desenfoca, y «TAA» es suave pero puede dejar estela en movimiento."
+OPTIONS_GI_NOTE,"SDFGI bounces light around the arena for softer, richer lighting. One of the most expensive effects, and off by default.",«SDFGI» hace rebotar la luz por el pabellón para una iluminación más suave y rica. Es uno de los efectos más caros y está desactivado por defecto.
+OPTIONS_SHADOW_QUALITY_NOTE,"Eight ceiling lights cast shadows, and each one redraws the arena every frame while players move. Medium keeps four and Low keeps two: shadows get lighter, and the ice looks almost the same.","Ocho luces del techo proyectan sombras, y cada una vuelve a dibujar el pabellón en cada fotograma mientras los jugadores se mueven. «Media» mantiene cuatro y «Baja» dos: las sombras se aclaran y el hielo se ve casi igual."
+OPTIONS_CROWD_DENSITY_NOTE,Fans in the stands. Low draws every fan with a simpler figure and Off empties the seats.,Aficionados en las gradas. «Baja» dibuja a todos con una figura más simple y «No» vacía las gradas.
+OPTIONS_ICE_SCRATCHES_NOTE,Skate marks that build up on the ice during a period.,Marcas de patines que se acumulan en el hielo durante un periodo.
+OPTIONS_PUCK_SHADOW_NOTE,"The soft shadow under the puck that shows how high it is in the air. Cheap, and worth keeping for reading shots and passes.",La sombra suave bajo el disco que muestra a qué altura va por el aire. Es barata y vale la pena mantenerla para leer tiros y pases.
+OPTIONS_PLAYER_SHADOWS_NOTE,Shadows under the skaters. Each skater's shadow is one cheap draw per light.,Sombras bajo los patinadores. La sombra de cada patinador es un único dibujo barato por luz.
+OPTIONS_ANIMATION_DETAIL_NOTE,"How often far-away skaters' animation updates. This one uses your processor, not your graphics card: lower it if the game is slow even with low graphics.","Con qué frecuencia se actualiza la animación de los patinadores lejanos. Este ajuste usa tu procesador, no tu tarjeta gráfica: bájalo si el juego va lento incluso con gráficos bajos."
+OPTIONS_FOG_NOTE,"Light shafts and haze under the arena lights. One of the most expensive effects, and off by default.",Haces de luz y bruma bajo los focos del pabellón. Es uno de los efectos más caros y está desactivado por defecto.
+OPTIONS_REFLECTIONS_NOTE,The ice's mirror-like reflections of the players and lights. Off makes the ice look matte.,Los reflejos tipo espejo de los jugadores y las luces sobre el hielo. Desactivarlo hace que el hielo se vea mate.
+OPTIONS_AMBIENT_OCCLUSION_NOTE,"Soft contact shadows where surfaces meet, like skates on the ice and the base of the boards.","Sombras de contacto suaves donde se juntan las superficies, como los patines sobre el hielo y la base de las vallas."
+OPTIONS_TITLE,Options,Opciones
+OPTIONS_TAB_GAMEPLAY,Gameplay,Juego
+OPTIONS_TAB_CAMERA,Camera,Cámara
+OPTIONS_TAB_VIDEO,Video,Vídeo
+OPTIONS_TAB_AUDIO,Audio,Audio
+OPTIONS_TAB_CONTROLS,Controls,Controles
+OPTIONS_TAB_ACCESSIBILITY,Accessibility,Accesibilidad
+OPTIONS_DEFAULTS,Defaults,Restablecer
+OPTIONS_DEFAULTS_NOTE,Puts every setting on every tab back to its default. Nothing is saved until you apply.,Devuelve todos los ajustes de todas las pestañas a su valor por defecto. No se guarda nada hasta que apliques.
+OPTIONS_COST,Performance cost,Coste de rendimiento
+OPTIONS_ON,On,Sí
+OPTIONS_OFF,Off,No
+OPTIONS_LEVEL_LOW,Low,Baja
+OPTIONS_LEVEL_MEDIUM,Medium,Media
+OPTIONS_LEVEL_HIGH,High,Alta
+OPTIONS_AUTOMATIC,Automatic,Automático
+OPTIONS_SECTION_GENERAL,General,General
+OPTIONS_SECTION_ON_ICE,On the ice,En el hielo
+OPTIONS_SECTION_PRIVACY,Privacy,Privacidad
+OPTIONS_SECTION_FRAMING,Framing,Encuadre
+OPTIONS_SECTION_DISPLAY,Display,Pantalla
+OPTIONS_SECTION_IMAGE,Image,Imagen
+OPTIONS_SECTION_PERFORMANCE,Performance,Rendimiento
+OPTIONS_SECTION_VOLUME,Volume,Volumen
+OPTIONS_SECTION_MUTING,Muting,Silencio
+OPTIONS_SECTION_DEVICES,Devices,Dispositivos
+OPTIONS_SECTION_BINDINGS,Bindings,Asignaciones
+OPTIONS_SECTION_VISUAL,Visual,Visual
+OPTIONS_SECTION_RINGS,Ring colors,Colores de los anillos
+OPTIONS_SECTION_CURSOR,Cursor,Cursor
+OPTIONS_LANGUAGE,Language,Idioma
+OPTIONS_LANGUAGE_NOTE,The language the game is written in. Screens that are already open change the next time you open them.,El idioma del juego. Las pantallas que ya están abiertas cambian la próxima vez que las abras.
+OPTIONS_LANGUAGE_SYSTEM,System default,Idioma del sistema
+OPTIONS_ATTACK_UP,Always Attack Up,Atacar siempre hacia arriba
+OPTIONS_ATTACK_UP_NOTE,Turns the camera and the minimap so your team always attacks toward the top of the screen.,Gira la cámara y el minimapa para que tu equipo siempre ataque hacia la parte superior de la pantalla.
+OPTIONS_SELF_MARKER,Self Marker,Marcador propio
+OPTIONS_SELF_MARKER_NOTE,The marker floating over your own player. Smart shows it only in a crowd and while you are ghosted.,El marcador que flota sobre tu jugador. «Inteligente» solo lo muestra entre varios jugadores y mientras eres un fantasma.
+OPTIONS_BEACON_ALWAYS,Always On,Siempre
+OPTIONS_BEACON_SMART,Smart,Inteligente
+OPTIONS_BEACON_DISABLED,Disabled,Desactivado
+OPTIONS_FREEPLAY_GOALIE,Free Play Goalie,Portero de juego libre
+OPTIONS_FREEPLAY_GOALIE_NOTE,How good the goalies are in free play. Matches use the difficulty picked in the lobby.,Lo buenos que son los porteros en el juego libre. Los partidos usan la dificultad elegida en la sala.
+OPTIONS_DIFFICULTY_EASY,Easy,Fácil
+OPTIONS_DIFFICULTY_NORMAL,Normal,Normal
+OPTIONS_DIFFICULTY_HARD,Hard,Difícil
+OPTIONS_SHARE_STATS,Share Gameplay Stats,Compartir estadísticas
+OPTIONS_SHARE_STATS_NOTE,"Uploads match results so you can track your career. With this off, the Career menu and replay playback are unavailable: both are built from your uploaded games.","Sube los resultados de los partidos para que puedas seguir tu carrera. Si lo desactivas, el menú Carrera y las repeticiones no están disponibles: ambos se crean con los partidos que subes."
+OPTIONS_CAMERA_MODE,Mode,Modo
+OPTIONS_CAMERA_MODE_NOTE,Dynamic frames you and the puck together and leans toward the attacking zone. Locked keeps you in the middle and only zooms out to hold the puck in view.,«Dinámica» encuadra a tu jugador y al disco a la vez y se inclina hacia la zona de ataque. «Fija» te mantiene en el centro y solo se aleja para no perder de vista el disco.
+OPTIONS_CAMERA_DYNAMIC,Dynamic,Dinámica
+OPTIONS_CAMERA_LOCKED,Locked,Fija
+OPTIONS_CAMERA_TILT,Tilt,Inclinación
+OPTIONS_CAMERA_TILT_NOTE,How far the camera leans back from looking straight down.,Cuánto se inclina la cámara respecto a mirar en vertical hacia abajo.
+OPTIONS_FOV,Field of View,Campo de visión
+OPTIONS_FOV_NOTE,How wide the camera's lens is. Wider shows more ice and makes everything smaller.,Lo ancha que es la lente de la cámara. Más ancha muestra más hielo y hace todo más pequeño.
+OPTIONS_CAMERA_DISTANCE,Distance,Distancia
+OPTIONS_CAMERA_DISTANCE_NOTE,How far the camera sits from the play.,A qué distancia de la jugada está la cámara.
+OPTIONS_MINIMAP,Minimap,Minimapa
+OPTIONS_MINIMAP_NOTE,A small map of the whole rink in the bottom left corner.,Un pequeño mapa de toda la pista en la esquina inferior izquierda.
+OPTIONS_WINDOW_MODE,Window Mode,Modo de ventana
+OPTIONS_WINDOW_MODE_NOTE,Borderless fills the screen and switches to other programs instantly. Exclusive takes the screen over.,«Sin bordes» llena la pantalla y cambia a otros programas al instante. «Exclusiva» toma el control de la pantalla.
+OPTIONS_WINDOW_WINDOWED,Windowed,Ventana
+OPTIONS_WINDOW_BORDERLESS,Borderless Fullscreen,Completa sin bordes
+OPTIONS_WINDOW_EXCLUSIVE,Exclusive Fullscreen,Completa exclusiva
+OPTIONS_MONITOR,Monitor,Monitor
+OPTIONS_MONITOR_NOTE,Which screen the game opens on. Automatic stays on the one it is already on.,En qué pantalla se abre el juego. «Automático» se queda en la que ya está.
+OPTIONS_MONITOR_N,Monitor %d,Monitor %d
+OPTIONS_RESOLUTION,Resolution,Resolución
+OPTIONS_RESOLUTION_NOTE,The size of the window. Fullscreen always uses your monitor's own resolution: lower Render Scale there instead.,El tamaño de la ventana. La pantalla completa siempre usa la resolución de tu monitor: ahí baja la «Escala de renderizado».
+OPTIONS_RESOLUTION_NATIVE,%s  (Native),%s  (Nativa)
+OPTIONS_VSYNC,VSync,VSync
+OPTIONS_VSYNC_DISABLED,Disabled,Desactivada
+OPTIONS_VSYNC_ENABLED,Enabled,Activada
+OPTIONS_VSYNC_ADAPTIVE,Adaptive,Adaptativa
+OPTIONS_VSYNC_MAILBOX,Mailbox,Mailbox
+OPTIONS_FPS_CAP,FPS Cap,Límite de FPS
+OPTIONS_FPS_CAP_NOTE,The most frames drawn each second. A cap just under what your computer can hold gives a steadier picture and a quieter fan.,El máximo de fotogramas por segundo. Un límite algo por debajo de lo que aguanta tu equipo da una imagen más estable y menos ruido de ventilador.
+OPTIONS_FPS_UNLIMITED,Unlimited,Sin límite
+OPTIONS_SHOW_FPS,Show FPS,Mostrar FPS
+OPTIONS_SHOW_FPS_NOTE,Shows how many frames are being drawn each second.,Muestra cuántos fotogramas se dibujan por segundo.
+OPTIONS_GAMMA,Gamma,Gamma
+OPTIONS_COLOR_GRADE,Color Grade,Gradación de color
+OPTIONS_GRADE_NONE,None,Ninguna
+OPTIONS_GRADE_BROADCAST,Broadcast,Retransmisión
+OPTIONS_RENDER_SCALE,Render Scale,Escala de renderizado
+OPTIONS_UPSCALING,Upscaling,Reescalado
+OPTIONS_UPSCALING_BILINEAR,Bilinear,Bilineal
+OPTIONS_ANTI_ALIASING,Anti-Aliasing,Antialiasing
+OPTIONS_GI,Global Illumination,Iluminación global
+OPTIONS_SHADOW_QUALITY,Shadow Quality,Calidad de sombras
+OPTIONS_CROWD_DENSITY,Crowd Density,Densidad del público
+OPTIONS_ICE_SCRATCHES,Ice Scratches,Marcas en el hielo
+OPTIONS_PUCK_SHADOW,Puck Shadow,Sombra del disco
+OPTIONS_FOG,Volumetric Fog,Niebla volumétrica
+OPTIONS_REFLECTIONS,Reflections,Reflejos
+OPTIONS_AMBIENT_OCCLUSION,Ambient Occlusion,Oclusión ambiental
+OPTIONS_VOLUME_MASTER,Master,General
+OPTIONS_VOLUME_MASTER_NOTE,Everything at once.,Todo a la vez.
+OPTIONS_VOLUME_SFX,Effects,Efectos
+OPTIONS_VOLUME_SFX_NOTE,"Skates, sticks, the puck and the boards.","Patines, sticks, el disco y las vallas."
+OPTIONS_VOLUME_UI,Menus,Menús
+OPTIONS_VOLUME_UI_NOTE,Button clicks and other menu sounds.,Clics de botones y otros sonidos de los menús.
+OPTIONS_VOLUME_ARENA,Arena,Pabellón
+OPTIONS_VOLUME_ARENA_NOTE,"The crowd, the goal horn and the buzzer.","El público, la bocina de gol y la sirena."
+OPTIONS_VOLUME_ORGAN_NOTE,"The organist, and the song after a goal.",El organista y la canción después de un gol.
+OPTIONS_MUTE_ALL,Mute All,Silenciar todo
+OPTIONS_MUTE_ALL_NOTE,Turns every sound off without losing the levels above.,Quita todo el sonido sin perder los niveles de arriba.
+OPTIONS_MUTE_UNFOCUSED,Mute When Unfocused,Silenciar en segundo plano
+OPTIONS_MUTE_UNFOCUSED_NOTE,Goes quiet while you are in another window.,Se queda en silencio mientras estás en otra ventana.
+OPTIONS_NO_GAMEPAD,Keyboard/Mouse Only,Solo teclado y ratón
+OPTIONS_NO_GAMEPAD_NOTE,"Ignores every controller. The game follows whichever device you touched last, so turn this on only for a pad that drifts and cannot be unplugged.","Ignora todos los mandos. El juego sigue al último dispositivo que tocaste, así que actívalo solo si un mando se mueve solo y no puedes desconectarlo."
+OPTIONS_SHOT_POWER,Shot Power Sensitivity,Sensibilidad de potencia
+OPTIONS_SHOT_POWER_NOTE,How hard you flick the mouse for a full-power wrister. Higher reaches full power from a gentler flick.,Con cuánta fuerza mueves el ratón para un tiro de muñeca a toda potencia. Más alto llega al máximo con un gesto más suave.
+OPTIONS_CONFINE_CURSOR,Confine Cursor to Window,Mantener el cursor en la ventana
+OPTIONS_CONFINE_CURSOR_NOTE,Keeps the mouse from sliding onto another monitor while you play.,Evita que el ratón se vaya a otro monitor mientras juegas.
+OPTIONS_BIND_HELP,"Pick a binding, then press the key or button you want. Escape cancels, and so do Start and Back on a pad.","Elige una asignación y pulsa la tecla o el botón que quieras. Escape cancela, y también Start y Back en un mando."
+OPTIONS_BIND_KEYBOARD,Keyboard & mouse,Teclado y ratón
+OPTIONS_BIND_GAMEPAD,Gamepad,Mando
+OPTIONS_BIND_WAITING,Press…,Pulsa…
+OPTIONS_BIND_CONFLICT,Two actions share a binding,Dos acciones comparten asignación
+OPTIONS_BIND_LEFT_STICK,Left stick,Stick izquierdo
+OPTIONS_BIND_RIGHT_STICK,Right stick,Stick derecho
+OPTIONS_BIND_MOUSE,Mouse,Ratón
+OPTIONS_BIND_LMB,Left click,Clic izquierdo
+OPTIONS_BIND_RMB,Right click,Clic derecho
+OPTIONS_BIND_MMB,Middle click,Clic central
+OPTIONS_BIND_WHEEL_UP,Scroll up,Rueda arriba
+OPTIONS_BIND_WHEEL_DOWN,Scroll down,Rueda abajo
+OPTIONS_BIND_MOUSE_N,Mouse %d,Ratón %d
+CONTROLS_AIM,Aim / Stickhandle,Apuntar / manejar el disco
+CONTROLS_AIM_NOTE,"Your blade follows the cursor. It carries the puck, and it is where passes and shots go.",La pala sigue al cursor. Lleva el disco y marca adónde van los pases y los tiros.
+CONTROLS_MOVE_UP,Move Up,Mover arriba
+CONTROLS_MOVE_DOWN,Move Down,Mover abajo
+CONTROLS_MOVE_LEFT,Move Left,Mover a la izquierda
+CONTROLS_MOVE_RIGHT,Move Right,Mover a la derecha
+CONTROLS_MOVE_NOTE,"Skate. You carry momentum: let go and you glide, push across it and you turn on your edges.","Patina. Llevas inercia: si sueltas, te deslizas; si empujas de lado, giras sobre los cantos."
+CONTROLS_STANCE,Stance,Postura baja
+CONTROLS_STANCE_NOTE,"Drops you low and wide: you turn much harder, but your stride gets shorter.","Te agacha con una base ancha: giras mucho más cerrado, pero tu zancada se acorta."
+CONTROLS_BRAKE,Brake / Shuffle,Frenar / paso lateral
+CONTROLS_BRAKE_NOTE,"A hockey stop at speed. When you are slow, hold it to shuffle.","Una frenada en seco cuando vas rápido. Si vas despacio, mantenlo para dar pasos laterales."
+CONTROLS_SHOOT,Wrister,Tiro de muñeca
+CONTROLS_SHOOT_NOTE,"Hold to wind up and aim, let go to fire.","Mantén para cargar y apuntar, suelta para tirar."
+CONTROLS_SLAPSHOT,Slapshot,Slapshot
+CONTROLS_SLAPSHOT_NOTE,"Hold to set up and swing back, let go to fire. The longer you hold, the harder it goes.","Mantén para prepararte y armar el golpe, suelta para tirar. Cuanto más mantengas, más fuerte sale."
+CONTROLS_QUICK_PASS,Quick Pass,Pase rápido
+CONTROLS_QUICK_PASS_NOTE,"Snaps the puck toward your cursor at once, always at the same pace.","Lanza el disco hacia el cursor al instante, siempre a la misma velocidad."
+CONTROLS_HIT_NOTE,Throws a body check. Time it into the contact.,Lanza una carga con el cuerpo. Hazlo justo en el momento del contacto.
+CONTROLS_BLOCK,Block,Bloquear
+CONTROLS_BLOCK_NOTE,Drops to a knee to put your body in front of a shot.,Te arrodillas para poner el cuerpo delante de un tiro.
+CONTROLS_LOFT_UP,Loft Up,Subir elevación
+CONTROLS_LOFT_UP_NOTE,"Raises the loft of your passes and shots one step: flat, low, mid, high.","Sube un nivel la elevación de tus pases y tiros: raso, bajo, medio, alto."
+CONTROLS_LOFT_DOWN,Loft Down,Bajar elevación
+CONTROLS_LOFT_DOWN_NOTE,Lowers the loft of your passes and shots one step.,Baja un nivel la elevación de tus pases y tiros.
+CONTROLS_DEFLECT_NOTE,"Hold it to tip a puck off your blade instead of catching it. With the puck, tap it for a drop pass.","Mantenlo para desviar el disco con la pala en vez de pararlo. Con el disco, púlsalo para dejarlo atrás."
+CONTROLS_STICK_LIFT_NOTE,"Lifts an opponent's stick off the ice, or ties it up.","Levanta el palo de un rival del hielo, o lo traba."
+CONTROLS_SMART_PING,Smart Ping,Aviso inteligente
+CONTROLS_SMART_PING_NOTE,Calls out to your team about whatever is under your cursor. Hold it to see the call first.,Avisa a tu equipo sobre lo que haya bajo el cursor. Mantenlo para ver antes el aviso.
+CONTROLS_FIGHT_NOTE,"Challenges a nearby opponent to drop the gloves, and answers a challenge.","Reta a un rival cercano a quitarse los guantes, y acepta un reto."
+CONTROLS_SCOREBOARD,Scoreboard,Marcador
+CONTROLS_SCOREBOARD_NOTE,Shows both teams' box score during play.,Muestra las estadísticas de los dos equipos durante el juego.
+CONTROLS_MENU,Menu,Menú
+CONTROLS_MENU_NOTE,"Opens the menu, and closes whatever is on top.",Abre el menú y cierra lo que esté encima.
+CONTROLS_KEY_TAB,Tab,Tab
+CONTROLS_KEY_ESC,Esc,Esc
+OPTIONS_SCREEN_FLASH,Screen Flash Effects,Destellos de pantalla
+OPTIONS_SCREEN_FLASH_NOTE,The full-screen flash on a goal and the red tint on a hard hit.,El destello en toda la pantalla tras un gol y el tinte rojo tras un golpe fuerte.
+OPTIONS_CAMERA_SHAKE,Camera Shake,Temblor de cámara
+OPTIONS_CAMERA_SHAKE_NOTE,The camera's jolt on hits and goals.,La sacudida de la cámara en golpes y goles.
+OPTIONS_HUD_SCALE,HUD Scale,Tamaño del HUD
+OPTIONS_HUD_SCALE_NOTE,"The size of the score, the clock and everything else drawn over play.","El tamaño del marcador, el reloj y todo lo que se dibuja sobre el juego."
+OPTIONS_RING_PRESET,Preset,Paleta
+OPTIONS_RING_PRESET_NOTE,Ring colors that stay apart with each kind of color blindness. Start from one and change any color below.,Colores de anillos que se distinguen con cada tipo de daltonismo. Parte de una y cambia cualquier color de abajo.
+OPTIONS_RING_CUSTOM,Custom,Personalizada
+OPTIONS_RING_DEFAULT,Default,Por defecto
+OPTIONS_RING_DEUTERANOPIA,Deuteranopia,Deuteranopía
+OPTIONS_RING_PROTANOPIA,Protanopia,Protanopía
+OPTIONS_RING_TRITANOPIA,Tritanopia,Tritanopía
+OPTIONS_RING_SELF,Your Ring,Tu anillo
+OPTIONS_RING_SELF_NOTE,"The ring under your own skater, and the marker over them.",El anillo bajo tu patinador y el marcador que lleva encima.
+OPTIONS_RING_TEAM,Ally Rings,Anillos aliados
+OPTIONS_RING_TEAM_NOTE,The rings under your teammates.,Los anillos bajo tus compañeros.
+OPTIONS_RING_ENEMY,Enemy Rings,Anillos rivales
+OPTIONS_RING_ENEMY_NOTE,The rings under your opponents.,Los anillos bajo tus rivales.
+OPTIONS_CURSOR_STYLE,Style,Estilo
+OPTIONS_CURSOR_STYLE_NOTE,The shape of the mouse cursor over the ice.,La forma del cursor del ratón sobre el hielo.
+OPTIONS_CURSOR_DOT,Dot,Punto
+OPTIONS_CURSOR_CROSSHAIR,Crosshair,Cruz
+OPTIONS_CURSOR_RING,Ring,Anillo
+OPTIONS_CURSOR_COLOR,Color,Color
+OPTIONS_CURSOR_COLOR_NOTE,Pick one that stands out on white ice.,Elige uno que resalte sobre el hielo blanco.
+OPTIONS_CURSOR_SIZE,Size,Tamaño
+OPTIONS_CURSOR_SIZE_NOTE,How big the cursor is.,Lo grande que es el cursor.
 CUSTOM_FILE_CREATE,Create Editable Copy,Crear copia editable
 CUSTOM_FILE_RECREATE,Start Copy Over,Empezar la copia de nuevo
 CUSTOM_FILE_OPEN_FOLDER,Open Folder,Abrir carpeta
@@ -431,6 +694,7 @@ TEAM_COLORS_FILE_OUTDATED,Your edited copy has %d teams but the game now has %d.
 CUSTOM_FILE_RESTART,Restart the game to apply.,Reinicia el juego para aplicar los cambios.
 CUSTOM_FILE_CONFIRM_RECREATE,Replace your edits with a fresh copy?,¿Reemplazar tus cambios con una copia nueva?
 CUSTOM_FILE_CONFIRM_USE_BUILT_IN,Delete your edited copy?,¿Borrar tu copia editada?
+CUSTOM_FILE_DELETE,Delete,Borrar
 CUSTOM_FILE_ERROR_NO_BUILT_IN,Error: the built-in file is missing.,Error: falta el archivo original.
 CUSTOM_FILE_ERROR_WRITE,Error: couldn't write to your user data folder.,Error: no se pudo escribir en tu carpeta de datos.
 CUSTOM_FILE_ERROR_DELETE,Error: couldn't delete your edited copy.,Error: no se pudo borrar tu copia editada.
@@ -484,7 +748,6 @@ PUCK_CUSTOM_BUILD_DESC,Edit your player's build.,Edita el físico de tu jugador.
 PUCK_PLAY_WITH_BUUKIE,Buukie's Buddy,Colega de Buukie
 PUCK_PLAY_WITH_BUUKIE_DESC,Play an online game with Buukie.,Juega un partido online con Buukie.
 MENU_TROPHY_CASE,Trophy Case,Vitrina
-TROPHY_CASE_TITLE,TROPHY CASE,VITRINA
 TROPHY_PROGRESS,%d / %d,%d / %d
 TROPHY_LADDER_DONE,Every tier earned,Todos los niveles conseguidos
 TROPHY_EARNED_ON,Earned %s,Conseguido el %s
@@ -500,13 +763,23 @@ TROPHY_TIER_4,IV,IV
 TROPHY_TIER_5,V,V
 TROPHY_NEEDS_STEAM,Career pucks count through Steam. Launch Mitts from Steam to track them.,Los discos de carrera se cuentan a través de Steam. Abre Mitts desde Steam para seguirlos.
 TOAST_GAME_PUCK,GAME PUCK · %s,DISCO · %s
-TROPHY_SUMMARY,%d / %d game pucks,%d / %d discos
+TROPHY_OF_TOTAL,OF %d GAME PUCKS,DE %d DISCOS
 TROPHY_REQUIREMENT_PROGRESS,%s  ·  %d / %d,%s  ·  %d / %d
 TITLE_POWER_FORWARD,Power Forward,Delantero de potencia
 TITLE_SHUTDOWN,Shutdown,Cerrojo
 TITLE_TWO_WAY,Two-Way,Ida y vuelta
 TITLE_IRON_MAN,Iron Man,Hombre de hierro
 PLAYER_TITLE_LABEL,Title,Título
+PLAYER_POSE_LINEUP_LABEL,Lineup pose,Pose inicial
+PLAYER_POSE_STAR_LABEL,Star pose,Pose de estrella
+POSE_READY,Ready,Listo
+POSE_ANTHEM,Anthem,Himno
+POSE_HAND_ON_HIP,Hand on hip,Mano en la cadera
+POSE_OVER_SHOULDER,Over the shoulder,Al hombro
+POSE_SALUTE,Stick salute,Saludo con el palo
+POSE_FIST_PUMP,Fist pump,Puño en alto
+POSE_OVERHEAD,Overhead,Sobre la cabeza
+POSE_ARMS_WIDE,Arms wide,Brazos abiertos
 PLAYER_TITLE_NONE,None,Ninguno
 PLAYER_TITLE_HINT,Earn Game Pucks in the Trophy Case to unlock a title.,Consigue discos en la vitrina para desbloquear un título.
 SCOREBOARD_NAME_TITLE,%s  ·  %s,%s  ·  %s
@@ -548,6 +821,7 @@ PUCK_SNIPER,Sniper,Francotirador
 TROPHY_UNLOCKS_TITLE,Unlocks the %s title,Desbloquea el título %s
 TROPHY_UNLOCKS_TAPE,Unlocks the %s tape job,Desbloquea el encintado %s
 TROPHY_UNLOCKS_LACES,Unlocks %s laces,Desbloquea cordones: %s
+TROPHY_UNLOCKS_POSE,Unlocks the %s pose,Desbloquea la pose %s
 TROPHY_UNLOCKS_COLOR,Unlocks %s,Desbloquea %s
 TROPHY_TIER_UNLOCK,%s: %s,%s: %s
 TITLE_PLAYMAKER,Playmaker,Organizador
@@ -570,7 +844,7 @@ STICK_ZONE_BAND2,Second band,Segunda franja
 STICK_ZONE_WORDMARK,Wordmark,Logotipo
 STICK_ZONE_BLADE,Blade,Pala
 TOURNAMENT_TITLE,Tournament,Torneo
-TOURNAMENT_CONTINUE,Continue Tournament,Continuar torneo
+TOURNAMENT_CONTINUE,Continue: %s,Continuar: %s
 TOURNAMENT_NEW,New Tournament,Nuevo torneo
 TOURNAMENT_ROUND_QF,Quarterfinal,Cuartos de final
 TOURNAMENT_ROUND_SF,Semifinal,Semifinal
@@ -585,19 +859,38 @@ TOURNAMENT_CHAMPION,Champion,Campeón
 TOURNAMENT_BRACKET,Bracket,Cuadro
 TOURNAMENT_SCORE_OT,%d OT,%d PR
 TOURNAMENT_LOBBY_TITLE,Tournament: %s,Torneo: %s
-TOURNAMENT_MATCHUP,MATCHUP,PARTIDO
 TOURNAMENT_FINISH,Finish,Terminar
 TOURNAMENT_SETUP_CLUB,YOUR CLUB,TU CLUB
 TOURNAMENT_SETUP_SETTINGS,MATCH SETTINGS,AJUSTES DEL PARTIDO
 TOURNAMENT_SETUP_START,Start Tournament,Empezar torneo
 TOURNAMENT_SETUP_NOTE,"Eight clubs, single elimination. Win three games to take the cup.","Ocho clubes, eliminación directa. Gana tres partidos para llevarte la copa."
-TOURNAMENT_REPLACE_CONFIRM,Start a new tournament? The one in progress will be lost.,¿Empezar un torneo nuevo? Se perderá el que está en curso.
+TOURNAMENT_REPLACE_CONFIRM,Start a new tournament?,¿Empezar un torneo nuevo?
+TOURNAMENT_REPLACE_NOTE,The one in progress will be lost.,Se perderá el que está en curso.
+TOURNAMENT_REPLACE_YES,Start New,Empezar
 GAME_OVER_CONTINUE,Continue,Continuar
 PUCK_CUP_WINNER,Cup Winner,Ganador de la copa
 PUCK_CUP_WINNER_DESC,Win a tournament.,Gana un torneo.
 TOURNAMENT_INTRO_TITLE,TOURNAMENT · %s,TORNEO · %s
 BOOT_KERNEL_FALLBACK_WARNING,Native acceleration failed to load. Expect low frame rates; please report this.,La aceleración nativa no se cargó. El rendimiento será bajo; por favor repórtalo.
-REPLAY_TRANSPORT_HINTS,"SPACE play/pause  ·  ← → 1 s  ·  SHIFT + ← → 5 s  ·  , . frame  ·  [ ] speed","ESPACIO reproducir/pausar  ·  ← → 1 s  ·  MAYÚS + ← → 5 s  ·  , . fotograma  ·  [ ] velocidad"
+REPLAY_KEY_HINTS,"SPACE play  ·  ← → 1 s  ·  SHIFT ← → 5 s  ·  , . frame by frame  ·  G next goal  ·  [ ] speed  ·  C camera  ·  ↑ ↓ player  ·  TAB box score  ·  H hide","ESPACIO reproducir  ·  ← → 1 s  ·  MAYÚS ← → 5 s  ·  , . fotograma a fotograma  ·  G gol siguiente  ·  [ ] velocidad  ·  C cámara  ·  ↑ ↓ jugador  ·  TAB estadísticas  ·  H ocultar"
+REPLAY_PAD_HINTS,%s play  ·  %s %s goals  ·  %s camera  ·  %s box score  ·  %s hide  ·  %s menu,%s reproducir  ·  %s %s goles  ·  %s cámara  ·  %s estadísticas  ·  %s ocultar  ·  %s menú
+REPLAY_CAMERA_BROADCAST,Broadcast,TV
+REPLAY_CAMERA_CHASE,Chase,Seguir
+REPLAY_CAMERA_POV,POV,Jugador
+REPLAY_CAMERA_FREE,Free,Libre
+REPLAY_LAST_GOAL,Last goal,Gol anterior
+REPLAY_NEXT_GOAL,Next goal,Gol siguiente
+REPLAY_BACK,Back 5 seconds,Atrás 5 segundos
+REPLAY_FORWARD,Forward 5 seconds,Adelante 5 segundos
+REPLAY_STATS,Stats,Datos
+REPLAY_HIDE,Hide,Ocultar
+REPLAY_MENU,Menu,Menú
+REPLAY_TIME,%s / %s,%s / %s
+REPLAY_GOAL_AT,%s   %d–%d,%s   %d–%d
+REPLAY_AT,%s  ·  %s,%s  ·  %s
+REPLAY_START_OVER,Start Over,Desde el principio
+REPLAY_BOX_SCORE,Box Score,Estadísticas
+REPLAY_BACK_TO_REPLAYS,Back to Replays,Volver a repeticiones
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s
 PENALTY_MINOR_SECONDS,%d SECOND MINOR,PENALIZACIÓN MENOR DE %d SEGUNDOS
 PENALTY_MINOR_MINUTES,%d MINUTE MINOR,PENALIZACIÓN MENOR DE %d MINUTOS
@@ -605,5 +898,292 @@ PENALTY_CALL_LINE,%s FOR %s,%s POR %s
 PAUSE_MENU_PAUSE,Pause,Pausar
 PAUSE_MENU_UNPAUSE,Unpause,Reanudar
 PAUSE_MENU_PAUSED,Paused,En pausa
+PAUSE_MENU_RESUME,Resume,Continuar
+PAUSE_MENU_LIVE,The game is still on,El partido sigue
+PAUSE_MENU_POSITION,Change Position,Cambiar de posición
+PAUSE_MENU_LEAVE,Leave Game,Dejar el partido
+POSITION_PAUSED,Unpause the game to change spots.,Reanuda el partido para cambiar de plaza.
+POSITION_FULL,Every spot is taken right now.,Ahora mismo no queda ninguna plaza libre.
+LEAVE_LOBBY_LINE,Ends this game and goes back to its lobby.,Termina el partido y vuelve a su sala.
+LEAVE_FREE_PLAY_LINE,Leaves this game to skate on your own.,Deja el partido para patinar por tu cuenta.
+LEAVE_EXIT_LINE,Closes Mitts.,Cierra Mitts.
 PAUSE_CARD_BY_HOST,by %s,por %s
 PAUSE_CARD_RESUMING,Resuming in %d,Se reanuda en %d
+LOBBY_TITLE,Lobby,Sala
+LOBBY_BACK,Back to Menu,Volver al menú
+LOBBY_START,Start Game,Empezar partido
+LOBBY_READY,Ready,Listo
+LOBBY_UNREADY,Unready,No listo
+LOBBY_FILL_BOTS,Fill with Bots,Llenar con bots
+LOBBY_SPECTATE,Spectate,Observar
+LOBBY_WATCHING,Watching: %s,Observando: %s
+LOBBY_SETTINGS,Match Settings,Ajustes del partido
+LOBBY_SETTINGS_HOST_ONLY,Only the host can change these.,Solo el anfitrión puede cambiarlos.
+LOBBY_SETTINGS_TOURNAMENT,Set for the whole tournament.,Fijados para todo el torneo.
+LOBBY_SUMMARY,%s · %d × %d min · %s · %s bots,%s · %d × %d min · %s · Bots: %s
+LOBBY_RULES_OFF,No rules,Sin reglas
+LOBBY_TAKE_SPOT,TAKE THIS SPOT,OCUPAR ESTA PLAZA
+LOBBY_ADD_BOT,Add bot,Añadir bot
+LOBBY_REMOVE,Remove,Quitar
+LOBBY_VOTE_TEAM,Vote for a team,Vota por un equipo
+LOBBY_VOTE_NOTE,The team with the most votes on your side wins.,Gana el equipo con más votos de tu lado.
+LOBBY_PICK_TEAM,Choose a team,Elige un equipo
+LOBBY_PICK_NOTE,"No players are on this side, so the host picks its team.","No hay jugadores en este lado, así que el anfitrión elige su equipo."
+LOBBY_KICK_CONFIRM,Remove %s from the lobby?,¿Quitar a %s de la sala?
+LOBBY_LEAVE,Leave this lobby?,¿Salir de esta sala?
+LOBBY_LEAVE_HOST_NOTE,It closes for everyone.,Se cierra para todos.
+LOBBY_LEAVE_YES,Leave,Salir
+LOBBY_OFFLINE,Offline,Sin conexión
+LOBBY_FRIENDS,Friends,Amigos
+LOBBY_PUBLIC,Public,Pública
+LOBBY_HINT_NO_STEAM,Steam isn't running. Offline only.,Steam no está abierto. Solo sin conexión.
+LOBBY_HINT_CONNECTED,Remove connected players to go offline.,Quita a los jugadores conectados para jugar sin conexión.
+LOBBY_HINT_OFFLINE,Just you and bots. Open it up anytime.,Solo tú y los bots. Ábrela cuando quieras.
+LOBBY_HINT_FRIENDS,Steam friends can join.,Tus amigos de Steam pueden unirse.
+LOBBY_HINT_PUBLIC,Listed in the public game browser.,Aparece en el buscador público de partidas.
+LOBBY_HINT_CREATING,Creating Steam lobby…,Creando la sala de Steam…
+SLOT_YOU,YOU,TÚ
+MENU_PLAY,Play,Jugar
+MENU_TUTORIAL,Tutorial,Tutorial
+MENU_TUTORIAL_DONE,Done,Hecho
+MENU_TUTORIAL_NEXT,Up next,Siguiente
+MENU_DRILLS,Drills,Ejercicios
+MENU_CAREER,Career,Carrera
+MENU_OPTIONS,Options,Opciones
+MENU_CLOSE,Close,Cerrar
+MENU_EDIT_PLAYER,Edit,Editar
+MENU_SHOOTS_LEFT,Shoots left,Zurdo
+MENU_SHOOTS_RIGHT,Shoots right,Diestro
+MENU_FIRST_RUN,"New here? Set your name, number and look","¿Primera vez? Elige tu nombre, número y aspecto"
+PLAY_START_NOTE,"Bots, friends or an open lobby","Bots, amigos o una sala abierta"
+PLAY_TOURNAMENT_NOTE,"Eight clubs, one cup","Ocho clubes, una copa"
+PLAY_OPEN_GAMES,Open Games,Partidas abiertas
+PLAY_REFRESH,Refresh,Actualizar
+PLAY_SEARCHING,Searching for games…,Buscando partidas…
+PLAY_NO_GAMES,No open games right now. Start one and set it to Public.,No hay partidas abiertas. Empieza una y hazla pública.
+PLAY_UNNAMED_GAME,Game,Partida
+PLAY_STEAM_AS,on Steam as %s,en Steam como %s
+PLAY_STEAM_OFF,Steam is not running,Steam no está abierto
+PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Start Game still works.,Para unirte a partidas online necesitas Steam. Empezar partido sigue funcionando.
+JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
+JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
+JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj
+JOIN_LOADING,Loading,Cargando
+MENU_CLOSE_KEY,ESC,ESC
+CAREER_TAB_TOTALS,Totals,Totales
+CAREER_TAB_GAMES,Games,Partidos
+CAREER_LOADING,Loading…,Cargando…
+CAREER_NEEDS_SHARING,Career totals need stat sharing.\nTurn on Share Gameplay Stats in Options → Gameplay.,Los totales necesitan que compartas tus estadísticas.\nActiva Compartir estadísticas en Opciones → Juego.
+CAREER_NEEDS_STEAM,Sign in to Steam to see your career totals.,Inicia sesión en Steam para ver tus totales.
+CAREER_NO_TOTALS,No games recorded yet.,Aún no hay partidos registrados.
+CAREER_NO_GAMES,"No games yet. Play a match, online or against bots, to fill this list.","Aún no hay partidos. Juega uno, online o contra bots, para llenar esta lista."
+CAREER_NO_GOALS,No goals recorded yet,Aún no hay goles registrados
+CAREER_SUMMARY,Games: %s · On ice: %s,Partidos: %s · En el hielo: %s
+CAREER_ALL_MODES,All modes,Todos los modos
+CAREER_POINTS,Points,Puntos
+CAREER_GOALS,Goals,Goles
+CAREER_ASSISTS,Assists,Asistencias
+CAREER_RECORD,Record,Balance
+CAREER_P60,Points / 60,Puntos / 60
+CAREER_GROUP_SCORING,Scoring,Anotación
+CAREER_GROUP_CHANCES,Chances,Ocasiones
+CAREER_GROUP_TWO_WAY,Two-way,Dos direcciones
+CAREER_GROUP_PHYSICAL,Physical,Juego físico
+CAREER_SOG,Shots on goal,Tiros a puerta
+CAREER_SHOOTING_PCT,Shooting %,% de tiro
+CAREER_G60,Goals / 60,Goles / 60
+CAREER_A60,Assists / 60,Asistencias / 60
+CAREER_CORSI,Shot attempts (Corsi),Intentos de tiro (Corsi)
+CAREER_FENWICK,Fenwick,Fenwick
+CAREER_XG,Expected goals,Goles esperados
+CAREER_GAX,Goals above expected,Goles sobre lo esperado
+CAREER_XGF_PCT,xGF %,% de xGF
+CAREER_PDO,PDO,PDO
+CAREER_PLUS_MINUS,+/-,+/-
+CAREER_TAKEAWAYS,Takeaways,Recuperaciones
+CAREER_GIVEAWAYS,Giveaways,Pérdidas
+CAREER_FACEOFF_PCT,Faceoff %,% de saques
+CAREER_HITS,Hits,Cargas
+CAREER_HITS_TAKEN,Hits taken,Cargas recibidas
+CAREER_BLOCKS,Shots blocked,Tiros bloqueados
+CAREER_GOAL_MAP,Goal Map,Mapa de goles
+CAREER_MAP_NOTE,Offensive zone. Brighter means more goals.,Zona ofensiva. Más brillo significa más goles.
+CAREER_MAP_NOTE_OUTSIDE,Offensive zone. Brighter means more goals. From outside: %d.,Zona ofensiva. Más brillo significa más goles. Desde fuera: %d.
+CAREER_RESULT_WIN,W,V
+CAREER_RESULT_LOSS,L,D
+CAREER_RESULT_DRAW,T,E
+CAREER_OVERTIME,OT,PR
+CAREER_HOME,HOME,LOCAL
+CAREER_AWAY,AWAY,VISIT.
+CAREER_LOCAL,replay only,solo repetición
+CAREER_LOCAL_REPLAY,Local replay,Repetición local
+CAREER_YOU_LINE,YOU · %dG %dA · %d SOG,TÚ · %dG %dA · %d TP
+CAREER_WATCH,Watch Replay,Ver repetición
+CAREER_WATCH_MISSING,Replay not on this computer,La repetición no está en este equipo
+CAREER_ANALYTICS,Analytics,Analíticas
+CAREER_ANALYTICS_MISSING,No shots were logged for this game,No se registraron tiros en este partido
+CAREER_ANALYTICS_LABEL,%s · replayed from the game's shot log,%s · reconstruido del registro de tiros
+LOBBY_MODE,Mode,Modo
+LOBBY_MODE_NOTE,How many skaters a side. In 3v3 everyone roams. In 5v5 each player has a position.,Cuántos patinadores por equipo. En 3v3 todos se mueven libremente. En 5v5 cada jugador tiene una posición.
+LOBBY_PERIODS,Periods,Periodos
+LOBBY_PERIODS_NOTE,How many periods a game has.,Cuántos periodos tiene un partido.
+LOBBY_PERIOD_LENGTH,Period Length,Duración
+LOBBY_PERIOD_LENGTH_NOTE,Minutes on the clock each period. It stops at every whistle.,Minutos de reloj en cada periodo. Se para con cada silbato.
+LOBBY_MINUTES,%d min,%d min
+LOBBY_OVERTIME,Overtime,Prórroga
+LOBBY_OVERTIME_NOTE,A tied game plays on until someone scores. With this off it ends in a tie.,"Un partido empatado sigue hasta que alguien marque. Si está desactivada, termina en empate."
+LOBBY_RULES,Rules,Reglas
+LOBBY_RULES_NOTE,"Arcade: an offside player cannot touch the puck until they are back onside, and there is no icing and no penalties. NHL: whistles for offside and icing, and penalties. Off: none of it.","Arcade: quien está en fuera de juego no puede tocar el disco hasta volver a estar en regla, y no hay icing ni penalizaciones. NHL: silbato por fuera de juego e icing, y penalizaciones. No: nada de eso."
+LOBBY_FIGHTING_NOTE,Two players can drop the gloves if both agree to it. There are no fights with the rules off.,Dos jugadores pueden pelearse si ambos aceptan. Sin reglas no hay peleas.
+LOBBY_BOTS,Bot Difficulty,Nivel de los bots
+LOBBY_BOTS_NOTE,"How well the computer skaters play, on both teams.","Lo bien que juegan los patinadores de la máquina, en ambos equipos."
+LOBBY_GOALIES,Goalie Difficulty,Nivel del portero
+LOBBY_GOALIES_NOTE,How well both goalies play.,Lo bien que juegan ambos porteros.
+TOURNAMENT_SETUP_ROAD,THE ROAD TO THE CUP,EL CAMINO A LA COPA
+TOURNAMENT_SETUP_GAME,Game %d,Partido %d
+TOURNAMENT_VS,VS,VS
+TOURNAMENT_BRACKET_DONE,To the Lobby,Ir a la sala
+BUG_PLACEHOLDER,What happened? What did you expect?,¿Qué pasó? ¿Qué esperabas?
+BUG_GOES_WITH,"Sent with your player name, Steam ID, game version and connection stats.","Se envía con tu nombre de jugador, ID de Steam, versión del juego y datos de conexión."
+BUG_PAD_HINT,Press %s to type,Pulsa %s para escribir
+BUG_SEND,Send,Enviar
+BUG_SENDING,Sending...,Enviando...
+BUG_SENT,Sent. Thank you!,Enviado. ¡Gracias!
+BUG_TOO_SOON,Please wait a minute before sending another.,Espera un minuto antes de enviar otro.
+BUG_FAILED,That didn't send. Please try again later.,No se pudo enviar. Inténtalo más tarde.
+TEXT_COUNT,%d / %d,%d / %d
+KEYBOARD_DELETE,Delete,Borrar
+KEYBOARD_SPACE,Space,Espacio
+KEYBOARD_DONE,Done,Listo
+TUT_SKATE,Skate,Patinar
+TUT_SKATE_TEXT,Press {move_keys} to skate around the ice.,Usa {move_keys} para patinar por el hielo.
+TUT_SKATE_HINT,Hold a direction to build up speed — you keep gliding when you let go.,"Mantén una dirección para ganar velocidad: al soltar, sigues deslizándote."
+TUT_STANCE,Stance,Postura baja
+TUT_STANCE_TEXT,"Get some speed, then hold {stance} to drop into a low stance and cut hard toward a new direction with {move_keys}.","Gana velocidad, mantén {stance} para agacharte en postura baja y gira en seco hacia otra dirección con {move_keys}."
+TUT_STANCE_HINT,The stance digs your edges in for tight cuts but chops your stride — let go of {stance} to accelerate away.,"La postura clava los cantos para girar cerrado, pero te acorta la zancada: suelta {stance} para salir acelerando."
+TUT_BRAKE,Brake,Frenar
+TUT_BRAKE_TEXT,Hold {brake} to brake hard and stop quickly.,Mantén {brake} para frenar en seco.
+TUT_BRAKE_HINT,It stops you whatever direction you're pressing — stop on a dime to change lanes or hold your ground.,Te para sea cual sea la dirección que pulses: frena de golpe para cambiar de carril o aguantar la posición.
+TUT_STICKHANDLE,Stickhandling,Manejo del disco
+TUT_STICKHANDLE_TEXT,"Your blade follows your cursor — every frame, no button. Pick up the puck and sweep the cursor side to side to dangle it across your body.","La pala sigue a tu cursor en todo momento, sin pulsar nada. Recoge el disco y mueve el cursor de lado a lado para pasártelo por delante del cuerpo."
+TUT_STICKHANDLE_TEXT_PAD,"Your blade follows the right stick — every frame, no button. Pick up the puck and sweep the right stick side to side to dangle it across your body.","La pala sigue al stick derecho en todo momento, sin pulsar nada. Recoge el disco y mueve el stick derecho de lado a lado para pasártelo por delante del cuerpo."
+TUT_STICKHANDLE_HINT,"Big, smooth sweeps. The blade lifts slightly through centre, so the puck rides forehand to backhand.","Movimientos amplios y suaves. La pala se levanta un poco al pasar por el centro, así el disco va de la derecha al revés."
+TUT_DEFLECT,Deflect,Desviar
+TUT_DEFLECT_TEXT,"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with your cursor to tip the pass as it arrives.","Tu compañero te va a pasar el disco: no lo pares. Pulsa {elevation_up} dos veces para subir la elevación a MEDIA, mantén {stick_lift} y orienta la pala con el cursor para desviar el pase cuando llegue."
+TUT_DEFLECT_TEXT_PAD,"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with the right stick to tip the pass as it arrives.","Tu compañero te va a pasar el disco: no lo pares. Pulsa {elevation_up} dos veces para subir la elevación a MEDIA, mantén {stick_lift} y orienta la pala con el stick derecho para desviar el pase cuando llegue."
+TUT_DEFLECT_HINT,"Holding {stick_lift} means redirect, don't receive. At MID or HIGH loft the tip flicks the puck UP — that's the deflection goal.","Mantener {stick_lift} es desviar en vez de parar. Con la elevación MEDIA o ALTA, el toque manda el disco hacia ARRIBA: así se marcan los goles de desvío."
+TUT_ONE_TOUCH,One-Touch,Al primer toque
+TUT_ONE_TOUCH_TEXT,"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on your cursor and strikes the puck instead of catching it. Swing through your teammate's feed to send it on.","A veces un palo solo tiene que ser un palo. Sin disco, mantén {shoot}: la pala sigue a tu cursor y golpea el disco en vez de pararlo. Barre el pase de tu compañero para mandarlo lejos."
+TUT_ONE_TOUCH_TEXT_PAD,"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on the right stick and strikes the puck instead of catching it. Swing through your teammate's feed to send it on.","A veces un palo solo tiene que ser un palo. Sin disco, mantén {shoot}: la pala sigue al stick derecho y golpea el disco en vez de pararlo. Barre el pase de tu compañero para mandarlo lejos."
+TUT_ONE_TOUCH_HINT,"The puck leaves along your swing — the harder the blade is moving, the harder it goes. A still blade just bounces it.","El disco sale hacia donde mueves la pala, y cuanto más rápido la muevas, más fuerte. Con la pala quieta, solo rebota."
+TUT_BLADE_LIFT,Blade Lift,Levantar la pala
+TUT_BLADE_LIFT_TEXT,"Now play the air. Tap {elevation_down} to drop your loft to LOW, then press and hold {stick_lift} once your teammate's lob is on its way — your blade rises to meet it. Bat it down out of the air.","Ahora, por el aire. Pulsa {elevation_down} para bajar la elevación a BAJA y, cuando el globo de tu compañero ya venga, mantén {stick_lift}: la pala sube a buscarlo. Bájalo del aire de un golpe."
+TUT_BLADE_LIFT_HINT,"Pressing {stick_lift} reads the puck and takes the blade to its height, but it takes a moment — press too early and it stays down, too late and it's still on its way. FLAT or LOW knocks the puck DOWN.","{stick_lift} lee el disco y lleva la pala a su altura, pero tarda un instante: si pulsas pronto se queda abajo, y si pulsas tarde no llega. Con la elevación RASA o BAJA, el disco va hacia ABAJO."
+TUT_DROP,Drop the Puck,Dejar el disco
+TUT_DROP_TEXT,"With the puck, tap {stick_lift} to drop it — a soft push off the blade that keeps your momentum. Drop it, then skate onto it again.","Con el disco, pulsa {stick_lift} para dejarlo: un toque suave con la pala que no te frena. Déjalo y vuelve a recogerlo patinando."
+TUT_DROP_HINT,Slip it through a defender's feet and collect it on the far side — the nutmeg.,Pásalo entre los pies de un defensa y recógelo al otro lado: un caño.
+TUT_WRIST,Wrist Shot,Tiro de muñeca
+TUT_WRIST_TEXT,"You've got the puck. Hold {shoot}, drag toward the net, and release. The way you drag is your aim — and the faster you drag, the harder the shot.","Tienes el disco. Mantén {shoot}, arrastra hacia la portería y suelta. Hacia donde arrastras es hacia donde apuntas, y cuanto más rápido arrastres, más fuerte sale el tiro."
+TUT_WRIST_TEXT_PAD,"You've got the puck. Hold {shoot}, point the right stick at the net, and release. The stick direction is your aim — and the harder you push the stick, the harder the shot.","Tienes el disco. Mantén {shoot}, apunta con el stick derecho a la portería y suelta. La dirección del stick es tu puntería, y cuanto más lo empujes, más fuerte sale el tiro."
+TUT_WRIST_HINT,A slow sweep is a soft pass — snap the drag toward the net to really rip it.,Un movimiento lento es un pase suave: arrastra de golpe hacia la portería para soltar un buen disparo.
+TUT_WRIST_HINT_PAD,A gentle push is a soft pass — shove the stick to the edge to really rip it.,Un empujón leve es un pase suave: lleva el stick hasta el tope para soltar un buen disparo.
+TUT_BACKHAND,Backhand,De revés
+TUT_BACKHAND_TEXT,"Same wrister, other face of the blade: pull the puck across to your backhand side, hold {shoot} and drag toward the net, then release — that's the backhand. It comes off softer than your forehand, but in tight it's the release you already have.","El mismo tiro de muñeca, con la otra cara de la pala: lleva el disco al lado del revés, mantén {shoot}, arrastra hacia la portería y suelta. Ese es el revés. Sale más flojo que de derecha, pero cerca de la portería es el tiro que ya tienes listo."
+TUT_BACKHAND_TEXT_PAD,"Same wrister, other face of the blade: pull the puck across to your backhand side, hold {shoot} and point the stick at the net, then release — that's the backhand. It comes off softer than your forehand, but in tight it's the release you already have.","El mismo tiro de muñeca, con la otra cara de la pala: lleva el disco al lado del revés, mantén {shoot}, apunta con el stick a la portería y suelta. Ese es el revés. Sale más flojo que de derecha, pero cerca de la portería es el tiro que ya tienes listo."
+TUT_BACKHAND_HINT,"Where the puck sits picks the hand: out on your stick side it's a forehand, across your body it's a backhand. It won't beat anyone with pace, so pick your spot.","El sitio del disco decide el golpe: en el lado del palo es de derecha; cruzado por delante del cuerpo, de revés. No batirá a nadie por potencia, así que elige bien el hueco."
+TUT_TARGETS,Pick Your Spot,Elige el hueco
+TUT_TARGETS_TEXT,A goalie's in the net — but he's frozen stiff. Three targets mark the holes he leaves low. Stay flat and knock each one out — any order.,"Hay un portero en la portería, pero está congelado. Tres dianas marcan los huecos que deja abajo. Tira raso y dales a todas, en el orden que quieras."
+TUT_TARGETS_HINT,"Aim is the direction you drag, not where the cursor sits.","Apuntas hacia donde arrastras, no adonde está el cursor."
+TUT_TARGETS_HINT_PAD,Aim is the direction you push the stick.,Apuntas hacia donde empujas el stick.
+TUT_TARGETS_SAUCER_TEXT,Same low holes — but now a board's in the lane. Tap {elevation_up} to raise your loft one level: the saucer flips over the board and comes back down onto them.,"Los mismos huecos de abajo, pero ahora hay una tabla en medio. Pulsa {elevation_up} para subir un nivel la elevación: el disco pasa por encima de la tabla y vuelve a caer hacia ellos."
+TUT_TARGETS_SAUCER_HINT,"LOW loft clears sticks and pads mid-flight, then lands and slides. It's a mode — it stays on until you change it.","La elevación BAJA salva palos y protecciones en el aire, y luego el disco cae y se desliza. Es un modo: sigue puesto hasta que lo cambies."
+TUT_TARGETS_HIGH_TEXT,"Up top. Tap {elevation_up} once more to MID, and put both away in the top corners over his shoulders.","Ahora, arriba. Pulsa {elevation_up} otra vez para pasar a MEDIA y mete los dos por las escuadras, por encima de sus hombros."
+TUT_TARGETS_HIGH_HINT,"Loft buys the height, pace picks where the arc peaks — from out here an easy shot crests right at the bar.","La elevación da la altura y la fuerza decide dónde llega a lo más alto: desde aquí, un tiro suave llega justo al larguero."
+TUT_TARGETS_DOORSTEP_TEXT,Now you're on the doorstep — and MID can't climb this fast. Tap {elevation_up} once more to HIGH and roof both corners from in tight.,"Ahora estás a las puertas de la portería, y la elevación MEDIA no sube tan rápido. Pulsa {elevation_up} otra vez para pasar a ALTA y clava los dos por las escuadras desde cerca."
+TUT_TARGETS_DOORSTEP_HINT,Every rung has a range. From here HIGH gets over him in a stride and can't sail — out in the slot it'd be over the glass.,"Cada nivel tiene su distancia. Desde aquí, la ALTA supera al portero enseguida y no se va por arriba; desde el slot saldría por encima del cristal."
+TUT_TARGETS_LOWER_TEXT,"Nice. Your loft is still on full, though — tap {elevation_down} three times to flatten back out, or your next shot flies high too.","Bien. Pero sigues con la elevación al máximo: pulsa {elevation_down} tres veces para volver a tirar raso, o el próximo tiro también saldrá alto."
+TUT_TARGETS_LOWER_HINT,"Loft is a mode you manage: up for more, down for less.","La elevación es un modo que controlas tú: arriba para más, abajo para menos."
+TUT_SLAP,Slapshot,Tiro de golpe
+TUT_SLAP_TEXT,"Hold {slapshot} to wind up a slapshot. It fires toward your mouse, and the shot's direction locks the moment you press — so aim with the cursor first. You'll keep gliding, but you can't steer or change the shot mid-wind-up.","Mantén {slapshot} para armar un tiro de golpe. Sale hacia el cursor, y la dirección se fija en cuanto pulsas, así que apunta antes con el cursor. Seguirás deslizándote, pero no podrás girar ni cambiar el tiro mientras lo armas."
+TUT_SLAP_TEXT_PAD,"Hold {slapshot} to wind up a slapshot. It fires where the right stick points, and the shot's direction locks the moment you press — so aim the stick first. You'll keep gliding, but you can't steer or change the shot mid-wind-up.","Mantén {slapshot} para armar un tiro de golpe. Sale hacia donde apunta el stick derecho, y la dirección se fija en cuanto pulsas, así que apunta antes con el stick. Seguirás deslizándote, pero no podrás girar ni cambiar el tiro mientras lo armas."
+TUT_SLAP_HINT,"Point the cursor where you want it before you press. The longer you hold, the harder it goes.","Pon el cursor donde quieras tirar antes de pulsar. Cuanto más mantengas, más fuerte sale."
+TUT_SLAP_HINT_PAD,"Point the stick where you want it before you press. The longer you hold, the harder it goes.","Apunta con el stick adonde quieras tirar antes de pulsar. Cuanto más mantengas, más fuerte sale."
+TUT_ONE_TIMER,One-Timer,Tiro de primera
+TUT_ONE_TIMER_TEXT,"Your teammate's about to slide a pass across from the far dot. Hold {slapshot} to wind up before it arrives, then release the instant it hits your tape.",Tu compañero va a mandarte un pase cruzado desde el otro punto de saque. Mantén {slapshot} para armar el tiro antes de que llegue y suelta justo cuando toque tu pala.
+TUT_ONE_TIMER_HINT,Start charging {slapshot} now — don't wait for the puck to get there.,Empieza a cargar con {slapshot} ya: no esperes a que llegue el disco.
+TUT_FINISH,Finish,Definir
+TUT_FINISH_TEXT,Last one. You've got the puck and a goalie ahead of you. Score however you like.,La última. Tienes el disco y un portero delante. Marca como quieras.
+TUT_FINISH_HINT,"Everything you've practiced is fair game — pick a corner, go five-hole, walk him side to side.","Vale todo lo que has practicado: busca una esquina, tira entre las piernas o llévatelo de lado a lado."
+TUT_QUICK_PASS,Quick Pass,Pase rápido
+TUT_QUICK_PASS_TEXT,"That instant snap on {quick_pass} is your pass — flat, fixed pace, fired toward your cursor the moment you tap. Put one on your teammate's blade.","El toque instantáneo de {quick_pass} es tu pase: raso, siempre a la misma velocidad y hacia el cursor en cuanto pulsas. Ponle uno en la pala a tu compañero."
+TUT_QUICK_PASS_TEXT_PAD,"That instant snap on {quick_pass} is your pass — flat, fixed pace, fired where the right stick points the moment you tap. Put one on your teammate's blade.","El toque instantáneo de {quick_pass} es tu pase: raso, siempre a la misma velocidad y hacia donde apunta el stick derecho en cuanto pulsas. Ponle uno en la pala a tu compañero."
+TUT_QUICK_PASS_HINT,"Lead with the cursor: point at their blade, tap {quick_pass}.",Primero el cursor: apunta a su pala y pulsa {quick_pass}.
+TUT_QUICK_PASS_HINT_PAD,"Lead with the stick: point at their blade, tap {quick_pass}.",Primero el stick: apunta a su pala y pulsa {quick_pass}.
+TUT_TOUCH_PASS,Touch Pass,Pase suave
+TUT_TOUCH_PASS_TEXT,Now with the wrister: hold {shoot} and sweep slowly toward your teammate. Sweep speed is pass weight — a hard flick at this range just bounces off their blade.,"Ahora con el tiro de muñeca: mantén {shoot} y arrastra despacio hacia tu compañero. La velocidad del gesto es la fuerza del pase: a esta distancia, uno fuerte le rebota en la pala."
+TUT_TOUCH_PASS_TEXT_PAD,Now with the wrister: hold {shoot} and push the stick gently toward your teammate. Push strength is pass weight — a hard shove at this range just bounces off their blade.,"Ahora con el tiro de muñeca: mantén {shoot} y empuja el stick con suavidad hacia tu compañero. Lo que empujas es la fuerza del pase: a esta distancia, uno fuerte le rebota en la pala."
+TUT_TOUCH_PASS_HINT,"Feather it. The slow, deliberate sweep is a genuinely soft touch pass.",Con mimo. Un gesto lento y medido es un pase suave de verdad.
+TUT_TOUCH_PASS_HINT_PAD,"Feather it. A soft, deliberate push is a genuinely soft touch pass.",Con mimo. Un empujón leve y medido es un pase suave de verdad.
+TUT_SAUCER,Saucer Pass,Pase elevado
+TUT_SAUCER_TEXT,"A board's in the passing lane — a flat pass can't get through. Tap {elevation_up} to loft the pass, then {quick_pass}: the saucer flips over the board and lands flat on the far side.",Hay una tabla en la línea de pase y un pase raso no puede pasar. Pulsa {elevation_up} para elevarlo y luego {quick_pass}: el disco salta la tabla y cae plano al otro lado.
+TUT_SAUCER_HINT,"Same quick pass, lofted. A LOW saucer clears blades and boards mid-flight, then sits down and slides to the target.","El mismo pase rápido, pero elevado. Con la elevación BAJA salva palas y tablas en el aire, luego cae y se desliza hasta su destino."
+TUT_RECEIVE,Receiving,Recepción
+TUT_RECEIVE_TEXT,Your teammate's feeding you passes. Meet each one with your blade to catch it.,Tu compañero te va mandando pases. Sal al encuentro de cada uno con la pala para pararlo.
+TUT_RECEIVE_HINT,A soft pass sticks to almost any blade angle — just get the blade on the line.,Un pase suave se queda en la pala con casi cualquier ángulo: solo tienes que ponerla en su camino.
+TUT_RECEIVE_HOT_TEXT,These are coming in hot. Square your blade to the incoming line — face the pass head-on — or soften it by skating backward as it arrives.,"Estos vienen fuertes. Pon la pala de frente a la trayectoria, encarando el pase, o amortígualo patinando hacia atrás cuando llegue."
+TUT_RECEIVE_HOT_HINT,"A hard pass off an angled blade deflects away. Squared up (or giving ground), it sticks.","Un pase fuerte con la pala ladeada sale rebotado. De frente, o cediendo terreno, se queda."
+TUT_STICK_CHECK,Stick Check,Robo con el palo
+TUT_STICK_CHECK_TEXT,Skate your stick into the opponent's puck to knock it loose — that's a stick check.,Patina y mete el palo en el disco del rival para soltárselo: eso es un robo con el palo.
+TUT_STICK_CHECK_HINT,Get close and sweep your stick through the puck.,Acércate y barre el disco con el palo.
+TUT_BODY_CHECK,Body Check,Carga
+TUT_BODY_CHECK_TEXT,Skate at the opponent and press {hit} just as you reach them: your legs drive through the hit and knock them off the puck.,Patina hacia el rival y pulsa {hit} justo al llegar a él: tus piernas empujan en la carga y lo separan del disco.
+TUT_BODY_CHECK_HINT,"Timing is the hit. Pressed as you arrive it lands hard even at a controlled pace; held early it lands soft, and a bump without {hit} barely moves them. Come in too fast and the hit rocks you as well.","La clave es el momento. Si pulsas al llegar, pega fuerte incluso a un ritmo controlado; si lo mantienes desde antes, sale floja, y un choque sin {hit} apenas lo mueve. Si vas demasiado rápido, el golpe también te sacude a ti."
+TUT_STICK_LIFT,Stick Lift,Levantar el palo
+TUT_STICK_LIFT_TEXT,Get beside the opponent with your blade under their stick and tap {stick_check} to lift it — the puck comes loose off their blade.,Ponte al lado del rival con la pala debajo de su palo y pulsa {stick_check} para levantárselo: el disco se le suelta de la pala.
+TUT_STICK_LIFT_HINT,Let go of {stick_check} and your blade drops straight back onto the puck. Hold it too long and your stick stays up while the puck gets away.,"Suelta {stick_check} y la pala vuelve directa al disco. Si lo mantienes demasiado, tu palo sigue arriba mientras el disco se escapa."
+TUT_BLOCK,Shot Block,Bloquear tiros
+TUT_BLOCK_TEXT,"A shot is coming at you. Hold {block} to drop into a blocking stance, get your body in its path, and eat it.","Viene un tiro hacia ti. Mantén {block} para arrodillarte a bloquear, pon el cuerpo en su camino y páralo."
+TUT_BLOCK_HINT,Line up with the puck — dropping to a knee widens you. The step completes when a shot actually hits you.,Alinéate con el disco: con la rodilla en el hielo ocupas más. El paso se completa cuando un tiro te da de verdad.
+TUT_OFFSIDES,Offsides,Fuera de juego
+TUT_OFFSIDES_TEXT,"The puck has to cross the blue line into the attacking zone before you do. You went in first, so you're offside — and now you're a ghost until you skate back out past the blue line.","El disco tiene que cruzar la línea azul y entrar en la zona de ataque antes que tú. Has entrado primero, así que estás en fuera de juego, y ahora eres un fantasma hasta que salgas de nuevo por la línea azul."
+TUT_OFFSIDES_HINT,Skate back toward your own end and cross the blue line to reset.,Patina hacia tu propio campo y cruza la línea azul para volver a estar en juego.
+TUT_OFFSIDES_GHOST_TEXT,Now you're a ghost — passes go right through you. Skate back out past the blue line to get back in the play.,Ahora eres un fantasma: los pases te atraviesan. Sal por la línea azul para volver a la jugada.
+TUT_OFFSIDES_GHOST_HINT,Skate toward your own end and cross the blue line.,Patina hacia tu propio campo y cruza la línea azul.
+TUT_GOAL_OPEN_NET,Score on the open net.,Marca a puerta vacía.
+TUT_GOAL_BACKHAND,Score off the backhand.,Marca de revés.
+TUT_GOAL_SCORE,Score.,Marca.
+TUT_GOAL_LOWER_LOFT,Take the loft back off.,Baja del todo la elevación.
+TUT_COUNT,%s — %d / %d,%s — %d / %d
+TUT_SWEEPS,Sweeps — %d / %d — %s,Barridos — %d / %d — %s
+TUT_SWEEP_OUT,swing the puck out to one side,lleva el disco a un lado
+TUT_SWEEP_ACROSS,now sweep it across to the other side,ahora crúzalo al otro lado
+TUT_COUNT_TARGETS,Targets hit,Dianas
+TUT_COUNT_STRIPS,Strips,Robos
+TUT_COUNT_LIFTS,Lifts,Palos levantados
+TUT_COUNT_HITS,Hits,Cargas
+TUT_COUNT_TIPS,Tips,Desvíos
+TUT_COUNT_ONE_TOUCHES,One-touches,Toques
+TUT_COUNT_KNOCK_DOWNS,Knock-downs,Discos bajados
+TUT_COUNT_PASSES,Passes,Pases
+TUT_COUNT_REPS,Reps,Repeticiones
+TUT_COUNT_SOFT_FEEDS,Soft feeds,Pases suaves
+TUT_COUNT_HOT_FEEDS,Hot feeds,Pases fuertes
+TUT_ALERT_NO_LIFT,You took it without a lift. Get your blade under their stick and tap {stick_check} to pop it free.,Se lo has quitado sin levantarle el palo. Pon la pala debajo de su palo y pulsa {stick_check} para que lo suelte.
+TUT_ALERT_CAUGHT_DEFLECT,You caught that one — hold {stick_lift} before it arrives to deflect instead.,Ese lo has parado: mantén {stick_lift} antes de que llegue para desviarlo.
+TUT_ALERT_CAUGHT_ONE_TOUCH,You caught that one — hold {shoot} before it arrives and swing through it.,Ese lo has parado: mantén {shoot} antes de que llegue y golpéalo de paso.
+TUT_ALERT_CAUGHT_LOB,"You caught that one — press {stick_lift} once the lob is in the air, and your blade rises to meet it.",Ese lo has parado: pulsa {stick_lift} cuando el globo esté en el aire y la pala subirá a buscarlo.
+TUT_ALERT_CAUGHT_SHOT,"You caught that one — hold {block} before the shot arrives so it hits your body, not your stick.",Ese lo has parado con el palo: mantén {block} antes de que llegue el tiro para que te dé en el cuerpo.
+TUT_ALERT_LOFT_LOW,Your loft is too low — tap {elevation_up} for more.,Te falta elevación: pulsa {elevation_up} para subirla.
+TUT_ALERT_LOFT_HIGH,Your loft is too high — tap {elevation_down} to bring it down.,Te sobra elevación: pulsa {elevation_down} para bajarla.
+TUT_ALERT_FOREHAND,In — but off the forehand. Pull the puck across your body first and let it go from the backhand.,"Ha entrado, pero de derecha. Cruza antes el disco por delante del cuerpo y tira de revés."
+TUT_ALERT_PASS_HOT,Too hot — sweep slower for a touch pass.,Demasiado fuerte: hazlo más despacio para un pase suave.
+TUT_ALERT_PASS_BOUNCED,Too hot — it bounced off. Sweep slower.,"Demasiado fuerte, ha rebotado. Más despacio."
+TUT_ALERT_WAS_SNAP,He got it — but that was the quick snap. Hold {shoot} and sweep it over slowly.,"Le ha llegado, pero ese era el pase rápido. Mantén {shoot} y mándaselo con un gesto lento."
+TUT_ALERT_WAS_SWEEP,He got it — but off a sweep. Tap {quick_pass} for the snap pass instead.,"Le ha llegado, pero con un gesto largo. Pulsa {quick_pass} para el pase rápido."
+KEY_LMB,LMB,clic izquierdo
+KEY_RMB,RMB,clic derecho
+KEY_MMB,MMB,clic central
+KEY_SCROLL_UP,Scroll Up,rueda arriba
+KEY_SCROLL_DOWN,Scroll Down,rueda abajo
+KEY_MOUSE_N,Mouse %d,botón %d del ratón
+KEY_LEFT_STICK,Left Stick,stick izquierdo

@@ -77,6 +77,9 @@ signal period_break_started(duration: float)
 signal period_intro_started(period: int, duration: float)
 signal replay_started
 signal replay_stopped
+# The goal replay's wipe covers the screen, before it reads which camera to hand
+# back to: whatever cut in for the goal lets go here.
+signal goal_replay_taking_over
 signal goal_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 # The same frame feed from every other airing of a stored goal — the
 # intermission and post-game reels and a goal re-aired for its GIF — and the
@@ -180,6 +183,9 @@ signal match_pause_changed(paused: bool)
 signal match_resume_countdown(seconds: float)
 
 # ── Domain state ──────────────────────────────────────────────────────────────
+# The goal close-up (ScorerCamera) has the screen: on-ice chrome drawn for the
+# play camera stands down, as it does for a replay.
+var is_close_up_on_air: bool = false
 var _state_machine: GameStateMachine = null
 var _last_emitted_clock_secs: int = -1
 # True once any faceoff prep has been announced this match. The first prep
@@ -695,6 +701,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.local_skin_changed.connect(_on_local_skin_changed)
 	NetworkManager.local_gear_style_changed.connect(_on_local_gear_style_changed)
 	NetworkManager.local_title_changed.connect(_on_local_title_changed)
+	NetworkManager.local_poses_changed.connect(_on_local_poses_changed)
 	NetworkManager.local_preferred_color_changed.connect(_on_local_preferred_color_changed)
 	NetworkManager.pickup_claim_received.connect(_on_pickup_claim_received)
 	NetworkManager.pickup_claim_rejected_received.connect(_on_pickup_claim_rejected)
@@ -1952,6 +1959,8 @@ func sync_existing_players(player_data: Array) -> void:
 		NetworkManager.set_peer_gear_style(peer_id, gear_style)
 		NetworkManager.set_peer_title(peer_id, String(entry[ROSTER_TITLE])
 				if entry.size() > ROSTER_TITLE and entry[ROSTER_TITLE] is String else "")
+		NetworkManager.set_peer_poses(peer_id, int(entry[ROSTER_POSES])
+				if entry.size() > ROSTER_POSES else FigurePoses.DEFAULT_CODE)
 		var colors: Dictionary = TeamColorRegistry.get_colors(teams[team_id].color_slot, team_id)
 		_state_machine.register_remote_assigned_player(peer_id, team_slot, team_id)
 		_registry.spawn(peer_id, team_slot, teams[team_id],
@@ -2199,6 +2208,7 @@ func _wire_subsystems() -> void:
 	# highlight loop has all of them (the recorder ring only holds ~18 s).
 	_goal_replay_store = GoalReplayStore.new()
 	_goal_replay_driver.replay_started.connect(_on_goal_replay_started_capture)
+	_goal_replay_driver.taking_over.connect(goal_replay_taking_over.emit)
 	_goal_replay_driver.replay_frame_changed.connect(goal_replay_frame_changed.emit)
 	_goal_replay_driver.body_check_replayed.connect(replay_body_check.emit)
 	_goal_replay_driver.boards_check_replayed.connect(play_boards_check)
@@ -5788,6 +5798,7 @@ func return_to_lobby() -> void:
 			bot_identity["skin"] = r.skin_tone
 			bot_identity["tape_code"] = r.tape_code
 			bot_identity["gear_style_code"] = r.gear_style_code
+			bot_identity["pose_code"] = r.pose_code
 			bot_identities[slot_key] = bot_identity
 	NetworkManager.pending_bot_slots = bot_slots
 	NetworkManager.pending_bot_identities = bot_identities
@@ -5847,14 +5858,20 @@ func _on_local_skin_changed(skin_tone: int) -> void:
 		record.skater.set_skin_tone(skin_tone)
 
 
-# Repaints the local skater's gear (skate/glove color) live. Same
-# cosmetic-and-local-only contract as the tape and skin handlers above.
 func _on_local_title_changed(title_id: String) -> void:
 	var record: PlayerRecord = _registry.get_local() if _registry != null else null
 	if record != null:
 		record.title_id = title_id
 
 
+func _on_local_poses_changed(pose_code: int) -> void:
+	var record: PlayerRecord = _registry.get_local() if _registry != null else null
+	if record != null:
+		record.pose_code = pose_code
+
+
+# Repaints the local skater's gear (skate/glove color) live. Same
+# cosmetic-and-local-only contract as the tape and skin handlers above.
 func _on_local_gear_style_changed(gear_style_code: int) -> void:
 	if _registry == null:
 		return
@@ -6030,6 +6047,13 @@ func return_to_free_play() -> void:
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
 
 
+# From the replay viewer back to the career screen's games, where `watched` was
+# opened from.
+func return_to_replays(watched: String) -> void:
+	NetworkManager.pending_watched_replay = watched
+	return_to_free_play()
+
+
 # ── Helpers ──────────────────────────────────────────────────────────────────
 func _puck_speed_volume(speed: float) -> float:
 	return lerpf(-10.0, 0.0, clampf((speed - 1.0) / 20.0, 0.0, 1.0))
@@ -6189,12 +6213,13 @@ func _spawn_bots_from_lobby() -> void:
 		# This broadcast is the bot's *sole* delivery channel — bots spawn after
 		# _push_lobby_assignments_to_clients runs, so they're never in any
 		# sync_existing_players payload. Don't "consolidate" it away.
-		# The bot's host-resolved cosmetics (skin, tape, gear) must be in the
+		# The bot's host-resolved cosmetics (skin, tape, gear, poses) must be in the
 		# peer maps BEFORE the broadcast reads them (send_spawn_remote_skater
 		# passes the get_peer_* values).
 		NetworkManager.set_peer_skin_tone(record.peer_id, record.skin_tone)
 		NetworkManager.set_peer_tape_code(record.peer_id, record.tape_code)
 		NetworkManager.set_peer_gear_style(record.peer_id, record.gear_style_code)
+		NetworkManager.set_peer_poses(record.peer_id, record.pose_code)
 		NetworkManager.send_spawn_remote_skater(record.peer_id, team_slot, team_id,
 				colors.jersey, colors.helmet, colors.pants,
 				record.is_left_handed, record.player_name, record.jersey_number, record.attributes)
@@ -6330,16 +6355,18 @@ func _collect_existing_player_data() -> Array[Array]:
 				attrs.height, attrs.weight, attrs.profile,
 				attrs.curve, attrs.flex, attrs.length,
 				r.tape_code, r.skin_tone, r.gear_style_code, r.title_id,
-				carrier != null and r.skater == carrier])
+				r.pose_code, carrier != null and r.skater == carrier])
 	return existing
 
 
 # The roster entry's carrier flag: a joiner's only word of who holds the puck,
 # since carrier events outlive the snapshot block by a second at most and the
 # carrier view is never read off world state. -1 when nobody carries.
-const ROSTER_CARRIES_PUCK: int = 19
+const ROSTER_CARRIES_PUCK: int = 20
 # The roster entry's Titles id, "" for none.
 const ROSTER_TITLE: int = 18
+# The roster entry's packed FigurePoses picks.
+const ROSTER_POSES: int = 19
 
 static func roster_carrier_peer_id(player_data: Array) -> int:
 	for entry: Array in player_data:
@@ -6798,7 +6825,10 @@ func _refresh_goalie_boxes() -> void:
 
 
 func get_slot_roster() -> Array[Dictionary]:
-	return _registry.get_slot_roster() if _registry != null else []
+	if _registry == null:
+		var empty: Array[Dictionary] = []
+		return empty
+	return _registry.get_slot_roster()
 
 
 func get_local_player() -> PlayerRecord:

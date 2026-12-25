@@ -2,8 +2,7 @@ class_name DrillLoop
 extends Node
 
 # Base for the offline practice drills — the "how many out of ten" loop the
-# penalty, shot-accuracy and passing managers all run. It is the manager-side
-# twin of DrillHUD, which already factors the presentation half the same way.
+# penalty, shot-accuracy and passing managers all run. DrillHUD is what it shows.
 #
 # What lives here is what was repeated verbatim in all three: binding the local
 # player, staging the puck a stride ahead so collecting it runs the normal
@@ -70,8 +69,8 @@ func bind_local_player(total_attempts: int) -> bool:
 
 # Mounts the drill's HUD and wires the two buttons every drill has. Skip is
 # passing-only and stays wired by that drill.
-func mount_hud(hud: DrillHUD) -> void:
-	_hud = hud
+func mount_hud(drill_id: String) -> void:
+	_hud = DrillHUD.new(drill_id)
 	add_child(_hud)
 	_hud.retry_pressed.connect(_on_retry)
 	_hud.exit_pressed.connect(_on_exit)
@@ -98,7 +97,7 @@ func record_result(made: bool) -> void:
 	_session.record(made)
 	_stage = Stage.RESULT
 	_result_timer = RESULT_HOLD
-	_hud.flash_result(made, _session.makes, _session.attempts_taken)
+	_hud.flash_result(made, _session.makes, _session.total_attempts)
 
 
 func _advance() -> void:
@@ -138,6 +137,16 @@ func _tick_live(_delta: float) -> void:
 	pass
 
 
+# Null when there was nobody to run the drill for.
+func screen() -> CanvasLayer:
+	return _hud
+
+
+# What skipping an attempt runs, for a drill that offers it.
+func skip_action() -> Callable:
+	return Callable()
+
+
 # Teardown the results card wants done first — the accuracy drill's targets, the
 # passing drill's saucer board. Nothing by default.
 func _on_drill_complete() -> void:
@@ -148,7 +157,6 @@ func _on_drill_complete() -> void:
 
 func _on_retry() -> void:
 	_session.restart()
-	_hud.hide_results()
 	_begin_attempt()
 
 

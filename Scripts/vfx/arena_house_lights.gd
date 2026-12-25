@@ -165,6 +165,14 @@ func play_intro(window_seconds: float) -> void:
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 
 
+# Hold the house at `level` (0 down, 1 full), for a caller running its own cue.
+func dim_to(level: float) -> void:
+	if is_equal_approx(level, _level):
+		return
+	_kill_tween()
+	_set_level(level)
+
+
 # Put the house back this instant. The cue is timed against an announced window,
 # but a skipped intro, a late joiner, or a phase that ends early would otherwise
 # leave the building dark with a game running in it — so every exit from the

@@ -20,17 +20,9 @@ func build(scale_root: Control) -> void:
 	_root = root
 	scale_root.add_child(root)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.BROADCAST_BG
-	style.set_corner_radius_all(4)
-	style.anti_aliasing = false
-	style.set_content_margin(SIDE_LEFT, 40)
-	style.set_content_margin(SIDE_RIGHT, 40)
-	style.set_content_margin(SIDE_TOP, 16)
-	style.set_content_margin(SIDE_BOTTOM, 16)
-	style.set_border_width_all(2)
-	style.border_color = MenuStyle.BROADCAST_BORDER_T
-
+	var style: StyleBoxFlat = MenuStyle.broadcast_panel(48, 14)
+	style.border_width_bottom = 4
+	style.border_color = MenuStyle.GOLD
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", style)
 	root.add_child(panel)
@@ -40,7 +32,9 @@ func build(scale_root: Control) -> void:
 	vbox.add_theme_constant_override("separation", 4)
 	panel.add_child(vbox)
 
-	_title_label = HudChrome.lbl("", 40, MenuStyle.BROADCAST_CREAM)
+	_title_label = HudChrome.lbl("", 48, MenuStyle.BROADCAST_CREAM)
+	_title_label.add_theme_font_override(&"font", MenuStyle.display_font_spaced())
+	_title_label.uppercase = true
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_title_label)
 

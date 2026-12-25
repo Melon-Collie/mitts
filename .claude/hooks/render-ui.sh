@@ -8,6 +8,7 @@
 #   .claude/hooks/render-ui.sh --list           # print the shot list
 #   UI_PREVIEW_OUT=/tmp/ui .claude/hooks/render-ui.sh
 #   UI_PREVIEW_RENDERER=forward_plus ...         # on the renderer the game ships
+#   UI_PREVIEW_LOCALE=es ...                     # in another language
 #
 # Every run starts from a throwaway user data directory, so the screens show
 # first-run defaults (prefs, callouts, the tutorial gate) and a run never

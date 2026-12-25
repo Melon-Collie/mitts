@@ -38,7 +38,7 @@ extends Node3D
 # boards a color floor so they show their intended look from top-down, without
 # spilling any light onto the ice or crowd. Kept well under the glow HDR
 # threshold so they don't bloom.
-@export_range(0.0, 2.0) var wall_emission_energy: float = 0.15:
+@export_range(0.0, 2.0) var wall_emission_energy: float = 0.26:
 	set(v):
 		wall_emission_energy = v
 		_rebuild()
@@ -80,7 +80,7 @@ extends Node3D
 	set(v):
 		glass_thickness = v
 		_rebuild()
-@export var glass_color: Color = Color(1.0, 1.0, 1.0, 0.03):
+@export var glass_color: Color = Color(1.0, 1.0, 1.0, 0.012):
 	set(v):
 		glass_color = v
 		_rebuild()
@@ -97,11 +97,11 @@ extends Node3D
 		blue_line_color = v
 		_rebuild()
 @export_group("Ice Shader")
-@export var ice_fog_color: Color = Color(0.7490196, 0.80784315, 0.8862745, 1):
+@export var ice_fog_color: Color = Color(0.93, 0.96, 1.0, 1):
 	set(v):
 		ice_fog_color = v
 		_rebuild()
-@export_range(0.0, 3.0) var ice_subsurface_fade: float = 0.2:
+@export_range(0.0, 3.0) var ice_subsurface_fade: float = 0.05:
 	set(v):
 		ice_subsurface_fade = v
 		_rebuild()
@@ -109,16 +109,16 @@ extends Node3D
 	set(v):
 		ice_subsurface_depth = v
 		_rebuild()
-@export_range(0.0, 1.0) var ice_specular: float = 0.6:
+@export_range(0.0, 1.0) var ice_specular: float = 0.55:
 	set(v):
 		ice_specular = v
 		_rebuild()
 # Head-on roughness governs how sharp screen-space reflections read when you
 # look down at the ice (grazing stays the mirror streak). Low enough that
 # skater/goal reflections hold together under the WorldEnvironment's SSR (see
-# docs/arena-atmosphere-spec.md), high enough that the ice keeps its
-# slightly-diffuse head-on read rather than becoming a mirror.
-@export_range(0.0, 1.0) var ice_roughness_head_on: float = 0.35:
+# docs/arena-atmosphere-spec.md), high enough that the rig's eight lights stay
+# soft sheens: any sharper and a light's highlight burns out the line under it.
+@export_range(0.0, 1.0) var ice_roughness_head_on: float = 0.28:
 	set(v):
 		ice_roughness_head_on = v
 		_rebuild()

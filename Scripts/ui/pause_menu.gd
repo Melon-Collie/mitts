@@ -1,431 +1,262 @@
 class_name PauseMenu
-extends CanvasLayer
+extends EdgeMenu
 
-signal opened
-signal closed
-# Raised by the Report Bug button; the HUD owns the dialog. See SideMenu's.
-signal bug_report_requested
+# The menu over a match: the score, what can be done about the game, and the ways
+# out of it. Opening it stops nothing; only the host's Pause does.
 
-var _slot_grid_container: Control = null
-var _options_container: Control = null
-var _leave_container: Control = null
-var _slot_grid: SlotGridPanel = null
-var _menu_vbox: VBoxContainer = null      # main button column, for controller focus-on-open
-var _menu_root: Control = null            # main menu layer, walled off while a sub-overlay is up
-var _options_panel: OptionsPanel = null   # for focus_active_tab on open
-var _change_position_btn: Button = null
-var _spectate_btn: Button = null
-var _pause_btn: Button = null
-var _paused_label: Label = null
+var _score: PauseScoreCard = null
+var _pause_row: SideMenuRow = null
+# A tutorial's or a drill's own, up while offer_practice has given them something
+# to do.
+var _restart_row: SideMenuRow = null
+var _skip_row: SideMenuRow = null
+var _restart_step: Callable = Callable()
+var _skip_step: Callable = Callable()
+var _spectate_row: SideMenuRow = null
+# What only a match has: the seats and the rematch.
+var _match_rows: Array[SideMenuRow] = []
+var _is_practice: bool = false
+var _position_popup: PositionPopup = null
+var _leave_popup: LeavePopup = null
+var _options_panel: OptionsPanel = null
 var _confirm: ConfirmDialog = null
 var _confirm_callback: Callable = Callable()
+# The end-of-game screen when the menu is up over it, else null.
+var _final_screen: Control = null
 # Latches once a leave/exit teardown starts: the confirm dialog closes before the
-# 0.5s announce_match_end() await completes, leaving the leave menu interactive, so
+# 0.5s announce_match_end() await completes, leaving the leave popup interactive, so
 # a second click would start an overlapping teardown (double scene change). One-way.
 var _leaving: bool = false
 
 
 func _ready() -> void:
-	layer = 20
-	# The pause's button is here, so it runs through one.
+	# The pause's own row is here, so it runs through one.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_build_menu()
-	_build_slot_grid_overlay()
-	_build_options_overlay()
-	_build_leave_overlay()
-	_confirm = ConfirmDialog.new()
-	_confirm.confirmed.connect(_on_confirm_confirmed)
-	_confirm.cancelled.connect(_on_confirm_cancelled)
-	add_child(_confirm)
-	# Controller: the three sub-overlays sit on a higher CanvasLayer than the
-	# button column, so without a focus wall the D-pad steps straight out of an
-	# overlay and onto Resume behind it. Driven off visibility_changed rather than
-	# the individual show/hide sites so no close path (X button, Escape, close(),
-	# a toggle) can forget to lift it.
-	for c: Control in [_options_container, _slot_grid_container, _leave_container]:
-		c.visibility_changed.connect(_sync_menu_focus_wall)
+	_add_dim()
+	_build_panel()
+	_build_popups()
 	GameManager.stats_updated.connect(_on_stats_updated)
-	GameManager.match_pause_changed.connect(func(_paused: bool) -> void: _sync_pause_chrome())
-	GameManager.match_resume_countdown.connect(func(_s: float) -> void: _sync_pause_chrome())
-	visible = false
+	GameManager.score_changed.connect(_score.show_score)
+	GameManager.match_pause_changed.connect(func(_paused: bool) -> void: _sync_pause())
+	GameManager.match_resume_countdown.connect(func(_s: float) -> void: _sync_pause())
 
 
+# Every popup closes itself on ui_cancel.
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or not event.is_action_pressed(&"ui_cancel") or _is_covered():
 		return
-	if not event.is_action_pressed(&"ui_cancel"):
-		return
-	if _confirm.visible:
-		return
-	if _options_container.visible:
-		_options_container.visible = false
-		ControllerNav.focus_first(_menu_vbox)
-	elif _slot_grid_container.visible:
-		_slot_grid_container.visible = false
-		ControllerNav.focus_first(_menu_vbox)
-	elif _leave_container.visible:
-		_leave_container.visible = false
-		ControllerNav.focus_first(_menu_vbox)
-	else:
-		close()
+	close()
 	get_viewport().set_input_as_handled()
 
 
-# The button column, handed to a dialog that opens OVER this menu (the bug
-# reporter) so it can wall focus off from the buttons behind it.
-func focus_root() -> Control:
-	return _menu_root
+func _is_covered() -> bool:
+	return _options_panel.visible or _position_popup.visible or _leave_popup.visible \
+			or _confirm.visible
 
 
-func _sync_menu_focus_wall() -> void:
-	var covered: bool = _options_container.visible or _slot_grid_container.visible \
-			or _leave_container.visible
-	ControllerNav.set_subtree_focusable(_menu_root, not covered)
-
-
-func open() -> void:
+# `final_screen` is the end-of-game screen, when that is what this opens over.
+func open(final_screen: Control = null) -> void:
 	if visible:
 		return
-	visible = true
-	_sync_pause_chrome()
-	ControllerNav.focus_first(_menu_vbox)  # controller: land on Resume
-	opened.emit()
+	_final_screen = final_screen
+	_wear(PlayerDraft.from_prefs().color_slot)
+	_score.show_clubs(HudChrome.team_club(0), HudChrome.team_club(1))
+	var periods: Array = GameManager.get_period_scores()
+	_score.show_score(_goals(periods[0]), _goals(periods[1]))
+	_sync_pause()
+	ControllerNav.open_modal(_final_screen, self, _items[0])
+	_set_open(true)
 
 
 func close() -> void:
 	if not visible:
 		return
-	_slot_grid_container.visible = false
-	_options_container.visible = false
-	_leave_container.visible = false
-	visible = false
-	closed.emit()
-
-
-func _sync_pause_chrome() -> void:
-	var paused: bool = GameManager.is_match_paused()
-	_paused_label.visible = paused
-	if _pause_btn != null:
-		_pause_btn.visible = paused or GameManager.can_pause_match()
-		_pause_btn.text = tr("PAUSE_MENU_UNPAUSE") if paused else tr("PAUSE_MENU_PAUSE")
-		_pause_btn.disabled = GameManager.is_match_resuming()
-	# The host refuses a seat change through a pause.
-	_spectate_btn.disabled = paused
+	_position_popup.close()
+	_leave_popup.close()
+	_options_panel.close()
+	_confirm.visible = false
+	ControllerNav.close_modal(_final_screen)
+	if _final_screen != null:
+		ControllerNav.focus_first(_final_screen)
+	_final_screen = null
+	_set_open(false)
 
 
 func apply_spectator_chrome(is_spec: bool) -> void:
-	if _spectate_btn != null:
-		_spectate_btn.visible = not is_spec
-	if _change_position_btn != null:
-		_change_position_btn.disabled = false
+	_spectate_row.visible = not is_spec and not _is_practice
 
 
-# ── Build helpers ────────────────────────────────────────────────────────────
+# For a tutorial or a drill: takes off the score and the match's rows, which would
+# pull its skater or its puck out from under it, and offers to start the step over
+# or skip it where the callable given is valid.
+func offer_practice(restart: Callable, skip: Callable) -> void:
+	_restart_step = restart
+	_skip_step = skip
+	_is_practice = true
+	_score.hide()
+	for row: SideMenuRow in _match_rows:
+		row.hide()
+	_restart_row.visible = restart.is_valid()
+	_skip_row.visible = skip.is_valid()
 
-func _build_menu() -> void:
-	var overlay := ColorRect.new()
-	overlay.color = MenuStyle.SCRIM
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+static func _goals(by_period: Array) -> int:
+	var total: int = 0
+	for goals: int in by_period:
+		total += goals
+	return total
 
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 16)
-	panel.add_child(vbox)
-	_menu_vbox = vbox
 
-	_paused_label = Label.new()
-	_paused_label.text = tr("PAUSE_MENU_PAUSED")
-	_paused_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	MenuStyle.apply_heading(_paused_label, 26)
-	vbox.add_child(_paused_label)
+func _sync_pause() -> void:
+	var paused: bool = GameManager.is_match_paused()
+	if _final_screen != null:
+		_score.show_status(tr(&"FINAL"), true)
+	elif paused:
+		_score.show_status(tr(&"PAUSE_MENU_PAUSED"), true)
+	else:
+		_score.show_status(tr(&"PAUSE_MENU_LIVE"), false)
+	_pause_row.visible = NetworkManager.is_host and (paused or GameManager.can_pause_match())
+	_pause_row.set_title(tr(&"PAUSE_MENU_UNPAUSE") if paused else tr(&"PAUSE_MENU_PAUSE"))
+	_pause_row.set_usable(not GameManager.is_match_resuming())
+	# The host refuses a seat change through a pause.
+	_spectate_row.set_usable(not paused)
+	if _position_popup.visible:
+		_position_popup.refresh()
 
-	var resume_btn := MenuStyle.popup_button("Resume")
-	MenuStyle.apply_primary_cta(resume_btn)
-	resume_btn.pressed.connect(close)
-	vbox.add_child(resume_btn)
 
+func _build_panel() -> void:
+	_score = PauseScoreCard.new()
+	_column.add_child(_score)
+	_add_gap(22.0)
+	_add_row(tr(&"PAUSE_MENU_RESUME"), SideMenuRow.Rank.LEAD, _on_resume_pressed)
+	_add_gap(6.0)
+	_restart_row = _add_row(tr(&"TUTORIAL_RESET"), SideMenuRow.Rank.MAIN, func() -> void:
+		_on_resume_pressed()
+		_restart_step.call())
+	_skip_row = _add_row(tr(&"PRACTICE_SKIP"), SideMenuRow.Rank.MAIN, func() -> void:
+		_on_resume_pressed()
+		_skip_step.call())
+	_restart_row.hide()
+	_skip_row.hide()
+	_pause_row = _add_row(tr(&"PAUSE_MENU_PAUSE"), SideMenuRow.Rank.MAIN, func() -> void:
+		GameManager.set_match_paused(not GameManager.is_match_paused()))
+	_match_rows.append(_add_row(tr(&"PAUSE_MENU_POSITION"), SideMenuRow.Rank.MAIN,
+			func() -> void: _position_popup.open(_panel)))
+	_spectate_row = _add_row(tr(&"LOBBY_SPECTATE"), SideMenuRow.Rank.MAIN, _on_spectate_pressed)
+	_match_rows.append(_spectate_row)
 	if NetworkManager.is_host:
-		_pause_btn = MenuStyle.popup_button(tr("PAUSE_MENU_PAUSE"))
-		_pause_btn.pressed.connect(func() -> void:
-			GameManager.set_match_paused(not GameManager.is_match_paused()))
-		vbox.add_child(_pause_btn)
+		_match_rows.append(_add_row(tr(&"GAME_OVER_REMATCH"), SideMenuRow.Rank.MAIN,
+				_on_rematch_pressed))
 
-	_add_host_button(vbox, "Rematch", func() -> void:
-		close()
-		GameManager.reset_game())
-
-	_change_position_btn = MenuStyle.popup_button("Change Position")
-	_change_position_btn.pressed.connect(_on_change_position_pressed)
-	vbox.add_child(_change_position_btn)
-
-	_spectate_btn = MenuStyle.popup_button("Spectate")
-	_spectate_btn.pressed.connect(_on_spectate_pressed)
-	vbox.add_child(_spectate_btn)
-
-	var options_btn := MenuStyle.popup_button("Options")
-	options_btn.pressed.connect(func() -> void:
-		_options_container.visible = true
-		if _options_panel != null:
-			_options_panel.focus_active_tab())
-	vbox.add_child(options_btn)
-
-	# The pad's route to the bug reporter mid-match — the HUD's bug icon is a
-	# mouse affordance, and the side menu (which has its own entry) is free-play
-	# only, so without this a controller player can't report the bug they just hit.
-	var bug_btn := MenuStyle.popup_button("Report Bug")
-	bug_btn.pressed.connect(func() -> void: bug_report_requested.emit())
-	vbox.add_child(bug_btn)
-
-	var leave_btn := MenuStyle.popup_button("Leave Game")
-	leave_btn.pressed.connect(func() -> void:
-		_leave_container.visible = true
-		ControllerNav.focus_first(_leave_container))
-	vbox.add_child(leave_btn)
-
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(overlay)
-	root.add_child(panel)
-	add_child(root)
-	_menu_root = root
+	_add_spacer()
+	_add_row(tr(&"MENU_OPTIONS"), SideMenuRow.Rank.SMALL, func() -> void: _options_panel.open())
+	_add_row(tr(&"PAUSE_MENU_LEAVE"), SideMenuRow.Rank.SMALL, func() -> void:
+		_leave_popup.open(_panel))
+	_add_gap(14.0)
+	_add_footer()
 
 
-func _build_slot_grid_overlay() -> void:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(960, 0)
+func _build_popups() -> void:
+	_position_popup = PositionPopup.new()
+	_position_popup.seat_picked.connect(_on_seat_picked)
+	_position_popup.kick_requested.connect(_on_kick_requested)
+	add_child(_position_popup)
 
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 16)
-	panel.add_child(vbox)
+	_leave_popup = LeavePopup.new()
+	_leave_popup.lobby_picked.connect(_on_lobby_picked)
+	_leave_popup.free_play_picked.connect(_on_free_play_picked)
+	_leave_popup.exit_picked.connect(_on_exit_picked)
+	add_child(_leave_popup)
 
-	var close_row := HBoxContainer.new()
-	var close_spacer := Control.new()
-	close_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_row.add_child(close_spacer)
-	var close_btn := MenuStyle.close_button()
-	close_btn.pressed.connect(func() -> void: _slot_grid_container.visible = false)
-	SoundManager.wire_button(close_btn)
-	close_row.add_child(close_btn)
-	vbox.add_child(close_row)
+	_options_panel = _add_options()
 
-	var title := Label.new()
-	title.text = "Change Position"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	MenuStyle.apply_heading(title, 26)
-	vbox.add_child(title)
-
-	_slot_grid = SlotGridPanel.new()
-	_slot_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_slot_grid.slot_selected.connect(_on_slot_selected)
-	_slot_grid.kick_requested.connect(_on_kick_requested)
-	vbox.add_child(_slot_grid)
-
-	_slot_grid_container = Control.new()
-	_slot_grid_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_slot_grid_container.add_child(panel)
-	_slot_grid_container.visible = false
-
-	var canvas_layer := CanvasLayer.new()
-	canvas_layer.layer = 21
-	canvas_layer.add_child(_slot_grid_container)
-	add_child(canvas_layer)
-
-
-func _build_options_overlay() -> void:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var options := OptionsPanel.new()
-	options.close_requested.connect(func() -> void: _options_container.visible = false)
-	panel.add_child(options)
-	_options_panel = options
-
-	_options_container = Control.new()
-	_options_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_options_container.add_child(panel)
-	_options_container.visible = false
-
-	var canvas_layer := CanvasLayer.new()
-	canvas_layer.layer = 21
-	canvas_layer.add_child(_options_container)
-	add_child(canvas_layer)
-
-
-func _build_leave_overlay() -> void:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 16)
-	panel.add_child(vbox)
-
-	var close_row := HBoxContainer.new()
-	var close_spacer := Control.new()
-	close_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_row.add_child(close_spacer)
-	var close_btn := MenuStyle.close_button()
-	close_btn.pressed.connect(func() -> void: _leave_container.visible = false)
-	SoundManager.wire_button(close_btn)
-	close_row.add_child(close_btn)
-	vbox.add_child(close_row)
-
-	var title := Label.new()
-	title.text = "Leave Game"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	MenuStyle.apply_heading(title)
-	vbox.add_child(title)
-
-	# Mid-game "Return to Lobby" stays a host-only instant action — it yanks
-	# the whole group's scene, which only the session owner should do without
-	# a vote. (At game over everyone instead gets the lobby *vote* flavor of
-	# the play-again vote on the game-over popup; see RematchVoteRules.)
-	# Offline matches have a lobby too (the unified Play flow starts there);
-	# only the lobby-less modes — free play, tutorial, drills — hide it.
-	if NetworkManager.is_host and not NetworkManager.is_free_play_mode \
-			and not NetworkManager.is_drill_mode():
-		_add_host_button(vbox, "Return to Lobby", func() -> void: GameManager.return_to_lobby())
-
-	# Always available: drop to solo free play. Offline this is the only leave
-	# action; for an online client it disconnects just them; for an online host
-	# it tears down the server (everyone drops out), so the confirm says so.
-	var free_play_btn := MenuStyle.popup_button("Return to Free Play")
-	free_play_btn.pressed.connect(func() -> void:
-		var msg: String = "Return to free play?"
-		if NetworkManager.is_host and not NetworkManager.is_offline_mode:
-			msg = "Return to free play? This ends the match for everyone."
-		_show_confirm(msg, func() -> void:
-			if _leaving:
-				return
-			_leaving = true
-			await NetworkManager.announce_match_end()
-			GameManager.return_to_free_play()))
-	vbox.add_child(free_play_btn)
-
-	var exit_btn := MenuStyle.popup_button("Exit Game")
-	exit_btn.pressed.connect(func() -> void:
-		_show_confirm("Exit game?", func() -> void:
-			if _leaving:
-				return
-			_leaving = true
-			await NetworkManager.announce_match_end()
-			GameManager.on_scene_exit()
-			NetworkManager.reset()
-			get_tree().quit()))
-	vbox.add_child(exit_btn)
-
-	_leave_container = Control.new()
-	_leave_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_leave_container.add_child(panel)
-	_leave_container.visible = false
-
-	var canvas_layer := CanvasLayer.new()
-	canvas_layer.layer = 21
-	canvas_layer.add_child(_leave_container)
-	add_child(canvas_layer)
-
-
-func _add_host_button(vbox: VBoxContainer, text: String, handler: Callable) -> void:
-	if not NetworkManager.is_host:
-		return
-	var b := MenuStyle.popup_button(text)
-	b.pressed.connect(handler)
-	vbox.add_child(b)
+	_confirm = ConfirmDialog.new()
+	_confirm.confirmed.connect(_on_confirm_confirmed)
+	_confirm.cancelled.connect(func() -> void: _confirm_callback = Callable())
+	add_child(_confirm)
 
 
 # ── Action handlers ──────────────────────────────────────────────────────────
 
-func _on_change_position_pressed() -> void:
-	_slot_grid_container.visible = not _slot_grid_container.visible
-	if _slot_grid_container.visible:
-		_refresh_slot_grid()
-		_slot_grid.focus_first_card()  # controller: land on the grid
-	else:
-		ControllerNav.focus_first(_menu_vbox)
+# Back to playing, so the host's own pause goes with the menu; Escape leaves it.
+func _on_resume_pressed() -> void:
+	close()
+	GameManager.set_match_paused(false)
+
+
+func _on_rematch_pressed() -> void:
+	# Over the end-of-game screen there is no score left to lose.
+	var note: String = "" if _final_screen != null else tr(&"CONFIRM_REMATCH_NOTE")
+	_ask(tr(&"CONFIRM_REMATCH"), tr(&"GAME_OVER_REMATCH"), _panel, func() -> void:
+		close()
+		GameManager.reset_game(), note)
 
 
 func _on_spectate_pressed() -> void:
-	# Spectator slot index is irrelevant mid-game — host's demote helper picks
-	# one. Slot 0 is just a placeholder.
+	# The host picks the spectator seat; the slot here is a placeholder.
 	NetworkManager.send_request_slot_swap(GameRules.SPECTATOR_TEAM_ID, 0)
 	close()
 
 
-func _on_slot_selected(team_id: int, slot: int) -> void:
-	if GameManager.is_match_paused():
-		return
+func _on_seat_picked(team_id: int, slot: int) -> void:
 	NetworkManager.send_request_slot_swap(team_id, slot)
 	close()
 
 
 func _on_kick_requested(peer_id: int, player_name: String) -> void:
-	_show_confirm("Kick %s from the game?" % player_name, func() -> void:
+	_ask(tr(&"PAUSE_KICK_CONFIRM") % player_name, tr(&"LOBBY_REMOVE"),
+			_position_popup.focus_root(), func() -> void:
 		NetworkManager.kick_peer(peer_id, "You were kicked by the host."))
 
 
+func _on_lobby_picked() -> void:
+	_ask(tr(&"CONFIRM_RETURN_LOBBY"), tr(&"GAME_OVER_RETURN_LOBBY"), _leave_popup.focus_root(),
+			func() -> void: GameManager.return_to_lobby(), _ends_for_all_note())
+
+
+# Offline this just leaves; an online client disconnects alone, and an online host
+# takes the server down with them, so the question says so.
+func _on_free_play_picked() -> void:
+	_ask(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"),
+			_leave_popup.focus_root(), func() -> void:
+		if _leaving:
+			return
+		_leaving = true
+		await NetworkManager.announce_match_end()
+		GameManager.return_to_free_play(),
+		_ends_for_all_note())
+
+
+func _on_exit_picked() -> void:
+	_ask(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), _leave_popup.focus_root(),
+			func() -> void:
+		if _leaving:
+			return
+		_leaving = true
+		await NetworkManager.announce_match_end()
+		GameManager.on_scene_exit()
+		NetworkManager.reset()
+		get_tree().quit())
+
+
+func _ends_for_all_note() -> String:
+	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	return tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else ""
+
+
 func _on_stats_updated() -> void:
-	if visible and _slot_grid != null:
-		_refresh_slot_grid()
+	if _position_popup.visible:
+		_position_popup.refresh()
 
 
-func _refresh_slot_grid() -> void:
-	# No bot add/remove mid-match, but the host keeps the kick X on connected
-	# peers' cards.
-	_slot_grid.refresh(GameManager.get_slot_roster(), _get_team_colors(), {},
-			NetworkManager.is_host, {}, false)
-
-
-func _get_team_colors() -> Array[Dictionary]:
-	if GameManager.teams.size() < 2:
-		return []
-	return [
-		TeamColorRegistry.get_colors(GameManager.teams[0].color_slot, 0),
-		TeamColorRegistry.get_colors(GameManager.teams[1].color_slot, 1),
-	]
-
-
-func _show_confirm(message: String, callback: Callable) -> void:
+func _ask(question: String, yes: String, over: Control, callback: Callable,
+		note: String = "") -> void:
 	_confirm_callback = callback
-	_confirm.open(message, _covered_layer())
-
-
-# The layer a confirm dialog covers — whichever sub-overlay raised it, else the
-# button column. Handed to ConfirmDialog so the pad can't step off Confirm/Cancel
-# and back onto the button that opened it.
-func _covered_layer() -> Control:
-	if _leave_container.visible:
-		return _leave_container
-	if _slot_grid_container.visible:
-		return _slot_grid_container
-	if _options_container.visible:
-		return _options_container
-	return _menu_root
+	_confirm.open(question, yes, over, note)
 
 
 func _on_confirm_confirmed() -> void:
-	var cb := _confirm_callback
+	var callback: Callable = _confirm_callback
 	_confirm_callback = Callable()
-	if cb.is_valid():
-		cb.call()
-
-
-func _on_confirm_cancelled() -> void:
-	_confirm_callback = Callable()
+	if callback.is_valid():
+		callback.call()

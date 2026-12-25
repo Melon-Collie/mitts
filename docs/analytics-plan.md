@@ -411,7 +411,7 @@ pattern):
   view
 - add each to `career_totals` (appended at the END of the view — the doc in the
   SQL file explains why), add per-60 forms (xGF/60), add to `PlayerStats.to_dict()`
-  and a row in `CareerStatsScreen._on_totals_received`
+  and a row in `CareerTotalsTab.show_totals`
 - extend `career_stats_sane_ranges` with generous bounds for the new columns
 
 Phase B — new `sql/shot_events.sql` (table + RLS anon-insert/select mirroring

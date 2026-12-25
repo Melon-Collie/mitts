@@ -9,17 +9,11 @@ class_name ControllerNav
 # of focus (the teal ring, the toggle
 # focus theme) lives in MenuStyle; this class is the input/focus BEHAVIOR.
 #
-# Four patterns cover every menu:
-#   * FOCUS   — grab focus when a panel opens (focus_first / grab_focus), and flip
-#               a list of custom rows focusable only in controller mode
-#               (set_list_focusable) so a mouse click never lands a focus ring.
+# Three patterns cover every menu:
+#   * FOCUS   — grab focus when a panel opens (focus_first / grab_focus).
 #   * MODAL   — open_modal / close_modal contain focus inside a popup so the D-pad
 #               can't wander back onto the menu behind it, and hand focus back to
 #               whatever opened the popup when it closes.
-#   * ACTIVATE — fire the focused custom Control's handler on A. Joypad button
-#               events don't reach a plain Control's gui_input (only real
-#               BaseButtons get native ui_accept), so a container routes ui_accept
-#               through its own _input via activate_focused().
 #   * TABS    — LB / RB cycle a tab bar (bumper_tab_delta), the console convention.
 
 static func active() -> bool:
@@ -105,16 +99,6 @@ static func _first_focusable(node: Node) -> Control:
 	return null
 
 
-# Make a list of custom Controls focusable. With the device-aware focus ring, this
-# is unconditional: a mouse click on a focusable row shows no ring (the ring is
-# invisible in mouse mode), and keeping them focusable is what lets a mouse→pad
-# switch land the pad on a row without rebuilding the menu. `on = false` opts back
-# out (kept for symmetry / teardown).
-static func set_list_focusable(items: Array, on: bool = true) -> void:
-	for item: Control in items:
-		item.focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
-
-
 # --- MODAL -------------------------------------------------------------------
 
 # Focus containment for a popup opened over a menu. Godot's directional focus
@@ -172,23 +156,6 @@ static func focus_owner(node: Node) -> Control:
 	if node == null or not node.is_inside_tree():
 		return null
 	return node.get_viewport().gui_get_focus_owner()
-
-
-# --- ACTIVATE ----------------------------------------------------------------
-
-# Call from a container's _input(event): if A/ui_accept fires and one of `items`
-# has focus, invoke the parallel handler and return true so the caller can consume
-# the event. Handled at the _input stage because the GUI focus system eats
-# ui_accept for a focused control before _unhandled_input, and joypad buttons
-# never reach a plain Control's gui_input at all.
-static func activate_focused(event: InputEvent, items: Array, handlers: Array) -> bool:
-	if not event.is_action_pressed(&"ui_accept"):
-		return false
-	for i: int in items.size():
-		if (items[i] as Control).has_focus():
-			(handlers[i] as Callable).call()
-			return true
-	return false
 
 
 # --- TABS --------------------------------------------------------------------

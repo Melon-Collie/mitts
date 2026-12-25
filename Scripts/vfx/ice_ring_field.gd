@@ -29,6 +29,15 @@ extends Node
 # sized past 5v5's ten so a roster change does not silently drop one. Kept in
 # lockstep with the array length declared in ice.gdshader.
 const MAX_RINGS: int = 12
+# The goalies who get a contact shadow; ActorSpawner puts each in as he spawns.
+const GOALIE_GROUP: StringName = &"goalies"
+# Ten skaters and the two goalies; ice.gdshader's contact array is this long.
+const MAX_CONTACTS: int = 12
+# Contact shadows: radius (m) past the body's own outline from overhead, so a
+# white jersey keeps a rim of shade against the sheet, and how dark the middle is.
+const SKATER_CONTACT_R: float = 1.0
+const GOALIE_CONTACT_R: float = 1.2
+const CONTACT_DARKNESS: float = 0.6
 # The pulse and the loose halo; ice.gdshader's cue arrays are this long.
 const MAX_CUES: int = 2
 
@@ -42,7 +51,9 @@ var _colors: PackedVector4Array = PackedVector4Array()
 # shader stacks the rest itself, so a skater at HIGH loft — three marks, one per
 # rung above flat — is still one entry.
 var _chevrons: PackedVector4Array = PackedVector4Array()
+var _contacts: PackedVector4Array = PackedVector4Array()
 var _skaters: SkaterGroupCache = SkaterGroupCache.new()
+var _goalies: SkaterGroupCache = SkaterGroupCache.new(GOALIE_GROUP)
 var _cues: PuckFollowCues = PuckFollowCues.new()
 var _cue_positions: PackedVector4Array = PackedVector4Array()
 var _cue_colors: PackedVector4Array = PackedVector4Array()
@@ -60,6 +71,7 @@ func _init() -> void:
 	_positions.resize(MAX_RINGS)
 	_colors.resize(MAX_RINGS)
 	_chevrons.resize(MAX_RINGS)
+	_contacts.resize(MAX_CONTACTS)
 	_cue_positions.resize(MAX_CUES)
 	_cue_colors.resize(MAX_CUES)
 
@@ -91,6 +103,7 @@ static func _linear_rgba(c: Color, alpha: float = MenuStyle.HUD_OPACITY) -> Vect
 func _process(delta: float) -> void:
 	if _material == null:
 		return
+	_push_contacts()
 	var count: int = 0
 	var chevron_count: int = 0
 	# Screen-down is a property of the CAMERA, not of any skater — every skater's
@@ -159,6 +172,29 @@ func _process(delta: float) -> void:
 	if not slapper_seen:
 		_material.set_shader_parameter(&"slapper_active", false)
 		_material.set_shader_parameter(&"slapper_arrow", false)
+
+
+# Not HUD, so a replay and a spectator see them too, and the Player Shadows
+# setting turns them off with the cast ones.
+func _push_contacts() -> void:
+	var n: int = 0
+	if SkaterShadows.enabled:
+		for node: Node in _skaters.live(get_tree()):
+			var skater: Skater = node as Skater
+			if skater == null or skater.is_ghost or not skater.visible or n >= MAX_CONTACTS:
+				continue
+			var at: Vector3 = skater.render_transform().origin
+			_contacts[n] = Vector4(at.x, at.z, SKATER_CONTACT_R, CONTACT_DARKNESS)
+			n += 1
+		for node: Node in _goalies.live(get_tree()):
+			var goalie: Goalie = node as Goalie
+			if goalie == null or not goalie.visible or n >= MAX_CONTACTS:
+				continue
+			var at: Vector3 = goalie.get_global_transform_interpolated().origin
+			_contacts[n] = Vector4(at.x, at.z, GOALIE_CONTACT_R, CONTACT_DARKNESS)
+			n += 1
+	_material.set_shader_parameter(&"contact_pos", _contacts)
+	_material.set_shader_parameter(&"contact_count", n)
 
 
 func on_phase_changed(phase: GamePhase.Phase) -> void:

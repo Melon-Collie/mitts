@@ -56,7 +56,8 @@ The reconnect reservation's timer stops with the tree.
   else, the HUD and `NetworkManager._process` included, is frozen. RPC handlers
   are not nodes and still run.
 - **The button is in `PauseMenu`**, so free play (which opens the `SideMenu`)
-  has none. Closing the menu does not resume.
+  has none. The host's Resume row lifts the pause too; closing the menu any other
+  way does not.
 
 ## Distribution
 

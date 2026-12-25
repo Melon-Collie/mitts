@@ -1,39 +1,34 @@
 class_name LobbySettingsPanel
 extends VBoxContainer
 
-# Compact match-settings section for the lobby. Renders eight rows
-# (Mode, Periods, Period Length, Overtime, Rules, Fighting, Bot Difficulty,
-# Goalie),
-# each with a label on the left and the control on the right, laid out as two
-# side-by-side row columns so the section stays shallow: the pace rules
-# (Mode / Periods / Period Length / Overtime) on the left, the OptionButton
-# trio (Rules, then Fighting, then the two host-local AI difficulty prefs) on
-# the right. Hosts
-# get editable controls; clients see them dimmed and disabled. The "MATCH"
-# header above this panel is rendered by LobbyManager so the same widget can
-# drop into either the lobby tray or a hypothetical pause-menu surface later.
+# The match's settings, a row each, for the lobby and for setting up a
+# tournament. Whoever may not change them gets the same rows dimmed.
 #
-# All eight rows are NETWORK-SYNCED for display — they emit settings_changed
-# and LobbyManager owns broadcasting them to clients. Bot Difficulty and
-# Goalie are additionally host-LOCAL persisted preferences: the AI is
-# host-simulated, so only the host's PlayerPrefs feed gameplay (GameManager
-# reads PlayerPrefs.bot_difficulty / goalie_difficulty at match start). Their
-# rows write straight to the host's PlayerPrefs + save on change; the synced
-# values exist purely so clients' dimmed dropdowns show the host's picks —
-# clients never write them to their own prefs.
+# In a lobby every value is synced for display: this emits settings_changed and
+# LobbyManager broadcasts it. The two difficulties are also the host's own saved
+# preferences, which is where the match reads them, so changing one saves it;
+# a client's panel only shows the host's.
 #
-# A tournament's panel (`for_tournament`) is the same rows without Overtime,
-# which an elimination game always has, and its difficulty rows are settings of
-# the tournament being set up: they leave the host's prefs alone.
+# A tournament's panel (`for_tournament`) has no Overtime row, which an
+# elimination game always has, and its difficulties belong to the tournament
+# being set up: they leave the preferences alone.
 
 signal settings_changed(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
 		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool)
+# The row the mouse or the pad came to.
+signal reached(row: OptionsRow)
 
-const _ROW_HEIGHT: int = 28
-const _PERIODS_MIN: int = 1
 const _PERIODS_MAX: int = 3
 const _DUR_MIN_MINUTES: int = 1
 const _DUR_MAX_MINUTES: int = 10
+const _LABEL_PX: float = 226.0
+const _CONTROL_PX: float = 330.0
+const _STEP_BUTTON := Vector2(60.0, 38.0)
+const _NOTE_SUFFIX: StringName = &"_NOTE"
+const _READ_ONLY_ALPHA: float = 0.6
+const _DIFFICULTY_KEYS: Array[StringName] = [
+	&"OPTIONS_DIFFICULTY_EASY", &"OPTIONS_DIFFICULTY_NORMAL", &"OPTIONS_DIFFICULTY_HARD",
+]
 
 var _num_periods: int
 var _period_duration: float
@@ -46,18 +41,20 @@ var _fighting: bool
 var _is_host: bool
 var _for_tournament: bool
 
-var _periods_value_label: Label = null
-var _dur_value_label: Label = null
-var _ot_check: CheckButton = null
-var _fighting_check: CheckButton = null
-var _rules_btn: OptionButton = null
-var _mode_btn: OptionButton = null
-var _bot_difficulty_btn: OptionButton = null
-var _goalie_difficulty_btn: OptionButton = null
-var _periods_minus: Button = null
-var _periods_plus: Button = null
-var _dur_minus: Button = null
-var _dur_plus: Button = null
+var _rows: Array[OptionsRow] = []
+var _lit_row: OptionsRow = null
+var _mark: Color = MenuStyle.TEAL
+
+var _mode: PickStrip = null
+var _periods: PickStrip = null
+var _length_value: Label = null
+var _shorter: Button = null
+var _longer: Button = null
+var _overtime: OnOffSwitch = null
+var _rules: PickStrip = null
+var _fighting_switch: OnOffSwitch = null
+var _bots: PickStrip = null
+var _goalies: PickStrip = null
 
 
 func _init(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, is_host: bool,
@@ -66,18 +63,12 @@ func _init(num_periods: int, period_duration: float, ot_enabled: bool, rule_set:
 		goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL,
 		fighting: bool = GameRules.FIGHTING_ENABLED,
 		for_tournament: bool = false) -> void:
-	_num_periods = num_periods
-	_period_duration = period_duration
-	_ot_enabled = ot_enabled
-	_rule_set = rule_set
-	_team_size = team_size
-	_bot_difficulty = bot_difficulty
-	_goalie_difficulty = goalie_difficulty
-	_fighting = fighting
 	_is_host = is_host
 	_for_tournament = for_tournament
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override(&"separation", 3)
 	_build()
+	apply_settings(num_periods, period_duration, ot_enabled, rule_set, team_size, bot_difficulty,
+			goalie_difficulty, fighting)
 
 
 func apply_settings(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
@@ -93,296 +84,174 @@ func apply_settings(num_periods: int, period_duration: float, ot_enabled: bool, 
 	_bot_difficulty = bot_difficulty
 	_goalie_difficulty = goalie_difficulty
 	_fighting = fighting
-	_periods_value_label.text = str(_num_periods)
-	_dur_value_label.text = "%d min" % int(_period_duration / 60.0)
-	_ot_check.set_pressed_no_signal(_ot_enabled)
-	_fighting_check.set_pressed_no_signal(_fighting)
-	_rules_btn.select(_rule_set)
-	_mode_btn.select(maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0))
-	_bot_difficulty_btn.select(_bot_difficulty)
-	_goalie_difficulty_btn.select(_goalie_difficulty)
-	_update_stepper_enabled()
+	_mode.select(maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0))
+	_periods.select(_num_periods - 1)
+	_show_length()
+	if _overtime != null:
+		_overtime.set_pressed_no_signal(_ot_enabled)
+	_rules.select(_rule_set)
+	_fighting_switch.set_pressed_no_signal(_fighting)
+	_bots.select(_bot_difficulty)
+	_goalies.select(_goalie_difficulty)
 
 
-# ── Build helpers ────────────────────────────────────────────────────────────
+static func difficulty_name(difficulty: int) -> String:
+	return TranslationServer.translate(_DIFFICULTY_KEYS[difficulty])
+
+
+func rows() -> Array[OptionsRow]:
+	return _rows
+
+
+# The color of the lit row's edge.
+func set_mark(mark: Color) -> void:
+	_mark = mark
+	_light(_lit_row if _lit_row != null else _rows[0])
+
+
+# ── Rows ─────────────────────────────────────────────────────────────────────
 
 func _build() -> void:
-	# Two side-by-side row columns (see class doc). Rows below append to
-	# `left` or `right` instead of directly to self.
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 24)
-	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(cols)
-	var left := _row_column()
-	cols.add_child(left)
-	var right := _row_column()
-	cols.add_child(right)
-
-	# Row 0 (left): Mode (team size — 3v3 / 5v5). Network-synced match rule
-	# like Rules; latched at puck drop into GameStateMachine.team_size.
-	var m_row := _row("Mode")
-	_mode_btn = OptionButton.new()
-	_mode_btn.custom_minimum_size = Vector2(120, 28)
-	_mode_btn.add_theme_font_size_override("font_size", 13)
-	for i: int in range(GameRules.TEAM_SIZE_NAMES.size()):
-		_mode_btn.add_item(GameRules.TEAM_SIZE_NAMES[i], i)
-	_mode_btn.select(maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0))
-	SoundManager.wire_button(_mode_btn)
-	_mode_btn.disabled = not _is_host
-	if _is_host:
-		_mode_btn.item_selected.connect(_on_mode_selected)
-	else:
-		_mode_btn.modulate = Color(1, 1, 1, 0.5)
-	m_row.add_child(_mode_btn)
-	left.add_child(m_row)
-
-	# Row 1 (left): Periods
-	var p_row := _row("Periods")
-	_periods_minus = _stepper_btn("-")
-	_periods_value_label = _value_label(str(_num_periods))
-	_periods_plus = _stepper_btn("+")
-	if _is_host:
-		_periods_minus.pressed.connect(_on_periods_minus)
-		_periods_plus.pressed.connect(_on_periods_plus)
-	p_row.add_child(_periods_value_label)
-	p_row.add_child(_periods_minus)
-	p_row.add_child(_periods_plus)
-	left.add_child(p_row)
-
-	# Row 2 (left): Period Length
-	var d_row := _row("Period Length")
-	_dur_minus = _stepper_btn("-")
-	var dur_min: int = int(_period_duration / 60.0)
-	_dur_value_label = _value_label("%d min" % dur_min)
-	_dur_plus = _stepper_btn("+")
-	if _is_host:
-		_dur_minus.pressed.connect(_on_dur_minus)
-		_dur_plus.pressed.connect(_on_dur_plus)
-	d_row.add_child(_dur_value_label)
-	d_row.add_child(_dur_minus)
-	d_row.add_child(_dur_plus)
-	left.add_child(d_row)
-
-	# Row 3 (left): Overtime
-	var ot_row := _row("Overtime")
-	_ot_check = CheckButton.new()
-	_ot_check.set_pressed_no_signal(_ot_enabled)
-	_ot_check.size_flags_horizontal = Control.SIZE_SHRINK_END
-	SoundManager.wire_button(_ot_check)
-	_ot_check.disabled = not _is_host
-	if _is_host:
-		_ot_check.toggled.connect(_on_ot_toggled)
-	else:
-		_ot_check.modulate = Color(1, 1, 1, 0.5)
-	ot_row.add_child(_ot_check)
-	ot_row.visible = not _for_tournament
-	left.add_child(ot_row)
-
-	# Row 4 (right): Rules
-	var r_row := _row("Rules")
-	_rules_btn = OptionButton.new()
-	_rules_btn.custom_minimum_size = Vector2(120, 28)
-	_rules_btn.add_theme_font_size_override("font_size", 13)
-	for i: int in range(GameRules.RULE_SET_NAMES.size()):
-		_rules_btn.add_item(GameRules.RULE_SET_NAMES[i], i)
-	_rules_btn.select(_rule_set)
-	SoundManager.wire_button(_rules_btn)
-	_rules_btn.disabled = not _is_host
-	if _is_host:
-		_rules_btn.item_selected.connect(_on_rule_set_selected)
-	else:
-		_rules_btn.modulate = Color(1, 1, 1, 0.5)
-	r_row.add_child(_rules_btn)
-	right.add_child(r_row)
-
-	# Row 5 (right): Fighting. A match rule like Rules; FightRules.allowed
-	# reads it with the rule set, so the OFF set fights no matter what this says.
-	var f_row := _row(tr("LOBBY_FIGHTING"))
-	_fighting_check = CheckButton.new()
-	_fighting_check.set_pressed_no_signal(_fighting)
-	_fighting_check.size_flags_horizontal = Control.SIZE_SHRINK_END
-	SoundManager.wire_button(_fighting_check)
-	_fighting_check.disabled = not _is_host
-	if _is_host:
-		_fighting_check.toggled.connect(_on_fighting_toggled)
-	else:
-		_fighting_check.modulate = Color(1, 1, 1, 0.5)
-	f_row.add_child(_fighting_check)
-	right.add_child(f_row)
-
-	# Row 6 (right): Bot Difficulty. Host-local persisted preference that is
-	# also synced for client display (see class doc). Host-gated like Rules.
-	var b_row := _row("Bot Difficulty")
-	_bot_difficulty_btn = OptionButton.new()
-	_bot_difficulty_btn.custom_minimum_size = Vector2(120, 28)
-	_bot_difficulty_btn.add_theme_font_size_override("font_size", 13)
-	for i: int in range(PlayerPrefs.BOT_DIFFICULTY_LABELS.size()):
-		_bot_difficulty_btn.add_item(PlayerPrefs.BOT_DIFFICULTY_LABELS[i], i)
-	_bot_difficulty_btn.select(_bot_difficulty)
-	SoundManager.wire_button(_bot_difficulty_btn)
-	_bot_difficulty_btn.disabled = not _is_host
-	if _is_host:
-		_bot_difficulty_btn.item_selected.connect(_on_bot_difficulty_selected)
-	else:
-		_bot_difficulty_btn.modulate = Color(1, 1, 1, 0.5)
-	b_row.add_child(_bot_difficulty_btn)
-	right.add_child(b_row)
-
-	# Row 7 (right): Goalie Difficulty. Host-local persisted preference like
-	# Bot Difficulty, synced the same way so clients see the host's pick.
-	var g_row := _row("Goalie")
-	_goalie_difficulty_btn = OptionButton.new()
-	_goalie_difficulty_btn.custom_minimum_size = Vector2(120, 28)
-	_goalie_difficulty_btn.add_theme_font_size_override("font_size", 13)
-	for i: int in range(PlayerPrefs.GOALIE_DIFFICULTY_LABELS.size()):
-		_goalie_difficulty_btn.add_item(PlayerPrefs.GOALIE_DIFFICULTY_LABELS[i], i)
-	_goalie_difficulty_btn.select(_goalie_difficulty)
-	SoundManager.wire_button(_goalie_difficulty_btn)
-	_goalie_difficulty_btn.disabled = not _is_host
-	if _is_host:
-		_goalie_difficulty_btn.item_selected.connect(_on_goalie_difficulty_selected)
-	else:
-		_goalie_difficulty_btn.modulate = Color(1, 1, 1, 0.5)
-	g_row.add_child(_goalie_difficulty_btn)
-	right.add_child(g_row)
-
-	_update_stepper_enabled()
+	_mode = _add_picks(&"LOBBY_MODE", GameRules.TEAM_SIZE_NAMES, _on_mode_picked)
+	var counts: Array[String] = []
+	for count: int in range(1, _PERIODS_MAX + 1):
+		counts.append(str(count))
+	_periods = _add_picks(&"LOBBY_PERIODS", counts, _on_periods_picked)
+	_add_row(&"LOBBY_PERIOD_LENGTH", _build_length())
+	if not _for_tournament:
+		_overtime = _add_switch(&"LOBBY_OVERTIME", _on_overtime_toggled)
+	_rules = _add_picks(&"LOBBY_RULES", [tr(&"OPTIONS_OFF").to_upper(),
+			GameRules.RULE_SET_NAMES[GameRules.RuleSet.ARCADE].to_upper(),
+			GameRules.RULE_SET_NAMES[GameRules.RuleSet.NHL]], _on_rules_picked)
+	_fighting_switch = _add_switch(&"LOBBY_FIGHTING", _on_fighting_toggled)
+	var levels: Array[String] = []
+	for key: StringName in _DIFFICULTY_KEYS:
+		levels.append(tr(key).to_upper())
+	_bots = _add_picks(&"LOBBY_BOTS", levels, _on_bot_difficulty_picked)
+	_goalies = _add_picks(&"LOBBY_GOALIES", levels, _on_goalie_difficulty_picked)
 
 
-# One of the two row columns _build lays rows into.
-func _row_column() -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return col
-
-
-func _row(label_text: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.custom_minimum_size = Vector2(0, _ROW_HEIGHT)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var lbl := Label.new()
-	lbl.text = label_text
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(lbl)
-
-	return row
-
-
-func _stepper_btn(text: String) -> Button:
-	var btn := Button.new()
-	btn.text = text
-	btn.custom_minimum_size = Vector2(24, 24)
-	btn.add_theme_font_size_override("font_size", 14)
-	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	SoundManager.wire_button(btn)
+func _add_row(key: StringName, control: Control) -> void:
 	if not _is_host:
-		btn.disabled = true
-		btn.modulate = Color(1, 1, 1, 0.5)
+		control.modulate.a = _READ_ONLY_ALPHA
+		for node: Node in [control] + control.get_children():
+			if node is Button:
+				(node as Button).disabled = true
+	var row := OptionsRow.new(tr(key), tr(key + _NOTE_SUFFIX), control,
+			OptionsRow.Impact.UNRATED, _LABEL_PX)
+	row.reached.connect(_on_row_reached)
+	_rows.append(row)
+	add_child(row)
+
+
+func _add_picks(key: StringName, titles: Array[String], on_picked: Callable) -> PickStrip:
+	var strip := PickStrip.new(titles, _CONTROL_PX)
+	strip.picked.connect(on_picked)
+	_add_row(key, strip)
+	return strip
+
+
+func _add_switch(key: StringName, on_toggled: Callable) -> OnOffSwitch:
+	var toggle := OnOffSwitch.new(false)
+	toggle.toggled.connect(on_toggled)
+	_add_row(key, toggle)
+	return toggle
+
+
+func _build_length() -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.custom_minimum_size.x = _CONTROL_PX
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_shorter = _step_button("−", -1)
+	line.add_child(_shorter)
+	_length_value = LobbyRosterRow.label(24, MenuStyle.TEXT_BODY, MenuStyle.DISPLAY_FONT)
+	_length_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_length_value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(_length_value)
+	_longer = _step_button("+", 1)
+	line.add_child(_longer)
+	return line
+
+
+func _step_button(sign_text: String, step: int) -> Button:
+	var btn := Button.new()
+	btn.text = sign_text
+	btn.custom_minimum_size = _STEP_BUTTON
+	btn.add_theme_font_size_override(&"font_size", 20)
+	MenuStyle.apply_focus_ring(btn)
+	SoundManager.wire_button(btn)
+	btn.pressed.connect(_on_length_stepped.bind(step))
 	return btn
 
 
-func _value_label(text: String) -> Label:
-	var lbl := Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 14)
-	lbl.add_theme_color_override("font_color", MenuStyle.TEXT_TITLE)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.custom_minimum_size = Vector2(60, 0)
-	return lbl
+func _minutes() -> int:
+	return int(_period_duration / 60.0)
 
 
-# Disable the +/- buttons at the range edges so the host can't step out of
-# bounds. Re-enabled when a step away from the edge brings the value back
-# into the interior. Skipped entirely on clients (everything's disabled).
-func _update_stepper_enabled() -> void:
-	if not _is_host:
-		return
-	if _periods_minus != null:
-		_periods_minus.disabled = _num_periods <= _PERIODS_MIN
-	if _periods_plus != null:
-		_periods_plus.disabled = _num_periods >= _PERIODS_MAX
-	if _dur_minus != null:
-		_dur_minus.disabled = int(_period_duration / 60.0) <= _DUR_MIN_MINUTES
-	if _dur_plus != null:
-		_dur_plus.disabled = int(_period_duration / 60.0) >= _DUR_MAX_MINUTES
+func _show_length() -> void:
+	_length_value.text = tr(&"LOBBY_MINUTES") % _minutes()
+	if _is_host:
+		_shorter.disabled = _minutes() <= _DUR_MIN_MINUTES
+		_longer.disabled = _minutes() >= _DUR_MAX_MINUTES
 
 
-# ── Change handlers ─────────────────────────────────────────────────────────
+func _light(row: OptionsRow) -> void:
+	if _lit_row != null and _lit_row != row:
+		_lit_row.set_lit(false, _mark)
+	_lit_row = row
+	row.set_lit(true, _mark)
 
-func _on_periods_minus() -> void:
-	_num_periods = clampi(_num_periods - 1, _PERIODS_MIN, _PERIODS_MAX)
-	_periods_value_label.text = str(_num_periods)
-	_update_stepper_enabled()
+
+# ── Changes ──────────────────────────────────────────────────────────────────
+
+func _on_row_reached(row: OptionsRow) -> void:
+	_light(row)
+	reached.emit(row)
+
+
+func _on_mode_picked(index: int) -> void:
+	_team_size = GameRules.TEAM_SIZE_OPTIONS[index]
 	_emit_settings()
 
 
-func _on_periods_plus() -> void:
-	_num_periods = clampi(_num_periods + 1, _PERIODS_MIN, _PERIODS_MAX)
-	_periods_value_label.text = str(_num_periods)
-	_update_stepper_enabled()
+func _on_periods_picked(index: int) -> void:
+	_num_periods = index + 1
 	_emit_settings()
 
 
-func _on_dur_minus() -> void:
-	var dur_min: int = clampi(int(_period_duration / 60.0) - 1, _DUR_MIN_MINUTES, _DUR_MAX_MINUTES)
-	_period_duration = dur_min * 60.0
-	_dur_value_label.text = "%d min" % dur_min
-	_update_stepper_enabled()
+func _on_length_stepped(step: int) -> void:
+	_period_duration = clampi(_minutes() + step, _DUR_MIN_MINUTES, _DUR_MAX_MINUTES) * 60.0
+	_show_length()
 	_emit_settings()
 
 
-func _on_dur_plus() -> void:
-	var dur_min: int = clampi(int(_period_duration / 60.0) + 1, _DUR_MIN_MINUTES, _DUR_MAX_MINUTES)
-	_period_duration = dur_min * 60.0
-	_dur_value_label.text = "%d min" % dur_min
-	_update_stepper_enabled()
+func _on_overtime_toggled(on: bool) -> void:
+	_ot_enabled = on
 	_emit_settings()
 
 
-func _on_ot_toggled(pressed: bool) -> void:
-	_ot_enabled = pressed
+func _on_rules_picked(index: int) -> void:
+	_rule_set = index
 	_emit_settings()
 
 
-func _on_fighting_toggled(pressed: bool) -> void:
-	_fighting = pressed
+func _on_fighting_toggled(on: bool) -> void:
+	_fighting = on
 	_emit_settings()
 
 
-func _on_rule_set_selected(idx: int) -> void:
-	_rule_set = idx
-	_emit_settings()
-
-
-func _on_mode_selected(idx: int) -> void:
-	_team_size = GameRules.TEAM_SIZE_OPTIONS[clampi(idx, 0, GameRules.TEAM_SIZE_OPTIONS.size() - 1)]
-	_emit_settings()
-
-
-# Host-local preference, persisted immediately (GameManager reads
-# PlayerPrefs.bot_difficulty at match start) — and emitted through
-# settings_changed so clients' dimmed dropdowns mirror the pick (see class doc).
-func _on_bot_difficulty_selected(idx: int) -> void:
-	_bot_difficulty = idx
+func _on_bot_difficulty_picked(index: int) -> void:
+	_bot_difficulty = index
 	if not _for_tournament:
-		PlayerPrefs.bot_difficulty = idx
+		PlayerPrefs.bot_difficulty = index
 		PlayerPrefs.save()
 	_emit_settings()
 
 
-# Host-local preference, persisted immediately (GameManager reads
-# PlayerPrefs.goalie_difficulty at match start) — synced like Bot Difficulty.
-func _on_goalie_difficulty_selected(idx: int) -> void:
-	_goalie_difficulty = idx
+func _on_goalie_difficulty_picked(index: int) -> void:
+	_goalie_difficulty = index
 	if not _for_tournament:
-		PlayerPrefs.goalie_difficulty = idx
+		PlayerPrefs.goalie_difficulty = index
 		PlayerPrefs.save()
 	_emit_settings()
 
