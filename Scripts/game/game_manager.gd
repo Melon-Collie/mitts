@@ -4973,7 +4973,8 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 		return
 	# Player → spectator: any peer requesting a spectator slot.
 	if new_team_id == GameRules.SPECTATOR_TEAM_ID:
-		_demote_player_to_spectator(peer_id)
+		if _may_change_seats(peer_id, false):
+			_demote_player_to_spectator(peer_id)
 		return
 	# Spectator → player: peer is in the spectator set, requesting a player slot.
 	# `try_swap_slot` won't validate this because the peer isn't in
