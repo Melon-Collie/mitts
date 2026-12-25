@@ -845,7 +845,7 @@ func test_in_the_zone_the_keep_discounts_the_shot() -> void:
 func _fresh_entry_keeper_ctx() -> RoleContext:
 	var ctx := _make_ctx(Vector3(0, 0, -9))
 	var g := GoalieNetworkState.new()
-	g.position_z = -GameRules.GOAL_LINE_Z - 2.0
+	g.position_z = -GameRules.GOAL_LINE_Z + 2.0
 	_place_keeper(ctx, g)
 	return ctx
 

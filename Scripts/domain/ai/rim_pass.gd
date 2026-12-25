@@ -62,6 +62,9 @@ static var _opp_raced: Array[bool] = []
 static var _opp_positions: Array[Vector3] = []
 static var _opp_vels: Array[Vector3] = []
 static var _opp_caps: Array[AISkaterCaps] = []
+static var _keeper := Vector3.INF
+static var _keeper_goal := Vector3.ZERO
+static var _rushers: KeeperTrip.Bodies = null
 
 
 static func _ensure_scratch() -> void:
@@ -88,16 +91,22 @@ static func _ensure_scratch() -> void:
 # the passer is nowhere near the boards). A launch survives only if no leg of its
 # path runs through a net or across our own slot (`own_goal_z`), which the puck
 # walk itself does not model. `opp_*` are index-matched; caps may be null (league default).
-# Their keeper plays no rim behind his net, so he is not in the race.
+# Their keeper at `keeper` (INF: none), in the net at `keeper_goal`, is in the
+# race for one going round behind him, against `rushers` (our side, in his
+# net's frame).
 static func build(from: Vector3, max_pace: float, own_goal_z: float,
 		opp_positions: Array[Vector3], opp_vels: Array[Vector3],
-		opp_caps: Array[AISkaterCaps]) -> int:
+		opp_caps: Array[AISkaterCaps], keeper: Vector3 = Vector3.INF,
+		keeper_goal: Vector3 = Vector3.ZERO, rushers: KeeperTrip.Bodies = null) -> int:
 	_ensure_scratch()
 	count = 0
 	origin = Vector3(from.x, 0.0, from.z)
 	_opp_positions = opp_positions
 	_opp_vels = opp_vels
 	_opp_caps = opp_caps
+	_keeper = keeper
+	_keeper_goal = keeper_goal
+	_rushers = rushers
 	if AICarrySpace.board_gap_m(origin) > BANK_MAX_M:
 		return 0
 	var o2 := Vector2(origin.x, origin.z)
@@ -255,6 +264,8 @@ static func _race_opponents(k: int, opp_positions: Array[Vector3],
 						AILoosePuckChase.race_reach(caps), true, true))
 		if t < best:
 			best = t
+	if _keeper.is_finite():
+		best = minf(best, AIGoalieModel.stops_behind_net_s(path, origin, STEP_DT, _keeper, _keeper_goal, _rushers))
 	opp_t[k] = best if best < float(STEPS) * STEP_DT else INF
 	opp_meet[k] = meet_point(k, best) if opp_t[k] < INF else Vector3.INF
 

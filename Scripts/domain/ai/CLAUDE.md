@@ -1544,8 +1544,9 @@ reaches back into what remains.
     that share of the measured odds and is otherwise a shot at him set on the
     receiver (`AIShotOdds._travel_share`), so a drop pass straight back, which
     asks none, is not priced as a pass across his crease (live, a one-timer off
-    it scores 2 of 72 aims against 30 off a feed from 3 m across). Outside
-    `AIGoalieModel.GOALIE_HOME_M` the net is empty.
+    it scores 2 of 72 aims against 30 off a feed from 3 m across). With him
+    out of it (`AIGoalieModel.is_home`: past `GOALIE_HOME_M`, or behind his goal
+    line playing the puck) the net is empty.
   - **Odds are at one placement scatter** (`REFERENCE_SPREAD_RAD`): a property
     of the chance, not the shooter (a wobblier tier misses more of the same
     shots). It is an angle, so along the goal line it widens with the range
@@ -1920,8 +1921,8 @@ reaches back into what remains.
   one that gets by him dies sooner. The walk is the chase election's own, so the
   receiver a rim is priced to reach is the one the election will send to it. The
   LANE is a race along that path in `arrival_race`'s contest band — the
-  receiver against the soonest opponent. Their keeper plays no rim behind his
-  net, so he is not in it. Arrivals over the receiver's catch threshold are
+  receiver against the soonest opponent, their keeper among them for one going
+  round behind his net (`AIGoalieModel.stops_behind_net_s`). Arrivals over the receiver's catch threshold are
   dropped. Zone rules mirror the straight feed's. Under NHL rules
   a rim that gets by our receiver, or that their man reaches first, goes on down
   its path: from our half and across their goal line before their soonest man

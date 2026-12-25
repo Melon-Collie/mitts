@@ -122,9 +122,35 @@ static func goalie_push_progress(need: float, move_time: float) -> float:
 
 
 # How far (m) from the net mouth a keeper still counts as HOME — the crease
-# depth plus a stride. Beyond it (pulled, or out playing the puck) the net is
-# empty to a shot.
+# depth plus a stride — and how far behind his goal line: his skates' length
+# back in it on a post. Beyond either (pulled, or out playing the puck) the net
+# is empty to a shot.
 const GOALIE_HOME_M: float = 3.0
+const GOALIE_HOME_BEHIND_M: float = 0.4
+
+
+static func is_home(keeper: Vector3, goal: Vector3) -> bool:
+	return Vector2(keeper.x - goal.x, keeper.z - goal.z).length() < GOALIE_HOME_M \
+			and (keeper.z - goal.z) * signf(goal.z) < GOALIE_HOME_BEHIND_M
+
+
+# When a keeper at `keeper` first stops behind his net (at `goal`) a puck going
+# along `path` (from `origin`, a sample every `step_s`) with `rushers` after it
+# (in the net's frame), as KeeperTrip prices his trip; INF when he leaves it.
+static func stops_behind_net_s(path: Array[Vector3], origin: Vector3, step_s: float, keeper: Vector3,
+		goal: Vector3, rushers: KeeperTrip.Bodies) -> float:
+	var out: float = signf(goal.z)
+	var from := Vector2(keeper.x - goal.x, (keeper.z - goal.z) * out)
+	var was: float = origin.x
+	for i: int in path.size():
+		var p: Vector3 = path[i]
+		var at := Vector2(p.x - goal.x, (p.z - goal.z) * out)
+		var t: float = float(i + 1) * step_s
+		if at.y > 0.0 and p.y <= GameRules.PUCK_AIRBORNE_HEIGHT_M \
+				and KeeperTrip.would_stop(from, at, -1.0 if p.x < was else 1.0, t, rushers, goalie_leg_delay_s):
+			return t
+		was = p.x
+	return INF
 
 # Shadow half-width used by AIShotAim.compute_open_net_aim for the lane-check
 # aim point — picks a point past the goalie for the lane segment check.

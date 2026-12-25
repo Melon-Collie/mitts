@@ -213,8 +213,7 @@ static func _blade_late_to_path(release: Vector3, hx: float, hz: float, speed: f
 
 # An unknown keeper reads as home, as AIShotValue reads him.
 static func _keeper_home(goalie_pos: Vector3, attacking_goal: Vector3) -> bool:
-	return not goalie_pos.is_finite() or Vector2(goalie_pos.x - attacking_goal.x,
-			goalie_pos.z - attacking_goal.z).length() <= AIGoalieModel.GOALIE_HOME_M
+	return not goalie_pos.is_finite() or AIGoalieModel.is_home(goalie_pos, attacking_goal)
 
 
 # ── The rebound ──────────────────────────────────────────────────────────────
@@ -433,11 +432,6 @@ static func first_arrival(target: Vector3, chasers: Array[Vector3],
 				vels[i] if has_vels else Vector3.ZERO))
 	return best
 
-
-# How far (m) from the net mouth the goalie still counts as HOME for the shot
-# skips its readers make outside the zone; beyond it a direct shot must be
-# priced from anywhere on the rink.
-const THREAT_GOALIE_HOME_M: float = AIGoalieModel.GOALIE_HOME_M
 
 # ── Transition-exposure: the counter-rush cost (5v5-gated at the caller) ─────
 # The turnover cost prices possession AT the loss point

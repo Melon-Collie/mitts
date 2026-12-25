@@ -35,7 +35,8 @@ old one's place.
 | `keeper_poke.gd` | the poke check: whether a carrier of theirs driving at him (closing at `DRIVING_M_S` on a line inside his reach) has the puck out in front of his body, in front of his goal line, where his blade can lie on it, flat on the ice, where his read says it will be when the stick gets there at his blocker speed (`plan`); the blade sent on after it from where it is, under way (`track`); where the blade's centre is sent so the blade lies on it, the stick pivoting on its heel to his hand (`aim`) |
 | `keeper_clear.gd` | clearing a puck at his feet: whether an opponent gets a stick on it before his glove would land on it (`KeeperFetch.their_time`, his read the margin) and the stick gets there first, the blade sent as the poke's and turned toe forward as far as it takes to lie flat on it; the corner it goes to, away from that opponent, out its own side beside a post or against one coming head on, never toward his goal line (`clear_way`), and never through his own body (`_clear_of_him`) |
 | `keeper_screen.gd` | looking round a screen: from his spot, a body on his sightline to the puck (`GoalieScreenRules.hides`) stepped round across that line by the least step that sees past it, no further than half his chest (`STEP_MAX_M`); his eyes' height standing and in the low ready, his mask as the stances hold it (`eye_height`) |
-| `keeper_fetch.gd` | going for a loose puck: one a push from him (in front, or beside the post below the goal line, never behind the cage), skated to where his glove lands on it, stopping short of his blade's reach, when no opponent at full sprint gets a stick on it before he is down on it, his read as the margin to set out |
+| `keeper_fetch.gd` | going for a loose puck in front of him, when nobody on his side is on it first: one a push from him (or beside the post below the goal line, never behind the cage) on winning the race to it, one further out, inside the dots, only when an opponent is about to be on it, striding; a sliding one met on its way; skated to where his glove lands on it, stopping short of his blade's reach, when no opponent at full sprint gets a stick on it before he is down on it, his read as the margin to set out |
+| `keeper_trip.gd` | going out behind his net to play the puck: whether a rim or a puck lying there is one he can be set for and home again from (`would_stop` is the same trip priced for the bots), the way round the cage, where he stands and lays his blade, and whether a stopped puck is left or sent round the boards |
 | `keeper_reach.gd` | reaching for a puck a carrier has wide of him before it is shot: whether the pad on the puck's side driven out along the ice (the butterfly extension) shows the puck less of the low net than the butterfly he is in, the lines the puck has along the ice and up to his pads' height counted against each shape as it would lie where he is; nothing counted while the lines to both posts cross inside his pads' ends; none where the leg reached out would lie through a post where he is; out, held while it shuts no fewer |
 | `keeper_pad_out.gd` | that pad out, laid over what his legs are doing on his knees (the butterfly at rest, a scoot, a slide or a rotation it leads): the extension's leg and the body that goes with it, out over the drop's time and back as quick; taken into the pose a save cuts in from |
 | `keeper_knee_shuffle.gd` | his knee shuffle's steps, laid over the butterfly while he scoots across (`KeeperKneeShuffle`): the pad on the side he goes lifted off the ice and set down a stride on, the other closed up after it, his hips rocking onto whichever knee is down; paced by how far he has gone, so a knee that is down does not slide; only his own sideways travel steps, and not with a pad out |
@@ -332,13 +333,33 @@ never in (`GoalieSaveRules.keep_out_of_own_net`, on the puck's host tick), and
 one his moving gear ends up overlapping is put back out across or in front,
 never behind (`eject_out_of_own_net`). A puck already sliding at his net, or a
 shot, comes off him as the contact sends it, in off a pad included.
-One a push away that he wins the race to (`KeeperFetch`) he skates to, square
-to it, stopping short of it past his blade's reach (`COVER_AHEAD_M`), and once
-he has stopped on his spot covers the same way: a loose puck
-beside the post below the goal line with nobody near it is his, not left
-lying there. The race prices every opponent at full sprint from the first
-instant, his stick's length short of it, and he sets out only with his read
-to spare.
+A loose puck in front of him is his D's first (`KeeperFetch`): one a teammate
+gets to before an opponent he leaves, however near. One nobody on his side
+has, a push away, he skates to when he wins the race to it, square to it,
+stopping short of it past his blade's reach (`COVER_AHEAD_M`), and once he has
+stopped on his spot covers the same way: a loose puck beside the post below
+the goal line with nobody near it is his, not left lying there. Further out, as
+far as the dots, is an emergency: only a puck an opponent is about to be on
+(`KeeperTrip.NOBODY_NEAR_S`) and he still beats them to, and he strides for it
+(`KeeperGlide.stride`). A puck sliding on he meets on its way. The race prices
+every opponent at full sprint from the first instant, his stick's length short
+of it, and he sets out only with his read to spare.
+**Behind his net** (`KeeperTrip`, `KeeperController._go_behind_the_net`) he
+stops a rim or a dump-in of theirs. He goes when he can be set on the boards,
+inside the trapezoid, before the puck is there, with nobody of either side on it
+sooner, and be home before the first of them could have it out of there and
+shot; so a rim too hard, or a forechecker on its heels, keeps him in his net. A
+teammate's rim is a pass and goes by him, and under NHL rules so does a puck
+from beyond the red line, which his touch would wave the icing off. The
+trapezoid holds in every rule set. He strides round the cage, stands past the
+puck turned in toward the boards, his blade on the ice on its line, and it dies
+there (`Puck.apply_goalie_stop`). With nobody near, or a teammate on it before
+them, he leaves it; else he sends it round the boards away from the nearest of
+them. A puck lying back there he goes for only when one of theirs is coming
+for it. While he is out the brain, the fetch, the poke check and the cover rest;
+once he is in front of his goal line again they have him back. He goes on with
+the trip once set out while the puck still comes by where he meets it, and turns
+for home the look somebody else has it.
 A shot into his chest (`KeeperController._chest_contact`, through
 `Goalie.chest_contact`) is caught there at
 the logo when his nearer hand closes on it before what the foam leaves of its
@@ -439,7 +460,7 @@ his chest and a hard one coming off it, a catch on the move freezing
 him where he made it, a loose puck beside the post gone for and covered
 with nobody near it and left with a stick nearer it, a puck at his feet covered or, poked away first, escaping, one popped up off a save covered only once it lands, a shot lobbed from the far end into his low corner met on its line, and a
 client posed from his state through the wire with every save box where the
-host's is. `test_keeper_fetch.gd` holds the race, the cage and the push's reach. `test_keeper_chest_trap.gd` holds the logo and the hands closing in time. `test_keeper_look.gd` holds the look: his face onto the puck in every stance,
+host's is. `test_keeper_fetch.gd` holds the race, the cage, his teammates' pucks and the emergency. `test_keeper_trip.gd` holds which pucks behind his net are his, the way round the cage and what becomes of a stopped one, and `tests/unit/controllers/test_keeper_plays_the_puck_out_of_his_net.gd` the live keeper stopping a rim, leaving or sending it, home again, and covering a puck in the slot. `test_keeper_chest_trap.gd` holds the logo and the hands closing in time. `test_keeper_look.gd` holds the look: his face onto the puck in every stance,
 no faster than a head turns, held at the neck's limit, a puck behind him
 looked back at over one shoulder with the trunk, and the stance left
 as it is for a puck straight ahead. `test_keeper_pose_codec.gd` holds the pose on the wire: every

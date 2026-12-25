@@ -640,3 +640,9 @@ here whenever you bump, in the same format.
 #      a one-timer (KeeperPositioning.crossing) and how much later he reads a
 #      shot released as he goes across (KeeperShotRead._unset_s). An older
 #      build decodes the block out of step; mixed builds must be refused.
+# v117: the keeper's wire set (KeeperWireTail) grows by his trip out of his net
+#      to play the puck (KeeperTrip), his stride (KeeperGlide) and who played
+#      the puck last and from how far out. A v116 client would read a blob of
+#      the wrong length, so mixed builds must be refused. Replay FORMAT_VERSION
+#      unchanged: a replay poses him from the goalie block, which no field of
+#      this changes.

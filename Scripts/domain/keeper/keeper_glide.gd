@@ -52,6 +52,12 @@ const CUT_HEEL_RAD: float = KeeperFootwork.C_CUT_HEEL_OUT_RAD
 # A skate left out when he stops driving comes back in at least this fast: the
 # footwork's push leg coming back under him.
 const RETURN_S: float = KeeperFootwork.RECOVER_S
+# Striding, out of his net to play a puck: skating the way he faces, as any
+# skater does, his top speed in his gear (a feel value, well under a skater's
+# DEFAULT_SKATER_MAX_SPEED_M_S); and how much longer such a stride is than a
+# C-cut's stroke at that speed.
+const STRIDE_M_S: float = 6.0
+const STRIDE_LONGER: float = 2.0
 
 var t_push_speed: float = GameRules.DEFAULT_GOALIE_T_PUSH_SPEED_M_S
 var c_cut_speed: float = GameRules.DEFAULT_GOALIE_DEPTH_SPEED_M_S
@@ -61,6 +67,8 @@ var accel: float = GameRules.DEFAULT_GOALIE_LATERAL_ACCEL_M_S2
 var x: float = 0.0
 var z: float = 0.0
 var velocity := Vector2.ZERO
+# Whether he strides forward (`STRIDE_M_S`) rather than C-cuts.
+var stride: bool = false
 
 # How far through its stroke the stroking skate is (0 at rest under him), the
 # strokes taken, which way he last went in his own frame (+x his blocker side),
@@ -79,6 +87,9 @@ var _brake: float = 0.0
 var _turn: float = 0.0
 # Whether a stroke is under way, gaining him speed until it has what it was for.
 var _stroking: bool = false
+# How fast he may go forward: a stride's speed while striding, let down on his
+# edges after it.
+var _stride_top: float = 0.0
 
 
 # Whether he is on `spot`, moving with it.
@@ -102,6 +113,7 @@ func step(dt: float, spot: Vector2, spot_velocity: Vector2, yaw: float) -> void:
 	var closing: float = rel.dot(dir)
 	var next_left: float = d - maxf(closing, 0.0) * dt
 	var edge: float = accel * GameRules.GOALIE_EDGE_STOP_DECEL_RATIO
+	_stride_top = STRIDE_M_S if stride else move_toward(_stride_top, 0.0, edge * dt)
 	var was: Vector2 = velocity
 	var pushing: bool
 	if d > 1e-6 and closing > 0.0 and closing >= GoaliePushRules.braking_speed_cap(next_left, accel):
@@ -115,7 +127,8 @@ func step(dt: float, spot: Vector2, spot_velocity: Vector2, yaw: float) -> void:
 		pushing = false
 		_stroking = false
 	else:
-		var want: float = d / CLOSE_S
+		# Striding, he goes flat out until his edges have to dig.
+		var want: float = maxf(d / CLOSE_S, STRIDE_M_S if stride else 0.0)
 		if closing < want - minf(STROKE_GAIN_M_S, 0.5 * want):
 			_stroking = true
 		# Gliding, he keeps what he has toward the spot; a stroke takes him on
@@ -126,13 +139,15 @@ func step(dt: float, spot: Vector2, spot_velocity: Vector2, yaw: float) -> void:
 		# edges.
 		pushing = change.dot(velocity) >= 0.0 or velocity.length() < MATCHED_M_S
 		velocity += change.limit_length((accel if pushing else edge) * dt)
-		velocity = velocity.limit_length(maxf(t_push_speed, spot_velocity.length()))
+		velocity = velocity.limit_length(maxf(maxf(t_push_speed, _stride_top), spot_velocity.length()))
 		# Limited onto `want` exactly, the dot product can round a hair under it,
 		# and the stroke would follow `want` back down as the gap closes.
 		if (velocity - spot_velocity).dot(dir) >= want - _REACHED_M_S:
 			_stroking = false
 	var mine_now: Vector2 = velocity.rotated(yaw)
-	mine_now.y = clampf(mine_now.y, -c_cut_speed, c_cut_speed)
+	mine_now.y = clampf(mine_now.y, -maxf(c_cut_speed, _stride_top), c_cut_speed)
+	if _stride_top > t_push_speed:
+		mine_now.x = clampf(mine_now.x, -t_push_speed, t_push_speed)
 	velocity = mine_now.rotated(-yaw)
 	var moved: Vector2 = 0.5 * (was + velocity) * dt
 	x += moved.x
@@ -239,7 +254,9 @@ func _stroke_out() -> float:
 
 
 func _stroke_length() -> float:
-	return STROKE_M * (1.0 + LONG_STROKE_SHARE * _turn)
+	var strides: float = clampf((velocity.length() - c_cut_speed) / (STRIDE_M_S - c_cut_speed), 0.0, 1.0) \
+			if _stride_top > 0.0 and not _lateral else 0.0
+	return STROKE_M * (1.0 + LONG_STROKE_SHARE * _turn + STRIDE_LONGER * strides)
 
 
 # His state on the wire (KeeperWire); the strokes only as which leg is next.
@@ -257,3 +274,5 @@ func wire(w: KeeperWire) -> void:
 	_brake = w.s16(_brake, KeeperWire.MM)
 	_turn = w.s16(_turn, KeeperWire.ANGLE)
 	_stroking = w.bit(_stroking)
+	stride = w.bit(stride)
+	_stride_top = w.s16(_stride_top, KeeperWire.SPEED)

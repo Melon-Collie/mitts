@@ -120,6 +120,8 @@ func test_a_dump_into_their_d_is_worth_less() -> void:
 # collect it.
 func _away_times(ceiling_mult: float) -> Array[float]:
 	var ctx: RoleContext = _rush(-24.0)
+	# Pulled, so none of them is his to stop behind his net.
+	(ctx.snapshot.goalie_states[1 - TEAM_ID] as GoalieNetworkState).position_z = OUR_NET_Z
 	for pid: int in [10, 11, 12]:
 		var blade := AISkaterCaps.new()
 		blade.reception_ceiling_mult = ceiling_mult
@@ -242,8 +244,8 @@ func test_a_dump_their_keeper_covers_is_a_faceoff_in_his_zone() -> void:
 	# worth, priced as an icing's. One he saves stays live, whistle or not.
 	# Placed off their goal line, so the dump's trip to him is the fixture's.
 	var their_line: float = -GameRules.GOAL_LINE_Z
-	var ctx: RoleContext = _ctx(Vector3(-1.0, 0.0, their_line + 28.65), Vector3(0.0, 0.0, -7.5), [
-		[201, 1, Vector3(-1.0, 0.0, their_line + 21.15), Vector3(0.0, 0.0, -2.0)]])
+	var ctx: RoleContext = _ctx(Vector3(-1.0, 0.0, their_line + 31.0), Vector3(0.0, 0.0, -7.5), [
+		[201, 1, Vector3(-1.0, 0.0, their_line + 23.5), Vector3(0.0, 0.0, -2.0)]])
 	var field := AICarrierField.new()
 	field.fill(ctx)
 	field.fill_receivers(ctx, ctx.self_pos)
@@ -263,6 +265,33 @@ func test_a_dump_their_keeper_covers_is_a_faceoff_in_his_zone() -> void:
 		else:
 			assert_eq(whistled, play_on, "launch %d: a puck he does not cover plays on" % k)
 	assert_gt(covered, 0, "the fixture has a dump that dies at his feet")
+
+
+func test_a_dump_round_behind_their_net_is_their_keepers() -> void:
+	# Nobody of ours near it: he is out to stop it, and with him pulled he is not.
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, -4.0), Vector3(0.0, 0.0, -6.0), [[10, 1, Vector3(3.0, 0.0, 6.0)]])
+	var field := AICarrierField.new()
+	field.fill(ctx)
+	field.fill_receivers(ctx, ctx.self_pos)
+	var goal: Vector3 = ctx.attacking_goal_pos
+	var rim: Array[Vector3] = []
+	var p := Vector3(12.0, 0.0, goal.z + 6.0)
+	var v := Vector3(0.6, 0.0, -20.0)
+	for _i: int in AICarrierDumpSearch.STEPS:
+		var stepped: Transform3D = AITrajectory.step_puck_3d(p, v, AICarrierDumpSearch.STEP_DT)
+		p = stepped.origin
+		v = stepped.basis.x
+		rim.append(p)
+	var home := Vector3(0.0, 0.0, goal.z + 0.8)
+	var at: float = AIGoalieModel.stops_behind_net_s(rim, Vector3(12.0, 0.0, goal.z + 6.0),
+			AICarrierDumpSearch.STEP_DT, home, goal, field.rushers)
+	assert_true(is_finite(at), "his to stop")
+	assert_eq(AIGoalieModel.stops_behind_net_s(rim, Vector3(12.0, 0.0, goal.z + 6.0),
+			AICarrierDumpSearch.STEP_DT, Vector3.ZERO, goal, field.rushers), INF, "not from up the ice")
+	field.rushers.at.append(Vector2(5.0, 1.0))
+	field.rushers.going.append(Vector2.ZERO)
+	assert_eq(AIGoalieModel.stops_behind_net_s(rim, Vector3(12.0, 0.0, goal.z + 6.0),
+			AICarrierDumpSearch.STEP_DT, home, goal, field.rushers), INF, "nor with a man waiting on it")
 
 
 func test_the_chip_flies_over_a_stick_and_into_a_body() -> void:

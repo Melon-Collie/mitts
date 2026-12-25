@@ -30,7 +30,8 @@ const _PhysicsConstants: GDScript = preload("res://Scripts/game/constants.gd")
 # (KeeperClear). A shot a body hides from his eyes he reads only once it comes
 # out of the body's shadow (GoalieScreenRules, as the shot log prices it), a
 # puck a body hides breaks his look at it, and the brain looks round a screen
-# (KeeperScreen).
+# (KeeperScreen). A rim or a dump-in of theirs he goes behind his net to stop,
+# and a puck lying there he moves on before they get to it (KeeperTrip).
 #
 # His frame is the net's: the Goalie node's turn at the goal line's centre, x
 # across (+ his blocker side), z back into the net, as KeeperPositioning reads.
@@ -56,6 +57,8 @@ const CATCH_HOLD_S: float = 1.0
 # puck's own radius: the carrier's blade the puck lies against stands between
 # them.
 const POKE_CONTACT_M: float = 0.02
+# A puck lying this near his blade behind the net he draws onto it.
+const DRAWN_M: float = 0.15
 # Rounds of moving a hand off a post and solving him again: a forearm follows
 # its hand by only part of the way, so one move leaves it short.
 const LIMB_ROUNDS: int = 6
@@ -73,6 +76,7 @@ var fetch := KeeperFetch.new()
 var poke := KeeperPoke.new()
 var clear := KeeperClear.new()
 var reach := KeeperReach.new()
+var trip := KeeperTrip.new()
 
 var _keeper: Keeper = null
 var _keeper_pose := KeeperPose.new()
@@ -121,6 +125,18 @@ var _blade_was := Vector3.INF
 # release before he ticks and the puck launches only after him, so on that tick
 # the puck's own velocity is still the carried puck's. INF, none.
 var _launch := Vector3.INF
+# Who played the puck last, a teammate or not, and how far out from his goal
+# line they played it from: a teammate's rim is a pass, not his to stop, and one
+# of theirs from beyond the red line he would wave the icing off by touching.
+var _ours_last: bool = false
+var _played_from_m: float = 0.0
+# Whether icing is called (`icing_getter`, the game's), as he last asked.
+var _icing: bool = false
+var icing_getter := Callable()
+# The skaters of each side as his trip prices them.
+var _theirs_skating := KeeperTrip.Bodies.new()
+var _ours_skating := KeeperTrip.Bodies.new()
+var _hit := SweptDiscOBB.Result.new()
 var _wire := KeeperWire.new()
 # Seat only the boxes that place a part body: a predictor's shadow keeper
 # (KeeperPredictor), whose own reads of his gear go through the glove, the mask
@@ -265,6 +281,9 @@ func _place_in_crease() -> void:
 	_clearing = false
 	_blade_was = Vector3.INF
 	_launch = Vector3.INF
+	trip.reset()
+	_ours_last = false
+	_played_from_m = 0.0
 	_tier()
 	motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
 	_holding = -1.0
@@ -320,9 +339,13 @@ func _play(delta: float) -> void:
 			if not _clearing:
 				_play_at_feet(in_net)
 		else:
-			_poke_check()
-			_fetch_the_puck(in_net)
+			_read_skating()
+			if not trip.active():
+				_poke_check()
+				_fetch_the_puck(in_net)
 			if not _fetching:
+				_go_behind_the_net(in_net)
+			if not _fetching and not trip.active():
 				brain.decide(play.puck, play.motion, motor)
 	# After the brain, so a pad out and his hands answer whether it has him down
 	# for the carrier this planner tick, not the last.
@@ -335,6 +358,7 @@ func _play(delta: float) -> void:
 	_place_body()
 	_stop_on_the_iron(came_from)
 	_stick_step(delta)
+	_stop_the_rim(delta)
 	_smother(in_net)
 
 
@@ -382,6 +406,98 @@ func _set_hands() -> void:
 		return
 	hands.asked = GameRules.PUCK_COLLISION_HALF_HEIGHT \
 			+ PlayerAttributes.steepest_loft_tan() * play.puck.distance_to(Vector2(motor.x, motor.z))
+
+
+# Out behind his net for a rim or a puck lying there, and back (KeeperTrip): his
+# skates taken to it, his stick laid on the puck's line once he is there, and
+# a puck he stopped sent on where he is not leaving it.
+func _go_behind_the_net(in_net: Vector3) -> void:
+	if not trip.active() and (_poking or _clearing or read.reading() or brain.crossing):
+		return
+	if icing_getter.is_valid():
+		_icing = icing_getter.call()
+	var v: Vector3 = _net.basis.inverse() * puck.get_puck_velocity()
+	var iced: bool = _icing and _played_from_m > GameRules.GOAL_LINE_Z and trip.phase != KeeperTrip.Phase.STOPPED
+	var was: int = trip.phase
+	trip.decide(float(PLANNER_EVERY) * _PhysicsConstants.TICK_DURATION, in_net, v,
+			puck.get_carrier() == null and not puck.pickup_locked, not _ours_last and not iced, motor,
+			_theirs_skating, _ours_skating, play.delay_s)
+	if trip.send != Vector2.ZERO:
+		_send_round(trip.send)
+	if not trip.active():
+		if was != KeeperTrip.Phase.NONE:
+			save.release()
+		return
+	motor.low_ready.asked = false
+	motor.go_to(trip.spot, trip.facing, KeeperRoute.Rest.FEET, Vector2.ZERO, true, true)
+	if trip.phase == KeeperTrip.Phase.BACK:
+		save.release()
+	elif trip.arriving and Vector2(motor.x, motor.z).distance_to(trip.spot) <= KeeperTrip.AT_SPOT_M:
+		_lay_the_stick(trip.blade_at())
+
+
+# His blade on the ice at `at` (net frame), turned toe forward as far as it
+# takes to lie there.
+func _lay_the_stick(at: Vector2) -> void:
+	var want: Vector3 = KeeperPoke.in_his_space(at, motor, _keeper.skeleton.mirrored)
+	for turn: float in KeeperClear.TURNS_RAD:
+		poke.pose_from(motor)
+		var yaw: float = poke.rest_yaw() + turn
+		if poke.aim(want, yaw):
+			save.poke(poke.target, yaw)
+			return
+
+
+# The puck come onto his blade behind the net: stopped dead on it, a tick's
+# travel early as a clear's sweep is.
+func _stop_the_rim(delta: float) -> void:
+	if trip.phase != KeeperTrip.Phase.OUT or save.hand != KeeperSave.Hand.POKE:
+		return
+	if puck.get_carrier() != null or puck.pickup_locked:
+		return
+	var box: Transform3D = goalie.global_transform * KeeperGear.box(_keeper.skeleton, KeeperGear.Part.BLADE)
+	var speed: float = puck.get_puck_velocity().length()
+	if _on_blade(box, maxf(speed * delta, DRAWN_M if speed < KeeperTrip.LYING_M_S else 0.0)):
+		puck.apply_goalie_stop(goalie)
+		trip.stopped()
+
+
+# A stopped puck sent round the boards, `way` along them or, with his body in
+# that way, the other; left where it is with him in both.
+func _send_round(way: Vector2) -> void:
+	for side: float in [1.0, -1.0]:
+		var along: Vector3 = _net.basis * Vector3(way.x * side, 0.0, way.y)
+		if _clear_of_his_gear(puck.global_position, puck.global_position + along * KeeperClear.PATH_M):
+			puck.apply_goalie_clear(goalie, along * KeeperTrip.SEND_M_S)
+			return
+
+
+# Whether a puck going from `from` to `to` (the rink) meets none of his gear but
+# his stick, which sends it.
+func _clear_of_his_gear(from: Vector3, to: Vector3) -> bool:
+	for part: int in KeeperGear.PART_COUNT:
+		if part not in KeeperClear.STICK and SweptDiscOBB.contact(from, to, GameRules.PUCK_COLLISION_RADIUS,
+				goalie.global_transform * _seat_boxes[part], KeeperGear.half_extents(part), _hit):
+			return false
+	return true
+
+
+func _read_skating() -> void:
+	_theirs_skating.clear()
+	_ours_skating.clear()
+	_ensure_view()
+	var to_net: Transform3D = _net.affine_inverse()
+	for i: int in _view.opponents.size():
+		_add_skating(_theirs_skating, to_net, _view.opponents[i], _view.opponent_velocities[i])
+	for i: int in _view.teammates.size():
+		_add_skating(_ours_skating, to_net, _view.teammates[i], _view.teammate_velocities[i])
+
+
+static func _add_skating(to: KeeperTrip.Bodies, to_net: Transform3D, at: Vector3, going: Vector3) -> void:
+	var mine: Vector3 = to_net * at
+	var v: Vector3 = to_net.basis * going
+	to.at.append(Vector2(mine.x, mine.z))
+	to.going.append(Vector2(v.x, v.z))
 
 
 # A poke check at the puck an opposing carrier drives at him with (KeeperPoke):
@@ -491,6 +607,9 @@ func _read_play(delta: float, in_net: Vector3, flight: Vector3) -> void:
 	# A wind-up shows as the opposing carrier holding the puck on his blade for
 	# a shot: the wrister's address, the slapper's charge, the one-timer's.
 	var theirs: bool = carrier != null and (team_id == -1 or carrier.get_team_id() != team_id)
+	if carrier != null:
+		_ours_last = not theirs
+		_played_from_m = -in_net.z
 	var winding: bool = theirs and SkaterStateMachine.state_pins_puck(carrier.current_shot_state)
 	play.eyes = Vector2(motor.x, motor.z)
 	play.step(delta, Vector2(in_net.x, in_net.z), Vector2(moving.x, moving.z), winding, holder, theirs,
@@ -541,12 +660,19 @@ func _read_receivers() -> void:
 # is chosen again once he can, while the puck is still coming. One with time to
 # spare he first skates onto the line of (`KeeperSave.square_up_spot`).
 func _save_the_shot() -> void:
+	if trip.active() and motor.z > 0.0:
+		# Behind his net there is no save to make; he is on his way back already.
+		if read.reading():
+			_end_save()
+		return
 	if not read.reading():
 		_squaring = false
 		return
 	if puck.get_carrier() != null:
 		_end_save()
 		return
+	if trip.active() and read.legs_read() and read.on_net():
+		trip.reset()
 	if _over_at < 0.0 and (read.time_to_line() == INF or (_chosen and read.age > _chosen_at + save.impact_s)):
 		_over_at = read.age
 	if _chosen:
@@ -642,6 +768,9 @@ func _clear(in_net: Vector3, cover_s: float) -> bool:
 # reach; one poked away from his feet, or out of reach for longer, ends the
 # cover.
 func _cover_the_puck(delta: float, in_net: Vector3) -> void:
+	if trip.active():
+		_at_feet = false
+		return
 	var v: Vector3 = _net.basis.inverse() * puck.get_puck_velocity()
 	var loose: bool = _holding < 0.0 and not read.reading() and puck.get_carrier() == null and not puck.pickup_locked
 	var was_at_feet: bool = _at_feet
@@ -711,14 +840,15 @@ func _play_at_feet(in_net: Vector3) -> void:
 			return
 
 
-# A loose puck near him that no opponent will get to first: skated to, square
-# to it, until it is in his reach to cover (KeeperFetch).
+# A loose puck in front of him that he has to be the one to get: skated to,
+# square to it, until it is in his reach to cover (KeeperFetch).
 func _fetch_the_puck(in_net: Vector3) -> void:
 	var v: Vector3 = _net.basis.inverse() * puck.get_puck_velocity()
-	_fetching = not read.reading() and puck.get_carrier() == null and not puck.pickup_locked \
-			and fetch.plan(Vector2(in_net.x, in_net.z), Vector2(v.x, v.z), motor, _opponents, play.delay_s, _fetching)
+	_fetching = not read.reading() and not brain.crossing and puck.get_carrier() == null and not puck.pickup_locked \
+			and fetch.plan(Vector2(in_net.x, in_net.z), Vector2(v.x, v.z), motor, _opponents, _ours_skating.at,
+					play.delay_s, _fetching)
 	if _fetching:
-		motor.go_to(fetch.spot, fetch.facing, KeeperRoute.Rest.FEET, Vector2.ZERO, true)
+		motor.go_to(fetch.spot, fetch.facing, KeeperRoute.Rest.FEET, Vector2.ZERO, true, fetch.stride)
 
 
 # The puck under the glove's palm, across the ice and no higher than the glove.
@@ -894,6 +1024,7 @@ func wire(w: KeeperWire) -> void:
 	save.wire(w)
 	look.wire(w)
 	clear.wire(w)
+	trip.wire(w)
 	w.pose(_keeper_pose)
 	_ticks = w.s8(_ticks % PLANNER_EVERY)
 	_holding = w.s32(_holding, KeeperWire.MS)
@@ -911,6 +1042,9 @@ func wire(w: KeeperWire) -> void:
 	_poking = w.bit(_poking)
 	_clearing = w.bit(_clearing)
 	_blade_was = w.v3_32(_blade_was, KeeperWire.MM)
+	_ours_last = w.bit(_ours_last)
+	_played_from_m = w.s32(_played_from_m, KeeperWire.MM)
+	_icing = w.bit(_icing)
 	# His tier, which no field above carries: a keeper rebuilt from the blob
 	# plays the host's.
 	var tier: int = w.s8(_profile.tier)
@@ -969,7 +1103,9 @@ func _across_m_s() -> float:
 
 
 # A tip or a deflection: a new shot to read from the start.
-func _on_puck_touched_loose(_skater: Skater) -> void:
+func _on_puck_touched_loose(skater: Skater) -> void:
+	_ours_last = team_id != -1 and skater != null and skater.get_team_id() == team_id
+	_played_from_m = -(_net.affine_inverse() * puck.global_position).z
 	if read.reading():
 		_end_save()
 		read.start(false, 0.0, screen_delay_for(puck.get_puck_velocity()), _across_m_s())
