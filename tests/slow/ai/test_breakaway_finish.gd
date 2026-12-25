@@ -125,6 +125,9 @@ const JITTER_X_M: Array[float] = [-0.5, 0.0, 0.5]
 const JITTER_Z_M: Array[float] = [-0.4, 0.0, 0.4]
 const _SEEDS: Array[int] = [1, 2, 3, 4, 5, 6]
 const NET := Vector3(0.0, 0.0, -GameRules.GOAL_LINE_Z)
+# Seconds of a bot skating at the live keeper differ by millimetres between
+# machines; a median depth that moves by more than this is the finish changing.
+const ROW_TOLERANCE: float = 0.02
 
 
 # Start, velocity and chaser offset of each breakaway the tiers are held over.
@@ -154,7 +157,7 @@ func _releases(profile: BotSkillProfile) -> Array[Vector3]:
 
 
 func test_where_the_tiers_let_go() -> void:
-	var snap := Snapshot.new(SNAPSHOT_PATH)
+	var snap := Snapshot.new(SNAPSHOT_PATH, ROW_TOLERANCE)
 	var runs: int = _starts().size() * JITTER_X_M.size() * JITTER_Z_M.size()
 	# name, profile
 	for tier: Array in [["hard", BotSkillProfile.hard()],
