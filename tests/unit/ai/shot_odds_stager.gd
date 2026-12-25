@@ -74,27 +74,29 @@ func stage_set(spot: Vector3) -> Vector3:
 
 # Settled square on a carrier at `passer`, then a feed travels loose to the
 # receiver waiting at `spot` at `speed`. Returns the release point.
-func stage_feed(spot: Vector3, passer: Vector3, speed: float) -> Vector3:
+func stage_feed(spot: Vector3, passer: Vector3, speed: float, loaded: bool = false) -> Vector3:
 	_settle_on(passer)
-	return _feed(spot, passer, speed)
+	return _feed(spot, passer, speed, loaded)
 
 
 # Sealed in the RVH on a carrier behind the net at `passer`, skated in along the
 # end boards as a wrap's is, who passes it out to the receiver waiting at `spot`
 # at `speed`. Returns the release point.
-func stage_pass_out(spot: Vector3, passer: Vector3, speed: float) -> Vector3:
+func stage_pass_out(spot: Vector3, passer: Vector3, speed: float, loaded: bool = false) -> Vector3:
 	_h.approach_and_settle(passer, Vector3(signf(passer.x) * WRAP_FROM_X_M, 0.0, passer.z),
 			APPROACH_M_S)
-	return _feed(spot, passer, speed)
+	return _feed(spot, passer, speed, loaded)
 
 
 # The feed from `passer` to the receiver waiting at `spot` at `speed`, the keeper
-# read as he stood before it left and then every tick of its flight.
-func _feed(spot: Vector3, passer: Vector3, speed: float) -> Vector3:
+# read as he stood before it left and then every tick of its flight. `loaded`: the
+# receiver waits wound up for the one-timer, which the keeper sets for.
+func _feed(spot: Vector3, passer: Vector3, speed: float, loaded: bool) -> Vector3:
 	_ctrl.fill_state(pre_feed_read)
 	_shooter.global_position = spot
 	_shooter.velocity = Vector3.ZERO
-	_shooter.current_shot_state = SkaterStateMachine.State.SKATING_WITHOUT_PUCK
+	_shooter.current_shot_state = SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK if loaded \
+			else SkaterStateMachine.State.SKATING_WITHOUT_PUCK
 	_puck.clear_carrier()
 	var dist: float = passer.distance_to(spot)
 	var ticks: int = maxi(int(dist / speed / DT), 1)

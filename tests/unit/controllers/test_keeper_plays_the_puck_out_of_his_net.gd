@@ -120,3 +120,19 @@ func test_a_puck_in_the_slot_is_covered_before_the_opponent_racing_for_it() -> v
 		t += DT
 	assert_true(_covered, "his")
 	assert_lt(_keeper.motor.z, -3.0, "out where it lay")
+
+
+func test_sliding_across_for_a_one_timer_he_goes_after_nothing() -> void:
+	_stage(Vector2(-1.5, -5.0), Vector2.ZERO, Vector2(1.0, -22.0), 8.0)
+	for crossing: bool in [true, false]:
+		_keeper.brain.crossing = crossing
+		_keeper._read_receivers()
+		_keeper._read_skating()
+		_keeper._fetch_the_puck(_in_net(_puck.global_position))
+		assert_eq(_keeper._fetching, not crossing, "in the slot, committed %s" % crossing)
+	_stage(Vector2(12.5, -19.0), Vector2(1.0, 20.0), FAR, 0.0)
+	_keeper.brain.crossing = true
+	_keeper._read_skating()
+	for _i: int in 45:
+		_keeper._go_behind_the_net(_in_net(_puck.global_position))
+	assert_false(_keeper.trip.active(), "behind the net")

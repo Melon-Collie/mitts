@@ -345,7 +345,7 @@ static func standing_cushion_m(ctx: RoleContext, ap: AICarrierApproach,
 # Draped on him (within a stick, or close enough that the carrier is on him by
 # MEET_CARRIER_M however hard he retreats: ramp_cushion_m) he rides him in down
 # to RETREAT_FINISH_M. With more gap than that he goes no deeper than
-# MEET_DEPTH_M, where the retreat is timed to end (_meet_pace). Once level the
+# MEET_DEPTH_M, where the cushion's race has him on the carrier. Once level the
 # floor lifts: a beaten defender has to chase.
 static func set_retreat_floor(ctx: RoleContext, ap: AICarrierApproach,
 		d: RoleDecision, threat_peer: int = -1) -> void:
@@ -363,18 +363,6 @@ static func set_retreat_floor(ctx: RoleContext, ap: AICarrierApproach,
 	d.retreat_floor_center = ctx.defending_goal_pos
 	d.retreat_floor_radius_m = RETREAT_FINISH_M if draped \
 			else minf(MEET_DEPTH_M, from_net)
-
-
-# The pace down the carrier's line that has this body at MEET_DEPTH_M as the
-# carrier, at the pace he closes at, reaches MEET_CARRIER_M; 0 once either is
-# there.
-static func _meet_pace(ctx: RoleContext, ap: AICarrierApproach) -> float:
-	var my_ice: float = AIRoleReads.xz_distance(ctx.self_pos, ctx.defending_goal_pos) \
-			- MEET_DEPTH_M
-	var his_ice: float = ap.net_dist - MEET_CARRIER_M
-	if my_ice <= 0.0 or his_ice <= 0.0:
-		return 0.0
-	return ap.closing * minf(my_ice / his_ice, 1.0)
 
 
 # Speed first: true while the carrier would gain, on the retreat this body
@@ -395,23 +383,24 @@ static func _pace_is_owed(ctx: RoleContext, ap: AICarrierApproach, forward: bool
 # before the carrier eats the depth he holds past `gap`
 # (AILastManDiscipline.approach_speed_cap), and, while a carrier coming at pace
 # has more gap to close than a draped man's (`may_give_ice`: a retreat at all,
-# not a gap-up or a held line), no slower down the line than the pace that ends
-# the retreat with him (_meet_pace), or the retreat's top speed. Only the
-# command is bounded; the stand keeps its place.
+# not a gap-up or a held line), no slower down the line than the retreat's top
+# speed while that pace is owed (_pace_is_owed). Deeper than his stand with a
+# teammate home behind him, it is not. Only the command is bounded; the stand
+# keeps its place.
 # Why both halves: Scripts/domain/ai/CLAUDE.md, "The gap ladder is one ladder".
 static func set_advance_cap(ctx: RoleContext, ap: AICarrierApproach,
 		d: RoleDecision, gap: float, may_give_ice: bool = true) -> void:
 	if d.retreat_floor_radius_m <= 0.0:
 		return
 	var undraped: bool = d.retreat_floor_radius_m > RETREAT_FINISH_M
-	if may_give_ice and undraped and ap.closing >= GAP_UP_CLOSING_M_S:
-		var least: float = retreat_max_speed(ctx, d.face_travel) \
-				if _pace_is_owed(ctx, ap, d.face_travel) else _meet_pace(ctx, ap)
-		if least > 0.0 and ctx.self_velocity.x * ap.dir_net.x \
-				+ ctx.self_velocity.z * ap.dir_net.z < least:
-			d.advance_cap_m_s = -minf(least, retreat_max_speed(ctx, d.face_travel))
-			return
 	var depth: float = _depth_along(ctx, ap.carrier_pos, ap.dir_net)
+	if may_give_ice and undraped and ap.closing >= GAP_UP_CLOSING_M_S \
+			and _pace_is_owed(ctx, ap, d.face_travel) \
+			and (depth <= gap or not AILastManDiscipline.has_support_behind(ctx)):
+		var top: float = retreat_max_speed(ctx, d.face_travel)
+		if ctx.self_velocity.x * ap.dir_net.x + ctx.self_velocity.z * ap.dir_net.z < top:
+			d.advance_cap_m_s = -top
+			return
 	var pace: float = maxf(ap.closing, Vector2(ap.carrier_vel.x, ap.carrier_vel.z).length())
 	# A pace past the retreat's top speed is one he never matches on it, so there
 	# is no step to take toward him.
