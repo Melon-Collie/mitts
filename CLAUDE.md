@@ -214,6 +214,7 @@ Compatibility renderer), and a match runs at about a frame a second, so the full
 set takes several minutes. Name only the shots you need.
 The `replay` shots show the replay viewer on a few seconds of match recorded for them;
 `UI_PREVIEW_REPLAY=<file.mreplay>` plays that one instead.
+`UI_PREVIEW_LOCALE=es` draws the screens in another language.
 `UI_PREVIEW_RENDERER=forward_plus` draws on the renderer the game ships instead
 (software Vulkan here, slower still): the check for anything whose read depends
 on the 3D behind the UI — the arena's light, the glass, a screen over the reel.

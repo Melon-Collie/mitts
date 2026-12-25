@@ -796,12 +796,12 @@ func action_display(action: String) -> String:
 		return OS.get_keycode_string(int(b.physical_keycode) as Key)
 	if b.get("type") == "mouse":
 		match int(b.button_index):
-			MOUSE_BUTTON_LEFT: return "LMB"
-			MOUSE_BUTTON_RIGHT: return "RMB"
-			MOUSE_BUTTON_MIDDLE: return "MMB"
-			MOUSE_BUTTON_WHEEL_UP: return "Scroll Up"
-			MOUSE_BUTTON_WHEEL_DOWN: return "Scroll Down"
-			_: return "Mouse %d" % int(b.button_index)
+			MOUSE_BUTTON_LEFT: return tr(&"KEY_LMB")
+			MOUSE_BUTTON_RIGHT: return tr(&"KEY_RMB")
+			MOUSE_BUTTON_MIDDLE: return tr(&"KEY_MMB")
+			MOUSE_BUTTON_WHEEL_UP: return tr(&"KEY_SCROLL_UP")
+			MOUSE_BUTTON_WHEEL_DOWN: return tr(&"KEY_SCROLL_DOWN")
+			_: return tr(&"KEY_MOUSE_N") % int(b.button_index)
 	return "?"
 
 func apply_audio() -> void:

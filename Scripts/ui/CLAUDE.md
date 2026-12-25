@@ -28,6 +28,11 @@ A `static` helper cannot call `tr()` at all (it is an instance method) — go
 through `TranslationServer.translate()` instead, as `HudChrome.tr_key` does.
 The catalogue row is the same either way.
 
+**The tutorial's lessons are rows too.** `tutorial_manager.gd` names a step's key
+(`TUT_SKATE`) and reads `_TEXT` and `_HINT` after it; a row ending `_PAD` replaces its
+plain one for a pad player. The `{shoot}` in a row is the player's own binding, so
+every language keeps the same ones (`test_tutorial_copy.gd`).
+
 Adding a language: new column in the CSV plus a `LocaleManager.SUPPORTED` entry
 (non-Latin scripts also need a fallback font). Locale is a `PlayerPrefs.locale`
 pref applied via `LocaleManager`; the catalogue compiles from the CSV (re-run

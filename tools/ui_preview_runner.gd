@@ -155,6 +155,9 @@ func begin(only: String, out_dir: String, list_only: bool) -> void:
 		get_tree().quit(1)
 		return
 	_out_dir = out_dir
+	var locale: String = OS.get_environment("UI_PREVIEW_LOCALE")
+	if not locale.is_empty():
+		LocaleManager.apply(locale)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	for shot: Dictionary in shots:
 		if shot.stage != _stage:
@@ -856,8 +859,8 @@ func _tutorial_hud() -> TutorialHUD:
 func _open_tutorial_step() -> void:
 	(_find(get_tree().root, TutorialHUD).get_parent()).call("_begin_step", 1)
 	_tutorial_hud().show_hint()
-	_tutorial_hud().set_objective("Cuts — 1 / 3")
-	_tutorial_hud().set_alert("Hold %s before you turn." % PracticeCard.key_name("Shift"))
+	_tutorial_hud().set_objective(tr(&"TUT_COUNT") % [tr(&"TUT_COUNT_REPS"), 1, 3])
+	_tutorial_hud().set_alert(tr(&"TUT_ALERT_FOREHAND"))
 
 
 func _open_tutorial_done() -> void:

@@ -13,7 +13,7 @@ STAR_FIRST,1ST STAR,1.ª ESTRELLA
 STAR_SECOND,2ND STAR,2.ª ESTRELLA
 STAR_THIRD,3RD STAR,3.ª ESTRELLA
 TUTORIAL_MOVEMENT,Movement,Movimiento
-TUTORIAL_STICK_BASICS,Stick Basics,Manejo del Stick
+TUTORIAL_STICK_BASICS,Stick Basics,Manejo del palo
 TUTORIAL_SHOOTING,Shooting,Tiro
 TUTORIAL_PASSING,Passing,Pases
 TUTORIAL_DEFENSE,Defense,Defensa
@@ -1055,3 +1055,135 @@ TEXT_COUNT,%d / %d,%d / %d
 KEYBOARD_DELETE,Delete,Borrar
 KEYBOARD_SPACE,Space,Espacio
 KEYBOARD_DONE,Done,Listo
+TUT_SKATE,Skate,Patinar
+TUT_SKATE_TEXT,Press {move_keys} to skate around the ice.,Usa {move_keys} para patinar por el hielo.
+TUT_SKATE_HINT,Hold a direction to build up speed — you keep gliding when you let go.,"Mantén una dirección para ganar velocidad: al soltar, sigues deslizándote."
+TUT_STANCE,Stance,Postura baja
+TUT_STANCE_TEXT,"Get some speed, then hold {stance} to drop into a low stance and cut hard toward a new direction with {move_keys}.","Gana velocidad, mantén {stance} para agacharte en postura baja y gira en seco hacia otra dirección con {move_keys}."
+TUT_STANCE_HINT,The stance digs your edges in for tight cuts but chops your stride — let go of {stance} to accelerate away.,"La postura clava los cantos para girar cerrado, pero te acorta la zancada: suelta {stance} para salir acelerando."
+TUT_BRAKE,Brake,Frenar
+TUT_BRAKE_TEXT,Hold {brake} to brake hard and stop quickly.,Mantén {brake} para frenar en seco.
+TUT_BRAKE_HINT,It stops you whatever direction you're pressing — stop on a dime to change lanes or hold your ground.,Te para sea cual sea la dirección que pulses: frena de golpe para cambiar de carril o aguantar la posición.
+TUT_STICKHANDLE,Stickhandling,Manejo del disco
+TUT_STICKHANDLE_TEXT,"Your blade follows your cursor — every frame, no button. Pick up the puck and sweep the cursor side to side to dangle it across your body.","La pala sigue a tu cursor en todo momento, sin pulsar nada. Recoge el disco y mueve el cursor de lado a lado para pasártelo por delante del cuerpo."
+TUT_STICKHANDLE_TEXT_PAD,"Your blade follows the right stick — every frame, no button. Pick up the puck and sweep the right stick side to side to dangle it across your body.","La pala sigue al stick derecho en todo momento, sin pulsar nada. Recoge el disco y mueve el stick derecho de lado a lado para pasártelo por delante del cuerpo."
+TUT_STICKHANDLE_HINT,"Big, smooth sweeps. The blade lifts slightly through centre, so the puck rides forehand to backhand.","Movimientos amplios y suaves. La pala se levanta un poco al pasar por el centro, así el disco va de la derecha al revés."
+TUT_DEFLECT,Deflect,Desviar
+TUT_DEFLECT_TEXT,"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with your cursor to tip the pass as it arrives.","Tu compañero te va a pasar el disco: no lo pares. Pulsa {elevation_up} dos veces para subir la elevación a MEDIA, mantén {stick_lift} y orienta la pala con el cursor para desviar el pase cuando llegue."
+TUT_DEFLECT_TEXT_PAD,"Your teammate's going to feed you — don't catch it. Tap {elevation_up} twice to raise your loft to MID, hold {stick_lift}, and angle the blade with the right stick to tip the pass as it arrives.","Tu compañero te va a pasar el disco: no lo pares. Pulsa {elevation_up} dos veces para subir la elevación a MEDIA, mantén {stick_lift} y orienta la pala con el stick derecho para desviar el pase cuando llegue."
+TUT_DEFLECT_HINT,"Holding {stick_lift} means redirect, don't receive. At MID or HIGH loft the tip flicks the puck UP — that's the deflection goal.","Mantener {stick_lift} es desviar en vez de parar. Con la elevación MEDIA o ALTA, el toque manda el disco hacia ARRIBA: así se marcan los goles de desvío."
+TUT_ONE_TOUCH,One-Touch,Al primer toque
+TUT_ONE_TOUCH_TEXT,"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on your cursor and strikes the puck instead of catching it. Swing through your teammate's feed to send it on.","A veces un palo solo tiene que ser un palo. Sin disco, mantén {shoot}: la pala sigue a tu cursor y golpea el disco en vez de pararlo. Barre el pase de tu compañero para mandarlo lejos."
+TUT_ONE_TOUCH_TEXT_PAD,"Sometimes a stick should just be a stick. With no puck, hold {shoot}: your blade stays live on the right stick and strikes the puck instead of catching it. Swing through your teammate's feed to send it on.","A veces un palo solo tiene que ser un palo. Sin disco, mantén {shoot}: la pala sigue al stick derecho y golpea el disco en vez de pararlo. Barre el pase de tu compañero para mandarlo lejos."
+TUT_ONE_TOUCH_HINT,"The puck leaves along your swing — the harder the blade is moving, the harder it goes. A still blade just bounces it.","El disco sale hacia donde mueves la pala, y cuanto más rápido la muevas, más fuerte. Con la pala quieta, solo rebota."
+TUT_BLADE_LIFT,Blade Lift,Levantar la pala
+TUT_BLADE_LIFT_TEXT,"Now play the air. Tap {elevation_down} to drop your loft to LOW, then press and hold {stick_lift} once your teammate's lob is on its way — your blade rises to meet it. Bat it down out of the air.","Ahora, por el aire. Pulsa {elevation_down} para bajar la elevación a BAJA y, cuando el globo de tu compañero ya venga, mantén {stick_lift}: la pala sube a buscarlo. Bájalo del aire de un golpe."
+TUT_BLADE_LIFT_HINT,"Pressing {stick_lift} reads the puck and takes the blade to its height, but it takes a moment — press too early and it stays down, too late and it's still on its way. FLAT or LOW knocks the puck DOWN.","{stick_lift} lee el disco y lleva la pala a su altura, pero tarda un instante: si pulsas pronto se queda abajo, y si pulsas tarde no llega. Con la elevación RASA o BAJA, el disco va hacia ABAJO."
+TUT_DROP,Drop the Puck,Dejar el disco
+TUT_DROP_TEXT,"With the puck, tap {stick_lift} to drop it — a soft push off the blade that keeps your momentum. Drop it, then skate onto it again.","Con el disco, pulsa {stick_lift} para dejarlo: un toque suave con la pala que no te frena. Déjalo y vuelve a recogerlo patinando."
+TUT_DROP_HINT,Slip it through a defender's feet and collect it on the far side — the nutmeg.,Pásalo entre los pies de un defensa y recógelo al otro lado: un caño.
+TUT_WRIST,Wrist Shot,Tiro de muñeca
+TUT_WRIST_TEXT,"You've got the puck. Hold {shoot}, drag toward the net, and release. The way you drag is your aim — and the faster you drag, the harder the shot.","Tienes el disco. Mantén {shoot}, arrastra hacia la portería y suelta. Hacia donde arrastras es hacia donde apuntas, y cuanto más rápido arrastres, más fuerte sale el tiro."
+TUT_WRIST_TEXT_PAD,"You've got the puck. Hold {shoot}, point the right stick at the net, and release. The stick direction is your aim — and the harder you push the stick, the harder the shot.","Tienes el disco. Mantén {shoot}, apunta con el stick derecho a la portería y suelta. La dirección del stick es tu puntería, y cuanto más lo empujes, más fuerte sale el tiro."
+TUT_WRIST_HINT,A slow sweep is a soft pass — snap the drag toward the net to really rip it.,Un movimiento lento es un pase suave: arrastra de golpe hacia la portería para soltar un buen disparo.
+TUT_WRIST_HINT_PAD,A gentle push is a soft pass — shove the stick to the edge to really rip it.,Un empujón leve es un pase suave: lleva el stick hasta el tope para soltar un buen disparo.
+TUT_BACKHAND,Backhand,De revés
+TUT_BACKHAND_TEXT,"Same wrister, other face of the blade: pull the puck across to your backhand side, hold {shoot} and drag toward the net, then release — that's the backhand. It comes off softer than your forehand, but in tight it's the release you already have.","El mismo tiro de muñeca, con la otra cara de la pala: lleva el disco al lado del revés, mantén {shoot}, arrastra hacia la portería y suelta. Ese es el revés. Sale más flojo que de derecha, pero cerca de la portería es el tiro que ya tienes listo."
+TUT_BACKHAND_TEXT_PAD,"Same wrister, other face of the blade: pull the puck across to your backhand side, hold {shoot} and point the stick at the net, then release — that's the backhand. It comes off softer than your forehand, but in tight it's the release you already have.","El mismo tiro de muñeca, con la otra cara de la pala: lleva el disco al lado del revés, mantén {shoot}, apunta con el stick a la portería y suelta. Ese es el revés. Sale más flojo que de derecha, pero cerca de la portería es el tiro que ya tienes listo."
+TUT_BACKHAND_HINT,"Where the puck sits picks the hand: out on your stick side it's a forehand, across your body it's a backhand. It won't beat anyone with pace, so pick your spot.","El sitio del disco decide el golpe: en el lado del palo es de derecha; cruzado por delante del cuerpo, de revés. No batirá a nadie por potencia, así que elige bien el hueco."
+TUT_TARGETS,Pick Your Spot,Elige el hueco
+TUT_TARGETS_TEXT,A goalie's in the net — but he's frozen stiff. Three targets mark the holes he leaves low. Stay flat and knock each one out — any order.,"Hay un portero en la portería, pero está congelado. Tres dianas marcan los huecos que deja abajo. Tira raso y dales a todas, en el orden que quieras."
+TUT_TARGETS_HINT,"Aim is the direction you drag, not where the cursor sits.","Apuntas hacia donde arrastras, no adonde está el cursor."
+TUT_TARGETS_HINT_PAD,Aim is the direction you push the stick.,Apuntas hacia donde empujas el stick.
+TUT_TARGETS_SAUCER_TEXT,Same low holes — but now a board's in the lane. Tap {elevation_up} to raise your loft one level: the saucer flips over the board and comes back down onto them.,"Los mismos huecos de abajo, pero ahora hay una tabla en medio. Pulsa {elevation_up} para subir un nivel la elevación: el disco pasa por encima de la tabla y vuelve a caer hacia ellos."
+TUT_TARGETS_SAUCER_HINT,"LOW loft clears sticks and pads mid-flight, then lands and slides. It's a mode — it stays on until you change it.","La elevación BAJA salva palos y protecciones en el aire, y luego el disco cae y se desliza. Es un modo: sigue puesto hasta que lo cambies."
+TUT_TARGETS_HIGH_TEXT,"Up top. Tap {elevation_up} once more to MID, and put both away in the top corners over his shoulders.","Ahora, arriba. Pulsa {elevation_up} otra vez para pasar a MEDIA y mete los dos por las escuadras, por encima de sus hombros."
+TUT_TARGETS_HIGH_HINT,"Loft buys the height, pace picks where the arc peaks — from out here an easy shot crests right at the bar.","La elevación da la altura y la fuerza decide dónde llega a lo más alto: desde aquí, un tiro suave llega justo al larguero."
+TUT_TARGETS_DOORSTEP_TEXT,Now you're on the doorstep — and MID can't climb this fast. Tap {elevation_up} once more to HIGH and roof both corners from in tight.,"Ahora estás a las puertas de la portería, y la elevación MEDIA no sube tan rápido. Pulsa {elevation_up} otra vez para pasar a ALTA y clava los dos por las escuadras desde cerca."
+TUT_TARGETS_DOORSTEP_HINT,Every rung has a range. From here HIGH gets over him in a stride and can't sail — out in the slot it'd be over the glass.,"Cada nivel tiene su distancia. Desde aquí, la ALTA supera al portero enseguida y no se va por arriba; desde el slot saldría por encima del cristal."
+TUT_TARGETS_LOWER_TEXT,"Nice. Your loft is still on full, though — tap {elevation_down} three times to flatten back out, or your next shot flies high too.","Bien. Pero sigues con la elevación al máximo: pulsa {elevation_down} tres veces para volver a tirar raso, o el próximo tiro también saldrá alto."
+TUT_TARGETS_LOWER_HINT,"Loft is a mode you manage: up for more, down for less.","La elevación es un modo que controlas tú: arriba para más, abajo para menos."
+TUT_SLAP,Slapshot,Tiro de golpe
+TUT_SLAP_TEXT,"Hold {slapshot} to wind up a slapshot. It fires toward your mouse, and the shot's direction locks the moment you press — so aim with the cursor first. You'll keep gliding, but you can't steer or change the shot mid-wind-up.","Mantén {slapshot} para armar un tiro de golpe. Sale hacia el cursor, y la dirección se fija en cuanto pulsas, así que apunta antes con el cursor. Seguirás deslizándote, pero no podrás girar ni cambiar el tiro mientras lo armas."
+TUT_SLAP_TEXT_PAD,"Hold {slapshot} to wind up a slapshot. It fires where the right stick points, and the shot's direction locks the moment you press — so aim the stick first. You'll keep gliding, but you can't steer or change the shot mid-wind-up.","Mantén {slapshot} para armar un tiro de golpe. Sale hacia donde apunta el stick derecho, y la dirección se fija en cuanto pulsas, así que apunta antes con el stick. Seguirás deslizándote, pero no podrás girar ni cambiar el tiro mientras lo armas."
+TUT_SLAP_HINT,"Point the cursor where you want it before you press. The longer you hold, the harder it goes.","Pon el cursor donde quieras tirar antes de pulsar. Cuanto más mantengas, más fuerte sale."
+TUT_SLAP_HINT_PAD,"Point the stick where you want it before you press. The longer you hold, the harder it goes.","Apunta con el stick adonde quieras tirar antes de pulsar. Cuanto más mantengas, más fuerte sale."
+TUT_ONE_TIMER,One-Timer,Tiro de primera
+TUT_ONE_TIMER_TEXT,"Your teammate's about to slide a pass across from the far dot. Hold {slapshot} to wind up before it arrives, then release the instant it hits your tape.",Tu compañero va a mandarte un pase cruzado desde el otro punto de saque. Mantén {slapshot} para armar el tiro antes de que llegue y suelta justo cuando toque tu pala.
+TUT_ONE_TIMER_HINT,Start charging {slapshot} now — don't wait for the puck to get there.,Empieza a cargar con {slapshot} ya: no esperes a que llegue el disco.
+TUT_FINISH,Finish,Definir
+TUT_FINISH_TEXT,Last one. You've got the puck and a goalie ahead of you. Score however you like.,La última. Tienes el disco y un portero delante. Marca como quieras.
+TUT_FINISH_HINT,"Everything you've practiced is fair game — pick a corner, go five-hole, walk him side to side.","Vale todo lo que has practicado: busca una esquina, tira entre las piernas o llévatelo de lado a lado."
+TUT_QUICK_PASS,Quick Pass,Pase rápido
+TUT_QUICK_PASS_TEXT,"That instant snap on {quick_pass} is your pass — flat, fixed pace, fired toward your cursor the moment you tap. Put one on your teammate's blade.","El toque instantáneo de {quick_pass} es tu pase: raso, siempre a la misma velocidad y hacia el cursor en cuanto pulsas. Ponle uno en la pala a tu compañero."
+TUT_QUICK_PASS_TEXT_PAD,"That instant snap on {quick_pass} is your pass — flat, fixed pace, fired where the right stick points the moment you tap. Put one on your teammate's blade.","El toque instantáneo de {quick_pass} es tu pase: raso, siempre a la misma velocidad y hacia donde apunta el stick derecho en cuanto pulsas. Ponle uno en la pala a tu compañero."
+TUT_QUICK_PASS_HINT,"Lead with the cursor: point at their blade, tap {quick_pass}.",Primero el cursor: apunta a su pala y pulsa {quick_pass}.
+TUT_QUICK_PASS_HINT_PAD,"Lead with the stick: point at their blade, tap {quick_pass}.",Primero el stick: apunta a su pala y pulsa {quick_pass}.
+TUT_TOUCH_PASS,Touch Pass,Pase suave
+TUT_TOUCH_PASS_TEXT,Now with the wrister: hold {shoot} and sweep slowly toward your teammate. Sweep speed is pass weight — a hard flick at this range just bounces off their blade.,"Ahora con el tiro de muñeca: mantén {shoot} y arrastra despacio hacia tu compañero. La velocidad del gesto es la fuerza del pase: a esta distancia, uno fuerte le rebota en la pala."
+TUT_TOUCH_PASS_TEXT_PAD,Now with the wrister: hold {shoot} and push the stick gently toward your teammate. Push strength is pass weight — a hard shove at this range just bounces off their blade.,"Ahora con el tiro de muñeca: mantén {shoot} y empuja el stick con suavidad hacia tu compañero. Lo que empujas es la fuerza del pase: a esta distancia, uno fuerte le rebota en la pala."
+TUT_TOUCH_PASS_HINT,"Feather it. The slow, deliberate sweep is a genuinely soft touch pass.",Con mimo. Un gesto lento y medido es un pase suave de verdad.
+TUT_TOUCH_PASS_HINT_PAD,"Feather it. A soft, deliberate push is a genuinely soft touch pass.",Con mimo. Un empujón leve y medido es un pase suave de verdad.
+TUT_SAUCER,Saucer Pass,Pase elevado
+TUT_SAUCER_TEXT,"A board's in the passing lane — a flat pass can't get through. Tap {elevation_up} to loft the pass, then {quick_pass}: the saucer flips over the board and lands flat on the far side.",Hay una tabla en la línea de pase y un pase raso no puede pasar. Pulsa {elevation_up} para elevarlo y luego {quick_pass}: el disco salta la tabla y cae plano al otro lado.
+TUT_SAUCER_HINT,"Same quick pass, lofted. A LOW saucer clears blades and boards mid-flight, then sits down and slides to the target.","El mismo pase rápido, pero elevado. Con la elevación BAJA salva palas y tablas en el aire, luego cae y se desliza hasta su destino."
+TUT_RECEIVE,Receiving,Recepción
+TUT_RECEIVE_TEXT,Your teammate's feeding you passes. Meet each one with your blade to catch it.,Tu compañero te va mandando pases. Sal al encuentro de cada uno con la pala para pararlo.
+TUT_RECEIVE_HINT,A soft pass sticks to almost any blade angle — just get the blade on the line.,Un pase suave se queda en la pala con casi cualquier ángulo: solo tienes que ponerla en su camino.
+TUT_RECEIVE_HOT_TEXT,These are coming in hot. Square your blade to the incoming line — face the pass head-on — or soften it by skating backward as it arrives.,"Estos vienen fuertes. Pon la pala de frente a la trayectoria, encarando el pase, o amortígualo patinando hacia atrás cuando llegue."
+TUT_RECEIVE_HOT_HINT,"A hard pass off an angled blade deflects away. Squared up (or giving ground), it sticks.","Un pase fuerte con la pala ladeada sale rebotado. De frente, o cediendo terreno, se queda."
+TUT_STICK_CHECK,Stick Check,Robo con el palo
+TUT_STICK_CHECK_TEXT,Skate your stick into the opponent's puck to knock it loose — that's a stick check.,Patina y mete el palo en el disco del rival para soltárselo: eso es un robo con el palo.
+TUT_STICK_CHECK_HINT,Get close and sweep your stick through the puck.,Acércate y barre el disco con el palo.
+TUT_BODY_CHECK,Body Check,Carga
+TUT_BODY_CHECK_TEXT,Skate at the opponent and press {hit} just as you reach them: your legs drive through the hit and knock them off the puck.,Patina hacia el rival y pulsa {hit} justo al llegar a él: tus piernas empujan en la carga y lo separan del disco.
+TUT_BODY_CHECK_HINT,"Timing is the hit. Pressed as you arrive it lands hard even at a controlled pace; held early it lands soft, and a bump without {hit} barely moves them. Come in too fast and the hit rocks you as well.","La clave es el momento. Si pulsas al llegar, pega fuerte incluso a un ritmo controlado; si lo mantienes desde antes, sale floja, y un choque sin {hit} apenas lo mueve. Si vas demasiado rápido, el golpe también te sacude a ti."
+TUT_STICK_LIFT,Stick Lift,Levantar el palo
+TUT_STICK_LIFT_TEXT,Get beside the opponent with your blade under their stick and tap {stick_check} to lift it — the puck comes loose off their blade.,Ponte al lado del rival con la pala debajo de su palo y pulsa {stick_check} para levantárselo: el disco se le suelta de la pala.
+TUT_STICK_LIFT_HINT,Let go of {stick_check} and your blade drops straight back onto the puck. Hold it too long and your stick stays up while the puck gets away.,"Suelta {stick_check} y la pala vuelve directa al disco. Si lo mantienes demasiado, tu palo sigue arriba mientras el disco se escapa."
+TUT_BLOCK,Shot Block,Bloquear tiros
+TUT_BLOCK_TEXT,"A shot is coming at you. Hold {block} to drop into a blocking stance, get your body in its path, and eat it.","Viene un tiro hacia ti. Mantén {block} para arrodillarte a bloquear, pon el cuerpo en su camino y páralo."
+TUT_BLOCK_HINT,Line up with the puck — dropping to a knee widens you. The step completes when a shot actually hits you.,Alinéate con el disco: con la rodilla en el hielo ocupas más. El paso se completa cuando un tiro te da de verdad.
+TUT_OFFSIDES,Offsides,Fuera de juego
+TUT_OFFSIDES_TEXT,"The puck has to cross the blue line into the attacking zone before you do. You went in first, so you're offside — and now you're a ghost until you skate back out past the blue line.","El disco tiene que cruzar la línea azul y entrar en la zona de ataque antes que tú. Has entrado primero, así que estás en fuera de juego, y ahora eres un fantasma hasta que salgas de nuevo por la línea azul."
+TUT_OFFSIDES_HINT,Skate back toward your own end and cross the blue line to reset.,Patina hacia tu propio campo y cruza la línea azul para volver a estar en juego.
+TUT_OFFSIDES_GHOST_TEXT,Now you're a ghost — passes go right through you. Skate back out past the blue line to get back in the play.,Ahora eres un fantasma: los pases te atraviesan. Sal por la línea azul para volver a la jugada.
+TUT_OFFSIDES_GHOST_HINT,Skate toward your own end and cross the blue line.,Patina hacia tu propio campo y cruza la línea azul.
+TUT_GOAL_OPEN_NET,Score on the open net.,Marca a puerta vacía.
+TUT_GOAL_BACKHAND,Score off the backhand.,Marca de revés.
+TUT_GOAL_SCORE,Score.,Marca.
+TUT_GOAL_LOWER_LOFT,Take the loft back off.,Baja del todo la elevación.
+TUT_COUNT,%s — %d / %d,%s — %d / %d
+TUT_SWEEPS,Sweeps — %d / %d — %s,Barridos — %d / %d — %s
+TUT_SWEEP_OUT,swing the puck out to one side,lleva el disco a un lado
+TUT_SWEEP_ACROSS,now sweep it across to the other side,ahora crúzalo al otro lado
+TUT_COUNT_TARGETS,Targets hit,Dianas
+TUT_COUNT_STRIPS,Strips,Robos
+TUT_COUNT_LIFTS,Lifts,Palos levantados
+TUT_COUNT_HITS,Hits,Cargas
+TUT_COUNT_TIPS,Tips,Desvíos
+TUT_COUNT_ONE_TOUCHES,One-touches,Toques
+TUT_COUNT_KNOCK_DOWNS,Knock-downs,Discos bajados
+TUT_COUNT_PASSES,Passes,Pases
+TUT_COUNT_REPS,Reps,Repeticiones
+TUT_COUNT_SOFT_FEEDS,Soft feeds,Pases suaves
+TUT_COUNT_HOT_FEEDS,Hot feeds,Pases fuertes
+TUT_ALERT_NO_LIFT,You took it without a lift. Get your blade under their stick and tap {stick_check} to pop it free.,Se lo has quitado sin levantarle el palo. Pon la pala debajo de su palo y pulsa {stick_check} para que lo suelte.
+TUT_ALERT_CAUGHT_DEFLECT,You caught that one — hold {stick_lift} before it arrives to deflect instead.,Ese lo has parado: mantén {stick_lift} antes de que llegue para desviarlo.
+TUT_ALERT_CAUGHT_ONE_TOUCH,You caught that one — hold {shoot} before it arrives and swing through it.,Ese lo has parado: mantén {shoot} antes de que llegue y golpéalo de paso.
+TUT_ALERT_CAUGHT_LOB,"You caught that one — press {stick_lift} once the lob is in the air, and your blade rises to meet it.",Ese lo has parado: pulsa {stick_lift} cuando el globo esté en el aire y la pala subirá a buscarlo.
+TUT_ALERT_CAUGHT_SHOT,"You caught that one — hold {block} before the shot arrives so it hits your body, not your stick.",Ese lo has parado con el palo: mantén {block} antes de que llegue el tiro para que te dé en el cuerpo.
+TUT_ALERT_LOFT_LOW,Your loft is too low — tap {elevation_up} for more.,Te falta elevación: pulsa {elevation_up} para subirla.
+TUT_ALERT_LOFT_HIGH,Your loft is too high — tap {elevation_down} to bring it down.,Te sobra elevación: pulsa {elevation_down} para bajarla.
+TUT_ALERT_FOREHAND,In — but off the forehand. Pull the puck across your body first and let it go from the backhand.,"Ha entrado, pero de derecha. Cruza antes el disco por delante del cuerpo y tira de revés."
+TUT_ALERT_PASS_HOT,Too hot — sweep slower for a touch pass.,Demasiado fuerte: hazlo más despacio para un pase suave.
+TUT_ALERT_PASS_BOUNCED,Too hot — it bounced off. Sweep slower.,"Demasiado fuerte, ha rebotado. Más despacio."
+TUT_ALERT_WAS_SNAP,He got it — but that was the quick snap. Hold {shoot} and sweep it over slowly.,"Le ha llegado, pero ese era el pase rápido. Mantén {shoot} y mándaselo con un gesto lento."
+TUT_ALERT_WAS_SWEEP,He got it — but off a sweep. Tap {quick_pass} for the snap pass instead.,"Le ha llegado, pero con un gesto largo. Pulsa {quick_pass} para el pase rápido."
+KEY_LMB,LMB,clic izquierdo
+KEY_RMB,RMB,clic derecho
+KEY_MMB,MMB,clic central
+KEY_SCROLL_UP,Scroll Up,rueda arriba
+KEY_SCROLL_DOWN,Scroll Down,rueda abajo
+KEY_MOUSE_N,Mouse %d,botón %d del ratón
+KEY_LEFT_STICK,Left Stick,stick izquierdo
