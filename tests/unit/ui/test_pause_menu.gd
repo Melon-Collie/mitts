@@ -159,3 +159,14 @@ func test_practice_offers_what_it_was_given() -> void:
 	(_menu.get("_skip_row") as SideMenuRow).pressed.emit()
 	assert_eq(skipped.size(), 1)
 	assert_false(_menu.visible, "back to playing")
+
+
+func test_practice_has_none_of_the_match_rows() -> void:
+	var rows: Array[SideMenuRow] = _menu.get("_match_rows")
+	assert_gt(rows.size(), 1)
+	for row: SideMenuRow in rows:
+		assert_true(row.visible, "a match offers it")
+	_menu.offer_practice(Callable(), Callable())
+	_menu.apply_spectator_chrome(false)
+	for row: SideMenuRow in rows:
+		assert_false(row.visible)

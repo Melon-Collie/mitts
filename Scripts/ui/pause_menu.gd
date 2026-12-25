@@ -13,6 +13,9 @@ var _skip_row: SideMenuRow = null
 var _restart_step: Callable = Callable()
 var _skip_step: Callable = Callable()
 var _spectate_row: SideMenuRow = null
+# What only a match has: the seats and the rematch.
+var _match_rows: Array[SideMenuRow] = []
+var _is_practice: bool = false
 var _position_popup: PositionPopup = null
 var _leave_popup: LeavePopup = null
 var _options_panel: OptionsPanel = null
@@ -80,15 +83,19 @@ func close() -> void:
 
 
 func apply_spectator_chrome(is_spec: bool) -> void:
-	_spectate_row.visible = not is_spec
+	_spectate_row.visible = not is_spec and not _is_practice
 
 
-# For a tutorial or a drill, which has no score: takes the score off, and offers
-# to start the step over or skip it where the callable given is valid.
+# For a tutorial or a drill: takes off the score and the match's rows, which would
+# pull its skater or its puck out from under it, and offers to start the step over
+# or skip it where the callable given is valid.
 func offer_practice(restart: Callable, skip: Callable) -> void:
 	_restart_step = restart
 	_skip_step = skip
+	_is_practice = true
 	_score.hide()
+	for row: SideMenuRow in _match_rows:
+		row.hide()
 	_restart_row.visible = restart.is_valid()
 	_skip_row.visible = skip.is_valid()
 
@@ -133,11 +140,13 @@ func _build_panel() -> void:
 	_skip_row.hide()
 	_pause_row = _add_row(tr(&"PAUSE_MENU_PAUSE"), SideMenuRow.Rank.MAIN, func() -> void:
 		GameManager.set_match_paused(not GameManager.is_match_paused()))
-	_add_row(tr(&"PAUSE_MENU_POSITION"), SideMenuRow.Rank.MAIN, func() -> void:
-		_position_popup.open(_panel))
+	_match_rows.append(_add_row(tr(&"PAUSE_MENU_POSITION"), SideMenuRow.Rank.MAIN,
+			func() -> void: _position_popup.open(_panel)))
 	_spectate_row = _add_row(tr(&"LOBBY_SPECTATE"), SideMenuRow.Rank.MAIN, _on_spectate_pressed)
+	_match_rows.append(_spectate_row)
 	if NetworkManager.is_host:
-		_add_row(tr(&"GAME_OVER_REMATCH"), SideMenuRow.Rank.MAIN, _on_rematch_pressed)
+		_match_rows.append(_add_row(tr(&"GAME_OVER_REMATCH"), SideMenuRow.Rank.MAIN,
+				_on_rematch_pressed))
 
 	_add_spacer()
 	_add_row(tr(&"MENU_OPTIONS"), SideMenuRow.Rank.SMALL, func() -> void: _options_panel.open())
