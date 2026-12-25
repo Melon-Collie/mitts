@@ -296,14 +296,9 @@ const _TARGET_FRONT_OFFSET: float = 0.10  # float the bullseyes just in front of
 # Saucer wave wall: across the shooting lane, this far in front of the shooter.
 const _TARGET_WALL_SIZE:  Vector3 = Vector3(2.0, 0.12, 0.08)
 const _TARGET_WALL_AHEAD: float   = 2.2
-# Where the HIGH wave restages the shooter. The top rung is an IN-TIGHT tool,
-# so it gets its own station rather than sharing the slot: from SLOT_DIST_M a
-# HIGH shot needs ~10.6 m/s to drop onto the 0.95 m targets — under the 10 m/s
-# wrister floor, i.e. only makeable by bottoming out the power band — while
-# from here it wants ~15 m/s and a full rip still crests at 1.07 m, under the
-# 1.22 m crossbar underside, so the doorstep roof cannot sail. The same geometry is what
-# makes the pairing teach range: MID tops out at 0.79 m from here and cannot
-# reach these targets at any charge, having just cleared them from the slot.
+# Where the HIGH wave restages the shooter. On the default blade curve a HIGH shot
+# from here crosses the net at 0.32-0.43 m whatever its power, under the top
+# corners' 0.61 m lower edge, so the wave cannot be cleared from its station (#598).
 const _DOORSTEP_DIST_M: float = 2.5
 
 # Team 0 attacks toward -Z; the shot-resolution helpers project puck travel onto

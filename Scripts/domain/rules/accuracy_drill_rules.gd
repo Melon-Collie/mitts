@@ -11,10 +11,10 @@ class_name AccuracyDrillRules
 #   - the four corners and the five-hole come straight from the tutorial's
 #     calibrated sets (_LOW_TARGETS / _HIGH_TARGETS) — the drill's frozen
 #     open-stance goalie leaves exactly those holes open;
-#   - the two SIDE targets sit 0.50 m up, out of a flat shot's reach. They were
-#     placed for a fixed vertical launch that now drives only quick passes;
-#     shots launch at each loft rung's set angle (ShotMechanics), and which
-#     rungs reach them from the drill's spot is unverified (#598).
+#   - the two SIDE targets sit 0.50 m up, out of a flat shot's reach. From the
+#     drill's spot, on the default blade curve, any raised loft reaches them
+#     given pace. The top corners take HIGH from about 20 m/s; MID only grazes
+#     them at full power (#598).
 
 # Hit tolerance (m) around a target's centre — matched to the bullseye's drawn
 # outer radius (TutorialTargets._BANDS) and the Shooting tutorial's own
