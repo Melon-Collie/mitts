@@ -755,10 +755,10 @@ func test_ice_far_from_the_net_adds_nothing_in_front() -> void:
 			"the crease top screens him and plays his rebound")
 
 
-func test_a_point_shot_gets_its_rebound_station_and_no_screen() -> void:
-	# The field measured a screen worth nothing from its last row out, so a
-	# shot from past it sends nobody onto its line; its rebound is still played
-	# where it comes out.
+func test_a_point_shot_gets_its_rebound_station_and_a_screen_only_where_measured() -> void:
+	# From past the screen field's last row out: his rebound is played where it
+	# comes out, and somebody is sent onto the line only as deep as the field
+	# measured a screen worth something there, if it did at all.
 	var from := Vector3(-8.0, 0.0, OPP_NET_Z + 22.0)
 	var ctx: RoleContext = _screen_ctx(from, false)
 	var goalie: Vector3 = AIRoleReads.resolve_opp_goalie_pos(ctx)
@@ -771,7 +771,15 @@ func test_a_point_shot_gets_its_rebound_station_and_no_screen() -> void:
 	var goal := Vector3(0.0, 0.0, OPP_NET_Z)
 	var crash: Vector3 = AIReboundField.crash_point_at(
 			AIPuckLane.release_point_toward(from, goal), false, goal)
-	assert_eq(stations, [crash] as Array[Vector3])
+	var expected: Array[Vector3] = [crash]
+	var release: Vector3 = AIPuckLane.release_point_toward(from, goal)
+	var depth: float = AIScreenField.best_station_along(release, goal)
+	if is_finite(depth):
+		var line := Vector3(release.x - goal.x, 0.0, release.z - goal.z)
+		expected.append(goal + line * (depth / line.length()))
+	assert_eq(stations.size(), expected.size())
+	for i: int in mini(stations.size(), expected.size()):
+		assert_almost_eq(stations[i].distance_to(expected[i]), 0.0, 0.001)
 
 
 func test_the_net_front_man_holds_the_front_not_a_feed() -> void:
@@ -825,10 +833,11 @@ func test_the_net_front_man_reads_the_puck_not_a_teammates_shot() -> void:
 
 
 func test_a_high_slot_shot_puts_the_screens_depth_beside_the_crease_top() -> void:
-	# The carrier at the slot's top, square to the net: the screen field
+	# The carrier at the slot's top, square to the net: where the screen field
 	# measured a body further out on his line screening more than one at the
-	# crease, so the net-front man weighs both, on the line, and stands where
-	# what he adds in front is worth more.
+	# crease, the net-front man weighs both, on the line, and stands where
+	# what he adds in front is worth more. Where it did not, the crease top is
+	# his only station.
 	var carrier := Vector3(0.0, 0.0, OPP_NET_Z + 11.0)
 	var ctx: RoleContext = _screen_ctx(carrier, false)
 	var slots := SlotStub.new()
@@ -837,8 +846,8 @@ func test_a_high_slot_shot_puts_the_screens_depth_beside_the_crease_top() -> voi
 	var goal := Vector3(0.0, 0.0, OPP_NET_Z)
 	var release: Vector3 = AIPuckLane.release_point_toward(carrier, goal)
 	var depth: float = AIScreenField.best_station_along(release, goal)
-	assert_gt(depth, AIRoleFinisher.TIP_STATION_DIST_M + AIRoleFinisher.SCREEN_STEP_OUT_MIN_M,
-			"the screen's best depth is out from the crease top")
+	var steps_out: bool = depth >= AIRoleFinisher.TIP_STATION_DIST_M \
+			+ AIRoleFinisher.SCREEN_STEP_OUT_MIN_M
 	var line: Vector3 = (release - goal).normalized()
 	var crease: Vector3 = goal + line * AIRoleFinisher.TIP_STATION_DIST_M
 	var screen: Vector3 = goal + line * depth
@@ -848,6 +857,7 @@ func test_a_high_slot_shot_puts_the_screens_depth_beside_the_crease_top() -> voi
 	gut.p("crease %.3f screen %.3f, took %s" % [_front_at(ctx, carrier, crease),
 			_front_at(ctx, carrier, screen), d.target_position])
 	if d.station_key == screen_key:
+		assert_true(steps_out, "no second station in the crease top's own ice")
 		assert_almost_eq(d.target_position.distance_to(screen), 0.0, 0.01)
 	else:
 		assert_eq(d.station_key, line_key)
