@@ -10,6 +10,8 @@ const LEFT_PX: float = 34.0
 const _RIGHT_PX: float = 28.0
 const _STEP_PX: float = 12.0
 const _STRIPE_PX: float = 8.0
+# How far a row that can't be used just now fades.
+const _OFF_ALPHA: float = 0.4
 const _NOTE_SIZE: int = 15
 const _HEIGHTS: Dictionary[Rank, float] = {Rank.LEAD: 78.0, Rank.MAIN: 54.0, Rank.SMALL: 42.0}
 const _SIZES: Dictionary[Rank, int] = {Rank.LEAD: 56, Rank.MAIN: 34, Rank.SMALL: 22}
@@ -56,6 +58,17 @@ func _init(title: String, rank: Rank) -> void:
 # A few words at the right end: where the player stands with what it opens.
 func set_note(note: String) -> void:
 	_note.text = note
+
+
+func set_title(title: String) -> void:
+	_label.text = title
+
+
+func set_usable(on: bool) -> void:
+	disabled = not on
+	focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
+	mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+	modulate.a = 1.0 if on else _OFF_ALPHA
 
 
 # Where a mark can follow the lettering, clear of it lit or not.

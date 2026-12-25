@@ -832,6 +832,15 @@ PENALTY_CALL_LINE,%s FOR %s,%s POR %s
 PAUSE_MENU_PAUSE,Pause,Pausar
 PAUSE_MENU_UNPAUSE,Unpause,Reanudar
 PAUSE_MENU_PAUSED,Paused,En pausa
+PAUSE_MENU_RESUME,Resume,Continuar
+PAUSE_MENU_LIVE,The game is still on,El partido sigue
+PAUSE_MENU_POSITION,Change Position,Cambiar de posición
+PAUSE_MENU_LEAVE,Leave Game,Dejar el partido
+POSITION_PAUSED,Unpause the game to change spots.,Reanuda el partido para cambiar de plaza.
+POSITION_FULL,Every spot is taken right now.,Ahora mismo no queda ninguna plaza libre.
+LEAVE_LOBBY_LINE,Ends this game and goes back to its lobby.,Termina el partido y vuelve a su sala.
+LEAVE_FREE_PLAY_LINE,Leaves this game to skate on your own.,Deja el partido para patinar por tu cuenta.
+LEAVE_EXIT_LINE,Closes Mitts.,Cierra Mitts.
 PAUSE_CARD_BY_HOST,by %s,por %s
 PAUSE_CARD_RESUMING,Resuming in %d,Se reanuda en %d
 LOBBY_TITLE,Lobby,Sala

@@ -313,7 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# The game-over popup is persistent chrome, not a dismissable modal —
 		# closing it would strand the player with no post-game actions. Esc
 		# instead opens the pause menu over it so Options stays reachable.
-		_pause_menu.open()
+		_pause_menu.open(_game_over_popup.focus_root())
 		get_viewport().set_input_as_handled()
 		return
 	if NetworkManager.is_free_play_mode:

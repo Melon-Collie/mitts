@@ -12,6 +12,7 @@ const _BAND_CREST_ALPHA: float = 0.4
 const _SIDE_PX: int = 28
 const _PAD_PX: int = 24
 
+var _root: Control = null
 var _scrim: ColorRect = null
 var _band: ClubBanner = null
 var _title: Label = null
@@ -25,23 +26,23 @@ var _focus_restore: Control = null
 func _init() -> void:
 	layer = 20
 	visible = false
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.theme = MenuStyle.controller_focus_theme()
-	add_child(root)
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.theme = MenuStyle.controller_focus_theme()
+	add_child(_root)
 
 	_scrim = ColorRect.new()
 	_scrim.color = MenuStyle.SCRIM
 	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
-	root.add_child(_scrim)
+	_root.add_child(_scrim)
 
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override(&"panel", MenuStyle.broadcast_panel(0, 0))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	root.add_child(panel)
+	_root.add_child(panel)
 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 0)
@@ -79,6 +80,11 @@ func _build_band() -> void:
 	_close_btn = PlayerBanner.close_button_on_club()
 	_close_btn.pressed.connect(close)
 	row.add_child(_close_btn)
+
+
+# What a question asked over this popup walls the pad off from.
+func focus_root() -> Control:
+	return _root
 
 
 # `background` is the menu this covers, `first` what the pad lands on (null: the ×).

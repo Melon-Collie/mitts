@@ -59,7 +59,7 @@ const _GRANDFATHERED: Dictionary[String, int] = {
 	"res://Scripts/ui/lobby_manager.gd": 2,
 	"res://Scripts/ui/menu_style.gd": 4,
 	"res://Scripts/ui/passing_drill_hud.gd": 9,
-	"res://Scripts/ui/pause_menu.gd": 13,
+	"res://Scripts/ui/pause_menu.gd": 1,
 	"res://Scripts/ui/penalty_drill_hud.gd": 8,
 	"res://Scripts/ui/replay_viewer_hud.gd": 13,
 	"res://Scripts/ui/shot_accuracy_hud.gd": 9,

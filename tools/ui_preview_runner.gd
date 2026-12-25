@@ -80,6 +80,8 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
+	{"name": "pause_menu_position", "stage": _STAGE_MATCH, "open": "_open_pause_position"},
+	{"name": "pause_menu_leave", "stage": _STAGE_MATCH, "open": "_open_pause_leave"},
 	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
@@ -354,7 +356,8 @@ func _overlay_open() -> bool:
 			# The game-over screen under it stays: Escape does not close that one.
 			var picker: GoalGifPicker = _find(get_tree().current_scene,
 					GoalGifPicker) as GoalGifPicker
-			return picker != null and picker.visible
+			var pause: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+			return (picker != null and picker.visible) or (pause != null and pause.visible)
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -530,6 +533,23 @@ func _open_paused_menu() -> void:
 		_fail("a solo match against bots refused to pause")
 
 
+# Changing position, the match running.
+func _open_pause_position() -> void:
+	_open_pause_popup(false, "_position_popup")
+
+
+func _open_pause_leave() -> void:
+	_open_pause_popup(true, "_leave_popup")
+
+
+func _open_pause_popup(paused: bool, popup: String) -> void:
+	_open_paused_menu()
+	GameManager.set_match_paused(paused)
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get(popup) as MenuModal).call("open", menu.focus_root())
+
+
 # Options over a paused match, its window onto the ice.
 func _open_pause_options() -> void:
 	_open_paused_menu()
@@ -655,7 +675,7 @@ func _open_tournament_champion() -> void:
 	var popup: GameOverPopup = _find(tree.current_scene, GameOverPopup) as GameOverPopup
 	# The reveal runs on game time, which crawls here: wait for it by its tweens.
 	var waited: int = 0
-	while _tween_running(popup, "_present_tween") or _tween_running(popup, "_cup_tween"):
+	while _tween_running(popup, "_present_tween") or _tween_running(popup.get("_banner") as GameOverBanner, "_cup_tween"):
 		await tree.process_frame
 		waited += 1
 		if waited > _MATCH_START_TIMEOUT_FRAMES:

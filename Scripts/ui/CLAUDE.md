@@ -161,6 +161,13 @@ a real `Skater` and `Puck` on the ice for each fielded slot, driven by
 on the wire. A player steps on and leaves at his bench, so the roster changing
 never pops a body in or out.
 
+**The two Escape menus are one panel.** `EdgeMenu` is the right-edge panel, its
+lighting, slide and footer; `SideMenu` (free play) and `PauseMenu` (a match) fill it.
+The pause menu's top is the `PauseScoreCard`, whose status line says whether the game
+has stopped, since opening the menu stops nothing. Its Change Position
+(`PositionPopup`) draws the lobby's own `LobbyRosterColumn`s from the match's roster,
+and `LeavePopup` holds the ways out.
+
 **The side menu lights one item at a time.** `SideMenu` (free play's Escape
 menu) is a `SideMenuPlayerCard` over `SideMenuRow`s, both `SideMenuItem`s: real
 `Button`s that report the pointer and the focus coming and going, while the menu

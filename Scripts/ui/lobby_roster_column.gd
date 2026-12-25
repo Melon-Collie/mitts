@@ -24,6 +24,7 @@ var _side: Label = null
 var _club_name: Label = null
 var _offer: Label = null
 var _stripe := Color.TRANSPARENT
+var _open_seat: LobbyRosterRow = null
 var _rows: Dictionary[int, LobbyRosterRow] = {}
 
 
@@ -75,10 +76,18 @@ func show_club(club: int, club_name: String, offer: String) -> void:
 # `seats` by slot; a row with none is not fielded.
 func show_seats(seats: Dictionary[int, LobbySeat], team_size: int) -> void:
 	var is_5v5: bool = team_size > PlayerRules.FIRST_DEFENSE_SLOT
+	_open_seat = null
 	for slot: int in _rows:
 		_rows[slot].visible = seats.has(slot)
 		if seats.has(slot):
+			if _open_seat == null and seats[slot].can_take:
+				_open_seat = _rows[slot]
 			_rows[slot].show_seat(seats[slot], tr(PositionLabels.badge_key(slot, is_5v5)), _stripe)
+
+
+# The first row the local player can move to, null with none.
+func open_seat() -> Control:
+	return _open_seat
 
 
 func _is_mirrored() -> bool:

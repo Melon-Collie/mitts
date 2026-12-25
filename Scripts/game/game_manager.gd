@@ -6814,7 +6814,10 @@ func _refresh_goalie_boxes() -> void:
 
 
 func get_slot_roster() -> Array[Dictionary]:
-	return _registry.get_slot_roster() if _registry != null else []
+	if _registry == null:
+		var empty: Array[Dictionary] = []
+		return empty
+	return _registry.get_slot_roster()
 
 
 func get_local_player() -> PlayerRecord:
