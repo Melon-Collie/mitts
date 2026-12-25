@@ -1,19 +1,24 @@
 class_name TournamentSetupPopup
 extends Control
 ## Where a tournament is set up: the player picks a club and the match settings
-## every game of it will use. Start hands back a draft TournamentState holding
-## those; drawing the bracket is the caller's.
+## every game of it will use, on a full screen in that club's colors. Start hands
+## back a draft TournamentState holding those; drawing the bracket is the
+## caller's, and so is leaving this screen, which stays up behind any question.
 
 signal start_pressed(draft: TournamentState)
 
-const _CLUB_COLUMNS: int = 4
-const _CLUB_BUTTON_SIZE: Vector2 = Vector2(150.0, 44.0)
-const _CLUB_CREST_PX: float = 30.0
+const _SURFACE := Color(0.024, 0.039, 0.071, 0.97)
+const _GAP_PX: int = 16
+const _PANEL_PAD_PX: int = 18
+const _SETTINGS_PX: float = 640.0
+const _CLUB_TILE := Vector2(274.0, 184.0)
 
 var _draft: TournamentState = null
-var _panel: PanelContainer = null
-var _club_buttons: Dictionary[int, Button] = {}
-var _club_styles: Dictionary[int, StyleBoxFlat] = {}
+var _banner: PlayerBanner = null
+var _clubs: ClubGrid = null
+var _road: TournamentRoad = null
+var _settings: LobbySettingsPanel = null
+var _info: OptionsInfoPanel = null
 var _settings_box: VBoxContainer = null
 var _start_btn: Button = null
 
@@ -32,9 +37,9 @@ func open() -> void:
 	_draft.bot_difficulty = PlayerPrefs.bot_difficulty
 	_draft.goalie_difficulty = PlayerPrefs.goalie_difficulty
 	_rebuild_settings()
-	_refresh_clubs()
+	_wear_club()
 	visible = true
-	ControllerNav.focus_first(self)
+	ControllerNav.grab_focus(_clubs.button(_draft.player_club))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -51,128 +56,129 @@ func _favorite_club() -> int:
 
 
 func _build() -> void:
-	var scrim := ColorRect.new()
-	scrim.color = MenuStyle.SCRIM
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(scrim)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = MenuStyle.controller_focus_theme()
+	theme.default_font = MenuStyle.UI_FONT
+	var surface := ColorRect.new()
+	surface.color = _SURFACE
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(surface)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.add_theme_constant_override(&"separation", 0)
+	add_child(column)
+	_banner = PlayerBanner.new()
+	_banner.close_pressed.connect(hide)
+	column.add_child(_banner)
 
-	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	add_child(_panel)
+	var page := MarginContainer.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_theme_constant_override(&"margin_left", PlayerBanner.SIDE_PX)
+	page.add_theme_constant_override(&"margin_right", PlayerBanner.SIDE_PX)
+	page.add_theme_constant_override(&"margin_top", _GAP_PX)
+	page.add_theme_constant_override(&"margin_bottom", _GAP_PX)
+	column.add_child(page)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override(&"separation", _GAP_PX)
+	page.add_child(body)
+	body.add_child(_build_club_side())
+	body.add_child(_build_settings_side())
+	column.add_child(_build_footer())
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	_panel.add_child(vbox)
 
-	var header := HBoxContainer.new()
-	vbox.add_child(header)
-	var title := Label.new()
-	title.text = tr(&"TOURNAMENT_NEW")
-	MenuStyle.apply_heading(title)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	var close_btn := MenuStyle.close_button()
-	close_btn.pressed.connect(func() -> void: visible = false)
-	SoundManager.wire_button(close_btn)
-	header.add_child(close_btn)
-
-	var note := Label.new()
+func _build_club_side() -> Control:
+	var side: VBoxContainer = _side()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var clubs: VBoxContainer = _section(side, &"TOURNAMENT_SETUP_CLUB")
+	_clubs = ClubGrid.new(_CLUB_TILE)
+	_clubs.picked.connect(_on_club_picked)
+	clubs.add_child(_clubs)
+	var way: VBoxContainer = _section(side, &"TOURNAMENT_SETUP_ROAD")
+	(way.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_road = TournamentRoad.new()
+	way.add_child(_road)
+	var note: Label = LobbyRosterRow.label(18, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
 	note.text = tr(&"TOURNAMENT_SETUP_NOTE")
-	note.add_theme_font_size_override("font_size", 14)
-	note.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	vbox.add_child(note)
+	way.add_child(note)
+	return side
 
-	vbox.add_child(_section_header(tr(&"TOURNAMENT_SETUP_CLUB")))
-	var grid := GridContainer.new()
-	grid.columns = _CLUB_COLUMNS
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	vbox.add_child(grid)
-	for club: int in TeamColorRegistry.get_all_slots():
-		grid.add_child(_build_club_button(club))
 
-	vbox.add_child(_section_header(tr(&"TOURNAMENT_SETUP_SETTINGS")))
-	_settings_box = VBoxContainer.new()
-	vbox.add_child(_settings_box)
+func _build_settings_side() -> Control:
+	var side: VBoxContainer = _side()
+	side.custom_minimum_size.x = _SETTINGS_PX
+	_settings_box = _section(side, &"TOURNAMENT_SETUP_SETTINGS")
+	_info = OptionsInfoPanel.new()
+	_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(_info)
+	return side
 
+
+func _build_footer() -> Control:
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override(&"panel",
+			MenuStyle.broadcast_panel(PlayerBanner.SIDE_PX, 12))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override(&"separation", 12)
+	strip.add_child(row)
+	var cancel: Button = MenuStyle.popup_button(tr(&"EDITOR_CANCEL"))
+	cancel.custom_minimum_size.x = 160.0
+	cancel.pressed.connect(hide)
+	row.add_child(cancel)
 	_start_btn = MenuStyle.popup_button(tr(&"TOURNAMENT_SETUP_START"))
 	MenuStyle.apply_primary_cta(_start_btn)
-	_start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_start_btn.pressed.connect(_on_start_pressed)
-	vbox.add_child(_start_btn)
+	_start_btn.custom_minimum_size.x = 300.0
+	_start_btn.pressed.connect(func() -> void: start_pressed.emit(_draft))
+	row.add_child(_start_btn)
+	return strip
 
 
-func _section_header(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 11)
-	label.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	return label
+func _side() -> VBoxContainer:
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override(&"separation", _GAP_PX)
+	return side
 
 
-func _build_club_button(club: int) -> Button:
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.SURFACE_ELEV
-	style.set_corner_radius_all(4)
-	style.set_border_width_all(2)
-	style.set_content_margin_all(6)
-
-	var btn := Button.new()
-	btn.custom_minimum_size = _CLUB_BUTTON_SIZE
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_stylebox_override("hover", style)
-	btn.add_theme_stylebox_override("pressed", style)
-	MenuStyle.apply_focus_ring(btn)
-	SoundManager.wire_button(btn)
-	btn.pressed.connect(_on_club_pressed.bind(club))
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(row)
-	var crest := ClubCrest.new(_CLUB_CREST_PX, club)
-	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(crest)
-	var name_label := Label.new()
-	name_label.text = TournamentCopy.club_name(club)
-	name_label.add_theme_font_size_override("font_size", 15)
-	name_label.add_theme_font_override("font", MenuStyle.NAME_FONT)
-	name_label.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(name_label)
-
-	_club_buttons[club] = btn
-	_club_styles[club] = style
-	return btn
+# A titled panel added to `side`; what it returns takes the contents.
+func _section(side: VBoxContainer, title_key: StringName) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override(&"panel", MenuStyle.broadcast_panel(_PANEL_PAD_PX, 14))
+	side.add_child(panel)
+	var contents := VBoxContainer.new()
+	contents.add_theme_constant_override(&"separation", 10)
+	panel.add_child(contents)
+	var heading: Label = LobbyRosterRow.label(24, MenuStyle.TEXT_DIM,
+			MenuStyle.display_font_spaced())
+	heading.text = tr(title_key)
+	contents.add_child(heading)
+	return contents
 
 
-func _refresh_clubs() -> void:
-	for club: int in _club_styles:
-		_club_styles[club].border_color = MenuStyle.TEAL if club == _draft.player_club \
-				else MenuStyle.SURFACE_ELEV
-
-
-# The panel is rebuilt per open so its controls start from this draft.
+# Rebuilt per open so its controls start from this draft.
 func _rebuild_settings() -> void:
-	for child: Node in _settings_box.get_children():
-		child.queue_free()
-	var settings := LobbySettingsPanel.new(_draft.num_periods, _draft.period_duration, true,
+	if _settings != null:
+		_settings.queue_free()
+	_settings = LobbySettingsPanel.new(_draft.num_periods, _draft.period_duration, true,
 			_draft.rule_set, true, _draft.team_size, _draft.bot_difficulty,
 			_draft.goalie_difficulty, _draft.fighting, true)
-	settings.settings_changed.connect(_on_settings_changed)
-	_settings_box.add_child(settings)
+	_settings.settings_changed.connect(_on_settings_changed)
+	_settings.reached.connect(_info.show_row)
+	_settings_box.add_child(_settings)
+	_info.show_row(_settings.rows()[0])
 
 
-func _on_club_pressed(club: int) -> void:
+func _on_club_picked(club: int) -> void:
 	_draft.player_club = club
-	_refresh_clubs()
+	_wear_club()
+
+
+# The whole screen is in the colors of the club that would play.
+func _wear_club() -> void:
+	var club: int = _draft.player_club
+	_clubs.select(club)
+	_banner.show_title(club, tr(&"TOURNAMENT_NEW"))
+	_road.set_club(club)
+	_settings.set_mark(_banner.stripe_on(MenuStyle.SURFACE_ELEV))
 
 
 func _on_settings_changed(num_periods: int, period_duration: float, _ot_enabled: bool,
@@ -185,8 +191,3 @@ func _on_settings_changed(num_periods: int, period_duration: float, _ot_enabled:
 	_draft.bot_difficulty = bot_difficulty
 	_draft.goalie_difficulty = goalie_difficulty
 	_draft.fighting = fighting
-
-
-func _on_start_pressed() -> void:
-	visible = false
-	start_pressed.emit(_draft)

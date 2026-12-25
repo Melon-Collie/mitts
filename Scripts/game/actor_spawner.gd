@@ -89,6 +89,7 @@ func spawn_single_goalie(puck: Puck, goal_line_z: float, is_server: bool,
 
 
 func _attach_goalie_cosmetics(controller: GoalieController, goalie: Goalie) -> void:
+	goalie.add_to_group(IceRingField.GOALIE_GROUP)
 	var sound := GoalieSoundController.new()
 	goalie.add_child(sound)
 	sound.setup(controller, goalie)

@@ -55,7 +55,7 @@ func build_benches(root: Node3D) -> void:
 
 # Seat-surface center of a team's bench (top face of the seat block), in
 # ArenaStands-local space. Home (team 0) sits on the +Z half, matching
-# build_benches. The lobby backdrop uses this to seat roster dummies.
+# build_benches.
 func bench_seat_center(team_id: int) -> Vector3:
 	var side: float = 1.0 if team_id == 0 else -1.0
 	return Vector3(

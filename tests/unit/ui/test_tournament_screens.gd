@@ -78,7 +78,8 @@ func test_the_bracket_names_the_champion_once_there_is_one() -> void:
 	add_child_autofree(panel)
 	panel.show_state(state)
 	var champion_label: Label = panel.get("_champion_name") as Label
-	assert_eq(champion_label.text, "—")
+	assert_eq(champion_label.text, "")
+	assert_false(champion_label.is_visible_in_tree())
 	_win(state, TournamentRules.player_game(state), _FIELD[2])
 	TournamentRules.simulate_to_end(state)
 	panel.show_state(state)
@@ -91,15 +92,52 @@ func test_the_bracket_marks_the_players_club_and_no_other() -> void:
 	var panel := BracketPanel.new()
 	add_child_autofree(panel)
 	panel.show_state(state)
-	var lines: Array = panel.get("_lines")
+	var lines: Array[BracketLine] = panel.get("_lines")
 	var marked: int = 0
 	for game: int in range(TournamentState.GAME_COUNT):
 		for line: int in 2:
 			var bar: ColorRect = lines[game * 2 + line].player_bar
 			var is_player: bool = TournamentRules.entrant(state, game, line) == _PLAYER_CLUB
-			assert_eq(bar.modulate.a, 1.0 if is_player else 0.0)
+			assert_eq(bar.visible, is_player)
 			marked += 1 if is_player else 0
 	assert_eq(marked, 2, "its quarterfinal and the semifinal it reached")
+
+
+func test_a_winners_way_ends_at_its_next_game() -> void:
+	for game: int in TournamentRules.FINAL:
+		var way: PackedVector2Array = BracketPanel._way_from(game, true)
+		var drawn: PackedVector2Array = BracketPanel._first_part(way, 1.0)
+		assert_almost_eq(drawn[-1], way[-1], Vector2.ONE * 0.01)
+		assert_true(BracketPanel._cell(TournamentRules.next_game(game)).grow(0.5)
+				.has_point(way[-1]))
+
+
+func test_every_line_of_the_bracket_fits_its_plate() -> void:
+	var was: String = TranslationServer.get_locale()
+	for locale: String in ["en", "es"]:
+		TranslationServer.set_locale(locale)
+		for club: int in TeamColorRegistry.get_all_slots():
+			var state: TournamentState = _state()
+			if not state.clubs_by_seed.has(club):
+				state.clubs_by_seed[0] = club
+			var game: int = 0
+			while TournamentRules.entrant(state, game, 0) != club \
+					and TournamentRules.entrant(state, game, 1) != club:
+				game += 1
+			var at_home: bool = TournamentRules.home_club(state, game) == club
+			assert_true(TournamentRules.record(state, game, 9 if at_home else 8,
+					8 if at_home else 9, true))
+			var line := BracketLine.new()
+			line.size = Vector2(BracketPanel._COLUMN_PX, BracketLine.HEIGHT_PX)
+			add_child_autofree(line)
+			line.show_game(state, game, 0 if TournamentRules.entrant(state, game, 0) == club else 1)
+			await wait_process_frames(1)
+			var lettering := line.get("_name") as Label
+			var needed: float = lettering.get_theme_font(&"font").get_string_size(
+					lettering.text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1,
+					lettering.get_theme_font_size(&"font_size")).x
+			assert_lte(needed, lettering.size.x, TournamentCopy.club_name(club))
+	TranslationServer.set_locale(was)
 
 
 func test_the_bracket_shows_an_overtime_win() -> void:
@@ -249,13 +287,17 @@ func test_a_sessions_first_lobby_carries_no_bots() -> void:
 
 # ── GameOverPopup ────────────────────────────────────────────────────────────
 
+func _banner_part(popup: GameOverPopup, part: String) -> Control:
+	return (popup.get("_banner") as GameOverBanner).get(part) as Control
+
+
 func test_a_tournament_game_has_no_rematch() -> void:
 	var popup := GameOverPopup.new()
 	add_child_autofree(popup)
 	var rematch: Button = popup.get("_rematch_btn") as Button
 	var lobby: Button = popup.get("_lobby_btn") as Button
-	var outcome: Label = popup.get("_tournament_label") as Label
-	var outcome_row: Control = popup.get("_tournament_row") as Control
+	var outcome: Label = _banner_part(popup, "_outcome_label") as Label
+	var outcome_row: Control = _banner_part(popup, "_outcome") as Control
 	assert_true(rematch.visible)
 	assert_false(outcome_row.visible)
 
@@ -267,7 +309,7 @@ func test_a_tournament_game_has_no_rematch() -> void:
 	assert_false(rematch.visible)
 	assert_true(outcome_row.visible)
 	assert_eq(outcome.text, "Advance to the Semifinal")
-	assert_false((popup.get("_cup_crest") as Control).visible, "an ordinary round has no crest")
+	assert_false(_banner_part(popup, "_cup").visible, "an ordinary round has no cup")
 	# Without a rematch, Continue is the card's lead action, lettered in capitals.
 	assert_eq(lobby.text, tr(&"GAME_OVER_CONTINUE").to_upper())
 	var votes: Dictionary[int, int] = {}
@@ -280,18 +322,16 @@ func test_a_tournament_game_has_no_rematch() -> void:
 	assert_eq(lobby.text, tr(&"GAME_OVER_RETURN_LOBBY"))
 
 
-func test_winning_the_cup_shows_the_clubs_crest_in_gold() -> void:
+func test_winning_the_cup_shows_it_in_gold() -> void:
 	var popup := GameOverPopup.new()
 	add_child_autofree(popup)
-	var crest: ClubCrest = popup.get("_cup_crest") as ClubCrest
-	var outcome: Label = popup.get("_tournament_label") as Label
+	var cup: Control = _banner_part(popup, "_cup")
+	var outcome: Label = _banner_part(popup, "_outcome_label") as Label
 	popup.set_tournament(true, "Champions", _PLAYER_CLUB)
-	assert_true(crest.visible)
-	assert_eq(outcome.text, "CHAMPIONS", "lettered like the headline it sits under")
-	assert_eq(crest.get("_club"), _PLAYER_CLUB)
+	assert_true(cup.visible)
 	assert_eq(outcome.get_theme_color("font_color"), MenuStyle.GOLD)
 	popup.set_tournament(true, "Eliminated")
-	assert_false(crest.visible, "the next tournament game starts plain")
+	assert_false(cup.visible, "the next tournament game starts plain")
 	assert_ne(outcome.get_theme_color("font_color"), MenuStyle.GOLD)
 
 
@@ -342,17 +382,44 @@ func test_setup_hands_back_the_club_and_settings_picked() -> void:
 	popup.open()
 	assert_true(popup.visible)
 	watch_signals(popup)
-	var clubs: Dictionary = popup.get("_club_buttons")
-	(clubs[7] as Button).pressed.emit()
-	var settings: LobbySettingsPanel = (popup.get("_settings_box") as Node).get_child(0)
-	settings.call("_on_bot_difficulty_selected", BotSkillProfile.Difficulty.HARD)
+	(popup.get("_clubs") as ClubGrid).button(7).pressed.emit()
+	assert_eq((popup.get("_road") as TournamentRoad).get("_cup_club").text,
+			TournamentCopy.club_name(7), "the road leads to the club picked")
+	var settings := popup.get("_settings") as LobbySettingsPanel
+	(settings.get("_bots") as PickStrip).segment(BotSkillProfile.Difficulty.HARD).pressed.emit()
 	(popup.get("_start_btn") as Button).pressed.emit()
-	assert_false(popup.visible)
+	assert_true(popup.visible, "it stays up behind the question about the cup in progress")
 	assert_signal_emitted(popup, "start_pressed")
 	var draft: TournamentState = get_signal_parameters(popup, "start_pressed")[0]
 	assert_eq(draft.player_club, 7)
 	assert_eq(draft.bot_difficulty, BotSkillProfile.Difficulty.HARD)
 	assert_eq(draft.team_size, PlayerPrefs.preferred_team_size)
+
+
+func test_backing_out_of_replacing_a_cup_returns_to_the_setup() -> void:
+	var popup := TournamentSetupPopup.new()
+	add_child_autofree(popup)
+	var question := ConfirmDialog.new()
+	add_child_autofree(question)
+	popup.open()
+	question.open("Replace it?", "Yes", popup)
+	var press := InputEventAction.new()
+	press.action = &"ui_cancel"
+	press.pressed = true
+	get_viewport().push_input(press)
+	assert_false(question.visible)
+	assert_true(popup.visible, "one Escape answers the question and no more")
+
+
+func test_the_setup_fits_the_screen() -> void:
+	var popup := TournamentSetupPopup.new()
+	add_child_autofree(popup)
+	popup.open()
+	await wait_process_frames(2)
+	var needed: Vector2 = (popup.get("_banner") as Control).get_parent_control() \
+			.get_combined_minimum_size()
+	assert_lte(needed.x, 1920.0)
+	assert_lte(needed.y, 1080.0)
 
 
 func test_a_tournaments_difficulty_leaves_the_lobby_preference_alone() -> void:
@@ -363,7 +430,7 @@ func test_a_tournaments_difficulty_leaves_the_lobby_preference_alone() -> void:
 			GameRules.FIGHTING_ENABLED, true)
 	add_child_autofree(panel)
 	watch_signals(panel)
-	panel.call("_on_bot_difficulty_selected", pick)
+	(panel.get("_bots") as PickStrip).segment(pick).pressed.emit()
 	assert_eq(PlayerPrefs.bot_difficulty, before)
 	assert_signal_emitted(panel, "settings_changed")
 	assert_eq(get_signal_parameters(panel, "settings_changed")[5], pick)
@@ -373,5 +440,4 @@ func test_a_tournament_offers_no_overtime_switch() -> void:
 	var panel := LobbySettingsPanel.new(3, 240.0, true, GameRules.DEFAULT_RULE_SET, true,
 			GameRules.DEFAULT_TEAM_SIZE, 0, 0, GameRules.FIGHTING_ENABLED, true)
 	add_child_autofree(panel)
-	var overtime: CheckButton = panel.get("_ot_check") as CheckButton
-	assert_false(overtime.is_visible_in_tree())
+	assert_null(panel.get("_overtime"))

@@ -7,14 +7,20 @@ func _ready() -> void:
 		add_child(ArenaOrgan.new())
 	if NetworkManager.is_tutorial_mode:
 		var id: String = NetworkManager.tutorial_id if not NetworkManager.tutorial_id.is_empty() else TutorialRegistry.MOVEMENT_ID
-		add_child(preload("res://Scripts/game/tutorial_manager.gd").new(id))
+		var tutorial := preload("res://Scripts/game/tutorial_manager.gd").new(id)
+		add_child(tutorial)
+		if tutorial.screen() != null:
+			_hud().enter_practice(tutorial.screen(), tutorial.restart_step, tutorial.skip_step)
 	if not NetworkManager.drill_id.is_empty():
 		var manager_path: String = DrillRegistry.get_manager_path(NetworkManager.drill_id)
 		if manager_path.is_empty():
 			push_error("game_scene: unknown drill id '%s'" % NetworkManager.drill_id)
 		else:
 			var manager_script: GDScript = load(manager_path)
-			add_child(manager_script.new())
+			var drill: DrillLoop = manager_script.new()
+			add_child(drill)
+			if drill.screen() != null:
+				_hud().enter_practice(drill.screen(), Callable(), drill.skip_action())
 	if not NetworkManager.is_host and not NetworkManager.pending_join_slot.is_empty():
 		var s: Dictionary = NetworkManager.pending_join_slot
 		NetworkManager.pending_join_slot = {}
@@ -23,3 +29,7 @@ func _ready() -> void:
 			var players: Array = NetworkManager.pending_join_players
 			NetworkManager.pending_join_players = []
 			NetworkManager.existing_players_synced.emit(players)
+
+
+func _hud() -> HUD:
+	return $Hud as HUD

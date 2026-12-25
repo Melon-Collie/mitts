@@ -14,8 +14,8 @@ supabase/
 
 | Migration | Objects | Written/read by |
 |-----------|---------|-----------------|
-| `…_shot_events.sql` | `shot_events` table, `shot_heatmap` view | `CareerStatsReporter`, `PostGameAnalytics`, `CareerStatsScreen` |
-| `…_career_stats.sql` | `career_stats` table, `career_totals` view, `career_totals_for()` + `recent_games_for()` RPCs | `CareerStatsReporter`, `CareerStatsScreen` |
+| `…_shot_events.sql` | `shot_events` table, `shot_heatmap` view | `CareerStatsReporter`, `PostGameAnalytics`, `CareerTotalsTab` |
+| `…_career_stats.sql` | `career_stats` table, `career_totals` view, `career_totals_for()` + `recent_games_for()` RPCs | `CareerStatsReporter`, `CareerTotalsTab`, `CareerGamesTab` |
 | `…_bug_reports.sql` | `bug_reports` table | `BugReporter` / `BugReportDialog` |
 | `…_network_sessions.sql` | `network_sessions` table, `network_session_health` + `match_health` views | `NetworkSessionReporter`; analysis via the views |
 

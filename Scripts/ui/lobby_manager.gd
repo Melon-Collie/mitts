@@ -1,74 +1,38 @@
 class_name LobbyManager
 extends Node
 
-const _SETTING_CONTROL_WIDTH: int = 220
-
-# The lobby panel sits over the live arena backdrop, and its content carries
-# its own surfaces (slot cards, the recessed settings tray), so the shell can
-# be a tint rather than a wall — let the rink read through. Local to the
-# lobby: MenuStyle surfaces stay solid for every other popup by design.
-const _PANEL_BG_ALPHA: float = 0.75
+# The rosters stand this far in from the edges of the screen.
+const _EDGE_PX: int = 40
 
 # key = LobbySlotKey.encode(team_id, slot)  →  { peer_id, player_name, is_left_handed, jersey_number }
 # Players: team_id ∈ {0, 1}, slot ∈ {0,1,2}. Spectators: team_id = -1, slot = spectator_idx.
 var _lobby_slots: Dictionary = {}
 
-var _slot_grid: SlotGridPanel = null
+# By team id.
+var _rosters: Array[LobbyRosterColumn] = []
+var _bar: LobbyBar = null
 var _backdrop: LobbyArenaBackdrop = null
-# The lobby content panel. Held so a modal opened over it (the confirm
-# dialogs) can wall controller focus off from it — see ControllerNav.open_modal.
-var _panel: PanelContainer = null
+# Everything drawn over the ice. Held so a modal opened over it can wall
+# controller focus off from it — see ControllerNav.open_modal.
+var _board: Control = null
 # Latches once a teardown starts — leaving for free play, or the match starting.
 # Both end this scene, and the node stays alive until the deferred scene change
 # lands, so without this a second B press (or Back click) in that window kicks
 # off an overlapping teardown. One-way, matching PauseMenu._leaving.
 var _leaving: bool = false
 var _leave_confirm: ConfirmDialog = null
-# Host-only convenience: one press fills every open player slot with a bot.
-# Deliberately a one-shot button, not a persistent auto-fill — slots that
-# open later just leave the button pressable again, and it greys out when
-# there's nothing to fill.
-var _fill_bots_btn: Button = null
 var _kick_confirm: ConfirmDialog = null
 var _kick_pending_peer: int = -1
-var _start_btn: Button = null
-var _ready_btn: Button = null
 var _settings_panel: LobbySettingsPanel = null
+var _settings_popup: LobbySettingsPopup = null
+var _club_picker: ClubPickerPopup = null
+# The side whose club is being picked.
+var _picking_for: int = -1
 # Non-null while the session is a tournament; see LobbyTournamentMode.
 var _tournament: LobbyTournamentMode = null
-var _spectator_list_label: Label = null
-var _spectator_join_btn: Button = null
-# Dynamic teams column: every widget is built once, then _refresh_teams_column
-# toggles visibility per refresh. A team with at least one human resolves its
-# color from votes (the local player's vote dropdown shows while they're on a
-# team); a humanless (bots/empty) team instead gets a host-picked dropdown,
-# shown to the HOST ONLY — clients see the resulting colors on the slot cards
-# (replicated via notify_team_colors) plus the "Host picks" hint, not a dead
-# disabled picker.
-var _vote_row: HBoxContainer = null
-var _my_color_dropdown: PaletteDropdown = null
-var _home_color_row: HBoxContainer = null
-var _away_color_row: HBoxContainer = null
-var _home_color_dropdown: PaletteDropdown = null
-var _away_color_dropdown: PaletteDropdown = null
-var _teams_hint: Label = null
-
-# Lobby visibility selector (host only). Offline = no Steam lobby and no peer,
-# i.e. a bots-only session. Friends / Public attach the
-# Steam transport (async) and differ only in Steam lobby type. Offline is
-# locked out while human peers are connected: the host kicks them via the
-# grid first, deliberately — never as a toggle side effect.
-const _VIS_OFFLINE: int = 0
-const _VIS_FRIENDS: int = 1
-const _VIS_PUBLIC: int = 2
-var _visibility: int = _VIS_OFFLINE
-var _visibility_target: int = _VIS_OFFLINE  # requested state while attach is in flight
-var _visibility_btn: OptionButton = null
-var _visibility_hint: Label = null
-
 # key = peer_id → bool; tracks non-host peers only (host uses Start instead)
 var _ready_states: Dictionary = {}
-var _bench := LobbyBench.new()
+var _looks := LobbyLooks.new()
 var _local_is_ready: bool = false
 
 # Settings (host only editable; all players see them). The two AI difficulty
@@ -83,7 +47,7 @@ var _bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var _goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var _fighting: bool = GameRules.FIGHTING_ENABLED
 
-# Team color presets used as placeholders in the lobby slot-grid preview.
+# Team color presets used as placeholders in the lobby.
 # Real per-team colors are resolved from votes at game start.
 var _home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var _away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
@@ -118,12 +82,6 @@ func _ready() -> void:
 		_adopt_tournament_settings()
 	_my_color_slot = _initial_color_preference()
 	_color_votes = NetworkManager.pending_color_votes.duplicate()
-	# Re-entering the lobby (return-to-lobby after a match) restores whatever
-	# visibility the session already has; a fresh Play lobby starts Offline.
-	if NetworkManager.is_offline_mode:
-		_visibility = _VIS_OFFLINE
-	else:
-		_visibility = _VIS_PUBLIC if SteamManager.is_lobby_public else _VIS_FRIENDS
 	_build_ui()
 	_kick_confirm = ConfirmDialog.new()
 	_kick_confirm.confirmed.connect(_on_kick_confirmed)
@@ -167,26 +125,16 @@ func _ready() -> void:
 		_broadcast_confirm(1, host_side, host_slot)
 	if _tournament != null and NetworkManager.is_host:
 		_seat_for_tournament()
-	# Initial Start-button state. The button is constructed disabled; nothing
-	# else fires _update_start_btn until a peer joins/readies, so without this
-	# the host-alone case stays disabled forever.
-	_update_start_btn()
+	_update_main_btn()
 
-	# Controller: land focus on the primary action (Start for the host, Ready for
-	# a client) so the pad's first press does the thing the player came here to
-	# do; the slot grid is one D-pad move away. A disabled Start still takes focus
-	# in Godot, so the host alone in a fresh lobby lands there too and the button
-	# simply lights up when it becomes pressable. No-op for mouse (the focus ring
-	# is device-aware); deferred inside grab_focus so layout settles.
-	var cta: Button = _start_btn if _start_btn != null else _ready_btn
-	if cta != null:
-		ControllerNav.grab_focus(cta)
-	elif _slot_grid != null:
-		_slot_grid.focus_first_card()
+	# The pad's first press does what the player came here to do; the rosters are
+	# one D-pad move away. A disabled Start still takes focus, so a host alone in a
+	# fresh lobby lands there too.
+	ControllerNav.grab_focus(_bar.main_button())
 	# A tournament lobby opens on its bracket: the draw the first time, the
 	# round just played after that.
 	if _tournament != null:
-		_tournament.open_bracket.call_deferred(_panel)
+		_tournament.open_bracket.call_deferred(_board)
 
 
 # The bracket decides the kits and the match settings; the lobby only shows them.
@@ -276,118 +224,133 @@ func _initial_color_preference() -> int:
 
 # ── UI ────────────────────────────────────────────────────────────────────────
 
+# The rosters down the sides, matching the halves their players skate behind them
+# (LobbyArenaBackdrop), the bar along the bottom, and the ice left open between.
 func _build_ui() -> void:
-	var canvas := CanvasLayer.new()
-	canvas.layer = 10
-	add_child(canvas)
-
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	canvas.add_child(root)
-
-	# Live 3D arena behind the panel — the real rink + stands with a slow
-	# camera drift. Sits in the 3D world, so the CanvasLayer UI draws over it.
 	_backdrop = LobbyArenaBackdrop.new()
 	add_child(_backdrop)
 
-	var panel_style := MenuStyle.panel()
-	panel_style.bg_color = Color(MenuStyle.PANEL_BG, _PANEL_BG_ALPHA)
+	var canvas := CanvasLayer.new()
+	canvas.layer = 10
+	add_child(canvas)
+	_board = Control.new()
+	_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(_board)
 
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", panel_style)
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(960, 0)
-	root.add_child(panel)
-	_panel = panel
+	var stack := VBoxContainer.new()
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.add_theme_constant_override(&"separation", 0)
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_child(stack)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 20)
-	panel.add_child(vbox)
-
-	# Header row: screen title + (host only) the lobby-visibility selector.
-	vbox.add_child(_build_header_row())
-
-	_slot_grid = SlotGridPanel.new()
-	_slot_grid.set_active_team_size(_team_size)
-	_slot_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_slot_grid.slot_selected.connect(_on_slot_selected)
-	_slot_grid.bot_toggled.connect(_on_bot_toggled)
-	_slot_grid.kick_requested.connect(_on_kick_requested)
-	# Tighter inner box so the host's fill-bots toggle reads as part of the
-	# grid rather than a separate section in the 20px-separated outer stack.
-	var grid_box := VBoxContainer.new()
-	grid_box.add_theme_constant_override("separation", 4)
-	grid_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_box.add_child(_slot_grid)
-	if NetworkManager.is_host and _tournament == null:
-		grid_box.add_child(_build_fill_bots_row())
-	vbox.add_child(grid_box)
-
-	# Recessed settings tray below the slot grid: TEAMS / MATCH / SPECTATORS
-	# side by side in one full-width strip.
-	vbox.add_child(_build_settings_tray())
-
-	var btn_box := HBoxContainer.new()
-	btn_box.add_theme_constant_override("separation", 12)
-	btn_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_child(btn_box)
-
-	var back_btn := _btn("Back to Menu")
-	back_btn.pressed.connect(_on_back_pressed)
-	btn_box.add_child(back_btn)
-
-	if NetworkManager.is_host:
-		_start_btn = _btn("Start Game")
-		if _tournament != null and _tournament.is_over():
-			_start_btn.text = tr(&"TOURNAMENT_FINISH")
-		MenuStyle.apply_primary_cta(_start_btn)
-		_start_btn.pressed.connect(_on_start_pressed)
-		_start_btn.disabled = true
-		_start_btn.modulate = Color(1, 1, 1, 0.5)
-		btn_box.add_child(_start_btn)
-	else:
-		_ready_btn = _btn("Ready")
-		MenuStyle.apply_primary_cta(_ready_btn)
-		_ready_btn.pressed.connect(_on_ready_pressed)
-		btn_box.add_child(_ready_btn)
-
-	_refresh_grid()
-	_refresh_spectator_panel()
-
-
-# Host-only one-shot button tucked under the slot grid (see _fill_bots_btn).
-func _build_fill_bots_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	_fill_bots_btn = Button.new()
-	_fill_bots_btn.text = "Fill with Bots"
-	_fill_bots_btn.add_theme_font_size_override("font_size", 13)
-	_fill_bots_btn.custom_minimum_size = Vector2(0, 28)
-	MenuStyle.wire_hover_scale(_fill_bots_btn)
-	SoundManager.wire_button(_fill_bots_btn)
-	MenuStyle.apply_focus_ring(_fill_bots_btn)
-	_fill_bots_btn.pressed.connect(_fill_open_slots_with_bots)
-	row.add_child(_fill_bots_btn)
-	return row
-
-
-# Grey the fill button out when every fielded slot is already taken.
-func _update_fill_bots_btn() -> void:
-	if _fill_bots_btn == null:
-		return
-	var open: int = 0
+	var ice := MarginContainer.new()
+	ice.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		ice.add_theme_constant_override(side, _EDGE_PX)
+	stack.add_child(ice)
+	ice.add_child(_build_heading())
+	var sides := HBoxContainer.new()
+	sides.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ice.add_child(sides)
 	for team_id: int in 2:
-		for s: int in _team_size:
-			var key: int = LobbySlotKey.encode(team_id, s)
+		var roster := LobbyRosterColumn.new(team_id)
+		roster.club_pressed.connect(_on_club_pressed.bind(team_id))
+		roster.seat_pressed.connect(_on_seat_pressed.bind(team_id))
+		roster.seat_acted.connect(_on_seat_acted.bind(team_id))
+		roster.seat_pointed.connect(_on_seat_pointed.bind(team_id))
+		_rosters.append(roster)
+	sides.add_child(_rosters[0])
+	var open_ice := Control.new()
+	open_ice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	open_ice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sides.add_child(open_ice)
+	sides.add_child(_rosters[1])
+
+	_bar = LobbyBar.new(NetworkManager.is_host, NetworkManager.is_host and _tournament == null)
+	_bar.back_pressed.connect(_on_back_pressed)
+	_bar.settings_pressed.connect(func() -> void: _settings_popup.open(_board))
+	_bar.spectate_pressed.connect(_on_spectate_pressed)
+	_bar.fill_pressed.connect(_fill_open_slots_with_bots)
+	_bar.main_pressed.connect(_on_start_pressed if NetworkManager.is_host else _on_ready_pressed)
+	if _bar.visibility_picker != null:
+		_bar.visibility_picker.changed.connect(_refresh_board)
+		if _tournament != null:
+			_bar.visibility_picker.came_online.connect(_tournament.advertise)
+	stack.add_child(_bar)
+
+	_build_settings_popup()
+	_club_picker = ClubPickerPopup.new()
+	_club_picker.picked.connect(_on_club_picked)
+	add_child(_club_picker)
+	_refresh_board()
+
+
+# What this lobby is for, at the top of the open ice, and a tournament's bracket.
+func _build_heading() -> HBoxContainer:
+	var heading := HBoxContainer.new()
+	heading.alignment = BoxContainer.ALIGNMENT_CENTER
+	heading.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	heading.add_theme_constant_override(&"separation", 16)
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := Label.new()
+	title.text = tr(&"LOBBY_TITLE") if _tournament == null else _tournament.header_text()
+	MenuStyle.apply_heading(title, 30)
+	title.add_theme_color_override(&"font_outline_color", MenuStyle.BROADCAST_BG)
+	title.add_theme_constant_override(&"outline_size", 10)
+	heading.add_child(title)
+	if _tournament != null:
+		var bracket := MenuStyle.popup_button(tr(&"TOURNAMENT_BRACKET"))
+		bracket.custom_minimum_size = Vector2(130, 40)
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = MenuStyle.BROADCAST_BG
+		plate.border_color = MenuStyle.TEXT_SEP
+		plate.set_border_width_all(1)
+		plate.set_corner_radius_all(4)
+		bracket.add_theme_stylebox_override(&"normal", plate)
+		bracket.pressed.connect(func() -> void: _tournament.open_bracket(_board))
+		heading.add_child(bracket)
+	return heading
+
+
+# A tournament latched its settings when it was created: shown, not edited.
+func _build_settings_popup() -> void:
+	_settings_panel = LobbySettingsPanel.new(_num_periods, _period_duration, _ot_enabled, _rule_set,
+			NetworkManager.is_host and _tournament == null, _team_size, _bot_difficulty,
+			_goalie_difficulty, _fighting, _tournament != null)
+	_settings_panel.settings_changed.connect(_on_settings_panel_changed)
+	var note: String = ""
+	if _tournament != null:
+		note = tr(&"LOBBY_SETTINGS_TOURNAMENT")
+	elif not NetworkManager.is_host:
+		note = tr(&"LOBBY_SETTINGS_HOST_ONLY")
+	_settings_popup = LobbySettingsPopup.new(_settings_panel, note)
+	add_child(_settings_popup)
+
+
+# The match in one line.
+func _summary() -> String:
+	var mode: String = GameRules.TEAM_SIZE_NAMES[
+			maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0)]
+	var rules: String = tr(&"LOBBY_RULES_OFF") if _rule_set == GameRules.RuleSet.OFF \
+			else GameRules.RULE_SET_NAMES[_rule_set]
+	return tr(&"LOBBY_SUMMARY") % [mode, _num_periods, int(_period_duration / 60.0), rules,
+			LobbySettingsPanel.difficulty_name(_bot_difficulty)]
+
+
+# A fielded seat nobody has, human or bot.
+func _has_open_seat() -> bool:
+	for team_id: int in 2:
+		for slot: int in _team_size:
+			var key: int = LobbySlotKey.encode(team_id, slot)
 			if not _lobby_slots.has(key) and not NetworkManager.pending_bot_slots.get(key, false):
-				open += 1
-	_fill_bots_btn.disabled = open == 0
+				return true
+	return false
 
 
 # Top up every open player slot with a bot. Each send_bot_slot broadcasts and
-# re-fires _refresh_grid via bot_slot_changed, so the cards land one by one.
+# re-fires _refresh_board via bot_slot_changed.
 func _fill_open_slots_with_bots() -> void:
 	if not NetworkManager.is_host:
 		return
@@ -401,371 +364,152 @@ func _fill_open_slots_with_bots() -> void:
 			NetworkManager.send_bot_slot(key, true)
 
 
-# Header row above the slot grid: heading on the left and, for the host, the
-# lobby-visibility selector (with its status hint) on the right. Visibility is
-# a session-level state — who can get in at all — not a match rule, so it
-# lives up here rather than in the MATCH settings stack. Clients joined
-# through a visibility they can't change, so their header is just the title.
-func _build_header_row() -> HBoxContainer:
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+# ── The board ─────────────────────────────────────────────────────────────────
 
-	var title := Label.new()
-	title.text = "Lobby"
-	if _tournament != null:
-		title.text = _tournament.header_text()
-	MenuStyle.apply_heading(title, 30)
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(title)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-
-	if NetworkManager.is_host:
-		var vis_box := VBoxContainer.new()
-		vis_box.add_theme_constant_override("separation", 2)
-		vis_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		vis_box.custom_minimum_size = Vector2(280, 0)
-		vis_box.add_child(_build_visibility_row())
-		_visibility_hint = Label.new()
-		_visibility_hint.add_theme_font_size_override("font_size", 11)
-		_visibility_hint.add_theme_color_override("font_color", MenuStyle.TEXT_MUTED)
-		_visibility_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_visibility_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		vis_box.add_child(_visibility_hint)
-		header.add_child(vis_box)
-		_update_visibility_row()
-
-	return header
-
-
-# One recessed full-width strip holding the three option sections side by
-# side, split by hairlines: TEAMS | MATCH | SPECTATORS. MATCH gets roughly
-# double width — LobbySettingsPanel lays its rows out in two columns — so all
-# three sections land at a similar height instead of one tall middle tower.
-# The tray shares the empty slot cards' surface (SURFACE_ELEV) so the screen
-# reads as two tones — shell + raised surfaces — rather than a third dark.
-func _build_settings_tray() -> PanelContainer:
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.SURFACE_ELEV
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(16)
-
-	var tray := PanelContainer.new()
-	tray.add_theme_stylebox_override("panel", style)
-	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tray.add_child(row)
-
-	row.add_child(_build_teams_column())
-	row.add_child(_tray_separator())
-	var match_col := _build_match_column()
-	match_col.size_flags_stretch_ratio = 2.2
-	row.add_child(match_col)
-	row.add_child(_tray_separator())
-	row.add_child(_build_spectators_column())
-
-	return tray
-
-
-# 1px vertical hairline between tray sections.
-func _tray_separator() -> ColorRect:
-	var sep := ColorRect.new()
-	sep.color = MenuStyle.TEXT_SEP
-	sep.custom_minimum_size = Vector2(1, 0)
-	return sep
-
-
-# Small uppercase tracking-y header used at the top of each column to
-# echo the slot-grid's LW/C/RW headers.
-func _column_header(text: String) -> Label:
-	var lbl := Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	return lbl
-
-
-# Teams column: one vote dropdown + one direct dropdown per team, all built
-# up front. _refresh_teams_column shows the right subset — your vote while
-# you're on a team, and a host-picked dropdown for each team with no human
-# on it (see the var-block doc).
-func _build_teams_column() -> VBoxContainer:
-	if _tournament != null:
-		return _tournament.build_matchup_column(
-				_column_header(tr(&"TOURNAMENT_MATCHUP")), _panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(_column_header("TEAMS"))
-
-	_vote_row = _color_picker_row("YOUR VOTE", _my_color_slot, true)
-	_my_color_dropdown = _vote_row.get_meta(&"dropdown") as PaletteDropdown
-	_my_color_dropdown.selected.connect(_on_my_color_vote_selected)
-	col.add_child(_vote_row)
-
-	_away_color_row = _color_picker_row("AWAY", _away_color_slot, NetworkManager.is_host)
-	_away_color_dropdown = _away_color_row.get_meta(&"dropdown") as PaletteDropdown
-	if NetworkManager.is_host:
-		_away_color_dropdown.selected.connect(_on_away_color_selected)
-	col.add_child(_away_color_row)
-
-	_home_color_row = _color_picker_row("HOME", _home_color_slot, NetworkManager.is_host)
-	_home_color_dropdown = _home_color_row.get_meta(&"dropdown") as PaletteDropdown
-	if NetworkManager.is_host:
-		_home_color_dropdown.selected.connect(_on_home_color_selected)
-	col.add_child(_home_color_row)
-
-	_teams_hint = Label.new()
-	_teams_hint.add_theme_font_size_override("font_size", 11)
-	_teams_hint.add_theme_color_override("font_color", MenuStyle.TEXT_MUTED)
-	col.add_child(_teams_hint)
-
-	_refresh_teams_column()
-	return col
-
-
-# Show/hide the teams-column rows for the current roster and sync the direct
-# dropdowns to the resolved slots. Called from _refresh_grid, so every slot
-# swap, vote, join, and leave re-evaluates which pickers apply.
-func _refresh_teams_column() -> void:
-	if _vote_row == null:
+func _refresh_board() -> void:
+	if _bar == null:
 		return
-	var home_has_human: bool = false
-	var away_has_human: bool = false
-	var local_on_team: bool = false
-	var local_peer: int = NetworkManager.local_peer_id()
+	_recompute_resolved_colors()
+	_backdrop.set_players(_looks.looks_by_slot(_lobby_slots, _team_size),
+			_home_color_slot, _away_color_slot)
+	for team_id: int in 2:
+		var club: int = _home_color_slot if team_id == 0 else _away_color_slot
+		_rosters[team_id].show_club(club, TournamentCopy.club_name(club) if _tournament == null
+				else _tournament.club_label(club), _club_offer(team_id))
+		var seats: Dictionary[int, LobbySeat] = {}
+		for slot: int in _team_size:
+			seats[slot] = _seat_at(team_id, slot)
+		_rosters[team_id].show_seats(seats, _team_size)
+	if _bar.visibility_picker != null:
+		_bar.visibility_picker.refresh()
+	_bar.show_summary(_summary())
+	_bar.show_can_fill(_has_open_seat())
+	_refresh_spectators()
+	_update_main_btn()
+
+
+func _seat_at(team_id: int, slot: int) -> LobbySeat:
+	var key: int = LobbySlotKey.encode(team_id, slot)
+	var seat := LobbySeat.new()
+	var edits_bots: bool = NetworkManager.is_host and _tournament == null
+	if _lobby_slots.has(key):
+		var entry: Dictionary = _lobby_slots[key]
+		seat.kind = LobbySeat.Kind.HUMAN
+		seat.peer_id = entry.peer_id
+		seat.player_name = entry.player_name
+		if seat.player_name.is_empty():
+			seat.player_name = tr(&"SLOT_PLAYER")
+		seat.number = entry.get("jersey_number", 10)
+		seat.hand = 0 if entry.is_left_handed else 1
+		seat.title_id = _looks.look_for(entry).title_id
+		seat.is_local = seat.peer_id == NetworkManager.local_peer_id()
+		# The host (peer 1) starts the match rather than readying up.
+		if seat.peer_id != 1:
+			seat.ready = LobbySeat.Ready.READY if _ready_states.get(seat.peer_id, false) \
+					else LobbySeat.Ready.WAITING
+		if NetworkManager.is_host and not seat.is_local \
+				and seat.peer_id in NetworkManager.connected_peer_ids():
+			seat.action = LobbySeat.Action.KICK
+		return seat
+	seat.can_take = _tournament == null or _tournament.may_seat(team_id)
+	if NetworkManager.pending_bot_slots.get(key, false):
+		var identity: Dictionary = NetworkManager.pending_bot_identities.get(key, {})
+		seat.kind = LobbySeat.Kind.BOT
+		seat.player_name = identity.get("name", tr(&"SLOT_BOT"))
+		seat.number = identity.get("number", 0)
+		if identity.has("is_left_handed"):
+			seat.hand = 0 if bool(identity.is_left_handed) else 1
+	if edits_bots:
+		seat.action = LobbySeat.Action.REMOVE_BOT if seat.kind == LobbySeat.Kind.BOT \
+				else LobbySeat.Action.ADD_BOT
+	return seat
+
+
+# ── Clubs ─────────────────────────────────────────────────────────────────────
+# A side with a human on it wears what its humans vote for; the local player
+# votes on their own. A side with none wears what the host picks. A tournament's
+# bracket decides both.
+
+func _may_vote(team_id: int) -> bool:
+	return _tournament == null and _team_of(NetworkManager.local_peer_id()) == team_id
+
+
+func _may_pick(team_id: int) -> bool:
+	if _tournament != null or not NetworkManager.is_host:
+		return false
 	for k: int in _lobby_slots:
-		if LobbySlotKey.is_spectator(k):
-			continue
-		if LobbySlotKey.team_id(k) == 0:
-			home_has_human = true
+		if LobbySlotKey.team_id(k) == team_id:
+			return false
+	return true
+
+
+func _club_offer(team_id: int) -> String:
+	if _may_vote(team_id):
+		return tr(&"LOBBY_VOTE_TEAM")
+	return tr(&"LOBBY_PICK_TEAM") if _may_pick(team_id) else ""
+
+
+# A peer's side, or the spectators' when they have none.
+func _team_of(peer_id: int) -> int:
+	for k: int in _lobby_slots:
+		if _lobby_slots[k].peer_id == peer_id:
+			return LobbySlotKey.team_id(k)
+	return GameRules.SPECTATOR_TEAM_ID
+
+
+func _on_club_pressed(team_id: int) -> void:
+	_picking_for = team_id
+	if _may_vote(team_id):
+		_club_picker.open(tr(&"LOBBY_VOTE_TEAM"), tr(&"LOBBY_VOTE_NOTE"), _my_color_slot, _board)
+	elif _may_pick(team_id):
+		_club_picker.open(tr(&"LOBBY_PICK_TEAM"), tr(&"LOBBY_PICK_NOTE"),
+				_home_color_slot if team_id == 0 else _away_color_slot, _board)
+
+
+# The roster may have changed while the picker was up, so what the pick means is
+# read now. A vote is this session's alone: the favorite in the player's own
+# settings only seeds it.
+func _on_club_picked(club: int) -> void:
+	if _may_vote(_picking_for):
+		_my_color_slot = club
+		NetworkManager.send_color_vote(club)
+	elif _may_pick(_picking_for):
+		if _picking_for == 0:
+			_home_color_slot = club
 		else:
-			away_has_human = true
-		if _lobby_slots[k].peer_id == local_peer:
-			local_on_team = true
-	_vote_row.visible = local_on_team
-	# Host-picked open-team dropdowns are host-only (see the var-block doc);
-	# clients read the pick off the slot cards and the hint below.
-	_home_color_row.visible = NetworkManager.is_host and not home_has_human
-	_away_color_row.visible = NetworkManager.is_host and not away_has_human
-	# Keep the direct dropdowns showing the live resolved slots — a manual pick
-	# can be re-rolled by the collision rule when the other team's votes land
-	# on the same palette.
-	_home_color_dropdown.set_selected(_home_color_slot)
-	_away_color_dropdown.set_selected(_away_color_slot)
-	if not home_has_human or not away_has_human:
-		_teams_hint.text = "Host picks open-team colors"
-	else:
-		_teams_hint.text = "Most votes wins"
+			_away_color_slot = club
+		NetworkManager.send_team_colors(_home_color_slot, _away_color_slot)
+		_refresh_board()
 
 
-# Build one [LABEL] [PaletteDropdown] row. The dropdown's closed state shows
-# the selected slot's primary+stripe styling (lobby-card look), so no
-# separate swatch preview is needed alongside it.
-func _color_picker_row(label_text: String, initial_slot: int, editable: bool) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var lbl := Label.new()
-	lbl.text = label_text
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.custom_minimum_size = Vector2(56, 0)
-	row.add_child(lbl)
-
-	var dropdown := PaletteDropdown.new(initial_slot, Vector2(_SETTING_CONTROL_WIDTH - 64, 32))
-	dropdown.set_disabled(not editable)
-	row.add_child(dropdown)
-
-	row.set_meta(&"dropdown", dropdown)
-	return row
+# Client side of the host's direct picks (notify_team_colors RPC).
+func _on_team_colors_changed(home_slot: int, away_slot: int) -> void:
+	_home_color_slot = home_slot
+	_away_color_slot = away_slot
+	_refresh_board()
 
 
-func _build_match_column() -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(_column_header("MATCH"))
+# ── Spectators ────────────────────────────────────────────────────────────────
 
-	# A tournament latched its settings when it was created: shown, not edited.
-	_settings_panel = LobbySettingsPanel.new(_num_periods, _period_duration, _ot_enabled, _rule_set,
-			NetworkManager.is_host and _tournament == null, _team_size, _bot_difficulty,
-			_goalie_difficulty, _fighting, _tournament != null)
-	_settings_panel.settings_changed.connect(_on_settings_panel_changed)
-	col.add_child(_settings_panel)
-
-	return col
-
-
-# "Visibility: [Offline | Friends | Public]" — the header-row selector.
-# Selecting Friends/Public from Offline attaches the Steam transport
-# (async — the selector disables until host_lobby_ready / _failed lands);
-# Friends ↔ Public is a live Steam lobby-type flip; Offline detaches, and is
-# only selectable with no human peers connected.
-func _build_visibility_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.custom_minimum_size = Vector2(0, 28)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var lbl := Label.new()
-	lbl.text = "Visibility"
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(lbl)
-
-	_visibility_btn = OptionButton.new()
-	_visibility_btn.custom_minimum_size = Vector2(120, 28)
-	_visibility_btn.add_theme_font_size_override("font_size", 13)
-	_visibility_btn.add_item("Offline", _VIS_OFFLINE)
-	_visibility_btn.add_item("Friends", _VIS_FRIENDS)
-	_visibility_btn.add_item("Public", _VIS_PUBLIC)
-	_visibility_btn.select(_visibility)
-	SoundManager.wire_button(_visibility_btn)
-	_visibility_btn.item_selected.connect(_on_visibility_selected)
-	row.add_child(_visibility_btn)
-	return row
+func _refresh_spectators() -> void:
+	var names: Array[String] = []
+	for slot: int in GameRules.MAX_SPECTATORS:
+		var key: int = LobbySlotKey.encode(GameRules.SPECTATOR_TEAM_ID, slot)
+		if _lobby_slots.has(key):
+			names.append(_lobby_slots[key].player_name)
+	# A spectator gets back on the ice by pressing a seat. A tournament's host
+	# stays on it: with the host watching, the club's game could start with no
+	# human in it.
+	var may_join: bool = not _is_watching(NetworkManager.local_peer_id()) \
+			and (_tournament == null or not NetworkManager.is_host)
+	_bar.show_spectators(names, may_join, _find_open_spectator_slot() >= 0)
 
 
-func _on_visibility_selected(idx: int) -> void:
-	if idx == _visibility:
-		return
-	if idx == _VIS_OFFLINE:
-		# The item is disabled while human peers are connected; re-check anyway
-		# in case a join landed between the click and this handler.
-		if not NetworkManager.connected_peer_ids().is_empty():
-			_visibility_btn.select(_visibility)
-			_update_visibility_row()
-			return
-		NetworkManager.detach_online()
-		_visibility = _VIS_OFFLINE
-		_refresh_grid()
-		return
-	if _visibility == _VIS_OFFLINE:
-		# Going online: async Steam lobby create. Lock the selector until the
-		# result lands so a second flip can't race the in-flight create.
-		_visibility_target = idx
-		_visibility_btn.disabled = true
-		_set_visibility_hint("Creating Steam lobby…")
-		NetworkManager.host_lobby_ready.connect(_on_attach_online_ready, CONNECT_ONE_SHOT)
-		NetworkManager.host_lobby_failed.connect(_on_attach_online_failed, CONNECT_ONE_SHOT)
-		NetworkManager.attach_online(idx == _VIS_PUBLIC)
-		return
-	# Friends ↔ Public while already online: live lobby-type flip.
-	SteamManager.set_lobby_visibility(idx == _VIS_PUBLIC)
-	_visibility = idx
-	_update_visibility_row()
-
-
-func _on_attach_online_ready() -> void:
-	if NetworkManager.host_lobby_failed.is_connected(_on_attach_online_failed):
-		NetworkManager.host_lobby_failed.disconnect(_on_attach_online_failed)
-	_visibility = _visibility_target
-	_visibility_btn.disabled = false
-	if _tournament != null:
-		_tournament.advertise()
-	_refresh_grid()
-
-
-func _on_attach_online_failed(reason: String) -> void:
-	if NetworkManager.host_lobby_ready.is_connected(_on_attach_online_ready):
-		NetworkManager.host_lobby_ready.disconnect(_on_attach_online_ready)
-	_visibility = _VIS_OFFLINE
-	_visibility_btn.disabled = false
-	_visibility_btn.select(_VIS_OFFLINE)
-	_update_visibility_row()
-	_set_visibility_hint(reason)
-
-
-# Re-derives which selector items are legal (Steam down pins the lobby to
-# Offline; connected human peers lock Offline out) and refreshes the hint.
-# Cheap — called from _refresh_grid so joins/leaves re-evaluate it.
-func _update_visibility_row() -> void:
-	if _visibility_btn == null:
-		return
-	var steam_ok: bool = SteamManager.is_available
-	var humans_connected: bool = not NetworkManager.connected_peer_ids().is_empty()
-	_visibility_btn.set_item_disabled(_VIS_FRIENDS, not steam_ok)
-	_visibility_btn.set_item_disabled(_VIS_PUBLIC, not steam_ok)
-	_visibility_btn.set_item_disabled(_VIS_OFFLINE, humans_connected)
-	if not steam_ok:
-		_set_visibility_hint("Steam isn't running — offline only.")
-	elif humans_connected:
-		_set_visibility_hint("Remove connected players to go offline.")
-	elif _visibility == _VIS_OFFLINE:
-		_set_visibility_hint("Just you and bots — open it up anytime.")
-	elif _visibility == _VIS_FRIENDS:
-		_set_visibility_hint("Steam friends can join.")
-	else:
-		_set_visibility_hint("Listed in the public game browser.")
-
-
-func _set_visibility_hint(text: String) -> void:
-	if _visibility_hint != null:
-		_visibility_hint.text = text
-
-
-func _build_spectators_column() -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(_column_header("SPECTATORS"))
-
-	_spectator_list_label = Label.new()
-	_spectator_list_label.add_theme_font_size_override("font_size", 12)
-	_spectator_list_label.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	_spectator_list_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_spectator_list_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_spectator_list_label)
-
-	_spectator_join_btn = _btn("Spectate")
-	_spectator_join_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_spectator_join_btn.pressed.connect(_on_spectate_pressed)
-	col.add_child(_spectator_join_btn)
-
-	return col
-
-func _refresh_spectator_panel() -> void:
-	_update_ready_btn()
-	if _spectator_list_label == null:
-		return
-	var entries: Array[Dictionary] = _build_spectator_roster()
-	if entries.is_empty():
-		_spectator_list_label.text = "No spectators"
-	else:
-		var names: Array[String] = []
-		for e: Dictionary in entries:
-			names.append(e.player_name)
-		_spectator_list_label.text = "Spectating: " + ", ".join(names)
-	var local_peer: int = NetworkManager.local_peer_id()
-	var local_is_spectator: bool = false
-	for e: Dictionary in entries:
-		if e.peer_id == local_peer:
-			local_is_spectator = true
-			break
-	if _spectator_join_btn != null:
-		# Spectators get back into a player slot by clicking on an empty slot in
-		# the grid above — no separate "Play" button. Only show "Spectate" while
-		# the local peer is in a player slot.
-		# A tournament's host stays on the ice: with the host watching, the
-		# club's game could start with no human in it.
-		var may_spectate: bool = _tournament == null or not NetworkManager.is_host
-		_spectator_join_btn.visible = not local_is_spectator and may_spectate
-		_spectator_join_btn.disabled = _find_open_spectator_slot() < 0
-	# Spectators don't belong to a team, so their color vote can't affect any
-	# team's resolution (`_recompute_resolved_colors` skips spectator entries).
-	# _refresh_teams_column hides the vote row entirely while spectating.
+func _is_watching(peer_id: int) -> bool:
+	for k: int in _lobby_slots:
+		if _lobby_slots[k].peer_id == peer_id:
+			return LobbySlotKey.is_spectator(k)
+	return false
 
 
 func _on_spectate_pressed() -> void:
@@ -773,51 +517,6 @@ func _on_spectate_pressed() -> void:
 	if open < 0:
 		return
 	NetworkManager.send_request_slot_swap(GameRules.SPECTATOR_TEAM_ID, open)
-
-
-# ── Color-picker change handlers ────────────────────────────────────────────
-
-# Writes the player's vote into the shared pool. Host receives the vote,
-# updates pending_color_votes, recomputes resolved team colors, and
-# broadcasts. Deliberately does NOT touch PlayerPrefs.preferred_color_slot —
-# the favorite color (set in the player settings popup) only seeds the
-# initial vote; a lobby vote is a per-session choice. Works offline too —
-# the host is then the only voter on their own team.
-func _on_my_color_vote_selected(slot: int) -> void:
-	_my_color_slot = slot
-	NetworkManager.send_color_vote(slot)
-
-
-# Host's direct pick for a humanless team. send_team_colors mirrors the pair
-# into NetworkManager.pending_*_color_slot and broadcasts so clients' lobby
-# previews follow (a no-op with no peers connected).
-func _on_away_color_selected(slot: int) -> void:
-	_away_color_slot = slot
-	NetworkManager.send_team_colors(_home_color_slot, _away_color_slot)
-	_refresh_grid()
-
-
-func _on_home_color_selected(slot: int) -> void:
-	_home_color_slot = slot
-	NetworkManager.send_team_colors(_home_color_slot, _away_color_slot)
-	_refresh_grid()
-
-
-# Client side of the host's direct picks (notify_team_colors RPC).
-func _on_team_colors_changed(home_slot: int, away_slot: int) -> void:
-	_home_color_slot = home_slot
-	_away_color_slot = away_slot
-	_refresh_grid()
-
-
-func _btn(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(140, 40)
-	MenuStyle.wire_hover_scale(b)
-	SoundManager.wire_button(b)
-	MenuStyle.apply_focus_ring(b)
-	return b
 
 
 # ── Slot management ───────────────────────────────────────────────────────────
@@ -881,66 +580,8 @@ func _build_roster_array() -> Array:
 		var entry: Dictionary = _lobby_slots[k]
 		var is_ready: bool = _ready_states.get(entry.peer_id, false)
 		result.append([entry.peer_id, team_id, slot, entry.player_name, entry.is_left_handed,
-				entry.get("jersey_number", 10), is_ready] + _bench.look_for(entry).cosmetics_to_wire())
+				entry.get("jersey_number", 10), is_ready] + _looks.look_for(entry).cosmetics_to_wire())
 	return result
-
-func _build_slot_grid_roster() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for k: int in _lobby_slots:
-		if LobbySlotKey.is_spectator(k):
-			continue
-		var team_id: int = LobbySlotKey.team_id(k)
-		var slot: int = LobbySlotKey.slot(k)
-		var entry: Dictionary = _lobby_slots[k]
-		result.append({
-			"peer_id":        entry.peer_id,
-			"team_id":        team_id,
-			"slot":           slot,
-			"player_name":    entry.player_name,
-			"jersey_number":  entry.get("jersey_number", 10),
-			"is_left_handed": entry.is_left_handed,
-			"is_ready":       _ready_states.get(entry.peer_id, false),
-			"title":          _bench.look_for(entry).title_id,
-		})
-	return result
-
-func _build_spectator_roster() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for k: int in _lobby_slots:
-		if not LobbySlotKey.is_spectator(k):
-			continue
-		var entry: Dictionary = _lobby_slots[k]
-		result.append({
-			"peer_id":        entry.peer_id,
-			"slot":           LobbySlotKey.slot(k),
-			"player_name":    entry.player_name,
-			"is_ready":       _ready_states.get(entry.peer_id, false),
-		})
-	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.slot < b.slot)
-	return result
-
-func _get_team_colors() -> Array[Dictionary]:
-	return [
-		TeamColorRegistry.get_colors(_home_color_slot, 0),
-		TeamColorRegistry.get_colors(_away_color_slot, 1),
-	]
-
-func _refresh_grid() -> void:
-	if _slot_grid == null:
-		return
-	_recompute_resolved_colors()
-	if _backdrop != null:
-		_backdrop.set_team_color_slots(_home_color_slot, _away_color_slot)
-		_backdrop.set_benches(_bench.benches(_lobby_slots, _team_size))
-	_slot_grid.refresh(_build_slot_grid_roster(), _get_team_colors(),
-			NetworkManager.pending_bot_slots, NetworkManager.is_host,
-			NetworkManager.pending_bot_identities, _tournament == null, true)
-	_refresh_teams_column()
-	_update_visibility_row()
-	_update_fill_bots_btn()
-	_refresh_spectator_panel()
-
-
 
 # Live vote resolution. Walks the current roster, buckets each player's vote
 # onto their currently assigned team, then asks ColorVoteRules for the new
@@ -995,42 +636,26 @@ func _broadcast_confirm(peer_id: int, team_id: int, slot: int) -> void:
 	NetworkManager.send_confirm_slot_swap(peer_id, -1, -1, team_id, slot,
 			colors.jersey, colors.helmet, colors.pants)
 
-func _update_start_btn() -> void:
-	if _start_btn == null:
-		return
-	# Spectators don't have a controller to ready; their ready state is ignored
-	# so the host can start with a non-empty spectator pool. Host alone (no
-	# non-host player peers) can also start — useful for solo testing.
-	var spectator_peers: Dictionary = {}
-	for k: int in _lobby_slots:
-		if LobbySlotKey.is_spectator(k):
-			spectator_peers[_lobby_slots[k].peer_id] = true
-	var all_ready: bool = true
-	for pid: int in _ready_states:
-		if spectator_peers.has(pid):
-			continue
-		if not _ready_states[pid]:
-			all_ready = false
-			break
-	_start_btn.disabled = not all_ready
-	_start_btn.modulate = Color(1, 1, 1, 1.0) if all_ready else Color(1, 1, 1, 0.5)
 
-func _update_ready_btn() -> void:
-	if _ready_btn == null:
+# Start for the host, once every guest on the ice is ready; Ready for a guest.
+# Spectators neither ready up nor hold the start.
+func _update_main_btn() -> void:
+	if _bar == null:
 		return
-	# Spectators don't ready up — their button hides until they swap back to a
-	# playing slot. _refresh_spectator_panel calls this whenever the local slot
-	# changes.
-	var local_peer: int = NetworkManager.local_peer_id()
-	var local_is_spectator: bool = false
-	for k: int in _lobby_slots:
-		if LobbySlotKey.is_spectator(k) and _lobby_slots[k].peer_id == local_peer:
-			local_is_spectator = true
-			break
-	_ready_btn.visible = not local_is_spectator
-	# Uppercase to match apply_primary_cta's display-caps treatment — dynamic
-	# text assignments bypass the one-time uppercasing done at build time.
-	_ready_btn.text = "UNREADY" if _local_is_ready else "READY"
+	if not NetworkManager.is_host:
+		_bar.show_main(tr(&"LOBBY_UNREADY") if _local_is_ready else tr(&"LOBBY_READY"), true,
+				not _is_watching(NetworkManager.local_peer_id()))
+		return
+	var over: bool = _tournament != null and _tournament.is_over()
+	_bar.show_main(tr(&"TOURNAMENT_FINISH") if over else tr(&"LOBBY_START"), _all_ready())
+
+
+func _all_ready() -> bool:
+	for peer_id: int in _ready_states:
+		if not _ready_states[peer_id] and not _is_watching(peer_id):
+			return false
+	return true
+
 
 # ── Signal handlers ───────────────────────────────────────────────────────────
 
@@ -1059,8 +684,7 @@ func _on_peer_joined(peer_id: int) -> void:
 			_rule_set, _team_size, _bot_difficulty, _goalie_difficulty, _fighting)
 	NetworkManager.send_bot_slots_to(peer_id, NetworkManager.pending_bot_slots, NetworkManager.pending_bot_identities)
 	_broadcast_confirm(peer_id, target[0], target[1])
-	_update_start_btn()
-	_refresh_grid()
+	_refresh_board()
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	for k: int in _lobby_slots.keys():
@@ -1071,11 +695,32 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_color_votes.erase(peer_id)
 	if _tournament != null and NetworkManager.is_host:
 		_fill_open_slots_with_bots()
-	_update_start_btn()
-	_refresh_grid()
+	_refresh_board()
 
-func _on_slot_selected(team_id: int, slot: int) -> void:
-	NetworkManager.send_request_slot_swap(team_id, slot)
+func _on_seat_pressed(slot: int, team_id: int) -> void:
+	if _seat_at(team_id, slot).can_take:
+		NetworkManager.send_request_slot_swap(team_id, slot)
+
+
+func _on_seat_pointed(slot: int, pointed: bool, team_id: int) -> void:
+	var key: int = LobbySlotKey.encode(team_id, slot)
+	if pointed:
+		_backdrop.point_at(key)
+	else:
+		_backdrop.point_away(key)
+
+
+# The host's button on a row.
+func _on_seat_acted(slot: int, team_id: int) -> void:
+	var seat: LobbySeat = _seat_at(team_id, slot)
+	match seat.action:
+		LobbySeat.Action.ADD_BOT, LobbySeat.Action.REMOVE_BOT:
+			NetworkManager.send_bot_slot(LobbySlotKey.encode(team_id, slot),
+					seat.action == LobbySeat.Action.ADD_BOT)
+		LobbySeat.Action.KICK:
+			_kick_pending_peer = seat.peer_id
+			_kick_confirm.open(tr(&"LOBBY_KICK_CONFIRM") % seat.player_name,
+					tr(&"LOBBY_REMOVE"), _board)
 
 func _find_peer_identity(peer_id: int) -> Dictionary:
 	for k: int in _lobby_slots:
@@ -1113,12 +758,7 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 	# The seat just left goes to a bot: a tournament's rosters are always full.
 	if _tournament != null:
 		_fill_open_slots_with_bots()
-	# Swapping to/from spectator changes who counts toward the ready check, so
-	# re-evaluate the start button — otherwise a sole client moving to spectate
-	# leaves the host's button stuck disabled.
-	_update_start_btn()
-	_refresh_grid()
-	_refresh_spectator_panel()
+	_refresh_board()
 
 func _on_slot_swap_confirmed(peer_id: int, _old_team_id: int, _old_slot: int,
 		new_team_id: int, new_slot: int,
@@ -1126,8 +766,7 @@ func _on_slot_swap_confirmed(peer_id: int, _old_team_id: int, _old_slot: int,
 	var identity: Dictionary = _find_peer_identity(peer_id)
 	_assign_slot(peer_id, new_team_id, new_slot,
 			identity.player_name, identity.is_left_handed, identity.jersey_number)
-	_refresh_grid()
-	_refresh_spectator_panel()
+	_refresh_board()
 
 func _on_lobby_roster_synced(roster: Array) -> void:
 	_lobby_slots.clear()
@@ -1140,7 +779,7 @@ func _on_lobby_roster_synced(roster: Array) -> void:
 		var is_left: bool = entry[4] if entry.size() > 4 else true
 		var p_number: int = entry[5] if entry.size() > 5 else 10
 		var is_ready: bool = entry[6] if entry.size() > 6 else false
-		_bench.remember(entry)
+		_looks.remember(entry)
 		_lobby_slots[LobbySlotKey.encode(team_id, slot)] = {
 			"peer_id": peer_id,
 			"player_name": p_name,
@@ -1150,9 +789,7 @@ func _on_lobby_roster_synced(roster: Array) -> void:
 		# Host (peer_id 1) doesn't participate in the ready-check.
 		if peer_id != 1:
 			_ready_states[peer_id] = is_ready
-	_update_start_btn()
-	_refresh_grid()
-	_refresh_spectator_panel()
+	_refresh_board()
 
 func _on_player_ready_changed(peer_id: int, is_ready: bool) -> void:
 	# Host doesn't need to be ready — only track non-host peers.
@@ -1161,26 +798,18 @@ func _on_player_ready_changed(peer_id: int, is_ready: bool) -> void:
 	_ready_states[peer_id] = is_ready
 	if peer_id == NetworkManager.local_peer_id():
 		_local_is_ready = is_ready
-		_update_ready_btn()
-	_update_start_btn()
-	_refresh_grid()
+		_update_main_btn()
+	_refresh_board()
 
 func _on_color_vote_changed(peer_id: int, color_slot: int) -> void:
 	_color_votes[peer_id] = color_slot
-	_refresh_grid()
+	_refresh_board()
 
 func _on_color_votes_synced(votes: Dictionary) -> void:
 	_color_votes = votes.duplicate()
 	# Make sure our own vote is still recorded after a full sync.
 	_color_votes[NetworkManager.local_peer_id()] = _my_color_slot
-	_refresh_grid()
-
-func _on_kick_requested(peer_id: int, player_name: String) -> void:
-	# SlotGridPanel only shows the kick X to the host, but re-check anyway.
-	if not NetworkManager.is_host:
-		return
-	_kick_pending_peer = peer_id
-	_kick_confirm.open("Remove %s from the lobby?" % player_name, _panel)
+	_refresh_board()
 
 func _on_kick_confirmed() -> void:
 	if _kick_pending_peer > 0:
@@ -1188,18 +817,11 @@ func _on_kick_confirmed() -> void:
 				"You were removed from the lobby by the host.")
 	_kick_pending_peer = -1
 
-func _on_bot_toggled(team_id: int, slot: int, is_bot: bool) -> void:
-	# Host-only by gating: SlotGridPanel hides the CheckButton on non-hosts so
-	# this only fires from the host. send_bot_slot is a no-op on clients.
-	if not NetworkManager.is_host:
-		return
-	NetworkManager.send_bot_slot(LobbySlotKey.encode(team_id, slot), is_bot)
-
 func _on_bot_slot_changed(_key: int, _is_bot: bool) -> void:
-	_refresh_grid()
+	_refresh_board()
 
 func _on_bot_slots_synced(_bot_slots: Dictionary) -> void:
-	_refresh_grid()
+	_refresh_board()
 
 func _on_lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
 		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
@@ -1246,10 +868,8 @@ func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_ena
 func _apply_team_size(team_size: int) -> void:
 	var changed: bool = team_size != _team_size
 	_team_size = team_size
-	if _slot_grid != null:
-		_slot_grid.set_active_team_size(team_size)
 	if not changed or not NetworkManager.is_host:
-		_refresh_grid()
+		_refresh_board()
 		return
 	# Retire bots parked beyond the new size.
 	for bot_key: int in NetworkManager.pending_bot_slots.keys():
@@ -1266,12 +886,12 @@ func _apply_team_size(team_size: int) -> void:
 		if seat.is_empty():
 			var spec_slot: int = _find_open_spectator_slot()
 			if spec_slot == -1:
-				continue  # nowhere to go; grid will still render the row
+				continue  # nowhere to go
 			seat = [GameRules.SPECTATOR_TEAM_ID, spec_slot]
 		_assign_slot(entry.peer_id, seat[0], seat[1],
 				entry.player_name, entry.is_left_handed, entry.jersey_number)
 		_broadcast_confirm(entry.peer_id, seat[0], seat[1])
-	_refresh_grid()
+	_refresh_board()
 
 func _on_game_started(config: Dictionary) -> void:
 	NetworkManager.pending_game_config = config
@@ -1298,7 +918,7 @@ func _build_pending_slots() -> Dictionary:
 
 func _on_ready_pressed() -> void:
 	_local_is_ready = not _local_is_ready
-	_update_ready_btn()
+	_update_main_btn()
 	NetworkManager.send_player_ready(_local_is_ready)
 
 func _on_start_pressed() -> void:
@@ -1306,7 +926,7 @@ func _on_start_pressed() -> void:
 		_finish_tournament()
 		return
 	# _home_color_slot / _away_color_slot already reflect the live vote tally —
-	# every vote and slot change has been folded in by _refresh_grid →
+	# every vote and slot change has been folded in by _refresh_board →
 	# _recompute_resolved_colors. Just ship the current values.
 	var config: Dictionary = {
 		"num_periods": _num_periods,
@@ -1340,10 +960,8 @@ func _on_back_pressed() -> void:
 	if NetworkManager.is_offline_mode:
 		_leave_to_free_play()
 		return
-	var msg: String = "Leave this lobby?"
-	if NetworkManager.is_host:
-		msg = "Leave this lobby? It closes for everyone."
-	_leave_confirm.open(msg, _panel)
+	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
+			tr(&"LOBBY_LEAVE_HOST_NOTE") if NetworkManager.is_host else "")
 
 
 func _leave_to_free_play() -> void:

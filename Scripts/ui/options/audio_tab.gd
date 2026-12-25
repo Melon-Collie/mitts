@@ -8,60 +8,23 @@ var _sfx_slider: HSlider = null
 var _ui_slider: HSlider = null
 var _arena_slider: HSlider = null
 var _organ_slider: HSlider = null
-var _mute_check: CheckButton = null
-var _mute_unfocused_check: CheckButton = null
+var _mute_check: OnOffSwitch = null
+var _mute_unfocused_check: OnOffSwitch = null
 
 func _build_content() -> void:
-	add_child(_section_header("Volume"))
+	_section(&"OPTIONS_SECTION_VOLUME")
+	_volume_slider = _add_volume(&"OPTIONS_VOLUME_MASTER", PlayerPrefs.master_volume)
+	_sfx_slider = _add_volume(&"OPTIONS_VOLUME_SFX", PlayerPrefs.sfx_volume)
+	_ui_slider = _add_volume(&"OPTIONS_VOLUME_UI", PlayerPrefs.ui_volume)
+	_arena_slider = _add_volume(&"OPTIONS_VOLUME_ARENA", PlayerPrefs.arena_volume)
+	_organ_slider = _add_volume(&"OPTIONS_VOLUME_ORGAN", PlayerPrefs.organ_volume)
 
-	_volume_slider = _make_volume_slider(PlayerPrefs.master_volume)
-	var master_val := _value_label("%d%%" % int(PlayerPrefs.master_volume * 100))
-	_volume_slider.value_changed.connect(func(v: float) -> void: master_val.text = "%d%%" % int(v * 100))
-	add_child(_slider_row("Master", _volume_slider, master_val))
+	_section(&"OPTIONS_SECTION_MUTING")
+	_mute_check = _add_toggle(&"OPTIONS_MUTE_ALL", PlayerPrefs.master_muted)
+	_mute_unfocused_check = _add_toggle(&"OPTIONS_MUTE_UNFOCUSED", PlayerPrefs.mute_when_unfocused)
 
-	_sfx_slider = _make_volume_slider(PlayerPrefs.sfx_volume)
-	var sfx_val := _value_label("%d%%" % int(PlayerPrefs.sfx_volume * 100))
-	_sfx_slider.value_changed.connect(func(v: float) -> void: sfx_val.text = "%d%%" % int(v * 100))
-	add_child(_slider_row("SFX", _sfx_slider, sfx_val))
-
-	_ui_slider = _make_volume_slider(PlayerPrefs.ui_volume)
-	var ui_val := _value_label("%d%%" % int(PlayerPrefs.ui_volume * 100))
-	_ui_slider.value_changed.connect(func(v: float) -> void: ui_val.text = "%d%%" % int(v * 100))
-	add_child(_slider_row("UI", _ui_slider, ui_val))
-
-	_arena_slider = _make_volume_slider(PlayerPrefs.arena_volume)
-	var arena_val := _value_label("%d%%" % int(PlayerPrefs.arena_volume * 100))
-	_arena_slider.value_changed.connect(func(v: float) -> void: arena_val.text = "%d%%" % int(v * 100))
-	add_child(_slider_row("Arena", _arena_slider, arena_val))
-
-	_organ_slider = _make_volume_slider(PlayerPrefs.organ_volume)
-	var organ_val := _value_label("%d%%" % int(PlayerPrefs.organ_volume * 100))
-	_organ_slider.value_changed.connect(func(v: float) -> void: organ_val.text = "%d%%" % int(v * 100))
-	add_child(_slider_row(tr("OPTIONS_VOLUME_ORGAN"), _organ_slider, organ_val))
-
-	add_child(_section_spacer())
-
-	_mute_check = CheckButton.new()
-	_mute_check.set_pressed_no_signal(PlayerPrefs.master_muted)
-	SoundManager.wire_button(_mute_check)
-	_mute_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row("Mute All", _mute_check))
-
-	_mute_unfocused_check = CheckButton.new()
-	_mute_unfocused_check.set_pressed_no_signal(PlayerPrefs.mute_when_unfocused)
-	SoundManager.wire_button(_mute_unfocused_check)
-	_mute_unfocused_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row("Mute When Unfocused", _mute_unfocused_check))
-
-# All five volume sliders share the same range / step / notify handler.
-func _make_volume_slider(initial: float) -> HSlider:
-	var s := HSlider.new()
-	s.min_value = 0.0
-	s.max_value = 1.0
-	s.step = 0.01
-	s.value = initial
-	s.value_changed.connect(func(_v: float) -> void: _notify_changed())
-	return s
+func _add_volume(key: StringName, value: float) -> HSlider:
+	return _add_slider(key, 0.0, 1.0, 0.01, value, _percent)
 
 func read_controls() -> Dictionary:
 	return {

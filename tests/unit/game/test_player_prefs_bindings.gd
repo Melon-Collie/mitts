@@ -41,7 +41,7 @@ func before_each() -> void:
 	# The grid too, not just the constant: the tests below deliberately bind
 	# actions the constant may have drifted away from, and those still land in
 	# the InputMap via apply_bindings().
-	for row: Dictionary in ControlsTabScript._REBINDABLE_ACTIONS:
+	for row: Dictionary in ControlsTabScript._ACTIONS:
 		touched.append(String(row["action"]))
 	for action: String in touched:
 		if InputMap.has_action(action):
@@ -64,7 +64,7 @@ func test_options_rows_mirror_the_rebindable_actions() -> void:
 	# The drift guard. A row present here but absent from REBINDABLE_ACTIONS
 	# rebinds for the session and is silently lost on exit.
 	var rows: Array[String] = []
-	for row: Dictionary in ControlsTabScript._REBINDABLE_ACTIONS:
+	for row: Dictionary in ControlsTabScript._ACTIONS:
 		rows.append(String(row["action"]))
 	var expected: Array[String] = []
 	for action: String in PlayerPrefsScript.REBINDABLE_ACTIONS:
@@ -92,7 +92,7 @@ func test_every_rebind_offered_by_the_options_grid_survives_a_save_and_load() ->
 	var writer: Node = _fresh()
 	var written: Dictionary = {}
 	var code: int = KEY_F1
-	for row: Dictionary in ControlsTabScript._REBINDABLE_ACTIONS:
+	for row: Dictionary in ControlsTabScript._ACTIONS:
 		var action: String = String(row["action"])
 		writer.bindings[action] = {"type": "key", "physical_keycode": code}
 		written[action] = code
@@ -132,7 +132,7 @@ func test_load_snapshots_a_default_for_every_action_the_grid_offers() -> void:
 	# grid for the same reason as the round-trip above.
 	var prefs: Node = _fresh()
 	prefs._load()
-	for row: Dictionary in ControlsTabScript._REBINDABLE_ACTIONS:
+	for row: Dictionary in ControlsTabScript._ACTIONS:
 		var action: String = String(row["action"])
 		assert_true(
 			prefs.default_bindings.has(action),

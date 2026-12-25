@@ -178,7 +178,7 @@ const _GLOVE_THUMB_STATIONS: Array[Vector4] = [
 ]
 
 # The glove on the arm, for every placer of it (the live rig through Skater's
-# defaults, the locker and bench figures): the cuff's center sits
+# defaults, the locker's figures): the cuff's center sits
 # GLOVE_CUFF_BACK_M up the forearm from the fist's, spanning 0.05–0.13 m.
 const GLOVE_FIST_RADIUS_M: float = 0.064
 const GLOVE_CUFF_RADIUS_M: float = SLEEVE_RADIUS_M * 1.2

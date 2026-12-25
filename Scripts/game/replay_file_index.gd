@@ -11,6 +11,11 @@ const REPLAY_DIR: String = "user://replays/"
 const REPLAY_EXT: String = ".mreplay"
 
 
+# Where a game's replay is, whether or not there is one.
+static func path_of(game_id: String) -> String:
+	return REPLAY_DIR.path_join(game_id + REPLAY_EXT)
+
+
 # Returns paths sorted newest-first by modification time. Includes only
 # regular .mreplay files; subdirectories and stray files are ignored.
 static func list(dir: String = REPLAY_DIR) -> Array[String]:

@@ -22,3 +22,8 @@ var star_names: Array[String] = []
 var star_lines: Array[String] = []
 var star_titles: Array[String] = []
 var star_clubs: Array[int] = []
+## Who stands on the podium, as whom: the side whose kit he wears (0 home), and
+## whether he is that side's goalie.
+var star_looks: Array[PlayerLook] = []
+var star_sides: Array[int] = []
+var star_goalies: Array[bool] = []

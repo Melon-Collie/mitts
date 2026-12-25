@@ -43,6 +43,15 @@ uniform int ads_count = 0;
 uniform bool ads_enabled = false;
 // Plane size in world meters — used to convert parallax offset to UV.
 uniform vec2 rink_size = vec2(26.0, 60.0);
+// ── Contact shadows ──────────────────────────────────────────────────────────
+// The soft pool of shade under each skater and goalie, fed by IceRingField. The
+// rig's eight lights each lose only a small share of the light to a body, so the
+// cast shadows alone fade into the sheet and nobody looks planted on it.
+//   contact_pos: xy = world (x, z) centre, z = radius, w = darkness at the centre
+uniform vec4 contact_pos[12];
+uniform int contact_count = 0;
+// What the shade multiplies the ice by at full darkness: cool, as shade on ice is.
+uniform vec3 contact_tint : source_color = vec3(0.30, 0.38, 0.52);
 // ── On-ice player rings ──────────────────────────────────────────────────────
 // Filled each frame by IceRingField. The array is fixed-size (shader arrays must
 // be, and it is sized for the largest roster); ring_count says how much of it is
@@ -137,10 +146,12 @@ uniform float subsurface_depth : hint_range(0.0, 0.05) = 0.012;
 uniform float specular_strength : hint_range(0.0, 1.0) = 0.6;
 uniform float roughness_head_on : hint_range(0.0, 1.0) = 0.20;
 uniform float roughness_grazing : hint_range(0.0, 1.0) = 0.04;
-// Scratch overlay: skate cuts catch light differently than smooth ice —
-// brighter (broken surface scatters more) and rougher (no mirror reflection).
-uniform vec3 scratch_color : source_color = vec3(1.0, 1.0, 1.0);
-uniform float scratch_strength : hint_range(0.0, 1.0) = 0.35;
+// Scratch overlay: skate cuts are rougher than smooth ice (no mirror reflection)
+// and tinted between the sheet and the paint, so one colour shows on both: a
+// shade darker than the white, lighter than a line. White would vanish into the
+// sheet and mark only the lines.
+uniform vec3 scratch_color : source_color = vec3(0.50, 0.64, 0.82);
+uniform float scratch_strength : hint_range(0.0, 1.0) = 1.0;
 uniform float scratch_roughness : hint_range(0.0, 1.0) = 0.55;
 
 void fragment() {
@@ -221,6 +232,14 @@ void fragment() {
 	vec3 hud_rgb = vec3(0.0);
 	float hud_cover = 0.0;
 	vec2 ice_xz = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz;
+
+	float lit = 1.0;
+	for (int i = 0; i < contact_count; i++) {
+		float d = distance(ice_xz, contact_pos[i].xy) / contact_pos[i].z;
+		lit *= 1.0 - contact_pos[i].w * (1.0 - smoothstep(0.0, 1.0, d));
+	}
+	albedo *= mix(contact_tint, vec3(1.0), lit);
+
 	for (int i = 0; i < cue_count; i++) {
 		float d = distance(ice_xz, cue_pos[i].xy);
 		float aa = max(fwidth(d), 0.0001);
@@ -344,6 +363,6 @@ void fragment() {
 	ALBEDO = albedo * (1.0 - hud_cover);
 	EMISSION = hud_rgb;
 	METALLIC = 0.0;
-	SPECULAR = specular_strength * (1.0 - hud_cover);
+	SPECULAR = specular_strength * lit * (1.0 - hud_cover);
 	ROUGHNESS = rough;
 }

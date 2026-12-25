@@ -2,21 +2,38 @@ class_name Boot
 extends Control
 
 # Title card shown at app launch. Holds the user on the logo while Hockey.tscn
-# loads in a background thread. A small menu — Play / Options / Exit — sits
+# loads in a background thread, and brings the arena up behind it, the player
+# standing at center ice (TitleBackdrop), once that has loaded. A small menu — Play / Options / Exit — sits
 # under the logo: Play bootstraps free play (or the first-run tutorial) and
 # transitions to the rink, Options opens the settings overlay in place, Exit
 # quits. There is no separate main menu screen; Escape from free play opens
 # the SideMenu instead.
 
 const _HOCKEY_SCENE_PATH := "res://Scenes/Hockey.tscn"
+# The menu's share of the screen; the player stands in the rest.
+const _MENU_WIDTH: float = 0.48
+# Frames the arena is drawn under the cover before it lifts: its shaders compile
+# and its reflections are captured on the first of them.
+const _BACKDROP_SETTLE_FRAMES: int = 6
+const _COVER_FADE_S: float = 0.9
+# Where the plate is centered across the screen, on the player's shins, and how
+# far up from the bottom.
+const _PLATE_CENTER: float = 0.71
+const _PLATE_BOTTOM: float = 56.0
+
+enum BackdropStage { LOADING, ARENA, SETTLING, SHOWN }
 
 var _title_column: Control = null  # logo + menu; hidden under the settings overlay
 var _button_column: Control = null
 var _loading_label: Label = null
-var _settings_container: Control = null
-var _settings_panel: OptionsPanel = null  # for controller focus_active_tab on open
+var _settings_panel: OptionsPanel = null
 var _input_received: bool = false
 var _transitioned: bool = false
+var _cover: Control = null  # the ice card, over the arena until it is ready
+var _plate: PlayerPlate = null
+var _backdrop: TitleBackdrop = null
+var _backdrop_stage: BackdropStage = BackdropStage.LOADING
+var _settle_frames: int = 0
 
 
 func _ready() -> void:
@@ -36,26 +53,33 @@ func _build_ui() -> void:
 	# Cascade Manrope to every Label under the title card.
 	theme = MenuStyle.ui_theme()
 
+	add_child(_build_menu_shade())
+
 	# Scratched-ice texture (same asset as the lobby) under a heavy navy tint.
 	# The tint is what makes this work: at full brightness the ice photo washes
 	# out the menu text, so the texture sits behind PANEL_BG at high alpha —
 	# subtle surface interest, same dark world as the rest of the UI.
+	_cover = Control.new()
+	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cover)
 	var bg := TextureRect.new()
 	bg.texture = load("res://Assets/Mitts_ice_background.png")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	_cover.add_child(bg)
 
 	var tint := ColorRect.new()
 	tint.color = Color(MenuStyle.PANEL_BG.r, MenuStyle.PANEL_BG.g, MenuStyle.PANEL_BG.b, 0.86)
 	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tint)
+	_cover.add_child(tint)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.anchor_right = _MENU_WIDTH
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	_title_column = center
@@ -155,7 +179,25 @@ func _build_ui() -> void:
 		add_child(_build_kernel_warning())
 
 	# Settings overlay sits on top of everything; hidden until Options is hit.
-	_build_settings_overlay()
+	_build_settings()
+
+
+# Dark behind the menu, clear over the player: the ice is near white, and the
+# menu is light lettering.
+func _build_menu_shade() -> TextureRect:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.42, 0.72])
+	ramp.colors = PackedColorArray([Color(MenuStyle.PANEL_BG, 0.94),
+			Color(MenuStyle.PANEL_BG, 0.78), Color(MenuStyle.PANEL_BG, 0.0)])
+	var across := GradientTexture2D.new()
+	across.gradient = ramp
+	across.fill_to = Vector2(1.0, 0.0)
+	var shade := TextureRect.new()
+	shade.texture = across
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return shade
 
 
 func _build_kernel_warning() -> Label:
@@ -188,54 +230,26 @@ func _title_button(label: String) -> Button:
 	return btn
 
 
-func _build_settings_overlay() -> void:
-	var overlay := ColorRect.new()
-	overlay.color = MenuStyle.SCRIM
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			_settings_container.visible = false)
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var options := OptionsPanel.new()
-	options.close_requested.connect(func() -> void: _settings_container.visible = false)
-	panel.add_child(options)
-	_settings_panel = options
-
-	_settings_container = Control.new()
-	_settings_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_settings_container.visible = false
-	_settings_container.add_child(overlay)
-	_settings_container.add_child(panel)
-	_settings_container.visibility_changed.connect(_on_settings_visibility_changed)
-	add_child(_settings_container)
+func _build_settings() -> void:
+	_settings_panel = OptionsPanel.new()
+	add_child(_settings_panel)
+	_settings_panel.visibility_changed.connect(_on_settings_visibility_changed)
 
 
 func _on_settings_pressed() -> void:
-	if _settings_container != null:
-		_settings_container.visible = true
+	_settings_panel.open()
 
 
-# Driven off visibility so every close path (X, Cancel, Escape, a scrim click)
-# restores the title menu. The logo's glow halo is wider than the options panel
-# and shows through the scrim at its edges, so the title column hides outright.
+# The title menu and the player's plate would show through the screen's window
+# onto the arena, so both hide while it is up.
 func _on_settings_visibility_changed() -> void:
-	var open: bool = _settings_container.visible
+	var open: bool = _settings_panel.visible
 	_title_column.visible = not open
+	if _plate != null:
+		_plate.visible = not open
+	ControllerNav.set_subtree_focusable(_button_column, not open)
 	if not open:
 		_focus_title_menu()
-		return
-	# Controller: wall focus off the title buttons; the pad lands on the active
-	# tab's first control.
-	ControllerNav.set_subtree_focusable(_button_column, false)
-	if _settings_panel != null:
-		_settings_panel.focus_active_tab()
 
 
 # Focus the title menu's first button (Play), deferred so it lands after layout.
@@ -267,17 +281,56 @@ func _on_exit_pressed() -> void:
 	get_tree().quit()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	# While the settings overlay is up, Escape closes it.
-	if _settings_container != null and _settings_container.visible:
-		if event.is_action_pressed(&"ui_cancel"):
-			_settings_container.visible = false
-			get_viewport().set_input_as_handled()
-
-
 func _process(_delta: float) -> void:
-	if _input_received and not _transitioned:
-		_try_transition()
+	if _input_received:
+		if not _transitioned:
+			_try_transition()
+		return
+	_bring_up_backdrop()
+
+
+# One step a frame. The arena is part of Hockey.tscn, so it is loaded once that
+# is, and building it here is work Play would otherwise wait on: the rink's and
+# the bowl's meshes are kept for the process.
+func _bring_up_backdrop() -> void:
+	match _backdrop_stage:
+		BackdropStage.LOADING:
+			if ResourceLoader.load_threaded_get_status(_HOCKEY_SCENE_PATH) \
+					!= ResourceLoader.THREAD_LOAD_LOADED:
+				return
+			_backdrop = TitleBackdrop.new()
+			add_child(_backdrop)
+			_backdrop_stage = BackdropStage.ARENA
+		BackdropStage.ARENA:
+			var draft: PlayerDraft = PlayerDraft.from_prefs()
+			_backdrop.show_player(draft)
+			_add_plate(draft)
+			_backdrop_stage = BackdropStage.SETTLING
+		BackdropStage.SETTLING:
+			_settle_frames += 1
+			if _settle_frames < _BACKDROP_SETTLE_FRAMES:
+				return
+			var lift: Tween = create_tween()
+			lift.tween_property(_cover, "modulate:a", 0.0, _COVER_FADE_S)
+			lift.tween_callback(_cover.hide)
+			_backdrop_stage = BackdropStage.SHOWN
+
+
+# Under the cover, so it comes up with the arena.
+func _add_plate(draft: PlayerDraft) -> void:
+	var plate := PlayerPlate.new(draft.look(), draft.color_slot)
+	plate.anchor_left = _PLATE_CENTER
+	plate.anchor_right = _PLATE_CENTER
+	plate.anchor_top = 1.0
+	plate.anchor_bottom = 1.0
+	plate.offset_top = -_PLATE_BOTTOM
+	plate.offset_bottom = -_PLATE_BOTTOM
+	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	plate.visible = not _settings_panel.visible
+	add_child(plate)
+	move_child(plate, _cover.get_index())
+	_plate = plate
 
 
 func _try_transition() -> void:

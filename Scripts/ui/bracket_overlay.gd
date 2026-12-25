@@ -1,12 +1,14 @@
 class_name BracketOverlay
 extends CanvasLayer
-## A modal showing a tournament's bracket with one line under it saying where
-## the player stands. Closes on its × and on ui_cancel.
+## A tournament's bracket on a full screen in the player's club's colors. Closes
+## on its button, its × and ui_cancel.
+
+const _SURFACE := Color(0.024, 0.039, 0.071, 0.97)
 
 var _root: Control = null
 var _bracket: BracketPanel = null
-var _status: Label = null
-var _close_btn: Button = null
+var _banner: PlayerBanner = null
+var _done_btn: Button = null
 var _focus_background: Control = null
 var _focus_restore: Control = null
 
@@ -20,11 +22,12 @@ func _ready() -> void:
 # `background` is the menu this covers, walled off from the pad while it is up.
 func open(state: TournamentState, background: Control = null) -> void:
 	_bracket.show_state(state)
-	_status.text = TournamentCopy.status_line(state)
+	_banner.show_title(state.player_club, tr(&"TOURNAMENT_BRACKET"))
 	_focus_background = background
 	_focus_restore = ControllerNav.focus_owner(self)
 	visible = true
-	ControllerNav.open_modal(_focus_background, self, _close_btn)
+	_bracket.play_in()
+	ControllerNav.open_modal(_focus_background, self, _done_btn)
 
 
 func close() -> void:
@@ -45,42 +48,35 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.theme = MenuStyle.controller_focus_theme()
+	_root.theme.default_font = MenuStyle.UI_FONT
 	add_child(_root)
-
-	var scrim := ColorRect.new()
-	scrim.color = MenuStyle.SCRIM
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(scrim)
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel())
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_root.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 18)
-	panel.add_child(vbox)
-
-	var header := HBoxContainer.new()
-	vbox.add_child(header)
-	var title := Label.new()
-	title.text = tr(&"TOURNAMENT_BRACKET")
-	MenuStyle.apply_heading(title)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	_close_btn = MenuStyle.close_button()
-	_close_btn.pressed.connect(close)
-	SoundManager.wire_button(_close_btn)
-	header.add_child(_close_btn)
-
+	var surface := ColorRect.new()
+	surface.color = _SURFACE
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(surface)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.add_theme_constant_override(&"separation", 0)
+	_root.add_child(column)
+	_banner = PlayerBanner.new()
+	_banner.close_pressed.connect(close)
+	column.add_child(_banner)
+	var middle := CenterContainer.new()
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(middle)
 	_bracket = BracketPanel.new()
-	vbox.add_child(_bracket)
+	middle.add_child(_bracket)
 
-	_status = Label.new()
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.add_theme_font_size_override("font_size", 18)
-	_status.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	vbox.add_child(_status)
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override(&"panel",
+			MenuStyle.broadcast_panel(PlayerBanner.SIDE_PX, 12))
+	column.add_child(strip)
+	_done_btn = MenuStyle.popup_button(tr(&"TOURNAMENT_BRACKET_DONE"))
+	MenuStyle.apply_primary_cta(_done_btn)
+	_done_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_done_btn.pressed.connect(close)
+	strip.add_child(_done_btn)

@@ -19,26 +19,11 @@ func test_penalty_drill_manager_compiles() -> void:
 	assert_not_null(script, "penalty_drill_manager.gd failed to compile")
 
 
-func test_penalty_drill_hud_compiles() -> void:
-	var script: GDScript = load("res://Scripts/ui/penalty_drill_hud.gd")
-	assert_not_null(script, "penalty_drill_hud.gd failed to compile")
-
-
 func test_shot_accuracy_manager_compiles() -> void:
 	var script: GDScript = load("res://Scripts/game/shot_accuracy_manager.gd")
 	assert_not_null(script, "shot_accuracy_manager.gd failed to compile")
 
 
-func test_shot_accuracy_hud_compiles() -> void:
-	var script: GDScript = load("res://Scripts/ui/shot_accuracy_hud.gd")
-	assert_not_null(script, "shot_accuracy_hud.gd failed to compile")
-
-
 func test_passing_drill_manager_compiles() -> void:
 	var script: GDScript = load("res://Scripts/game/passing_drill_manager.gd")
 	assert_not_null(script, "passing_drill_manager.gd failed to compile")
-
-
-func test_passing_drill_hud_compiles() -> void:
-	var script: GDScript = load("res://Scripts/ui/passing_drill_hud.gd")
-	assert_not_null(script, "passing_drill_hud.gd failed to compile")

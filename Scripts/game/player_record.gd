@@ -43,6 +43,7 @@ var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
 var gear_style_code: int = GearStyleConfig.DEFAULT_CODE
 # Titles id worn, "" for none (always none for a bot).
 var title_id: String = ""
+var pose_code: int = FigurePoses.DEFAULT_CODE
 # Per-player gameplay attribute levels (Speed/Agility/Size/Shot). Default to
 # all-medium so a record built without attribute data behaves like the
 # pre-attributes baseline.
@@ -69,4 +70,5 @@ func look() -> PlayerLook:
 	out.tape_code = tape_code
 	out.gear_style_code = gear_style_code
 	out.title_id = title_id
+	out.pose_code = pose_code
 	return out
