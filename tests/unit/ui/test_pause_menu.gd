@@ -53,6 +53,37 @@ func test_a_question_goes_before_the_popup_that_asked_it() -> void:
 	assert_true(leave.visible)
 
 
+func test_rematch_and_the_lobby_ask_first() -> void:
+	var question: ConfirmDialog = _menu.get("_confirm") as ConfirmDialog
+	_menu.call("_on_rematch_pressed")
+	assert_true(question.visible, "rematch")
+	assert_true(_menu.visible, "the menu stays until the answer")
+	_press_escape()
+	assert_false(question.visible)
+	var leave: LeavePopup = _menu.get("_leave_popup") as LeavePopup
+	leave.open(_menu.focus_root())
+	leave.lobby_picked.emit()
+	assert_true(question.visible, "return to lobby")
+	_press_escape()
+	assert_true(leave.visible)
+
+
+func test_resume_lifts_the_pause_and_escape_leaves_it() -> void:
+	var was_host: bool = NetworkManager.is_host
+	NetworkManager.is_host = true
+	var pause: MatchPause = GameManager.get("_match_pause") as MatchPause
+	pause.pause()
+	_press_escape()
+	assert_false(_menu.visible)
+	assert_true(pause.is_paused(), "Escape only closes the menu")
+	_menu.open()
+	(_menu.get("_items") as Array[SideMenuItem])[0].pressed.emit()
+	assert_false(_menu.visible)
+	assert_false(pause.is_paused())
+	pause.resume()
+	NetworkManager.is_host = was_host
+
+
 func test_closing_the_menu_takes_its_popups_down() -> void:
 	(_menu.get("_leave_popup") as LeavePopup).open(_menu.focus_root())
 	_menu.close()

@@ -113,7 +113,7 @@ func _build_panel() -> void:
 	_score = PauseScoreCard.new()
 	_column.add_child(_score)
 	_add_gap(22.0)
-	_add_row(tr(&"PAUSE_MENU_RESUME"), SideMenuRow.Rank.LEAD, close)
+	_add_row(tr(&"PAUSE_MENU_RESUME"), SideMenuRow.Rank.LEAD, _on_resume_pressed)
 	_add_gap(6.0)
 	_pause_row = _add_row(tr(&"PAUSE_MENU_PAUSE"), SideMenuRow.Rank.MAIN, func() -> void:
 		GameManager.set_match_paused(not GameManager.is_match_paused()))
@@ -121,9 +121,7 @@ func _build_panel() -> void:
 		_position_popup.open(_panel))
 	_spectate_row = _add_row(tr(&"LOBBY_SPECTATE"), SideMenuRow.Rank.MAIN, _on_spectate_pressed)
 	if NetworkManager.is_host:
-		_add_row(tr(&"GAME_OVER_REMATCH"), SideMenuRow.Rank.MAIN, func() -> void:
-			close()
-			GameManager.reset_game())
+		_add_row(tr(&"GAME_OVER_REMATCH"), SideMenuRow.Rank.MAIN, _on_rematch_pressed)
 
 	_add_spacer()
 	_add_row(tr(&"MENU_OPTIONS"), SideMenuRow.Rank.SMALL, func() -> void: _options_panel.open())
@@ -140,7 +138,7 @@ func _build_popups() -> void:
 	add_child(_position_popup)
 
 	_leave_popup = LeavePopup.new()
-	_leave_popup.lobby_picked.connect(func() -> void: GameManager.return_to_lobby())
+	_leave_popup.lobby_picked.connect(_on_lobby_picked)
 	_leave_popup.free_play_picked.connect(_on_free_play_picked)
 	_leave_popup.exit_picked.connect(_on_exit_picked)
 	add_child(_leave_popup)
@@ -161,6 +159,20 @@ func _build_popups() -> void:
 
 # ── Action handlers ──────────────────────────────────────────────────────────
 
+# Back to playing, so the host's own pause goes with the menu; Escape leaves it.
+func _on_resume_pressed() -> void:
+	close()
+	GameManager.set_match_paused(false)
+
+
+func _on_rematch_pressed() -> void:
+	# Over the end-of-game screen there is no score left to lose.
+	var note: String = "" if _final_screen != null else tr(&"CONFIRM_REMATCH_NOTE")
+	_ask(tr(&"CONFIRM_REMATCH"), tr(&"GAME_OVER_REMATCH"), _panel, func() -> void:
+		close()
+		GameManager.reset_game(), note)
+
+
 func _on_spectate_pressed() -> void:
 	# The host picks the spectator seat; the slot here is a placeholder.
 	NetworkManager.send_request_slot_swap(GameRules.SPECTATOR_TEAM_ID, 0)
@@ -178,10 +190,14 @@ func _on_kick_requested(peer_id: int, player_name: String) -> void:
 		NetworkManager.kick_peer(peer_id, "You were kicked by the host."))
 
 
+func _on_lobby_picked() -> void:
+	_ask(tr(&"CONFIRM_RETURN_LOBBY"), tr(&"GAME_OVER_RETURN_LOBBY"), _leave_popup.focus_root(),
+			func() -> void: GameManager.return_to_lobby(), _ends_for_all_note())
+
+
 # Offline this just leaves; an online client disconnects alone, and an online host
 # takes the server down with them, so the question says so.
 func _on_free_play_picked() -> void:
-	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
 	_ask(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"),
 			_leave_popup.focus_root(), func() -> void:
 		if _leaving:
@@ -189,7 +205,7 @@ func _on_free_play_picked() -> void:
 		_leaving = true
 		await NetworkManager.announce_match_end()
 		GameManager.return_to_free_play(),
-		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")
+		_ends_for_all_note())
 
 
 func _on_exit_picked() -> void:
@@ -202,6 +218,11 @@ func _on_exit_picked() -> void:
 		GameManager.on_scene_exit()
 		NetworkManager.reset()
 		get_tree().quit())
+
+
+func _ends_for_all_note() -> String:
+	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	return tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else ""
 
 
 func _on_stats_updated() -> void:

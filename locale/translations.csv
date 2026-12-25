@@ -322,6 +322,9 @@ CAREER_PP_PCT,Power play %,% en superioridad
 CAREER_PK_PCT,Penalty kill %,% en inferioridad
 CAREER_PIM,Penalty minutes,Minutos de penalización
 STAT_FEED_FACEOFF_WIN,FACEOFF WON,SAQUE GANADO
+CONFIRM_REMATCH,Start a rematch?,¿Empezar la revancha?
+CONFIRM_REMATCH_NOTE,This game ends here and the score goes back to 0.,El partido termina aquí y el marcador vuelve a 0.
+CONFIRM_RETURN_LOBBY,Return to the lobby?,¿Volver a la sala?
 CONFIRM_RETURN_FREE_PLAY,Return to free play?,¿Volver al juego libre?
 CONFIRM_ENDS_FOR_ALL,This ends the match for everyone.,Esto termina el partido para todos.
 CONFIRM_LEAVE_MATCH,Leave Match,Salir del partido

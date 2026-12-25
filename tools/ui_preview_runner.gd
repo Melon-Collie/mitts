@@ -82,6 +82,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
 	{"name": "pause_menu_position", "stage": _STAGE_MATCH, "open": "_open_pause_position"},
 	{"name": "pause_menu_leave", "stage": _STAGE_MATCH, "open": "_open_pause_leave"},
+	{"name": "pause_menu_rematch", "stage": _STAGE_MATCH, "open": "_open_pause_rematch"},
 	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
@@ -548,6 +549,13 @@ func _open_pause_popup(paused: bool, popup: String) -> void:
 	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 	if menu != null:
 		(menu.get(popup) as MenuModal).call("open", menu.focus_root())
+
+
+func _open_pause_rematch() -> void:
+	_open_paused_menu()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		menu.call("_on_rematch_pressed")
 
 
 # Options over a paused match, its window onto the ice.
