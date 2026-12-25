@@ -910,7 +910,7 @@ func _on_connected_to_server() -> void:
 
 func _on_connection_failed() -> void:
 	push_error("Connection failed")
-	pending_error = "Connection failed."
+	pending_error = tr(&"ERROR_CONNECTION_FAILED")
 	GameManager.return_to_free_play()
 
 func _on_server_disconnected() -> void:
@@ -928,7 +928,7 @@ func _on_server_disconnected() -> void:
 		if not is_host and SteamManager.current_lobby_id != 0:
 			pending_reconnect_lobby_id = SteamManager.current_lobby_id
 		else:
-			pending_error = "Lost connection to server."
+			pending_error = tr(&"ERROR_CONNECTION_LOST")
 	disconnected_from_server.emit()
 	GameManager.return_to_free_play()
 
@@ -1137,7 +1137,7 @@ func _process(delta: float) -> void:
 		_connect_timer += capped_delta
 		if _connect_timer >= CONNECT_TIMEOUT:
 			push_error("Connection timed out after %ds" % CONNECT_TIMEOUT)
-			pending_error = "Connection timed out."
+			pending_error = tr(&"ERROR_CONNECTION_TIMED_OUT")
 			GameManager.return_to_free_play()
 
 	if not is_host and _clock_sync != null:
@@ -1408,7 +1408,7 @@ func kick_peer(peer_id: int, reason: String) -> void:
 
 
 # Host announces the match is over before tearing the session down, so clients
-# toast "Host ended the match." instead of a generic connection-loss message.
+# toast ERROR_HOST_ENDED instead of a generic connection-loss message.
 # Await it before reset()/quit() — the reliable RPC needs a beat to flush
 # before the peer closes, same as kick_peer.
 func announce_match_end() -> void:
@@ -1426,7 +1426,7 @@ func announce_match_end() -> void:
 # _on_server_disconnected, but with a reason that doesn't read like a crash.
 @rpc("authority", "reliable")
 func notify_match_ended() -> void:
-	pending_error = "Host ended the match."
+	pending_error = tr(&"ERROR_HOST_ENDED")
 	pending_session_end_reason = "host_ended"
 	GameManager.return_to_free_play()
 

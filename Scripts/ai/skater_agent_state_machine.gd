@@ -3165,13 +3165,6 @@ func _owns_zone_pressure(slot: int, snapshot: WorldSnapshot) -> bool:
 			_own_goal_dir * GameRules.GOAL_LINE_Z, snapshot.puck_state.position) == slot
 
 
-# The carried puck's position, or INF with no carrier.
-func _carrier_puck_pos(snapshot: WorldSnapshot) -> Vector3:
-	if snapshot.puck_state == null or snapshot.puck_state.carrier_peer_id == -1:
-		return Vector3.INF
-	return snapshot.puck_state.position
-
-
 # Shot aim past the goalie's shadow predicted `release_lookahead_s` from now (the
 # wrister window by default; 0 for a contact release). The goalie's CURRENT
 # lateral velocity biases the aim back across the grain — unless this tier is

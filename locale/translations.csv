@@ -1187,3 +1187,7 @@ KEY_SCROLL_UP,Scroll Up,rueda arriba
 KEY_SCROLL_DOWN,Scroll Down,rueda abajo
 KEY_MOUSE_N,Mouse %d,botón %d del ratón
 KEY_LEFT_STICK,Left Stick,stick izquierdo
+ERROR_HOST_ENDED,Host ended the match.,El anfitrión terminó el partido.
+ERROR_CONNECTION_FAILED,Connection failed.,Error de conexión.
+ERROR_CONNECTION_LOST,Lost connection to server.,Se perdió la conexión con el servidor.
+ERROR_CONNECTION_TIMED_OUT,Connection timed out.,Se agotó el tiempo de conexión.
