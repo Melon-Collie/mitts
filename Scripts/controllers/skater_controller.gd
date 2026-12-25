@@ -1787,8 +1787,8 @@ func _on_body_check_received(impulse: Vector3, stagger_strength: float = -1.0) -
 const _SLAM_AFTER_HIT_TICKS: int = 32
 
 # The physics frame he last took a hit that staggered him, on the machines that
-# stagger him.
-var _staggering_hit_frame: int = -_SLAM_AFTER_HIT_TICKS
+# stagger him. None yet: far enough back that no replayed frame falls after it.
+var _staggering_hit_frame: int = -1_000_000
 
 
 # He skated into the boards past his brace (Skater.boards_slammed). Like a
@@ -1799,9 +1799,24 @@ var _staggering_hit_frame: int = -_SLAM_AFTER_HIT_TICKS
 func _on_boards_slammed(into_speed: float, wall_out: Vector2, travel: Vector3) -> void:
 	if not _is_host and not skater.is_local_skater:
 		return
-	if _movement_locked() or skater.is_knocked_down \
-			or Engine.get_physics_frames() - _staggering_hit_frame < _SLAM_AFTER_HIT_TICKS:
+	if not _absorb_board_slam(into_speed, wall_out):
 		return
+	if _is_host and puck != null and into_speed >= BoardWallRules.SLAM_FULL_M_S:
+		puck.on_board_slam(skater, travel, BoardWallRules.slam_strip_intensity(into_speed))
+	var at: Vector2 = BoardCheckRules.nearest_board(Vector2(skater.global_position.x,
+			skater.global_position.z))
+	crashed_into_boards.emit(Vector3(at.x, BoardCheckRules.CONTACT_HEIGHT_M, at.y),
+			skater.weight * into_speed, wall_out)
+
+
+# The stagger of a crash into the boards; false when it is no crash of his own.
+func _absorb_board_slam(into_speed: float, wall_out: Vector2) -> bool:
+	if _movement_locked() or skater.is_knocked_down:
+		return false
+	# Behind the hit's frame, a replayed crash came before it.
+	var since_hit: int = _tick_frame() - _staggering_hit_frame
+	if since_hit >= 0 and since_hit < _SLAM_AFTER_HIT_TICKS:
+		return false
 	stagger_timer = maxf(stagger_timer,
 			BoardWallRules.slam_stagger_seconds(into_speed, stagger_max_seconds))
 	# The wall shoves him straight back off it, in his own frame.
@@ -1810,12 +1825,13 @@ func _on_boards_slammed(into_speed: float, wall_out: Vector2, travel: Vector3) -
 	var recoil_xz := Vector2(local_shove.x, local_shove.z)
 	if recoil_xz.length() > 0.001:
 		stagger_recoil_dir = recoil_xz.normalized()
-	if _is_host and puck != null and into_speed >= BoardWallRules.SLAM_FULL_M_S:
-		puck.on_board_slam(skater, travel, BoardWallRules.slam_strip_intensity(into_speed))
-	var at: Vector2 = BoardCheckRules.nearest_board(Vector2(skater.global_position.x,
-			skater.global_position.z))
-	crashed_into_boards.emit(Vector3(at.x, BoardCheckRules.CONTACT_HEIGHT_M, at.y),
-			skater.weight * into_speed, wall_out)
+	return true
+
+
+# The physics frame of the tick being simulated. LocalController's replay runs
+# many past ticks inside one frame and overrides it.
+func _tick_frame() -> int:
+	return Engine.get_physics_frames()
 
 
 # The outcome of a Δv `impulse` landing on him: the stagger from how hard it
@@ -1836,7 +1852,7 @@ func _absorb_hit(impulse: Vector3, stagger_strength: float) -> void:
 	var felt_share: float = impulse_magnitude / maxf(impulse.length(), 1e-6)
 	var stagger_from: float = maxf(impulse_magnitude, stagger_strength * felt_share)
 	if stagger_from >= stagger_min_impulse:
-		_staggering_hit_frame = Engine.get_physics_frames()
+		_staggering_hit_frame = _tick_frame()
 	# Capture the recoil direction (body frame) so the torso reels the way the
 	# hit shoved it — see SkaterPoseCoordinator._apply_lean. Set on every
 	# machine that resolves the hit; a client-rendered remote's is overwritten by

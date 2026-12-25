@@ -1249,7 +1249,6 @@ func _physics_process(delta: float) -> void:
 	# and the replay cannot differ here. Y needs no handling — velocity.y is pinned
 	# to 0 (top-down game, no gravity).
 	_touched_boundary = false
-	_board_into_speed = 0.0
 	global_position += velocity * delta
 	# Capture velocity BEFORE the analytic skater-vs-skater resolution so the delta
 	# below isolates the body-check impulse (the resolver's self velocity change) for
@@ -1383,8 +1382,8 @@ func _resolve_player_collisions() -> void:
 		# skater.
 		if (is_host_machine or is_local_skater) and self_delta.length_squared() > 0.0001:
 			body_check_received.emit(self_delta,
-					_backstopped(self, other, self_delta, -n, transfer,
-							_collision_result.kick_on_a))
+					backstopped(self, other, self_delta, -n, transfer,
+							_collision_result.kick_on_a, _collision_result.closing_speed))
 		if is_host_machine or other.is_local_skater:
 			other.global_position += _collision_result.sep_b
 			var other_vel_before: Vector3 = other.velocity
@@ -1393,8 +1392,8 @@ func _resolve_player_collisions() -> void:
 			if other_delta.length_squared() > 0.0001:
 				other.body_check_impulse_applied.emit(other_delta)
 				other.body_check_received.emit(other_delta,
-						_backstopped(other, self, other_delta, n, transfer,
-								_collision_result.kick_on_b))
+						backstopped(other, self, other_delta, n, transfer,
+								_collision_result.kick_on_b, _collision_result.closing_speed))
 		elif is_local_skater:
 			other.contact_predicted.emit(_collision_result.sep_b, _collision_result.dvel_b)
 		# Credit / claim / strip — only on a real (closing) hit, NOT gated by
@@ -1444,12 +1443,12 @@ func drive_kick_on(other: Skater) -> float:
 # the boards are behind him (BoardWallRules) — `from` is the body that drove him,
 # along `n` (unit, toward the victim), `drive_kick` what his leg drive added.
 # The knockback itself is untouched.
-func _backstopped(victim: Skater, from: Skater, delta_v: Vector3, n: Vector3,
-		transfer: float, drive_kick: float) -> float:
+static func backstopped(victim: Skater, from: Skater, delta_v: Vector3, n: Vector3,
+		transfer: float, drive_kick: float, closing_speed: float) -> float:
 	var wall_out: Vector2 = BoardWallRules.wall_normal(victim.global_position,
 			victim.collision_radius(), BoardWallRules.BACKSTOP_MARGIN_M)
 	return BoardWallRules.backstop_hit_strength(delta_v.length(),
-			_collision_result.closing_speed, transfer, Vector2(n.x, n.z), wall_out,
+			closing_speed, transfer, Vector2(n.x, n.z), wall_out,
 			from.weight, victim.weight, drive_kick)
 
 
@@ -1461,6 +1460,7 @@ func _backstopped(victim: Skater, from: Skater, delta_v: Vector3, n: Vector3,
 # integration step and re-used by LocalController's reconcile replay so both paths
 # agree.
 func clamp_body_to_rink() -> void:
+	_board_into_speed = 0.0
 	# Inset the boundary by the body's reach so its EDGE stops at the boards —
 	# otherwise the center reaches the surface and the body clips in by its radius
 	# (worse for bigger players).
@@ -1473,10 +1473,9 @@ func clamp_body_to_rink() -> void:
 	var vel_xz := Vector2(velocity.x, velocity.z)
 	var into_boards: float = vel_xz.dot(inward)
 	if into_boards < 0.0:
-		if -into_boards > _board_into_speed:
-			_board_into_speed = -into_boards
-			_board_out = -inward
-			_board_travel = velocity
+		_board_into_speed = -into_boards
+		_board_out = -inward
+		_board_travel = velocity
 		# Velocity points outward into the boards — strip that component, keep the
 		# tangential slide.
 		vel_xz -= into_boards * inward
@@ -1485,6 +1484,16 @@ func clamp_body_to_rink() -> void:
 	global_position.x = clamped.x
 	global_position.z = clamped.y
 	_touched_boundary = true
+
+
+# The speed (m/s) the last clamp_body_to_rink stopped against the boards, and
+# the way out through them.
+func board_into_speed() -> float:
+	return _board_into_speed
+
+
+func board_out() -> Vector2:
+	return _board_out
 
 
 # How far (m) from his centre the boards hold his body off: his disc upright,
