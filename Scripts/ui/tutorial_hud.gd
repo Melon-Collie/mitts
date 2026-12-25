@@ -16,7 +16,7 @@ var _exit_btn: Button = null
 var _complete_flash: ColorRect = null
 var _complete_label: Label = null
 var _complete_panel: Control = null
-var _exit_confirm_panel: Control = null
+var _exit_confirm: ConfirmDialog = null
 # The always-on step card (Reset / Skip / Exit buttons). Focus is walled off
 # there while either modal below is up, so the pad can't step out of the modal
 # and onto Skip behind it.
@@ -163,7 +163,9 @@ func _build() -> void:
 
 	# Tutorial-complete panel (hidden until end)
 	_build_complete_panel()
-	_build_exit_confirm_panel()
+	_exit_confirm = ConfirmDialog.new()
+	_exit_confirm.confirmed.connect(_on_exit_confirmed)
+	add_child(_exit_confirm)
 
 
 func _build_complete_panel() -> void:
@@ -254,64 +256,6 @@ func _build_complete_panel() -> void:
 	_complete_panel.add_child(overlay)
 	_complete_panel.add_child(panel)
 	add_child(_complete_panel)
-
-
-func _build_exit_confirm_panel() -> void:
-	# Modal confirmation for the Exit Tutorial button. Mirrors _complete_panel's
-	# structure (overlay + centered panel) so the visual treatment matches.
-	var overlay := ColorRect.new()
-	overlay.color = Color(0.0, 0.0, 0.0, 0.7)
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel(8, 32))
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 18)
-	panel.add_child(vbox)
-
-	var heading := Label.new()
-	heading.text = "Exit Tutorial?"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 26)
-	heading.add_theme_color_override("font_color", MenuStyle.TEXT_TITLE)
-	vbox.add_child(heading)
-
-	var sub := Label.new()
-	sub.text = "You can replay it any time from the menu."
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
-	vbox.add_child(sub)
-
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 16)
-	vbox.add_child(btn_row)
-
-	var keep_btn := Button.new()
-	keep_btn.text = "Keep Learning"
-	keep_btn.pressed.connect(_on_keep_learning)
-	SoundManager.wire_button(keep_btn)
-	btn_row.add_child(keep_btn)
-
-	var exit_btn := Button.new()
-	exit_btn.text = "Exit"
-	exit_btn.pressed.connect(_on_exit_confirmed)
-	SoundManager.wire_button(exit_btn)
-	btn_row.add_child(exit_btn)
-
-	_exit_confirm_panel = Control.new()
-	_exit_confirm_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_exit_confirm_panel.visible = false
-	_exit_confirm_panel.add_child(overlay)
-	_exit_confirm_panel.add_child(panel)
-	add_child(_exit_confirm_panel)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -410,16 +354,8 @@ func _on_continue_to_tutorial(next_id: String) -> void:
 # ── Exit-tutorial confirmation handlers ───────────────────────────────────────
 
 func _show_exit_confirm() -> void:
-	if _exit_confirm_panel != null:
-		_exit_confirm_panel.visible = true
-		# Lands on Keep Learning — the panel's first focusable, and the safe default.
-		ControllerNav.open_modal(_chrome_panel, _exit_confirm_panel)
-
-
-func _on_keep_learning() -> void:
-	if _exit_confirm_panel != null:
-		_exit_confirm_panel.visible = false
-		ControllerNav.close_modal(_chrome_panel, _exit_btn)
+	_exit_confirm.open(tr(&"TUTORIAL_EXIT_ASK"), tr(&"TUTORIAL_EXIT_YES"), _chrome_panel,
+			tr(&"TUTORIAL_EXIT_NOTE"), tr(&"TUTORIAL_EXIT_NO"))
 
 
 func _on_exit_confirmed() -> void:
@@ -436,7 +372,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		_exit_to_free_play()
 		get_viewport().set_input_as_handled()
 		return
-	if _exit_confirm_panel != null and _exit_confirm_panel.visible \
-			and event.is_action_pressed("ui_cancel"):
-		_on_keep_learning()
-		get_viewport().set_input_as_handled()

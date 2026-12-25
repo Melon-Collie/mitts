@@ -400,7 +400,7 @@ func test_backing_out_of_replacing_a_cup_returns_to_the_setup() -> void:
 	var question := ConfirmDialog.new()
 	add_child_autofree(question)
 	popup.open()
-	question.open("Replace it?", popup)
+	question.open("Replace it?", "Yes", popup)
 	var press := InputEventAction.new()
 	press.action = &"ui_cancel"
 	press.pressed = true

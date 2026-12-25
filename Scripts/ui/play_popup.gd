@@ -15,16 +15,20 @@ signal join_pressed(lobby_id: int)
 signal tournament_continue_pressed
 signal tournament_new_pressed
 
-const _WIDTH: float = 660.0
-const _TILE_HEIGHT: float = 128.0
-const _LIST_HEIGHT: float = 200.0
+const _WIDTH: float = 1000.0
+const _LIST_HEIGHT: float = 252.0
+# With no Steam there is only a line saying so.
+const _NO_LIST_HEIGHT: float = 56.0
+const _CUP_PX: float = 128.0
+const _CUP_IN_PX: float = 26.0
 
-var _start_btn: Button = null
-var _list_box: VBoxContainer = null
+var _start_btn: PlayTile = null
+var _list_area: Control = null
+var _list_box: MenuPlateList = null
 var _status_label: Label = null
 var _refresh_btn: Button = null
 var _steam_label: Label = null
-var _tournament_note: Label = null
+var _tournament_tile: PlayTile = null
 var _tournament_new_btn: Button = null
 var _tournament_in_progress: bool = false
 
@@ -39,20 +43,25 @@ func _init() -> void:
 	var tiles := HBoxContainer.new()
 	tiles.add_theme_constant_override(&"separation", 14)
 	_body.add_child(tiles)
-	_start_btn = _tile(tiles, tr(&"LOBBY_START"), tr(&"PLAY_START_NOTE"), true)
+	_start_btn = PlayTile.new(tr(&"LOBBY_START"))
+	_start_btn.set_line(tr(&"PLAY_START_NOTE"))
+	_start_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
 	_start_btn.pressed.connect(func() -> void:
 		close()
 		start_pressed.emit())
-	var tournament: Button = _tile(tiles, tr(&"TOURNAMENT_TITLE"), "", false)
-	tournament.pressed.connect(_on_tournament_pressed)
-	_tournament_note = tournament.get_child(0).get_child(1) as Label
-
+	tiles.add_child(_start_btn)
+	var tournament := VBoxContainer.new()
+	tournament.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tournament.add_theme_constant_override(&"separation", 8)
+	tiles.add_child(tournament)
+	_tournament_tile = PlayTile.new(tr(&"TOURNAMENT_TITLE"))
+	_tournament_tile.pressed.connect(_on_tournament_pressed)
+	tournament.add_child(_tournament_tile)
 	_tournament_new_btn = _small_button(tr(&"TOURNAMENT_NEW"))
-	_tournament_new_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_tournament_new_btn.pressed.connect(func() -> void:
 		close()
 		tournament_new_pressed.emit())
-	_body.add_child(_tournament_new_btn)
+	tournament.add_child(_tournament_new_btn)
 
 	_build_browser()
 
@@ -63,8 +72,8 @@ func _ready() -> void:
 
 func open(background: Control) -> void:
 	_refresh_tournament()
-	_clear_list()
-	_refresh_btn.disabled = not SteamManager.is_available
+	_list_box.clear()
+	_show_browser(SteamManager.is_available)
 	if SteamManager.is_available:
 		_steam_label.text = tr(&"PLAY_STEAM_AS") % SteamManager.persona_name
 		_refresh_lobbies()
@@ -81,7 +90,7 @@ func _build_browser() -> void:
 	_body.add_child(header)
 	var heading := Label.new()
 	heading.text = tr(&"PLAY_OPEN_GAMES")
-	MenuStyle.apply_heading(heading, 22)
+	MenuStyle.apply_heading(heading, 26)
 	header.add_child(heading)
 	_steam_label = LobbyRosterRow.label(14, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
 	_steam_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -92,23 +101,25 @@ func _build_browser() -> void:
 	header.add_child(_refresh_btn)
 
 	# The status sits where the games would, so the panel keeps its size.
-	var area := Control.new()
-	area.custom_minimum_size.y = _LIST_HEIGHT
-	_body.add_child(area)
+	_list_area = Control.new()
+	_body.add_child(_list_area)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	area.add_child(scroll)
-	_list_box = VBoxContainer.new()
-	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list_box.add_theme_constant_override(&"separation", 8)
+	_list_area.add_child(scroll)
+	_list_box = MenuPlateList.new()
 	scroll.add_child(_list_box)
 	_status_label = LobbyRosterRow.label(16, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	area.add_child(_status_label)
+	_list_area.add_child(_status_label)
+
+
+func _show_browser(on_steam: bool) -> void:
+	_refresh_btn.visible = on_steam
+	_list_area.custom_minimum_size.y = _LIST_HEIGHT if on_steam else _NO_LIST_HEIGHT
 
 
 # Continues the saved tournament when one is in progress and sets up a new one
@@ -118,10 +129,33 @@ func _refresh_tournament() -> void:
 	_tournament_in_progress = saved != null \
 			and TournamentRules.status(saved) == TournamentRules.Status.IN_PROGRESS
 	_tournament_new_btn.visible = _tournament_in_progress
-	_tournament_note.text = tr(&"PLAY_TOURNAMENT_NOTE") if saved == null \
+	var line: String = tr(&"PLAY_TOURNAMENT_NOTE") if saved == null \
 			else TournamentCopy.status_line(saved)
+	_tournament_tile.set_line(tr(&"TOURNAMENT_CONTINUE") % line if _tournament_in_progress else line)
+	_dress_tournament(saved)
+
+
+# In the colors of the club still playing for the cup, or behind the cup itself:
+# gold when the last one was won.
+func _dress_tournament(saved: TournamentState) -> void:
 	if _tournament_in_progress:
-		_tournament_note.text = tr(&"TOURNAMENT_CONTINUE") % _tournament_note.text
+		var band := ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, 1.0)
+		band.set_club(saved.player_club)
+		_tournament_tile.set_ground(band, band.ink())
+		return
+	var ground := ColorRect.new()
+	ground.color = MenuStyle.SURFACE_ELEV
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cup := CupEmblem.new(_CUP_PX)
+	cup.set_won(saved != null
+			and TournamentRules.status(saved) == TournamentRules.Status.CHAMPION)
+	cup.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	cup.offset_left = -_CUP_IN_PX - _CUP_PX
+	cup.offset_right = -_CUP_IN_PX
+	cup.offset_top = -_CUP_PX * 0.5
+	cup.offset_bottom = _CUP_PX * 0.5
+	ground.add_child(cup)
+	_tournament_tile.set_ground(ground, MenuStyle.TEXT_TITLE)
 
 
 func _on_tournament_pressed() -> void:
@@ -133,7 +167,7 @@ func _on_tournament_pressed() -> void:
 
 
 func _refresh_lobbies() -> void:
-	_clear_list()
+	_list_box.clear()
 	_set_status(tr(&"PLAY_SEARCHING"))
 	SteamManager.request_lobby_list()
 
@@ -141,10 +175,10 @@ func _refresh_lobbies() -> void:
 func _on_lobby_list(lobbies: Array) -> void:
 	if not visible:
 		return
-	_clear_list()
+	_list_box.clear()
 	_set_status(tr(&"PLAY_NO_GAMES") if lobbies.is_empty() else "")
 	for lobby: Dictionary in lobbies:
-		_list_box.add_child(_lobby_plate(lobby))
+		_list_box.add_plate(_lobby_plate(lobby))
 
 
 # Pressing the plate joins that game.
@@ -157,7 +191,7 @@ func _lobby_plate(lobby: Dictionary) -> MenuPlate:
 	if round_tag.is_valid_int():
 		note = "%s   %s" % [tr(&"TOURNAMENT_LOBBY_TITLE")
 				% TournamentCopy.round_name(round_tag.to_int()), note]
-	var plate := MenuPlate.new("", lobby_name, note)
+	var plate := MenuPlate.new("", lobby_name, "", note)
 	var lobby_id: int = int(lobby.get("lobby_id", 0))
 	plate.pressed.connect(func() -> void:
 		close()
@@ -165,43 +199,8 @@ func _lobby_plate(lobby: Dictionary) -> MenuPlate:
 	return plate
 
 
-func _clear_list() -> void:
-	for child: Node in _list_box.get_children():
-		_list_box.remove_child(child)
-		child.queue_free()
-
-
 func _set_status(text: String) -> void:
 	_status_label.text = text
-
-
-# One of the two big choices: a title over a line about it.
-static func _tile(parent: HBoxContainer, title: String, note: String, primary: bool) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size.y = _TILE_HEIGHT
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if primary:
-		btn.theme_type_variation = &"ButtonPrimary"
-	MenuStyle.apply_focus_ring(btn)
-	MenuStyle.wire_hover_scale(btn)
-	SoundManager.wire_button(btn)
-	parent.add_child(btn)
-	var lines: VBoxContainer = LobbyRosterRow.column()
-	lines.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lines.offset_left = 22.0
-	lines.offset_right = -22.0
-	btn.add_child(lines)
-	var heading: Label = LobbyRosterRow.label(34,
-			MenuStyle.ON_TEAL if primary else MenuStyle.TEXT_TITLE, MenuStyle.display_font_spaced())
-	heading.uppercase = true
-	heading.text = title
-	lines.add_child(heading)
-	var line: Label = LobbyRosterRow.label(15,
-			Color(MenuStyle.ON_TEAL, 0.8) if primary else MenuStyle.TEXT_DIM, MenuStyle.NAME_FONT)
-	line.text = note
-	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lines.add_child(line)
-	return btn
 
 
 static func _small_button(text: String) -> Button:

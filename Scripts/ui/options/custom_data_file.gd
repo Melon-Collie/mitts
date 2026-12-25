@@ -131,13 +131,13 @@ static func needs_restart(state: State, loaded_path: String, user_path: String) 
 
 func _on_create_pressed() -> void:
 	if FileAccess.file_exists(_user_path):
-		_ask("CUSTOM_FILE_CONFIRM_RECREATE", _write_copy)
+		_ask("CUSTOM_FILE_CONFIRM_RECREATE", "CUSTOM_FILE_RECREATE", _write_copy)
 	else:
 		_write_copy()
 
 
 func _on_drop_pressed() -> void:
-	_ask("CUSTOM_FILE_CONFIRM_USE_BUILT_IN", _drop_copy)
+	_ask("CUSTOM_FILE_CONFIRM_USE_BUILT_IN", "CUSTOM_FILE_DELETE", _drop_copy)
 
 
 func _on_open_pressed() -> void:
@@ -169,9 +169,9 @@ func _drop_copy() -> void:
 	refresh()
 
 
-func _ask(message_key: String, then: Callable) -> void:
+func _ask(question_key: String, yes_key: String, then: Callable) -> void:
 	_pending = then
-	_confirm.open(_host.tr(message_key), _host)
+	_confirm.open(_host.tr(question_key), _host.tr(yes_key), _host)
 
 
 func _count(text: String) -> int:

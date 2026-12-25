@@ -11,7 +11,7 @@ extends CanvasLayer
 
 const _REVERT_DEFAULT_SECONDS: float = 15.0
 
-var _label: Label = null
+var _card: QuestionCard = null
 var _keep_btn: Button = null
 var _remaining: float = 0.0
 var _on_revert: Callable = Callable()
@@ -23,57 +23,14 @@ var _focus_restore: Control = null
 
 func _ready() -> void:
 	layer = 23  # above ConfirmDialog (22) and the Options overlay
-	_build_ui()
+	_card = QuestionCard.new()
+	add_child(_card)
+	_keep_btn = _card.add_answer(_on_keep)
+	_keep_btn.text = tr(&"DISPLAY_REVERT_KEEP")
+	_card.add_answer(_do_revert).text = tr(&"DISPLAY_REVERT_NOW")
+	_card.ask(tr(&"DISPLAY_REVERT_ASK"))
 	visible = false
 	set_process(false)
-
-
-func _build_ui() -> void:
-	var overlay := ColorRect.new()
-	overlay.color = MenuStyle.SCRIM
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel(6, 36))
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 20)
-	panel.add_child(vbox)
-
-	_label = Label.new()
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.add_theme_font_size_override("font_size", 24)
-	_label.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
-	vbox.add_child(_label)
-
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 16)
-	vbox.add_child(btn_row)
-
-	var keep_btn := MenuStyle.popup_button("Keep")
-	keep_btn.custom_minimum_size = Vector2(150, 48)
-	keep_btn.pressed.connect(_on_keep)
-	SoundManager.wire_button(keep_btn)
-	btn_row.add_child(keep_btn)
-	_keep_btn = keep_btn  # controller default focus — B/Escape/timeout still revert
-
-	var revert_btn := MenuStyle.popup_button("Revert Now")
-	revert_btn.custom_minimum_size = Vector2(150, 48)
-	revert_btn.pressed.connect(_do_revert)
-	SoundManager.wire_button(revert_btn)
-	btn_row.add_child(revert_btn)
-
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(overlay)
-	root.add_child(panel)
-	add_child(root)
 
 
 # `background` is the Options panel this covers; pass it so the pad lands on Keep
@@ -85,7 +42,7 @@ func open(seconds: float, on_revert: Callable, background: Control = null) -> vo
 	_on_revert = on_revert
 	_focus_background = background
 	_focus_restore = ControllerNav.focus_owner(self)
-	_update_label()
+	_update_count()
 	visible = true
 	set_process(true)
 	ControllerNav.open_modal(_focus_background, self, _keep_btn)
@@ -96,11 +53,11 @@ func _process(delta: float) -> void:
 	if _remaining <= 0.0:
 		_do_revert()
 		return
-	_update_label()
+	_update_count()
 
 
-func _update_label() -> void:
-	_label.text = "Keep these display settings?\nReverting in %d…" % ceili(_remaining)
+func _update_count() -> void:
+	_card.set_note(tr(&"DISPLAY_REVERT_COUNT") % ceili(_remaining))
 
 
 # Escape reverts — the safe default, matching the auto-timeout, since a player

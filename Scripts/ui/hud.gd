@@ -441,9 +441,9 @@ func _build_version_tag() -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scale_root.add_child(label)
 
-func _show_confirm(message: String, callback: Callable) -> void:
+func _show_confirm(question: String, yes: String, callback: Callable, note: String = "") -> void:
 	_confirm_callback = callback
-	_confirm_dialog.open(message)
+	_confirm_dialog.open(question, yes, null, note)
 
 func _on_confirm_dialog_confirmed() -> void:
 	var cb := _confirm_callback
@@ -985,12 +985,11 @@ func _on_vote_resolved(choice: int) -> void:
 # Drop to solo free play. For an online host this tears down the server, so the
 # confirm spells out that it ends the match for everyone.
 func _on_game_over_free_play() -> void:
-	var msg: String = tr(&"CONFIRM_RETURN_FREE_PLAY")
-	if NetworkManager.is_host and not NetworkManager.is_offline_mode:
-		msg = tr(&"CONFIRM_RETURN_FREE_PLAY_HOST")
-	_show_confirm(msg, func() -> void:
+	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
 		await NetworkManager.announce_match_end()
-		GameManager.return_to_free_play())
+		GameManager.return_to_free_play(),
+		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")
 
 # Opens the post-game analytics views (shot map / tale of the tape)
 # over the game-over screen. Reads only local per-game data, so it works
@@ -1017,7 +1016,7 @@ func _refresh_goal_saving() -> void:
 
 
 func _on_game_over_exit() -> void:
-	_show_confirm(tr(&"CONFIRM_EXIT_GAME"), func() -> void:
+	_show_confirm(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), func() -> void:
 		await NetworkManager.announce_match_end()
 		GameManager.on_scene_exit()
 		NetworkManager.reset()

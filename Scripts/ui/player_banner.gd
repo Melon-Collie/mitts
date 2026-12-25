@@ -39,7 +39,9 @@ func _init() -> void:
 	_detail = LobbyRosterRow.label(15, Color.WHITE, MenuStyle.name_font_spaced())
 	_detail.uppercase = true
 	lettering.add_child(_detail)
-	row.add_child(_close_button())
+	var close_btn: Button = close_button_on_club()
+	close_btn.pressed.connect(close_pressed.emit)
+	row.add_child(close_btn)
 
 
 # `more` follows the player's own line.
@@ -63,8 +65,8 @@ func show_title(club: int, title: String) -> void:
 	_name.add_theme_color_override(&"font_color", ink())
 
 
-# On its own dark ground: the crest runs behind it.
-func _close_button() -> Button:
+# A × for a band in club colors, on its own dark ground: the crest runs behind it.
+static func close_button_on_club() -> Button:
 	var btn: Button = MenuStyle.close_button()
 	btn.flat = false
 	btn.custom_minimum_size = Vector2(44, 44)
@@ -76,5 +78,4 @@ func _close_button() -> Button:
 	btn.add_theme_color_override(&"font_color", MenuStyle.TEXT_BODY)
 	MenuStyle.apply_focus_ring(btn)
 	SoundManager.wire_button(btn)
-	btn.pressed.connect(close_pressed.emit)
 	return btn

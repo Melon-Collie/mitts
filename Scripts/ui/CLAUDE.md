@@ -45,6 +45,11 @@ during play, not a popup, and closes on Tab (or the pad's Back) only. Escape
 still opens the menu while it is up, which draws over it (layer 20 against its
 10), so it must not take `ui_cancel` for itself.
 
+**A yes-or-no question is a `ConfirmDialog`**, not a panel of its own. The yes says
+what it does ("Exit Game", never "Confirm"), what else it costs goes in the note
+under the question, and the pad starts on the no. It and `DisplayRevertDialog`
+are laid out by `QuestionCard`.
+
 ## Device awareness
 
 Which device drives is pure last-input-wins, tracked by the `InputDeviceTracker`
@@ -160,8 +165,8 @@ never pops a body in or out.
 menu) is a `SideMenuPlayerCard` over `SideMenuRow`s, both `SideMenuItem`s: real
 `Button`s that report the pointer and the focus coming and going, while the menu
 picks the one that is lit. A lit row fills with the player's club colors. What a
-row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), whose choices are
-`MenuPlate`s, or one of the full screens; `_screens` and `_dialogs` list them all,
+row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), a heading on a band in
+the player's club colors over choices that are `MenuPlate`s in a `MenuPlateList`, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
 
 **A full screen about the player wears their club.** `PlayerBanner` (number, name,

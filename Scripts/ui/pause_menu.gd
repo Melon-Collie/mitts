@@ -292,20 +292,19 @@ func _build_leave_overlay() -> void:
 	# it tears down the server (everyone drops out), so the confirm says so.
 	var free_play_btn := MenuStyle.popup_button("Return to Free Play")
 	free_play_btn.pressed.connect(func() -> void:
-		var msg: String = "Return to free play?"
-		if NetworkManager.is_host and not NetworkManager.is_offline_mode:
-			msg = "Return to free play? This ends the match for everyone."
-		_show_confirm(msg, func() -> void:
+		var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+		_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
 			if _leaving:
 				return
 			_leaving = true
 			await NetworkManager.announce_match_end()
-			GameManager.return_to_free_play()))
+			GameManager.return_to_free_play(),
+			tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else ""))
 	vbox.add_child(free_play_btn)
 
 	var exit_btn := MenuStyle.popup_button("Exit Game")
 	exit_btn.pressed.connect(func() -> void:
-		_show_confirm("Exit game?", func() -> void:
+		_show_confirm(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), func() -> void:
 			if _leaving:
 				return
 			_leaving = true
@@ -360,7 +359,7 @@ func _on_slot_selected(team_id: int, slot: int) -> void:
 
 
 func _on_kick_requested(peer_id: int, player_name: String) -> void:
-	_show_confirm("Kick %s from the game?" % player_name, func() -> void:
+	_show_confirm(tr(&"PAUSE_KICK_CONFIRM") % player_name, tr(&"LOBBY_REMOVE"), func() -> void:
 		NetworkManager.kick_peer(peer_id, "You were kicked by the host."))
 
 
@@ -383,9 +382,9 @@ func _get_team_colors() -> Array[Dictionary]:
 	]
 
 
-func _show_confirm(message: String, callback: Callable) -> void:
+func _show_confirm(question: String, yes: String, callback: Callable, note: String = "") -> void:
 	_confirm_callback = callback
-	_confirm.open(message, _covered_layer())
+	_confirm.open(question, yes, _covered_layer(), note)
 
 
 # The layer a confirm dialog covers — whichever sub-overlay raised it, else the

@@ -1,10 +1,19 @@
 class_name MenuModal
 extends CanvasLayer
 
-# A titled panel over a menu: a scrim, a heading, a × and a body to fill. Closes
-# on the × and on ui_cancel, and keeps the pad off the menu behind it.
+# A titled panel over a menu: a scrim, a heading and a × on a band in the player's
+# club colors, and a body to fill. Closes on the × and on ui_cancel, and keeps the
+# pad off the menu behind it.
+
+const _BAND_PX: float = 84.0
+const _BAND_STRIPE_PX: float = 5.0
+const _BAND_CREST_PX: float = 190.0
+const _BAND_CREST_ALPHA: float = 0.4
+const _SIDE_PX: int = 28
+const _PAD_PX: int = 24
 
 var _scrim: ColorRect = null
+var _band: ClubBanner = null
 var _title: Label = null
 var _note: Label = null
 var _body: VBoxContainer = null
@@ -28,36 +37,56 @@ func _init() -> void:
 	root.add_child(_scrim)
 
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override(&"panel", MenuStyle.panel())
+	panel.add_theme_stylebox_override(&"panel", MenuStyle.broadcast_panel(0, 0))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	root.add_child(panel)
 
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 0)
+	panel.add_child(column)
+	_build_band()
+	column.add_child(_band)
+	var margin := MarginContainer.new()
+	for side: StringName in [&"margin_left", &"margin_right"]:
+		margin.add_theme_constant_override(side, _SIDE_PX)
+	for side: StringName in [&"margin_top", &"margin_bottom"]:
+		margin.add_theme_constant_override(side, _PAD_PX)
+	column.add_child(margin)
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override(&"separation", 16)
-	panel.add_child(_body)
+	margin.add_child(_body)
 
-	var header := HBoxContainer.new()
-	_body.add_child(header)
-	_title = Label.new()
-	MenuStyle.apply_heading(_title)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_title)
-	_close_btn = MenuStyle.close_button()
+
+func _build_band() -> void:
+	_band = ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, _BAND_CREST_ALPHA)
+	_band.custom_minimum_size.y = _BAND_PX
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = _SIDE_PX
+	row.offset_right = -_SIDE_PX
+	row.offset_bottom = -_BAND_STRIPE_PX
+	_band.add_child(row)
+	var lettering: VBoxContainer = LobbyRosterRow.column()
+	lettering.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lettering)
+	_title = LobbyRosterRow.label(40, Color.WHITE, MenuStyle.display_font_spaced())
+	_title.uppercase = true
+	lettering.add_child(_title)
+	_note = LobbyRosterRow.label(14, Color.WHITE, MenuStyle.NAME_FONT)
+	lettering.add_child(_note)
+	_close_btn = PlayerBanner.close_button_on_club()
 	_close_btn.pressed.connect(close)
-	SoundManager.wire_button(_close_btn)
-	header.add_child(_close_btn)
-
-	_note = Label.new()
-	_note.add_theme_font_size_override(&"font_size", 14)
-	_note.add_theme_color_override(&"font_color", MenuStyle.TEXT_DIM)
-	_body.add_child(_note)
+	row.add_child(_close_btn)
 
 
 # `background` is the menu this covers, `first` what the pad lands on (null: the ×).
 func _show_over(background: Control, first: Control = null) -> void:
 	_note.visible = not _note.text.is_empty()
+	_band.set_club(PlayerDraft.from_prefs().color_slot)
+	for label: Label in [_title, _note]:
+		label.add_theme_color_override(&"font_color", _band.ink())
 	_focus_background = background
 	_focus_restore = ControllerNav.focus_owner(self)
 	visible = true

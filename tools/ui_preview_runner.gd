@@ -27,11 +27,14 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "options_controls", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 4},
 	{"name": "options_controls_conflict", "stage": _STAGE_BOOT, "open": "_open_binding_conflict"},
 	{"name": "options_accessibility", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 5},
+	{"name": "display_revert", "stage": _STAGE_BOOT, "open": "_ask_to_keep_display"},
 	# Free play lands with the side menu open; this is that landing, so it runs
 	# before side_player dismisses the first-run callout on the player card.
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
 	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
+	{"name": "side_play_games", "stage": _STAGE_FREE_PLAY, "open": "_open_play_with_games"},
+	{"name": "side_replace_cup", "stage": _STAGE_FREE_PLAY, "open": "_ask_to_replace_cup"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},
 	{"name": "side_player_body", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.BODY},
 	{"name": "side_player_head", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.HEAD},
@@ -60,6 +63,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
 	{"name": "hud_ping_spot", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
+	{"name": "hud_tutorial_exit", "stage": _STAGE_TUTORIAL, "open": "_ask_to_exit_tutorial"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
 	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
 	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
@@ -650,6 +654,49 @@ func _open_side_menu(handler: String) -> void:
 	side.open()
 	if not handler.is_empty():
 		_invoke(side, handler)
+
+
+# The Play popup with a cup under way and three open games, the second pointed at.
+func _open_play_with_games() -> void:
+	_save_a_tournament()
+	_open_side_menu("_on_play_pressed")
+	var popup: PlayPopup = _find(get_tree().current_scene, PlayPopup) as PlayPopup
+	popup.call("_show_browser", true)
+	popup.call("_on_lobby_list", [
+			{"name": "Friday Night Shinny", "members": 4, "max": 6, "lobby_id": 1},
+			{"name": "Beer League", "members": 7, "max": 10, "lobby_id": 2},
+			{"name": "Cup Run", "members": 2, "max": 6, "lobby_id": 3, "tournament_round": "1"}])
+	var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
+	list.call("_light", list.get_child(1))
+
+
+func _ask_to_replace_cup() -> void:
+	_save_a_tournament()
+	_open_side_menu("_on_tournament_new_pressed")
+	var setup: TournamentSetupPopup = _find(get_tree().current_scene, TournamentSetupPopup) \
+			as TournamentSetupPopup
+	(setup.get("_start_btn") as Button).pressed.emit()
+
+
+func _save_a_tournament() -> void:
+	var draft := TournamentState.new()
+	draft.player_club = TeamColorRegistry.DEFAULT_AWAY_SLOT
+	if not GameManager.tournament.begin_new(draft, _TOURNAMENT_SEED,
+			TeamColorRegistry.get_all_slots()):
+		_fail("could not draw the preview tournament")
+	GameManager.tournament.end_session()
+
+
+func _ask_to_keep_display() -> void:
+	_open_boot_options(2)
+	var panel: OptionsPanel = _find(_boot(), OptionsPanel) as OptionsPanel
+	var dialog := DisplayRevertDialog.new()
+	panel.add_child(dialog)
+	dialog.open(600.0, func() -> void: pass, panel)
+
+
+func _ask_to_exit_tutorial() -> void:
+	_invoke(_find(get_tree().root, TutorialHUD), "_show_exit_confirm")
 
 
 # The menu with a tournament's note on Play and one of its items lit.

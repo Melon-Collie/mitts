@@ -120,3 +120,76 @@ func test_joining_an_open_game_closes_the_popup_and_says_which() -> void:
 	((popup.get("_list_box") as VBoxContainer).get_child(0) as Button).pressed.emit()
 	assert_false(popup.visible)
 	assert_signal_emitted_with_parameters(popup, "join_pressed", [77])
+
+
+func test_every_practice_part_has_a_line_about_it() -> void:
+	var keys: Array[String] = []
+	for id: String in TutorialRegistry.ALL_IDS:
+		keys.append(TutorialRegistry.display_name_key(id) + PracticePopup.LINE_SUFFIX)
+	for id: String in DrillRegistry.ALL_IDS:
+		keys.append(DrillRegistry.display_name_key(id) + PracticePopup.LINE_SUFFIX)
+	for key: String in keys:
+		assert_ne(tr(key), key, "%s has no row in translations.csv" % key)
+
+
+func test_one_plate_is_lit_at_a_time() -> void:
+	var list := MenuPlateList.new()
+	add_child_autofree(list)
+	var plates: Array[MenuPlate] = [MenuPlate.new("", "One"), MenuPlate.new("", "Two")]
+	for plate: MenuPlate in plates:
+		list.add_plate(plate)
+	plates[0].focus_entered.emit()
+	plates[1].mouse_entered.emit()
+	await wait_seconds(0.4)
+	assert_almost_eq((plates[0].get("_bar") as Control).anchor_right, 0.0, 0.01)
+	assert_almost_eq((plates[1].get("_bar") as Control).anchor_right, 1.0, 0.01)
+
+
+func test_a_cup_under_way_puts_its_club_on_the_play_tile() -> void:
+	var popup := PlayPopup.new()
+	add_child_autofree(popup)
+	var cup := TournamentState.new()
+	cup.player_club = 7
+	popup.set("_tournament_in_progress", true)
+	popup.call("_dress_tournament", cup)
+	assert_not_null(_ground(popup) as ClubBanner)
+	popup.set("_tournament_in_progress", false)
+	popup.call("_dress_tournament", null)
+	assert_null(_ground(popup) as ClubBanner)
+
+
+func test_the_play_tiles_ice_has_the_rinks_colors() -> void:
+	var rink := HockeyRink.new()
+	assert_eq(CenterIceArt.ICE, rink.ice_color)
+	assert_eq(CenterIceArt.RED, rink.red_line_color)
+	assert_eq(CenterIceArt.BLUE, rink.blue_line_color)
+	rink.free()
+
+
+func test_a_question_names_its_answers() -> void:
+	var question := ConfirmDialog.new()
+	add_child_autofree(question)
+	watch_signals(question)
+	question.open("Leave?", "Leave", null, "It closes.", "Stay")
+	assert_eq((question.get("_yes_btn") as Button).text, "Leave")
+	assert_eq((question.get("_no_btn") as Button).text, "Stay")
+	question.open("Leave?", "Leave")
+	assert_eq((question.get("_no_btn") as Button).text, tr(&"EDITOR_CANCEL"))
+	(question.get("_yes_btn") as Button).pressed.emit()
+	assert_signal_emitted(question, "confirmed")
+	assert_false(question.visible)
+
+
+func test_escape_undoes_a_display_change() -> void:
+	var dialog := DisplayRevertDialog.new()
+	add_child(dialog)
+	var undone: Array[bool] = []
+	dialog.open(15.0, func() -> void: undone.append(true))
+	_press_escape()
+	assert_eq(undone.size(), 1)
+	assert_true(dialog.is_queued_for_deletion())
+
+
+func _ground(popup: PlayPopup) -> Control:
+	return ((popup.get("_tournament_tile") as PlayTile).get("_holder") as Control) \
+			.get_child(0) as Control

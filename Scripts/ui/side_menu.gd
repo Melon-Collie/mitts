@@ -496,7 +496,8 @@ func _on_tournament_setup_confirmed(draft: TournamentState) -> void:
 	_pending_tournament = draft
 	var saved: TournamentState = GameManager.tournament.saved()
 	if saved != null and TournamentRules.status(saved) == TournamentRules.Status.IN_PROGRESS:
-		_tournament_replace_confirm.open(tr(&"TOURNAMENT_REPLACE_CONFIRM"), _tournament_setup)
+		_tournament_replace_confirm.open(tr(&"TOURNAMENT_REPLACE_CONFIRM"),
+				tr(&"TOURNAMENT_REPLACE_YES"), _tournament_setup, tr(&"TOURNAMENT_REPLACE_NOTE"))
 		return
 	_start_pending_tournament()
 
@@ -547,7 +548,7 @@ func _on_options_pressed() -> void:
 
 
 func _on_exit_pressed() -> void:
-	_exit_confirm.open(tr(&"CONFIRM_EXIT_GAME"), _panel)
+	_exit_confirm.open(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), _panel)
 
 
 # `lobby_id` comes from the public lobby browser or a Steam friend invite.

@@ -719,7 +719,8 @@ func _on_seat_acted(slot: int, team_id: int) -> void:
 					seat.action == LobbySeat.Action.ADD_BOT)
 		LobbySeat.Action.KICK:
 			_kick_pending_peer = seat.peer_id
-			_kick_confirm.open(tr(&"LOBBY_KICK_CONFIRM") % seat.player_name, _board)
+			_kick_confirm.open(tr(&"LOBBY_KICK_CONFIRM") % seat.player_name,
+					tr(&"LOBBY_REMOVE"), _board)
 
 func _find_peer_identity(peer_id: int) -> Dictionary:
 	for k: int in _lobby_slots:
@@ -959,8 +960,8 @@ func _on_back_pressed() -> void:
 	if NetworkManager.is_offline_mode:
 		_leave_to_free_play()
 		return
-	_leave_confirm.open(tr(&"LOBBY_LEAVE_HOST") if NetworkManager.is_host
-			else tr(&"LOBBY_LEAVE"), _board)
+	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
+			tr(&"LOBBY_LEAVE_HOST_NOTE") if NetworkManager.is_host else "")
 
 
 func _leave_to_free_play() -> void:

@@ -19,6 +19,12 @@ TUTORIAL_SHOOTING,Shooting,Tiro
 TUTORIAL_PASSING,Passing,Pases
 TUTORIAL_DEFENSE,Defense,Defensa
 TUTORIAL_RULES,Rules,Reglas
+TUTORIAL_MOVEMENT_LINE,"Skating, your stance and stopping","Patinar, la postura y frenar"
+TUTORIAL_STICK_BASICS_LINE,"Stickhandling, tips and batting pucks down","Manejo del disco, desvíos y bajar discos altos"
+TUTORIAL_SHOOTING_LINE,"Wristers, backhands, slapshots and one-timers","Tiros de muñeca, de revés, de golpe y de primera"
+TUTORIAL_PASSING_LINE,"Quick passes, saucers and taking a feed","Pases rápidos, elevados y recepción"
+TUTORIAL_DEFENSE_LINE,"Poke checks, hits, stick lifts and blocks","Robos con el palo, cargas, levantar el palo y bloqueos"
+TUTORIAL_RULES_LINE,How offside works,Cómo funciona el fuera de juego
 TUTORIAL_PART_N_OF_M,Part %d of %d,Parte %d de %d
 TUTORIAL_COMPLETE_NAMED,%s Complete!,¡Has completado %s!
 TUTORIAL_COMPLETE_GENERIC,Tutorial Complete!,¡Tutorial completado!
@@ -28,6 +34,9 @@ TUTORIAL_CONTINUE_CTA,Continue → %s: %s,Continuar → %s: %s
 DRILL_PENALTY_SHOTS,Penalty Shots,Penaltis
 DRILL_SHOT_ACCURACY,Shot Accuracy,Precisión de Tiro
 DRILL_PASSING,Passing,Pases
+DRILL_PENALTY_SHOTS_LINE,Ten breakaways against the goalie,Diez mano a mano contra el portero
+DRILL_SHOT_ACCURACY_LINE,Ten shots at a lit target,Diez tiros a la diana iluminada
+DRILL_PASSING_LINE,Ten passes to a teammate,Diez pases a un compañero
 PLAYER_CASE_HINT_MOUSE,Drag to turn · up and down to zoom,Arrastra para girar · arriba y abajo para acercar
 PLAYER_CASE_HINT_PAD,Right Stick to turn · up and down to zoom,Stick derecho para girar · arriba y abajo para acercar
 EDITOR_CANCEL,Cancel,Cancelar
@@ -306,7 +315,17 @@ CAREER_PK_PCT,Penalty kill %,% en inferioridad
 CAREER_PIM,Penalty minutes,Minutos de penalización
 STAT_FEED_FACEOFF_WIN,FACEOFF WON,SAQUE GANADO
 CONFIRM_RETURN_FREE_PLAY,Return to free play?,¿Volver al juego libre?
-CONFIRM_RETURN_FREE_PLAY_HOST,Return to free play? This ends the match for everyone.,¿Volver al juego libre? Esto termina el partido para todos.
+CONFIRM_ENDS_FOR_ALL,This ends the match for everyone.,Esto termina el partido para todos.
+CONFIRM_LEAVE_MATCH,Leave Match,Salir del partido
+PAUSE_KICK_CONFIRM,Remove %s from the game?,¿Quitar a %s del partido?
+DISPLAY_REVERT_ASK,Keep these display settings?,¿Mantener esta configuración de pantalla?
+DISPLAY_REVERT_COUNT,Changing back in %d…,Se deshará en %d…
+DISPLAY_REVERT_KEEP,Keep,Mantener
+DISPLAY_REVERT_NOW,Change Back,Deshacer
+TUTORIAL_EXIT_ASK,Exit the tutorial?,¿Salir del tutorial?
+TUTORIAL_EXIT_NOTE,You can replay it any time from the menu.,Puedes repetirlo cuando quieras desde el menú.
+TUTORIAL_EXIT_YES,Exit,Salir
+TUTORIAL_EXIT_NO,Keep Learning,Seguir aprendiendo
 CONFIRM_EXIT_GAME,Exit game?,¿Salir del juego?
 GAME_OVER_ANALYTICS,Game Analytics,Analíticas del partido
 GAME_OVER_REMATCH,Rematch,Revancha
@@ -620,6 +639,7 @@ TEAM_COLORS_FILE_OUTDATED,Your edited copy has %d teams but the game now has %d.
 CUSTOM_FILE_RESTART,Restart the game to apply.,Reinicia el juego para aplicar los cambios.
 CUSTOM_FILE_CONFIRM_RECREATE,Replace your edits with a fresh copy?,¿Reemplazar tus cambios con una copia nueva?
 CUSTOM_FILE_CONFIRM_USE_BUILT_IN,Delete your edited copy?,¿Borrar tu copia editada?
+CUSTOM_FILE_DELETE,Delete,Borrar
 CUSTOM_FILE_ERROR_NO_BUILT_IN,Error: the built-in file is missing.,Error: falta el archivo original.
 CUSTOM_FILE_ERROR_WRITE,Error: couldn't write to your user data folder.,Error: no se pudo escribir en tu carpeta de datos.
 CUSTOM_FILE_ERROR_DELETE,Error: couldn't delete your edited copy.,Error: no se pudo borrar tu copia editada.
@@ -789,7 +809,9 @@ TOURNAMENT_SETUP_CLUB,YOUR CLUB,TU CLUB
 TOURNAMENT_SETUP_SETTINGS,MATCH SETTINGS,AJUSTES DEL PARTIDO
 TOURNAMENT_SETUP_START,Start Tournament,Empezar torneo
 TOURNAMENT_SETUP_NOTE,"Eight clubs, single elimination. Win three games to take the cup.","Ocho clubes, eliminación directa. Gana tres partidos para llevarte la copa."
-TOURNAMENT_REPLACE_CONFIRM,Start a new tournament? The one in progress will be lost.,¿Empezar un torneo nuevo? Se perderá el que está en curso.
+TOURNAMENT_REPLACE_CONFIRM,Start a new tournament?,¿Empezar un torneo nuevo?
+TOURNAMENT_REPLACE_NOTE,The one in progress will be lost.,Se perderá el que está en curso.
+TOURNAMENT_REPLACE_YES,Start New,Empezar
 GAME_OVER_CONTINUE,Continue,Continuar
 PUCK_CUP_WINNER,Cup Winner,Ganador de la copa
 PUCK_CUP_WINNER_DESC,Win a tournament.,Gana un torneo.
@@ -827,7 +849,8 @@ LOBBY_PICK_TEAM,Choose a team,Elige un equipo
 LOBBY_PICK_NOTE,"No players are on this side, so the host picks its team.","No hay jugadores en este lado, así que el anfitrión elige su equipo."
 LOBBY_KICK_CONFIRM,Remove %s from the lobby?,¿Quitar a %s de la sala?
 LOBBY_LEAVE,Leave this lobby?,¿Salir de esta sala?
-LOBBY_LEAVE_HOST,Leave this lobby? It closes for everyone.,¿Salir de esta sala? Se cierra para todos.
+LOBBY_LEAVE_HOST_NOTE,It closes for everyone.,Se cierra para todos.
+LOBBY_LEAVE_YES,Leave,Salir
 LOBBY_OFFLINE,Offline,Sin conexión
 LOBBY_FRIENDS,Friends,Amigos
 LOBBY_PUBLIC,Public,Pública
@@ -841,6 +864,7 @@ SLOT_YOU,YOU,TÚ
 MENU_PLAY,Play,Jugar
 MENU_TUTORIAL,Tutorial,Tutorial
 MENU_TUTORIAL_DONE,Done,Hecho
+MENU_TUTORIAL_NEXT,Up next,Siguiente
 MENU_DRILLS,Drills,Ejercicios
 MENU_CAREER,Career,Carrera
 MENU_OPTIONS,Options,Opciones
