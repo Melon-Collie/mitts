@@ -78,7 +78,8 @@ func test_the_bracket_names_the_champion_once_there_is_one() -> void:
 	add_child_autofree(panel)
 	panel.show_state(state)
 	var champion_label: Label = panel.get("_champion_name") as Label
-	assert_eq(champion_label.text, "—")
+	assert_eq(champion_label.text, "")
+	assert_false(champion_label.is_visible_in_tree())
 	_win(state, TournamentRules.player_game(state), _FIELD[2])
 	TournamentRules.simulate_to_end(state)
 	panel.show_state(state)
@@ -91,15 +92,52 @@ func test_the_bracket_marks_the_players_club_and_no_other() -> void:
 	var panel := BracketPanel.new()
 	add_child_autofree(panel)
 	panel.show_state(state)
-	var lines: Array = panel.get("_lines")
+	var lines: Array[BracketLine] = panel.get("_lines")
 	var marked: int = 0
 	for game: int in range(TournamentState.GAME_COUNT):
 		for line: int in 2:
 			var bar: ColorRect = lines[game * 2 + line].player_bar
 			var is_player: bool = TournamentRules.entrant(state, game, line) == _PLAYER_CLUB
-			assert_eq(bar.modulate.a, 1.0 if is_player else 0.0)
+			assert_eq(bar.visible, is_player)
 			marked += 1 if is_player else 0
 	assert_eq(marked, 2, "its quarterfinal and the semifinal it reached")
+
+
+func test_a_winners_way_ends_at_its_next_game() -> void:
+	for game: int in TournamentRules.FINAL:
+		var way: PackedVector2Array = BracketPanel._way_from(game, true)
+		var drawn: PackedVector2Array = BracketPanel._first_part(way, 1.0)
+		assert_almost_eq(drawn[-1], way[-1], Vector2.ONE * 0.01)
+		assert_true(BracketPanel._cell(TournamentRules.next_game(game)).grow(0.5)
+				.has_point(way[-1]))
+
+
+func test_every_line_of_the_bracket_fits_its_plate() -> void:
+	var was: String = TranslationServer.get_locale()
+	for locale: String in ["en", "es"]:
+		TranslationServer.set_locale(locale)
+		for club: int in TeamColorRegistry.get_all_slots():
+			var state: TournamentState = _state()
+			if not state.clubs_by_seed.has(club):
+				state.clubs_by_seed[0] = club
+			var game: int = 0
+			while TournamentRules.entrant(state, game, 0) != club \
+					and TournamentRules.entrant(state, game, 1) != club:
+				game += 1
+			var at_home: bool = TournamentRules.home_club(state, game) == club
+			assert_true(TournamentRules.record(state, game, 9 if at_home else 8,
+					8 if at_home else 9, true))
+			var line := BracketLine.new()
+			line.size = Vector2(BracketPanel._COLUMN_PX, BracketLine.HEIGHT_PX)
+			add_child_autofree(line)
+			line.show_game(state, game, 0 if TournamentRules.entrant(state, game, 0) == club else 1)
+			await wait_process_frames(1)
+			var lettering := line.get("_name") as Label
+			var needed: float = lettering.get_theme_font(&"font").get_string_size(
+					lettering.text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1,
+					lettering.get_theme_font_size(&"font_size")).x
+			assert_lte(needed, lettering.size.x, TournamentCopy.club_name(club))
+	TranslationServer.set_locale(was)
 
 
 func test_the_bracket_shows_an_overtime_win() -> void:

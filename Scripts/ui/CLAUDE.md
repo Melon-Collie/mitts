@@ -183,6 +183,11 @@ follow the `ClubTile` picked. It shares `LobbySettingsPanel` (a `PickStrip` or a
 switch a row) with the lobby's settings popup, and `ClubGrid` with every club picker.
 It stays up behind the question of replacing a cup in progress, so a "no" loses nothing.
 
+**The bracket is laid out by hand.** `BracketPanel` places every `BracketLine` from
+its column and middle tables and draws the ways between them itself, the two halves
+meeting at the `CupEmblem`; `BracketOverlay` is the full screen around it, over the
+tournament lobby.
+
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and
 `TrophyCaseTab` each own their page, refresh when the screen opens and say for

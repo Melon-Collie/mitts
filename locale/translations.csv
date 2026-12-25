@@ -935,3 +935,5 @@ LOBBY_GOALIES,Goalie Difficulty,Nivel del portero
 LOBBY_GOALIES_NOTE,How well both goalies play.,Lo bien que juegan ambos porteros.
 TOURNAMENT_SETUP_ROAD,THE ROAD TO THE CUP,EL CAMINO A LA COPA
 TOURNAMENT_SETUP_GAME,Game %d,Partido %d
+TOURNAMENT_VS,VS,VS
+TOURNAMENT_BRACKET_DONE,To the Lobby,Ir a la sala

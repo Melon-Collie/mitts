@@ -176,10 +176,10 @@ closes on `ui_cancel`.
   Goalie. Overtime is not offered. Confirming draws the bracket, saves it and
   opens the lobby.
 - **Bracket panel** (`BracketPanel`, new). One control that draws the eight
-  clubs, their seeds, the scores so far and the path still to play, with the
-  player's club marked. Used by the lobby, the game-over screen and the Play
-  popup's continue row. Club colors on the dark panel go through
-  `TeamColorRegistry.get_score_ink_pair`, never a raw primary.
+  clubs on their own colors, their seeds, the scores so far and the path still
+  to play, the two halves meeting at the cup, with the player's club marked.
+  Lines on the dark ground go through `TeamColorRegistry.readable_on`, never a
+  raw primary.
 - **Lobby in tournament mode.** A `LobbyTournamentMode` collaborator, so the
   rules below are one object and not conditions spread through `LobbyManager`:
   - The header names the round and the matchup; a Bracket button opens the
