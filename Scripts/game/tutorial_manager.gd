@@ -386,8 +386,7 @@ func _ready() -> void:
 		push_error("TutorialManager: no steps for tutorial id '%s'" % tutorial_id)
 		return
 
-	_hud = TutorialHUD.new()
-	_hud.set_tutorial_id(tutorial_id)
+	_hud = TutorialHUD.new(tutorial_id)
 	add_child(_hud)
 	_hud.skip_pressed.connect(_on_skip)
 	_hud.reset_pressed.connect(_on_reset)
@@ -416,6 +415,8 @@ func _exit_tree() -> void:
 
 func _build_key_tokens() -> void:
 	_key_tokens = _pad_key_tokens() if InputDeviceTracker.is_gamepad_active() else _keyboard_key_tokens()
+	for slot: String in _key_tokens:
+		_key_tokens[slot] = PracticeCard.key_name(str(_key_tokens[slot]))
 
 
 func _keyboard_key_tokens() -> Dictionary:
@@ -977,10 +978,11 @@ func _stage_rep() -> void:
 			_stage_puck_for_player()
 
 
-func _complete_step() -> void:
+func _complete_step(skipped: bool = false) -> void:
 	_disconnect_all_signals()
-	_complete_flash_timer = TutorialHUD._COMPLETE_FLASH_DURATION
-	_hud.flash_complete()
+	_complete_flash_timer = TutorialHUD.COMPLETE_FLASH_S
+	if not skipped:
+		_hud.flash_complete(_step_index + 1, _step_ids.size())
 	# Drop any corrective prompt so it doesn't linger over the completion flash.
 	_hud.clear_alert()
 	_elev_alert_shown = false
@@ -1006,7 +1008,6 @@ func _step_uses_puppet(step_id: int) -> bool:
 
 
 func _advance_step() -> void:
-	_hud.hide_complete_flash()
 	_step_index += 1
 	if _step_index >= _step_ids.size():
 		# Mark this tutorial complete so first-launch routing skips it next time
@@ -1028,7 +1029,7 @@ func _on_skip() -> void:
 		GameManager.tutorial_place_puck(Vector3(100.0, _ICE_Y, 100.0))  # clear the in-flight puck
 	if _step_uses_puppet(step_id):
 		_free_puppet()
-	_complete_step()
+	_complete_step(true)
 
 
 func _on_reset() -> void:
@@ -1048,7 +1049,7 @@ func _process(delta: float) -> void:
 		return
 
 	_hint_timer += delta
-	if _hint_timer >= TutorialHUD._HINT_DELAY:
+	if _hint_timer >= TutorialHUD.HINT_DELAY_S:
 		_hud.show_hint()
 
 	# Prefire delay — dispatches to the per-step fire helper once the

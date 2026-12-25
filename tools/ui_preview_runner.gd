@@ -12,6 +12,7 @@ extends Node
 const _STAGE_BOOT: String = "boot"
 const _STAGE_FREE_PLAY: String = "free_play"
 const _STAGE_TUTORIAL: String = "tutorial"
+const _STAGE_DRILL: String = "drill"
 const _STAGE_LOBBY: String = "lobby"
 const _STAGE_TOURNAMENT: String = "tournament"
 const _STAGE_TOURNAMENT_FINAL: String = "tournament_final"
@@ -64,7 +65,13 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
 	{"name": "hud_ping_spot", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
+	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
+	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
 	{"name": "hud_tutorial_exit", "stage": _STAGE_TUTORIAL, "open": "_ask_to_exit_tutorial"},
+	{"name": "hud_tutorial_complete", "stage": _STAGE_TUTORIAL, "open": "_complete_tutorial"},
+	{"name": "drill_make", "stage": _STAGE_DRILL, "open": "_open_drill_call", "arg": true},
+	{"name": "drill_miss", "stage": _STAGE_DRILL, "open": "_open_drill_call", "arg": false},
+	{"name": "drill_results", "stage": _STAGE_DRILL, "open": "_open_drill_results"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
 	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
 	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
@@ -207,6 +214,8 @@ func _enter_stage(stage: String) -> void:
 			NetworkManager.start_free_play()
 		_STAGE_TUTORIAL:
 			NetworkManager.start_tutorial(TutorialRegistry.MOVEMENT_ID)
+		_STAGE_DRILL:
+			NetworkManager.start_drill(DrillRegistry.SHOT_ACCURACY_ID)
 		_STAGE_LOBBY, _STAGE_MATCH:
 			NetworkManager.start_offline()
 			path = Constants.SCENE_LOBBY
@@ -392,6 +401,8 @@ func _overlay_open() -> bool:
 					GoalGifPicker) as GoalGifPicker
 			var pause: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 			return (picker != null and picker.visible) or (pause != null and pause.visible)
+		_STAGE_TUTORIAL:
+			return (_tutorial_hud().get("_exit_confirm") as ConfirmDialog).visible
 		_STAGE_REPLAY:
 			var viewer: ReplayViewerHUD = _replay_hud()
 			return viewer != null and (viewer.get("_menu") as ReplayMenu).visible
@@ -827,6 +838,47 @@ func _ask_to_keep_display() -> void:
 	var dialog := DisplayRevertDialog.new()
 	panel.add_child(dialog)
 	dialog.open(600.0, func() -> void: pass, panel)
+
+
+func _tutorial_hud() -> TutorialHUD:
+	return _find(get_tree().root, TutorialHUD) as TutorialHUD
+
+
+# The stance step with everything the card can hold on it.
+func _open_tutorial_step() -> void:
+	(_find(get_tree().root, TutorialHUD).get_parent()).call("_begin_step", 1)
+	_tutorial_hud().show_hint()
+	_tutorial_hud().set_objective("Cuts — 1 / 3")
+	_tutorial_hud().set_alert("Hold %s before you turn." % PracticeCard.key_name("Shift"))
+
+
+func _open_tutorial_done() -> void:
+	_tutorial_hud().flash_complete(2, 3)
+
+
+func _complete_tutorial() -> void:
+	_tutorial_hud().show_tutorial_complete()
+
+
+# The score after a few attempts, the last one going `made`'s way.
+func _open_drill_call(made: bool) -> void:
+	var hud: DrillHUD = _find(get_tree().root, DrillHUD) as DrillHUD
+	hud.set_progress(1, 10, 0)
+	var makes: int = 0
+	for result: bool in [true, false, true, true, made]:
+		makes += int(result)
+		hud.flash_result(result, makes, 10)
+
+
+func _open_drill_results() -> void:
+	var hud: DrillHUD = _find(get_tree().root, DrillHUD) as DrillHUD
+	hud.set_progress(1, 10, 0)
+	var makes: int = 0
+	for attempt: int in 10:
+		var made: bool = attempt % 4 != 1
+		makes += int(made)
+		hud.flash_result(made, makes, 10)
+	hud.show_results(makes, 10)
 
 
 func _ask_to_exit_tutorial() -> void:

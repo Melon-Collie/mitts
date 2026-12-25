@@ -25,17 +25,62 @@ TUTORIAL_PASSING_LINE,"Quick passes, saucers and taking a feed","Pases rápidos,
 TUTORIAL_DEFENSE_LINE,"Poke checks, hits, stick lifts and blocks","Robos con el palo, cargas, levantar el palo y bloqueos"
 TUTORIAL_RULES_LINE,How offside works,Cómo funciona el fuera de juego
 TUTORIAL_PART_N_OF_M,Part %d of %d,Parte %d de %d
-TUTORIAL_COMPLETE_NAMED,%s Complete!,¡Has completado %s!
-TUTORIAL_COMPLETE_GENERIC,Tutorial Complete!,¡Tutorial completado!
-TUTORIAL_NEXT_SUBTITLE,That's %s done. Up next — %s: %s. Finish the set before you hit the ice.,Has completado %s. A continuación — %s: %s. Termina la serie antes de saltar al hielo.
 TUTORIAL_ALL_DONE,You know the ropes — now get out there.,Ya lo dominas — ahora salta al hielo.
-TUTORIAL_CONTINUE_CTA,Continue → %s: %s,Continuar → %s: %s
 DRILL_PENALTY_SHOTS,Penalty Shots,Penaltis
 DRILL_SHOT_ACCURACY,Shot Accuracy,Precisión de Tiro
 DRILL_PASSING,Passing,Pases
 DRILL_PENALTY_SHOTS_LINE,Ten breakaways against the goalie,Diez mano a mano contra el portero
 DRILL_SHOT_ACCURACY_LINE,Ten shots at a lit target,Diez tiros a la diana iluminada
 DRILL_PASSING_LINE,Ten passes to a teammate,Diez pases a un compañero
+TUTORIAL_COMPLETE,Complete,Completado
+TUTORIAL_STEP,Step %d of %d,Paso %d de %d
+TUTORIAL_STEP_DONE,Got it!,¡Hecho!
+TUTORIAL_RESET,Start Step Over,Repetir paso
+PRACTICE_SKIP,Skip,Saltar
+DRILL_TRY_AGAIN,Try Again,Otra vez
+DRILL_PENALTY_SHOTS_HINT,"Grab the puck, skate in, and beat the goalie.","Recoge el disco, avanza y supera al portero."
+DRILL_PENALTY_SHOTS_NOUN,Goals,Goles
+DRILL_PENALTY_SHOTS_ATTEMPT,Shot %d of %d,Tiro %d de %d
+DRILL_PENALTY_SHOTS_MAKE,Goal!,¡Gol!
+DRILL_PENALTY_SHOTS_MISS,No goal,No es gol
+DRILL_PENALTY_SHOTS_ALL,Perfect. You buried every one.,Perfecto. Los has metido todos.
+DRILL_PENALTY_SHOTS_MOST,Solid shooting. The goalie got a few of them.,Buenos tiros. El portero paró unos cuantos.
+DRILL_PENALTY_SHOTS_SOME,A few found the net. Run it back and sharpen up.,Entraron algunos. Repite y afina.
+DRILL_PENALTY_SHOTS_NONE,Robbed every time. The goalie wins this round.,Los paró todos. Esta ronda es del portero.
+DRILL_SHOT_ACCURACY_HINT,Hit the lit target. Every release counts as a shot.,Dale a la diana iluminada. Cada disparo cuenta.
+DRILL_SHOT_ACCURACY_NOUN,Hits,Aciertos
+DRILL_SHOT_ACCURACY_ATTEMPT,Shot %d of %d,Tiro %d de %d
+DRILL_SHOT_ACCURACY_MAKE,Hit!,¡Diana!
+DRILL_SHOT_ACCURACY_MISS,Miss,Fallo
+DRILL_SHOT_ACCURACY_ALL,"Sniper. Every call, buried.",Francotirador. Todas dentro.
+DRILL_SHOT_ACCURACY_MOST,Sharp shooting. Most of your calls found the mark.,Buena puntería. La mayoría dio en el blanco.
+DRILL_SHOT_ACCURACY_SOME,A few connected. Run it back and tighten up.,Acertaste algunas. Repite y afina.
+DRILL_SHOT_ACCURACY_NONE,"Blanked. Slow down, read the spot, and pick your loft first.","Ninguna. Ve más despacio, mira la diana y elige antes la altura."
+DRILL_PASSING_HINT,"Lead the skater and put it on their tape. A board in the lane means saucer it over.","Adelanta el pase y ponlo en su pala. Si hay una tabla en medio, elévalo por encima."
+DRILL_PASSING_NOUN,Completed,Completados
+DRILL_PASSING_ATTEMPT,Pass %d of %d,Pase %d de %d
+DRILL_PASSING_MAKE,Tape to tape!,¡A la pala!
+DRILL_PASSING_MISS,Missed,Fallado
+DRILL_PASSING_ALL,Every pass on the tape. A real playmaker.,Todos los pases a la pala. Todo un creador de juego.
+DRILL_PASSING_MOST,Crisp feeds. Most found a blade.,Buenos pases. La mayoría encontró una pala.
+DRILL_PASSING_SOME,A few connected. Run it back and sharpen the lead.,Llegaron algunos. Repite y afina el adelanto.
+DRILL_PASSING_NONE,Nobody home. Read the skater and lead them into the lane.,Ninguno llegó. Lee al patinador y adelántale el pase.
+DRILL_TARGET_BOTTOM_LEFT,Bottom left,Abajo a la izquierda
+DRILL_TARGET_BOTTOM_RIGHT,Bottom right,Abajo a la derecha
+DRILL_TARGET_TOP_LEFT,Top left,Arriba a la izquierda
+DRILL_TARGET_TOP_RIGHT,Top right,Arriba a la derecha
+DRILL_TARGET_FIVE_HOLE,Five-hole,Entre las piernas
+DRILL_TARGET_LEFT_SIDE,Left side,Lado izquierdo
+DRILL_TARGET_RIGHT_SIDE,Right side,Lado derecho
+DRILL_PASS_SLOT,Short to the slot,Corto al slot
+DRILL_PASS_CROSS_ICE,Cross-ice,De lado a lado
+DRILL_PASS_STRETCH,Stretch: lead it,Pase largo: adelántalo
+DRILL_PASS_GIVE_AND_GO,Give and go: across,Pared: cruzando
+DRILL_PASS_SAUCER,Saucer over the board,Elevado sobre la tabla
+DRILL_PASS_WIDE,Wide and deep,Abierto y profundo
+DRILL_PASS_BACKDOOR,Backdoor: sliding,Segundo palo: en carrera
+DRILL_PASS_TOUCH,Touch pass: closing,Pase suave: se acerca
+DRILL_PASS_SAUCER_FAR,Saucer to the far lane,Elevado al carril lejano
 PLAYER_CASE_HINT_MOUSE,Drag to turn · up and down to zoom,Arrastra para girar · arriba y abajo para acercar
 PLAYER_CASE_HINT_PAD,Right Stick to turn · up and down to zoom,Stick derecho para girar · arriba y abajo para acercar
 EDITOR_CANCEL,Cancel,Cancelar

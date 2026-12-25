@@ -103,3 +103,18 @@ func test_every_display_name_key_has_a_translation_row() -> void:
 		assert_true(csv.contains("\n%s," % DrillRegistry.display_name_key(id)),
 				"drill '%s' has no row in locale/translations.csv — the Drills menu " % id +
 				"would show the raw key")
+
+
+# What DrillHUD letters: the drill's own words, and what each attempt calls for.
+func test_every_word_a_drill_shows_has_a_translation_row() -> void:
+	var keys: Array[String] = []
+	for id: String in DrillRegistry.ALL_IDS:
+		keys.append(DrillRegistry.display_name_key(id) + PracticePopup.LINE_SUFFIX)
+		for suffix: StringName in DrillHUD.COPY_SUFFIXES:
+			keys.append(DrillRegistry.display_name_key(id) + suffix)
+	keys.append_array(AccuracyDrillRules.TARGET_NAME_KEYS)
+	for scenario: PassingDrillRules.PassScenario in PassingDrillRules.scenarios():
+		keys.append(scenario.name_key)
+	var csv: String = FileAccess.get_file_as_string("res://locale/translations.csv")
+	for key: String in keys:
+		assert_true(csv.contains("\n%s," % key), "%s has no row in locale/translations.csv" % key)

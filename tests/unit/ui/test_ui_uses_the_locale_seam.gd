@@ -53,16 +53,11 @@ const _GRANDFATHERED: Dictionary[String, int] = {
 	"res://Scripts/ui/bug_report_dialog.gd": 10,
 	"res://Scripts/ui/controller_glyphs.gd": 18,
 	"res://Scripts/ui/controller_keyboard.gd": 5,
-	"res://Scripts/ui/drill_hud.gd": 9,
 	"res://Scripts/ui/loading_screen.gd": 5,
 	"res://Scripts/ui/lobby_manager.gd": 2,
 	"res://Scripts/ui/menu_style.gd": 4,
-	"res://Scripts/ui/passing_drill_hud.gd": 9,
 	"res://Scripts/ui/pause_menu.gd": 1,
-	"res://Scripts/ui/penalty_drill_hud.gd": 8,
-	"res://Scripts/ui/shot_accuracy_hud.gd": 9,
 	"res://Scripts/ui/swatch_dropdown.gd": 6,
-	"res://Scripts/ui/tutorial_hud.gd": 6,
 	"res://Scripts/ui/tutorial_wall.gd": 1,
 }
 
