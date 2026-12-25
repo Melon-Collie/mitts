@@ -20,6 +20,10 @@ on:
       - main
   workflow_call:
 
+# Read-only unless a job says otherwise.
+permissions:
+  contents: read
+
 jobs:
   # The slow tier (tests/slow/: live-goalie and multi-body simulations) runs
   # beside the default tier on PRs only — pushes to main and the deploy gates
@@ -51,6 +55,7 @@ jobs:
         run: |
           mkdir -p godot
           wget -q https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_linux.x86_64.zip -O /tmp/godot.zip
+          echo "b6e4d5a716085e9649905be2afe77f723f97853544fb33392ce3d32594c730a95d9eb4d1042ed51508904c9e1d996bd36b7c7a2bf4f93f5b1885e98d81b792e7  /tmp/godot.zip" | sha512sum -c -
           unzip -q /tmp/godot.zip -d godot
           chmod +x godot/Godot_v4.6.2-stable_linux.x86_64
 
@@ -127,3 +132,10 @@ jobs:
         env:
           GODOT_BIN: ./godot/Godot_v4.6.2-stable_linux.x86_64
         run: bash .claude/hooks/check-godot-warnings.sh
+
+      # The pre-commit hook runs this too, but --no-verify skips it.
+      - name: gdlint
+        if: ${{ !cancelled() && matrix.tier == 'unit' }}
+        run: |
+          python -m pip install "gdtoolkit==4.8.0"
+          bash .claude/hooks/run-lint.sh

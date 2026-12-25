@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+# Read-only unless a job says otherwise.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: GUT Unit Tests
@@ -14,6 +18,8 @@ jobs:
     name: Export and Release
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # pushes the release tags and publishes the releases
     # A healthy run takes ~5 min. Without a cap, a hung apt mirror sits out
     # GitHub's 6-hour default.
     timeout-minutes: 30
@@ -119,6 +125,7 @@ jobs:
           WINE_BIN=$(command -v wine64 || command -v wine)
           curl -fsSL -o /usr/local/bin/rcedit.exe \
             https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+          echo "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a  /usr/local/bin/rcedit.exe" | sha256sum -c -
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.6.tres <<EOF
           [gd_resource type="EditorSettings" format=3]
@@ -137,7 +144,7 @@ jobs:
           key: ${{ steps.aptkey.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Export with Godot
-        uses: firebelley/godot-export@v5.2.1
+        uses: firebelley/godot-export@b0b8d3e350b7e4c376a865057961fa36e8ec3005  # v5.2.1
         with:
           godot_executable_download_url: "https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_linux.x86_64.zip"
           godot_export_templates_download_url: "https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_export_templates.tpz"
@@ -197,7 +204,7 @@ jobs:
       # keeps pointing at the rolling "latest" release below). This is the
       # rollback path: every build stays downloadable.
       - name: Upload versioned release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd  # v1.21.0
         with:
           artifacts: "/home/runner/.local/share/godot/archives/*.zip"
           tag: "v${{ steps.version.outputs.version }}"
@@ -219,7 +226,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload Release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd  # v1.21.0
         with:
           artifacts: "/home/runner/.local/share/godot/archives/*.zip"
           tag: "latest"

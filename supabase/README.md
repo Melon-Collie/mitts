@@ -82,8 +82,8 @@ report-and-exit when it is missing, so nothing touches the live database until:
   the URL has to be percent-encoded, so a literal `@`, `:`, `/`, `#` or `?` in
   the password will break the connection string unless escaped.
 
-The first real push is worth watching. Run the workflow manually
-(`workflow_dispatch`) with `dry_run` left **true** to see exactly which
+The first real push is worth watching. Run the workflow manually from `main`
+(`workflow_dispatch`; from any other branch it only verifies) with `dry_run` left **true** to see exactly which
 migrations it thinks are pending — that will be all four, because the hosted
 project has the objects but no `supabase_migrations.schema_migrations` history.
 Applying them is safe precisely because they are idempotent; the `verify` job's
@@ -98,7 +98,7 @@ with a required reviewer to the `push` job.
 A weekly job rebuilds the schema from the migrations and diffs it against the
 live one with `dump_schema.sql`; it fails on any difference and uploads both
 dumps. That is what catches an out-of-band edit made in the SQL editor. Run it
-on demand with `workflow_dispatch`. To reconcile a drift, fold the difference
+on demand with `workflow_dispatch` from `main`. To reconcile a drift, fold the difference
 into a new migration — or revert the hand-made change.
 
 `dump_schema.sql` reconstructs columns from `pg_attrdef`, so it does not surface

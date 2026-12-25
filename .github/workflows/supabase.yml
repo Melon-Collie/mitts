@@ -41,6 +41,10 @@ concurrency:
   group: supabase-apply
   cancel-in-progress: false
 
+# Read-only unless a job says otherwise.
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Migrations build a working database
@@ -62,9 +66,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb  # v1.7.3
         with:
-          version: latest
+          version: 2.122.1
 
       - name: Install psql
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
@@ -109,16 +113,18 @@ jobs:
   push:
     name: Apply to the hosted project
     needs: verify
+    # main only, a manual run included: the job holds the production database URL,
+    # and a branch's migrations have not been reviewed.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb  # v1.7.3
         with:
-          version: latest
+          version: 2.122.1
 
       - name: Check for credentials
         id: guard
@@ -192,7 +198,7 @@ jobs:
 
   drift:
     name: Live schema matches the migrations
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -210,9 +216,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb  # v1.7.3
         with:
-          version: latest
+          version: 2.122.1
 
       - name: Install psql
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
