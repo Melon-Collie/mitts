@@ -4,9 +4,6 @@ extends EdgeMenu
 # The menu over a match: the score, what can be done about the game, and the ways
 # out of it. Opening it stops nothing; only the host's Pause does.
 
-# Dims the ice, and keeps the pointer off whatever is under the menu.
-const _DIM := Color(MenuStyle.SCRIM, 0.35)
-
 var _score: PauseScoreCard = null
 var _pause_row: SideMenuRow = null
 var _spectate_row: SideMenuRow = null
@@ -26,12 +23,7 @@ var _leaving: bool = false
 func _ready() -> void:
 	# The pause's own row is here, so it runs through one.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var dim := ColorRect.new()
-	dim.color = _DIM
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(dim)
-	_root.move_child(dim, 0)
+	_add_dim()
 	_build_panel()
 	_build_popups()
 	GameManager.stats_updated.connect(_on_stats_updated)
@@ -143,13 +135,7 @@ func _build_popups() -> void:
 	_leave_popup.exit_picked.connect(_on_exit_picked)
 	add_child(_leave_popup)
 
-	_options_panel = OptionsPanel.new()
-	# Its window onto the game would otherwise show this menu.
-	_options_panel.visibility_changed.connect(func() -> void:
-		_root.visible = not _options_panel.visible
-		if visible and _root.visible:
-			_return_focus_to_menu())
-	add_child(_options_panel)
+	_options_panel = _add_options()
 
 	_confirm = ConfirmDialog.new()
 	_confirm.confirmed.connect(_on_confirm_confirmed)

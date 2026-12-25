@@ -16,6 +16,7 @@ const _STAGE_LOBBY: String = "lobby"
 const _STAGE_TOURNAMENT: String = "tournament"
 const _STAGE_TOURNAMENT_FINAL: String = "tournament_final"
 const _STAGE_MATCH: String = "match"
+const _STAGE_REPLAY: String = "replay"
 
 const _SHOTS: Array[Dictionary] = [
 	{"name": "boot", "stage": _STAGE_BOOT, "open": "_open_nothing"},
@@ -90,6 +91,12 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "game_over_goal_picker", "stage": _STAGE_MATCH, "open": "_open_goal_picker"},
 	{"name": "game_over_ui_hidden", "stage": _STAGE_MATCH, "open": "_open_ui_hidden"},
 	{"name": "matchup_intro_match", "stage": _STAGE_MATCH, "open": "_open_matchup_intro"},
+	{"name": "replay_viewer", "stage": _STAGE_REPLAY, "open": "_open_replay_middle"},
+	{"name": "replay_goal", "stage": _STAGE_REPLAY, "open": "_open_replay_goal"},
+	{"name": "replay_follow", "stage": _STAGE_REPLAY, "open": "_open_replay_follow"},
+	{"name": "replay_menu", "stage": _STAGE_REPLAY, "open": "_open_replay_menu"},
+	# Leaves the viewer, so it is last.
+	{"name": "replay_back_to_games", "stage": _STAGE_REPLAY, "open": "_open_replay_exit"},
 ]
 
 # Long enough for a match scene's first-frame setup (camera ease-in, HUD
@@ -180,6 +187,9 @@ func _select(only: String) -> Array[Dictionary]:
 
 
 func _enter_stage(stage: String) -> void:
+	var replay: String = ""
+	if stage == _STAGE_REPLAY:
+		replay = await _pick_replay()
 	var tree: SceneTree = get_tree()
 	# The side menu's own teardown before it launches a scene.
 	if _stage != "" and _stage != _STAGE_BOOT:
@@ -187,6 +197,9 @@ func _enter_stage(stage: String) -> void:
 		NetworkSimManager.clear_pending()
 		NetworkManager.reset()
 	var path: String = Constants.SCENE_HOCKEY
+	if stage == _STAGE_REPLAY:
+		NetworkManager.pending_replay_path = replay
+		path = Constants.SCENE_REPLAY_VIEWER
 	match stage:
 		_STAGE_BOOT:
 			path = Constants.SCENE_BOOT
@@ -299,6 +312,26 @@ func _win_tournament_games(wins: int) -> void:
 			return
 
 
+# UI_PREVIEW_REPLAY plays that .mreplay; without it, one recorded here from the
+# match stage's few seconds, with a goal for each side written into it.
+func _pick_replay() -> String:
+	var given: String = OS.get_environment("UI_PREVIEW_REPLAY")
+	if not given.is_empty():
+		DirAccess.make_dir_recursive_absolute(ReplayFileIndex.REPLAY_DIR)
+		var copy: String = ReplayFileIndex.REPLAY_DIR.path_join(given.get_file())
+		if DirAccess.copy_absolute(given, copy) != OK:
+			_fail("could not read %s" % given)
+		return copy
+	await _enter_stage(_STAGE_MATCH)
+	var names: Array[String] = ["COBB", "DAHL"]
+	for side: int in 2:
+		GameManager.call("_on_goal_for_replay_event", GameManager.teams[side], names[side], "", "")
+		await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+	GameManager.on_scene_exit()
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+	return ReplayFileIndex.list()[0]
+
+
 func _settle(frames: int, seconds: float) -> void:
 	var start_ms: int = Time.get_ticks_msec()
 	var n: int = 0
@@ -359,6 +392,9 @@ func _overlay_open() -> bool:
 					GoalGifPicker) as GoalGifPicker
 			var pause: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 			return (picker != null and picker.visible) or (pause != null and pause.visible)
+		_STAGE_REPLAY:
+			var viewer: ReplayViewerHUD = _replay_hud()
+			return viewer != null and (viewer.get("_menu") as ReplayMenu).visible
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -556,6 +592,54 @@ func _open_pause_rematch() -> void:
 	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 	if menu != null:
 		menu.call("_on_rematch_pressed")
+
+
+func _replay_hud() -> ReplayViewerHUD:
+	return _find(get_tree().current_scene, ReplayViewerHUD) as ReplayViewerHUD
+
+
+func _open_replay_middle() -> void:
+	var driver: FileReplayDriver = _replay_hud().get("_driver") as FileReplayDriver
+	driver.seek(driver.get_start_ts() + driver.get_duration() * 0.55)
+	driver.pause()
+
+
+# A moment after the first goal, played across so its banner comes up.
+func _open_replay_goal() -> void:
+	var hud: ReplayViewerHUD = _replay_hud()
+	var driver: FileReplayDriver = hud.get("_driver") as FileReplayDriver
+	var goals: Array[float] = (hud.get("_transport") as ReplayTransport).timeline().goal_times()
+	if goals.is_empty():
+		_fail("the replay has no goal in it")
+		return
+	driver.seek(goals[0] - 0.05)
+	driver.play()
+	while driver.get_virtual_clock() < goals[0]:
+		await get_tree().process_frame
+	driver.pause()
+
+
+# The camera behind a player, the pointer on the first goal's crest.
+func _open_replay_follow() -> void:
+	var hud: ReplayViewerHUD = _replay_hud()
+	(hud.get("_director") as CameraDirector).show_mode(CameraDirector.Mode.CHASE)
+	var timeline: ReplayTimeline = (hud.get("_transport") as ReplayTransport).timeline()
+	Input.warp_mouse(timeline.global_position + Vector2(float(timeline.call("_x_of",
+			timeline.goal_times()[0])), 12.0))
+
+
+func _open_replay_menu() -> void:
+	_invoke(_replay_hud(), "_open_menu")
+
+
+# Back to Replays: the career screen, on the game just watched.
+func _open_replay_exit() -> void:
+	_replay_hud().replays_requested.emit()
+	var tree: SceneTree = get_tree()
+	while tree.current_scene == null \
+			or tree.current_scene.scene_file_path != Constants.SCENE_HOCKEY:
+		await tree.process_frame
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
 
 
 # Options over a paused match, its window onto the ice.

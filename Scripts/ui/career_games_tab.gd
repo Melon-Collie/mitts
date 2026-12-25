@@ -14,6 +14,9 @@ var _status: Label = null
 var _list: VBoxContainer = null
 # Made on first use.
 var _analytics: PostGameAnalytics = null
+var _scroll: ScrollContainer = null
+# The replay whose card the list opens at, or empty.
+var _watched: String = ""
 
 
 # `screen` is what a game's analytics open over.
@@ -32,13 +35,15 @@ func _init(reporter: CareerStatsReporter, screen: Control) -> void:
 	scroll.custom_minimum_size.x = _MAX_WIDTH
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
+	_scroll = scroll
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override(&"separation", 10)
 	scroll.add_child(_list)
 
 
-func refresh() -> void:
+func refresh(watched: String = "") -> void:
+	_watched = watched
 	_show_history([])
 	if PlayerPrefs.share_gameplay_stats and SteamManager.steam_id != 0:
 		_reporter.fetch_recent_games(SteamManager.steam_id, _HISTORY_LIMIT, _show_history)
@@ -53,9 +58,21 @@ func show_games(games: Array[CareerGame]) -> void:
 		card.watch_pressed.connect(_on_watch_pressed)
 		card.analytics_pressed.connect(_on_analytics_pressed)
 		_list.add_child(card)
+		if not _watched.is_empty() and game.path == _watched:
+			_go_to(card)
 	_status.text = tr(&"CAREER_NO_GAMES")
 	_status.visible = games.is_empty()
 	(_list.get_parent() as Control).visible = not games.is_empty()
+
+
+# Once the list has been laid out. The history rebuilds it, so this can come
+# after its card has gone.
+func _go_to(card: CareerGameCard) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(card) or card.is_queued_for_deletion():
+		return
+	_scroll.ensure_control_visible(card)
+	card.focus_watch()
 
 
 # `history` is the backend's rows; the replays they do not cover join them.

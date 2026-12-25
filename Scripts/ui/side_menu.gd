@@ -26,6 +26,7 @@ func _ready() -> void:
 	_build_popups()
 	_wire_focus_wall()
 	_maybe_offer_reconnect()
+	_maybe_reopen_games()
 
 
 # Controller: while any popup is up, wall focus off from the panel so the D-pad
@@ -78,6 +79,15 @@ func _maybe_offer_reconnect() -> void:
 	NetworkManager.pending_reconnect_lobby_id = 0
 	_loading_screen.show_reconnect(tr(&"JOIN_CONNECTION_LOST"),
 			func() -> void: _on_join_pressed(lobby_id))
+
+
+# Back from a replay: the list it was picked from, over the menu.
+func _maybe_reopen_games() -> void:
+	var watched: String = NetworkManager.pending_watched_replay
+	if watched.is_empty():
+		return
+	NetworkManager.pending_watched_replay = ""
+	_career_screen.open(watched)
 
 
 # Every popup closes itself on ui_cancel.

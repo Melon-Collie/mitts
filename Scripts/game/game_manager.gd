@@ -6043,6 +6043,13 @@ func return_to_free_play() -> void:
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
 
 
+# From the replay viewer back to the career screen's games, where `watched` was
+# opened from.
+func return_to_replays(watched: String) -> void:
+	NetworkManager.pending_watched_replay = watched
+	return_to_free_play()
+
+
 # ── Helpers ──────────────────────────────────────────────────────────────────
 func _puck_speed_volume(speed: float) -> float:
 	return lerpf(-10.0, 0.0, clampf((speed - 1.0) / 20.0, 0.0, 1.0))

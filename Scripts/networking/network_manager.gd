@@ -287,9 +287,13 @@ var pending_join_players: Array = []     # sync_existing_players data for join-i
 # scene is also Hockey.tscn), which spawned the world into a scene about to
 # be freed.
 var scene_swap_pending: bool = false
-# Path to a .mreplay set by the main-menu replay browser before changing scene
+# Path to a .mreplay set by the career screen's games before changing scene
 # to the viewer. Cleared by ReplayViewer._ready after consumption.
 var pending_replay_path: String = ""
+# The replay just left for the list it came from: the free-play SideMenu opens
+# the career screen on it. Not cleared by reset(), which leaving a replay runs;
+# SideMenu clears it on _ready.
+var pending_watched_replay: String = ""
 var _peer_handedness: Dictionary = {}     # peer_id -> bool (host only)
 var _peer_names: Dictionary = {}          # peer_id -> String (host only)
 var _peer_numbers: Dictionary = {}        # peer_id -> int (host only)

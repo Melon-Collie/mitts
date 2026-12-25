@@ -3,7 +3,7 @@ extends CanvasLayer
 
 # A menu down the right edge over the rink: rows that light one at a time in the
 # player's club colors, and a footer with the close hint, Report Bug and the
-# version. SideMenu and PauseMenu fill it.
+# version. SideMenu, PauseMenu and ReplayMenu fill it.
 
 signal opened
 signal closed
@@ -16,6 +16,8 @@ const _BG_ALPHA: float = 0.94
 # The dimming of the ice beside the panel, fading out this far from it.
 const _SHADE_WIDTH: float = 200.0
 const _SHADE_ALPHA: float = 0.32
+# The whole of the ice behind a menu that stops the pointer (_add_dim).
+const _DIM := Color(MenuStyle.SCRIM, 0.35)
 const _SLIDE_PX: float = 70.0
 const _SLIDE_S: float = 0.2
 
@@ -134,6 +136,28 @@ func _add_gap(height: float) -> void:
 	gap.custom_minimum_size.y = height
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_child(gap)
+
+
+# Dims the ice, and keeps the pointer off whatever is under the menu.
+func _add_dim() -> void:
+	var dim := ColorRect.new()
+	dim.color = _DIM
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+	_root.move_child(dim, 0)
+
+
+# The menu is off while Options is up: its window onto the game would otherwise
+# show it.
+func _add_options() -> OptionsPanel:
+	var panel := OptionsPanel.new()
+	panel.visibility_changed.connect(func() -> void:
+		_root.visible = not panel.visible
+		if visible and _root.visible:
+			_return_focus_to_menu())
+	add_child(panel)
+	return panel
 
 
 # Pushes what is added after it to the bottom of the panel.

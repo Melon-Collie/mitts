@@ -23,6 +23,9 @@ const _RESULT_KEYS: Dictionary[String, StringName] = {
 }
 
 
+var _watch: Button = null
+
+
 func _init(game: CareerGame) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = MenuStyle.BROADCAST_BG
@@ -35,6 +38,10 @@ func _init(game: CareerGame) -> void:
 	row.add_child(_when(game))
 	row.add_child(_linescore(game))
 	row.add_child(_actions(game))
+
+
+func focus_watch() -> void:
+	ControllerNav.grab_focus(_watch)
 
 
 func _result(outcome: String) -> Control:
@@ -146,6 +153,7 @@ func _actions(game: CareerGame) -> Control:
 			tr(&"CAREER_WATCH_MISSING"))
 	watch.pressed.connect(func() -> void: watch_pressed.emit(game))
 	col.add_child(watch)
+	_watch = watch
 	var analytics: Button = _action(tr(&"CAREER_ANALYTICS"), game.shots <= 0,
 			tr(&"CAREER_ANALYTICS_MISSING"))
 	analytics.pressed.connect(func() -> void: analytics_pressed.emit(game))

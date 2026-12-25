@@ -286,11 +286,6 @@ func get_duration() -> float:
 	return _end_ts - _start_ts
 
 
-func get_progress() -> float:
-	var dur: float = get_duration()
-	return (_virtual_clock - _start_ts) / dur if dur > 0.0 else 0.0
-
-
 # Every recorded event as { host_ts, data }, sorted by host_ts. The driver's
 # own list, handed out uncopied because the HUD reads it every frame: read it,
 # never write it.

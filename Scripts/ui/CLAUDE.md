@@ -161,12 +161,20 @@ a real `Skater` and `Puck` on the ice for each fielded slot, driven by
 on the wire. A player steps on and leaves at his bench, so the roster changing
 never pops a body in or out.
 
-**The two Escape menus are one panel.** `EdgeMenu` is the right-edge panel, its
-lighting, slide and footer; `SideMenu` (free play) and `PauseMenu` (a match) fill it.
+**The Escape menus are one panel.** `EdgeMenu` is the right-edge panel, its
+lighting, slide and footer; `SideMenu` (free play), `PauseMenu` (a match) and
+`ReplayMenu` (the replay viewer) fill it.
 The pause menu's top is the `PauseScoreCard`, whose status line says whether the game
 has stopped, since opening the menu stops nothing. Its Change Position
 (`PositionPopup`) draws the lobby's own `LobbyRosterColumn`s from the match's roster,
 and `LeavePopup` holds the ways out.
+
+**The replay viewer wears the match's own HUD.** `ReplayViewerHUD` feeds the live
+`HudScorebug` (`show_clubs`, since there are no live teams) and `HudGoalChyron` from
+the recording, over the `ReplayTransport`, whose `ReplayTimeline` marks each goal with
+the scoring club's crest. Nothing on the transport takes focus: Space, the arrows and
+the pad belong to playback. Leaving goes back to where the replay was opened
+(`GameManager.return_to_replays`): the career screen's games, at that game.
 
 **The side menu lights one item at a time.** `SideMenu` (free play's Escape
 menu) is a `SideMenuPlayerCard` over `SideMenuRow`s, both `SideMenuItem`s: real

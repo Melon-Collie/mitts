@@ -51,7 +51,6 @@ const _DEBUG_SURFACES: Array[String] = [
 const _GRANDFATHERED: Dictionary[String, int] = {
 	"res://Scripts/ui/boot.gd": 7,
 	"res://Scripts/ui/bug_report_dialog.gd": 10,
-	"res://Scripts/ui/camera_director.gd": 4,
 	"res://Scripts/ui/controller_glyphs.gd": 18,
 	"res://Scripts/ui/controller_keyboard.gd": 5,
 	"res://Scripts/ui/drill_hud.gd": 9,
@@ -61,7 +60,6 @@ const _GRANDFATHERED: Dictionary[String, int] = {
 	"res://Scripts/ui/passing_drill_hud.gd": 9,
 	"res://Scripts/ui/pause_menu.gd": 1,
 	"res://Scripts/ui/penalty_drill_hud.gd": 8,
-	"res://Scripts/ui/replay_viewer_hud.gd": 13,
 	"res://Scripts/ui/shot_accuracy_hud.gd": 9,
 	"res://Scripts/ui/swatch_dropdown.gd": 6,
 	"res://Scripts/ui/tutorial_hud.gd": 6,

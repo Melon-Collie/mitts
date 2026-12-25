@@ -60,18 +60,21 @@ func _ready() -> void:
 	hide()
 
 
-func open() -> void:
+# `watched` is the replay just come back from: it opens on the games, at that one.
+func open(watched: String = "") -> void:
 	show()
 	_player = PlayerDraft.from_prefs()
 	_banner.show_player(_player)
 	_tabs.set_club(_player.color_slot)
 	_totals.refresh()
-	_games.refresh()
+	_games.refresh(watched)
 	_trophies.refresh()
 	_tabs.button(Tab.TROPHIES).set_note(_trophies.tally())
 	# Without stat sharing the totals are only a notice; replays are listed anyway.
-	_activate(Tab.TOTALS if PlayerPrefs.share_gameplay_stats else Tab.GAMES)
-	_focus_page()
+	_activate(Tab.TOTALS if PlayerPrefs.share_gameplay_stats and watched.is_empty()
+			else Tab.GAMES)
+	if watched.is_empty():
+		_focus_page()
 
 
 # Controller: LB / RB cycle tabs. Only while on screen, so it never touches the

@@ -827,7 +827,25 @@ PUCK_CUP_WINNER,Cup Winner,Ganador de la copa
 PUCK_CUP_WINNER_DESC,Win a tournament.,Gana un torneo.
 TOURNAMENT_INTRO_TITLE,TOURNAMENT · %s,TORNEO · %s
 BOOT_KERNEL_FALLBACK_WARNING,Native acceleration failed to load. Expect low frame rates; please report this.,La aceleración nativa no se cargó. El rendimiento será bajo; por favor repórtalo.
-REPLAY_TRANSPORT_HINTS,"SPACE play/pause  ·  ← → 1 s  ·  SHIFT + ← → 5 s  ·  , . frame  ·  [ ] speed","ESPACIO reproducir/pausar  ·  ← → 1 s  ·  MAYÚS + ← → 5 s  ·  , . fotograma  ·  [ ] velocidad"
+REPLAY_KEY_HINTS,"SPACE play  ·  ← → 1 s  ·  SHIFT ← → 5 s  ·  , . frame by frame  ·  G next goal  ·  [ ] speed  ·  C camera  ·  ↑ ↓ player  ·  TAB box score  ·  H hide","ESPACIO reproducir  ·  ← → 1 s  ·  MAYÚS ← → 5 s  ·  , . fotograma a fotograma  ·  G gol siguiente  ·  [ ] velocidad  ·  C cámara  ·  ↑ ↓ jugador  ·  TAB estadísticas  ·  H ocultar"
+REPLAY_PAD_HINTS,%s play  ·  %s %s goals  ·  %s camera  ·  %s box score  ·  %s hide  ·  %s menu,%s reproducir  ·  %s %s goles  ·  %s cámara  ·  %s estadísticas  ·  %s ocultar  ·  %s menú
+REPLAY_CAMERA_BROADCAST,Broadcast,TV
+REPLAY_CAMERA_CHASE,Chase,Seguir
+REPLAY_CAMERA_POV,POV,Jugador
+REPLAY_CAMERA_FREE,Free,Libre
+REPLAY_LAST_GOAL,Last goal,Gol anterior
+REPLAY_NEXT_GOAL,Next goal,Gol siguiente
+REPLAY_BACK,Back 5 seconds,Atrás 5 segundos
+REPLAY_FORWARD,Forward 5 seconds,Adelante 5 segundos
+REPLAY_STATS,Stats,Datos
+REPLAY_HIDE,Hide,Ocultar
+REPLAY_MENU,Menu,Menú
+REPLAY_TIME,%s / %s,%s / %s
+REPLAY_GOAL_AT,%s   %d–%d,%s   %d–%d
+REPLAY_AT,%s  ·  %s,%s  ·  %s
+REPLAY_START_OVER,Start Over,Desde el principio
+REPLAY_BOX_SCORE,Box Score,Estadísticas
+REPLAY_BACK_TO_REPLAYS,Back to Replays,Volver a repeticiones
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s
 PENALTY_MINOR_SECONDS,%d SECOND MINOR,PENALIZACIÓN MENOR DE %d SEGUNDOS
 PENALTY_MINOR_MINUTES,%d MINUTE MINOR,PENALIZACIÓN MENOR DE %d MINUTOS
