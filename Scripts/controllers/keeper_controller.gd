@@ -59,6 +59,8 @@ const POKE_CONTACT_M: float = 0.02
 # Rounds of moving a hand off a post and solving him again: a forearm follows
 # its hand by only part of the way, so one move leaves it short.
 const LIMB_ROUNDS: int = 6
+# Halvings of how far a pad out on a post folds: to within a centimetre of it.
+const PAD_FOLD_ROUNDS: int = 5
 
 var motor := KeeperMotor.new()
 var brain := KeeperPositioning.new()
@@ -524,7 +526,8 @@ func _read_receivers() -> void:
 			var mine: Vector3 = to_net * at
 			_defenders.append(Vector2(mine.x, mine.z))
 	play.read_receivers(_attackers, _defenders)
-	play.read_pass(_opponents)
+	play.read_pass(_opponents, _view.opponent_one_timer_loaded)
+	brain.opponents = _opponents
 
 
 # Once his legs have read a shot on net, the save, the brain resting until it
@@ -572,7 +575,7 @@ func _save_the_shot() -> void:
 # once there, or once there is no time left to move before he sets.
 func _square_up() -> bool:
 	_squaring = false
-	if motor.rest != KeeperRoute.Rest.FEET:
+	if motor.rest != KeeperRoute.Rest.FEET or motor.drops():
 		return false
 	var spot: Vector2 = KeeperSave.square_up_spot(read, motor, save.drop_s * motor.fall)
 	if spot == Vector2.INF:
@@ -588,7 +591,7 @@ func _choose() -> void:
 	save.choose(read, motor, _keeper.skeleton.mirrored)
 	if save.low != KeeperSaveMove.Low.NONE:
 		motor.save(save.low, save.low_side)
-	elif motor.rest == KeeperRoute.Rest.FEET:
+	elif motor.rest == KeeperRoute.Rest.FEET and not motor.drops():
 		# Set for it where he is: the hand was aimed from here.
 		motor.go_to(Vector2(motor.x, motor.z), motor.route.facing)
 
@@ -753,8 +756,9 @@ func _stop_on_the_iron(came_from: Vector2) -> void:
 	motor.post.iron.mirrored = _keeper.skeleton.mirrored
 	var push := Vector2.ZERO
 	if motor.meets_the_posts():
-		push = KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false,
-				KeeperIron.PARTS, false, motor.off_a_post_toward(came_from))
+		push = _out_of_the_iron(came_from)
+		if push != Vector2.ZERO and motor.pad_out.share > 0.0 and _fold_the_pad(came_from):
+			push = Vector2.ZERO
 	var was := Vector2(motor.x, motor.z)
 	motor.shove(push)
 	if was != Vector2(motor.x, motor.z):
@@ -764,6 +768,43 @@ func _stop_on_the_iron(came_from: Vector2) -> void:
 		if not KeeperIron.limbs_off(_keeper_pose, _keeper.skeleton, _seat_boxes, Vector2(motor.x, motor.z), motor.yaw):
 			break
 		_seat(_keeper_pose)
+
+
+func _out_of_the_iron(came_from: Vector2) -> Vector2:
+	return KeeperIron.out(_seat_boxes, Vector2(motor.x, motor.z), motor.yaw, false, KeeperIron.PARTS, false,
+			motor.off_a_post_toward(came_from))
+
+
+# The pad he has out, run onto a post, folded back under him by as much as
+# takes it off the iron, his body going on to his spot behind it. False, the
+# pad left as it was, where folding it does not clear him: his body is on the
+# post, and stops there.
+func _fold_the_pad(came_from: Vector2) -> bool:
+	var was: float = motor.pad_out.share
+	_pose_with_pad(0.0)
+	if _out_of_the_iron(came_from) != Vector2.ZERO:
+		_pose_with_pad(was)
+		return false
+	var clears: float = 0.0
+	var meets: float = was
+	for _round: int in PAD_FOLD_ROUNDS:
+		var share: float = 0.5 * (clears + meets)
+		_pose_with_pad(share)
+		if _out_of_the_iron(came_from) == Vector2.ZERO:
+			clears = share
+		else:
+			meets = share
+	_pose_with_pad(clears)
+	return true
+
+
+# This tick's body again, with the pad out `share`.
+func _pose_with_pad(share: float) -> void:
+	motor.pad_out.share = share
+	motor.pose(_keeper_pose)
+	save.overlay(_keeper_pose)
+	look.step(0.0, _keeper_pose, _in_his_space(puck.global_position))
+	_seat(_keeper_pose)
 
 
 # `at` in the rink, in his authored space (KeeperPose's): from where the motor
@@ -822,11 +863,7 @@ func _report_state() -> void:
 
 
 func is_butterfly() -> bool:
-	return motor.rest != KeeperRoute.Rest.FEET or _down_in_a_save()
-
-
-func _down_in_a_save() -> bool:
-	return motor.save_move.state != KeeperSaveMove.State.NONE and motor.save_move.rests_down()
+	return motor.rest != KeeperRoute.Rest.FEET or motor.down_in_a_save()
 
 
 func reset_to_crease() -> void:
@@ -904,7 +941,7 @@ func apply_wire_state(blob: PackedByteArray) -> bool:
 # His rest as the wire's stances, for the bots' read of him: down in a low
 # save that rests him there as in the butterfly.
 func _stance() -> GoalieStateMachine.State:
-	if motor.rest == KeeperRoute.Rest.FEET and _down_in_a_save():
+	if motor.rest == KeeperRoute.Rest.FEET and motor.down_in_a_save():
 		return GoalieStateMachine.State.BUTTERFLY
 	match motor.rest:
 		KeeperRoute.Rest.DOWN:
@@ -921,14 +958,21 @@ func _stance() -> GoalieStateMachine.State:
 func _on_puck_released() -> void:
 	_launch = puck.get_release_velocity()
 	_end_save()
-	read.start(play.primed(), 0.0, screen_delay_for(_launch))
+	read.start(play.primed(), 0.0, screen_delay_for(_launch), _across_m_s())
+
+
+# How fast he is going across the puck's line.
+func _across_m_s() -> float:
+	var at: Vector3 = _net.affine_inverse() * puck.global_position
+	var line := Vector2(at.x - motor.x, at.z - motor.z).normalized()
+	return absf(motor.moving().cross(line))
 
 
 # A tip or a deflection: a new shot to read from the start.
 func _on_puck_touched_loose(_skater: Skater) -> void:
 	if read.reading():
 		_end_save()
-		read.start(false, 0.0, screen_delay_for(puck.get_puck_velocity()))
+		read.start(false, 0.0, screen_delay_for(puck.get_puck_velocity()), _across_m_s())
 
 
 # The puck off the boards, a post or the net: the shot is over.

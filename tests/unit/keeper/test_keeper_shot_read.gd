@@ -53,3 +53,14 @@ func test_one_wide_of_a_post_or_over_the_bar_is_not() -> void:
 	assert_false(_read(-(GameRules.NET_HALF_WIDTH + 0.005)).on_net(), "wide of the far post")
 	assert_false(_read(GameRules.NET_HALF_WIDTH + 0.005).on_net(), "wide of the near post")
 	assert_false(_read(0.0, GameRules.NET_HEIGHT + 0.005).on_net(), "over the bar")
+
+
+func test_a_shot_on_him_going_across_is_read_later() -> void:
+	var read := KeeperShotRead.new()
+	read.start()
+	var set_s: float = read.read_s()
+	read.start(false, 0.0, 0.0, GameRules.DEFAULT_GOALIE_T_PUSH_SPEED_M_S * 0.5)
+	var half_s: float = read.read_s()
+	read.start(false, 0.0, 0.0, GameRules.DEFAULT_GOALIE_T_PUSH_SPEED_M_S)
+	assert_almost_eq(read.read_s(), set_s * (1.0 + KeeperShotRead.UNSET_SHARE), 1e-4, "at a full push")
+	assert_almost_eq(half_s, (set_s + read.read_s()) * 0.5, 1e-4, "in proportion below it")

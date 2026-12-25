@@ -1143,20 +1143,19 @@ net (lateral ride untouched), and level or beaten it lifts and he chases. A
 floor on the STAND is wrong: it only widens the gap past what the ladder asks
 for.
 
-**A carrier gaining on him buys no step-up.** While a carrier coming at pace
-(`GAP_UP_CLOSING_M_S`) is still outside that meet and the defender holds more
-gap than a draped man's, the advance cap below turns into a floor on the
-retreat: the route commands at least the pace toward our net that has him at
-`MEET_DEPTH_M` as the carrier reaches `MEET_CARRIER_M` (`_meet_pace`), or his
-retreat's top speed.
-
-**Speed first.** That timed pace holds only while his depth still buys the time
-to build the carrier's. Once the carrier would gain, on the retreat this body
-skates from the pace it has now, all the depth it holds past the ladder's gap
+**A carrier gaining on him buys no step-up: speed first.** While a carrier coming
+at pace (`GAP_UP_CLOSING_M_S`) is still outside that meet and the defender holds
+more gap than a draped man's, his depth buys the time to build the carrier's
+pace only so long. Once the carrier would gain, on the retreat this body skates
+from the pace it has now, all the depth it holds past the ladder's gap
 (`_pace_is_owed`, `retreat_gains`' race), every stride is owed to matching him:
-the floor is the retreat's top speed, and the line stand below is given up.
-Timed to the meet alone, a defender spent the neutral zone at half the carrier's
-pace and was level with him at our line. The same read sends the forecheck's
+the advance cap below turns into a floor on the retreat, at its top speed, and
+the line stand is given up. It is the last man's debt: deeper than his stand,
+with a teammate home behind him (`has_support_behind`), he may hold his ice.
+Until the pace is owed nothing sends him back. Never time his retreat to the meet
+instead: a defender already deep then backs to the net front with his stand up
+the ice in front of him, and leaves the top of the slot to the rusher
+(`test_advantage_scenarios.gd`, `test_defensive_routing.gd`). The same read sends the forecheck's
 high man back: left the last man on their carrier
 (`AILastManDiscipline.is_last_man_on_their_carrier`), 3v3's F3_HIGH rides him as
 the carrier's D does (`AIRoleRushD.decide_last_man`) rather than backing to a

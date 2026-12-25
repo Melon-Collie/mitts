@@ -154,10 +154,11 @@ const NOT_ON_WIRE: Array[String] = [
 	"KeeperRoute._way_do", "KeeperRoute._way_spot",
 	"KeeperRoute._way_side", "KeeperRoute._down_do", "KeeperRoute._down_spot", "KeeperRoute._down_side",
 	"KeeperPlayRead.receivers", "KeeperPlayRead.meets", "KeeperPlayRead.meet", "KeeperPlayRead.meet_s",
+	"KeeperPlayRead.seeks", "KeeperPlayRead._lag", "KeeperPlayRead.meet_loaded", "KeeperPlayRead.strike_s",
 	"KeeperCover.target", "KeeperCover.glove_at", "KeeperCover.land_s", "KeeperCover.lean", "KeeperCover.toward",
 	"KeeperCover.fingers", "KeeperPoke.target", "KeeperPoke.reach_s", "KeeperFetch.spot", "KeeperFetch.facing",
 	"KeeperClear.target", "KeeperClear.blade_yaw", "KeeperClear.reach_s",
-	"KeeperPositioning.bodies",
+	"KeeperPositioning.bodies", "KeeperPositioning.opponents",
 	"KeeperController._net", "KeeperController._last_velocity", "KeeperController._velocity_x",
 	"KeeperController._velocity_z", "KeeperController._pending_reaction_back_date",
 ]

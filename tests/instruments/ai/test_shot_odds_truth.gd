@@ -82,8 +82,9 @@ func _inward(spot: Vector3) -> float:
 func _stager_for(spot: Vector3, scenario: int) -> Callable:
 	var feed: float = _feed_distance(scenario)
 	if feed > 0.0:
+		var loaded: bool = scenario == Scenario.FEED_3_ONE_TIMER or scenario == Scenario.FEED_6_ONE_TIMER
 		var passer := Vector3(spot.x + _inward(spot) * feed, 0.0, spot.z)
-		return func() -> Vector3: return _s.stage_feed(spot, passer, FEED_SPEED_M_S)
+		return func() -> Vector3: return _s.stage_feed(spot, passer, FEED_SPEED_M_S, loaded)
 	if scenario == Scenario.DEKE:
 		var across: float = _inward(spot) * DEKE_ACROSS_M
 		return func() -> Vector3: return _s.stage_deke(spot, across)

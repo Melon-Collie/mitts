@@ -636,3 +636,7 @@ here whenever you bump, in the same format.
 #      and a joiner's roster entry (both after the title; the joiner's
 #      carrier flag moves to field 20).
 #      RPC signature changes. Replay FORMAT_VERSION unchanged.
+# v116: the goalie's block carries whether he is committed to a slide across for
+#      a one-timer (KeeperPositioning.crossing) and how much later he reads a
+#      shot released as he goes across (KeeperShotRead._unset_s). An older
+#      build decodes the block out of step; mixed builds must be refused.
