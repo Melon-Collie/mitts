@@ -6,6 +6,8 @@ extends RefCounted
 # when it no longer matches, which is the cue to regenerate
 # (.claude/hooks/generate-shot-field.sh). No class_name (test infra).
 
+const Stager := preload("res://tests/unit/ai/shot_odds_stager.gd")
+
 const SOURCES: Array[String] = [
 	"res://Scenes/Goalie.tscn",
 	"res://Scripts/actors/goalie.gd",
@@ -36,6 +38,9 @@ const GOALIE_PREFIXES: Array[String] = ["goalie_", "goalie_", "keeper_", "keeper
 # rink coordinates) and the puck's size count, so an unrelated rule change does
 # not stale the field.
 const GAME_RULES: String = "res://Scripts/domain/config/game_rules.gd"
+# Feeds (metres across, m/s) whose one-timers' paces stand in for the slapshot's
+# rules and the caps it is struck with, which hold much else.
+const ONE_TIMER_FEEDS: Array[Vector2] = [Vector2(1.5, 12.0), Vector2(3.5, 16.0), Vector2(6.0, 20.0)]
 
 
 static func compute() -> String:
@@ -52,5 +57,9 @@ static func compute() -> String:
 		if line.contains("GOALIE") or line.contains("NET_") or line.begins_with("const GOAL_LINE_Z") \
 				or line.contains("PUCK_COLLISION"):
 			text += line + "\n"
+	var caps := AISkaterCaps.new()
+	for f: Vector2 in ONE_TIMER_FEEDS:
+		text += "%.3f\n" % Stager.one_timer_speed(caps, Vector2(0.0, -1.0), Vector2(f.y, 0.0),
+				f.x / f.y, INF)
 	# A Windows checkout may carry CRLF; the hash must not depend on it.
 	return text.replace("\r", "").md5_text()

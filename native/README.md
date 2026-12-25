@@ -216,10 +216,11 @@ without a built binary, loses performance, never correctness — CI builds it):
 - **Shot-field read** — `AIShotOdds._weigh` (every shot the bots price, on the
   AI worker): the bilinear spot blend, each spot's kernel over its cells and the
   weighted odds in one call. The GDScript builds the field and hands its packed
-  per-cell arrays over once (`attach_native`, re-run when
-  `NativeShotOddsFactory.install` sets the factory from `GameManager._ready`);
-  each query's inputs stay GDScript. The matched cells come back only to the
-  queries that read them (the pick, the xG spread, a deflection). Weights round
+  per-cell arrays to each query's own kernel, again when the goalie tier changes
+  or `NativeShotOddsFactory.install` sets the factory (from
+  `GameManager._ready`). Each query's inputs stay GDScript, as does the settled
+  keeper's grid (`shot_set`), four lookups. The matched cells come back only to
+  the queries that read them (the pick, the xG spread, a deflection). Weights round
   through float as the GDScript's packed arrays do, so the two agree to the bit.
   38 → 5 µs a read; the carrier's carry search 26–28% faster in the zone.
   `tests/unit/ai/test_native_shot_odds_parity.gd`.

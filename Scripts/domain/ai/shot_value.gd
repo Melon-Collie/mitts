@@ -22,14 +22,16 @@ class_name AIShotValue
 
 
 # `stance` is an AIShotOdds.Stance; `keeper_yaw` his rotation_y, NAN when not read;
-# `history` the play the shooter saw before he shot (AIShotOdds.History).
+# `history` the play the shooter saw before he shot (AIShotOdds.History);
+# `pace_m_s` how fast the shot leaves: a slower one gives him longer to get there.
 static func now(release: Vector3, goal: Vector3, keeper_pos: Vector3,
 		keeper_vel_x: float, stance: int, keeper_yaw: float = NAN,
-		history: int = AIShotOdds.History.ANY) -> float:
+		history: int = AIShotOdds.History.ANY,
+		pace_m_s: float = AIBotMechanics.WRISTER_SHOT_SPEED_M_S) -> float:
 	if not AIGoalieModel.is_home(keeper_pos, goal):
 		return AIShotOdds.empty_net(release, goal)
 	return AIShotOdds.shot_now(release, goal, keeper_pos, keeper_vel_x, stance, keeper_yaw,
-			null, history)
+			null, history, pace_m_s)
 
 
 # `now` with the crossing scattering by `spread_rad`: what the xG stat reads, at
@@ -44,8 +46,9 @@ static func now_at_spread(release: Vector3, goal: Vector3, keeper_pos: Vector3,
 			spread_rad, keeper_yaw, query, history)
 
 
-static func set_keeper(release: Vector3, goal: Vector3) -> float:
-	return AIShotOdds.shot_set(release, goal)
+static func set_keeper(release: Vector3, goal: Vector3,
+		pace_m_s: float = AIBotMechanics.WRISTER_SHOT_SPEED_M_S) -> float:
+	return AIShotOdds.shot_set(release, goal, pace_m_s)
 
 
 # `keeper_pos` INF: none replicated, taken square on the passer at his resting

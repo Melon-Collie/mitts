@@ -241,7 +241,8 @@ static func with_rebound(p: float, credit: float) -> float:
 #
 # The keeper is at `keeper_pos` moving across at `keeper_vel_x` in `stance`, an
 # AIShotOdds.Stance, facing `keeper_yaw` (AIShotValue.now); `keeper_pos` INF
-# means square and set on the release (AIShotValue.set_keeper).
+# means square and set on the release (AIShotValue.set_keeper). `shot_speed_m_s`
+# is what both he and the defenders have to get to the puck in.
 # `precomputed_quality` (>= 0) hands in the shot_quality a caller already has
 # for these arguments. `rebound_credit` (>= 0): the odds of reaching the net
 # carry the rebound's second chance (with_rebound) — the carrier's compete,
@@ -272,10 +273,10 @@ static func score_shoot_value(
 		shooter = AIGoalieModel.release_ahead_of_goalie(shooter, attacking_goal, keeper)
 		if quality < 0.0:
 			quality = AIShotValue.now(shooter, attacking_goal, keeper, keeper_vel_x, stance,
-					keeper_yaw, history)
+					keeper_yaw, history, shot_speed_m_s)
 	else:
 		if quality < 0.0:
-			quality = AIShotValue.set_keeper(shooter, attacking_goal)
+			quality = AIShotValue.set_keeper(shooter, attacking_goal, shot_speed_m_s)
 		keeper = AIGoalieModel.goalie_squared_pos(
 				attacking_goal - Vector3(0.0, 0.0, signf(attacking_goal.z)
 						* AIGoalieModel.GOALIE_RESTING_DEPTH_M), attacking_goal, shooter)

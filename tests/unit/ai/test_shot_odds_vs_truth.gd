@@ -7,8 +7,8 @@ extends GutTest
 # generated at, so this is a held-out check of how the field generalises.
 #
 # Truth and model are priced at the same placement scatter
-# (AIShotOdds.REFERENCE_SPREAD_RAD). A settled or deked keeper is a shot_now
-# query on the read at decision time; a feed is a feed query from the passer,
+# (AIShotOdds.REFERENCE_SPREAD_RAD). A settled or deked keeper, or one a wrap
+# pulled off his post, is a shot_now query on the read at decision time; a feed is a feed query from the passer,
 # the keeper as he stood square on him.
 #
 # Three ratchets: mean |model − truth| may not grow, concordance (does it order
@@ -19,6 +19,7 @@ extends GutTest
 const TRUTH_PATH: String = "res://tests/unit/ai/data/shot_odds_truth.txt"
 const GOAL_Z: float = -GameRules.GOAL_LINE_Z
 const FEED_SPEED_M_S: float = 16.0
+const SLOW_PACE_M_S: float = 21.0
 # The truth row's column of FLAT's goal intervals; LOW and HIGH follow.
 const INTERVAL_COLUMN: int = 25
 
@@ -89,7 +90,11 @@ func _truth_at(c: Cell, aim_x: float, loft: int) -> float:
 	return AIShotOdds.interval_odds(c.intervals[AIShotOdds.LOFTS.find(loft)], aim_x, _sigma_m(c))
 
 
-# The cells a bot fires from its own carry: settled, deked, and caught off a feed.
+func _pace(c: Cell) -> float:
+	return SLOW_PACE_M_S if c.scenario == "SET_SLOW" else AIBotMechanics.WRISTER_SHOT_SPEED_M_S
+
+
+# The cells a bot fires from its own carry: all but the one-timers.
 func _fires_from_the_carry(c: Cell) -> bool:
 	return not c.scenario.ends_with("_OT")
 
@@ -107,7 +112,7 @@ func _model(c: Cell) -> float:
 	var feed: float = _feed_distance(c)
 	if feed <= 0.0:
 		return AIShotOdds.shot_now(c.release, goal, _pos(c.keeper), c.keeper.velocity_x,
-				AIShotOdds.stance_of(c.keeper, goal))
+				AIShotOdds.stance_of(c.keeper, goal), NAN, null, AIShotOdds.History.ANY, _pace(c))
 	var inward: float = -signf(c.spot.x) if absf(c.spot.x) > 0.1 else 1.0
 	var passer := Vector3(c.spot.x + inward * feed, 0.0, c.spot.z)
 	return AIShotOdds.feed(passer, c.spot, FEED_SPEED_M_S, goal, _pos(c.pre_keeper),
@@ -161,7 +166,8 @@ func test_the_shot_field_against_the_measured_odds() -> void:
 			continue
 		AIShotOdds.pick_shot_now(c.release, Vector3(0.0, 0.0, GOAL_Z), _pos(c.keeper),
 				c.keeper.velocity_x,
-				AIShotOdds.stance_of(c.keeper, Vector3(0.0, 0.0, GOAL_Z)), pick)
+				AIShotOdds.stance_of(c.keeper, Vector3(0.0, 0.0, GOAL_Z)), pick, NAN, null,
+				AIShotOdds.History.ANY, _pace(c))
 		best_sum += _truth(c)
 		if pick.aim.is_finite():
 			pick_sum += _truth_at(c, pick.aim.x, pick.loft)

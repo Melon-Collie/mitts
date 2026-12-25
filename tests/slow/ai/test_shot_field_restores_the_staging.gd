@@ -1,13 +1,14 @@
 extends GutTest
 
-# An open set fires every shot from the staging's world restored
-# (shot_odds_stager.gd), not re-staged: it must measure what re-staging before
-# every shot does, or the shot field depends on the shortcut. Representative
+# An open set charges once and fires every shot from the world that left restored
+# (shot_odds_stager.gd), not re-staged: it must measure what re-staging and
+# charging before every shot does, or the shot field depends on the shortcut. Representative
 # cells (a set keeper, feeds caught and one-timed, decoys, a wrap, drives) are
 # measured both ways.
 
 const Stager := preload("res://tests/unit/ai/shot_odds_stager.gd")
 const GOAL_Z: float = -GameRules.GOAL_LINE_Z
+const PACES: Array[float] = [Stager.SHOT_SPEED, Stager.SHOT_SPEED * 0.55]
 
 var _s: RefCounted = null
 
@@ -51,10 +52,17 @@ func _cells() -> Array:
 	]
 
 
+func _measure(cell: Array) -> String:
+	var out: String = ""
+	for pace_set: PackedStringArray in _s.open_sets(cell[1], cell[2], cell[3], cell[4], PACES):
+		out += "|".join(pace_set) + "\n"
+	return out
+
+
 func test_restored_shots_measure_what_restaged_ones_do() -> void:
 	for cell: Array in _cells():
 		_s.restage_every_shot = true
-		var restaged: String = "|".join(_s.open_set(cell[1], cell[2], cell[3], cell[4]))
+		var restaged: String = _measure(cell)
 		_s.restage_every_shot = false
-		var restored: String = "|".join(_s.open_set(cell[1], cell[2], cell[3], cell[4]))
+		var restored: String = _measure(cell)
 		assert_eq(restored, restaged, "%s: restored as re-staged" % cell[0])

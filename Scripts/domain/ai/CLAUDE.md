@@ -1419,9 +1419,11 @@ shot on arrival reads his stance by) — lives
 on `AIGoalieModel`, read from his own
 code (`KeeperPositioning`, `KeeperFootwork`, `KeeperDrop`, his gear), with the
 leg read synced from the match's profile by `set_goalie_profile`.
-`test_ai_goalie_model_mirrors.gd` holds each one against him. The shot field
-itself is measured against the Hard goalie only, so against a lower tier the
-bots price shots as if the net were Hard's; per-tier fields are the planned fix.
+`test_ai_goalie_model_mirrors.gd` holds each one against him. The shot field is
+measured against each tier's goalie, and the bots read the one in net
+(`AIShotOdds.use_tier`, called wherever `set_goalie_profile` is). The rebound,
+screen and tip fields are still measured against Hard alone. Any memo of a
+goalie half is keyed by the tier too (`AIShotOdds.tier`).
 
 ---
 
@@ -1499,7 +1501,9 @@ reaches back into what remains.
   that file alone. It answers the odds of scoring on today's
   goalie, read from `AIShotOdds`: the live keeper's open set,
   measured cell by cell (release spot × how he was beaten or set) and generated
-  into `generated/shot_field_data.gd` (`docs/shot-currency-plan.md`). A goalie
+  into one table a tier under `generated/` (`AIShotOdds.FIELD_PATHS`, unpacked by
+  `AIShotField`; `docs/shot-currency-plan.md`). The Easy and Normal tables measure
+  feeds at one pass speed where Hard's has three. A goalie
   change is a regeneration (`.claude/hooks/generate-shot-field.sh`;
   `test_shot_field_is_current.gd` fails until it is run), never an edit here.
   - **Every measured carrier skated in** (`shot_odds_stager.gd`), so "set" is a
@@ -1536,9 +1540,11 @@ reaches back into what remains.
     inside it he is set there, outside it the puck has been pulled off the
     line and he is leaving, and blending the two priced a shot into a set seal
     off the pull-out cells a row out. A keeper "square and set" on the
-    release (`AIShotValue.set_keeper`) is read from the SET cells alone,
-    because a feed cell can show the same visible keeper and a different
-    outcome. A pass is priced from the passer, the keeper square on him, at the
+    release (`AIShotValue.set_keeper`) is read from his own grid alone, half a
+    metre across (`AIShotField.set_odds`), because a feed cell can show the same
+    visible keeper and a different outcome, and because what he gives up set
+    changes faster than the release spots are apart: on his feet he leaves the
+    low five-hole, and once he goes down for a puck in tight he does not. A pass is priced from the passer, the keeper square on him, at the
     feed's travel and flight. Every measured feed crosses him, the least of
     them asking 0.02 to 0.4 m of travel by spot; a pass that asks less keeps
     that share of the measured odds and is otherwise a shot at him set on the
@@ -1547,6 +1553,17 @@ reaches back into what remains.
     it scores 2 of 72 aims against 30 off a feed from 3 m across). With him
     out of it (`AIGoalieModel.is_home`: past `GOALIE_HOME_M`, or behind his goal
     line playing the puck) the net is empty.
+  - **A keeper unlike every one measured at a spot** is read off all its cells,
+    each by how much worse its worst axis is than the least unlike one's
+    (`AIShotOdds._weigh_spot`), and the spot yields to its neighbours. Never the
+    single nearest cell, and never by the axes summed: a keeper turned away from
+    the shot then stands in for a square one because he is near on the rest.
+  - **The shot's pace is part of the price.** A charged release within 9.5 m is
+    measured at three paces (`AIShotFieldData.PACES`) and read between the two
+    either side of its own, so a quick short-loaded shot is worth less than a
+    full one from the same spot; farther out a slower one reads as the full one.
+    A one-timer is measured at the pace its swing and its feed give it
+    (`SlapperRules.one_timer_contact`), so it has the one.
   - **Odds are at one placement scatter** (`REFERENCE_SPREAD_RAD`): a property
     of the chance, not the shooter (a wobblier tier misses more of the same
     shots). It is an angle, so along the goal line it widens with the range
@@ -1588,7 +1605,10 @@ reaches back into what remains.
     cells with their holes in different places then promise a shot no aim
     makes.
   - **A shot now is read against the play the shooter saw** (`AIShotOdds.History`:
-    carried in, fed, round the net), weighing only cells of that history. Keepers
+    carried in, carried straight in, fed, round the net), weighing only cells of
+    that history. Straight in is a carry with no cut across the keeper in the
+    last deke's time (`AIRoleCarrier._shot_history`): it leaves out the dekes
+    whose keeper ends up looking like the settled one but concedes more. Keepers
     who look alike in position and stance concede differently by how the play
     got there; the history is the bot's perception of it, never a gate, so a
     history no matching cell shares reads every cell

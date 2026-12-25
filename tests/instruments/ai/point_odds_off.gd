@@ -7,41 +7,40 @@ extends RefCounted
 
 const POINT_FWD_M: float = 15.0
 
-static var _saved_odds: PackedFloat32Array
-static var _saved_aim: PackedFloat32Array
-static var _saved_edge_count: PackedInt32Array
+static var _saved: Dictionary = {}
 
 
 static func apply() -> void:
 	AIShotOdds.prepare()
-	_saved_odds = AIShotOdds._odds.duplicate()
-	_saved_aim = AIShotOdds._aim_odds.duplicate()
-	_saved_edge_count = AIShotOdds._edge_count.duplicate()
-	var odds: PackedFloat32Array = AIShotOdds._odds.duplicate()
-	var aim: PackedFloat32Array = AIShotOdds._aim_odds.duplicate()
-	var edge_count: PackedInt32Array = AIShotOdds._edge_count.duplicate()
+	var field: AIShotField = AIShotOdds._field()
+	_saved = {"odds": field.odds.duplicate(), "aim_odds": field.aim_odds.duplicate(),
+			"edge_count": field.edge_count.duplicate(), "set_odds": field.set_odds.duplicate()}
 	var lofts: int = AIShotOdds.LOFTS.size()
-	var per_cell: int = AIShotOdds._aims_per_cell
-	for c: int in AIShotFieldData.ROWS.size():
-		if float(AIShotFieldData.ROWS[c].split("\t")[2]) < POINT_FWD_M:
-			continue
-		odds[c] = 0.0
-		for i: int in per_cell:
-			aim[c * per_cell + i] = 0.0
-		for li: int in lofts:
-			edge_count[c * lofts + li] = 0
-	AIShotOdds._odds = odds
-	AIShotOdds._aim_odds = aim
-	AIShotOdds._edge_count = edge_count
+	for p: int in AIShotFieldData.PACES.size():
+		for c: int in field.cells:
+			if float(field.rows[c].get_slice("\t", 2)) < POINT_FWD_M:
+				continue
+			var at: int = p * field.cells + c
+			field.odds[at] = 0.0
+			for i: int in field.aims_per_cell:
+				field.aim_odds[at * field.aims_per_cell + i] = 0.0
+			for li: int in lofts:
+				field.edge_count[at * lofts + li] = 0
+		for fi: int in AIShotFieldData.SET_FWD.size():
+			if AIShotFieldData.SET_FWD[fi] < POINT_FWD_M:
+				continue
+			for xi: int in field.set_columns:
+				var spot: int = (p * AIShotFieldData.SET_FWD.size() + fi) * field.set_columns + xi
+				field.set_odds[spot] = minf(field.set_odds[spot], 0.0)
+	AIShotOdds.attach_native()
 	AIPossessionValue._shared.clear()
 
 
 static func restore() -> void:
-	if _saved_odds.is_empty():
+	if _saved.is_empty():
 		return
-	AIShotOdds._odds = _saved_odds
-	AIShotOdds._aim_odds = _saved_aim
-	AIShotOdds._edge_count = _saved_edge_count
-	_saved_odds = PackedFloat32Array()
-	_saved_aim = PackedFloat32Array()
+	for f: String in _saved:
+		AIShotOdds._field().set(f, _saved[f])
+	_saved = {}
+	AIShotOdds.attach_native()
 	AIPossessionValue._shared.clear()

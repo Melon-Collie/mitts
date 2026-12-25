@@ -1651,6 +1651,7 @@ func on_host_started() -> void:
 	# Sync the bots' shot model to the tier — otherwise they score their shots
 	# against a Hard goalie's reads and pass up looks that beat a weaker one.
 	AIGoalieModel.set_goalie_profile(goalie_skill_profile)
+	AIShotOdds.use_tier(goalie_skill_profile.tier)
 	# Arm the host AI timings for this match. Reset as well as enable: the probe
 	# is static and survives between matches, so a previous match's session
 	# maximum would otherwise be reported as this one's.
@@ -6008,6 +6009,7 @@ func refresh_freeplay_goalie_difficulty() -> void:
 		return
 	goalie_skill_profile = GoalieSkillProfile.for_difficulty(PlayerPrefs.freeplay_goalie_difficulty)
 	AIGoalieModel.set_goalie_profile(goalie_skill_profile)
+	AIShotOdds.use_tier(goalie_skill_profile.tier)
 	for gc: GoalieController in goalie_controllers:
 		gc.apply_skill_profile(goalie_skill_profile)
 
