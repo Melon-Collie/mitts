@@ -26,6 +26,7 @@ var _votes: HudRematchVotes = HudRematchVotes.new()
 var _game_over_popup: GameOverPopup = null
 var _post_game_analytics: PostGameAnalytics = null
 var _goal_gif_picker: GoalGifPicker = null
+var _indicators: OffScreenPlayerIndicators = null
 var _intermission_overlay: IntermissionOverlay = null
 var _matchup_overlay: MatchupIntroOverlay = null
 var _pause_menu: PauseMenu = null
@@ -96,6 +97,7 @@ func _ready() -> void:
 	_game_over_popup.free_play_pressed.connect(_on_game_over_free_play)
 	_game_over_popup.exit_pressed.connect(_on_game_over_exit)
 	_game_over_popup.analytics_pressed.connect(_on_game_over_analytics)
+	_game_over_popup.ui_hidden.connect(func(hidden: bool) -> void: _scale_root.visible = not hidden)
 	add_child(_game_over_popup)
 	_post_game_analytics = PostGameAnalytics.new()
 	# Controller: the analytics reader covers the game-over screen, so focus is
@@ -103,7 +105,6 @@ func _ready() -> void:
 	_post_game_analytics.set_focus_background(_game_over_popup.focus_root())
 	add_child(_post_game_analytics)
 	_goal_gif_picker = GoalGifPicker.new()
-	_goal_gif_picker.set_focus_background(_game_over_popup.focus_root())
 	_goal_gif_picker.goal_picked.connect(_on_goal_gif_picked)
 	add_child(_goal_gif_picker)
 	_game_over_popup.save_goal_pressed.connect(_on_game_over_save_goal)
@@ -375,8 +376,8 @@ func _apply_spectator_chrome() -> void:
 		_pause_menu.apply_spectator_chrome(is_spec)
 
 func _build_offscreen_indicators() -> void:
-	var indicators := OffScreenPlayerIndicators.new()
-	add_child(indicators)
+	_indicators = OffScreenPlayerIndicators.new()
+	add_child(_indicators)
 
 # Top-down rink minimap, bottom-left corner. Lives under _scale_root so it honors
 # the HUD-scale pref and anchors to the true screen corner; it self-gates on
@@ -882,9 +883,11 @@ func _personal_result() -> GameOverSummary.Personal:
 			else GameOverSummary.Personal.DEFEAT
 
 
-# The in-play chrome the game-over screen would otherwise sit among: the minimap
-# and the event feed.
+# The in-play chrome the game-over screen would otherwise sit among: the minimap,
+# the event feed and the arrows to players off screen.
 func _set_play_chrome_visible(shown: bool) -> void:
+	if _indicators != null:
+		_indicators.visible = shown
 	if _minimap != null:
 		_minimap.visible = shown
 	if _toast_stack != null:
@@ -1001,7 +1004,8 @@ func _on_game_over_analytics() -> void:
 
 # Lists the match's goals to save as GIFs, over the game-over screen.
 func _on_game_over_save_goal() -> void:
-	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif())
+	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif(),
+			_game_over_popup.focus_root())
 
 
 func _on_goal_gif_picked(index: int) -> void:

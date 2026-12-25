@@ -118,4 +118,4 @@ func _show_analytics(game: CareerGame, events: Array[ShotEvent]) -> void:
 		_analytics.set_focus_background(_screen)
 		_screen.add_child(_analytics)
 	_analytics.present_history(events, game.score[0], game.score[1],
-			tr(&"CAREER_ANALYTICS_LABEL") % game.date, game.inks(), game.box_score)
+			tr(&"CAREER_ANALYTICS_LABEL") % game.date, game.clubs, game.box_score)

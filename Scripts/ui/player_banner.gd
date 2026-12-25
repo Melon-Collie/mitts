@@ -55,11 +55,13 @@ func show_player(draft: PlayerDraft, more: String = "") -> void:
 	_detail.text = who if more.is_empty() else "%s   |   %s" % [who, more]
 
 
-# For a screen that is not about the player.
-func show_title(club: int, title: String) -> void:
+# For a screen that is not about the player. `note` is a line under the title.
+func show_title(club: int, title: String, note: String = "") -> void:
 	set_club(club)
 	_number.hide()
-	_detail.hide()
+	_detail.visible = not note.is_empty()
+	_detail.text = note
+	_detail.add_theme_color_override(&"font_color", ink())
 	_name.text = title.to_upper()
 	_name.add_theme_font_size_override(&"font_size", _TITLE_PX)
 	_name.add_theme_color_override(&"font_color", ink())

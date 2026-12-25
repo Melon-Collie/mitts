@@ -12,7 +12,6 @@ PING_ACK,On it!,¡Voy!
 STAR_FIRST,1ST STAR,1.ª ESTRELLA
 STAR_SECOND,2ND STAR,2.ª ESTRELLA
 STAR_THIRD,3RD STAR,3.ª ESTRELLA
-STARS_OF_THE_GAME,★  STARS OF THE GAME  ★,★  ESTRELLAS DEL PARTIDO  ★
 TUTORIAL_MOVEMENT,Movement,Movimiento
 TUTORIAL_STICK_BASICS,Stick Basics,Manejo del Stick
 TUTORIAL_SHOOTING,Shooting,Tiro
@@ -265,6 +264,15 @@ TAPE_ICINGS,Icings,Despejes prohibidos
 TAPE_PIM,Penalty minutes,Minutos de penalización
 TAPE_POWER_PLAYS,Power plays,Superioridades
 TAPE_PP_GOALS,Power-play goals,Goles en superioridad
+ANALYTICS_SUMMARY,%d shot attempts,%d intentos de tiro
+ANALYTICS_SUMMARY_LABEL,%d shot attempts · %s,%d intentos de tiro · %s
+ANALYTICS_SHOT_MAP,Shot map,Mapa de tiros
+ANALYTICS_DOT_SIZE,A bigger dot is a better chance,Un punto más grande es una mejor ocasión
+ANALYTICS_GOAL,Goal,Gol
+ANALYTICS_ON_GOAL,On goal,A puerta
+ANALYTICS_MISSED,Missed,Fuera
+ANALYTICS_BLOCKED,Blocked,Bloqueado
+ANALYTICS_DONE,Done,Listo
 TAPE_TITLE,Tale of the tape,Cara a cara
 TAPE_GOALS,Goals,Goles
 TAPE_SHOTS_ON_GOAL,Shots on goal,Tiros a puerta
@@ -338,13 +346,12 @@ GAME_OVER_VOTE_TALLY_LOBBY,%d / %d voted · returning to lobby,%d / %d han votad
 GAME_OVER_SAVE_GOAL,Save Goal GIF,Guardar GIF de gol
 GAME_OVER_VICTORY,VICTORY,VICTORIA
 GAME_OVER_DEFEAT,DEFEAT,DERROTA
-GAME_OVER_WATCH_REPLAYS,Watch Replays,Ver repeticiones
-GAME_OVER_SHOW_RESULTS,Show Results,Ver resultados
+GAME_OVER_HIDE_UI,Hide UI,Ocultar interfaz
+GAME_OVER_SHOW_UI,Show UI,Mostrar interfaz
 GOAL_PICKER_TITLE,SAVE A GOAL,GUARDAR UN GOL
 GOAL_PICKER_HINT,The goal replays behind this screen while its GIF saves.,El gol se repite detrás de esta pantalla mientras se guarda su GIF.
-GOAL_PICKER_ROW,%s · %s,%s · %s
-GOAL_PICKER_ROW_ASSISTS,%s · %s  (ASST: %s),%s · %s  (ASIST.: %s)
-GOAL_PICKER_CLOSE,Close,Cerrar
+GOAL_PICKER_ASSISTS,Assists: %s,Asistencias: %s
+GOAL_PICKER_UNASSISTED,Unassisted,Sin asistencia
 HINT_TAB_BOX_SCORE,TAB · BOX SCORE,TAB · ESTADÍSTICAS
 INTERMISSION_GOAL_TAG,GOAL,GOL
 INTERMISSION_ASSIST_LINE,ASST: %s,ASIST.: %s

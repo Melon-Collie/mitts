@@ -31,6 +31,8 @@ func _final(stars: int) -> GameOverSummary:
 		var record: PlayerRecord = _record(i, 0)
 		summary.star_names.append(record.player_name)
 		summary.star_clubs.append(_HOME)
+		summary.star_lines.append("")
+		summary.star_titles.append("")
 		summary.star_looks.append(record.look())
 		summary.star_sides.append(0)
 		summary.star_goalies.append(false)
@@ -97,7 +99,7 @@ func test_each_star_stands_over_his_card() -> void:
 		popup.present(_final(stars))
 		await wait_process_frames(2)
 		var stage: FigureStage = popup.get("_star_stage")
-		var cards: Array[Control] = popup.get("_star_rows")
+		var cards: Array[StarCard] = popup.get("_star_cards")
 		var xs: Array = (stage.get("_waiting") as Array).map(func(spot: Dictionary) -> float:
 			return stage.global_position.x + (spot["x_px"] as float))
 		assert_eq(xs.size(), stars)
@@ -113,6 +115,63 @@ func test_the_podium_empties_with_the_screen() -> void:
 	popup.present(_final(3))
 	popup.hide_popup()
 	assert_eq(_stage_of(popup).figure_count(), 0)
+
+
+func test_the_result_is_worded_for_the_player() -> void:
+	var banner := GameOverBanner.new()
+	add_child_autofree(banner)
+	var summary: GameOverSummary = _final(1)
+	summary.home_score = 4
+	summary.away_score = 1
+	summary.result_text = "CLUB WINS"
+	var headline: Label = banner.get("_headline") as Label
+	for personal: GameOverSummary.Personal in [GameOverSummary.Personal.NONE,
+			GameOverSummary.Personal.VICTORY, GameOverSummary.Personal.DEFEAT]:
+		summary.personal = personal
+		banner.show_result(summary)
+		var won: bool = personal == GameOverSummary.Personal.VICTORY
+		var lost: bool = personal == GameOverSummary.Personal.DEFEAT
+		assert_eq((banner.get("_gold_edge") as Control).visible, won)
+		assert_eq((banner.get("_shade") as Control).visible, lost)
+		if won:
+			assert_eq(headline.text, tr(&"GAME_OVER_VICTORY"))
+		elif lost:
+			assert_eq(headline.text, tr(&"GAME_OVER_DEFEAT"))
+		else:
+			assert_eq(headline.text, "CLUB WINS")
+	summary.away_score = 4
+	banner.show_result(summary)
+	assert_false((banner.get("_ground") as Control).visible, "nobody's colors for a tie")
+
+
+func test_hiding_the_ui_leaves_only_the_way_back() -> void:
+	var popup := GameOverPopup.new()
+	add_child_autofree(popup)
+	watch_signals(popup)
+	popup.present(_final(3))
+	popup.call("_hide_ui")
+	assert_signal_emitted_with_parameters(popup, "ui_hidden", [true])
+	await wait_seconds(0.5)
+	for graphic: Control in popup.call("_graphics"):
+		assert_false(graphic.visible)
+	assert_true((popup.get("_show_btn") as Button).visible)
+	var press := InputEventAction.new()
+	press.action = &"ui_cancel"
+	press.pressed = true
+	get_viewport().push_input(press)
+	assert_signal_emitted_with_parameters(popup, "ui_hidden", [false])
+	assert_true((popup.get("_banner") as Control).visible)
+	assert_false((popup.get("_show_btn") as Button).visible)
+
+
+func test_a_rematch_from_a_hidden_screen_gives_the_hud_back() -> void:
+	var popup := GameOverPopup.new()
+	add_child_autofree(popup)
+	popup.present(_final(1))
+	popup.call("_hide_ui")
+	watch_signals(popup)
+	popup.hide_popup()
+	assert_signal_emitted_with_parameters(popup, "ui_hidden", [false])
 
 
 func test_a_figure_comes_on_when_its_turn_comes() -> void:

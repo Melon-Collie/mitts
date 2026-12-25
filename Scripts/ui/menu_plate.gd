@@ -12,6 +12,8 @@ const _RIGHT_PX: float = 22.0
 const _STEP_PX: float = 10.0
 const _STRIPE_PX: float = 8.0
 const _MARK_PX: float = 44.0
+# Wide enough that the names line up whatever letters the marks are.
+const _MARK_LETTER_PX: float = 25.0
 
 var _bar: ColorRect = null
 var _row: HBoxContainer = null
@@ -40,7 +42,7 @@ func _init(mark: String, title: String, line: String = "", note: String = "") ->
 	add_child(_row)
 	if not mark.is_empty():
 		var mark_label: Label = _quiet_label(44, MenuStyle.DISPLAY_FONT, mark)
-		mark_label.custom_minimum_size.x = _MARK_PX
+		mark_label.custom_minimum_size.x = maxf(_MARK_PX, _MARK_LETTER_PX * mark.length())
 		_row.add_child(mark_label)
 	var lettering: VBoxContainer = LobbyRosterRow.column()
 	lettering.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -54,6 +56,13 @@ func _init(mark: String, title: String, line: String = "", note: String = "") ->
 		lettering.add_child(_quiet_label(15, MenuStyle.UI_FONT, line))
 	if not note.is_empty():
 		_row.add_child(_quiet_label(15, MenuStyle.NAME_FONT, note))
+
+
+# A club's crest at the right end.
+func add_crest(club: int, side_px: float) -> void:
+	var crest := ClubCrest.new(side_px, club)
+	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_row.add_child(crest)
 
 
 func _build_bar() -> void:

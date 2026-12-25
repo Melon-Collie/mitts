@@ -5,8 +5,7 @@ extends RefCounted
 # local .mreplay's header and footer, or both. The replay fills in what the
 # backend does not keep: the clubs, the bots and which row was yours.
 
-# The two sides of a game whose clubs nothing recorded. Matches
-# PostGameAnalytics' own defaults.
+# The two sides of a game whose clubs nothing recorded.
 const NEUTRAL: Array[Color] = [Color(0.85, 0.35, 0.15), Color(0.22, 0.53, 0.90)]
 
 # "YYYY-MM-DD HH:MM", or empty.

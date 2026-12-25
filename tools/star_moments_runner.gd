@@ -12,7 +12,8 @@ const BACKDROP := Color(0.55, 0.60, 0.68)
 # Past every entrance: the last star is up inside this.
 const SETTLE_S: float = 3.2
 
-const SHOTS: Array[String] = ["lineup3", "lineup5", "stars", "stars_one", "poses"]
+const SHOTS: Array[String] = ["lineup3", "lineup5", "stars", "stars_one", "defeat", "cup",
+		"spectator", "poses"]
 const STAR_POSES: Array[int] = [FigurePoses.Pose.SALUTE, FigurePoses.Pose.ARMS_WIDE,
 		FigurePoses.Pose.SALUTE]
 const NAMES: Array[String] = ["Player", "Ferro", "Vasko", "Dahl", "Kovac",
@@ -45,6 +46,15 @@ func begin(args: PackedStringArray) -> void:
 				screen = _poses()
 			"stars_one":
 				screen = _stars(1)
+			"defeat":
+				screen = _stars(3, GameOverSummary.Personal.DEFEAT)
+			"cup":
+				screen = _stars(3)
+				(screen as GameOverPopup).set_tournament(true,
+						TournamentCopy.t(&"TOURNAMENT_CHAMPIONS"), HOME)
+			"spectator":
+				screen = _stars(3, GameOverSummary.Personal.NONE)
+				(screen as GameOverPopup).set_spectator(true)
 			_:
 				push_warning("unknown shot: %s (have %s)" % [shot, ", ".join(SHOTS)])
 				continue
@@ -110,7 +120,8 @@ func _poses() -> CanvasLayer:
 	return layer
 
 
-func _stars(count: int) -> CanvasLayer:
+func _stars(count: int,
+		personal: GameOverSummary.Personal = GameOverSummary.Personal.VICTORY) -> CanvasLayer:
 	var popup := GameOverPopup.new()
 	add_child(popup)
 	var summary := GameOverSummary.new()
@@ -119,14 +130,14 @@ func _stars(count: int) -> CanvasLayer:
 	summary.home_club = HOME
 	summary.away_club = AWAY
 	summary.result_text = "%s WINS" % TeamColorRegistry.get_preset_name(HOME).to_upper()
-	summary.personal = GameOverSummary.Personal.VICTORY
+	summary.personal = personal
 	for i: int in count:
 		var side: int = 1 if i == 1 else 0
 		var record: PlayerRecord = _record(i, _team(side), i)
 		record.pose_code = FigurePoses.pack(FigurePoses.DEFAULT_LINEUP, STAR_POSES[i])
 		summary.star_names.append(record.player_name)
 		summary.star_lines.append("2G · 1A" if i != 2 else "28 SAVES")
-		summary.star_titles.append("")
+		summary.star_titles.append("Sniper" if i == 0 else "")
 		summary.star_clubs.append(HOME if side == 0 else AWAY)
 		summary.star_looks.append(record.look())
 		summary.star_sides.append(side)

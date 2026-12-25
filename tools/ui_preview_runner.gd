@@ -84,7 +84,8 @@ const _SHOTS: Array[Dictionary] = [
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
 	{"name": "game_over_match", "stage": _STAGE_MATCH, "open": "_open_game_over"},
-	{"name": "game_over_watch_replays", "stage": _STAGE_MATCH, "open": "_open_watch_replays"},
+	{"name": "game_over_goal_picker", "stage": _STAGE_MATCH, "open": "_open_goal_picker"},
+	{"name": "game_over_ui_hidden", "stage": _STAGE_MATCH, "open": "_open_ui_hidden"},
 	{"name": "matchup_intro_match", "stage": _STAGE_MATCH, "open": "_open_matchup_intro"},
 ]
 
@@ -349,6 +350,11 @@ func _overlay_open() -> bool:
 			for node: Node in get_tree().current_scene.find_children("*", "CanvasLayer", true, false):
 				if node is MenuModal and (node as MenuModal).visible:
 					return true
+		_STAGE_MATCH:
+			# The game-over screen under it stays: Escape does not close that one.
+			var picker: GoalGifPicker = _find(get_tree().current_scene,
+					GoalGifPicker) as GoalGifPicker
+			return picker != null and picker.visible
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -477,21 +483,37 @@ func _stage_star_lines() -> void:
 		record.stats.hits = line[3]
 
 
-# The game-over screen with its bands faded off the reel, as Watch Replays
-# leaves it. Follows game_over_match, which put the screen up.
-func _open_watch_replays() -> void:
+# Save a Goal over the game-over screen game_over_match put up, with made-up goals.
+func _open_goal_picker() -> void:
+	var scene: Node = get_tree().current_scene
+	var popup: GameOverPopup = _find(scene, GameOverPopup) as GameOverPopup
+	var picker: GoalGifPicker = _find(scene, GoalGifPicker) as GoalGifPicker
+	if popup == null or picker == null:
+		_fail("no game-over screen to pick a goal over")
+		return
+	var clips: Array[Dictionary] = [
+		{"period": 1, "scorer_name": "Ferro", "scoring_team_id": 1, "assist1_name": "Vasko",
+				"assist2_name": "Lindqvist"},
+		{"period": 2, "scorer_name": "Player", "scoring_team_id": 0},
+		{"period": 3, "scorer_name": "Vasko", "scoring_team_id": 1, "assist1_name": "Ferro"},
+	]
+	picker.present(clips, true, popup.focus_root())
+
+
+# The game-over screen after Hide UI. Follows game_over_match, which put the screen up.
+func _open_ui_hidden() -> void:
 	var tree: SceneTree = get_tree()
 	var popup: GameOverPopup = _find(tree.current_scene, GameOverPopup) as GameOverPopup
 	if popup == null or not popup.visible:
-		_fail("no game-over screen up to watch the replays behind")
+		_fail("no game-over screen up to hide")
 		return
-	_invoke(popup, "_hide_bands")
+	_invoke(popup, "_hide_ui")
 	var waited: int = 0
-	while _tween_running(popup, "_bands_tween"):
+	while _tween_running(popup, "_hide_tween"):
 		await tree.process_frame
 		waited += 1
 		if waited > _MATCH_START_TIMEOUT_FRAMES:
-			_fail("the bands never faded off")
+			_fail("the UI never faded off")
 			return
 
 
@@ -877,16 +899,15 @@ func _open_post_game_analytics() -> void:
 		{"team_id": 1, "hits": 13, "takeaways": 3, "giveaways": 8,
 				"faceoff_wins": 8, "faceoff_losses": 11},
 	]
-	screen.present_history(events, -1, -1, "preview game", _hardest_team_inks(), box)
+	screen.present_history(events, -1, -1, "preview game", _hardest_clubs(), box)
 
 
-# The two teams whose primaries read worst on the panel, in the inks the screen
-# gets for them — the case its contrast has to survive.
-func _hardest_team_inks() -> Array[Color]:
+# The two teams whose primaries read worst on the panel: the case the screen's
+# contrast has to survive.
+func _hardest_clubs() -> Array[int]:
 	var surface: Color = MenuStyle.BROADCAST_BG
 	var slots: Array[int] = TeamColorRegistry.get_all_slots()
 	slots.sort_custom(func(a: int, b: int) -> bool:
 		return TeamColorRegistry.contrast_ratio(TeamColorRegistry.get_preset(a).primary, surface) \
 				< TeamColorRegistry.contrast_ratio(TeamColorRegistry.get_preset(b).primary, surface))
-	var pair: Dictionary = TeamColorRegistry.get_score_ink_pair(slots[0], slots[1], surface)
-	return [pair.home, pair.away]
+	return [slots[0], slots[1]]

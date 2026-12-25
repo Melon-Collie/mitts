@@ -256,6 +256,14 @@ Two consequences that look contradictory and are not:
 its own `_process`, so the camera has to move first or a fast pan drifts the aim
 point behind the view.
 
+## After the game
+
+`GameOverPopup` is the result (`GameOverBanner`), the stars (a `StarCard` under
+each figure) and the actions, over the reel. Hide UI fades all of it, and through
+`ui_hidden` the HUD's own panels, leaving a Show UI button that fades out too
+until something is touched. Escape shows the UI again before it opens the pause
+menu. `PostGameAnalytics` and `GoalGifPicker` open over it.
+
 ## Players shown as themselves
 
 Two seams put players on the screen as figures rather than names:

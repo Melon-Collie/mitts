@@ -287,13 +287,17 @@ func test_a_sessions_first_lobby_carries_no_bots() -> void:
 
 # ── GameOverPopup ────────────────────────────────────────────────────────────
 
+func _banner_part(popup: GameOverPopup, part: String) -> Control:
+	return (popup.get("_banner") as GameOverBanner).get(part) as Control
+
+
 func test_a_tournament_game_has_no_rematch() -> void:
 	var popup := GameOverPopup.new()
 	add_child_autofree(popup)
 	var rematch: Button = popup.get("_rematch_btn") as Button
 	var lobby: Button = popup.get("_lobby_btn") as Button
-	var outcome: Label = popup.get("_tournament_label") as Label
-	var outcome_row: Control = popup.get("_tournament_row") as Control
+	var outcome: Label = _banner_part(popup, "_outcome_label") as Label
+	var outcome_row: Control = _banner_part(popup, "_outcome") as Control
 	assert_true(rematch.visible)
 	assert_false(outcome_row.visible)
 
@@ -305,7 +309,7 @@ func test_a_tournament_game_has_no_rematch() -> void:
 	assert_false(rematch.visible)
 	assert_true(outcome_row.visible)
 	assert_eq(outcome.text, "Advance to the Semifinal")
-	assert_false((popup.get("_cup_crest") as Control).visible, "an ordinary round has no crest")
+	assert_false(_banner_part(popup, "_cup").visible, "an ordinary round has no cup")
 	# Without a rematch, Continue is the card's lead action, lettered in capitals.
 	assert_eq(lobby.text, tr(&"GAME_OVER_CONTINUE").to_upper())
 	var votes: Dictionary[int, int] = {}
@@ -318,18 +322,16 @@ func test_a_tournament_game_has_no_rematch() -> void:
 	assert_eq(lobby.text, tr(&"GAME_OVER_RETURN_LOBBY"))
 
 
-func test_winning_the_cup_shows_the_clubs_crest_in_gold() -> void:
+func test_winning_the_cup_shows_it_in_gold() -> void:
 	var popup := GameOverPopup.new()
 	add_child_autofree(popup)
-	var crest: ClubCrest = popup.get("_cup_crest") as ClubCrest
-	var outcome: Label = popup.get("_tournament_label") as Label
+	var cup: Control = _banner_part(popup, "_cup")
+	var outcome: Label = _banner_part(popup, "_outcome_label") as Label
 	popup.set_tournament(true, "Champions", _PLAYER_CLUB)
-	assert_true(crest.visible)
-	assert_eq(outcome.text, "CHAMPIONS", "lettered like the headline it sits under")
-	assert_eq(crest.get("_club"), _PLAYER_CLUB)
+	assert_true(cup.visible)
 	assert_eq(outcome.get_theme_color("font_color"), MenuStyle.GOLD)
 	popup.set_tournament(true, "Eliminated")
-	assert_false(crest.visible, "the next tournament game starts plain")
+	assert_false(cup.visible, "the next tournament game starts plain")
 	assert_ne(outcome.get_theme_color("font_color"), MenuStyle.GOLD)
 
 
