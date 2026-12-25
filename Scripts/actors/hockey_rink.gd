@@ -255,6 +255,7 @@ var _ring_field: IceRingField = null
 var _puck_marks: BoardPuckMarks = null
 var _board_check_vfx: BoardCheckVFX = null
 var _resurfacer_door: ResurfacerDoor = null
+var _resurfacer: IceResurfacer = null
 # The glass band's loop and each station's place among its panes (glass_pane_uvs).
 var _glass_positions := PackedVector2Array()
 var _glass_pane_uvs := PackedVector2Array()
@@ -268,9 +269,11 @@ func _ready() -> void:
 		GameManager.period_synced.connect(_scratch_map.clear.unbind(1))
 	if not Engine.is_editor_hint():
 		# Through methods rather than bound to the marks node: a rebuild replaces it.
-		GameManager.puck_marked_boards.connect(_on_puck_marked_boards)
-		GameManager.boards_checked.connect(_on_boards_checked)
-		GameManager.game_reset.connect(_on_game_reset)
+		# These outlive a trip out of the tree, and _ready runs again after one.
+		if not GameManager.puck_marked_boards.is_connected(_on_puck_marked_boards):
+			GameManager.puck_marked_boards.connect(_on_puck_marked_boards)
+			GameManager.boards_checked.connect(_on_boards_checked)
+			GameManager.game_reset.connect(_on_game_reset)
 	if not Engine.is_editor_hint() and _ring_field != null:
 		GameManager.phase_changed.connect(_ring_field.on_phase_changed)
 		# Resurfacer crew for scoreless intermissions. Both teardown signals are
@@ -278,6 +281,7 @@ func _ready() -> void:
 		# never emits it — the next faceoff prep is its exit (same dismissal the
 		# HUD band uses), and it also covers a skip vote cutting the break short.
 		var resurfacer := IceResurfacer.new()
+		_resurfacer = resurfacer
 		resurfacer.name = "IceResurfacer"
 		resurfacer.setup(_scratch_map, _set_resurfacer_door_open)
 		add_child(resurfacer)
@@ -300,6 +304,8 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	_teardown_render_targets()
+	# Back in the tree (a reparent), _ready builds what the teardown freed.
+	request_ready()
 
 func _teardown_render_targets() -> void:
 	if _render_targets_freed:
@@ -313,6 +319,10 @@ func _teardown_render_targets() -> void:
 	if _board_ad_material != null:
 		_board_ad_material.albedo_texture = null
 	_board_ad_material = null
+	# Ahead of the scratch map it scrapes.
+	if is_instance_valid(_resurfacer):
+		_resurfacer.free()
+	_resurfacer = null
 	if is_instance_valid(_scratch_map):
 		_scratch_map.free()
 	_scratch_map = null
