@@ -569,6 +569,8 @@ func _make_net_material(goal_z: float) -> ShaderMaterial:
 	mat.shader = load(NET_SHADER_PATH)
 	mat.set_shader_parameter("tint", net_color)
 	mat.set_shader_parameter("ripple_origin", Vector3(0.0, NET_HEIGHT / 2.0, goal_z))
+	mat.set_shader_parameter("cage_center",
+			Vector3(0.0, NET_HEIGHT / 2.0, goal_z + facing * BASE_DEPTH / 2.0))
 	mat.set_shader_parameter("ripple_amount", 0.0)
 	# ResourceLoader.exists checks at runtime in case the asset isn't present
 	# yet — in that case we just render the flat translucent color as before.
