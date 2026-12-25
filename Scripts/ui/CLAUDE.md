@@ -232,6 +232,11 @@ else the lobby needs goes in the bar or a `MenuModal`, not over the ice. The one
 thing on the ice is the name over the player whose row is pointed at
 (`LobbySpotlight`).
 
+**A pad types on `ControllerKeyboard`**, a `MenuModal` any text field opens over
+itself on accept: a field for sentences (`BugReportDialog`) asks for the space bar and
+punctuation, a name goes without them. An overlay both menus open is added to the HUD
+after them, so that Escape reaches it first.
+
 ## Seeing a screen
 
 `.claude/hooks/render-ui.sh` renders the menus and HUD offscreen (root

@@ -1043,3 +1043,15 @@ TOURNAMENT_SETUP_ROAD,THE ROAD TO THE CUP,EL CAMINO A LA COPA
 TOURNAMENT_SETUP_GAME,Game %d,Partido %d
 TOURNAMENT_VS,VS,VS
 TOURNAMENT_BRACKET_DONE,To the Lobby,Ir a la sala
+BUG_PLACEHOLDER,What happened? What did you expect?,¿Qué pasó? ¿Qué esperabas?
+BUG_GOES_WITH,"Sent with your player name, Steam ID, game version and connection stats.","Se envía con tu nombre de jugador, ID de Steam, versión del juego y datos de conexión."
+BUG_PAD_HINT,Press %s to type,Pulsa %s para escribir
+BUG_SEND,Send,Enviar
+BUG_SENDING,Sending...,Enviando...
+BUG_SENT,Sent. Thank you!,Enviado. ¡Gracias!
+BUG_TOO_SOON,Please wait a minute before sending another.,Espera un minuto antes de enviar otro.
+BUG_FAILED,That didn't send. Please try again later.,No se pudo enviar. Inténtalo más tarde.
+TEXT_COUNT,%d / %d,%d / %d
+KEYBOARD_DELETE,Delete,Borrar
+KEYBOARD_SPACE,Space,Espacio
+KEYBOARD_DONE,Done,Listo

@@ -10,6 +10,7 @@ extends Node
 # handler is reported as a failure naming it, never a silently wrong picture.
 
 const _STAGE_BOOT: String = "boot"
+const _BUG_TEXT: String = "The puck went through the side of the net and the goal counted. I expected it to bounce off. "
 const _STAGE_FREE_PLAY: String = "free_play"
 const _STAGE_TUTORIAL: String = "tutorial"
 const _STAGE_DRILL: String = "drill"
@@ -54,6 +55,10 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_drills", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_drills_pressed"},
 	{"name": "side_options", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_options_pressed"},
 	{"name": "side_exit", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_exit_pressed"},
+	{"name": "bug_report", "stage": _STAGE_FREE_PLAY, "open": "_open_bug_report", "arg": ""},
+	{"name": "bug_report_written", "stage": _STAGE_FREE_PLAY, "open": "_open_bug_report", "arg": _BUG_TEXT},
+	{"name": "keyboard_report", "stage": _STAGE_FREE_PLAY, "open": "_open_keyboard", "arg": true},
+	{"name": "keyboard_name", "stage": _STAGE_FREE_PLAY, "open": "_open_keyboard", "arg": false},
 	{"name": "hud_free_play", "stage": _STAGE_FREE_PLAY, "open": "_close_side_menu"},
 	{"name": "hud_penalty_delayed", "stage": _STAGE_FREE_PLAY, "open": "_show_penalty_hud", "arg": false},
 	{"name": "hud_penalty_box", "stage": _STAGE_FREE_PLAY, "open": "_show_penalty_hud", "arg": true},
@@ -390,7 +395,8 @@ func _overlay_open() -> bool:
 			var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
 			var analytics: PostGameAnalytics = _find(get_tree().current_scene,
 					PostGameAnalytics) as PostGameAnalytics
-			return (side != null and side.visible) \
+			var bug: BugReportDialog = _find(get_tree().current_scene, BugReportDialog) as BugReportDialog
+			return (side != null and side.visible) or (bug != null and bug.visible) \
 					or (analytics != null and analytics.visible)
 		_STAGE_LOBBY:
 			for node: Node in get_tree().current_scene.find_children("*", "CanvasLayer", true, false):
@@ -930,6 +936,33 @@ func _open_player_region(region: int) -> void:
 
 
 # Another club, a big build and the stick with the most rows, not yet applied.
+func _open_bug_report(text: String) -> void:
+	_open_side_menu("")
+	var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
+	side.bug_report_requested.emit()
+	var dialog: BugReportDialog = _find(get_tree().current_scene, BugReportDialog) as BugReportDialog
+	(dialog.get("_description") as TextEdit).text = text
+	dialog.call("_refresh")
+
+
+# The pad's way in is a button press on the field, so its keyboard is opened by hand,
+# and lit by hand where the pad would be.
+func _open_keyboard(for_report: bool) -> void:
+	var keyboard: ControllerKeyboard = null
+	if for_report:
+		_open_bug_report(_BUG_TEXT)
+		var dialog: BugReportDialog = _find(get_tree().current_scene, BugReportDialog) as BugReportDialog
+		keyboard = dialog.get("_keyboard") as ControllerKeyboard
+		keyboard.open(tr(&"REPORT_BUG"), _BUG_TEXT.repeat(3), 500, dialog.focus_root(), true)
+	else:
+		_open_side_menu("_on_player_card_pressed")
+		var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \
+				as PlayerSettingsPopup
+		keyboard = popup.get("_keyboard") as ControllerKeyboard
+		keyboard.open(tr(&"PLAYER_NAME_LABEL"), "HAMMER", NameFilter.MAX_LENGTH, popup)
+	(keyboard.get("_keys") as Array[Button])[14].grab_focus()
+
+
 func _open_player_edited() -> void:
 	_open_player_region(PlayerSettingsPopup.Region.STICK)
 	var popup: PlayerSettingsPopup = _find(get_tree().current_scene, PlayerSettingsPopup) \

@@ -87,10 +87,6 @@ func _ready() -> void:
 	_prompts.skip_text_changed.connect(_on_skip_text_changed)
 	_prompts.build_skip(_scale_root)
 	_prompts.build_clip(_scale_root)
-	_bug_dialog = BugReportDialog.new()
-	# Reachable from the pause menu, which runs through a pause.
-	_bug_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_bug_dialog)
 	_game_over_popup = GameOverPopup.new()
 	_game_over_popup.rematch_toggled.connect(_on_rematch_vote_pressed)
 	_game_over_popup.lobby_vote_toggled.connect(_on_lobby_vote_pressed)
@@ -132,6 +128,15 @@ func _ready() -> void:
 	_side_menu.bug_report_requested.connect(func() -> void:
 		_on_bug_report_pressed(_side_menu.focus_root()))
 	add_child(_side_menu)
+	# After both menus, so Escape reaches it before the one behind it.
+	_bug_dialog = BugReportDialog.new()
+	# Reachable from the pause menu, which runs through a pause.
+	_bug_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	# Its text is typed on the keys that skate, and its icon opens it mid-play.
+	_bug_dialog.visibility_changed.connect(func() -> void:
+		GameManager.set_input_blocked(
+				_bug_dialog.visible or _pause_menu.visible or _side_menu.visible))
+	add_child(_bug_dialog)
 	# Free play IS the main menu, so land with the SideMenu open (it's obvious
 	# one exists) and keep a pulsing "[ESC] MENU" affordance up whenever it's
 	# closed. Only in free play — a real match uses the PauseMenu instead.

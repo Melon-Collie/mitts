@@ -146,7 +146,6 @@ func _ready() -> void:
 	_build()
 	_keyboard = ControllerKeyboard.new()
 	_keyboard.submitted.connect(_on_keyboard_submitted)
-	_keyboard.cancelled.connect(func() -> void: ControllerNav.grab_focus(_name_field))
 	add_child(_keyboard)
 	visible = false
 
@@ -191,7 +190,7 @@ func _input(event: InputEvent) -> void:
 	elif _name_field.has_focus() and event.is_action_pressed(&"ui_accept"):
 		# `self` as the background: the key grid covers this form, and focus has
 		# to stay on the grid until it's dismissed.
-		_keyboard.open(_name_field.text, _name_field.max_length, self)
+		_keyboard.open(tr(&"PLAYER_NAME_LABEL"), _name_field.text, _name_field.max_length, self)
 		get_viewport().set_input_as_handled()
 
 
@@ -209,7 +208,6 @@ func _step_number(delta: int) -> void:
 func _on_keyboard_submitted(text: String) -> void:
 	_name_field.text = text
 	_on_name_text_changed(text)  # a programmatic set doesn't emit
-	ControllerNav.grab_focus(_name_field)
 
 
 # ── Construction ─────────────────────────────────────────────────────────────
