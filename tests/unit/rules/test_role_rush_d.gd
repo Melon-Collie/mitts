@@ -872,30 +872,34 @@ const EARLY_PACE_M_S: float = 5.0
 const EARLY_CARRIER_Z: float = 0.0
 
 func _caught(self_speed: float, carrier_z: float = CAUGHT_CARRIER_Z,
-		pace: float = CAUGHT_PACE_M_S) -> RoleDecision:
-	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, CAUGHT_SELF_Z),
+		pace: float = CAUGHT_PACE_M_S, support_behind: bool = false,
+		self_z: float = CAUGHT_SELF_Z) -> RoleDecision:
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, self_z),
 			[[10, 1, Vector3(0.0, 0.0, carrier_z), Vector3(0.0, 0.0, pace)]], 10,
-			AIRushRead.Numbers.DOWN_ONE)
+			AIRushRead.Numbers.DOWN_ONE, INF, support_behind)
 	ctx.self_velocity = Vector3(0.0, 0.0, self_speed)
 	return AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_STRONG)
 
 
-func test_a_defender_with_depth_to_spare_retreats_no_slower_than_the_meet_asks() -> void:
+func test_a_defender_deeper_than_his_stand_is_not_sent_back() -> void:
+	# The last man, further goal-side of a carrier coming at pace than his gap
+	# and cushion ask: his depth still buys the time, so he may use it.
 	var d: RoleDecision = _caught(2.0, EARLY_CARRIER_Z, EARLY_PACE_M_S)
-	assert_lt(d.advance_cap_m_s, 0.0, "a floor on the retreat, not a cap on the step")
-	var my_ice: float = OUR_NET_Z - CAUGHT_SELF_Z - AIRoleRushD.MEET_DEPTH_M
-	var his_ice: float = OUR_NET_Z - EARLY_CARRIER_Z - AIRoleRushD.MEET_CARRIER_M
-	assert_almost_eq(-d.advance_cap_m_s, EARLY_PACE_M_S * my_ice / his_ice, 0.01,
-			"the pace that has him at the meet depth as the carrier gets a stick off it")
+	assert_gt(d.advance_cap_m_s, 0.0, "a cap on the step, not a floor on the retreat")
 
 
 func test_a_defender_who_owes_the_carrier_his_pace_retreats_flat_out() -> void:
-	var early: RoleDecision = _caught(2.0, EARLY_CARRIER_Z, EARLY_PACE_M_S)
 	var owed: RoleDecision = _caught(2.0)
-	assert_lt(owed.advance_cap_m_s, early.advance_cap_m_s,
-			"a carrier who would gain all his spare depth is retreated from harder")
 	assert_gt(-owed.advance_cap_m_s, CAUGHT_PACE_M_S * 0.89,
 			"at his backpedal's top speed; got %.2f" % -owed.advance_cap_m_s)
+
+
+func test_with_a_man_home_behind_him_only_a_defender_short_of_his_stand_owes_it() -> void:
+	assert_gt(_caught(2.0, CAUGHT_CARRIER_Z, CAUGHT_PACE_M_S, true).advance_cap_m_s, -0.001,
+			"deeper than his stand he may hold his ice")
+	var short_z: float = CAUGHT_SELF_Z - 2.0
+	assert_lt(_caught(2.0, CAUGHT_CARRIER_Z, CAUGHT_PACE_M_S, true, short_z).advance_cap_m_s,
+			0.0, "short of it he builds the carrier's pace")
 
 
 func test_at_the_carriers_pace_the_step_up_bound_is_back() -> void:
