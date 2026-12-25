@@ -23,12 +23,12 @@ v6.0 runway 16 c-8 d-3 gap m	5.7583
 v6.0 runway 16 c-8 d-3 goal-side m	5.6883
 v6.0 runway 16 c-8 d-3 pace share	0.6877
 v6.0 runway 16 c-8 d-3 turned	false
-v6.0 runway 16 c-8 d-3 at the gate	3.1190
+v6.0 runway 16 c-8 d-3 at the gate	3.1215
 v6.0 runway 16 c+8 d+8 gap m	5.0835
 v6.0 runway 16 c+8 d+8 goal-side m	5.0273
 v6.0 runway 16 c+8 d+8 pace share	0.7309
 v6.0 runway 16 c+8 d+8 turned	false
-v6.0 runway 16 c+8 d+8 at the gate	held
+v6.0 runway 16 c+8 d+8 at the gate	2.8200
 v6.0 runway 24 c+0 d+0 gap m	6.2758
 v6.0 runway 24 c+0 d+0 goal-side m	6.2758
 v6.0 runway 24 c+0 d+0 pace share	0.6377
@@ -61,7 +61,7 @@ v7.5 runway 16 c+8 d+8 gap m	5.3251
 v7.5 runway 16 c+8 d+8 goal-side m	5.2914
 v7.5 runway 16 c+8 d+8 pace share	0.6846
 v7.5 runway 16 c+8 d+8 turned	false
-v7.5 runway 16 c+8 d+8 at the gate	3.1501
+v7.5 runway 16 c+8 d+8 at the gate	3.0985
 v7.5 runway 24 c+0 d+0 gap m	6.7888
 v7.5 runway 24 c+0 d+0 goal-side m	6.7884
 v7.5 runway 24 c+0 d+0 pace share	0.6506
@@ -89,7 +89,7 @@ v9.0 runway 16 c-8 d-3 gap m	5.1515
 v9.0 runway 16 c-8 d-3 goal-side m	5.0210
 v9.0 runway 16 c-8 d-3 pace share	0.7924
 v9.0 runway 16 c-8 d-3 turned	false
-v9.0 runway 16 c-8 d-3 at the gate	3.0948
+v9.0 runway 16 c-8 d-3 at the gate	3.0845
 v9.0 runway 16 c+8 d+8 gap m	3.7087
 v9.0 runway 16 c+8 d+8 goal-side m	3.5531
 v9.0 runway 16 c+8 d+8 pace share	0.8373
