@@ -139,3 +139,23 @@ func test_the_pad_lands_on_a_seat_that_can_be_taken() -> void:
 	assert_eq(roster.open_seat(), (roster.get("_rows") as Dictionary)[2])
 	roster.show_seats({0: taken, 1: taken, 2: taken} as Dictionary[int, LobbySeat], 3)
 	assert_null(roster.open_seat())
+
+
+func _row_visible(row: String) -> bool:
+	return (_menu.get(row) as SideMenuRow).visible
+
+
+func test_a_match_offers_no_practice_rows() -> void:
+	assert_false(_row_visible("_restart_row"))
+	assert_false(_row_visible("_skip_row"))
+
+
+func test_practice_offers_what_it_was_given() -> void:
+	var skipped: Array[bool] = []
+	_menu.offer_practice(Callable(), func() -> void: skipped.append(true))
+	assert_false((_menu.get("_score") as PauseScoreCard).visible)
+	assert_false(_row_visible("_restart_row"))
+	assert_true(_row_visible("_skip_row"))
+	(_menu.get("_skip_row") as SideMenuRow).pressed.emit()
+	assert_eq(skipped.size(), 1)
+	assert_false(_menu.visible, "back to playing")

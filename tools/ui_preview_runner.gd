@@ -67,6 +67,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
 	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
+	{"name": "hud_tutorial_pause", "stage": _STAGE_TUTORIAL, "open": "_open_practice_pause"},
 	{"name": "hud_tutorial_exit", "stage": _STAGE_TUTORIAL, "open": "_ask_to_exit_tutorial"},
 	{"name": "hud_tutorial_complete", "stage": _STAGE_TUTORIAL, "open": "_complete_tutorial"},
 	{"name": "drill_make", "stage": _STAGE_DRILL, "open": "_open_drill_call", "arg": true},
@@ -402,7 +403,8 @@ func _overlay_open() -> bool:
 			var pause: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 			return (picker != null and picker.visible) or (pause != null and pause.visible)
 		_STAGE_TUTORIAL:
-			return (_tutorial_hud().get("_exit_confirm") as ConfirmDialog).visible
+			return (_tutorial_hud().get("_exit_confirm") as ConfirmDialog).visible \
+					or (_find(get_tree().current_scene, PauseMenu) as PauseMenu).visible
 		_STAGE_REPLAY:
 			var viewer: ReplayViewerHUD = _replay_hud()
 			return viewer != null and (viewer.get("_menu") as ReplayMenu).visible
@@ -854,6 +856,10 @@ func _open_tutorial_step() -> void:
 
 func _open_tutorial_done() -> void:
 	_tutorial_hud().flash_complete(2, 3)
+
+
+func _open_practice_pause() -> void:
+	(_find(get_tree().current_scene, PauseMenu) as PauseMenu).open()
 
 
 func _complete_tutorial() -> void:

@@ -388,8 +388,8 @@ func _ready() -> void:
 
 	_hud = TutorialHUD.new(tutorial_id)
 	add_child(_hud)
-	_hud.skip_pressed.connect(_on_skip)
-	_hud.reset_pressed.connect(_on_reset)
+	_hud.skip_pressed.connect(skip_step)
+	_hud.reset_pressed.connect(restart_step)
 	# Teaching copy follows the ACTIVE device (not just "gamepad allowed"), so a
 	# mouse player who clicked Play sees keyboard prose and a pad player sees pad
 	# prose — and it hot-swaps if they switch mid-tutorial (auto-disconnected on free).
@@ -1020,8 +1020,16 @@ func _advance_step() -> void:
 		_begin_step(_step_index)
 
 
-func _on_skip() -> void:
+# Null when there was nobody to teach.
+func screen() -> CanvasLayer:
+	return _hud
+
+
+# Nothing once the last step is behind: the results are up.
+func skip_step() -> void:
 	var step_id: int = _current_step_id()
+	if step_id < 0:
+		return
 	if step_id == STEP_SHOT_BLOCK or step_id == STEP_DEFLECT \
 			or step_id == STEP_HIT \
 			or step_id == STEP_BLADE_LIFT or step_id == STEP_RECEIVE \
@@ -1032,7 +1040,9 @@ func _on_skip() -> void:
 	_complete_step(true)
 
 
-func _on_reset() -> void:
+func restart_step() -> void:
+	if _current_step_id() < 0:
+		return
 	_begin_step(_step_index)
 
 

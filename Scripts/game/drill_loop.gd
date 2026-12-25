@@ -137,6 +137,16 @@ func _tick_live(_delta: float) -> void:
 	pass
 
 
+# Null when there was nobody to run the drill for.
+func screen() -> CanvasLayer:
+	return _hud
+
+
+# What skipping an attempt runs, for a drill that offers it.
+func skip_action() -> Callable:
+	return Callable()
+
+
 # Teardown the results card wants done first — the accuracy drill's targets, the
 # passing drill's saucer board. Nothing by default.
 func _on_drill_complete() -> void:

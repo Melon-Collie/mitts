@@ -173,7 +173,9 @@ and `LeavePopup` holds the ways out.
 the pause menu covers it), `PracticeMarks` (a slot a step or attempt), `PracticeCall`
 (the word after one) and `PracticeResults` (the end, over what to do next) are filled by
 `TutorialHUD` and `DrillHUD`. The card's buttons never take focus: a clicked one would
-keep it, and Space, the brake, would press it again.
+keep it, and Space, the brake, would press it again. The pad reaches the same actions in
+the pause menu, which `game_scene.gd` hands them to (`HUD.enter_practice`, which also
+takes the scorebug off).
 
 **The replay viewer wears the match's own HUD.** `ReplayViewerHUD` feeds the live
 `HudScorebug` (`show_clubs`, since there are no live teams) and `HudGoalChyron` from

@@ -131,6 +131,10 @@ func _resolve_attempt(made: bool) -> void:
 		SoundManager.play_crowd(SoundManager.Sound.FACEOFF_WHISTLE)
 
 
+func skip_action() -> Callable:
+	return _on_skip
+
+
 func _on_drill_complete() -> void:
 	_clear_wall()
 

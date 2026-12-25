@@ -530,6 +530,16 @@ func _update_hud_scale() -> void:
 # Signal handlers
 # ---------------------------------------------------------------------------
 
+# For a tutorial or a drill, which keeps no score and no clock. `screen` is its own
+# HUD, down while the pause menu is up: its card is where the menu's rows go. The
+# callables are PauseMenu.offer_practice's.
+func enter_practice(screen: CanvasLayer, restart: Callable, skip: Callable) -> void:
+	_scorebug.hide_bug()
+	_pause_menu.opened.connect(screen.hide)
+	_pause_menu.closed.connect(screen.show)
+	_pause_menu.offer_practice(restart, skip)
+
+
 func _on_goal_scored(scoring_team: Team, scorer_name: String, assist1_name: String, assist2_name: String) -> void:
 	# Pull the scoring team's contrast pair: primary fills the panels/flashes,
 	# secondary tints every piece of text on top so the whole goal moment

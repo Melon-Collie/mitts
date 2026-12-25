@@ -6,6 +6,12 @@ extends EdgeMenu
 
 var _score: PauseScoreCard = null
 var _pause_row: SideMenuRow = null
+# A tutorial's or a drill's own, up while offer_practice has given them something
+# to do.
+var _restart_row: SideMenuRow = null
+var _skip_row: SideMenuRow = null
+var _restart_step: Callable = Callable()
+var _skip_step: Callable = Callable()
 var _spectate_row: SideMenuRow = null
 var _position_popup: PositionPopup = null
 var _leave_popup: LeavePopup = null
@@ -77,6 +83,16 @@ func apply_spectator_chrome(is_spec: bool) -> void:
 	_spectate_row.visible = not is_spec
 
 
+# For a tutorial or a drill, which has no score: takes the score off, and offers
+# to start the step over or skip it where the callable given is valid.
+func offer_practice(restart: Callable, skip: Callable) -> void:
+	_restart_step = restart
+	_skip_step = skip
+	_score.hide()
+	_restart_row.visible = restart.is_valid()
+	_skip_row.visible = skip.is_valid()
+
+
 static func _goals(by_period: Array) -> int:
 	var total: int = 0
 	for goals: int in by_period:
@@ -107,6 +123,14 @@ func _build_panel() -> void:
 	_add_gap(22.0)
 	_add_row(tr(&"PAUSE_MENU_RESUME"), SideMenuRow.Rank.LEAD, _on_resume_pressed)
 	_add_gap(6.0)
+	_restart_row = _add_row(tr(&"TUTORIAL_RESET"), SideMenuRow.Rank.MAIN, func() -> void:
+		_on_resume_pressed()
+		_restart_step.call())
+	_skip_row = _add_row(tr(&"PRACTICE_SKIP"), SideMenuRow.Rank.MAIN, func() -> void:
+		_on_resume_pressed()
+		_skip_step.call())
+	_restart_row.hide()
+	_skip_row.hide()
 	_pause_row = _add_row(tr(&"PAUSE_MENU_PAUSE"), SideMenuRow.Rank.MAIN, func() -> void:
 		GameManager.set_match_paused(not GameManager.is_match_paused()))
 	_add_row(tr(&"PAUSE_MENU_POSITION"), SideMenuRow.Rank.MAIN, func() -> void:

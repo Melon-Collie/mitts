@@ -249,6 +249,9 @@ func show_clubs(home: int, away: int) -> void:
 	_clubs = [home, away]
 	refresh_team_colors()
 
+func hide_bug() -> void:
+	_panel.hide()
+
 func hide_shots() -> void:
 	for part: Control in _shots_column:
 		part.hide()
