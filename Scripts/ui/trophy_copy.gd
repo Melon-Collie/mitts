@@ -52,6 +52,8 @@ static func unlock_lines(req: String) -> Array[String]:
 static func cosmetic_line(slot: String, option: int) -> String:
 	if slot == CosmeticUnlocks.TAPE_SPAN:
 		return t(&"TROPHY_UNLOCKS_TAPE") % t(StickTapeConfig.SPAN_NAME_KEYS[option])
+	if slot == CosmeticUnlocks.POSE:
+		return t(&"TROPHY_UNLOCKS_POSE") % t(FigurePoses.NAME_KEYS[option])
 	return t(_COLOR_SLOT_KEYS.get(slot, &"TROPHY_UNLOCKS_COLOR")) \
 			% t(TapeColorRegistry.NAME_KEYS[option])
 

@@ -314,7 +314,7 @@ Player-first guarantee: weighted target is clamped so player never exceeds `play
 | Phase | Duration | Description |
 |-------|----------|-------------|
 | `PLAYING` | Until goal or clock expires | Normal gameplay; period clock counts down |
-| `GOAL_CELEBRATION` | 2.5s (`GOAL_CELEBRATION_DURATION`) | Post-goal beat: movement allowed, puck pickup-locked; banner + VFX + crowd roar play |
+| `GOAL_CELEBRATION` | 2.5s (`GOAL_CELEBRATION_DURATION`) | Post-goal beat: movement allowed, puck pickup-locked; banner + VFX + crowd roar play, and the play camera cuts to the scorer (`ScorerCamera`) until the replay's wipe covers |
 | `GOAL_SCORED` | Replay length (2s `GOAL_PAUSE_DURATION` fallback if the replay never starts) | Goal replay cinematic; dead puck. Movement stays live — the replay's incoming wipe sweeps over play, and the replay parks the world itself at full cover |
 | `FACEOFF_PREP` | 2s (`FACEOFF_PREP_DURATION`) + skate-in extra / intro hold extensions | Skaters skate in to their dots (bench intro, staged post-goal, or from where play stopped), puck resets, goalies reset to crease |
 | `FACEOFF` | Until pickup/touch or 10s timeout | Puck live at the dot, waiting for a player to engage it |

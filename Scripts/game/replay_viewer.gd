@@ -79,7 +79,7 @@ func _ready() -> void:
 	var read_result: Dictionary = ReplayFileReader.read(path)
 	if not read_result.ok:
 		push_error("ReplayViewer: failed to read %s — %s" % [path, read_result.error])
-		GameManager.return_to_free_play()
+		GameManager.return_to_replays(path)
 		return
 
 	# Replay mode silences RemoteController._physics_process (no buffer to
@@ -94,6 +94,7 @@ func _ready() -> void:
 	_mount_crowd_audio()
 	_start_playback(read_result.frames)
 	_mount_hud(read_result.header)
+	_hud.replays_requested.connect(GameManager.return_to_replays.bind(path))
 
 
 func _exit_tree() -> void:
@@ -575,9 +576,8 @@ func _mount_hud(header: Dictionary) -> void:
 	_hud = ReplayViewerHUD.new()
 	add_child(_hud)
 	_num_periods = _scoreboard_num_periods(header)
-	_hud.setup(_driver, header, _camera_director,
-		_home_color_slot, _away_color_slot, _num_periods,
-		Callable(self, "_scoreboard_players"),
+	_hud.setup(_driver, _camera_director, [_home_color_slot, _away_color_slot] as Array[int],
+		_num_periods, Callable(self, "_scoreboard_players"),
 		Callable(self, "_scoreboard_period_scores"))
 	_hud.show_penalties(_penalty_ledger, _team_size, _peer_name,
 			ReplayPenaltyTrack.spans(_penalty_snaps, _team_size,

@@ -91,24 +91,20 @@ func teardown() -> void:
 	queue_free()
 
 
-func get_mode_label() -> String:
-	match _mode:
-		Mode.BROADCAST:
-			return "BROADCAST"
-		Mode.CHASE:
-			return _target_label("CHASE")
-		Mode.POV:
-			return _target_label("POV")
-		Mode.FREE:
-			return "FREE"
-	return ""
+func mode() -> Mode:
+	return _mode as Mode
 
 
-func _target_label(prefix: String) -> String:
-	var n: int = _cached_targets.size()
-	if n == 0:
-		return prefix
-	return "%s %d/%d" % [prefix, _chase_index + 1, n]
+func is_following() -> bool:
+	return _mode == Mode.CHASE or _mode == Mode.POV
+
+
+# Goes straight to a mode. One that follows a skater is refused with none on
+# the ice.
+func show_mode(new_mode: Mode) -> void:
+	if (new_mode == Mode.CHASE or new_mode == Mode.POV) and _refresh_targets().is_empty():
+		return
+	_set_mode(new_mode)
 
 
 func cycle_mode() -> void:
@@ -138,7 +134,7 @@ func on_playback_discontinuity() -> void:
 
 
 func cycle_chase_target(direction: int) -> void:
-	if _mode != Mode.CHASE and _mode != Mode.POV:
+	if not is_following():
 		return
 	var targets: Array[Skater] = _refresh_targets()
 	if targets.is_empty():

@@ -5,116 +5,70 @@ extends OptionsTab
 # (editable copies of the team colors and bot roster) and the data-sharing
 # "Privacy" section.
 
+const _DIFFICULTY_KEYS: Array[String] = [
+	"OPTIONS_DIFFICULTY_EASY", "OPTIONS_DIFFICULTY_NORMAL", "OPTIONS_DIFFICULTY_HARD",
+]
+
 var _locale_btn: OptionButton = null
-var _attack_up_check: CheckButton = null
+var _attack_up_check: OnOffSwitch = null
 var _self_beacon_mode_btn: OptionButton = null
-var _carrier_ring_check: CheckButton = null
-var _possession_pulse_check: CheckButton = null
-var _loose_halo_check: CheckButton = null
-var _teammate_pings_check: CheckButton = null
+var _carrier_ring_check: OnOffSwitch = null
+var _possession_pulse_check: OnOffSwitch = null
+var _loose_halo_check: OnOffSwitch = null
+var _teammate_pings_check: OnOffSwitch = null
 var _freeplay_goalie_btn: OptionButton = null
-var _share_stats_check: CheckButton = null
+var _share_stats_check: OnOffSwitch = null
 var _colors_file: CustomDataFile = null
 var _bots_file: CustomDataFile = null
 
 func _build_content() -> void:
-	add_child(_section_header("General"))
-
-	# UI language. Index 0 is "System default" (empty stored code → follow the OS
-	# language); items 1.. are the shipped locales, each named in itself. Takes
-	# effect on Apply; freshly-built UI picks it up on next open — see
-	# LocaleManager / PlayerPrefs.apply_locale.
-	_locale_btn = OptionButton.new()
-	_locale_btn.custom_minimum_size = Vector2(160, 40)
-	_locale_btn.add_theme_font_size_override("font_size", 15)
-	_locale_btn.add_item("System default")
+	_section(&"OPTIONS_SECTION_GENERAL")
+	# Each language is named in itself. Freshly built UI picks a change up on its
+	# next open (LocaleManager / PlayerPrefs.apply_locale).
+	_locale_btn = _choice()
+	_locale_btn.add_item(tr(&"OPTIONS_LANGUAGE_SYSTEM"))
 	for entry: Dictionary in LocaleManager.SUPPORTED:
 		_locale_btn.add_item(entry["native_name"])
-	_locale_btn.selected = 0 if PlayerPrefs.locale == "" \
-		else LocaleManager.index_of(PlayerPrefs.locale) + 1
-	SoundManager.wire_button(_locale_btn)
-	_locale_btn.item_selected.connect(func(_i: int) -> void: _notify_changed())
-	add_child(_field_row("Language", _locale_btn))
+	_locale_btn.selected = _locale_index(PlayerPrefs.locale)
+	_add_row(&"OPTIONS_LANGUAGE", _locale_btn)
 
-	add_child(_section_spacer())
-	add_child(_section_header("Gameplay"))
-
-	_attack_up_check = CheckButton.new()
-	_attack_up_check.set_pressed_no_signal(PlayerPrefs.attack_up)
-	SoundManager.wire_button(_attack_up_check)
-	_attack_up_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row("Always Attack Up", _attack_up_check))
-
-	_self_beacon_mode_btn = OptionButton.new()
-	_self_beacon_mode_btn.custom_minimum_size = Vector2(160, 40)
-	_self_beacon_mode_btn.add_theme_font_size_override("font_size", 15)
-	for i: int in PlayerPrefs.BEACON_MODE_LABELS.size():
-		_self_beacon_mode_btn.add_item(PlayerPrefs.BEACON_MODE_LABELS[i], i)
-	_self_beacon_mode_btn.selected = PlayerPrefs.self_beacon_mode
-	_self_beacon_mode_btn.item_selected.connect(func(_i: int) -> void: _notify_changed())
-	add_child(_field_row("Self Marker", _self_beacon_mode_btn))
-
-	_carrier_ring_check = _cue_toggle(PlayerPrefs.carrier_ring_cue_enabled,
-			tr("OPTIONS_CARRIER_RING"), tr("OPTIONS_CARRIER_RING_NOTE"))
-	_possession_pulse_check = _cue_toggle(PlayerPrefs.possession_pulse_enabled,
-			tr("OPTIONS_POSSESSION_PULSE"), tr("OPTIONS_POSSESSION_PULSE_NOTE"))
-	_loose_halo_check = _cue_toggle(PlayerPrefs.loose_puck_halo_enabled,
-			tr("OPTIONS_LOOSE_PUCK_HALO"), tr("OPTIONS_LOOSE_PUCK_HALO_NOTE"))
-	_teammate_pings_check = _cue_toggle(PlayerPrefs.teammate_pings_enabled,
-			tr("OPTIONS_TEAMMATE_PINGS"), tr("OPTIONS_TEAMMATE_PINGS_NOTE"))
-
-	# Free-play goalie difficulty — a personal-sandbox knob, separate from the
-	# hosted/lobby goalie setting (which lives in the lobby settings panel).
+	_section(&"OPTIONS_SECTION_ON_ICE")
+	_attack_up_check = _add_toggle(&"OPTIONS_ATTACK_UP", PlayerPrefs.attack_up)
+	_self_beacon_mode_btn = _add_choice(&"OPTIONS_SELF_MARKER", PlayerPrefs.BEACON_MODE_KEYS,
+			PlayerPrefs.self_beacon_mode)
+	_carrier_ring_check = _add_toggle(&"OPTIONS_CARRIER_RING", PlayerPrefs.carrier_ring_cue_enabled)
+	_possession_pulse_check = _add_toggle(&"OPTIONS_POSSESSION_PULSE",
+			PlayerPrefs.possession_pulse_enabled)
+	_loose_halo_check = _add_toggle(&"OPTIONS_LOOSE_PUCK_HALO", PlayerPrefs.loose_puck_halo_enabled)
+	_teammate_pings_check = _add_toggle(&"OPTIONS_TEAMMATE_PINGS", PlayerPrefs.teammate_pings_enabled)
 	# Applies live to the running free-play goalies on Apply (no match reload).
-	_freeplay_goalie_btn = OptionButton.new()
-	_freeplay_goalie_btn.custom_minimum_size = Vector2(160, 40)
-	_freeplay_goalie_btn.add_theme_font_size_override("font_size", 15)
-	for i: int in PlayerPrefs.GOALIE_DIFFICULTY_LABELS.size():
-		_freeplay_goalie_btn.add_item(PlayerPrefs.GOALIE_DIFFICULTY_LABELS[i], i)
-	_freeplay_goalie_btn.selected = PlayerPrefs.freeplay_goalie_difficulty
-	SoundManager.wire_button(_freeplay_goalie_btn)
-	_freeplay_goalie_btn.item_selected.connect(func(_i: int) -> void: _notify_changed())
-	add_child(_field_row("Free Play Goalie", _freeplay_goalie_btn))
+	_freeplay_goalie_btn = _add_choice(&"OPTIONS_FREEPLAY_GOALIE", _DIFFICULTY_KEYS,
+			PlayerPrefs.freeplay_goalie_difficulty)
 
-	add_child(_section_spacer())
-	add_child(_section_header(tr("OPTIONS_SECTION_CUSTOMIZATION")))
-
+	_section(&"OPTIONS_SECTION_CUSTOMIZATION")
 	_colors_file = CustomDataFile.new(TeamColorRegistry.RES_JSON_PATH,
 			TeamColorRegistry.USER_JSON_PATH, TeamColorRegistry.accepts,
-			TeamColorRegistry.loaded_path, "teams", "TEAM_COLORS_FILE_OUTDATED")
-	add_child(_field_row(tr("OPTIONS_TEAM_COLORS_FILE"), _colors_file.build_buttons(self)))
-	add_child(_row_note(tr("OPTIONS_TEAM_COLORS_FILE_NOTE")))
-	add_child(_colors_file.build_status())
-
+			TeamColorRegistry.loaded_path, &"teams", "TEAM_COLORS_FILE_OUTDATED")
+	_add_file(&"OPTIONS_TEAM_COLORS_FILE", _colors_file)
 	_bots_file = CustomDataFile.new(BotIdentityRegistry.RES_JSON_PATH,
 			BotIdentityRegistry.USER_JSON_PATH, BotIdentityRegistry.accepts,
 			BotIdentityRegistry.loaded_path)
-	add_child(_field_row(tr("OPTIONS_BOTS_FILE"), _bots_file.build_buttons(self)))
-	add_child(_row_note(tr("OPTIONS_BOTS_FILE_NOTE")))
-	add_child(_bots_file.build_status())
+	_add_file(&"OPTIONS_BOTS_FILE", _bots_file)
 
-	add_child(_section_spacer())
-	add_child(_section_header("Privacy"))
+	_section(&"OPTIONS_SECTION_PRIVACY")
+	_share_stats_check = _add_toggle(&"OPTIONS_SHARE_STATS", PlayerPrefs.share_gameplay_stats)
 
-	_share_stats_check = CheckButton.new()
-	_share_stats_check.set_pressed_no_signal(PlayerPrefs.share_gameplay_stats)
-	SoundManager.wire_button(_share_stats_check)
-	_share_stats_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row("Share Gameplay Stats", _share_stats_check))
+# The file's buttons, with which one is in use beneath them.
+func _add_file(key: StringName, file: CustomDataFile) -> void:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.mouse_filter = Control.MOUSE_FILTER_PASS
+	column.add_child(file.build_buttons(self))
+	column.add_child(file.build_status())
+	_add_row(key, column)
 
-	add_child(_row_note("Uploads match results so you can track your career. "
-		+ "With this off, the Career menu and replay playback are unavailable — "
-		+ "both are built from your uploaded games."))
-
-# A toggle's row with its note beneath.
-func _cue_toggle(pressed: bool, label: String, note: String) -> CheckButton:
-	var check := CheckButton.new()
-	check.set_pressed_no_signal(pressed)
-	SoundManager.wire_button(check)
-	check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row(label, check))
-	add_child(_row_note(note))
-	return check
+func _locale_index(code: String) -> int:
+	return 0 if code == "" else LocaleManager.index_of(code) + 1
 
 # Stored-code form of the language dropdown: "" for "System default" (index 0),
 # else the shipped locale's code.
@@ -136,10 +90,8 @@ func read_controls() -> Dictionary:
 		"share_gameplay_stats": _share_stats_check.button_pressed,
 	}
 
-# The language dropdown is deliberately NOT reverted here: Cancel/Defaults leave
-# the visible language selection as the player set it, and the pref itself only
-# ever changes on Apply. `locale` is absent from OptionsPanel._defaults() for the
-# same reason.
+# `locale` is absent from OptionsPanel._defaults(), so Defaults leaves the language
+# the player reads the game in alone.
 func apply_values(v: Dictionary) -> void:
 	_attack_up_check.set_pressed_no_signal(v.attack_up)
 	_self_beacon_mode_btn.selected = v.self_beacon_mode
@@ -149,3 +101,5 @@ func apply_values(v: Dictionary) -> void:
 	_teammate_pings_check.set_pressed_no_signal(v.teammate_pings_enabled)
 	_freeplay_goalie_btn.selected = v.freeplay_goalie_difficulty
 	_share_stats_check.set_pressed_no_signal(v.share_gameplay_stats)
+	if v.has("locale"):
+		_locale_btn.selected = _locale_index(v.locale)

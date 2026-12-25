@@ -109,6 +109,21 @@ struck there (the `glass` shots frame x 12.9, z -11); the `crew` shots frame
 the ice crew's door, its bay and tunnel, and with `ARENA_PREVIEW_CREW=<seconds>`
 the two resurfacers that far into their lap.
 
+**To see how live play LOOKS, render it.** `.claude/hooks/render-look.sh [shots]`
+holds skaters in both kits, a keeper and a worn sheet still in the real arena on
+Forward+ and the Video defaults, from the play camera (`play`, `close`), the hard
+cam and ice level, to `.preview/look/`, printing the ice's and the bowl's
+brightness and the GPU time (`tools/look_capture_runner.gd`; under a minute).
+`"--try=name:env.x=1;ice.y=2"` shoots the set again with those values, so a sweep
+costs one launch. The check for a change to the lights, the grade or the ice.
+
+Its `scorer` and `scorer_boards` shots are the goal close-up (`ScorerCamera`).
+
+**To see the STAR GRAPHICS, render them.** `.claude/hooks/render-stars.sh [shots]`
+draws the opening lineup at 3v3 and 5v5, the three stars (after a win, a `defeat`,
+a `cup` and as a `spectator` sees them) and every pose a player can strike (`poses`) with a made-up roster to `.preview/stars/` (`tools/star_moments_runner.gd`; about half a minute, where
+`render-ui.sh` plays a match to reach them).
+
 **To see a POSE, render it too.** `.claude/hooks/render-poses.sh [--baseline]`
 drives a real `Skater` + `SkaterController` through a list of held poses (the
 gait, an arm-IK reach at its ROM rim, both shot wind-ups and follow-throughs,
@@ -197,6 +212,9 @@ a 3v3 against bots a few seconds in, the view from each penalty box, a smart pin
 first-run defaults and never touches your prefs. The UI comes out faithful but the 3D behind it does not (software
 Compatibility renderer), and a match runs at about a frame a second, so the full
 set takes several minutes. Name only the shots you need.
+The `replay` shots show the replay viewer on a few seconds of match recorded for them;
+`UI_PREVIEW_REPLAY=<file.mreplay>` plays that one instead.
+`UI_PREVIEW_LOCALE=es` draws the screens in another language.
 `UI_PREVIEW_RENDERER=forward_plus` draws on the renderer the game ships instead
 (software Vulkan here, slower still): the check for anything whose read depends
 on the 3D behind the UI — the arena's light, the glass, a screen over the reel.
@@ -476,12 +494,12 @@ that file can't tell you:
 | New pure stateless math or rule | New file in `domain/rules/` + GUT test |
 | New domain state type | New file in `domain/state/` + GUT test |
 | New per-player stat | `PlayerStats` → wire format → `WorldStateCodec` → `PlayerStats.to_dict()` for Supabase |
-| New career stat column | New `supabase/migrations/<timestamp>_*.sql` (column + `career_totals_for()`) → `PlayerStats.to_dict()` → row in `CareerStatsScreen._on_totals_received`. CI applies it on merge to `main`; never edit an existing migration |
+| New career stat column | New `supabase/migrations/<timestamp>_*.sql` (column + `career_totals_for()`) → `PlayerStats.to_dict()` → row in `CareerTotalsTab.show_totals`. CI applies it on merge to `main`; never edit an existing migration |
 | Submit bug report from UI | Instantiate `BugReportDialog`, `add_child` it, call `.open()` on button press |
 | New RPC | `NetworkManager` (define) → emit a signal → `GameManager._wire_network_signals()` (connect) |
 | New phase-entry side effect | `PhaseCoordinator` |
 | New arena sponsor (boards and in-ice) | Append to `AdBrands.BRANDS` — a row, not an art file; the painters compose the panel. A new in-ice placement is a row in `AdBrands.ICE_SLOTS`, which `test_board_ad_layout.gd` holds against every painted marking |
-| New practice drill | Append to `DrillRegistry` (id + `display_name_key` + manager path; add the matching `DRILL_*` row to `locale/translations.csv`) → manager node in `Scripts/game/` extending `DrillLoop` (which owns the stage machine, result hold, puck staging and retry/exit; the drill overrides `_begin_attempt` / `_tick_live`) → `DrillHUD` subclass for its strings. `test_drill_registry.gd` holds all four steps |
+| New practice drill | Append to `DrillRegistry` (id + `display_name_key` + manager path; add the matching `DRILL_*` row, its `DRILL_*_LINE`, the words under it in the menu, and one row for each of `DrillHUD.COPY_SUFFIXES`, the words on its screen, to `locale/translations.csv`) → manager node in `Scripts/game/` extending `DrillLoop` (which owns the stage machine, result hold, puck staging, the `DrillHUD` and retry/exit; the drill overrides `_begin_attempt` / `_tick_live`). `test_drill_registry.gd` holds every step |
 | New controller behavior | Method on `SkaterController`; `GameManager` calls it, never pokes internals directly |
 | New reconcile logic | `domain/rules/reconciliation_rules.gd` + GUT test |
 | New bot AI evaluator | `domain/ai/action_scoring.gd` (shot, pass, and the shared clocks) or `domain/ai/carry_space.gd` (the carrier's room to operate: evasion, controlled space, deke, brake) + GUT calibration test — build it as a grounded model (see `Scripts/domain/ai/CLAUDE.md`) |

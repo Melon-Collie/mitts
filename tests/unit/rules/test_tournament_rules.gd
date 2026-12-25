@@ -333,3 +333,14 @@ func test_impossible_brackets_are_not_valid() -> void:
 	var orphan: TournamentState = _state()
 	orphan.set_result(4, 2, 1, false)
 	assert_false(TournamentRules.is_valid(orphan), "a semifinal with no quarterfinals")
+
+
+func test_a_winner_goes_on_to_the_game_its_result_fills() -> void:
+	var state := TournamentState.new()
+	state.clubs_by_seed = TournamentRules.draw(1, 0, [0, 1, 2, 3, 4, 5, 6, 7])
+	state.player_club = 0
+	for game: int in TournamentRules.FINAL:
+		assert_true(TournamentRules.record(state, game, 2, 1, false))
+		assert_eq(TournamentRules.entrant(state, TournamentRules.next_game(game), game % 2),
+				TournamentRules.winner(state, game))
+	assert_eq(TournamentRules.next_game(TournamentRules.FINAL), TournamentRules.NO_GAME)

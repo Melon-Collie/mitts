@@ -70,6 +70,14 @@ static func seed_of(state: TournamentState, club: int) -> int:
 	return state.clubs_by_seed.find(club)
 
 
+# The game a game's winner goes on to, or -1 from the final.
+static func next_game(game: int) -> int:
+	if game < 0 or game >= FINAL:
+		return NO_GAME
+	@warning_ignore("integer_division")
+	return _QUARTERFINAL_COUNT + game / 2
+
+
 # The club on one line of a game's bracket slot (`line` 0 = upper, 1 = lower),
 # known for a later round as soon as its feeder game is played.
 static func entrant(state: TournamentState, game: int, line: int) -> int:

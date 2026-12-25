@@ -21,7 +21,7 @@ class_name AccuracyDrillRules
 # tolerance, so hitting the target you SEE gives credit.
 const HIT_RADIUS: float = 0.34
 
-# Parallel arrays: position and the called-spot name shown on the HUD.
+# Parallel arrays: position and the translation key of its called name.
 const TARGET_POSITIONS: Array[Vector2] = [
 	Vector2(-0.62, 0.30),  # bottom left, beside the pad
 	Vector2(0.62, 0.30),   # bottom right
@@ -31,9 +31,10 @@ const TARGET_POSITIONS: Array[Vector2] = [
 	Vector2(-0.62, 0.50),  # left side — the LOW-loft saucer height
 	Vector2(0.62, 0.50),   # right side
 ]
-const TARGET_NAMES: Array[String] = [
-	"BOTTOM LEFT", "BOTTOM RIGHT", "TOP LEFT", "TOP RIGHT",
-	"FIVE-HOLE", "LEFT SIDE", "RIGHT SIDE",
+const TARGET_NAME_KEYS: Array[String] = [
+	"DRILL_TARGET_BOTTOM_LEFT", "DRILL_TARGET_BOTTOM_RIGHT", "DRILL_TARGET_TOP_LEFT",
+	"DRILL_TARGET_TOP_RIGHT", "DRILL_TARGET_FIVE_HOLE", "DRILL_TARGET_LEFT_SIDE",
+	"DRILL_TARGET_RIGHT_SIDE",
 ]
 
 

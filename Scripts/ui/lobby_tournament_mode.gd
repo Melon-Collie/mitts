@@ -119,55 +119,6 @@ func carry_bot_teammates() -> void:
 	coordinator.roster_side = side
 
 
-# The lobby tray's first column: who plays whom, and the way to the bracket.
-func build_matchup_column(header: Label, background: Control) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_child(header)
-	column.add_child(_club_row(tr(&"TEAM_AWAY"), away_club()))
-	column.add_child(_club_row(tr(&"TEAM_HOME"), home_club()))
-	var bracket_btn := Button.new()
-	bracket_btn.text = tr(&"TOURNAMENT_BRACKET")
-	bracket_btn.custom_minimum_size = Vector2(120, 32)
-	bracket_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	MenuStyle.wire_hover_scale(bracket_btn)
-	SoundManager.wire_button(bracket_btn)
-	MenuStyle.apply_focus_ring(bracket_btn)
-	bracket_btn.pressed.connect(open_bracket.bind(background))
-	column.add_child(bracket_btn)
-	return column
-
-
-# One club of the matchup: which side it has as a caption, then its mark, crest,
-# seed and name on a line. The caption sits above so a long word for a side
-# cannot widen the column.
-func _club_row(side_label: String, club: int) -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 0)
-	var side := Label.new()
-	side.text = side_label
-	side.add_theme_font_size_override("font_size", 10)
-	side.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	box.add_child(side)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	box.add_child(row)
-	var bar: ColorRect = BracketPanel.player_bar()
-	bar.modulate.a = 1.0 if club == _state.player_club else 0.0
-	row.add_child(bar)
-	var crest := ClubCrest.new(26.0, club)
-	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(crest)
-	var seed_label := Label.new()
-	seed_label.text = "#%d" % (TournamentRules.seed_of(_state, club) + 1)
-	seed_label.add_theme_font_size_override("font_size", 13)
-	seed_label.add_theme_color_override("font_color", MenuStyle.TEXT_MUTED)
-	row.add_child(seed_label)
-	var name_label := Label.new()
-	name_label.text = TournamentCopy.club_name(club).to_upper()
-	name_label.add_theme_font_size_override("font_size", 15)
-	name_label.add_theme_font_override("font", MenuStyle.NAME_FONT)
-	name_label.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
-	row.add_child(name_label)
-	return box
+# A club as this lobby names it: its seed, then its name.
+func club_label(club: int) -> String:
+	return TournamentCopy.seeded_club(_state, club)

@@ -7,9 +7,9 @@ class_name PlayerRowKit
 # changes how the skater plays) beside a content column holding the control and,
 # for gameplay picks, a one-line hint saying what the current choice does.
 
-const LABEL_W: float = 118.0
-const FIELD_W: float = 420.0
-const CONTROL_H: float = 40.0
+const LABEL_W: float = 150.0
+const FIELD_W: float = 480.0
+const CONTROL_H: float = 42.0
 const _SWATCH_STRIP := Vector2i(36, 18)
 
 
@@ -34,7 +34,8 @@ static func row(parent: Container, label_text: String, gameplay: bool,
 	label.text = label_text
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.custom_minimum_size = Vector2(0, CONTROL_H)
-	label.add_theme_font_size_override("font_size", 17)
+	label.add_theme_font_override("font", MenuStyle.NAME_FONT)
+	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
 	label.mouse_filter = Control.MOUSE_FILTER_STOP
 	label.mouse_entered.connect(reached)
@@ -64,7 +65,7 @@ static func star() -> Label:
 # The dim line under a gameplay row naming what the current pick does.
 static func hint(parent: Container) -> Label:
 	var h := Label.new()
-	h.add_theme_font_size_override("font_size", 13)
+	h.add_theme_font_size_override("font_size", 14)
 	h.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
 	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	h.custom_minimum_size = Vector2(FIELD_W, 0)
@@ -89,7 +90,8 @@ static func segmented(parent: Container, labels: Array[String],
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, CONTROL_H)
 		btn.clip_text = true
-		btn.add_theme_font_size_override("font_size", 15)
+		btn.add_theme_font_override("font", MenuStyle.NAME_FONT)
+		btn.add_theme_font_size_override("font_size", 17)
 		_style_segment(btn)
 		SoundManager.wire_button(btn)
 		btn.pressed.connect(on_pick.bind(i))
@@ -126,7 +128,7 @@ static func swatches(parent: Container, colors: Array[Color], names: Array[Strin
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var plain := StyleBoxFlat.new()
 		plain.bg_color = colors[i]
-		plain.set_corner_radius_all(6)
+		plain.set_corner_radius_all(4)
 		var ringed := plain.duplicate() as StyleBoxFlat
 		ringed.border_color = Color.WHITE
 		ringed.set_border_width_all(3)
@@ -145,7 +147,7 @@ static func swatches(parent: Container, colors: Array[Color], names: Array[Strin
 static func option_button(parent: Container, on_pick: Callable) -> OptionButton:
 	var btn := OptionButton.new()
 	btn.custom_minimum_size = Vector2(FIELD_W, CONTROL_H)
-	btn.add_theme_font_size_override("font_size", 15)
+	btn.add_theme_font_size_override("font_size", 16)
 	SoundManager.wire_button(btn)
 	btn.item_selected.connect(on_pick)
 	parent.add_child(btn)
@@ -174,10 +176,11 @@ static func slider(parent: Container, on_change: Callable) -> Array[Control]:
 	s.value_changed.connect(on_change)
 	line.add_child(s)
 	var value := Label.new()
-	value.custom_minimum_size = Vector2(76, 0)
+	value.custom_minimum_size = Vector2(96, 0)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	value.add_theme_font_size_override("font_size", 18)
+	value.add_theme_font_override("font", MenuStyle.DISPLAY_FONT)
+	value.add_theme_font_size_override("font_size", 26)
 	value.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
 	line.add_child(value)
 	return [s, value]
@@ -202,7 +205,7 @@ static func _style_segment(btn: Button) -> void:
 	rest.bg_color = MenuStyle.BTN_FILL
 	rest.border_color = MenuStyle.TEXT_SEP
 	rest.set_border_width_all(1)
-	rest.set_corner_radius_all(6)
+	rest.set_corner_radius_all(4)
 	rest.set_content_margin_all(6)
 	var hover := rest.duplicate() as StyleBoxFlat
 	hover.bg_color = MenuStyle.BTN_HOVER

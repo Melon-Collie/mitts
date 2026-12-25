@@ -1,21 +1,14 @@
 class_name PlayerSettingsPopup
 extends Control
 
-# The player screen: who you are and everything you skate with, one region at a
-# time around a live mannequin — YOU (name, number, hand, seat, team), BODY,
+# The player screen: who you are and everything you skate with, under your
+# club's banner, one region at a time beside a live mannequin — YOU (name, number, hand, seat, team), BODY,
 # HEAD, STICK and SKATES. A region's rows are in the order the piece reads, with
 # a gold asterisk on each pick that changes play; beside them a stat panel shows
 # what the whole build does, with the stats the current region can move lit.
 #
 # Edits land in a PlayerDraft copy; Apply commits what differs from the draft
-# the screen opened with (PlayerDraft.commit), Cancel / Esc / an overlay click
-# drop it.
-
-signal name_changed(new_name: String)
-signal jersey_number_changed(new_number: int)
-signal handedness_changed(is_left: bool)
-signal position_changed(position: int)
-signal preferred_color_changed(color_slot: int)
+# the screen opened with (PlayerDraft.commit), Cancel / Esc / the × drop it.
 
 enum Region { YOU, BODY, HEAD, STICK, SKATES }
 
@@ -62,9 +55,12 @@ const _STYLE_KEYS: Array[StringName] = [
 	&"TAPE_HANDLE_KNOB", &"TAPE_HANDLE_CANDY", &"TAPE_HANDLE_FULL",
 ]
 
-# Tall enough for the stick, the longest region, so switching never resizes the
-# panel.
-const _ROWS_MIN_H: float = 540.0
+const _SURFACE := Color(0.024, 0.039, 0.071, 0.97)
+const _TAB_PX: float = 240.0
+const _STATS_PX: float = 420.0
+const _GAP: int = 16
+# Clear of the rows for the scroll bar a many-colored stick brings up.
+const _SCROLL_PX: float = 18.0
 
 var _draft: PlayerDraft = PlayerDraft.new()
 var _saved: PlayerDraft = PlayerDraft.new()
@@ -81,6 +77,8 @@ var _refreshing: bool = false
 var _painted_slot: int = -1
 
 # Chrome.
+var _banner: PlayerBanner = null
+var _tabs: MenuTabs = null
 var _case: PlayerCase = null
 var _stats: BuildStatPanel = null
 var _pages: Array[VBoxContainer] = []
@@ -101,8 +99,9 @@ var _number_field: LineEdit = null
 var _number_warning: Label = null
 var _shoots_btns: Array[Button] = []
 var _position_btns: Array[Button] = []
-var _color_dropdown: PaletteDropdown = null
+var _club_row: PlayerClubRow = null
 var _title_row: PlayerTitleRow = null
+var _pose_rows: PlayerPoseRows = null
 # BODY.
 var _height_slider: HSlider = null
 var _height_value: Label = null
@@ -142,13 +141,11 @@ class _GearRow:
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var focus_theme: Theme = MenuStyle.controller_focus_theme()
-	if focus_theme != null:
-		theme = focus_theme
+	theme = MenuStyle.controller_focus_theme()
+	theme.default_font = MenuStyle.UI_FONT
 	_build()
 	_keyboard = ControllerKeyboard.new()
 	_keyboard.submitted.connect(_on_keyboard_submitted)
-	_keyboard.cancelled.connect(func() -> void: ControllerNav.grab_focus(_name_field))
 	add_child(_keyboard)
 	visible = false
 
@@ -161,9 +158,9 @@ func open() -> void:
 	_sync_text_fields()
 	_refresh()
 	_update_apply_state()
+	visible = true
 	_show_region(Region.YOU)
 	_case.settle(LockerMannequin.Focus.FULL)
-	visible = true
 	ControllerNav.focus_first(_pages[_region])  # take focus off the side menu behind
 
 
@@ -173,7 +170,7 @@ func open() -> void:
 # is a D-pad stepper; the name opens the on-screen keyboard on A. ui_cancel
 # stays in _unhandled_input.
 func _input(event: InputEvent) -> void:
-	if not visible or _keyboard.visible:
+	if not visible or _keyboard.visible or _club_row.picker().visible:
 		return
 	var tab: int = ControllerNav.bumper_tab_delta(event)
 	if tab != 0:
@@ -193,7 +190,7 @@ func _input(event: InputEvent) -> void:
 	elif _name_field.has_focus() and event.is_action_pressed(&"ui_accept"):
 		# `self` as the background: the key grid covers this form, and focus has
 		# to stay on the grid until it's dismissed.
-		_keyboard.open(_name_field.text, _name_field.max_length, self)
+		_keyboard.open(tr(&"PLAYER_NAME_LABEL"), _name_field.text, _name_field.max_length, self)
 		get_viewport().set_input_as_handled()
 
 
@@ -201,11 +198,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed(&"ui_cancel"):
 		_cancel()
 		get_viewport().set_input_as_handled()
-
-
-func _on_overlay_clicked(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		_cancel()
 
 
 func _step_number(delta: int) -> void:
@@ -216,7 +208,6 @@ func _step_number(delta: int) -> void:
 func _on_keyboard_submitted(text: String) -> void:
 	_name_field.text = text
 	_on_name_text_changed(text)  # a programmatic set doesn't emit
-	ControllerNav.grab_focus(_name_field)
 
 
 # ── Construction ─────────────────────────────────────────────────────────────
@@ -224,68 +215,43 @@ func _on_keyboard_submitted(text: String) -> void:
 func _build() -> void:
 	# Setting a slider's bounds fires its handler before the rows below exist.
 	_refreshing = true
-	var overlay := ColorRect.new()
-	overlay.color = MenuStyle.SCRIM
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.gui_input.connect(_on_overlay_clicked)
-	add_child(overlay)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var surface := ColorRect.new()
+	surface.color = _SURFACE
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(surface)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.add_theme_constant_override("separation", 0)
+	add_child(column)
+	_banner = PlayerBanner.new()
+	_banner.close_pressed.connect(_cancel)
+	column.add_child(_banner)
+	_build_tabs(column)
 
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel(6, 24))
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
-	panel.add_child(vbox)
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 28)
-	vbox.add_child(header)
-
+	var page := MarginContainer.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_theme_constant_override("margin_left", PlayerBanner.SIDE_PX)
+	page.add_theme_constant_override("margin_right", PlayerBanner.SIDE_PX)
+	page.add_theme_constant_override("margin_top", _GAP)
+	page.add_theme_constant_override("margin_bottom", _GAP)
+	column.add_child(page)
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 28)
-	vbox.add_child(body)
+	body.add_theme_constant_override("separation", _GAP)
+	page.add_child(body)
 	# The case first: every row's hover hands it a framing.
 	_case = PlayerCase.new()
-	_case.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_case.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(_case)
-
-	var rows := VBoxContainer.new()
-	rows.custom_minimum_size = Vector2(0, _ROWS_MIN_H)
-	body.add_child(rows)
-	for r: int in Region.size():
-		var page := VBoxContainer.new()
-		page.add_theme_constant_override("separation", 12)
-		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		rows.add_child(page)
-		_pages.append(page)
-		_emphasis.append([])
-	_building = Region.YOU
-	_build_you(_pages[Region.YOU])
-	_building = Region.BODY
-	_build_body(_pages[Region.BODY])
-	_building = Region.HEAD
-	_build_head(_pages[Region.HEAD])
-	_building = Region.STICK
-	_build_stick(_pages[Region.STICK])
-	_building = Region.SKATES
-	_build_skates(_pages[Region.SKATES])
-	var legend := Label.new()
-	legend.text = tr(&"STICK_GAMEPLAY_LEGEND")
-	legend.add_theme_color_override("font_color", MenuStyle.GOLD)
-	legend.add_theme_font_size_override("font_size", 13)
-	rows.add_child(legend)
-
+	_build_rows(body)
 	_stats = BuildStatPanel.new()
-	_stats.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_stats.custom_minimum_size.x = _STATS_PX
 	body.add_child(_stats)
+	column.add_child(_build_footer())
 
-	_build_header(header)
-	_build_footer(vbox)
+	for r: int in Region.size():
+		_tab_stars[r].visible = _tab_gameplay[r]
 	_emphasis[Region.BODY] = BuildReadout.moved_by(
 			[BuildReadout.Dial.HEIGHT, BuildReadout.Dial.WEIGHT])
 	_emphasis[Region.STICK] = BuildReadout.moved_by([BuildReadout.Dial.LENGTH,
@@ -294,74 +260,81 @@ func _build() -> void:
 	_refreshing = false
 
 
-func _build_header(header: HBoxContainer) -> void:
-	var title := Label.new()
-	title.text = tr(&"PLAYER_TITLE")
-	MenuStyle.apply_heading(title)
-	header.add_child(title)
-
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
-	header.add_child(tabs)
+func _build_tabs(column: VBoxContainer) -> void:
+	var titles: Array[String] = []
+	for key: StringName in _REGION_KEYS:
+		titles.append(tr(key))
+	_tabs = MenuTabs.new(titles, _TAB_PX)
+	_tabs.picked.connect(_show_region)
+	column.add_child(_tabs)
 	for r: int in Region.size():
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 0)
-		tabs.add_child(cell)
-		var btn := Button.new()
-		btn.text = tr(_REGION_KEYS[r])
-		btn.custom_minimum_size = Vector2(0, 44)
-		btn.add_theme_font_size_override("font_size", 18)
-		MenuStyle.apply_focus_ring(btn)
-		SoundManager.wire_button(btn)
-		btn.pressed.connect(_show_region.bind(r))
-		cell.add_child(btn)
+		var btn: SideMenuRow = _tabs.button(r)
 		_tab_btns.append(btn)
 		var star: Label = PlayerRowKit.star()
-		star.visible = false
-		cell.add_child(star)
+		star.add_theme_font_size_override("font_size", 30)
+		star.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		star.offset_left = btn.lettering_end()
+		btn.add_child(star)
 		_tab_stars.append(star)
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-	var close_btn := MenuStyle.close_button()
-	close_btn.pressed.connect(_cancel)
-	SoundManager.wire_button(close_btn)
-	header.add_child(close_btn)
+
+func _build_rows(body: HBoxContainer) -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", MenuStyle.broadcast_panel(24, 18))
+	body.add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var rows := MarginContainer.new()
+	rows.add_theme_constant_override("margin_right", int(_SCROLL_PX))
+	scroll.add_child(rows)
 	for r: int in Region.size():
-		_tab_stars[r].visible = _tab_gameplay[r]
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 11)
+		rows.add_child(page)
+		_pages.append(page)
+		_emphasis.append([])
+	var builders: Array[Callable] = [_build_you, _build_body, _build_head, _build_stick,
+			_build_skates]
+	for r: int in Region.size():
+		_building = r
+		builders[r].call(_pages[r])
 
 
-func _build_footer(vbox: VBoxContainer) -> void:
+func _build_footer() -> Control:
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel",
+			MenuStyle.broadcast_panel(PlayerBanner.SIDE_PX, 12))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	vbox.add_child(row)
-	_pending_label = Label.new()
+	strip.add_child(row)
+	var legend: Label = LobbyRosterRow.label(15, MenuStyle.TEXT_DIM, MenuStyle.NAME_FONT)
+	legend.text = tr(&"STICK_GAMEPLAY_LEGEND")
+	legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(legend)
+	_pending_label = LobbyRosterRow.label(15, MenuStyle.GOLD, MenuStyle.NAME_FONT)
 	_pending_label.text = tr(&"EDIT_PENDING_NOTE")
-	_pending_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_pending_label.add_theme_color_override("font_color", MenuStyle.GOLD)
-	_pending_label.add_theme_font_size_override("font_size", 14)
 	row.add_child(_pending_label)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-
-	_apply_btn = Button.new()
-	_apply_btn.text = tr(&"PLAYER_APPLY")
-	MenuStyle.apply_primary_cta(_apply_btn, 18)
-	_apply_btn.custom_minimum_size = Vector2(140, 44)
-	_apply_btn.pressed.connect(_apply)
-	SoundManager.wire_button(_apply_btn)
-	row.add_child(_apply_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = tr(&"EDITOR_CANCEL")
-	cancel_btn.custom_minimum_size = Vector2(140, 44)
+	cancel_btn.custom_minimum_size = Vector2(160, 48)
+	cancel_btn.add_theme_font_override("font", MenuStyle.NAME_FONT)
 	cancel_btn.add_theme_font_size_override("font_size", 18)
 	MenuStyle.apply_focus_ring(cancel_btn)
 	cancel_btn.pressed.connect(_cancel)
 	SoundManager.wire_button(cancel_btn)
 	row.add_child(cancel_btn)
+
+	_apply_btn = Button.new()
+	_apply_btn.text = tr(&"PLAYER_APPLY")
+	MenuStyle.apply_primary_cta(_apply_btn, 20)
+	_apply_btn.custom_minimum_size = Vector2(200, 48)
+	_apply_btn.pressed.connect(_apply)
+	SoundManager.wire_button(_apply_btn)
+	row.add_child(_apply_btn)
+	return strip
 
 
 # A row in the region being built. Hovering it, or reaching any control in it,
@@ -422,16 +395,17 @@ func _build_you(page: VBoxContainer) -> void:
 	PlayerRowKit.hint(pos_col).text = tr(&"PLAYER_POSITION_HINT")
 
 	var team_col: VBoxContainer = _row(page, &"PLAYER_TEAM_LABEL", false, full)
-	_color_dropdown = PaletteDropdown.new(TeamColorRegistry.DEFAULT_HOME_SLOT,
-			Vector2(PlayerRowKit.FIELD_W, PlayerRowKit.CONTROL_H))
-	_color_dropdown.selected.connect(func(slot: int) -> void:
-		_draft.color_slot = slot
+	_club_row = PlayerClubRow.new(team_col, self, func(club: int) -> void:
+		_draft.color_slot = club
 		_edited())
-	team_col.add_child(_color_dropdown)
+	_wire_reach([_club_row.button()], full)
 	_title_row = PlayerTitleRow.new(_row(page, &"PLAYER_TITLE_LABEL", false, full),
 			func(id: String) -> void:
 				_draft.title_id = id
 				_edited())
+	_pose_rows = PlayerPoseRows.new(page, func(moment: int, pose: int) -> void:
+		_draft.set(&"lineup_pose" if moment == PlayerPoseRows.Moment.LINEUP else &"star_pose", pose)
+		_edited(), _case.show_pose)
 
 
 func _warning(parent: Container) -> Label:
@@ -575,11 +549,19 @@ func _show_region(r: int) -> void:
 	_region = r
 	for i: int in Region.size():
 		_pages[i].visible = i == r
-		MenuStyle.apply_tab_button(_tab_btns[i], i == r)
+	_light_tab()
 	_case.frame(_REGION_FOCUS[r])
 	var lit: Array[int] = []
 	lit.assign(_emphasis[r])
 	_stats.emphasize(lit, tr(_REGION_NOTE_KEYS[r]))
+
+
+# Gold is lost on a gold club's fill, so the lit tab's star takes the club's ink.
+func _light_tab() -> void:
+	_tabs.select(_region)
+	for i: int in Region.size():
+		_tab_stars[i].add_theme_color_override("font_color",
+				_banner.ink() if i == _region else MenuStyle.GOLD)
 
 
 func _edited() -> void:
@@ -667,7 +649,7 @@ func _refresh() -> void:
 	var tape: StickTapeConfig = _draft.tape()
 	PlayerRowKit.select(_shoots_btns, 0 if _draft.is_left_handed else 1)
 	PlayerRowKit.select(_position_btns, _POSITION_ORDER.find(_draft.position))
-	_color_dropdown.set_selected(_draft.color_slot)
+	_club_row.select(_draft.color_slot)
 	_title_row.select(_draft.title_id)
 
 	_height_slider.set_value_no_signal(_draft.height)
@@ -705,12 +687,18 @@ func _refresh() -> void:
 	if _painted_slot != _draft.color_slot:
 		_painted_slot = _draft.color_slot
 		_paint_team_rows()
+		_banner.set_club(_draft.color_slot)
+		_case.set_club(_draft.color_slot)
+		_tabs.set_club(_draft.color_slot)
+		_light_tab()
+	_banner.show_player(_draft)
 	_glove_btn.select(gear.glove_model)
 	_skate_btn.select(gear.skate_model)
 	_blade_color_dd.set_selected(tape.blade_color)
 	_knob_color_dd.set_selected(tape.knob_color)
 	_lace_dd.set_selected(gear.lace_color)
 	_coverage.select(tape.span)
+	_pose_rows.select(_draft.lineup_pose, _draft.star_pose)
 	_stick_paint.show(gear.stick_model, tape)
 	_toe_color_dd.set_selected(tape.toe_color)
 	_toe_color_dd.get_parent().get_parent().visible = tape.has_toe_cap()
@@ -756,6 +744,7 @@ func _paint_team_rows() -> void:
 	CosmeticSwatches.fill(_toe_color_dd, CosmeticUnlocks.TAPE_TOE, team, accent, raised)
 	_stick_paint.reload(team, accent, raised)
 	_coverage.reload(raised)
+	_pose_rows.reload(raised)
 
 
 func _update_apply_state() -> void:
@@ -771,16 +760,6 @@ func _apply() -> void:
 	if not _name_valid or not _number_valid:
 		return
 	_draft.commit(_saved)
-	if _draft.player_name != _saved.player_name:
-		name_changed.emit(_draft.player_name)
-	if _draft.jersey_number != _saved.jersey_number:
-		jersey_number_changed.emit(_draft.jersey_number)
-	if _draft.is_left_handed != _saved.is_left_handed:
-		handedness_changed.emit(_draft.is_left_handed)
-	if _draft.position != _saved.position:
-		position_changed.emit(_draft.position)
-	if _draft.color_slot != _saved.color_slot:
-		preferred_color_changed.emit(_draft.color_slot)
 	visible = false
 
 

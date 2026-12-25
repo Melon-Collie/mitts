@@ -15,6 +15,9 @@ const _CREST_PX: float = 78.0
 const _ABBR_INSET: float = 14.0
 
 var _panel: PanelContainer = null
+# Set by show_clubs; without it the row reads the live match's teams.
+var _clubs: Array[int] = []
+var _shots_column: Array[Control] = []
 var _period_label: Label = null
 var _clock_label: Label = null
 var _home_score_label: Label = null
@@ -88,6 +91,7 @@ func build(scale_root: Control) -> void:
 
 	# === Shots column ===
 	var shots_cell := HudChrome.cell(10, 4)
+	_shots_column.append(shots_cell)
 	hbox.add_child(shots_cell)
 	var shots_vbox := VBoxContainer.new()
 	shots_vbox.add_theme_constant_override("separation", 2)
@@ -105,7 +109,9 @@ func build(scale_root: Control) -> void:
 	_home_sog_label.custom_minimum_size = Vector2(28, 0)
 	shots_vbox.add_child(_home_sog_label)
 
-	hbox.add_child(HudChrome.vsep())
+	var clock_sep: VSeparator = HudChrome.vsep()
+	_shots_column.append(clock_sep)
+	hbox.add_child(clock_sep)
 
 	# === Period + Clock column ===
 	var time_cell := HudChrome.cell(14, 4)
@@ -176,7 +182,7 @@ func _build_team_row(team_id: int) -> HBoxContainer:
 
 
 func _set_badge_team(badge: TeamBadge, team_id: int) -> void:
-	var club: int = HudChrome.team_club(team_id)
+	var club: int = _clubs[team_id] if not _clubs.is_empty() else HudChrome.team_club(team_id)
 	badge.set_team(club, TeamColorRegistry.get_preset_abbr(club) if club >= 0 else "")
 
 # Big, screen-centered countdown shown only in the final 10 seconds of a
@@ -230,13 +236,35 @@ func set_period(new_period: int) -> void:
 # color (see HudChrome.team_stripe) rather than the raw signal colors.
 func refresh_team_colors() -> void:
 	if _home_badge_style != null:
-		_home_badge_style.bg_color = HudChrome.team_stripe(0)
+		_home_badge_style.bg_color = _stripe(0)
 	if _away_badge_style != null:
-		_away_badge_style.bg_color = HudChrome.team_stripe(1)
+		_away_badge_style.bg_color = _stripe(1)
 	if _home_badge != null:
 		_set_badge_team(_home_badge, 0)
 	if _away_badge != null:
 		_set_badge_team(_away_badge, 1)
+
+# For a game that is not the live match: a replay's clubs.
+func show_clubs(home: int, away: int) -> void:
+	_clubs = [home, away]
+	refresh_team_colors()
+
+func hide_bug() -> void:
+	_panel.hide()
+
+func hide_shots() -> void:
+	for part: Control in _shots_column:
+		part.hide()
+
+# The clock alone, with none of update_clock's warnings.
+func show_clock(t: float) -> void:
+	_clock_label.text = HudChrome.format_clock(t)
+
+func _stripe(team_id: int) -> Color:
+	if _clubs.is_empty():
+		return HudChrome.team_stripe(team_id)
+	var pair: Dictionary = TeamColorRegistry.get_score_stripe_pair(_clubs[0], _clubs[1])
+	return pair.home if team_id == 0 else pair.away
 
 # Flash the scoring team's digit in their primary and spring it back to size.
 func celebrate_goal(team_id: int, primary: Color) -> void:
@@ -259,7 +287,7 @@ func hide_clock_warning() -> void:
 	_last_warning_pulse_second = -1
 
 func update_clock(t: float) -> void:
-	_clock_label.text = HudChrome.format_clock(t)
+	show_clock(t)
 	# Untimed periods (free play / practice) count UP from zero — there's no
 	# end-of-period to warn about, and the count-up would otherwise trip the
 	# final-10 countdown during the first 10 seconds. Keep the clock plain. A

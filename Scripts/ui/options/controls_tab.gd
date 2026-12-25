@@ -1,178 +1,161 @@
 class_name OptionsControlsTab
 extends OptionsTab
 
-# Controls tab — mouse behavior and the key-binding grid. Owns the rebind
-# listen state; is_valid() is false while two actions share a binding.
+# Controls tab — device behavior and the bindings, each action's key beside its
+# pad button. Owns the rebind listen state; problem() speaks up while two actions
+# share a binding.
 
-const _REBINDABLE_ACTIONS: Array = [
-	{"action": "move_up",        "label": "Move Up"},
-	{"action": "move_down",      "label": "Move Down"},
-	{"action": "move_left",      "label": "Move Left"},
-	{"action": "move_right",     "label": "Move Right"},
-	{"action": "stance",         "label": "Stance"},
-	{"action": "brake",          "label": "Brake / Shuffle"},
-	{"action": "shoot",          "label": "Shoot"},
-	{"action": "quick_pass",     "label": "Quick Pass"},
-	{"action": "slapshot",       "label": "Slapshot"},
-	{"action": "hit",            "label": "CONTROLS_HIT"},
-	{"action": "block",          "label": "Block"},
-	{"action": "elevation_up",   "label": "Elevation Up"},
-	{"action": "elevation_down", "label": "Elevation Down"},
-	{"action": "stick_lift",     "label": "CONTROLS_DEFLECT"},
-	{"action": "stick_check",    "label": "CONTROLS_STICK_LIFT"},
-	{"action": "smart_ping",     "label": "Smart Ping"},
-	{"action": "drop_gloves",    "label": "CONTROLS_FIGHT"},
+const _MOVE_NOTE: StringName = &"CONTROLS_MOVE_NOTE"
+# `pad` is what the pad does it with where that cannot be changed: the sticks,
+# the triggers and the menu buttons. The rest are PlayerPrefs.PAD_REBINDABLE_ACTIONS.
+const _ACTIONS: Array[Dictionary] = [
+	{"action": &"move_up", "label": &"CONTROLS_MOVE_UP", "note": _MOVE_NOTE, "pad": Fixed.LEFT_STICK},
+	{"action": &"move_down", "label": &"CONTROLS_MOVE_DOWN", "note": _MOVE_NOTE, "pad": Fixed.LEFT_STICK},
+	{"action": &"move_left", "label": &"CONTROLS_MOVE_LEFT", "note": _MOVE_NOTE, "pad": Fixed.LEFT_STICK},
+	{"action": &"move_right", "label": &"CONTROLS_MOVE_RIGHT", "note": _MOVE_NOTE, "pad": Fixed.LEFT_STICK},
+	{"action": &"stance", "label": &"CONTROLS_STANCE"},
+	{"action": &"brake", "label": &"CONTROLS_BRAKE"},
+	{"action": &"shoot", "label": &"CONTROLS_SHOOT", "pad": Fixed.RIGHT_TRIGGER},
+	{"action": &"slapshot", "label": &"CONTROLS_SLAPSHOT", "pad": Fixed.LEFT_TRIGGER},
+	{"action": &"quick_pass", "label": &"CONTROLS_QUICK_PASS"},
+	{"action": &"elevation_up", "label": &"CONTROLS_LOFT_UP"},
+	{"action": &"elevation_down", "label": &"CONTROLS_LOFT_DOWN"},
+	{"action": &"hit", "label": &"CONTROLS_HIT"},
+	{"action": &"block", "label": &"CONTROLS_BLOCK"},
+	{"action": &"stick_lift", "label": &"CONTROLS_DEFLECT"},
+	{"action": &"stick_check", "label": &"CONTROLS_STICK_LIFT"},
+	{"action": &"smart_ping", "label": &"CONTROLS_SMART_PING"},
+	{"action": &"drop_gloves", "label": &"CONTROLS_FIGHT"},
 ]
+enum Fixed { LEFT_STICK, RIGHT_STICK, RIGHT_TRIGGER, LEFT_TRIGGER, START, BACK }
 
-# Gamepad button rebinds (discrete buttons only — sticks/triggers are fixed).
-# Mirrors PlayerPrefs.PAD_REBINDABLE_ACTIONS with display labels.
-const _PAD_REBINDABLE: Array = [
-	{"action": "block",          "label": "Block"},
-	{"action": "brake",          "label": "Brake / Shuffle"},
-	{"action": "hit",            "label": "CONTROLS_HIT"},
-	{"action": "stick_lift",     "label": "CONTROLS_DEFLECT"},
-	{"action": "stick_check",    "label": "CONTROLS_STICK_LIFT"},
-	{"action": "stance",         "label": "Stance"},
-	{"action": "quick_pass",     "label": "Quick Pass"},
-	{"action": "elevation_up",   "label": "Loft Up"},
-	{"action": "elevation_down", "label": "Loft Down"},
-	{"action": "smart_ping",     "label": "Smart Ping"},
-	{"action": "drop_gloves",    "label": "CONTROLS_FIGHT"},
-]
 # Buttons reserved for menu / scoreboard — not bindable to a gameplay action.
 # Pressing one while listening CANCELS the rebind instead, so a pad-only player
 # can always back out. Kept to Start / Back only: the D-pad is a legal bind
 # target (it hosts the default Smart Ping and is otherwise free during play).
 const _RESERVED_PAD_BUTTONS: Array = [JOY_BUTTON_START, JOY_BUTTON_BACK]
+const _BIND_PX: float = 230.0
 
 var _shot_power_slider: HSlider = null
 var _shot_power_field: LineEdit = null
-var _disable_gamepad_check: CheckButton = null
-var _confine_mouse_check: CheckButton = null
+var _disable_gamepad_check: OnOffSwitch = null
+var _confine_mouse_check: OnOffSwitch = null
 var _listening_action: String = ""
 var _pending_bindings: Dictionary = {}
 var _binding_btns: Dictionary = {}
 var _listening_pad_action: String = ""
 var _pending_pad_bindings: Dictionary = {}
 var _pad_binding_btns: Dictionary = {}
-var _conflict_label: Label = null
+# The pad's own words follow the brand of the pad plugged in.
+var _fixed_labels: Dictionary[Label, Fixed] = {}
 
 func _build_content() -> void:
-	add_child(_section_header("Gamepad"))
-
-	# No enable toggle: the pad drives whenever it's the most recently used device
-	# (InputDeviceTracker, last-input-wins) and yields the moment the mouse moves, so
-	# there's nothing to switch on. The one control is an accessibility OFF switch —
-	# force keyboard/mouse only, to ignore a drifting controller that can't be
-	# unplugged. Off by default.
-	_disable_gamepad_check = CheckButton.new()
-	_disable_gamepad_check.set_pressed_no_signal(PlayerPrefs.disable_gamepad)
-	SoundManager.wire_button(_disable_gamepad_check)
-	_disable_gamepad_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row("Keyboard/Mouse Only", _disable_gamepad_check))
-
-	# The fixed (non-rebindable) half of the scheme. The buttons are configurable
-	# below in "Gamepad Buttons", so they're deliberately not spelled out here —
-	# that grid is their source of truth and stays truthful after a rebind.
-	var pad_hint := Label.new()
-	pad_hint.text = "Left stick: skate   ·   Right stick: aim / stickhandle\n" \
-			+ "%s: Wrister   ·   %s: Slapshot\n" % [
-				ControllerGlyphs.trigger_label(true), ControllerGlyphs.trigger_label(false)] \
-			+ "%s: Menu   ·   %s: Scoreboard" % [
-				ControllerGlyphs.joy_label(JOY_BUTTON_START), ControllerGlyphs.joy_label(JOY_BUTTON_BACK)]
-	pad_hint.add_theme_font_size_override("font_size", 13)
-	pad_hint.add_theme_color_override("font_color", _DIM)
-	add_child(pad_hint)
-
-	add_child(_section_spacer())
-	add_child(_section_header("Mouse"))
-
-	# Shot Power Sensitivity — calibrates how hard you flick for a full-power
-	# wrister to your mouse DPI (higher = full power from a gentler flick).
-	_shot_power_slider = HSlider.new()
-	_shot_power_slider.min_value = 0.25
-	_shot_power_slider.max_value = 4.0
-	_shot_power_slider.step = 0.05
-	_shot_power_slider.value = PlayerPrefs.shot_power_sensitivity
-	_shot_power_slider.value_changed.connect(_on_shot_power_changed)
+	_section(&"OPTIONS_SECTION_DEVICES")
+	_disable_gamepad_check = _add_toggle(&"OPTIONS_NO_GAMEPAD", PlayerPrefs.disable_gamepad)
+	_confine_mouse_check = _add_toggle(&"OPTIONS_CONFINE_CURSOR", PlayerPrefs.confine_mouse)
+	_shot_power_slider = _slider(0.25, 4.0, 0.05, PlayerPrefs.shot_power_sensitivity)
+	_shot_power_slider.value_changed.connect(func(v: float) -> void:
+		_shot_power_field.text = "%.2f" % v)
 	_shot_power_field = LineEdit.new()
 	_shot_power_field.text = "%.2f" % PlayerPrefs.shot_power_sensitivity
-	_shot_power_field.custom_minimum_size = Vector2(_VALUE_COL_WIDTH, 32)
-	_shot_power_field.add_theme_font_size_override("font_size", _VALUE_FONT_SIZE)
+	_shot_power_field.custom_minimum_size = Vector2(_VALUE_PX, _CONTROL_H)
+	_shot_power_field.add_theme_font_size_override("font_size", _CONTROL_FONT_PX)
 	_shot_power_field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_shot_power_field.text_submitted.connect(_on_shot_power_typed)
 	_shot_power_field.focus_exited.connect(func() -> void: _on_shot_power_typed(_shot_power_field.text))
-	add_child(_slider_row("Shot Power Sensitivity", _shot_power_slider, _shot_power_field))
+	_add_row(&"OPTIONS_SHOT_POWER", _beside(_shot_power_slider, _shot_power_field))
 
-	_confine_mouse_check = CheckButton.new()
-	_confine_mouse_check.set_pressed_no_signal(PlayerPrefs.confine_mouse)
-	SoundManager.wire_button(_confine_mouse_check)
-	_confine_mouse_check.toggled.connect(func(_p: bool) -> void: _notify_changed())
-	add_child(_field_row("Confine Cursor to Window", _confine_mouse_check))
-
-	add_child(_section_spacer())
-	add_child(_section_header("Key Bindings"))
-
+	_section(&"OPTIONS_SECTION_BINDINGS")
+	_section_note(&"OPTIONS_BIND_HELP")
+	add_child(_column_heads())
 	_pending_bindings = PlayerPrefs.bindings.duplicate(true)
-
-	# No inner scroll here — the whole tab scrolls via the parent's viewport, so
-	# the rebind list just flows into the page.
-	var grid := _binding_grid()
-	add_child(grid)
-
-	for entry: Dictionary in _REBINDABLE_ACTIONS:
-		var action: String = entry.action
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(140, 36)
-		btn.add_theme_font_size_override("font_size", 14)
-		btn.text = _binding_display(_pending_bindings.get(action, {}))
-		btn.pressed.connect(_on_bind_btn_pressed.bind(action))
-		SoundManager.wire_button(btn)
-		_binding_btns[action] = btn
-		grid.add_child(_field_row(tr(entry.label), btn))
-
-	# Gamepad button rebinds — a parallel grid. The pad scheme reads its buttons
-	# directly (not through InputMap), so these are their own binding namespace and
-	# can't collide with a key; conflicts are checked only within the pad set.
-	add_child(_section_spacer())
-	add_child(_section_header("Gamepad Buttons"))
-	var pad_grid_hint := Label.new()
-	pad_grid_hint.text = "Press a button to bind it. Start / Back cancel."
-	pad_grid_hint.add_theme_font_size_override("font_size", 13)
-	pad_grid_hint.add_theme_color_override("font_color", _DIM)
-	add_child(pad_grid_hint)
-
 	_pending_pad_bindings = PlayerPrefs.pad_bindings.duplicate(true)
-	var pad_grid := _binding_grid()
-	add_child(pad_grid)
+	_add_fixed_row(&"CONTROLS_AIM", &"OPTIONS_BIND_MOUSE", Fixed.RIGHT_STICK)
+	for entry: Dictionary in _ACTIONS:
+		_add_binding_row(entry)
+	_add_fixed_row(&"CONTROLS_SCOREBOARD", &"CONTROLS_KEY_TAB", Fixed.BACK)
+	_add_fixed_row(&"CONTROLS_MENU", &"CONTROLS_KEY_ESC", Fixed.START)
+	_update_binding_btns()
+	_update_pad_binding_btns()
 
-	for entry: Dictionary in _PAD_REBINDABLE:
-		var action: String = entry.action
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(140, 36)
-		btn.add_theme_font_size_override("font_size", 14)
-		btn.text = _pad_binding_display(_pad_binding_value(action))
-		btn.pressed.connect(_on_pad_bind_btn_pressed.bind(action))
-		SoundManager.wire_button(btn)
-		_pad_binding_btns[action] = btn
-		pad_grid.add_child(_field_row(tr(entry.label), btn))
 
-	_conflict_label = Label.new()
-	_conflict_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_conflict_label.add_theme_font_size_override("font_size", 13)
-	_conflict_label.add_theme_color_override("font_color", MenuStyle.DANGER)
-	_conflict_label.text = ""
-	add_child(_conflict_label)
+func _column_heads() -> Control:
+	var heads := HBoxContainer.new()
+	heads.add_theme_constant_override("separation", OptionsRow.GAP_PX)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = OptionsRow.LABEL_PX
+	heads.add_child(gap)
+	for key: StringName in [&"OPTIONS_BIND_KEYBOARD", &"OPTIONS_BIND_GAMEPAD"]:
+		var head: Label = LobbyRosterRow.label(14, MenuStyle.TEXT_DIM, MenuStyle.name_font_spaced())
+		head.text = tr(key)
+		head.uppercase = true
+		head.custom_minimum_size.x = _BIND_PX
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		heads.add_child(head)
+	return _indented(heads)
 
-# Two bindings a row: a binding row is far narrower than the tab, and the list
-# is the bulk of its height.
-func _binding_grid() -> GridContainer:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 40)
-	grid.add_theme_constant_override("v_separation", 6)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return grid
+
+func _add_binding_row(entry: Dictionary) -> void:
+	var action: String = entry.action
+	var pair := _binding_pair()
+	_binding_btns[action] = _bind_button(_on_bind_btn_pressed.bind(action))
+	pair.add_child(_binding_btns[action])
+	if entry.has("pad"):
+		pair.add_child(_fixed_pad_label(entry.pad))
+	else:
+		_pad_binding_btns[action] = _bind_button(_on_pad_bind_btn_pressed.bind(action))
+		pair.add_child(_pad_binding_btns[action])
+	var label: StringName = entry.label
+	var row := OptionsRow.new(tr(label), tr(entry.get("note", label + _NOTE_SUFFIX)), pair)
+	_rows.append(row)
+	add_child(row)
+
+
+# An action nothing can rebind, listed so the table is the whole scheme.
+func _add_fixed_row(label: StringName, key: StringName, pad: Fixed) -> void:
+	var pair := _binding_pair()
+	pair.add_child(_fixed_label(tr(key)))
+	pair.add_child(_fixed_pad_label(pad))
+	_add_row(label, pair)
+
+
+func _binding_pair() -> HBoxContainer:
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", OptionsRow.GAP_PX)
+	return pair
+
+
+func _bind_button(on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(_BIND_PX, _CONTROL_H)
+	btn.add_theme_font_size_override("font_size", _CONTROL_FONT_PX)
+	btn.pressed.connect(on_pressed)
+	SoundManager.wire_button(btn)
+	return btn
+
+
+func _fixed_label(words: String) -> Label:
+	var made: Label = LobbyRosterRow.label(_CONTROL_FONT_PX, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
+	made.text = words
+	made.custom_minimum_size.x = _BIND_PX
+	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return made
+
+
+func _fixed_pad_label(pad: Fixed) -> Label:
+	var made: Label = _fixed_label("")
+	_fixed_labels[made] = pad
+	return made
+
+
+func _fixed_pad_words(pad: Fixed) -> String:
+	match pad:
+		Fixed.LEFT_STICK: return tr(&"OPTIONS_BIND_LEFT_STICK")
+		Fixed.RIGHT_STICK: return tr(&"OPTIONS_BIND_RIGHT_STICK")
+		Fixed.RIGHT_TRIGGER: return ControllerGlyphs.trigger_label(true)
+		Fixed.LEFT_TRIGGER: return ControllerGlyphs.trigger_label(false)
+		Fixed.START: return ControllerGlyphs.joy_label(JOY_BUTTON_START)
+		_: return ControllerGlyphs.joy_label(JOY_BUTTON_BACK)
 
 
 # Leaving the tab mid-rebind cancels the pending key-listen. The tab is
@@ -185,11 +168,6 @@ func _notification(what: int) -> void:
 		_listening_pad_action = ""
 		_update_binding_btns()
 		_update_pad_binding_btns()
-
-func _on_shot_power_changed(value: float) -> void:
-	if _shot_power_field != null:
-		_shot_power_field.text = "%.2f" % value
-	_notify_changed()
 
 func _on_shot_power_typed(text: String) -> void:
 	var value: float = clampf(text.to_float(), 0.25, 4.0)
@@ -217,24 +195,22 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		_pending_bindings[_listening_action] = {
-			"type": "key",
+			"type": String(&"key"),
 			"physical_keycode": int((event as InputEventKey).physical_keycode),
 		}
 		_listening_action = ""
 		_update_binding_btns()
-		_update_conflict_label()
 		_notify_changed()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		if not (event as InputEventMouseButton).pressed:
 			return
 		_pending_bindings[_listening_action] = {
-			"type": "mouse",
+			"type": String(&"mouse"),
 			"button_index": int((event as InputEventMouseButton).button_index),
 		}
 		_listening_action = ""
 		_update_binding_btns()
-		_update_conflict_label()
 		_notify_changed()
 		get_viewport().set_input_as_handled()
 
@@ -245,7 +221,7 @@ func _on_pad_bind_btn_pressed(action: String) -> void:
 	_update_pad_binding_btns()
 
 # While listening for a gamepad rebind: a face/shoulder/stick button binds; a
-# reserved button (Start / Back / D-pad) or keyboard ESC cancels. Handled at
+# reserved button (Start / Back) or keyboard ESC cancels. Handled at
 # _input so the captured button doesn't also navigate / activate the menu.
 func _handle_pad_listen(event: InputEvent) -> void:
 	if event is InputEventKey and (event as InputEventKey).pressed \
@@ -265,7 +241,6 @@ func _handle_pad_listen(event: InputEvent) -> void:
 	_pending_pad_bindings[_listening_pad_action] = int(jb.button_index)
 	_listening_pad_action = ""
 	_update_pad_binding_btns()
-	_update_conflict_label()
 	_notify_changed()
 	get_viewport().set_input_as_handled()
 
@@ -283,71 +258,72 @@ func _pad_binding_display(button: int) -> String:
 
 func _update_pad_binding_btns() -> void:
 	for action: String in _pad_binding_btns:
-		var btn: Button = _pad_binding_btns[action]
-		if action == _listening_pad_action:
-			btn.text = "..."
-		else:
-			btn.text = _pad_binding_display(_pad_binding_value(action))
+		var button: int = _pad_binding_value(action)
+		_show_binding(_pad_binding_btns[action], action == _listening_pad_action,
+				_pad_binding_display(button), _pad_conflicts().has(button))
+	for label: Label in _fixed_labels:
+		label.text = _fixed_pad_words(_fixed_labels[label])
 
 func _update_binding_btns() -> void:
 	for action: String in _binding_btns:
-		var btn: Button = _binding_btns[action]
-		if action == _listening_action:
-			btn.text = "..."
-		else:
-			btn.text = _binding_display(_pending_bindings.get(action, {}))
+		var binding: Dictionary = _pending_bindings.get(action, {})
+		_show_binding(_binding_btns[action], action == _listening_action,
+				_binding_display(binding), _conflicts().has(_binding_fingerprint(binding)))
 
-func _update_conflict_label() -> void:
-	if _conflict_label == null:
-		return
-	_conflict_label.text = "Conflicting bindings — cannot apply" if _has_conflicts() else ""
+func _show_binding(btn: Button, listening: bool, words: String, clashes: bool) -> void:
+	btn.text = tr(&"OPTIONS_BIND_WAITING") if listening else words
+	var ink: Color = MenuStyle.TEXT_BODY
+	if listening:
+		ink = MenuStyle.GOLD
+	elif clashes:
+		ink = MenuStyle.DANGER
+	for state: StringName in [&"font_color", &"font_hover_color", &"font_focus_color"]:
+		btn.add_theme_color_override(state, ink)
 
-func _has_conflicts() -> bool:
-	var seen: Dictionary = {}
+# The keys and mouse buttons more than one action is bound to.
+func _conflicts() -> Array:
+	var held: Array = []
 	for action: String in _pending_bindings:
-		var fp: String = _binding_fingerprint(_pending_bindings[action])
-		if fp.is_empty():
-			continue
-		if seen.has(fp):
-			return true
-		seen[fp] = true
-	return _has_pad_conflicts()
+		held.append(_binding_fingerprint(_pending_bindings[action]))
+	return _repeated(held).filter(func(held_by: String) -> bool: return not held_by.is_empty())
 
-# Two gamepad actions bound to the same button. A separate namespace from the
-# keyboard binds — a key and a pad button can never collide.
-func _has_pad_conflicts() -> bool:
-	var seen: Dictionary = {}
+# The same for the pad — a separate namespace, since a key and a pad button can
+# never collide.
+func _pad_conflicts() -> Array:
+	var held: Array = []
 	for action: String in _pending_pad_bindings:
-		var button: int = int(_pending_pad_bindings[action])
-		if seen.has(button):
-			return true
-		seen[button] = true
-	return false
+		held.append(int(_pending_pad_bindings[action]))
+	return _repeated(held)
+
+static func _repeated(held: Array) -> Array:
+	return held.filter(func(one: Variant) -> bool: return held.count(one) > 1)
 
 func _binding_fingerprint(b: Dictionary) -> String:
-	if b.get("type") == "key":
+	if b.get("type") == &"key":
 		return "k:%d" % b.physical_keycode
-	elif b.get("type") == "mouse":
+	elif b.get("type") == &"mouse":
 		return "m:%d" % b.button_index
 	return ""
 
 func _binding_display(b: Dictionary) -> String:
 	if b.is_empty():
 		return "—"
-	if b.get("type") == "key":
+	if b.get("type") == &"key":
 		return OS.get_keycode_string(b.physical_keycode as Key)
-	elif b.get("type") == "mouse":
+	elif b.get("type") == &"mouse":
 		match int(b.button_index):
-			MOUSE_BUTTON_LEFT:       return "LMB"
-			MOUSE_BUTTON_RIGHT:      return "RMB"
-			MOUSE_BUTTON_MIDDLE:     return "MMB"
-			MOUSE_BUTTON_WHEEL_UP:   return "Scroll Up"
-			MOUSE_BUTTON_WHEEL_DOWN: return "Scroll Down"
-			_: return "Mouse %d" % b.button_index
+			MOUSE_BUTTON_LEFT:       return tr(&"OPTIONS_BIND_LMB")
+			MOUSE_BUTTON_RIGHT:      return tr(&"OPTIONS_BIND_RMB")
+			MOUSE_BUTTON_MIDDLE:     return tr(&"OPTIONS_BIND_MMB")
+			MOUSE_BUTTON_WHEEL_UP:   return tr(&"OPTIONS_BIND_WHEEL_UP")
+			MOUSE_BUTTON_WHEEL_DOWN: return tr(&"OPTIONS_BIND_WHEEL_DOWN")
+			_: return tr(&"OPTIONS_BIND_MOUSE_N") % b.button_index
 	return "—"
 
-func is_valid() -> bool:
-	return not _has_conflicts()
+func problem() -> String:
+	if _conflicts().is_empty() and _pad_conflicts().is_empty():
+		return ""
+	return tr(&"OPTIONS_BIND_CONFLICT")
 
 func read_controls() -> Dictionary:
 	return {
@@ -368,5 +344,3 @@ func apply_values(v: Dictionary) -> void:
 	_pending_pad_bindings = (v.get("pad_bindings", {}) as Dictionary).duplicate(true)
 	_update_binding_btns()
 	_update_pad_binding_btns()
-	if _conflict_label != null:
-		_conflict_label.text = ""

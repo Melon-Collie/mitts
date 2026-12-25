@@ -163,6 +163,7 @@ func spawn(
 	record.gear_style_code = NetworkManager.get_peer_gear_style(peer_id)
 	spawned.skater.set_gear_style(GearStyleConfig.from_code(record.gear_style_code))
 	record.title_id = NetworkManager.get_peer_title(peer_id)
+	record.pose_code = NetworkManager.get_peer_poses(peer_id)
 	record.skin_tone = NetworkManager.get_peer_skin_tone(peer_id)
 	spawned.skater.set_skin_tone(record.skin_tone)
 	spawned.skater.set_uniform(colors)
@@ -235,6 +236,7 @@ func spawn_bot(
 	record.skin_tone = look.skin_tone
 	record.tape_code = look.tape_code
 	record.gear_style_code = look.gear_style_code
+	record.pose_code = look.pose_code
 	var faceoff_pos: Vector3 = PlayerRules.faceoff_position(team.team_id, team_slot)
 
 	var puck: Puck = _puck_getter.call() as Puck

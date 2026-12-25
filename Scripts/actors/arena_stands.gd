@@ -447,8 +447,7 @@ func set_ads_shown(shown: bool) -> void:
 		_show_ribbon()
 
 
-# Seat-surface center of a team's bench, in ArenaStands-local space. The lobby
-# backdrop uses this to seat roster dummies.
+# Seat-surface center of a team's bench, in ArenaStands-local space.
 func bench_seat_center(team_id: int) -> Vector3:
 	if _rinkside == null:
 		_build_collaborators()

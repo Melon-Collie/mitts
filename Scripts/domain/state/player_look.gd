@@ -3,7 +3,7 @@ extends RefCounted
 
 # Everything a player looks like, apart from the team kit: the lettering, the
 # hand they shoot, the build, and the cosmetic picks. The lobby carries one per
-# seated player so its bench figures are the players; a bot's comes from its
+# seated player so its skaters are the players; a bot's comes from its
 # identity card, the same way its skater's does when it spawns.
 
 var player_name: String = ""
@@ -15,6 +15,8 @@ var tape_code: int = StickTapeConfig.DEFAULT_CODE
 var gear_style_code: int = GearStyleConfig.DEFAULT_CODE
 # Titles id worn, "" for none. A bot's look never carries one.
 var title_id: String = ""
+# The packed FigurePoses picks.
+var pose_code: int = FigurePoses.DEFAULT_CODE
 
 
 # A bot's look from its identity card (BotIdentityRegistry.normalize_entry's
@@ -35,13 +37,23 @@ static func for_bot(identity: Dictionary, bot_id: int, team_slot: int) -> Player
 			BotIdentityRegistry.fallback_tape_code(look.player_name)))).to_code()
 	look.gear_style_code = GearStyleConfig.from_code(int(identity.get("gear_style_code",
 			BotIdentityRegistry.fallback_gear_style_code(look.player_name)))).to_code()
+	look.pose_code = FigurePoses.coerce(int(identity.get("pose_code",
+			FigurePoses.fallback_code(look.player_name))))
 	return look
+
+
+# Equal for two looks a figure is drawn the same from: the title and the poses
+# are not worn.
+func figure_key() -> String:
+	return "%s#%d%s:%s:%d:%d:%d" % [player_name, jersey_number,
+			"L" if is_left_handed else "R", str(attributes.to_dict()),
+			skin_tone, tape_code, gear_style_code]
 
 
 # The build and cosmetics, as a lobby roster entry carries them after the
 # name, hand and number it already had.
 func cosmetics_to_wire() -> Array:
-	return [attributes.to_dict(), skin_tone, tape_code, gear_style_code, title_id]
+	return [attributes.to_dict(), skin_tone, tape_code, gear_style_code, title_id, pose_code]
 
 
 # Reads cosmetics_to_wire's fields starting at `at`; anything missing or
@@ -56,3 +68,5 @@ func cosmetics_from_wire(entry: Array, at: int) -> void:
 	gear_style_code = GearStyleConfig.from_code(int(entry[at + 3])).to_code()
 	if entry.size() > at + 4 and entry[at + 4] is String:
 		title_id = Titles.coerce(String(entry[at + 4]))
+	if entry.size() > at + 5:
+		pose_code = FigurePoses.coerce(int(entry[at + 5]))
