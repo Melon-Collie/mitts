@@ -83,16 +83,20 @@ func _part_number(id: String) -> String:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-func set_step(index: int, total: int, title: String, instruction: String, hint: String) -> void:
+# A fresh card for a step, or for a new part of it; set_copy has its words.
+func set_step(index: int, total: int) -> void:
 	_show_steps_done(index, total, true)
 	_step.text = tr(&"TUTORIAL_STEP") % [index + 1, total]
-	_title.text = title
-	_instruction.text = instruction
-	_hint.text = hint
 	_hint.visible = false
 	_call.visible = false
 	set_objective("")
 	clear_alert()
+
+
+func set_copy(title: String, instruction: String, hint: String) -> void:
+	_title.text = title
+	_instruction.text = instruction
+	_hint.text = hint
 
 
 # The goal or the count under the instruction ("Strips — 1 / 3").
@@ -106,6 +110,10 @@ func set_alert(text: String) -> void:
 	if text != _alert.text:
 		_alert.text = text
 	_alert.visible = not text.is_empty()
+
+
+func has_alert() -> bool:
+	return _alert.visible
 
 
 func clear_alert() -> void:

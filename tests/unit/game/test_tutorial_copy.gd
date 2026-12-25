@@ -89,7 +89,8 @@ func test_every_lesson_fits_the_screen() -> void:
 		add_child_autofree(hud)
 		var card: PracticeCard = hud.get("_card") as PracticeCard
 		for beat: String in _beats():
-			hud.set_step(0, 3, tr(beat), tr(beat + "_TEXT"), tr(beat + "_HINT"))
+			hud.set_step(0, 3)
+			hud.set_copy(tr(beat), tr(beat + "_TEXT"), tr(beat + "_HINT"))
 			hud.set_objective(tr(&"TUT_SWEEPS") % [1, 3, tr(&"TUT_SWEEP_OUT")])
 			hud.set_alert(tr(&"TUT_ALERT_NO_LIFT"))
 			hud.show_hint()

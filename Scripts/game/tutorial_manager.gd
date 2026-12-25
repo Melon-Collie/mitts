@@ -61,18 +61,6 @@ const _TEXT_SUFFIX: String = "_TEXT"
 const _HINT_SUFFIX: String = "_HINT"
 const _PAD_SUFFIX: String = "_PAD"
 
-
-class TutorialStep:
-	var title: String
-	var instruction: String
-	var hint: String
-
-	func _init(t: String, i: String, h: String = "") -> void:
-		title = t
-		instruction = i
-		hint = h
-
-
 # Duration thresholds for sustained-hold steps
 const _SKATE_HOLD:           float = 1.5
 const _BRAKE_HOLD:           float = 1.0
@@ -241,7 +229,9 @@ var _puppet_team:   int          = 1
 # Ordered list of step IDs for this tutorial, sourced from TutorialRegistry.
 # _step_index walks this array; _current_step_id() is the active step's ID.
 var _step_ids:           Array[int]            = []
-var _step_defs:          Array[TutorialStep]   = []
+# The keys of what the card is showing, to say it again when the device changes.
+var _beat:               String = ""
+var _alert_key:          String = ""
 var _step_index:         int   = 0
 var _step_timer:         float = 0.0
 var _hint_timer:         float = 0.0
@@ -412,7 +402,7 @@ func _ready() -> void:
 	_puck = GameManager.get_puck()
 
 	_build_key_tokens()
-	_build_steps()
+	_step_ids = TutorialRegistry.get_step_ids(tutorial_id)
 	if _step_ids.is_empty():
 		push_error("TutorialManager: no steps for tutorial id '%s'" % tutorial_id)
 		return
@@ -503,29 +493,22 @@ func _say(key: String) -> String:
 	return tr(key).format(_key_tokens)
 
 
-# `beat` is the key of the part of the step being taught, for a step with several.
-func _lesson(step_id: int, beat: String) -> TutorialStep:
-	return TutorialStep.new(_say(_STEP_KEYS[step_id]), _say(beat + _TEXT_SUFFIX),
-			_say(beat + _HINT_SUFFIX))
-
-
-# Mid-step copy swap (wave changes, two-beat steps).
+# Puts up one part of the current step: `beat` is the step's key, or the key of
+# what it moves on to (a wave change, a second beat).
 func _set_live_copy(beat: String) -> void:
-	var step: TutorialStep = _lesson(_current_step_id(), beat)
-	_hud.set_step(_step_index, _step_ids.size(), step.title, step.instruction, step.hint)
+	_beat = beat
+	_hud.set_step(_step_index, _step_ids.size())
+	_show_copy()
 
 
-# ── Step definitions ──────────────────────────────────────────────────────────
-
-func _build_steps() -> void:
-	_step_ids = TutorialRegistry.get_step_ids(tutorial_id)
-	_step_defs.clear()
-	for step_id: int in _step_ids:
-		_step_defs.append(_step_def_for(step_id))
+func _show_copy() -> void:
+	_hud.set_copy(_say(_STEP_KEYS[_current_step_id()]), _say(_beat + _TEXT_SUFFIX),
+			_say(_beat + _HINT_SUFFIX))
 
 
-func _step_def_for(step_id: int) -> TutorialStep:
-	return _lesson(step_id, _STEP_KEYS[step_id])
+func _warn(key: String) -> void:
+	_alert_key = key
+	_hud.set_alert(_say(key))
 
 
 # Returns the active step's ID, or -1 if outside the step list. Helpers use
@@ -536,26 +519,15 @@ func _current_step_id() -> int:
 	return _step_ids[_step_index]
 
 
-# Steps that override their own copy mid-step (two-beat gates / per-wave live copy).
-# The device hot-swap skips them so it can't clobber the beat-specific text; their
-# next live-copy beat reads for the now-current device.
-func _step_has_live_copy(step_id: int) -> bool:
-	return step_id == STEP_OFFSIDES \
-		or step_id == STEP_SHOOT_TARGETS or step_id == STEP_RECEIVE
-
-
-# Active-device handoff (InputDeviceTracker.device_changed): re-resolve the copy
-# tokens and re-emit the current step so its prose + button glyphs match whoever's
-# driving now. Skips live-copy steps (see above) and the between-steps gap.
+# Active-device handoff (InputDeviceTracker.device_changed): says what is up again
+# in the new device's words. The count, and whether the hint has come up, stand.
 func _on_device_changed(_is_gamepad: bool) -> void:
-	if _hud == null:
-		return
 	_build_key_tokens()
-	var step_id: int = _current_step_id()
-	if step_id < 0 or _step_has_live_copy(step_id):
+	if _current_step_id() < 0:
 		return
-	var step: TutorialStep = _step_def_for(step_id)
-	_hud.set_step(_step_index, _step_ids.size(), step.title, step.instruction, step.hint)
+	_show_copy()
+	if _hud.has_alert():
+		_warn(_alert_key)
 
 
 # ── Step sequencing ───────────────────────────────────────────────────────────
@@ -593,8 +565,7 @@ func _begin_step(index: int) -> void:
 	_rep_restage_timer      = -1.0
 
 	var step_id: int = _current_step_id()
-	var step: TutorialStep = _step_defs[index]
-	_hud.set_step(index, _step_ids.size(), step.title, step.instruction, step.hint)
+	_set_live_copy(_STEP_KEYS[step_id])
 	_local_controller.set_camera_force_locked(_step_uses_locked_camera(step_id))
 	# Offsides detection runs only during the OFFSIDES step. Steps that put
 	# the player deep in the O-zone with the puck temporarily off-rink
@@ -1068,7 +1039,7 @@ func _process(delta: float) -> void:
 			# short-circuits _process.
 			if _puppet_record != null and is_instance_valid(_puppet_record.skater):
 				if _puck.carrier == _skater:
-					_hud.set_alert(_say("TUT_ALERT_NO_LIFT"))
+					_warn("TUT_ALERT_NO_LIFT")
 					GameManager.tutorial_give_puck(_puppet_record)
 				elif _puck.carrier == null:
 					var puck_v: float = _puck.get_puck_velocity().length()
@@ -1174,13 +1145,13 @@ func _feed_watch_tick(delta: float) -> void:
 		# Caught the feed instead of playing it. Take it back, explain, re-feed.
 		match _current_step_id():
 			STEP_DEFLECT:
-				_hud.set_alert(_say("TUT_ALERT_CAUGHT_DEFLECT"))
+				_warn("TUT_ALERT_CAUGHT_DEFLECT")
 			STEP_HIT:
-				_hud.set_alert(_say("TUT_ALERT_CAUGHT_ONE_TOUCH"))
+				_warn("TUT_ALERT_CAUGHT_ONE_TOUCH")
 			STEP_BLADE_LIFT:
-				_hud.set_alert(_say("TUT_ALERT_CAUGHT_LOB"))
+				_warn("TUT_ALERT_CAUGHT_LOB")
 			STEP_SHOT_BLOCK:
-				_hud.set_alert(_say("TUT_ALERT_CAUGHT_SHOT"))
+				_warn("TUT_ALERT_CAUGHT_SHOT")
 		_restage_feed_on_bot()
 		return
 	if _prefire_timer < 0.0 and _puck.carrier == null and _feed_missed(delta):
@@ -1479,10 +1450,10 @@ func _update_elevation_prompt() -> void:
 			_elev_alert_shown = false
 		return
 	if _skater.elevation_level < expected:
-		_hud.set_alert(_say("TUT_ALERT_LOFT_LOW"))
+		_warn("TUT_ALERT_LOFT_LOW")
 		_elev_alert_shown = true
 	elif _skater.elevation_level > expected:
-		_hud.set_alert(_say("TUT_ALERT_LOFT_HIGH"))
+		_warn("TUT_ALERT_LOFT_HIGH")
 		_elev_alert_shown = true
 	elif _elev_alert_shown:
 		_hud.clear_alert()
@@ -1551,7 +1522,7 @@ func _shooting_tick(delta: float) -> void:
 				# The backhand drill explains why the goal didn't count — a
 				# silent reset there reads as the drill eating a clean finish.
 				if _current_step_id() == STEP_SHOOT_BACKHAND:
-					_hud.set_alert(_say("TUT_ALERT_FOREHAND"))
+					_warn("TUT_ALERT_FOREHAND")
 				_begin_restage()
 			return
 
@@ -1841,14 +1812,14 @@ func _passing_tick(delta: float) -> void:
 			_complete_rep()
 			return
 		if _pass_hot:
-			_hud.set_alert(_say("TUT_ALERT_PASS_HOT"))
+			_warn("TUT_ALERT_PASS_HOT")
 		elif not _pass_qualifies:
 			# He caught it, but off the wrong release — say so, or the reset
 			# reads as the drill eating a good pass.
 			if _current_step_id() == STEP_TOUCH_PASS:
-				_hud.set_alert(_say("TUT_ALERT_WAS_SNAP"))
+				_warn("TUT_ALERT_WAS_SNAP")
 			else:
-				_hud.set_alert(_say("TUT_ALERT_WAS_SWEEP"))
+				_warn("TUT_ALERT_WAS_SWEEP")
 		if _pass_restage_timer < 0.0:
 			_pass_restage_timer = _REATTEMPT_DELAY
 		# Fall through to the countdown below while he holds the dead attempt.
@@ -1898,7 +1869,7 @@ func _passing_tick(delta: float) -> void:
 			or _pass_air_time >= 2.0 * _SHOT_MAX_TIME:
 		_pass_live = false
 		if _current_step_id() == STEP_TOUCH_PASS and _pass_hot:
-			_hud.set_alert(_say("TUT_ALERT_PASS_BOUNCED"))
+			_warn("TUT_ALERT_PASS_BOUNCED")
 		_pass_restage_timer = _REATTEMPT_DELAY
 
 
