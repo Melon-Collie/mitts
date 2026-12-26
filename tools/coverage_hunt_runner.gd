@@ -9,6 +9,9 @@ extends "res://tools/rush_hunt_runner.gd"
 #   idle      a defender in a zone role with no man, not the nearest to the
 #             puck, while a man in the zone is nobody's
 #   doubled   a man two defenders are both assigned
+#   net       a defenseman inside a cover envelope of the net front, the spot
+#             the weak D rests at
+#   switch    a defender given another man than the one he had
 # On the puck, every tick: a cut across in front of the net, with or without a
 # defender's stick in reach of it, and the shots and goals inside two seconds.
 # Counts, not rates: tools/coverage_report.py adds matches up.
@@ -31,6 +34,8 @@ const _SPELL_S: float = 0.5
 var _n: Dictionary = {}
 var _zone_since: int = -1
 var _spells: Dictionary = {}
+# Each defender's last man this possession.
+var _last_man: Dictionary = {}
 # The puck since this carrier had it, newest last.
 var _path: Array[Vector3] = []
 var _path_peer: int = -1
@@ -96,6 +101,7 @@ func _leave_zone() -> void:
 	for peer: int in _spells:
 		_close_spell(peer)
 	_spells.clear()
+	_last_man.clear()
 	_path.clear()
 	_path_peer = -1
 
@@ -190,8 +196,25 @@ func _sample(reg: PlayerRegistry, carrier: Skater, puck: Vector3, net: Vector3) 
 		_add(phase + "_behind")
 	if doubled:
 		_add(phase + "_doubled")
+	if _d_at_the_net(defenders, net):
+		_add(phase + "_net")
 	for d: PlayerRecord in defenders:
+		var man: int = _man_of(d)
+		if man != -1:
+			if _last_man.has(d.peer_id) and _last_man[d.peer_id] != man:
+				_add(phase + "_switches")
+			_last_man[d.peer_id] = man
 		_sample_defender(reg, d, d == on_puck, nobodys, phase, net)
+
+
+static func _d_at_the_net(defenders: Array[PlayerRecord], net: Vector3) -> bool:
+	var front := Vector3(0.0, 0.0, net.z - signf(net.z) * AIZoneCoverage.D_WEAK_REST_DEPTH_M)
+	for d: PlayerRecord in defenders:
+		var brain: TeamBrain = GameManager.team_brains[d.team.team_id]
+		if PlayerRules.is_defense_slot(brain.position_of(d.peer_id)) \
+				and _flat_distance(d.skater.global_position, front) <= AIRushRead.cover_envelope_m():
+			return true
+	return false
 
 
 func _sample_defender(reg: PlayerRegistry, d: PlayerRecord, on_puck: bool, nobodys: bool,

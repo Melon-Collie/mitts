@@ -46,6 +46,9 @@ def main(paths):
               % (share(phase + "_open_in_slot", of), n(phase + "_open_spells") / minutes))
         print("  one in the slot behind us all %s" % share(phase + "_behind", of))
         print("  a man two of ours have        %s" % share(phase + "_doubled", of))
+        if any(phase + "_net" in r for r in runs):
+            print("  a D at the net front          %s" % share(phase + "_net", of))
+            print("  men switched                  %5.1f a minute of it" % (600 * n(phase + "_switches") / max(n(of), 1)))
         idle = sorted(((v, k) for k, v in total.items() if k.startswith(phase + "_idle_")), reverse=True)
         print("  idle while a man is nobody's  "
               + ", ".join("%s %.0f%%" % (k.rsplit("_", 1)[1], 100 * v / max(n(of), 1)) for v, k in idle))

@@ -3,17 +3,14 @@ class_name AIZoneCoverage
 # D-zone coverage geometry: the 5v5 DZONE roles' areas and anchors
 # (AIRoleZoneDefense, and TeamBrain's zone eligibility), the defensive home
 # posts station retreats floor at, and the house gate (HOUSE_TOP_DEPTH_M) the
-# transition reads race to. Design: docs/5v5-ai-plan.md §3/§5; the numbers are
-# the researched NHL hybrid ("man-on-man below the dots, zone above") mapped
-# onto this rink.
+# transition reads race to. Who takes whom at even strength is AIZoneHybrid.
+# Design: docs/5v5-ai-plan.md §3/§5.
 #
 # Model: five puck-relative RESPONSIBILITY AREAS (strong/weak D low, C in
 # the slot, strong/weak W high), each with a breathing rest anchor — the
 # structure collapses toward the house as the puck goes below the goal line
-# and extends toward the points as it goes high. A defender may only be handed
-# a man standing in his area, and releases him at the area boundary — the
-# neighbour whose ice he enters inherits him. Exactly one role owns pressure on
-# the puck at any time (pressure_owner).
+# and extends toward the points as it goes high. Exactly one role owns pressure
+# on the puck at any time (pressure_owner).
 #
 # All coordinates are world-space; "depth" is metres from the defended goal
 # line INTO the zone (negative = behind the goal line). The strong side is
@@ -253,31 +250,17 @@ static func in_area(slot: int, strong_x: float, own_goal_z: float,
 			return false
 
 
-# With a man left to nobody in `assigned`, adds to `eligible_men` what each zone
-# defender left with nobody can help with: the men out to a cover envelope past
-# his own ice (`AREA_RELEASE_MARGIN_M` more for the man he had in `prev`), whom
-# he has under his stick from its edge. They include men already held, so a held
-# man can be handed to him and his defender sent to the open one. False when
-# nothing was added. For five a side; a man down the wedge stays home.
-static func widen_for_the_free(eligible_men: Dictionary, assigned: Dictionary,
-		zone_slot_by_def: Dictionary, man_pos: Dictionary, prev: Dictionary,
-		strong_x: float, own_goal_z: float) -> bool:
-	if assigned.size() >= man_pos.size():
-		return false
-	var widened: bool = false
-	for def_pid: int in zone_slot_by_def:
-		if assigned.has(def_pid):
-			continue
-		var allowed: Dictionary = eligible_men[def_pid]
-		for man: int in man_pos:
-			var margin: float = AIRushRead.cover_envelope_m()
-			if prev.get(def_pid, -1) == man:
-				margin += AREA_RELEASE_MARGIN_M
-			if not allowed.has(man) and in_area(zone_slot_by_def[def_pid], strong_x,
-					own_goal_z, man_pos[man], margin):
-				allowed[man] = true
-				widened = true
-	return widened
+# Whether zone role `slot` may be handed a man at `man_pos` (`margin`: the
+# incumbent's release margin). The puck owner's area is everyone's while he is
+# on the puck, or a man in it is in nobody's — except a man down, where the
+# one's area is the perimeter the wedge has given up, and no wedge man leaves
+# the house for it.
+static func may_be_handed(slot: int, on_puck_slot: int, strong_x: float, own_goal_z: float,
+		man_pos: Vector3, margin: float, man_down: bool) -> bool:
+	var one_owns: bool = man_down and on_puck_slot == AIRoleSlots.Slot.ZONE_W_STRONG
+	if not one_owns and in_area(on_puck_slot, strong_x, own_goal_z, man_pos, 0.0, man_down):
+		return true
+	return in_area(slot, strong_x, own_goal_z, man_pos, margin, man_down)
 
 
 # The role's breathing rest anchor for the current puck position. Anchors

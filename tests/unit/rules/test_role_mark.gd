@@ -247,7 +247,7 @@ func _sent_across(ctx: RoleContext) -> Vector2:
 			ctx.snapshot.skater_states[200].position)
 	var d := RoleDecision.new()
 	AIDefensiveVerbs.cover_threat(ctx, d, 210, ctx.snapshot.skater_states[200].position)
-	assert_gt(stand.x, 1.0, "fixture sanity: the stand is across his line from me")
+	assert_gt(absf(stand.x - ctx.self_pos.x), 1.0, "fixture sanity: the stand is across from me")
 	return Vector2(absf(d.target_position.x - ctx.self_pos.x), absf(stand.x - ctx.self_pos.x))
 
 
@@ -284,7 +284,7 @@ func test_a_coverer_wide_of_the_mans_line_goes_to_him() -> void:
 
 
 func test_a_stand_on_his_own_side_of_the_man_is_skated_to() -> void:
-	# No crossing in front of the man: closing on his line costs him no depth.
+	# He is not in front of the man, and backing up leaves him alone.
 	var ctx: RoleContext = _driver_ctx(3.0, Vector3(0.0, 0.0, 8.0))
 	ctx.self_pos.x = 4.0
 	ctx.snapshot.skater_states[1].position.x = 4.0
@@ -562,3 +562,23 @@ func test_a_carrier_still_up_the_ice_gets_the_recovery_fallback() -> void:
 			{1: -1, 2: 300}, up_ice)
 	var d: RoleDecision = AIRoleMark.decide(with_brain)
 	assert_eq(d.target_velocity, Vector3.ZERO, "not a layer riding a man outside our ice")
+
+
+# ── The stand is on the man ──────────────────────────────────────────────────
+
+func test_a_cover_stand_is_on_the_mans_line_to_our_net_whatever_the_feed() -> void:
+	# Feeds from the points, the wall and the corner; a body well wide of his
+	# man, whose own spot is in the feed lane.
+	var man := Vector3(2.3, 0.0, OUR_NET_Z - 5.7)
+	var net := Vector3(0.0, 0.0, OUR_NET_Z)
+	for carrier: Vector3 in [Vector3(6.0, 0.0, OUR_NET_Z - 15.0),
+			Vector3(-6.0, 0.0, OUR_NET_Z - 15.0), Vector3(11.0, 0.0, OUR_NET_Z - 9.0),
+			Vector3(9.5, 0.0, OUR_NET_Z - 2.0)]:
+		for self_pos: Vector3 in [Vector3(5.0, 0.0, OUR_NET_Z - 2.8),
+				man.lerp(carrier, 0.35), man.lerp(carrier, 0.6), Vector3(-3.0, 0.0, OUR_NET_Z - 9.0)]:
+			var ctx: RoleContext = _make_ctx(self_pos, [[1, TEAM_ID, self_pos],
+					[200, 1 - TEAM_ID, carrier], [210, 1 - TEAM_ID, man]], 200)
+			var stand: Vector3 = AIDefensiveVerbs.cover_man_target(
+					ctx, man, Vector3.ZERO, carrier)
+			assert_true(AIDefensiveVerbs.stands_on(stand, man, net),
+					"feed from %s, body at %s: stood at %s" % [carrier, self_pos, stand])

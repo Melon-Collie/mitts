@@ -46,6 +46,11 @@ func ping_chase_peer() -> int:
 func pressure_slot_override() -> int:
 	return AIRoleSlots.Slot.NONE
 
+# Whether this skater has the net front in 5v5 D-zone coverage
+# (AIZoneHybrid.net_keeper).
+func has_the_net(_peer_id: int) -> bool:
+	return false
+
 func get_team_size() -> int:
 	return GameRules.DEFAULT_TEAM_SIZE
 

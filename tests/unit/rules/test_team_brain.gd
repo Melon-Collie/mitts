@@ -511,7 +511,7 @@ func _overloaded_weak_side(second: Vector3) -> WorldSnapshot:
 			[130, 0, Vector3(7.5, 0.0, 22.5)],
 			[140, 0, Vector3(-1.0, 0.0, 24.0)],
 			[200, 1, Vector3(9.0, 0.0, 21.5)],
-			[210, 1, Vector3(-10.0, 0.0, 12.0)],
+			[210, 1, Vector3(-10.5, 0.0, 17.2)],
 			[220, 1, second]]:
 		var s := SkaterNetworkState.new()
 		s.position = entry[2]
@@ -653,12 +653,24 @@ func test_a_puck_in_the_low_battle_is_raced_whatever_man_the_d_had() -> void:
 	# The puck comes down to the strong corner: its owner's area is everyone's,
 	# so no man pins a label, and the D nearer the battle takes it.
 	var snap: WorldSnapshot = _label_swap_snapshot(Vector3(9.0, 0.0, 26.1))
+	snap.skater_states[140].velocity = Vector3.ZERO
 	var brain: TeamBrain = _label_swap_brain()
 	brain.force_retick()
 	brain.tick(0.001, snap)
 	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
 	assert_eq(brain.get_slot(130), AIRoleSlots.Slot.ZONE_D_STRONG)
 	assert_eq(brain.get_slot(140), AIRoleSlots.Slot.ZONE_D_WEAK)
+
+
+func test_the_net_front_d_waits_for_his_partner_before_he_goes_to_the_corner() -> void:
+	# The same puck, his partner still skating the other way: the carrier can be
+	# at the net first, so the D there stays.
+	var brain: TeamBrain = _label_swap_brain()
+	brain.force_retick()
+	brain.tick(0.001, _label_swap_snapshot(Vector3(9.0, 0.0, 26.1)))
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.get_slot(130), AIRoleSlots.Slot.ZONE_D_WEAK)
+	assert_eq(brain.get_slot(140), AIRoleSlots.Slot.ZONE_D_STRONG)
 
 
 # Their point man (200) walking the strong point toward the middle, our strong
@@ -827,7 +839,8 @@ func test_a_lost_draw_is_the_centres_who_is_already_on_their_centre() -> void:
 	assert_false(brain.threat_assignments.has(100), "and he covers no one else")
 	var covered: Array = brain.threat_assignments.values()
 	covered.sort()
-	assert_eq(covered.size(), 4, "the other four each take a man: %s" % [brain.threat_assignments])
+	# Their weak point (230) is given up with the puck this low.
+	assert_eq(covered, [210, 220, 240], "the rest take a man each: %s" % [brain.threat_assignments])
 	for i: int in covered.size() - 1:
 		assert_ne(covered[i], covered[i + 1], "no man is covered twice")
 
