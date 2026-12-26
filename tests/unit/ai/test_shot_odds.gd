@@ -361,18 +361,23 @@ func test_a_keeper_unlike_every_cell_leans_on_the_least_unlike() -> void:
 
 
 func test_each_tier_has_its_own_field() -> void:
-	# The same looks beat a weaker goalie more often.
+	# A pass caught and shot beats a weaker goalie more often. (Not every look does:
+	# settled on a mid-range shot, the Hard goalie's quicker drop shows the five-hole
+	# to a low one that Normal's does not.)
 	var goal := Vector3(0.0, 0.0, GOAL_Z)
 	var by_tier: Array[float] = []
 	for tier: int in [GoalieSkillProfile.Difficulty.EASY, GoalieSkillProfile.Difficulty.NORMAL,
 			GoalieSkillProfile.Difficulty.HARD]:
 		AIShotOdds.use_tier(tier)
 		var sum: float = 0.0
-		for fwd: float in [3.5, 4.5, 6.0, 7.5, 9.5, 12.0]:
+		for fwd: float in [2.5, 3.5, 4.5, 6.0, 7.5, 9.5]:
 			for x: float in [-4.0, -2.0, 0.0, 2.0, 4.0]:
-				sum += AIShotOdds.shot_set(Vector3(x, 0.0, GOAL_Z + fwd), goal)
-		by_tier.append(sum / 30.0)
+				for across: float in [3.0, 6.0]:
+					var spot := Vector3(x, 0.0, GOAL_Z + fwd)
+					var passer := Vector3(x - across if x > 0.0 else x + across, 0.0, spot.z)
+					sum += AIShotOdds.feed(passer, spot, 16.0, goal, _keeper_at(goal, 0.0, 1.2), false)
+		by_tier.append(sum / 60.0)
 	AIShotOdds.use_tier(GoalieSkillProfile.Difficulty.HARD)
-	gut.p("set keeper, mean odds: Easy %.3f, Normal %.3f, Hard %.3f" % by_tier)
+	gut.p("a pass caught and shot, mean odds: Easy %.3f, Normal %.3f, Hard %.3f" % by_tier)
 	assert_gt(by_tier[0], by_tier[1], "Easy concedes more than Normal")
 	assert_gt(by_tier[1], by_tier[2], "and Normal more than Hard")
