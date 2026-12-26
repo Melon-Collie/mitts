@@ -80,6 +80,7 @@ func test_report_penalty_shot_conversion_by_tier() -> void:
 	for shooter_tier: int in BotSkillProfile.Difficulty.values():
 		for keeper_tier: int in GoalieSkillProfile.Difficulty.values():
 			_ctrl.apply_skill_profile(GoalieSkillProfile.for_difficulty(keeper_tier))
+			AIShotOdds.use_tier(keeper_tier)
 			var t: Dictionary = _tally(_shots(BotSkillProfile.for_difficulty(shooter_tier)))
 			all_shots += int(t["shots"])
 			all_goals += int(t["goals"])
@@ -89,6 +90,7 @@ func test_report_penalty_shot_conversion_by_tier() -> void:
 					t["goals"], t["shots"],
 					100.0 * float(t["goals"]) / float(maxi(int(t["shots"]), 1)),
 					t["range"], t["never_fired"]])
+	AIShotOdds.use_tier(GoalieSkillProfile.Difficulty.HARD)
 	gut.p("  all pairings: %d / %d  (%.1f%%)" % [all_goals, all_shots,
 			100.0 * float(all_goals) / float(maxi(all_shots, 1))])
 	# The teeth: an instrument whose shooter has stopped shooting, or whose
