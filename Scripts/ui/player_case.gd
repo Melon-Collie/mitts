@@ -14,9 +14,9 @@ const _MIN_SIZE := Vector2(360, 500)
 const _CASE_FOV: float = 45.0
 # Breathing room around whatever a framing has to contain.
 const _FRAME_MARGIN: float = 1.25
-# The club's crest on the wall behind the figure.
-const _CREST_PX: float = 620.0
-const _VEIL_ALPHA: float = 0.86
+# The player's number on the wall behind the figure, in the club's ink.
+const _NUMBER_PX: int = 620
+const _NUMBER_STRENGTH: float = 0.22
 
 # Camera easing. The dolly is quick enough to feel like a response to the row
 # you landed on, slow enough that walking a column with the pad doesn't strobe.
@@ -39,7 +39,7 @@ var _viewport: SubViewport = null
 var _mannequin: LockerMannequin = null
 var _camera: Camera3D = null
 var _hint: Label = null
-var _crest: ClubCrest = null
+var _number: Label = null
 # The last dress(), to put the figure in another pose without its caller.
 var _redress: Callable = Callable()
 var _focus: int = LockerMannequin.Focus.FULL
@@ -79,11 +79,14 @@ func dress(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig
 
 
 func set_club(club: int) -> void:
-	_crest.set_club(club)
+	var ink: Color = TeamColorRegistry.get_score_ink_pair(club, club, MenuStyle.BROADCAST_BG)["home"]
+	_number.add_theme_color_override(&"font_color",
+			MenuStyle.BROADCAST_BG.lerp(ink, _NUMBER_STRENGTH))
 
 
 func set_jersey_info(player_name: String, jersey_number: int) -> void:
 	_mannequin.set_jersey_info(player_name, jersey_number)
+	_number.text = str(jersey_number)
 
 
 # Re-aims only on a CHANGE, which is what lets a drag hold its angle: the
@@ -218,20 +221,12 @@ func _build() -> void:
 	wall.clip_contents = true
 	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	case_panel.add_child(wall)
-	_crest = ClubCrest.new(_CREST_PX)
-	_crest.set_anchors_preset(Control.PRESET_CENTER)
-	_crest.offset_left = -_CREST_PX * 0.5
-	_crest.offset_right = _CREST_PX * 0.5
-	_crest.offset_top = -_CREST_PX * 0.5
-	_crest.offset_bottom = _CREST_PX * 0.5
-	wall.add_child(_crest)
-	# Veiled rather than faded: the crest's shapes overlap, and each would fade
-	# through to the next.
-	var veil := ColorRect.new()
-	veil.color = Color(MenuStyle.BROADCAST_BG, _VEIL_ALPHA)
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wall.add_child(veil)
+	_number = LobbyRosterRow.label(_NUMBER_PX, MenuStyle.TEXT_DIM, MenuStyle.DISPLAY_FONT)
+	_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_number.set_anchors_preset(Control.PRESET_CENTER)
+	_number.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_number.grow_vertical = Control.GROW_DIRECTION_BOTH
+	wall.add_child(_number)
 
 	var container := SubViewportContainer.new()
 	container.stretch = true

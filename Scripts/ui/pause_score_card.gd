@@ -10,7 +10,7 @@ const _STRIPE_PX: float = 6.0
 const _SCORE_PX: int = 96
 const _STATUS_PX: float = 44.0
 
-var _halves: Array[ClubBanner] = []
+var _halves: Array[CrestBanner] = []
 var _abbrs: Array[Label] = []
 var _scores: Array[Label] = []
 var _status: Label = null
@@ -56,8 +56,8 @@ func show_status(text: String, stopped: bool) -> void:
 			MenuStyle.GOLD if stopped else MenuStyle.TEXT_DIM)
 
 
-func _build_half() -> ClubBanner:
-	var half := ClubBanner.new(_CREST_PX, _STRIPE_PX, 1.0)
+func _build_half() -> CrestBanner:
+	var half := CrestBanner.new(_CREST_PX, _STRIPE_PX)
 	half.custom_minimum_size.y = _HALF_PX
 	half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_halves.append(half)

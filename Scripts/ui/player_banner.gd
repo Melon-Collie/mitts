@@ -1,5 +1,5 @@
 class_name PlayerBanner
-extends ClubBanner
+extends SleeveBanner
 
 # The band across the top of a full screen: the player's number, name and place on
 # the team in their club's colors, or just the screen's name in them, and its ×.
@@ -9,8 +9,10 @@ signal close_pressed
 const SIDE_PX: int = 56
 
 const _HEIGHT_PX: float = 132.0
-const _CREST_PX: float = 280.0
-const _CREST_STRENGTH: float = 0.4
+const _SLEEVE_PX: float = 620.0
+const _CLOSE_PX: float = 44.0
+# Between the last stripe and the ×.
+const _CLOSE_GAP_PX: float = 12.0
 const _STRIPE_PX: float = 6.0
 const _TITLE_PX: int = 72
 
@@ -20,7 +22,7 @@ var _detail: Label = null
 
 
 func _init() -> void:
-	super(_CREST_PX, _STRIPE_PX, _CREST_STRENGTH)
+	super(SleeveStripes.new(_SLEEVE_PX, true, SIDE_PX + _CLOSE_PX + _CLOSE_GAP_PX), _STRIPE_PX)
 	custom_minimum_size.y = _HEIGHT_PX
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -67,11 +69,11 @@ func show_title(club: int, title: String, note: String = "") -> void:
 	_name.add_theme_color_override(&"font_color", ink())
 
 
-# A × for a band in club colors, on its own dark ground: the crest runs behind it.
+# A × for a band in club colors, on its own dark ground, whatever the cuff's color.
 static func close_button_on_club() -> Button:
 	var btn: Button = MenuStyle.close_button()
 	btn.flat = false
-	btn.custom_minimum_size = Vector2(44, 44)
+	btn.custom_minimum_size = Vector2(_CLOSE_PX, _CLOSE_PX)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var ground := StyleBoxFlat.new()
 	ground.bg_color = Color(MenuStyle.BROADCAST_BG, 0.85)

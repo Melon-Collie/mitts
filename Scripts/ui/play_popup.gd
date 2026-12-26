@@ -139,7 +139,7 @@ func _refresh_tournament() -> void:
 # gold when the last one was won.
 func _dress_tournament(saved: TournamentState) -> void:
 	if _tournament_in_progress:
-		var band := ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, 1.0)
+		var band := SleeveBanner.new(SleeveStripes.new(_BAND_SLEEVE_PX), _BAND_STRIPE_PX)
 		band.set_club(saved.player_club)
 		_tournament_tile.set_ground(band, band.ink())
 		return

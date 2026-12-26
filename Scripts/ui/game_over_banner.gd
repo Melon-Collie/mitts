@@ -23,7 +23,7 @@ const _CUP_OUTCOME_PX: int = 44
 const _CUP_PX: float = 68.0
 const _CUP_OVERSCALE: float = 1.35
 
-var _ground: ClubBanner = null
+var _ground: CrestBanner = null
 var _shade: ColorRect = null
 var _gold_edge: ColorRect = null
 var _headline: Label = null
@@ -44,7 +44,7 @@ func _init() -> void:
 	var plain := ColorRect.new()
 	plain.color = MenuStyle.BROADCAST_BG
 	_fill(plain)
-	_ground = ClubBanner.new(_CREST_PX, _STRIPE_PX, 1.0)
+	_ground = CrestBanner.new(_CREST_PX, _STRIPE_PX)
 	_fill(_ground)
 	_shade = ColorRect.new()
 	_shade.color = _DEFEAT_SHADE

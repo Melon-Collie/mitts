@@ -13,7 +13,7 @@ const _LEFT_PX: float = 18.0
 const _RIGHT_PX: float = 104.0
 const _FRAME_PX: int = 4
 
-var _ground: ClubBanner = null
+var _ground: CrestBanner = null
 var _name: Label = null
 var _line: Label = null
 var _title: Label = null
@@ -24,7 +24,7 @@ func _init(width: float, rank_text: String, first: bool) -> void:
 	custom_minimum_size = Vector2(width, HEIGHT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_name_px = 38 if first else 30
-	_ground = ClubBanner.new(_CREST_PX, _STRIPE_PX, 1.0)
+	_ground = CrestBanner.new(_CREST_PX, _STRIPE_PX)
 	_ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_ground)
 

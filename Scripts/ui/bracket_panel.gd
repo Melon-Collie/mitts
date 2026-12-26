@@ -34,7 +34,7 @@ var _way_won: Array[bool] = []
 var _next_game: int = TournamentRules.NO_GAME
 var _drawn: float = 1.0  # how much of the won ways shows, 0..1
 var _cup: CupEmblem = null
-var _champion_plate: ClubBanner = null
+var _champion_plate: CrestBanner = null
 var _champion_name: Label = null
 var _next: HBoxContainer = null
 var _next_home: ClubCrest = null
@@ -156,7 +156,7 @@ func _build_champion() -> void:
 	_cup.position = Vector2(_CHAMPION.get_center().x - _CUP_PX * 0.5, _CUP_TOP)
 	_cup.size = Vector2(_CUP_PX, _CUP_PX)
 	add_child(_cup)
-	_champion_plate = ClubBanner.new(_CHAMPION.size.y * 1.15, 5.0, 1.0)
+	_champion_plate = CrestBanner.new(_CHAMPION.size.y * 1.15, 5.0)
 	_champion_plate.position = _CHAMPION.position
 	_champion_plate.size = _CHAMPION.size
 	add_child(_champion_plate)

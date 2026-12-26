@@ -7,8 +7,9 @@ extends CanvasLayer
 
 const _BAND_PX: float = 84.0
 const _BAND_STRIPE_PX: float = 5.0
-const _BAND_CREST_PX: float = 190.0
-const _BAND_CREST_STRENGTH: float = 0.4
+const _BAND_SLEEVE_PX: float = 300.0
+# Room at the band's right for the ×, which the stripes stop short of.
+const _BAND_CLOSE_PX: float = 78.0
 const _SIDE_PX: int = 28
 const _PAD_PX: int = 24
 
@@ -61,7 +62,8 @@ func _init() -> void:
 
 
 func _build_band() -> void:
-	_band = ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, _BAND_CREST_STRENGTH)
+	_band = SleeveBanner.new(SleeveStripes.new(_BAND_SLEEVE_PX, false, _BAND_CLOSE_PX),
+			_BAND_STRIPE_PX)
 	_band.custom_minimum_size.y = _BAND_PX
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

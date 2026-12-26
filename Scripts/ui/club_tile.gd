@@ -1,17 +1,18 @@
 class_name ClubTile
 extends Button
 
-# One club to pick, on its own colors: a tall tile has the crest over the name, a
-# low one the name with the crest running off the edge. The chosen one is framed and at full strength, the rest a little dark
+# One club to pick, on its own colors: a tall tile has the whole sleeve over the name,
+# a low one the name with the forearm at the edge. The chosen one is framed and at full strength, the rest a little dark
 # until they are pointed at.
 
 const _FRAME_PX: int = 4
 const _GAP_PX: int = 2
 const _INSET_PX: float = _FRAME_PX + _GAP_PX
 const _TALL_FROM_PX: float = 120.0
-const _TALL_CREST_PX: float = 104.0
+const _TALL_NAME_PX: float = 50.0
 const _TALL_FONT_PX: int = 28
 const _LOW_FONT_PX: int = 19
+const _LOW_SLEEVE_PX: float = 104.0
 const _LOW_LEFT_PX: float = 10.0
 const _STRIPE_PX: float = 4.0
 const _SHADE_ALPHA: float = 0.3
@@ -35,7 +36,8 @@ func _init(club: int, tile_size: Vector2) -> void:
 	SoundManager.wire_button(self)
 
 	var tall: bool = tile_size.y >= _TALL_FROM_PX
-	var banner := ClubBanner.new(tile_size.y, _STRIPE_PX, 1.0)
+	var stripes := SleeveStripes.new(tile_size.x - _INSET_PX * 2.0 if tall else _LOW_SLEEVE_PX, tall)
+	var banner := SleeveBanner.new(stripes, _STRIPE_PX)
 	banner.set_club(club)
 	banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,
 			Control.PRESET_MODE_MINSIZE, int(_INSET_PX))
@@ -45,12 +47,15 @@ func _init(club: int, tile_size: Vector2) -> void:
 	lettering.text = TournamentCopy.club_name(club)
 	lettering.uppercase = true
 	if tall:
-		banner.crest.hide()
-		banner.add_child(_stacked(club, lettering))
+		stripes.offset_bottom = -_TALL_NAME_PX
+		lettering.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		lettering.offset_top = -_TALL_NAME_PX
+		lettering.offset_bottom = -_STRIPE_PX
+		lettering.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		lettering.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		lettering.offset_left = _LOW_LEFT_PX
-		banner.add_child(lettering)
+	banner.add_child(lettering)
 	_shade = ColorRect.new()
 	_shade.color = Color(MenuStyle.BROADCAST_BG, _SHADE_ALPHA)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -67,19 +72,6 @@ func set_chosen(chosen: bool) -> void:
 	_chosen = chosen
 	_frame.border_color = MenuStyle.BROADCAST_CREAM if chosen else Color.TRANSPARENT
 	_rest()
-
-
-func _stacked(club: int, lettering: Label) -> VBoxContainer:
-	var stack := VBoxContainer.new()
-	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var crest := ClubCrest.new(_TALL_CREST_PX, club)
-	crest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	stack.add_child(crest)
-	lettering.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stack.add_child(lettering)
-	return stack
 
 
 func _rest() -> void:

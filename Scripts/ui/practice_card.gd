@@ -10,8 +10,7 @@ const _WIDTH: float = 440.0
 const _EDGE_PX: float = 12.0
 const _BAND_PX: float = 72.0
 const _STRIPE_PX: float = 4.0
-const _CREST_PX: float = 150.0
-const _CREST_STRENGTH: float = 0.4
+const _SLEEVE_PX: float = 240.0
 const _SIDE_PX: int = 22
 
 var marks: PracticeMarks = null
@@ -94,7 +93,7 @@ static func key_name(text: String) -> String:
 
 
 static func _build_band(title: String, note: String) -> ClubBanner:
-	var band := ClubBanner.new(_CREST_PX, _STRIPE_PX, _CREST_STRENGTH)
+	var band := SleeveBanner.new(SleeveStripes.new(_SLEEVE_PX), _STRIPE_PX)
 	band.custom_minimum_size.y = _BAND_PX
 	band.set_club(PlayerDraft.from_prefs().color_slot)
 	var lettering: VBoxContainer = LobbyRosterRow.column()

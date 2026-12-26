@@ -197,8 +197,17 @@ row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), a heading on a band i
 the player's club colors over choices that are `MenuPlate`s in a `MenuPlateList`, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
 
+**A menu wears the kit; a broadcast shows the crest.** Both bands are a `ClubBanner`
+(fill, stripe, ink). `SleeveBanner` carries `SleeveStripes`, the club's own home sleeve
+from `team_colors.json`, and is what menus are built from, so a modded kit dresses them
+too. `CrestBanner` is for the surfaces that name a side: the result, the stars, the pause
+score, the bracket's champion; the scorebug, lobby sides and replay timeline put a
+`ClubCrest` beside a team's name the same way. Behind the player's figure is their
+number, not their club's crest. Lettering on a sleeve band stops `reach_px()` short of
+its right edge.
+
 **A full screen about the player wears their club.** `PlayerBanner` (number, name,
-crest, ×) across the top and `MenuTabs` under it, both told the club to wear: the
+sleeve, ×) across the top and `MenuTabs` under it, both told the club to wear: the
 career screen shows the saved player, the player screen its unsaved draft.
 
 **Options is a full screen that shows the game behind it.** `OptionsPanel` wears the

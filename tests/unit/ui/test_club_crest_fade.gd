@@ -6,13 +6,6 @@ extends GutTest
 const _CLUB: int = 3
 
 
-func test_a_banners_crest_fades_into_the_banners_fill() -> void:
-	var banner := ClubBanner.new(200.0, 6.0, 0.4)
-	add_child_autofree(banner)
-	banner.set_club(_CLUB)
-	_assert_faded(banner.crest, 0.4, (banner.get("_fill") as ColorRect).color)
-
-
 func test_a_beaten_clubs_crest_fades_into_its_line() -> void:
 	var line := BracketLine.new()
 	add_child_autofree(line)

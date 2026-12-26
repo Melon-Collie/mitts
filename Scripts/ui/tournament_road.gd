@@ -6,7 +6,7 @@ extends HBoxContainer
 
 const _HEIGHT_PX: float = 92.0
 const _GAP_PX: int = 8
-const _CREST_PX: float = 110.0
+const _SLEEVE_PX: float = 260.0
 const _STRIPE_PX: float = 5.0
 const _PAD_PX: int = 18
 
@@ -22,7 +22,7 @@ func _init() -> void:
 			add_child(_step())
 		add_child(_round_plate(round_index))
 	add_child(_step())
-	_cup = ClubBanner.new(_CREST_PX, _STRIPE_PX, 1.0)
+	_cup = SleeveBanner.new(SleeveStripes.new(_SLEEVE_PX), _STRIPE_PX)
 	_cup.custom_minimum_size.y = _HEIGHT_PX
 	_cup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cup.size_flags_stretch_ratio = 1.5
