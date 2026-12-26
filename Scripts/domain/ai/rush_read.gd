@@ -77,6 +77,8 @@ var rush_eta_s: float = INF
 var attackers: Array[int] = []
 # Velocity-led positions, index-aligned with `attackers`.
 var attacker_leads: Array[Vector3] = []
+# Each one's time to our net, index-aligned with `attackers`.
+var attacker_eta_s: Array[float] = []
 
 var recovery_by_peer: Dictionary[int, int] = {}
 # Fill-time working state, never published: where the rush comes FROM (the
@@ -235,6 +237,7 @@ func _fill_attackers(snapshot: WorldSnapshot, team_id: int,
 		if pid == carrier_peer:
 			attackers.append(pid)
 			attacker_leads.append(_lead(s.position, s.velocity))
+			attacker_eta_s.append(rush_eta_s)
 			going_count += 1
 			continue
 		var caps: AISkaterCaps = caps_by_peer.get(pid)
@@ -246,6 +249,7 @@ func _fill_attackers(snapshot: WorldSnapshot, team_id: int,
 		if t <= bar:
 			attackers.append(pid)
 			attacker_leads.append(_lead(s.position, s.velocity))
+			attacker_eta_s.append(t)
 			var ahead_m: float = (s.position.x - _rush_origin.x) * threat_axis.x \
 					+ (s.position.z - _rush_origin.z) * threat_axis.z
 			var coming_m_s: float = s.velocity.x * threat_axis.x + s.velocity.z * threat_axis.z
@@ -488,6 +492,8 @@ func copy_from(other: AIRushRead) -> void:
 	attackers.append_array(other.attackers)
 	attacker_leads.clear()
 	attacker_leads.append_array(other.attacker_leads)
+	attacker_eta_s.clear()
+	attacker_eta_s.append_array(other.attacker_eta_s)
 	recovery_by_peer.clear()
 	for pid: int in other.recovery_by_peer:
 		recovery_by_peer[pid] = other.recovery_by_peer[pid]
@@ -528,6 +534,7 @@ func _reset() -> void:
 	rush_eta_s = INF
 	attackers.clear()
 	attacker_leads.clear()
+	attacker_eta_s.clear()
 	recovery_by_peer.clear()
 	_rush_origin = Vector3.ZERO
 	_tracking.clear()

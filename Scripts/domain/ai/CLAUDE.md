@@ -450,20 +450,31 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   the driver reaches the crease a stride goal-side of him
   (`test_odd_man_net_drive.gd`). He picks that man up as far outside his ice as
   the man would gain on him while he builds to his pace (the ramp cushion,
-  `_mid_lane_man_peer`), and until the man is in his ice he matches him from his
+  `AIRushSort.in_my_ice`), and until the man is in his ice he matches him from his
   own lane: picked up only on arrival, a driver at pace is past a D still
   skating his post's, and crossing to him up the ice draws the pair into
   trading men.
-- `BACK_WEAK` (5v5) the weak lane: the man nearest our net in his half, bar the
-  one driving the middle while a body home holds the middle
-  (`AIRoleTrack._middle_lane_index`). Taken by the nearest in each half alone, a
-  driver a stride to the weak side of centre was covered by both back men and
-  the winger outside him by nobody. BACK_STRONG holding the strong lane reads
-  it the same way.
+- `BACK_WEAK` (5v5) the weak lane, and the man in it.
+- **The rush is sorted once** (5v5, `AIRushSort.sort`, run by the brain and read
+  back as the threat partition is): one list of picks, the net first. The D who
+  has the middle's job takes the man soonest to our net through the middle, his
+  partner on a middle carrier the strong lane's, `BACK_WEAK` the weak lane's
+  (the middle's before the wall's while no D is home there), `NZ_MID` whoever
+  is left, and a `BACK_WEAK` with nobody a second man through the middle. A man
+  spare is the latest, never the one driving the net. A body still on his way
+  back has nobody, and the passer of a puck in flight stays with whoever had
+  him. Never let the roles pick for themselves: by the most central, the D left
+  the driver for the trailer behind him, and `NZ_MID`'s nearest man on the ice
+  was always somebody's already, so their winger was nobody's with one of ours
+  free (`test_rush_sort.gd`). Each takes his man up once he is in his ice, or
+  as much sooner as the man would gain on him (`AIRushSort.in_my_ice`), and
+  until then from his own lane and no further out than our line
+  (`AIRushSort.cover_man`); `NZ_MID` does so from his post up the ice too. 3v3
+  has no list: its middle man takes the most central (`_mid_lane_man_peer`) and
+  a `BACK_STRONG` on the strong lane the nearest in it bar that man.
 - The back line moves with the carrier only as far as the gap and the ramp
   require (`AIRoleNeutralZone.back_line_depth_m`), never past the house gate, and
-  each back man picks up a man only once he is in his ice (his post plus a cover
-  envelope): covering a man still up the ice walks the line out to escort him.
+  a back man's ice is his post plus a cover envelope: covering a man still up the ice walks the line out to escort him.
 - `NZ_F1` steers from in front while the carrier is in their half — the angled
   stand, no deeper into their zone than their circle tops (the forecheck we did
   not take) and not past the red line — closes a carrier the boards pin ("The
@@ -902,8 +913,8 @@ on his line to our net under the stick), and the feed only picks among those
 stands. Scored on the feed alone, a spot in the lane from the point 3 m wide of
 the man beat every stand on him.
 Every off-puck defensive role calls it and differs *only* in which man it names —
-MARK and the five 5v5 zone roles from the threat partition, BACK_WEAK and NZ_MID
-from whoever entered their lane, BACK_MID from whoever is driving the middle. **Man
+MARK and the five 5v5 zone roles from the threat partition, the 5v5 rush roles
+from `AIRushSort`, 3v3's from who is driving the middle or in their lane. **Man
 defense and zone defense are the same behavior under different assigners**, so a
 new coverage scheme is a new answer to "who is mine", never new positioning code.
 Position and velocity come from one snapshot entry, so a stand cannot ride a body

@@ -716,16 +716,12 @@ static func _decide_d2(ctx: RoleContext) -> RoleDecision:
 	# yet, or I leave the line to escort him.
 	var pickup: float = AIRoleReads.xz_distance(post, ctx.defending_goal_pos) \
 			+ AIRushRead.cover_envelope_m()
-	var man_pid: int = _mid_lane_man_peer(ctx, ctx.rush_read, pickup)
-	if AIDefensiveVerbs.cover_threat(ctx, d, man_pid,
-			AIRoleReads.resolve_defensive_play_ref(ctx)):
+	var man_pid: int = AIRushSort.my_man(ctx, pickup) if ctx.team_size >= 5 \
+			else _mid_lane_man_peer(ctx, ctx.rush_read, pickup)
+	if AIRushSort.cover_man(ctx, d, man_pid, post, pickup):
 		# The stand stays on him; the floor on the ride is read against him.
 		var man: SkaterNetworkState = ctx.snapshot.skater_states[man_pid]
 		AIDefensiveVerbs.fill_approach(ctx, man.position, man.velocity, ap)
-		# Still outside my ice (picked up early, for his pace): from my own lane.
-		if AIRoleReads.xz_distance(ctx.rush_read.attacker_leads[
-				ctx.rush_read.attackers.find(man_pid)], ctx.defending_goal_pos) > pickup:
-			d.target_position.x = post.x
 		set_retreat_floor(ctx, ap, d, man_pid)
 		d.arrive_at_speed = true
 		return d
@@ -750,13 +746,10 @@ static func _reachable_post(ctx: RoleContext, ap: AICarrierApproach,
 	return Vector3(post.x, 0.0, ctx.self_pos.z)
 
 
-# The attacker (excluding the carrier) driving the MIDDLE — the most central one
-# inside the mid-lane band and in my ice, as a peer id: within `pickup_m` of our
-# net, or as much further as he would gain on me while I build to his pace
-# (head_start_on_me). Picked up only on arrival, a driver at pace is past a man
-# still skating his post's. -1 when nobody is, which is BACK_MID's cue to hold
-# his post rather than chase a wide man (see D2_MID_LANE_HALF_WIDTH_M) or one
-# still up the ice.
+# 3v3's middle man (5v5's is AIRushSort's pick): the attacker, not the carrier,
+# most central inside the mid-lane band and in my ice (AIRushSort.in_my_ice), as
+# a peer id. -1 when nobody is, which is BACK_MID's cue to hold his post rather
+# than chase a wide man (see D2_MID_LANE_HALF_WIDTH_M) or one still up the ice.
 static func _mid_lane_man_peer(ctx: RoleContext, read: AIRushRead,
 		pickup_m: float) -> int:
 	var best: int = -1
@@ -764,14 +757,8 @@ static func _mid_lane_man_peer(ctx: RoleContext, read: AIRushRead,
 	for i: int in read.attackers.size():
 		var pid: int = read.attackers[i]
 		var lead: Vector3 = read.attacker_leads[i]
-		var man: SkaterNetworkState = ctx.snapshot.skater_states.get(pid)
-		if pid == read.carrier_peer or man == null or absf(lead.x) >= best_x:
-			continue
-		var to_net := Vector3(ctx.defending_goal_pos.x - lead.x, 0.0,
-				ctx.defending_goal_pos.z - lead.z)
-		var dist: float = maxf(to_net.length(), 0.001)
-		if dist > pickup_m + head_start_on_me(ctx, to_net / dist, man.velocity, dist, pid,
-				RETREAT_FINISH_M):
+		if pid == read.carrier_peer or absf(lead.x) >= best_x \
+				or not AIRushSort.in_my_ice(ctx, i, pickup_m):
 			continue
 		best_x = absf(lead.x)
 		best = pid

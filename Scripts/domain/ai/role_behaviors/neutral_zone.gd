@@ -10,7 +10,7 @@ class_name AIRoleNeutralZone
 #   NZ_MID (5v5) — the middle "1": mid-ice between the carrier and our line, a
 #     layer up from it; once the carrier is past him, back through the middle
 #     (AIRoleTrack's mid recovery).
-#   BACK_WEAK (5v5) — our line's weak lane: picks up whoever enters it.
+#   BACK_WEAK (5v5) — our line's weak lane: picks up the man AIRushSort gives it.
 #
 # BACK_STRONG and BACK_MID are AIRoleRushD's: the man who stands the carrier up
 # and the man who holds the middle behind him — unless BACK_MID owns the carrier
@@ -140,15 +140,20 @@ static func _decide_mid(ctx: RoleContext) -> RoleDecision:
 	var depth: float = clampf(carrier_depth - gap, line_depth_m() + NZ_MID_LAYER_M,
 			GameRules.GOAL_LINE_Z)
 	var d := RoleDecision.new()
-	d.target_position = Vector3(mid_x(ap.carrier_pos.x), 0.0, ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
+	var post := Vector3(mid_x(ap.carrier_pos.x), 0.0,
+			ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
+	# A man the back line has no body for, already going behind this layer.
+	var pickup: float = AIRoleTrack.mid_pickup_depth_m()
+	if not AIRushSort.cover_man(ctx, d, AIRushSort.my_man(ctx, pickup), post, pickup):
+		d.target_position = post
 	return d
 
 
 # ── BACK_WEAK: our line's weak lane ──────────────────────────────────────────
 
 # A lane of our line, on `side` of the ice (BACK_WEAK's weak one, or the strong
-# one for a BACK_STRONG whose carrier BACK_MID owns): its post, and whoever
-# enters that half once he is in my ice.
+# one for a BACK_STRONG whose carrier BACK_MID owns): its post, and the man
+# AIRushSort gave it (3v3: whoever enters that half) once he is in my ice.
 static func decide_back_lane(ctx: RoleContext, side: float) -> RoleDecision:
 	var d := RoleDecision.new()
 	var ap: AICarrierApproach = ctx.scratch_carrier_approach
@@ -163,9 +168,9 @@ static func decide_back_lane(ctx: RoleContext, side: float) -> RoleDecision:
 		return d
 	var pickup: float = AIRoleReads.xz_distance(post, ctx.defending_goal_pos) \
 			+ AIRushRead.cover_envelope_m()
-	if AIDefensiveVerbs.cover_threat(ctx, d,
-			AIRoleTrack.man_in_lane_peer(ctx, ctx.rush_read, side, pickup),
-			AIRoleReads.resolve_defensive_play_ref(ctx)):
+	var man_pid: int = AIRushSort.my_man(ctx, pickup) if ctx.team_size >= 5 \
+			else AIRoleTrack.man_in_lane_peer(ctx, ctx.rush_read, side, pickup)
+	if AIRushSort.cover_man(ctx, d, man_pid, post, pickup):
 		d.target_position = AILastManDiscipline.hold_out_to_house_gate(
 				ctx.defending_goal_pos, d.target_position)
 		return d
