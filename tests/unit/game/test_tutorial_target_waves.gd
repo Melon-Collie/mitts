@@ -30,6 +30,13 @@ func test_the_last_wave_coaches_high() -> void:
 	assert_eq(_manager.call("_expected_elevation"), ShotMechanics.ELEVATION_HIGH)
 
 
+# The Shot Accuracy drill shoots from the same spot at the same net.
+func test_the_accuracy_drill_calls_the_same_targets() -> void:
+	for target: Vector2 in Manager._LOW_TARGETS + Manager._HIGH_TARGETS:
+		assert_has(AccuracyDrillRules.TARGET_POSITIONS, target)
+	assert_eq(AccuracyDrillRules.HIT_RADIUS, Manager._TARGET_RADIUS)
+
+
 func test_high_from_the_slot_reaches_the_top_corners_on_every_blade() -> void:
 	for curve: int in [PlayerAttributes.CURVE_CLOSED, PlayerAttributes.CURVE_BALANCED,
 			PlayerAttributes.CURVE_OPEN]:

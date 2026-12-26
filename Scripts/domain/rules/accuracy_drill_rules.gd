@@ -12,9 +12,7 @@ class_name AccuracyDrillRules
 #     calibrated sets (_LOW_TARGETS / _HIGH_TARGETS) — the drill's frozen
 #     open-stance goalie leaves exactly those holes open;
 #   - the two SIDE targets sit 0.50 m up, out of a flat shot's reach. From the
-#     drill's spot, on the default blade curve, any raised loft reaches them
-#     given pace. The top corners take HIGH from about 20 m/s; MID only grazes
-#     them at full power (#598).
+#     drill's spot any raised loft reaches them given pace.
 
 # Hit tolerance (m) around a target's centre — matched to the bullseye's drawn
 # outer radius (TutorialTargets._BANDS) and the Shooting tutorial's own
@@ -25,8 +23,8 @@ const HIT_RADIUS: float = 0.34
 const TARGET_POSITIONS: Array[Vector2] = [
 	Vector2(-0.62, 0.30),  # bottom left, beside the pad
 	Vector2(0.62, 0.30),   # bottom right
-	Vector2(-0.62, 0.95),  # top left, over the shoulder
-	Vector2(0.62, 0.95),   # top right
+	Vector2(-0.62, 0.88),  # top left, over the shoulder
+	Vector2(0.62, 0.88),   # top right
 	Vector2(0.0, 0.24),    # five-hole
 	Vector2(-0.62, 0.50),  # left side — the LOW-loft saucer height
 	Vector2(0.62, 0.50),   # right side
