@@ -11,10 +11,12 @@ extends GutTest
 # pulled off his post, is a shot_now query on the read at decision time; a feed is a feed query from the passer,
 # the keeper as he stood square on him.
 #
-# Three ratchets: mean |model − truth| may not grow, concordance (does it order
+# The ratchets: mean |model − truth| may not grow, concordance (does it order
 # two cells the way the goalie does) may not fall, and neither may the share of
 # the best odds the field's own pick keeps (AIShotOdds.pick_shot_now, the shot a
-# bot fires). All bank when the field improves.
+# bot fires). A wrap's error is held apart from the rest: the field has one wrap a
+# side at a spot, so it answers for a keeper caught elsewhere on his post. All bank
+# when the field improves.
 
 const TRUTH_PATH: String = "res://tests/unit/ai/data/shot_odds_truth.txt"
 const GOAL_Z: float = -GameRules.GOAL_LINE_Z
@@ -24,9 +26,10 @@ const SLOW_PACE_M_S: float = 21.0
 const INTERVAL_COLUMN: int = 25
 
 # The ratchets. Tighten when a change wins by more than BANK_MARGIN.
-const MAX_MEAN_ABS_ERR: float = 0.066
-const MIN_CONCORDANCE: float = 0.982
-const MIN_PICK_SHARE: float = 0.944
+const MAX_MEAN_ABS_ERR: float = 0.047
+const MAX_WRAP_MEAN_ABS_ERR: float = 0.272
+const MIN_CONCORDANCE: float = 0.989
+const MIN_PICK_SHARE: float = 0.98
 const BANK_MARGIN: float = 0.02
 
 
@@ -94,9 +97,23 @@ func _pace(c: Cell) -> float:
 	return SLOW_PACE_M_S if c.scenario == "SET_SLOW" else AIBotMechanics.WRISTER_SHOT_SPEED_M_S
 
 
-# The cells a bot fires from its own carry: all but the one-timers.
+# What the carrier would say he did (AIRoleCarrier._shot_history).
+func _history(c: Cell) -> AIShotOdds.History:
+	match c.scenario:
+		"WRAP":
+			return AIShotOdds.History.WRAPPED
+		"DEKE":
+			return AIShotOdds.History.CARRIED
+	if _feed_distance(c) > 0.0:
+		return AIShotOdds.History.FED_ACROSS if AIShotOdds.crosses_royal_road(_passer_x(c),
+				c.release.x) else AIShotOdds.History.FED_SAME
+	return AIShotOdds.History.STRAIGHT
+
+
+# The cells a bot fires from its own carry: all but the one-timers, and the
+# wraps, which have their own ratchet.
 func _fires_from_the_carry(c: Cell) -> bool:
-	return not c.scenario.ends_with("_OT")
+	return not c.scenario.ends_with("_OT") and c.scenario != "WRAP"
 
 
 func _feed_distance(c: Cell) -> float:
@@ -107,14 +124,19 @@ func _feed_distance(c: Cell) -> float:
 	return 0.0
 
 
+# A feed's passer stands toward the middle from the spot.
+func _passer_x(c: Cell) -> float:
+	var inward: float = -signf(c.spot.x) if absf(c.spot.x) > 0.1 else 1.0
+	return c.spot.x + inward * _feed_distance(c)
+
+
 func _model(c: Cell) -> float:
 	var goal := Vector3(0.0, 0.0, GOAL_Z)
-	var feed: float = _feed_distance(c)
-	if feed <= 0.0:
+	if _feed_distance(c) <= 0.0:
 		return AIShotOdds.shot_now(c.release, goal, _pos(c.keeper), c.keeper.velocity_x,
-				AIShotOdds.stance_of(c.keeper, goal), NAN, null, AIShotOdds.History.ANY, _pace(c))
-	var inward: float = -signf(c.spot.x) if absf(c.spot.x) > 0.1 else 1.0
-	var passer := Vector3(c.spot.x + inward * feed, 0.0, c.spot.z)
+				AIShotOdds.stance_of(c.keeper, goal), c.keeper.rotation_y, null,
+				_history(c), _pace(c))
+	var passer := Vector3(_passer_x(c), 0.0, c.spot.z)
 	return AIShotOdds.feed(passer, c.spot, FEED_SPEED_M_S, goal, _pos(c.pre_keeper),
 			c.scenario.ends_with("_OT"))
 
@@ -154,10 +176,21 @@ func test_the_shot_field_against_the_measured_odds() -> void:
 		s[3] += 1
 		by_scenario[c.scenario] = s
 	var err: float = 0.0
+	var wrap_err: float = 0.0
+	var wraps: int = 0
+	var kept_model: Array[float] = []
+	var kept_truth: Array[float] = []
 	for i: int in cells.size():
+		if cells[i].scenario == "WRAP":
+			wrap_err += absf(model[i] - truth[i])
+			wraps += 1
+			continue
 		err += absf(model[i] - truth[i])
-	err /= float(cells.size())
-	var concordance: float = _concordance(model, truth)
+		kept_model.append(model[i])
+		kept_truth.append(truth[i])
+	err /= float(kept_model.size())
+	wrap_err /= maxf(float(wraps), 1.0)
+	var concordance: float = _concordance(kept_model, kept_truth)
 	var best_sum: float = 0.0
 	var pick_sum: float = 0.0
 	var pick := AIShotOdds.Pick.new()
@@ -166,8 +199,9 @@ func test_the_shot_field_against_the_measured_odds() -> void:
 			continue
 		AIShotOdds.pick_shot_now(c.release, Vector3(0.0, 0.0, GOAL_Z), _pos(c.keeper),
 				c.keeper.velocity_x,
-				AIShotOdds.stance_of(c.keeper, Vector3(0.0, 0.0, GOAL_Z)), pick, NAN, null,
-				AIShotOdds.History.ANY, _pace(c))
+				AIShotOdds.stance_of(c.keeper, Vector3(0.0, 0.0, GOAL_Z)), pick,
+				c.keeper.rotation_y, null,
+				_history(c), _pace(c))
 		best_sum += _truth(c)
 		if pick.aim.is_finite():
 			pick_sum += _truth_at(c, pick.aim.x, pick.loft)
@@ -178,6 +212,7 @@ func test_the_shot_field_against_the_measured_odds() -> void:
 		var n: float = float(s[3])
 		gut.p("%-10s  %6.3f  %6.3f  %6.3f" % [scenario, s[0] / n, s[1] / n, s[2] / n])
 	gut.p("field: mean |err| %.3f, concordance %.1f%%" % [err, concordance * 100.0])
+	gut.p("wraps: mean |err| %.3f" % wrap_err)
 	gut.p("firing from the carry, the pick keeps %.0f%% of the best odds"
 			% [100.0 * pick_share])
 	assert_gte(pick_share, MIN_PICK_SHARE, "the field's pick keeps less of the best odds")
@@ -185,6 +220,10 @@ func test_the_shot_field_against_the_measured_odds() -> void:
 			"the pick keeps %.3f of the best odds, up from %.3f: bank it in MIN_PICK_SHARE"
 			% [pick_share, MIN_PICK_SHARE])
 	assert_lte(err, MAX_MEAN_ABS_ERR, "the field drifted further from the goalie")
+	assert_lte(wrap_err, MAX_WRAP_MEAN_ABS_ERR, "the field drifted further from a wrap's keeper")
+	assert_false(wrap_err < MAX_WRAP_MEAN_ABS_ERR - BANK_MARGIN,
+			"a wrap's error is down to %.3f from %.3f: bank it in MAX_WRAP_MEAN_ABS_ERR"
+			% [wrap_err, MAX_WRAP_MEAN_ABS_ERR])
 	assert_gte(concordance, MIN_CONCORDANCE, "the field orders cells worse than it did")
 	assert_false(err < MAX_MEAN_ABS_ERR - BANK_MARGIN,
 			"mean error is down to %.3f from %.3f: bank it in MAX_MEAN_ABS_ERR"

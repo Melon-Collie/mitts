@@ -1921,11 +1921,11 @@ func test_post_seal_x_sign_decodes_the_wire_convention() -> void:
 func test_sharp_angle_shot_along_the_ice_into_an_rvh_seal_is_never_worth_firing() -> void:
 	# In tight at a sharp angle with the keeper sealed in the RVH on the near
 	# post (the field's WRAP cells measure him there), a shot along the ice into
-	# the seal from where the carrier stands is no chance. x = 4 is a measured
-	# column of the field. (Pulling the puck off the line first is a different
+	# the seal from where the carrier stands is no chance, x = 4.5 being between two of the
+	# field's columns. (Pulling the puck off the line first is a different
 	# shot, priced from the field's decoy cells.) The high far side over the
 	# seal is open in the field (#870), so only the flat and low lofts are held.
-	var self_pos := Vector3(4.0, 0, -26.0)
+	var self_pos := Vector3(4.5, 0, -26.0)
 	var goal := Vector3(0.0, 0.0, OPP_NET_Z)
 	# His net frame is the world's turned half round for a net at −z: his
 	# −x post is the world's +x one.
@@ -2878,8 +2878,8 @@ func test_carrier_calibration_snapshot() -> void:
 	var pinch: AIRoleCarrier = _pinch(_TIGHT_WALL_HALF_GAP)
 	snap.record("tight-wall pinch, open man wide: intent", _intent_name(pinch.intended_action))
 	snap.record("tight-wall pinch, open man wide: pass target", pinch.pass_target_peer_id)
-	snap.record("dead slot over the 8.5 m band, set keeper: shoot-now ratio",
-			_shoot_now(_DEAD_SLOT, _DEAD_SLOT) / _shoot_now(_MID_BAND, _MID_BAND))
+	snap.record("dead slot, set keeper: shoot-now value", _shoot_now(_DEAD_SLOT, _DEAD_SLOT))
+	snap.record("8.5 m band, set keeper: shoot-now value", _shoot_now(_MID_BAND, _MID_BAND))
 	var spun_ctx: RoleContext = _spun_off_ctx()
 	var spun: AIRoleCarrier = _decided(spun_ctx)
 	snap.record("spun-off carrier, cut-in over standing still: move-score margin",
@@ -3092,8 +3092,16 @@ func test_the_keeper_read_names_the_play_he_saw() -> void:
 	var slot := Vector3(-2.0, 0.0, OPP_NET_Z + 6.0)
 	var c := AIRoleCarrier.new()
 	c.decide(_make_ctx(slot))
-	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED,
-			"a puck he started with: the keeper watched him have it")
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT,
+			"a puck he started with and has not cut with: the keeper watched him have it")
+	var cutting: RoleContext = _make_ctx(slot)
+	cutting.self_velocity = Vector3(AIRoleCarrier.CUT_ACROSS_M_S + 0.5, 0.0, 0.0)
+	c.decide(cutting)
+	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED, "a cut the keeper is answering")
+	var settled: RoleContext = _make_ctx(slot)
+	settled.dispatch_period_ticks = reset_ticks
+	c.decide(settled)
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT, "the cut long over")
 	c.reset()
 	var across: RoleContext = _make_ctx(slot)
 	across.fed_from = Vector3(4.0, 0.0, OPP_NET_Z + 7.0)
@@ -3104,7 +3112,7 @@ func test_the_keeper_read_names_the_play_he_saw() -> void:
 	later.fed_from = across.fed_from
 	later.dispatch_period_ticks = reset_ticks
 	c.decide(later)
-	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED, "held: he tracked the carry")
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT, "held: he tracked the carry")
 	c.reset()
 	var same: RoleContext = _make_ctx(slot)
 	same.fed_from = Vector3(-7.0, 0.0, OPP_NET_Z + 8.0)
@@ -3116,7 +3124,7 @@ func test_the_keeper_read_names_the_play_he_saw() -> void:
 	var out: RoleContext = _make_ctx(Vector3(-2.0, 0.0, OPP_NET_Z + 2.5))
 	out.dispatch_period_ticks = reset_ticks
 	c.decide(out)
-	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED, "the wrap long over")
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT, "the wrap long over")
 
 
 func test_a_shot_released_outside_the_zone_or_behind_the_line_is_none() -> void:
