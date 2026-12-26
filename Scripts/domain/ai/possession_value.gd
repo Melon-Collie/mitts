@@ -64,7 +64,7 @@ const LEAST_VALUE: float = -AIPossessionFloor.MOST_CONTINUATION
 
 
 # One defence's entry worths, keyed on the exact ice they were priced against.
-# `generation` moves when the slot is handed to another defence, so a read that
+# The goalie's tier is part of that ice. `generation` moves when the slot is handed to another defence, so a read that
 # holds it can tell. Reads run on the AI worker alone (as AIShotOdds' do).
 class _SharedEntries:
 	var goal: Vector3 = Vector3.INF
@@ -72,14 +72,16 @@ class _SharedEntries:
 	var vels: Array[Vector3] = []
 	var caps: Array = []
 	var worth: Array[float] = []
+	var tier: int = -1
 	var generation: int = 0
 
 	func matches(g: Vector3, d: Array[Vector3], v: Array[Vector3], c: Array) -> bool:
-		return goal == g and defenders == d and vels == v and caps == c
+		return goal == g and tier == AIShotOdds.tier() and defenders == d and vels == v and caps == c
 
 	func claim(g: Vector3, d: Array[Vector3], v: Array[Vector3], c: Array,
 			entries: int) -> void:
 		goal = g
+		tier = AIShotOdds.tier()
 		defenders.assign(d)
 		vels.assign(v)
 		caps.assign(c)
@@ -131,6 +133,7 @@ var _drive_keep: float = 0.0
 var _drive_shot: float = 0.0
 # The entries' worth on empty ice at _open_goal: _worth's bound.
 var _open_goal: Vector3 = Vector3.INF
+var _open_tier: int = -1
 var _open_worth: Array[float] = []
 var _no_one: Array[Vector3] = []
 var _no_caps: Array = []
@@ -193,7 +196,7 @@ func fill(goal: Vector3, defenders: Array[Vector3], defender_vels: Array[Vector3
 		_entry_base_max.append(base_ceiling(spot))
 		_entry_opp_t.append(INF)
 		_entry_opp_gen.append(-1)
-	if goal != _open_goal:
+	if goal != _open_goal or _open_tier != AIShotOdds.tier():
 		_price_open()
 
 
@@ -414,6 +417,7 @@ func _find_slot() -> _SharedEntries:
 
 func _price_open() -> void:
 	_open_goal = _goal
+	_open_tier = AIShotOdds.tier()
 	var defenders: Array[Vector3] = _defenders
 	var vels: Array[Vector3] = _defender_vels
 	var caps: Array = _defender_caps

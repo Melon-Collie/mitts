@@ -64,6 +64,8 @@ func _shots(profile: BotSkillProfile) -> Array[Dictionary]:
 				if not AIStationSearch.is_legal_position(start):
 					continue
 				_ctrl.reset_to_crease()
+				# Its own draw of the hands' error and hold.
+				_bg.carrier_peer = 300 + out.size() * 7
 				var r: Dictionary = _bg.run_rush(start, (net - start).normalized() * speed,
 						profile)
 				if r["outcome"] == BotGoalie.NO_SHOT:

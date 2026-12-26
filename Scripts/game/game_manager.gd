@@ -608,7 +608,8 @@ func _ready() -> void:
 	NativeCarryRolloutFactory.install()
 	NativeShotOddsFactory.install()
 	NativeCarrySpaceFactory.install()
-	AIShotOdds.prepare()
+	# The game boots into free play.
+	AIShotOdds.prepare(PlayerPrefs.freeplay_goalie_difficulty)
 	AIReboundField.prepare()
 	# Make Manrope the engine-wide fallback font so every Control that
 	# doesn't set its own font picks it up automatically — saves us from
@@ -1651,6 +1652,7 @@ func on_host_started() -> void:
 	# Sync the bots' shot model to the tier — otherwise they score their shots
 	# against a Hard goalie's reads and pass up looks that beat a weaker one.
 	AIGoalieModel.set_goalie_profile(goalie_skill_profile)
+	AIShotOdds.use_tier(goalie_skill_profile.tier)
 	# Arm the host AI timings for this match. Reset as well as enable: the probe
 	# is static and survives between matches, so a previous match's session
 	# maximum would otherwise be reported as this one's.
@@ -4973,7 +4975,8 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 		return
 	# Player → spectator: any peer requesting a spectator slot.
 	if new_team_id == GameRules.SPECTATOR_TEAM_ID:
-		_demote_player_to_spectator(peer_id)
+		if _may_change_seats(peer_id, false):
+			_demote_player_to_spectator(peer_id)
 		return
 	# Spectator → player: peer is in the spectator set, requesting a player slot.
 	# `try_swap_slot` won't validate this because the peer isn't in
@@ -6007,6 +6010,7 @@ func refresh_freeplay_goalie_difficulty() -> void:
 		return
 	goalie_skill_profile = GoalieSkillProfile.for_difficulty(PlayerPrefs.freeplay_goalie_difficulty)
 	AIGoalieModel.set_goalie_profile(goalie_skill_profile)
+	AIShotOdds.use_tier(goalie_skill_profile.tier)
 	for gc: GoalieController in goalie_controllers:
 		gc.apply_skill_profile(goalie_skill_profile)
 

@@ -41,6 +41,9 @@ const RIM_AIM_STANDOFF_M: float = 20.0
 # from beyond the top of the circles unless a displaced keeper lifts it (the
 # seam does not model screens).
 const SHOT_MIN_VALUE: float = 0.05
+# A carrier this fast across the net is cutting across the keeper: half the
+# slowest deke the shot field measures (a metre over 0.4 s).
+const CUT_ACROSS_M_S: float = 1.25
 # A PASS that connects keeps possession, and its odds of not connecting are
 # already priced by the lane term, so it is held only to rejecting a release
 # into nothing — a numerical residual on a dead lane — by a carrier with the
@@ -66,13 +69,14 @@ func _settle_penalty(ctx: RoleContext) -> float:
 # has had time to set on the shooter again (AIGoalieModel.goalie_reset_s): come
 # out from behind the net, he is sealed on the post the carrier came round; a
 # pass just taken leaves him set on the passer, across the royal road or on the
-# shooter's side of it; otherwise, and held longer, he has tracked the carry.
+# shooter's side of it; otherwise, and held longer, he has tracked the carry,
+# straight in unless the carrier has cut across him since.
 func _shot_history() -> int:
 	var reset_s: float = AIGoalieModel.goalie_reset_s()
 	if _since_behind_s < reset_s:
 		return AIShotOdds.History.WRAPPED
 	if _settle_elapsed_s >= reset_s or not _fed_from.is_finite():
-		return AIShotOdds.History.CARRIED
+		return AIShotOdds.History.CARRIED if _since_cut_s < reset_s else AIShotOdds.History.STRAIGHT
 	return AIShotOdds.History.FED_ACROSS if AIShotOdds.crosses_royal_road(_fed_from.x, _self_x) \
 			else AIShotOdds.History.FED_SAME
 
@@ -178,6 +182,9 @@ var _settle_elapsed_s: float = 0.0
 # Seconds since he was last behind the goal line he attacks, this possession
 # (INF: not yet): a shot out of a wrap (_shot_history).
 var _since_behind_s: float = INF
+# Seconds since he was last cutting across the net at CUT_ACROSS_M_S, this
+# possession (INF: not yet): a deke the keeper is still answering (_shot_history).
+var _since_cut_s: float = INF
 # Where the pass he took this possession left from (RoleContext.fed_from; INF:
 # none), and where he is (_shot_history).
 var _fed_from: Vector3 = Vector3.INF
@@ -396,6 +403,9 @@ func decide(ctx: RoleContext) -> RoleDecision:
 	_since_behind_s += step_s
 	if (ctx.self_pos.z - ctx.attacking_goal_pos.z) * signf(ctx.attacking_goal_pos.z) > 0.0:
 		_since_behind_s = 0.0
+	_since_cut_s += step_s
+	if absf(ctx.self_velocity.x) >= CUT_ACROSS_M_S:
+		_since_cut_s = 0.0
 	_fed_from = ctx.fed_from
 	_self_x = ctx.self_pos.x - ctx.attacking_goal_pos.x
 	_ticks_since_pick += step_ticks
@@ -527,6 +537,7 @@ func reset() -> void:
 	_settle_arm_pending = true
 	_settle_elapsed_s = 0.0
 	_since_behind_s = INF
+	_since_cut_s = INF
 	_fed_from = Vector3.INF
 	_carry.reset()
 
@@ -686,7 +697,7 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		if not shot_unavailable:
 			AIShotOdds.pick_shot_now(wrister_base_release, attacking_goal, keeper_now,
 					keeper_vel_x, _stance_met(keeper_stance, wrister_base_release, attacking_goal, horizontal_velocity),
-					_shot_pick, keeper_yaw, null, _shot_history())
+					_shot_pick, keeper_yaw, null, _shot_history(), ctx.self_wrister_shot_speed)
 	var shot_target: Vector3 = _shot_pick.aim if _shot_pick.aim.is_finite() else attacking_goal
 	var shot_dir: Vector3 = shot_target - wrister_base_release
 	shot_dir.y = 0.0

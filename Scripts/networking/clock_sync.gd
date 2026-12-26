@@ -16,6 +16,8 @@ const STALL_RTT_RATIO: float = 1.5
 const STALL_RTT_SLACK_S: float = 0.01
 # A link whose round trips never agree that closely still gets a clock.
 const READY_PONG_LIMIT: int = SAMPLE_WINDOW * 3
+# Stalled pongs a resync turns away before it takes the link to be slower now.
+const RESYNC_REFUSAL_LIMIT: int = 3
 
 # Input stamps lead host-present by the one-way trip plus a fixed margin, so an
 # input lands at the host before its stamp comes due. estimated_host_time() is
@@ -96,6 +98,10 @@ var _timer: float = 0.0
 var _pongs: int = 0
 var _quick_pings_left: int = 0
 var _kept: int = 0
+# The best round trip before a resync (s), 0 without one: what its first pong is
+# judged against, the window that would judge it being empty.
+var _resync_best_rtt: float = 0.0
+var _resync_refused: int = 0
 var _session_start_us: int = 0
 
 func init_session(us: int) -> void:
@@ -118,6 +124,12 @@ func tick(delta: float) -> bool:
 # trips. Every sample in the window measured the old one, so they go, and the
 # next window of probes goes out at the warm-up cadence.
 func resync_quickly() -> void:
+	_resync_best_rtt = INF
+	for s: Dictionary in _samples:
+		_resync_best_rtt = minf(_resync_best_rtt, s.rtt)
+	if not is_finite(_resync_best_rtt):
+		_resync_best_rtt = 0.0
+	_resync_refused = 0
 	_samples.clear()
 	_quick_pings_left = SAMPLE_WINDOW
 	_timer = 0.0
@@ -125,6 +137,10 @@ func resync_quickly() -> void:
 func record_pong(client_send_time: float, host_time: float, recv_time: float) -> void:
 	var rtt := recv_time - client_send_time
 	latest_rtt_ms = rtt * 1000.0
+	if is_ready and _samples.is_empty() and _resync_best_rtt > 0.0 \
+			and _resync_refused < RESYNC_REFUSAL_LIMIT and rtt > _stalled_from(_resync_best_rtt):
+		_resync_refused += 1
+		return
 	var offset := (host_time + rtt / 2.0) - recv_time
 	_samples.append({rtt = rtt, offset = offset})
 	if _samples.size() > SAMPLE_WINDOW:
@@ -161,11 +177,15 @@ func host_time_at(wall: float) -> float:
 func estimated_input_stamp_time() -> float:
 	return estimated_host_time() + _lead
 
+static func _stalled_from(best_rtt: float) -> float:
+	return best_rtt * STALL_RTT_RATIO + STALL_RTT_SLACK_S
+
+
 func _recompute() -> void:
 	var sorted := _samples.duplicate()
 	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.rtt < b.rtt)
 	var keep_end: int = maxi(sorted.size() - OUTLIER_DROP, 1)
-	var stalled_from: float = (sorted[0].rtt as float) * STALL_RTT_RATIO + STALL_RTT_SLACK_S
+	var stalled_from: float = _stalled_from(sorted[0].rtt)
 	while keep_end > 1 and (sorted[keep_end - 1].rtt as float) > stalled_from:
 		keep_end -= 1
 	var keep := sorted.slice(0, keep_end)

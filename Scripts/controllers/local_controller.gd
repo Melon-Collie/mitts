@@ -106,6 +106,8 @@ var _poke_claim_floor: float = 0.0
 # Provider: func(exclude_skater: Skater, host_ts: float) -> Array of
 # {skater, position, velocity, hit, puck, ghost}. Set by GameManager (_sample_historical_others).
 var _historical_others_provider: Callable = Callable()
+# Inputs a running replay has still to step after the current one.
+var _replay_ticks_left: int = 0
 # The live tick's reads of the puck and goalie (_process_input), and the entry
 # the replay plays them back from while it runs.
 var _tick_puck_view := SkaterController.PuckView.new()
@@ -687,9 +689,9 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	_settle.save()
 	skater.global_position = server_state.position
 	skater.velocity = server_state.velocity
-	# Body-check stagger is deterministic from the host baseline + tick decay,
-	# exactly like velocity: snap to the server value, then the replay loop's
-	# per-tick decay (in _apply_movement) re-derives it forward (do NOT
+	# Body-check stagger is deterministic from the host baseline, the tick decay
+	# (in _apply_movement) and the replayed contacts, exactly like velocity: snap
+	# to the server value, then the replay loop re-derives it forward (do NOT
 	# save/restore it — that's for fields replay must not advance, like the
 	# charge timers).
 	stagger_timer = server_state.stagger_timer
@@ -704,7 +706,7 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	skater.set_balance_tilt(server_state.balance_tilt, server_state.balance_tilt_vel)
 	_pose.adopt_wire_lean(server_state)
 	# Knockdown rides the same rail — snap to the host value, replay re-derives the
-	# per-tick decay + lock. is_knocked_down follows so the replay's _apply_movement
+	# per-tick decay, the lock and any hit since the ack. is_knocked_down follows so the replay's _apply_movement
 	# gates correctly from the first replayed tick. The meta sync covers the
 	# unpredicted case (host knocked us down, prediction didn't): the rising edge
 	# seeds the fall off the snapped slide velocity; a predicted knockdown keeps
@@ -759,7 +761,9 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# the replayed inputs so each entry can be RE-RECORDED from the corrected
 	# trajectory below — see the re-record comment inside the loop.
 	var replay_hist_i: int = 0
+	_replay_ticks_left = _input_history.size()
 	for input in _input_history:
+		_replay_ticks_left -= 1
 		# This input's live entry, matched by timestamp (epsilon-tolerant) rather
 		# than assumed 1:1: the live capture is deferred to post_move_integrated
 		# and can skip a tick. Its reads of the puck and goalie are played back
@@ -795,6 +799,8 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 		# differed by even one frame between client and host compounds into a
 		# divergence feedback loop that triggers repeated reconciles.
 		skater.clamp_body_to_rink()
+		if BoardWallRules.is_slam(skater.board_into_speed()):
+			_absorb_board_slam(skater.board_into_speed(), skater.board_out())
 		# Same for the goal net — keep the replay in lockstep with the live tick so a
 		# net brush can't compound into a reconcile loop.
 		skater.clamp_body_to_net()
@@ -1006,6 +1012,8 @@ func _replay_resolve_body_checks(host_ts: float, local_hit_committed: bool) -> v
 					kick_on_other, kick_on_local)
 			skater.velocity += _replay_collision_result.dvel_a
 			skater.global_position += _replay_collision_result.sep_a
+			_replay_absorb_contact(other, _replay_collision_result.dvel_a, n, transfer,
+					_replay_collision_result.kick_on_a)
 		else:
 			SkaterCollisionRules.resolve(_replay_collision_result,
 					opos, ovel, other.weight, other_radius,
@@ -1013,6 +1021,21 @@ func _replay_resolve_body_checks(host_ts: float, local_hit_committed: bool) -> v
 					transfer, kick_on_local, kick_on_other)
 			skater.velocity += _replay_collision_result.dvel_b
 			skater.global_position += _replay_collision_result.sep_b
+			_replay_absorb_contact(other, _replay_collision_result.dvel_b, n, transfer,
+					_replay_collision_result.kick_on_b)
+
+
+# The stagger and fall of a replayed contact, by the live resolver's own gate
+# (Skater._resolve_player_collisions). `n` points from him to `other`.
+func _replay_absorb_contact(other: Skater, delta_v: Vector3, n: Vector3, transfer: float,
+		drive_kick: float) -> void:
+	if delta_v.length_squared() > 0.0001:
+		_absorb_hit(delta_v, Skater.backstopped(skater, other, delta_v, -n, transfer,
+				drive_kick, _replay_collision_result.closing_speed))
+
+
+func _tick_frame() -> int:
+	return Engine.get_physics_frames() - (_replay_ticks_left if is_replaying else 0)
 
 
 # How far from the host's instant a client's read of a press partner can land:

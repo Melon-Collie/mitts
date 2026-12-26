@@ -36,6 +36,10 @@ on:
           - main
         default: playtest
 
+# Read-only unless a job says otherwise.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: GUT Unit Tests
@@ -140,6 +144,7 @@ jobs:
           WINE_BIN=$(command -v wine64 || command -v wine)
           curl -fsSL -o /usr/local/bin/rcedit.exe \
             https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+          echo "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a  /usr/local/bin/rcedit.exe" | sha256sum -c -
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.6.tres <<EOF
           [gd_resource type="EditorSettings" format=3]
@@ -158,7 +163,7 @@ jobs:
           key: ${{ steps.aptkey.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Export with Godot
-        uses: firebelley/godot-export@v5.2.1
+        uses: firebelley/godot-export@b0b8d3e350b7e4c376a865057961fa36e8ec3005  # v5.2.1
         with:
           godot_executable_download_url: "https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_linux.x86_64.zip"
           godot_export_templates_download_url: "https://github.com/godotengine/godot-builds/releases/download/4.6.2-stable/Godot_v4.6.2-stable_export_templates.tpz"
@@ -193,10 +198,10 @@ jobs:
           test -f steam/content/linux/libsteam_api.so || { echo "ERROR: libsteam_api.so missing from Linux content"; exit 1; }
 
       - name: Install steamcmd
-        uses: CyberAndrii/setup-steamcmd@v1
+        uses: CyberAndrii/setup-steamcmd@afc45f145b95c175c3a3862d3ca84756537d48e8  # v1.3.0
 
       - name: Authenticate steamcmd
-        uses: Lordfirespeed/auth-steamcmd@v1
+        uses: Lordfirespeed/auth-steamcmd@cb8879fc774baf2a04ee2212b947ab00033c5fa8  # v1.0.1
         with:
           steam_username: ${{ secrets.STEAM_USERNAME }}
           steam_config_vdf: ${{ secrets.STEAM_CONFIG_VDF }}

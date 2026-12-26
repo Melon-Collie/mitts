@@ -212,5 +212,5 @@ that gap is the keeper's. The top of the zone reads 0.2–1.7%.
 - **A row at 0.25 m out.** Releases between the goal line and 0.6 m still clamp
   to the 0.6 row. Inside the crease that does not matter; wide of it, it is a
   sharp-angle shot the field has not seen. Cheap to add with step 3.
-- **Per-tier fields.** Still Hard only (`Scripts/domain/ai/CLAUDE.md`); this does
-  not change that.
+- **Per-tier fields.** Built since (`Scripts/domain/ai/CLAUDE.md`), with closer
+  columns in the rows nearest the net.

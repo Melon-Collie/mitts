@@ -24,28 +24,28 @@ static double angle_difference(double from, double to) {
 	return std::fmod(2.0 * difference, Math_TAU) - difference;
 }
 
-void NativeShotOdds::set_grid(const PackedFloat64Array &p_spot_x,
-		const PackedFloat64Array &p_spot_fwd, const PackedInt32Array &p_spot_first,
-		const PackedInt32Array &p_spot_count, const PackedInt32Array &p_set_cell) {
+void NativeShotOdds::set_grid(const PackedFloat64Array &p_row_fwd,
+		const PackedInt32Array &p_row_first, const PackedFloat64Array &p_spot_x,
+		const PackedInt32Array &p_spot_first, const PackedInt32Array &p_spot_count) {
+	copy_out(p_row_fwd, row_fwd);
+	copy_out(p_row_first, row_first);
 	copy_out(p_spot_x, spot_x);
-	copy_out(p_spot_fwd, spot_fwd);
 	copy_out(p_spot_first, spot_first);
 	copy_out(p_spot_count, spot_count);
-	copy_out(p_set_cell, set_cell);
 }
 
-void NativeShotOdds::set_cells(const PackedFloat32Array &p_odds,
-		const PackedByteArray &p_is_shot_sample, const PackedByteArray &p_is_feed,
-		const PackedByteArray &p_one_timer, const PackedByteArray &p_stance,
+void NativeShotOdds::set_cells(const PackedByteArray &p_is_shot_sample,
+		const PackedByteArray &p_is_feed, const PackedByteArray &p_one_timer,
+		const PackedByteArray &p_stance, const PackedByteArray &p_kind,
 		const PackedByteArray &p_in_seal_zone, const PackedFloat32Array &p_offset,
 		const PackedFloat32Array &p_velocity, const PackedFloat32Array &p_depth,
 		const PackedFloat32Array &p_square, const PackedFloat32Array &p_travel,
 		const PackedFloat32Array &p_flight) {
-	copy_out(p_odds, odds);
 	copy_out(p_is_shot_sample, is_shot_sample);
 	copy_out(p_is_feed, is_feed);
 	copy_out(p_one_timer, one_timer);
 	copy_out(p_stance, stance);
+	copy_out(p_kind, kind);
 	copy_out(p_in_seal_zone, in_seal_zone);
 	copy_out(p_offset, offset);
 	copy_out(p_velocity, velocity);
@@ -53,13 +53,23 @@ void NativeShotOdds::set_cells(const PackedFloat32Array &p_odds,
 	copy_out(p_square, square);
 	copy_out(p_travel, travel);
 	copy_out(p_flight, flight);
-	q_cells.resize(odds.size());
-	q_weights.resize(odds.size());
+	cells = (int64_t)kind.size();
+	q_cells.resize(cells);
+	q_weights.resize(cells);
+	q_worst2.resize(cells);
+}
+
+void NativeShotOdds::set_odds(const PackedFloat32Array &p_odds,
+		const PackedFloat32Array &p_aim_odds, int64_t p_aims_per_cell) {
+	copy_out(p_odds, odds);
+	copy_out(p_aim_odds, aim_odds);
+	aims_per_cell = p_aims_per_cell;
+	blend.resize(aims_per_cell);
 }
 
 void NativeShotOdds::set_bandwidths(double p_offset, double p_velocity, double p_depth,
 		double p_square, double p_travel, double p_flight, double p_min_weight,
-		int64_t p_post_seal_stance) {
+		double p_far_share, int64_t p_post_seal_stance) {
 	offset_bw = p_offset;
 	velocity_bw = p_velocity;
 	depth_bw = p_depth;
@@ -67,34 +77,34 @@ void NativeShotOdds::set_bandwidths(double p_offset, double p_velocity, double p
 	travel_bw = p_travel;
 	flight_bw = p_flight;
 	min_weight = p_min_weight;
+	far_share = p_far_share;
 	post_seal_stance = p_post_seal_stance;
 }
 
-void NativeShotOdds::set_aims(const PackedFloat32Array &p_aim_odds, int64_t p_aims_per_cell,
-		const PackedByteArray &p_kind) {
-	copy_out(p_aim_odds, aim_odds);
-	aims_per_cell = p_aims_per_cell;
-	copy_out(p_kind, kind);
-	blend.resize(aims_per_cell);
-}
-
-// AIShotOdds._bracket.
-int NativeShotOdds::bracket(const std::vector<double> &grid, double v) {
-	for (int i = (int)grid.size() - 2; i >= 0; i--) {
+// AIShotOdds._bracket over grid[first, end): the index in `grid`.
+int NativeShotOdds::bracket(const double *grid, int first, int end, double v) {
+	for (int i = end - 2; i > first; i--) {
 		if (v >= grid[i]) {
 			return i;
 		}
 	}
-	return 0;
+	return first;
 }
 
-void NativeShotOdds::push(int cell, double w) {
+// The engine's lerp (core/math/math_funcs.h), which GDScript's lerpf calls.
+static double lerp(double from, double to, double weight) {
+	return from + (to - from) * weight;
+}
+
+void NativeShotOdds::push(int cell, double w, double worst2) {
 	if (q_count >= (int64_t)q_cells.size()) {
 		q_cells.resize(q_count + 1);
 		q_weights.resize(q_count + 1);
+		q_worst2.resize(q_count + 1);
 	}
 	q_cells[q_count] = cell;
 	q_weights[q_count] = (float)w;
+	q_worst2[q_count] = (float)worst2;
 	q_count++;
 }
 
@@ -108,8 +118,7 @@ double NativeShotOdds::weigh_spot(int spot, double spot_weight, bool p_is_feed,
 	const bool has_square = !std::isnan(p_square);
 	const int64_t first = q_count;
 	double wsum = 0.0;
-	int nearest = -1;
-	double nearest_d2 = INFINITY;
+	double least_worst2 = INFINITY;
 	const int c0 = spot_first[spot];
 	const int c1 = c0 + spot_count[spot];
 	for (int c = c0; c < c1; c++) {
@@ -135,33 +144,38 @@ double NativeShotOdds::weigh_spot(int spot, double spot_weight, bool p_is_feed,
 		const double da = (a - ca) / ha;
 		const double db = (b - cb) / hb;
 		double d2 = da * da + db * db;
+		double worst2 = MAX(da * da, db * db);
 		if (!p_is_feed) {
 			if (has_depth) {
 				const double dd = (p_depth - (double)depth[c]) / depth_bw;
 				d2 += dd * dd;
+				worst2 = MAX(worst2, dd * dd);
 			}
 			if (has_square) {
 				const double ds = angle_difference(square[c], p_square) / square_bw;
 				d2 += ds * ds;
+				worst2 = MAX(worst2, ds * ds);
 			}
 		}
 		const double w = std::exp(-0.5 * d2);
-		push(c, w);
+		push(c, w, worst2);
 		wsum += w;
-		if (d2 < nearest_d2) {
-			nearest_d2 = d2;
-			nearest = c;
-		}
+		least_worst2 = MIN(least_worst2, worst2);
 	}
-	if (nearest < 0) {
+	if (q_count == first) {
 		return 0.0;
 	}
+	double share = spot_weight * MIN(wsum, 1.0);
 	if (wsum < min_weight) {
-		q_count = first;
-		push(nearest, spot_weight * min_weight);
-		return spot_weight * min_weight;
+		share = spot_weight * min_weight / least_worst2;
+		wsum = 0.0;
+		for (int64_t j = first; j < q_count; j++) {
+			const double w = std::exp(-0.5 * ((double)q_worst2[j] / least_worst2 - 1.0)
+					/ (far_share * far_share));
+			q_weights[j] = (float)w;
+			wsum += w;
+		}
 	}
-	const double share = spot_weight * MIN(wsum, 1.0);
 	const double scale = share / wsum;
 	for (int64_t j = first; j < q_count; j++) {
 		q_weights[j] = (float)((double)q_weights[j] * scale);
@@ -169,33 +183,26 @@ double NativeShotOdds::weigh_spot(int spot, double spot_weight, bool p_is_feed,
 	return share;
 }
 
-// AIShotOdds._weigh, then ._weighted_odds.
+// AIShotOdds._weigh, each corner spot bracketed on its own row (._corner).
 double NativeShotOdds::weigh(double local_x, double local_y, bool p_is_feed, bool p_one_timer,
-		int64_t p_stance, double a, double b, double p_depth, double p_square, bool set_query,
-		int64_t p_in_seal_zone, int64_t p_kinds) {
+		int64_t p_stance, double a, double b, double p_depth, double p_square,
+		int64_t p_in_seal_zone, int64_t p_kinds, int64_t pace_a, int64_t pace_b, double pace_t) {
 	q_count = 0;
-	const int nx = (int)spot_x.size();
-	const int xi = bracket(spot_x, local_x);
-	const int fi = bracket(spot_fwd, local_y);
-	const double tx = CLAMP((local_x - spot_x[xi]) / (spot_x[xi + 1] - spot_x[xi]), 0.0, 1.0);
-	const double tf = CLAMP((local_y - spot_fwd[fi]) / (spot_fwd[fi + 1] - spot_fwd[fi]),
+	const int fi = bracket(row_fwd.data(), 0, (int)row_fwd.size(), local_y);
+	const double tf = CLAMP((local_y - row_fwd[fi]) / (row_fwd[fi + 1] - row_fwd[fi]),
 			0.0, 1.0);
 	double total = 0.0;
 	for (int corner = 0; corner < 4; corner++) {
-		const double w = ((corner & 1) ? tx : 1.0 - tx) * ((corner >> 1) ? tf : 1.0 - tf);
+		const int row = fi + (corner >> 1);
+		const int s = bracket(spot_x.data(), row_first[row], row_first[row + 1], local_x);
+		const double tx = CLAMP((local_x - spot_x[s]) / (spot_x[s + 1] - spot_x[s]), 0.0, 1.0);
+		// Through float, as the GDScript's Vector2 carries it.
+		const double w = (float)(((corner & 1) ? tx : 1.0 - tx) * ((corner >> 1) ? tf : 1.0 - tf));
 		if (w <= 0.0) {
 			continue;
 		}
-		const int spot = (fi + (corner >> 1)) * nx + xi + (corner & 1);
-		if (set_query) {
-			if (set_cell[spot] >= 0) {
-				push(set_cell[spot], w);
-				total += w;
-			}
-		} else {
-			total += weigh_spot(spot, w, p_is_feed, p_one_timer, p_stance, a, b, p_depth,
-					p_square, p_in_seal_zone, p_kinds);
-		}
+		total += weigh_spot(s + (corner & 1), w, p_is_feed, p_one_timer, p_stance, a, b, p_depth,
+				p_square, p_in_seal_zone, p_kinds);
 	}
 	if (total <= 0.0) {
 		q_count = 0;
@@ -205,20 +212,23 @@ double NativeShotOdds::weigh(double local_x, double local_y, bool p_is_feed, boo
 	for (int64_t j = 0; j < q_count; j++) {
 		const float normalised = (float)((double)q_weights[j] / total);
 		q_weights[j] = normalised;
-		v += (double)normalised * (double)odds[q_cells[j]];
+		v += (double)normalised * lerp((double)odds[pace_a * cells + q_cells[j]],
+										  (double)odds[pace_b * cells + q_cells[j]], pace_t);
 	}
 	return MIN(v, 1.0);
 }
 
 // AIShotOdds._blend_best (the caller has seen the weighed odds above zero): each
 // aim summed over the cells and stored as float, as the GDScript's packed blend.
-double NativeShotOdds::blend_best() {
+double NativeShotOdds::blend_best(int64_t pace_a, int64_t pace_b, double pace_t) {
 	std::fill(blend.begin(), blend.end(), 0.0f);
 	for (int64_t j = 0; j < q_count; j++) {
 		const double w = q_weights[j];
-		const float *cell = aim_odds.data() + (int64_t)q_cells[j] * aims_per_cell;
+		const float *at_a = aim_odds.data() + (pace_a * cells + q_cells[j]) * aims_per_cell;
+		const float *at_b = aim_odds.data() + (pace_b * cells + q_cells[j]) * aims_per_cell;
 		for (int64_t i = 0; i < aims_per_cell; i++) {
-			blend[i] = (float)((double)blend[i] + w * (double)cell[i]);
+			blend[i] = (float)((double)blend[i]
+					+ w * lerp((double)at_a[i], (double)at_b[i], pace_t));
 		}
 	}
 	double best = 0.0;
@@ -249,23 +259,25 @@ PackedFloat32Array NativeShotOdds::get_weights() const {
 }
 
 void NativeShotOdds::_bind_methods() {
-	ClassDB::bind_method(D_METHOD("set_grid", "spot_x", "spot_fwd", "spot_first", "spot_count",
-								 "set_cell"),
+	ClassDB::bind_method(D_METHOD("set_grid", "row_fwd", "row_first", "spot_x", "spot_first",
+								 "spot_count"),
 			&NativeShotOdds::set_grid);
-	ClassDB::bind_method(D_METHOD("set_cells", "odds", "is_shot_sample", "is_feed",
-								 "one_timer", "stance", "in_seal_zone", "offset", "velocity",
+	ClassDB::bind_method(D_METHOD("set_cells", "is_shot_sample", "is_feed", "one_timer",
+								 "stance", "kind", "in_seal_zone", "offset", "velocity",
 								 "depth", "square", "travel", "flight"),
 			&NativeShotOdds::set_cells);
+	ClassDB::bind_method(D_METHOD("set_odds", "odds", "aim_odds", "aims_per_cell"),
+			&NativeShotOdds::set_odds);
 	ClassDB::bind_method(D_METHOD("set_bandwidths", "offset", "velocity", "depth", "square",
-								 "travel", "flight", "min_weight", "post_seal_stance"),
+								 "travel", "flight", "min_weight", "far_share",
+								 "post_seal_stance"),
 			&NativeShotOdds::set_bandwidths);
-	ClassDB::bind_method(D_METHOD("set_aims", "aim_odds", "aims_per_cell", "kind"),
-			&NativeShotOdds::set_aims);
 	ClassDB::bind_method(D_METHOD("weigh", "local_x", "local_y", "is_feed", "one_timer",
-								 "stance", "a", "b", "depth", "square", "set_query",
-								 "in_seal_zone", "kinds"),
+								 "stance", "a", "b", "depth", "square", "in_seal_zone",
+								 "kinds", "pace_a", "pace_b", "pace_t"),
 			&NativeShotOdds::weigh);
-	ClassDB::bind_method(D_METHOD("blend_best"), &NativeShotOdds::blend_best);
+	ClassDB::bind_method(D_METHOD("blend_best", "pace_a", "pace_b", "pace_t"),
+			&NativeShotOdds::blend_best);
 	ClassDB::bind_method(D_METHOD("get_count"), &NativeShotOdds::get_count);
 	ClassDB::bind_method(D_METHOD("get_cells"), &NativeShotOdds::get_cells);
 	ClassDB::bind_method(D_METHOD("get_weights"), &NativeShotOdds::get_weights);

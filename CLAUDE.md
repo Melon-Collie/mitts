@@ -349,7 +349,7 @@ networking changes, describe what to test locally and wait for the user to verif
 gdtoolkit's gdlint (tuned via `.gdlintrc`) — dead code, unused args/vars,
 `duplicated-load`, trailing whitespace. A committed `.githooks/pre-commit` gate
 blocks any commit with gdlint problems in staged `.gd` files (`--no-verify`
-bypasses). Keep the tree gdlint-clean.
+bypasses), and CI runs it on every PR. Keep the tree gdlint-clean.
 
 **gdlint can't see Godot's own analyzer warnings** — shadowing (`name`, `seed`,
 `load` and their kin), a static function called on an instance (the `SoundManager`

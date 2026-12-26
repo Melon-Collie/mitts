@@ -48,6 +48,9 @@ func _init() -> void:
 func _rows(text: String) -> Array[PackedStringArray]:
 	var out: Array[PackedStringArray] = []
 	for line: String in text.split("\n"):
+		# The settled keeper's finer grid is no part of the map's.
+		if line.begins_with("const SET_ROWS"):
+			break
 		if line.begins_with("\t\""):
 			out.append(line.strip_edges().trim_suffix(",").trim_prefix("\"").trim_suffix("\"") \
 					.split("\\t"))
@@ -90,7 +93,7 @@ func _shots(rows: Array[PackedStringArray], detail: bool) -> Array:
 					aim = AIShotOdds.aim_x(i)
 		var row: Array = [float(f[1]), float(f[2]), f[3], f[4], float(f[5]), float(f[6]), snappedf(best, 0.001)]
 		if detail:
-			worst = maxf(worst, absf(best - AIShotOdds._odds[int(f[0])]))
+			worst = maxf(worst, absf(best - AIShotOdds._field().odds[int(f[0])]))
 			row.append_array([loft, snappedf(aim, 0.001), _runs(f[23]), _runs(f[24]), _runs(f[25]),
 					f[26], f[27], f[28], snappedf(float(f[16]), 0.01),
 					snappedf(float(f[17]) - GOAL.z, 0.01), snappedf(float(f[18]), 0.01)])

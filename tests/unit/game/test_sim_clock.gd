@@ -119,3 +119,25 @@ func test_a_hitch_and_its_catch_up_burst_end_on_the_wall_clock() -> void:
 		if frame >= 102:
 			assert_almost_eq(_sim_time(offset, tick), wall, 0.002,
 					"frame %d: back on the wall clock within two frames" % frame)
+
+
+func test_a_step_back_never_repeats_or_regresses_a_stamp() -> void:
+	# The NTP offset drops 150 ms: estimated_host_time() holds still until real
+	# time catches up (ClockSync.host_time_at), then runs on. The host drops any
+	# input stamped at or behind the newest it has, so the stamps must keep rising
+	# all the way back to the wall clock.
+	var offset: float = 0.0
+	var owed: bool = false
+	var real: float = 0.0
+	var wall: float = 0.0
+	for tick: int in range(1, 121):
+		real += TICK
+		wall = maxf(wall, real - 0.150) if tick >= 20 else real
+		var before: float = _sim_time(offset, tick - 1)
+		var resync: bool = NetworkManagerScript.sim_resync_now(offset, tick, wall, true, owed)
+		owed = NetworkManagerScript.sim_resync_carried(offset, tick, wall, true, owed)
+		offset = NetworkManagerScript.next_sim_offset(offset, tick, wall, resync)
+		assert_gt(_sim_time(offset, tick) - before, 0.002,
+				"tick %d: the stamp moves on by many wire steps" % tick)
+	assert_false(owed)
+	assert_lt(absf(_sim_time(offset, 120) - wall), TICK + 1e-6, "and it is back on the wall clock")

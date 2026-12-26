@@ -229,6 +229,31 @@ func test_a_resync_forgets_the_offsets_measured_before_it() -> void:
 	assert_true(cs.is_ready, "and the clock never stopped being one")
 
 
+func _resynced_link() -> RefCounted:
+	var cs := _make()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(0.0, 0.05, 0.1)
+	cs.resync_quickly()
+	return cs
+
+
+func test_a_stalled_first_pong_after_a_resync_moves_nothing() -> void:
+	var cs := _resynced_link()
+	var rtt_before: float = cs.rtt_ms
+	cs.record_pong(1.0, 1.05, 1.5)  # held up 400 ms by the frame it landed in
+	assert_almost_eq(cs._offset, 0.0, 1e-6)
+	assert_almost_eq(cs.rtt_ms, rtt_before, 1e-6)
+	cs.record_pong(2.0, 2.07, 2.1)
+	assert_gt(cs._offset, 0.0, "and the next good one is taken")
+
+
+func test_a_link_slower_after_a_resync_is_believed_in_the_end() -> void:
+	var cs := _resynced_link()
+	for _i in range(cs.RESYNC_REFUSAL_LIMIT + 1):
+		cs.record_pong(1.0, 1.25, 1.5)
+	assert_almost_eq(cs.rtt_ms, 500.0, 0.1)
+
+
 # A probe that waits on a retransmit, or behind other reliable traffic, carries
 # that wait in its round trip and skews the offset by half of it.
 func test_every_timing_probe_is_unreliable() -> void:

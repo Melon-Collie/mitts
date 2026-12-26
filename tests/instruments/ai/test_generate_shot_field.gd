@@ -1,10 +1,10 @@
 extends GutTest
 
 # ── The SHOT FIELD generator (docs/shot-currency-plan.md, step 2) ────────────
-# Measures the live goalie's open set over the field AIShotOdds reads, and
-# writes it as Scripts/domain/ai/generated/shot_field_data.gd. Run it through
+# Measures one tier's live goalie's open set over the field AIShotOdds reads, and
+# writes it to that tier's file (AIShotOdds.FIELD_PATHS). Run it through
 # .claude/hooks/generate-shot-field.sh, which shards the cells over processes
-# and then merges; never hand-edit the output. Re-run when the goalie changes —
+# and then merges, a tier at a time; never hand-edit the output. Re-run when the goalie changes —
 # test_shot_field_is_current.gd says when.
 #
 # Per release spot: SET (settled, square, charged release); a deke onto the spot
@@ -18,9 +18,14 @@ extends GutTest
 # it who passes it out to the spot, one-timed and caught. Every cell records the
 # keeper's read before the feed left and at decision time, and the open set
 # (FLAT / LOW / HIGH × the stager's aims, then each loft's goal intervals with
-# their edges bisected). Reads are stored raw; AIShotOdds
+# their edges bisected), and a charged release's in close the same at each
+# slower pace (SLOW_PACE_SHARES); a one-timer leaves at what the swing gives its
+# feed. The settled keeper is measured again on a grid of his own, as fine as
+# where he leaves his feet needs (SET_X_STEP_M). Reads are stored raw; AIShotOdds
 # derives its features from them, so a feature change needs no re-measurement.
 #
+#   MITTS_FIELD_TIER=t                         the goalie's tier
+#                                              (GoalieSkillProfile.Difficulty; Hard)
 #   MITTS_FIELD_SHARD=i MITTS_FIELD_SHARDS=n   measure every n-th cell from i,
 #                                              after those a stopped run kept
 #   MITTS_FIELD_MERGE=1                        merge the shards into the data file
@@ -28,8 +33,7 @@ extends GutTest
 const Stager := preload("res://tests/unit/ai/shot_odds_stager.gd")
 const Fingerprint := preload("res://tests/unit/ai/shot_field_fingerprint.gd")
 
-const OUT_PATH: String = "res://Scripts/domain/ai/generated/shot_field_data.gd"
-const SHARD_PATH: String = "user://shot_field_shard_%d.txt"
+const SHARD_PATH: String = "user://shot_field_%d_shard_%d.txt"
 const PROGRESS_EVERY: int = 25
 const GOAL_Z: float = -GameRules.GOAL_LINE_Z
 # Lateral and metres-out release grid, in the frame of the net at GOAL_Z, out
@@ -41,6 +45,22 @@ const GOAL_Z: float = -GameRules.GOAL_LINE_Z
 const SPOT_X: Array[float] = [-12.0, -10.0, -8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0,
 		10.0, 12.0]
 const SPOT_FWD: Array[float] = [0.6, 1.5, 2.5, 3.5, 4.5, 6.0, 7.5, 9.5, 12.0, 15.0, 17.5, 19.5]
+# The rows this close in take SPOT_X_CLOSE as well: beside the net what a keeper
+# sealed on his post gives up changes within a metre of the release's angle.
+const SPOT_X_CLOSE: Array[float] = [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]
+const SPOT_X_CLOSE_MAX_FWD_M: float = 2.5
+# The settled keeper's own grid. He gives up the low five-hole on his feet and
+# nothing once down, and which he is turns on centimetres of the carrier's range
+# (KeeperPositioning.down_range), so his rows are as close as that edge needs.
+const SET_X_STEP_M: float = 0.5
+const SET_X_MAX_M: float = 12.0
+const SET_FWD: Array[float] = [0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.25, 6.0, 7.5, 9.5,
+		12.0, 15.0, 17.5, 19.5]
+# A charged release slower than the full wrister, as shares of it: a backhand's
+# and the arms' alone. Further out than SLOW_PACE_MAX_FWD_M next to nothing goes
+# in at any pace.
+const SLOW_PACE_SHARES: Array[float] = [0.75, 0.55]
+const SLOW_PACE_MAX_FWD_M: float = 9.5
 const DEKE_ACROSS_M: float = 2.0
 # Signed lateral offsets of the passer from the receiver, and feed paces. At a
 # sharp angle what the keeper concedes to a one-timer jumps with a metre of feed
@@ -49,6 +69,9 @@ const DEKE_ACROSS_M: float = 2.0
 # several of them: a feed is priced at what feeds like it concede.
 const FEED_OFFSETS_M: Array[float] = [-6.0, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5, 3.5, 4.5, 6.0]
 const FEED_SPEEDS_M_S: Array[float] = [12.0, 16.0, 20.0]
+# The weaker tiers' feeds: their offsets alone, at the middle pace. The feeds are
+# most of the field, and a tier takes hours.
+const FEED_SPEEDS_BELOW_HARD_M_S: Array[float] = [16.0]
 # Decoy carriers: lateral offsets from the spot, out to a cross-ice play's (a
 # keeper pulled further than the field samples reads as the nearest cell, set on
 # the shot), and distances from the net along the spot's own bearing (in tight
@@ -86,9 +109,14 @@ const DRIVE_LANE_JITTER_M: Array[float] = [-0.3, -0.15, 0.15, 0.3]
 
 var _s: RefCounted = null
 var _body_radius: float = 0.0
+var _tier: int = GoalieSkillProfile.Difficulty.HARD
 
 
 func before_each() -> void:
+	if OS.has_environment("MITTS_FIELD_TIER"):
+		_tier = int(OS.get_environment("MITTS_FIELD_TIER"))
+	var profile: GoalieSkillProfile = GoalieSkillProfile.for_difficulty(_tier)
+	AIGoalieModel.set_goalie_profile(profile)
 	var goalie: Node = load("res://Scenes/Goalie.tscn").instantiate()
 	var puck: Node = load("res://Scenes/Puck.tscn").instantiate()
 	var shooter: Skater = load("res://Scenes/Skater.tscn").instantiate() as Skater
@@ -98,7 +126,21 @@ func before_each() -> void:
 	add_child_autofree(shooter)
 	add_child_autofree(ctrl)
 	_s = Stager.new(goalie, puck, ctrl, shooter)
+	ctrl.apply_skill_profile(profile)
 	_body_radius = shooter.collision_radius()
+
+
+func after_each() -> void:
+	AIGoalieModel.set_goalie_profile(GoalieSkillProfile.hard())
+
+
+# The lateral grid of the row `fwd` metres out, ascending.
+static func _spot_xs(fwd: float) -> Array[float]:
+	var xs: Array[float] = SPOT_X.duplicate()
+	if fwd <= SPOT_X_CLOSE_MAX_FWD_M:
+		xs.append_array(SPOT_X_CLOSE)
+		xs.sort()
+	return xs
 
 
 # Every cell, in a fixed order: [spot_x, spot_fwd, kind, mode, passer_x,
@@ -108,11 +150,14 @@ func before_each() -> void:
 # passer_x is the deke's start for a deke, the decoy's or the wrap carrier's x
 # for those, whose metres out ride in feed_speed's column (a wrap's negative:
 # behind the goal line), and a drive's lane, whose pace rides there. A spot's
-# cells are consecutive: AIShotOdds reads each spot as one run of rows.
+# cells are consecutive: AIShotOdds reads each spot as one run of rows. The
+# settled keeper's own grid (_set_cells) follows them all.
 func _cells() -> Array:
 	var out: Array = []
+	var feed_speeds: Array[float] = FEED_SPEEDS_M_S if _tier == GoalieSkillProfile.Difficulty.HARD \
+			else FEED_SPEEDS_BELOW_HARD_M_S
 	for fwd: float in SPOT_FWD:
-		for x: float in SPOT_X:
+		for x: float in _spot_xs(fwd):
 			if not _on_ice(x, fwd):
 				continue
 			out.append([x, fwd, "SET", "C", x, 0.0])
@@ -123,7 +168,7 @@ func _cells() -> Array:
 			for off: float in FEED_OFFSETS_M:
 				if not _on_ice(x + off, fwd):
 					continue
-				for speed: float in FEED_SPEEDS_M_S:
+				for speed: float in feed_speeds:
 					for mode: String in ["O", "K"]:
 						out.append([x, fwd, "FEED", mode, x + off, speed])
 			for across: float in DECOY_ACROSS_M:
@@ -144,7 +189,7 @@ func _cells() -> Array:
 							GOAL_Z + AIShotOdds.PASS_OUT_PASSER_FWD_M)
 					if AINetObstacle.pass_lane_blocked_by_net(passer, Vector3(x, 0.0, GOAL_Z + fwd)):
 						continue
-					for speed: float in FEED_SPEEDS_M_S:
+					for speed: float in feed_speeds:
 						for mode: String in ["O", "K"]:
 							out.append([x, fwd, "PASSOUT", mode, passer.x, speed])
 			if fwd <= DRIVE_MAX_FWD_M:
@@ -158,6 +203,17 @@ func _cells() -> Array:
 						var from: float = x - across + dx
 						if _on_ice(from, Stager.drive_deke_from_m(fwd)) and _on_ice(x + dx, fwd):
 							out.append([x, fwd, "DRIVE_DEKE", "D", from, Stager.DRIVE_M_S, dx])
+	return out
+
+
+# The settled keeper's grid, as _cells() writes a SET.
+func _set_cells() -> Array:
+	var out: Array = []
+	for fwd: float in SET_FWD:
+		for i: int in range(-roundi(SET_X_MAX_M / SET_X_STEP_M), roundi(SET_X_MAX_M / SET_X_STEP_M) + 1):
+			var x: float = i * SET_X_STEP_M
+			if _on_ice(x, fwd):
+				out.append([x, fwd, "SET", "C", x, 0.0])
 	return out
 
 
@@ -206,24 +262,29 @@ func _stage_for(cell: Array) -> Callable:
 
 
 func _row(index: int, cell: Array) -> String:
-	var stage: Callable = _stage_for(cell)
-	var release: Vector3 = stage.call()
-	var decision: GoalieNetworkState = _s.read()
+	var paces: Array[float] = [Stager.SHOT_SPEED]
+	if cell[3] != "O" and cell[1] <= SLOW_PACE_MAX_FWD_M:
+		for share: float in SLOW_PACE_SHARES:
+			paces.append(Stager.SHOT_SPEED * share)
+	var sets: Array[PackedStringArray] = _s.open_sets(_stage_for(cell), cell[3] == "O",
+			cell[3] == "K", cell[3] == "D", paces)
+	var release: Vector3 = _s.release_point
+	var decision: GoalieNetworkState = _s.decision_read
 	var pre: GoalieNetworkState = _s.pre_feed_read if cell[2] in ["FEED", "PASSOUT"] \
 			else decision
-	var pre_fields: String = Stager.read_fields(pre)
-	var decision_fields: String = Stager.read_fields(decision)
-	var patterns: PackedStringArray = _s.open_set(stage, cell[3] == "O", cell[3] == "K",
-			cell[3] == "D")
-	return "%d\t%.2f\t%.2f\t%s\t%s\t%.2f\t%.2f\t%.3f\t%.3f\t%s\t%s\t%s" % [
+	var out: String = "%d\t%.2f\t%.2f\t%s\t%s\t%.2f\t%.2f\t%.3f\t%.3f\t%s\t%s\t%s" % [
 			index, cell[0], cell[1], cell[2], cell[3], cell[4], cell[5],
-			release.x, release.z - GOAL_Z, pre_fields, decision_fields, "\t".join(patterns)]
+			release.x, release.z - GOAL_Z, Stager.read_fields(pre), Stager.read_fields(decision),
+			"\t".join(sets[0])]
+	for slow: PackedStringArray in sets.slice(1):
+		out += "\t" + "\t".join(slow.slice(3))
+	return out
 
 
 # The first line of a shard file: what it was measured against and which shard
 # it is, so a run resumes only its own cells of the same goalie.
-static func _shard_header(shard: int, shards: int) -> String:
-	return "# %s %d/%d" % [Fingerprint.compute(), shard, shards]
+func _shard_header(shard: int, shards: int) -> String:
+	return "# %s tier %d %d/%d" % [Fingerprint.compute(), _tier, shard, shards]
 
 
 # The rows an earlier run of this shard measured before it was stopped, if its
@@ -251,13 +312,13 @@ func test_measure_a_shard() -> void:
 		pending("set MITTS_FIELD_SHARD / MITTS_FIELD_SHARDS (generate-shot-field.sh)")
 		return
 	var shard: int = int(OS.get_environment("MITTS_FIELD_SHARD"))
-	var path: String = SHARD_PATH % shard
+	var path: String = SHARD_PATH % [_tier, shard]
 	var header: String = _shard_header(shard, shards)
 	var kept: PackedStringArray = _resumable_rows(path, header)
 	var done: Dictionary = {}
 	for line: String in kept:
 		done[int(line.get_slice("\t", 0))] = true
-	var cells: Array = _cells()
+	var cells: Array = _cells() + _set_cells()
 	var mine: int = 0
 	for i: int in cells.size():
 		if i % shards == shard:
@@ -290,41 +351,66 @@ func test_merge_the_shards() -> void:
 		return
 	var shards: int = int(OS.get_environment("MITTS_FIELD_SHARDS"))
 	var rows: Array[String] = []
-	rows.resize(_cells().size())
+	var field_rows: int = _cells().size()
+	rows.resize(field_rows + _set_cells().size())
 	for shard: int in shards:
-		var lines: PackedStringArray = FileAccess.get_file_as_string(SHARD_PATH % shard).split("\n")
+		var lines: PackedStringArray = FileAccess.get_file_as_string(SHARD_PATH % [_tier, shard]).split("\n")
 		assert_eq(lines[0], _shard_header(shard, shards), "shard %d measured this goalie" % shard)
 		for line: String in lines.slice(1):
 			if not line.is_empty():
 				rows[int(line.get_slice("\t", 0))] = line
 	for i: int in rows.size():
 		assert_false(rows[i].is_empty(), "cell %d was measured" % i)
-	var out: PackedStringArray = [
-		"class_name AIShotFieldData",
-		"",
+	# The Hard table is the one the field's shape is read off by name; the others
+	# are loaded by path.
+	var out := PackedStringArray()
+	if _tier == GoalieSkillProfile.Difficulty.HARD:
+		out.append_array(["class_name AIShotFieldData", ""])
+	out.append_array([
 		"# GENERATED by tests/instruments/ai/test_generate_shot_field.gd through",
-		"# .claude/hooks/generate-shot-field.sh — never hand-edit. The live goalie's",
-		"# open set per cell, read by AIShotOdds. Row columns: index, spot x, spot",
-		"# metres out, kind, mode, passer x (a deke's start, a decoy's or a wrap's",
+		"# .claude/hooks/generate-shot-field.sh — never hand-edit. One tier's live",
+		"# goalie's open set per cell, read by AIShotOdds. Row columns: index, spot x,",
+		"# spot metres out, kind, mode, passer x (a deke's start, a decoy's or a wrap's",
 		"# x; a pass-out's passer stands AIShotOdds.PASS_OUT_PASSER_FWD_M out), feed",
 		"# pace (a decoy's or a wrap's metres out), release x, release",
 		"# metres out, the 7-field read before the feed, the 7-field read at decision",
 		"# (shot_odds_stager.gd read_fields), then FLAT / LOW / HIGH outcomes at",
 		"# AIM_POINTS aims post to post, then FLAT / LOW / HIGH goal intervals",
-		"# (open_set_edges.gd: millimetres across the net, edges bisected).",
+		"# (open_set_edges.gd: millimetres across the net, edges bisected), then, on a",
+		"# charged release in close, the same intervals at each slower pace of PACES.",
+		"# SET_ROWS is the settled keeper on a finer grid of his own.",
 		"",
 		"const FINGERPRINT: String = \"%s\"" % Fingerprint.compute(),
 		"const SPOT_X: Array[float] = %s" % str(SPOT_X),
+		"# The rows up to SPOT_X_CLOSE_MAX_FWD_M out have these spots too.",
+		"const SPOT_X_CLOSE: Array[float] = %s" % str(SPOT_X_CLOSE),
+		"const SPOT_X_CLOSE_MAX_FWD_M: float = %s" % str(SPOT_X_CLOSE_MAX_FWD_M),
 		"const SPOT_FWD: Array[float] = %s" % str(SPOT_FWD),
+		"const SET_X_STEP_M: float = %s" % str(SET_X_STEP_M),
+		"const SET_X_MAX_M: float = %s" % str(SET_X_MAX_M),
+		"const SET_FWD: Array[float] = %s" % str(SET_FWD),
 		"const AIM_POINTS: int = %d" % Stager.AIM_POINTS,
+		"# The release paces measured (m/s), fastest first.",
+		"const PACES: Array[float] = %s" % str(_paces()),
 		"const ROWS: Array[String] = [",
-	]
-	for r: String in rows:
-		out.append("\t\"%s\"," % r.c_escape())
+	])
+	for i: int in rows.size():
+		if i == field_rows:
+			out.append("]")
+			out.append("const SET_ROWS: Array[String] = [")
+		out.append("\t\"%s\"," % rows[i].c_escape())
 	out.append("]")
-	var f := FileAccess.open(OUT_PATH, FileAccess.WRITE)
-	assert_not_null(f, "can write %s" % OUT_PATH)
+	var path: String = AIShotOdds.FIELD_PATHS[_tier]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	assert_not_null(f, "can write %s" % path)
 	if f != null:
 		f.store_string("\n".join(out) + "\n")
 		f.close()
-	gut.p("merged %d cells into %s" % [rows.size(), OUT_PATH])
+	gut.p("merged %d cells into %s" % [rows.size(), path])
+
+
+static func _paces() -> Array[float]:
+	var out: Array[float] = [Stager.SHOT_SPEED]
+	for share: float in SLOW_PACE_SHARES:
+		out.append(Stager.SHOT_SPEED * share)
+	return out

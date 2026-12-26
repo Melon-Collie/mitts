@@ -111,8 +111,8 @@ records:
 - the keeper's replicated read at DECISION time — what the bot sees;
 - the goalie's open set: FLAT / LOW / HIGH, each fired clean at 24 aims post to
   post through the bot's own release (charged wrister publishing its aim; a
-  one-timer leaves cold). The release is deterministic, so this is the open set
-  itself, and the odds for any shooter are it spread by his placement scatter;
+  one-timer leaves at the pace the clap reaches). The release is deterministic,
+  so this is the open set itself, and the odds for any shooter are it spread by his placement scatter;
 - the shot the planner picks from that read, and what it did.
 
 Keeper states: SET (settled, square); a feed from 3 m and from 6 m across, each
@@ -180,7 +180,7 @@ deleted; with no keeper replicated the bot shoots flat at the middle.
   calibrated odds: `SHOT_MIN_VALUE` 0.05 / `PASS_MIN_VALUE` 0.02 (giveaway),
   the 0.5 "more likely than not" net-front and lane-play bars (a feed in the
   house reads ~0.95-1.0, a perimeter one ~0-0.1), and the 0.30 reception gate.
-- Known gaps: one field for every goalie tier (#786); odds priced at the
+- Known gaps: odds priced at the
   league blade loft (#788); a position the carrier reaches is priced in the
   keeper's live stance only for a shot before he could stand up
   (`AIGoalieModel.GOALIE_RECOVERY_S`), upright after it — when he chooses to

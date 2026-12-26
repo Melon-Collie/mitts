@@ -8,7 +8,7 @@ extends GutTest
 #
 #   outcomes — FLAT / LOW / HIGH, each a string of AIM_POINTS characters across
 #              the mouth post to post: what that shot does, fired clean at full
-#              wrister pace (G goal, s save, P post, w wide); and each loft's
+#              wrister pace, or at SLOW_PACE_M_S for SET_SLOW (G goal, s save, P post, w wide); and each loft's
 #              goal intervals, the sweep's goal edges bisected
 #              (open_set_edges.gd). The release is deterministic, so this IS the
 #              goalie's open set; the odds for a shooter of any scatter are the
@@ -35,9 +35,17 @@ const GOAL_Z: float = -GameRules.GOAL_LINE_Z
 const FEED_SPEED_M_S: float = 16.0
 const DEKE_ACROSS_M: float = 2.0
 
-enum Scenario { SET, FEED_3_ONE_TIMER, FEED_3_CATCH, FEED_6_ONE_TIMER, FEED_6_CATCH, DEKE }
+# Between two paces the field was measured at.
+const SLOW_PACE_M_S: float = 21.0
+# Where a wrap's carrier starts behind the net (m across on the spot's side, and
+# out from the goal line).
+const WRAP_BEHIND_X_M: float = 1.5
+const WRAP_BEHIND_OUT_M: float = -1.0
+
+enum Scenario { SET, FEED_3_ONE_TIMER, FEED_3_CATCH, FEED_6_ONE_TIMER, FEED_6_CATCH, DEKE,
+		SET_SLOW, WRAP }
 const SCENARIO_NAMES: Array[String] = ["SET", "FEED3_OT", "FEED3_CS", "FEED6_OT",
-		"FEED6_CS", "DEKE"]
+		"FEED6_CS", "DEKE", "SET_SLOW", "WRAP"]
 
 var _goal := Vector3(0.0, 0.0, GOAL_Z)
 var _s: RefCounted = null
@@ -60,6 +68,16 @@ func _spots() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for fwd: float in [2.5, 4.5, 7.0, 10.0]:
 		for x: float in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+			out.append(Vector3(x, 0.0, GOAL_Z + fwd))
+	return out
+
+
+# Out of a wrap the keeper is on or leaving the post, which matters in close to
+# it: between the field's columns there.
+func _wrap_spots() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for fwd: float in [0.8, 1.25, 1.75]:
+		for x: float in [-5.5, -4.5, -3.5, 3.5, 4.5, 5.5]:
 			out.append(Vector3(x, 0.0, GOAL_Z + fwd))
 	return out
 
@@ -88,6 +106,9 @@ func _stager_for(spot: Vector3, scenario: int) -> Callable:
 	if scenario == Scenario.DEKE:
 		var across: float = _inward(spot) * DEKE_ACROSS_M
 		return func() -> Vector3: return _s.stage_deke(spot, across)
+	if scenario == Scenario.WRAP:
+		var behind := Vector3(signf(spot.x) * WRAP_BEHIND_X_M, 0.0, GOAL_Z + WRAP_BEHIND_OUT_M)
+		return func() -> Vector3: return _s.stage_wrap(spot, behind)
 	return func() -> Vector3: return _s.stage_set(spot)
 
 
@@ -96,20 +117,22 @@ func _row(spot: Vector3, scenario: int) -> String:
 	var one_timer: bool = scenario == Scenario.FEED_3_ONE_TIMER \
 			or scenario == Scenario.FEED_6_ONE_TIMER
 	var caught: bool = scenario == Scenario.FEED_3_CATCH or scenario == Scenario.FEED_6_CATCH
+	var pace: float = SLOW_PACE_M_S if scenario == Scenario.SET_SLOW else Stager.SHOT_SPEED
 	var release: Vector3 = stage.call()
 	var gs: GoalieNetworkState = _s.read()
 	var keeper := Vector3(gs.position_x, 0.0, gs.position_z)
 	var pick := AIShotOdds.Pick.new()
 	AIShotOdds.pick_shot_now(release, _goal, keeper, gs.velocity_x,
-			AIShotOdds.stance_of(gs, _goal), pick)
+			AIShotOdds.stance_of(gs, _goal), pick, NAN, null, AIShotOdds.History.ANY, pace)
 	var picked_aim: Vector3 = pick.aim if pick.aim.is_finite() else _goal
 	var picked_loft: int = pick.loft
-	var picked: String = _s.outcome(stage, one_timer, caught, picked_aim, picked_loft)
+	var picked: String = _s.outcome(stage, one_timer, caught, picked_aim, picked_loft,
+			pace)
 	var pre: GoalieNetworkState = gs
 	if _feed_distance(scenario) > 0.0:
 		pre = GoalieNetworkState.new()
 		pre.copy_from(_s.pre_feed_read)
-	var patterns: PackedStringArray = _s.open_set(stage, one_timer, caught)
+	var patterns: PackedStringArray = _s.open_sets(stage, one_timer, caught, false, [pace] as Array[float])[0]
 	return "%.2f\t%.2f\t%s\t%.3f\t%.3f\t%s\t%s\t%s\t%.3f\t%d\t%s\t%s\t%s\t%s\t%s\t%s" % [
 			release.x, release.z - GOAL_Z, SCENARIO_NAMES[scenario], spot.x, spot.z - GOAL_Z,
 			patterns[0], patterns[1], patterns[2], picked_aim.x, picked_loft, picked,
@@ -126,8 +149,8 @@ func test_measure_the_shot_odds() -> void:
 				+ " vel_x vel_z)\tread before the feed left (7, = read when there is no feed)"
 				+ "\tflat / low / high goal intervals (mm across the net, edges bisected)",
 	]
-	for spot: Vector3 in _spots():
-		for scenario: int in SCENARIO_NAMES.size():
+	for scenario: int in SCENARIO_NAMES.size():
+		for spot: Vector3 in _wrap_spots() if scenario == Scenario.WRAP else _spots():
 			var row: String = _row(spot, scenario)
 			lines.append(row)
 			gut.p(row.substr(0, 120))
@@ -137,4 +160,4 @@ func test_measure_the_shot_odds() -> void:
 		if f != null:
 			f.store_string("\n".join(lines) + "\n")
 			f.close()
-	assert_eq(lines.size(), 2 + _spots().size() * SCENARIO_NAMES.size())
+	assert_eq(lines.size(), 2 + _spots().size() * (SCENARIO_NAMES.size() - 1) + _wrap_spots().size())

@@ -398,6 +398,7 @@ func _on_apply_pressed() -> void:
 	PlayerPrefs.hud_scale = c.hud_scale
 	if PlayerPrefs.share_gameplay_stats != c.share_gameplay_stats:
 		NetworkManager.send_stat_sharing(c.share_gameplay_stats)
+		PlayerPrefs.stat_sharing_answered = true
 	PlayerPrefs.share_gameplay_stats = c.share_gameplay_stats
 	PlayerPrefs.bindings = (c.bindings as Dictionary).duplicate(true)
 	PlayerPrefs.pad_bindings = (c.pad_bindings as Dictionary).duplicate(true)
@@ -499,7 +500,8 @@ func _defaults() -> Dictionary:
 		"camera_mode": PlayerPrefs.CAMERA_MODE_DYNAMIC,
 		"minimap_enabled": true,
 		"hud_scale": 1.0,
-		"share_gameplay_stats": true,
+		# A privacy choice has no default to go back to.
+		"share_gameplay_stats": PlayerPrefs.share_gameplay_stats,
 		"bindings": PlayerPrefs.default_bindings.duplicate(true),
 		"pad_bindings": PlayerPrefs.PAD_DEFAULT_BUTTONS.duplicate(true),
 	}

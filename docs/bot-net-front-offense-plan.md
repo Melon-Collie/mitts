@@ -1967,8 +1967,8 @@ nz-rush 5v5 305k → 444k), the worst tick 41–55 ms on main and 35–65 ms her
 
 1. **The screen's model** was decided on 2b's numbers: a share of the SET
    keeper's saves (§2b). A beaten keeper's screen is unmeasured.
-2. **Per-tier goalie fields (#786)** are out of scope. Every table here is
-   measured against the Hard keeper, as the shot field is.
+2. **Per-tier goalie fields.** The shot field is measured against each goalie
+   tier (#786); every table here is still measured against the Hard keeper.
 
 ## Where it lives
 

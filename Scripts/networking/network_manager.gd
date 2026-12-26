@@ -394,6 +394,9 @@ var _clock_sync: RefCounted = null  # ClockSync instance, client only
 # clock cannot stamp a per-tick event.
 const _SIM_SLEW_S: float = 0.0001   # 0.1 ms/tick = 9 ms/s of drift tracking at 90 Hz
 const _SIM_RESYNC_S: float = 0.1    # beyond this, snap: NTP warmup, not drift
+# The least a resync advances a stamp, as a share of a tick: half a tick is far over
+# the 0.1 ms wire grid, so a step back never repeats or regresses one.
+const _SIM_MIN_ADVANCE: float = 0.5
 var _sim_resync_pending: bool = false
 var _sim_last_step_frame: int = -1
 var _sim_ticks: int = 0
@@ -910,7 +913,7 @@ func _on_connected_to_server() -> void:
 
 func _on_connection_failed() -> void:
 	push_error("Connection failed")
-	pending_error = "Connection failed."
+	pending_error = tr(&"ERROR_CONNECTION_FAILED")
 	GameManager.return_to_free_play()
 
 func _on_server_disconnected() -> void:
@@ -928,7 +931,7 @@ func _on_server_disconnected() -> void:
 		if not is_host and SteamManager.current_lobby_id != 0:
 			pending_reconnect_lobby_id = SteamManager.current_lobby_id
 		else:
-			pending_error = "Lost connection to server."
+			pending_error = tr(&"ERROR_CONNECTION_LOST")
 	disconnected_from_server.emit()
 	GameManager.return_to_free_play()
 
@@ -1137,7 +1140,7 @@ func _process(delta: float) -> void:
 		_connect_timer += capped_delta
 		if _connect_timer >= CONNECT_TIMEOUT:
 			push_error("Connection timed out after %ds" % CONNECT_TIMEOUT)
-			pending_error = "Connection timed out."
+			pending_error = tr(&"ERROR_CONNECTION_TIMED_OUT")
 			GameManager.return_to_free_play()
 
 	if not is_host and _clock_sync != null:
@@ -1408,7 +1411,7 @@ func kick_peer(peer_id: int, reason: String) -> void:
 
 
 # Host announces the match is over before tearing the session down, so clients
-# toast "Host ended the match." instead of a generic connection-loss message.
+# toast ERROR_HOST_ENDED instead of a generic connection-loss message.
 # Await it before reset()/quit() — the reliable RPC needs a beat to flush
 # before the peer closes, same as kick_peer.
 func announce_match_end() -> void:
@@ -1426,7 +1429,7 @@ func announce_match_end() -> void:
 # _on_server_disconnected, but with a reason that doesn't read like a crash.
 @rpc("authority", "reliable")
 func notify_match_ended() -> void:
-	pending_error = "Host ended the match."
+	pending_error = tr(&"ERROR_HOST_ENDED")
 	pending_session_end_reason = "host_ended"
 	GameManager.return_to_free_play()
 
@@ -2256,7 +2259,10 @@ func _advance_sim_tick() -> void:
 # sim_time() must rise by at least TICK_DURATION - _SIM_SLEW_S per tick, so two
 # inputs can never land on the same stamp. A large error is warmup or a step
 # change in the NTP offset rather than drift; crawling at the slew rate would
-# leave the input timeline wrong for tens of seconds, so it snaps instead.
+# leave the input timeline wrong for tens of seconds, so it snaps instead. A
+# snap back would regress the stamps, and the host drops an input at or behind
+# the newest it has: that way the clock runs at _SIM_MIN_ADVANCE until the wall
+# catches up.
 #
 # The snap is the caller's to time (`resync`), and it must not land mid-frame:
 # a hitch is followed by a burst of catch-up steps that all read one wall
@@ -2267,7 +2273,7 @@ static func next_sim_offset(offset: float, ticks: int, wall: float,
 		resync: bool = false) -> float:
 	var err: float = (wall - float(ticks) * Constants.TICK_DURATION) - offset
 	if resync:
-		return offset + err
+		return offset + maxf(err, (_SIM_MIN_ADVANCE - 1.0) * Constants.TICK_DURATION)
 	return offset + clampf(err, -_SIM_SLEW_S, _SIM_SLEW_S)
 
 
@@ -2281,9 +2287,14 @@ static func sim_resync_now(offset: float, ticks: int, wall: float,
 			and _sim_error(offset, ticks, wall) > Constants.TICK_DURATION
 
 
-# Whether a snap is owed to the next frame's first step after this one.
+# Whether a snap is owed to the next frame's first step after this one. A step
+# back is paid off a part at a time (next_sim_offset), so it stays owed until it
+# is within a tick.
 static func sim_resync_carried(offset: float, ticks: int, wall: float,
 		first_step_of_frame: bool, pending: bool) -> bool:
+	var ahead_of_wall: bool = float(ticks) * Constants.TICK_DURATION + offset > wall
+	if ahead_of_wall and pending:
+		return _sim_error(offset, ticks, wall) > Constants.TICK_DURATION
 	if _sim_error(offset, ticks, wall) > _SIM_RESYNC_S:
 		return not sim_resync_now(offset, ticks, wall, first_step_of_frame, pending)
 	return pending and not first_step_of_frame

@@ -80,9 +80,9 @@ func test_a_feed_that_moves_the_keeper_nowhere_is_a_shot_at_him_set() -> void:
 			for one_timer: bool in [true, false]:
 				assert_almost_eq(AIShotOdds.feed(passer, receiver, 14.0, goal, keeper, one_timer),
 						AIShotOdds.shot_set(receiver, goal), 1e-4, "%s, straight back: set on him" % what)
-			assert_almost_eq(AIShotOdds._travel_share(passer, receiver, goal, keeper), 0.0, 1e-4, "%s: no share" % what)
+			assert_almost_eq(AIShotOdds._travel_share(AIShotOdds._field(), passer, receiver, goal, keeper), 0.0, 1e-4, "%s: no share" % what)
 			# Caught off the receiver's line when it leaves, he has that to make up.
-			assert_gt(AIShotOdds._travel_share(passer, receiver, goal, keeper + Vector3(0.6, 0.0, 0.0)), 0.5,
+			assert_gt(AIShotOdds._travel_share(AIShotOdds._field(), passer, receiver, goal, keeper + Vector3(0.6, 0.0, 0.0)), 0.5,
 					"%s, the keeper 0.6 m off it: a feed to him" % what)
 			# A passer further and further round to the other side of the net from
 			# the receiver asks the keeper further and further across.
@@ -90,7 +90,7 @@ func test_a_feed_that_moves_the_keeper_nowhere_is_a_shot_at_him_set() -> void:
 			var prev: float = 0.0
 			for round_m: float in [0.2, 0.5, 1.0, 2.0, 4.0, 8.0]:
 				var from: Vector3 = passer + Vector3(away * round_m, 0.0, 0.0)
-				var share: float = AIShotOdds._travel_share(from, receiver, goal,
+				var share: float = AIShotOdds._travel_share(AIShotOdds._field(), from, receiver, goal,
 						AIGoalieModel.goalie_squared_pos(keeper, goal, from))
 				assert_gte(share, prev, "%s, from %.1f m round: no smaller a share" % [what, round_m])
 				prev = share
@@ -98,23 +98,40 @@ func test_a_feed_that_moves_the_keeper_nowhere_is_a_shot_at_him_set() -> void:
 
 
 func test_a_set_keeper_reads_the_measured_set_cell() -> void:
-	# "Square and set on it" is a measured situation, so at every measured spot
-	# the set read IS that spot's SET cell. A spot in the boards has none.
+	# "Square and set on it" is a measured situation, so at every spot of the
+	# settled keeper's grid the set read IS what was measured there. A spot in the
+	# boards has none, nor one the keeper stood in front of.
 	var goal := Vector3(0.0, 0.0, GOAL_Z)
-	AIShotOdds.shot_set(Vector3(0.0, 0.0, GOAL_Z + 6.0), goal)
-	for fwd: float in AIShotFieldData.SPOT_FWD:
-		for x: float in AIShotFieldData.SPOT_X:
-			var spot: int = AIShotFieldData.SPOT_FWD.find(fwd) * AIShotFieldData.SPOT_X.size() \
-					+ AIShotFieldData.SPOT_X.find(x)
-			if AIShotOdds._set_cell[spot] < 0:
+	var field: AIShotField = AIShotOdds._field()
+	var checked: int = 0
+	for fi: int in AIShotFieldData.SET_FWD.size():
+		for xi: int in field.set_columns:
+			var measured: float = field.set_odds[fi * field.set_columns + xi]
+			if measured < 0.0:
 				continue
-			assert_almost_eq(AIShotOdds.shot_set(Vector3(x, 0.0, GOAL_Z + fwd), goal),
-					AIShotOdds._odds[AIShotOdds._set_cell[spot]], 1e-6,
-					"the set read at (%.1f, %.1f) is the SET cell" % [x, fwd])
+			checked += 1
+			var x: float = xi * AIShotFieldData.SET_X_STEP_M - AIShotFieldData.SET_X_MAX_M
+			var fwd: float = AIShotFieldData.SET_FWD[fi]
+			assert_almost_eq(AIShotOdds.shot_set(Vector3(x, 0.0, GOAL_Z + fwd), goal), measured, 1e-5,
+					"the set read at (%.1f, %.2f) is the measured one" % [x, fwd])
+	assert_gt(checked, 0, "the field has a settled keeper to check")
 
 
 # A keeper drifting across slower than this has stopped.
 const STOPPED_M_S: float = 0.05
+
+
+# The settled keeper's cell in each spot's kernel cells, -1 for a spot in the boards.
+func _set_cells() -> PackedInt32Array:
+	var field: AIShotField = AIShotOdds._field()
+	var out := PackedInt32Array()
+	out.resize(field.spot_first.size())
+	out.fill(-1)
+	for spot: int in out.size():
+		for c: int in range(field.spot_first[spot], field.spot_first[spot] + field.spot_count[spot]):
+			if field.kind[c] == AIShotOdds.CellKind.SET:
+				out[spot] = c
+	return out
 
 
 func test_the_set_cells_read_square_on_the_shot() -> void:
@@ -124,16 +141,14 @@ func test_the_set_cells_read_square_on_the_shot() -> void:
 	# keeper has stopped faces the shot. Far out by the boards the harness reads
 	# him while he still drifts across (under its per-tick settle tolerance) and
 	# still turning, so those cells are not this convention's evidence.
-	AIShotOdds.shot_set(Vector3(0.0, 0.0, GOAL_Z + 6.0), Vector3(0.0, 0.0, GOAL_Z))
+	var field: AIShotField = AIShotOdds._field()
 	var checked: int = 0
-	for spot: int in AIShotOdds._set_cell.size():
-		var c: int = AIShotOdds._set_cell[spot]
-		if c < 0 or AIShotFieldData.SPOT_FWD[spot / AIShotFieldData.SPOT_X.size()] < 2.5 \
-				or absf(AIShotOdds._velocity[c]) > STOPPED_M_S:
+	for c: int in _set_cells():
+		if c < 0 or float(field.rows[c].get_slice("\t", 2)) < 2.5 \
+				or absf(field.velocity[c]) > STOPPED_M_S:
 			continue
 		checked += 1
-		assert_lt(absf(AIShotOdds._square[c]), deg_to_rad(5.0),
-				"SET cell %d faces the shot" % c)
+		assert_lt(absf(field.square[c]), deg_to_rad(5.0), "SET cell %d faces the shot" % c)
 	assert_gt(checked, 0, "the field has settled SET cells to check")
 
 
@@ -144,7 +159,7 @@ func _weight_of(other: int, c: int, use_facing: bool) -> float:
 	var goal := Vector3(0.0, 0.0, GOAL_Z)
 	var release := Vector3(float(t[7]), 0.0, GOAL_Z + float(t[8]))
 	var keeper := Vector3(float(t[16]), 0.0, float(t[17]))
-	AIShotOdds.shot_now(release, goal, keeper, float(t[21]), AIShotOdds._stance[c],
+	AIShotOdds.shot_now(release, goal, keeper, float(t[21]), AIShotOdds._field().stance[c],
 			float(t[18]) if use_facing else NAN)
 	AIShotOdds._sync_cells(AIShotOdds._worker)
 	for j: int in AIShotOdds._worker.cells.size():
@@ -155,22 +170,22 @@ func _weight_of(other: int, c: int, use_facing: bool) -> float:
 
 func _spot_of(c: int) -> int:
 	var t: PackedStringArray = AIShotFieldData.ROWS[c].split("\t")
-	return AIShotFieldData.SPOT_FWD.find(float(t[2])) * AIShotFieldData.SPOT_X.size() \
-			+ AIShotFieldData.SPOT_X.find(float(t[1]))
+	return AIShotOdds._field().spot_at(float(t[1]), AIShotFieldData.SPOT_FWD.find(float(t[2])))
 
 
 func test_a_keeper_drawn_off_his_depth_is_told_from_a_set_one() -> void:
 	# A decoy that leaves him deep in his net or out challenging, at the offset
 	# a set keeper has: his depth alone is what tells the two apart.
-	AIShotOdds.shot_set(Vector3(0.0, 0.0, GOAL_Z + 6.0), Vector3(0.0, 0.0, GOAL_Z))
+	var field: AIShotField = AIShotOdds._field()
+	var set_cells: PackedInt32Array = _set_cells()
 	var checked: int = 0
 	for c: int in AIShotFieldData.ROWS.size():
 		if AIShotFieldData.ROWS[c].get_slice("\t", 3) != "DECOY":
 			continue
-		var set_cell: int = AIShotOdds._set_cell[_spot_of(c)]
-		if absf(AIShotOdds._depth[c] - AIShotOdds._depth[set_cell]) \
+		var set_cell: int = set_cells[_spot_of(c)]
+		if absf(field.depth[c] - field.depth[set_cell]) \
 				< 2.0 * AIShotOdds.DEPTH_BANDWIDTH_M \
-				or AIShotOdds._stance[c] != AIShotOdds._stance[set_cell]:
+				or field.stance[c] != field.stance[set_cell]:
 			continue
 		checked += 1
 		assert_gt(_weight_of(c, c, false), _weight_of(set_cell, c, false),
@@ -181,14 +196,15 @@ func test_a_keeper_drawn_off_his_depth_is_told_from_a_set_one() -> void:
 func test_a_keeper_turned_off_the_shot_is_told_from_a_set_one() -> void:
 	# A feed can leave him at a set keeper's offset and depth, still, but turned
 	# toward where the pass came from: his facing alone tells the two apart.
-	AIShotOdds.shot_set(Vector3(0.0, 0.0, GOAL_Z + 6.0), Vector3(0.0, 0.0, GOAL_Z))
+	var field: AIShotField = AIShotOdds._field()
+	var set_cells: PackedInt32Array = _set_cells()
 	var checked: int = 0
 	for c: int in AIShotFieldData.ROWS.size():
-		if AIShotOdds._is_shot_sample[c] == 0:
+		if field.is_shot_sample[c] == 0:
 			continue
-		var set_cell: int = AIShotOdds._set_cell[_spot_of(c)]
-		if c == set_cell or AIShotOdds._stance[c] != AIShotOdds._stance[set_cell] \
-				or absf(angle_difference(AIShotOdds._square[c], AIShotOdds._square[set_cell])) \
+		var set_cell: int = set_cells[_spot_of(c)]
+		if c == set_cell or field.stance[c] != field.stance[set_cell] \
+				or absf(angle_difference(field.square[c], field.square[set_cell])) \
 						< 2.0 * AIShotOdds.SQUARE_BANDWIDTH_RAD:
 			continue
 		checked += 1
@@ -212,7 +228,7 @@ func test_a_keeper_on_the_post_is_read_by_whether_the_puck_is_in_his_seal_zone()
 			AIShotOdds.shot_now(release, goal, k, 0.0, AIShotOdds.Stance.POST_SEAL)
 			AIShotOdds._sync_cells(AIShotOdds._worker)
 			for c: int in AIShotOdds._worker.cells:
-				assert_eq(int(AIShotOdds._in_seal_zone[c]), inside,
+				assert_eq(int(AIShotOdds._field().in_seal_zone[c]), inside,
 						"a seal read at (%.1f, %.2f) reads cell %d" % [x, fwd, c])
 			if not AIShotOdds._worker.cells.is_empty():
 				read[inside] = true
@@ -245,7 +261,7 @@ func test_a_query_of_its_own_leaves_the_workers_untouched() -> void:
 func test_the_main_thread_reads_the_field_through_its_own_query() -> void:
 	var allowed: Array[String] = ["AIShotOdds.Query", "AIShotOdds.Stance", "AIShotOdds.History",
 			"AIShotOdds.crosses_royal_road",
-			"AIShotOdds.prepare", "AIShotOdds.native_factory", "AIShotOdds.attach_native"]
+			"AIShotOdds.prepare", "AIShotOdds.use_tier", "AIShotOdds.native_factory", "AIShotOdds.attach_native"]
 	var checked: int = 0
 	for f: String in DirAccess.get_files_at("res://Scripts/game"):
 		if not f.ends_with(".gd"):
@@ -291,7 +307,7 @@ func test_no_cell_scores_outside_the_posts() -> void:
 	var reach: float = AIShotOdds.post_reach()
 	for c: int in AIShotFieldData.ROWS.size():
 		for li: int in AIShotOdds.LOFTS.size():
-			var edges: PackedFloat32Array = AIShotOdds._cell_edges(c, li)
+			var edges: PackedFloat32Array = AIShotOdds._field().cell_edges(0, c, li)
 			for k: int in range(0, edges.size(), 2):
 				if edges[k] < -reach - 0.0005 or edges[k + 1] > reach + 0.0005 \
 						or edges[k] > edges[k + 1]:
@@ -299,3 +315,69 @@ func test_no_cell_scores_outside_the_posts() -> void:
 							% [c, li, edges[k], edges[k + 1]])
 					return
 	pass_test("every goal interval lies between the posts")
+
+
+func test_a_slower_release_reads_between_the_paces_measured() -> void:
+	var goal := Vector3(0.0, 0.0, GOAL_Z)
+	var paces: Array[float] = AIShotFieldData.PACES
+	var field: AIShotField = AIShotOdds._field()
+	var keeper: Vector3 = _keeper_at(goal, 0.3, 1.2)
+	for release: Vector3 in [Vector3(0.0, 0.0, GOAL_Z + 4.0), Vector3(3.0, 0.0, GOAL_Z + 4.5)]:
+		var at: Array[float] = []
+		var fired: Array[float] = []
+		for pace: float in [paces[0] * 1.2, paces[0], (paces[0] + paces[1]) * 0.5, paces[1], paces[2],
+				paces[2] * 0.5]:
+			at.append(AIShotOdds.shot_set(release, goal, pace))
+			fired.append(AIShotOdds.shot_now(release, goal, keeper, 0.5, AIShotOdds.Stance.UPRIGHT,
+					NAN, null, AIShotOdds.History.ANY, pace))
+		assert_almost_eq(at[2], (at[1] + at[3]) * 0.5, 1e-5, "halfway between two paces, halfway between their odds")
+		assert_eq(at[0], at[1], "faster than any measured reads the fastest")
+		assert_eq(at[4], at[5], "slower than any measured reads the slowest")
+		assert_eq(fired[0], fired[1], "the shot now the same")
+		assert_lte(fired[4], fired[1], "and a slow one beats this keeper no more than a hard one")
+	assert_eq(field.odds.size(), paces.size() * field.cells)
+
+
+# Turned six bandwidths from the shot, a decoyed keeper is no stand-in for a
+# square one however near he is on the rest: of the cells a keeper unlike them
+# all is read off, one he is worst like on some axis counts least.
+func test_a_keeper_unlike_every_cell_leans_on_the_least_unlike() -> void:
+	var goal := Vector3(0.0, 0.0, GOAL_Z)
+	var release := Vector3(0.0, 0.0, GOAL_Z + 2.5)
+	var keeper: Vector3 = _keeper_at(goal, 0.0, 6.0)
+	var q := AIShotOdds.Query.new()
+	AIShotOdds.shot_now(release, goal, keeper, 0.0, AIShotOdds.Stance.UPRIGHT, PI, q)
+	AIShotOdds._sync_cells(q)
+	assert_gt(q.cells.size(), 1, "several cells answer, not the nearest alone")
+	var worst := func(c: int) -> float:
+		return maxf(maxf(absf(q.field.offset[c]) / AIShotOdds.OFFSET_BANDWIDTH_M,
+				absf(6.0 - q.field.depth[c]) / AIShotOdds.DEPTH_BANDWIDTH_M),
+				absf(angle_difference(q.field.square[c], AIShotOdds.squareness(keeper, PI, release)))
+						/ AIShotOdds.SQUARE_BANDWIDTH_RAD)
+	for i: int in q.cells.size():
+		for j: int in q.cells.size():
+			if worst.call(q.cells[i]) < worst.call(q.cells[j]) - 0.01:
+				assert_gte(q.weights[i], q.weights[j], "the less unlike keeper counts no less")
+
+
+func test_each_tier_has_its_own_field() -> void:
+	# A pass caught and shot beats a weaker goalie more often. (Not every look does:
+	# settled on a mid-range shot, the Hard goalie's quicker drop shows the five-hole
+	# to a low one that Normal's does not.)
+	var goal := Vector3(0.0, 0.0, GOAL_Z)
+	var by_tier: Array[float] = []
+	for tier: int in [GoalieSkillProfile.Difficulty.EASY, GoalieSkillProfile.Difficulty.NORMAL,
+			GoalieSkillProfile.Difficulty.HARD]:
+		AIShotOdds.use_tier(tier)
+		var sum: float = 0.0
+		for fwd: float in [2.5, 3.5, 4.5, 6.0, 7.5, 9.5]:
+			for x: float in [-4.0, -2.0, 0.0, 2.0, 4.0]:
+				for across: float in [3.0, 6.0]:
+					var spot := Vector3(x, 0.0, GOAL_Z + fwd)
+					var passer := Vector3(x - across if x > 0.0 else x + across, 0.0, spot.z)
+					sum += AIShotOdds.feed(passer, spot, 16.0, goal, _keeper_at(goal, 0.0, 1.2), false)
+		by_tier.append(sum / 60.0)
+	AIShotOdds.use_tier(GoalieSkillProfile.Difficulty.HARD)
+	gut.p("a pass caught and shot, mean odds: Easy %.3f, Normal %.3f, Hard %.3f" % by_tier)
+	assert_gt(by_tier[0], by_tier[1], "Easy concedes more than Normal")
+	assert_gt(by_tier[1], by_tier[2], "and Normal more than Hard")
