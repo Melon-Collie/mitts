@@ -534,16 +534,23 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 	if men.is_empty():
 		return empty
 
-	# A zone defender with nobody in his ice carries an EMPTY eligibility set,
-	# which assign() would read as "no restriction". Give him a sentinel the
-	# men can never match so he stays idle and his rest anchor takes over.
+	# assign() reads an EMPTY eligibility set as "no restriction", so a zone
+	# defender with nobody in his ice gets a sentinel no man matches.
 	for def_pid: int in zone_slot_by_def:
 		if not eligible_men.has(def_pid):
 			eligible_men[def_pid] = {-1: true}
 
-	return AIThreatAssignment.assign(
+	var assigned: Dictionary[int, int] = AIThreatAssignment.assign(
 			defenders, defender_pos, defender_vel,
 			men, man_pos, man_value, our_net, prev, defender_caps, man_danger,
+			eligible_men)
+
+	if _edge < 0 or not AIZoneCoverage.widen_for_the_free(eligible_men, assigned,
+			zone_slot_by_def, man_pos, prev, _strong_x, _own_goal_z):
+		return assigned
+	return AIThreatAssignment.assign(
+			defenders, defender_pos, defender_vel,
+			men, man_pos, man_value, our_net, assigned, defender_caps, man_danger,
 			eligible_men)
 
 

@@ -36,20 +36,26 @@ const COVER_DEPTH_M: float = 2.2
 # re-partitions.
 const HYSTERESIS_MARGIN_FRAC: float = 0.15
 
-# ── Net-front (house) override ───────────────────────────────────────────────
+# ── The house first ──────────────────────────────────────────────────────────
 # The value×reachability matching maximizes EXPECTED covered pass-threat, so it
 # can trade an unreachable-but-lethal net-front man for two reachable perimeter
 # men — leaving the house open. Conceding a backdoor tap-in is categorically
-# worse than a perimeter shot, so whoever can best get to the most dangerous
-# net-front man is pinned to him FIRST, then the rest optimally match. The
-# trigger is the man's FINISH danger if fed (`man_danger`), which carries no
-# lane factor: a contested feed still becomes a tap-in if it arrives.
+# worse than a perimeter shot, so the men in the house are matched FIRST, all of
+# them together, then the rest optimally match. The trigger is the man's FINISH
+# danger if fed (`man_danger`), which carries no lane factor: a contested feed
+# still becomes a tap-in if it arrives.
 #
 # The caller's read is P(goal | clean feed), his one-timer off the shot field
 # (AIShotValue.feed): a man in the house measures ~0.95-1.0, a perimeter winger
 # ~0-0.1 (the keeper re-squares inside the flight), so the bar is "more likely
 # than not".
 const NET_FRONT_DANGER_BAR: float = 0.5
+
+# How much sooner (s) another defender must get to a house man than the one who
+# has him before he is handed over: about two brain ticks, so two bodies as near
+# do not trade him tick by tick. Do not hold him by who had him alone: he then
+# stays with a body beaten or drawn off him while a free one stands beside him.
+const HOUSE_HANDOFF_S: float = 0.3
 
 
 # Returns Dictionary[int, int]: defender_peer_id -> assigned man (opponent)
@@ -61,8 +67,8 @@ const NET_FRONT_DANGER_BAR: float = 0.5
 # this module stays free of scoring-magnitude coupling).
 # `our_net` anchors the goal-side cover point. `prev` is last tick's
 # defender->man mapping (pass {} on first tick / after a state change).
-# `man_danger` is peer_id -> finish danger if fed; drives the net-front override
-# (empty → override off, pure matching). `eligible_men` is defender -> set of
+# `man_danger` is peer_id -> finish danger if fed; picks the men matched
+# first (empty → pure matching). `eligible_men` is defender -> set of
 # men it may be given (absent/empty → unrestricted).
 static func assign(
 		defenders: Array[int],
@@ -80,55 +86,31 @@ static func assign(
 	if defenders.is_empty() or men.is_empty():
 		return result
 
-	# ── Net-front override: pin the house before the efficiency matching. ──
-	# Whoever can best get to the most dangerous net-front man covers him, then
-	# the remaining defenders optimally match the remaining men. This can't be
-	# folded into the matching reward: a value large enough to guarantee house
-	# coverage would swamp the relative-margin hysteresis and freeze the
-	# perimeter, so the house is a separate pin and the matching runs on the rest.
+	# This can't be folded into the matching reward: a value large enough to
+	# guarantee house coverage would swamp the relative-margin hysteresis and
+	# freeze the perimeter.
+	#
+	# Eligibility binds here as well: pulling a winger off the point to the net
+	# front because he happens to be nearest is the double-commit the areas exist
+	# to prevent, and the box already has an owner.
 	var open_defenders: Array[int] = defenders
 	var open_men: Array[int] = men
-	var house_man: int = _most_dangerous_house_man(men, man_danger)
-	if house_man != -1:
-		# Eligibility binds the pin as well: pulling a winger off the point to
-		# the net front because he happens to be nearest is the double-commit
-		# the areas exist to prevent, and the box already has an owner.
-		var house_def: int = _pick_house_defender(
-				defenders, defender_pos, defender_vel, defender_caps,
-				man_pos.get(house_man, Vector3.ZERO), house_man, our_net, prev,
-				eligible_men)
-		if house_def != -1:
-			result[house_def] = house_man
-			open_defenders = _without(defenders, house_def)
-			open_men = _without(men, house_man)
+	var house_men: Array[int] = _house_men(men, man_danger)
+	if not house_men.is_empty():
+		var house_reward: Dictionary = _reward_table(defenders, defender_pos, defender_vel,
+				defender_caps, house_men, man_pos, man_danger, our_net, eligible_men,
+				prev, HOUSE_HANDOFF_S)
+		var housed: Dictionary = _best_matching(0, defenders, house_men, {}, house_reward)[1]
+		for d: int in housed:
+			result[d] = housed[d]
+			open_defenders = _without(open_defenders, d)
+			open_men = _without(open_men, housed[d])
 
 	if open_defenders.is_empty() or open_men.is_empty():
 		return result
 
-	# reward[d] = { man_peer: reward_value }
-	var reward: Dictionary = {}
-	for d: int in open_defenders:
-		var d_pos: Vector3 = defender_pos.get(d, Vector3.ZERO)
-		var d_vel: Vector3 = defender_vel.get(d, Vector3.ZERO)
-		# This defender covers at ITS real top speed — a fast defender
-		# reaches a further man in time, so it's assigned the harder cover.
-		var d_caps: AISkaterCaps = defender_caps.get(d)
-		var d_speed: float = d_caps.max_speed if d_caps != null \
-				else AIArrival.SKATER_REF_SPEED_M_S
-		# ZONE ELIGIBILITY. Omitting the pair from the row is the whole
-		# mechanism: _best_matching skips men the row does not carry, and
-		# _matching_reward / _restrict_prev reject a mapping naming one.
-		var allowed: Dictionary = eligible_men.get(d, {})
-		var restricted: bool = not allowed.is_empty()
-		var row: Dictionary = {}
-		for m: int in open_men:
-			if restricted and not allowed.has(m):
-				continue
-			var anchor: Vector3 = cover_anchor(man_pos.get(m, Vector3.ZERO), our_net)
-			var t: float = AIArrival.time_to_arrive(d_pos, anchor, d_vel, d_speed)
-			var reach: float = 1.0 / (1.0 + maxf(t, 0.0))
-			row[m] = maxf(man_value.get(m, 0.0), 0.0) * reach
-		reward[d] = row
+	var reward: Dictionary = _reward_table(open_defenders, defender_pos, defender_vel,
+			defender_caps, open_men, man_pos, man_value, our_net, eligible_men)
 
 	var best: Array = _best_matching(0, open_defenders, open_men, {}, reward)
 	var best_reward: float = best[0]
@@ -136,8 +118,8 @@ static func assign(
 
 	# Hysteresis: retain prev (restricted to the still-open defenders/men) if
 	# it's still a valid matching and the fresh best doesn't beat it by the
-	# margin. The house pin is excluded — its stickiness lives in
-	# _pick_house_defender — so a stable house doesn't freeze the perimeter.
+	# margin. The house is excluded — its stickiness is HOUSE_HANDOFF_S — so a
+	# stable house doesn't freeze the perimeter.
 	# The margin damps trading men, so a fresh best that keeps every man prev
 	# has and adds one prev leaves open is taken on its reward alone: the
 	# margin is a fraction of the total, and held to it an open man waits on a
@@ -159,67 +141,54 @@ static func assign(
 	return result
 
 
-# The men peer with the highest finish danger, if it clears NET_FRONT_DANGER_BAR
-# — the net-front man defense must not leave open. -1 when no man is a genuine
-# house threat (or man_danger wasn't supplied), which disables the override.
-static func _most_dangerous_house_man(men: Array[int], man_danger: Dictionary) -> int:
-	var best_man: int = -1
-	var best_danger: float = -INF
+# The men whose finish danger clears NET_FRONT_DANGER_BAR. Empty when man_danger
+# wasn't supplied.
+static func _house_men(men: Array[int], man_danger: Dictionary) -> Array[int]:
+	var out: Array[int] = []
 	for m: int in men:
-		var danger: float = man_danger.get(m, 0.0)
-		if danger < NET_FRONT_DANGER_BAR:
-			continue
-		# Ties break to the lower peer id, never `men` order (Scripts/domain/ai/
-		# CLAUDE.md → Determinism).
-		if danger > best_danger or (danger == best_danger and m < best_man):
-			best_danger = danger
-			best_man = m
-	return best_man
+		if man_danger.get(m, 0.0) >= NET_FRONT_DANGER_BAR:
+			out.append(m)
+	return out
 
 
-# The defender pinned to the house man. Sticky: the defender that covered him
-# last tick keeps him (no thrash on which body takes the net-front). With no
-# incumbent (new threat / just entered the state), the defender that can reach
-# his goal-side cover anchor soonest — a real reachability read, each at its own
-# top speed.
-static func _pick_house_defender(
+# reward[d] = { man: worth × reachability }, each defender at his own top speed:
+# a fast one reaches a further man in time, so he gets the harder cover. The man
+# a defender has in `prev` is read `held_s` nearer to him.
+#
+# A man outside a defender's `eligible_men` is left out of his row, which is the
+# whole mechanism: _best_matching skips men the row does not carry, and
+# _matching_reward / _restrict_prev reject a mapping naming one.
+static func _reward_table(
 		defenders: Array[int],
 		defender_pos: Dictionary,
 		defender_vel: Dictionary,
 		defender_caps: Dictionary,
-		house_man_pos: Vector3,
-		house_man: int,
+		men: Array[int],
+		man_pos: Dictionary,
+		worth: Dictionary,
 		our_net: Vector3,
-		prev: Dictionary,
-		eligible_men: Dictionary = {}) -> int:
+		eligible_men: Dictionary,
+		prev: Dictionary = {},
+		held_s: float = 0.0) -> Dictionary:
+	var reward: Dictionary = {}
 	for d: int in defenders:
-		if not _may_cover(d, house_man, eligible_men):
-			continue
-		if prev.get(d, -1) == house_man:
-			return d
-	var anchor: Vector3 = cover_anchor(house_man_pos, our_net)
-	var best_def: int = -1
-	var best_t: float = INF
-	for d: int in defenders:
-		if not _may_cover(d, house_man, eligible_men):
-			continue
 		var d_caps: AISkaterCaps = defender_caps.get(d)
 		var d_speed: float = d_caps.max_speed if d_caps != null \
 				else AIArrival.SKATER_REF_SPEED_M_S
-		var t: float = AIArrival.time_to_arrive(
-				defender_pos.get(d, Vector3.ZERO), anchor,
-				defender_vel.get(d, Vector3.ZERO), d_speed)
-		if t < best_t or (t == best_t and (best_def == -1 or d < best_def)):
-			best_t = t
-			best_def = d
-	return best_def
-
-
-# May defender `d` be given man `m`? True when `d` carries no area restriction
-# (the man-marking backline) or when `m` stands inside the area it owns.
-static func _may_cover(d: int, m: int, eligible_men: Dictionary) -> bool:
-	var allowed: Dictionary = eligible_men.get(d, {})
-	return allowed.is_empty() or allowed.has(m)
+		var allowed: Dictionary = eligible_men.get(d, {})
+		var row: Dictionary = {}
+		for m: int in men:
+			if not allowed.is_empty() and not allowed.has(m):
+				continue
+			var t: float = AIArrival.time_to_arrive(
+					defender_pos.get(d, Vector3.ZERO),
+					cover_anchor(man_pos.get(m, Vector3.ZERO), our_net),
+					defender_vel.get(d, Vector3.ZERO), d_speed)
+			if prev.get(d, -1) == m:
+				t -= held_s
+			row[m] = maxf(worth.get(m, 0.0), 0.0) / (1.0 + maxf(t, 0.0))
+		reward[d] = row
+	return reward
 
 
 # Typed copy of `arr` with `exclude` removed.
@@ -243,7 +212,7 @@ static func _covers_more_men(fresh: Dictionary, held: Dictionary) -> bool:
 
 
 # prev entries whose defender AND man both survive in the current reward table —
-# i.e. the previous matching restricted to the still-open (post-pin) sets.
+# i.e. the previous matching restricted to the sets the house left open.
 static func _restrict_prev(prev: Dictionary, reward: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for d: int in prev:
@@ -295,8 +264,7 @@ static func _best_matching(
 	# Option A: this defender covers some unused man.
 	var row: Dictionary = reward[d]
 	for m: int in men:
-		# `not row.has(m)` is the eligibility skip — see assign()'s ZONE
-		# ELIGIBILITY note. Unrestricted defenders carry every man.
+		# `not row.has(m)` is the eligibility skip (_reward_table). Unrestricted defenders carry every man.
 		if used.has(m) or not row.has(m):
 			continue
 		used[m] = true

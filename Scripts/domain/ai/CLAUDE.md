@@ -945,6 +945,21 @@ area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
 
+**The house is matched first, and a man in it goes to whoever is there.** Every
+man who would more likely than not finish a feed (`NET_FRONT_DANGER_BAR`) is
+matched before anybody else, all of them together, by danger over the time to
+get to him. The defender who has him keeps him against one no more than
+`HOUSE_HANDOFF_S` nearer, and no longer: kept for as long as his area allowed,
+he stayed with a D drawn across the ice while a free one stood beside him.
+
+**A defender with nobody helps at the edge of his ice.** An area can hold two men
+while its neighbour's holds none. When the matching leaves a man to nobody, it
+is run again with every zone defender it gave nobody eligible out to a cover
+envelope past his own area (`AIZoneCoverage.widen_for_the_free`): he takes the
+open man, or a held one whose defender goes to the open man. From the edge of
+his ice he still has a man there under his stick, so it is not given up. Not
+further, and not a man down, where the wedge stays home.
+
 The matching's switch margin (`AIThreatAssignment.HYSTERESIS_MARGIN_FRAC`) damps
 trading men, and only that. A fresh matching that keeps every man the last one
 held and adds a man it left open is taken as soon as it is the better one,
@@ -973,7 +988,7 @@ winger pair (`AIRoleSlots5.zone_pair_partner`) — are raced to their posts, not
 to the men. A strong D skating across to a man on the weak wall reads nearer
 the net-front post than his partner; swapped, his man stands outside the box
 his new label owns, and the partner whose label could have him already has the
-net-front man, whom the house pin keeps, so nobody has him. A weak winger
+net-front man, so nobody has him. A weak winger
 riding his man in toward the middle reads nearer the strong post than the
 strong winger drifting the other way; swapped, the two cross the ice to trade
 the man (`tests/instruments/ai/test_zone_winger_swaps.gd`). So a body whose man

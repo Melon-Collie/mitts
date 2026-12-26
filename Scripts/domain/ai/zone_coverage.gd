@@ -253,6 +253,33 @@ static func in_area(slot: int, strong_x: float, own_goal_z: float,
 			return false
 
 
+# With a man left to nobody in `assigned`, adds to `eligible_men` what each zone
+# defender left with nobody can help with: the men out to a cover envelope past
+# his own ice (`AREA_RELEASE_MARGIN_M` more for the man he had in `prev`), whom
+# he has under his stick from its edge. They include men already held, so a held
+# man can be handed to him and his defender sent to the open one. False when
+# nothing was added. For five a side; a man down the wedge stays home.
+static func widen_for_the_free(eligible_men: Dictionary, assigned: Dictionary,
+		zone_slot_by_def: Dictionary, man_pos: Dictionary, prev: Dictionary,
+		strong_x: float, own_goal_z: float) -> bool:
+	if assigned.size() >= man_pos.size():
+		return false
+	var widened: bool = false
+	for def_pid: int in zone_slot_by_def:
+		if assigned.has(def_pid):
+			continue
+		var allowed: Dictionary = eligible_men[def_pid]
+		for man: int in man_pos:
+			var margin: float = AIRushRead.cover_envelope_m()
+			if prev.get(def_pid, -1) == man:
+				margin += AREA_RELEASE_MARGIN_M
+			if not allowed.has(man) and in_area(zone_slot_by_def[def_pid], strong_x,
+					own_goal_z, man_pos[man], margin):
+				allowed[man] = true
+				widened = true
+	return widened
+
+
 # The role's breathing rest anchor for the current puck position. Anchors
 # interpolate between the collapsed pose (puck below the goal line) and the
 # extended pose (puck at the point) on the puck's depth, so the structure

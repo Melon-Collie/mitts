@@ -194,7 +194,7 @@ func test_empty_inputs_yield_empty() -> void:
 			0, "no men → empty")
 
 
-# ── Net-front (house) override ─────────────────────────────────────────────
+# ── The house first ─────────────────────────────────────────────
 
 func test_house_override_covers_a_man_pure_matching_would_concede() -> void:
 	# Odd-man: 2 defenders, 3 men. Man 10 is a lethal backdoor (high finish
@@ -243,31 +243,45 @@ func test_house_override_off_below_the_danger_bar() -> void:
 	assert_eq(out[2], 10, "below the bar, the far defender takes the cheap man")
 
 
-func test_house_marker_is_sticky_across_ticks() -> void:
-	# House man 10 (lethal). Defender 1 is closer to his anchor than 2, so a
-	# FRESH pin picks 1. But if 2 covered him last tick, the pin stays on 2 —
-	# no thrash over which body owns the net-front.
+# The house man (10) and two defenders on his cover anchor's depth, `near_m` and
+# `far_m` out from it, the far one holding him from last tick.
+func _house_after_holding(near_m: float, far_m: float) -> Dictionary:
 	var defenders: Array[int] = [1, 2]
 	var men: Array[int] = [10, 20]
-	var dpos: Dictionary = {1: Vector3(0, 0, 24), 2: Vector3(0, 0, 8)}
-	var mpos: Dictionary = {10: Vector3(0, 0, 25), 20: Vector3(6, 0, 16)}
-	var mval: Dictionary = {10: 0.3, 20: 0.5}
-	var mdanger: Dictionary = {10: 0.9, 20: 0.1}
-
-	# Fresh (no prev): the closer defender (1) is pinned to the house man.
-	var fresh: Dictionary = AIThreatAssignment.assign(
-			defenders, dpos, _vel_zero(defenders), men, mpos, mval, OUR_NET, {}, {}, mdanger)
-	assert_eq(fresh[1], 10, "fresh pin picks the defender who reaches the net-front soonest")
-
-	# Incumbent 2 held the house last tick → it keeps him despite 1 being closer.
-	var prev: Dictionary = {2: 10, 1: 20}
-	var sticky: Dictionary = AIThreatAssignment.assign(
-			defenders, dpos, _vel_zero(defenders), men, mpos, mval, OUR_NET, prev, {}, mdanger)
-	assert_eq(sticky[2], 10, "the incumbent keeps the net-front man (sticky)")
-	assert_eq(sticky[1], 20, "the other defender takes the remaining man")
+	var mpos: Dictionary = {10: Vector3(0, 0, 22), 20: Vector3(6, 0, 12)}
+	var anchor: Vector3 = AIThreatAssignment.cover_anchor(mpos[10], OUR_NET)
+	var dpos: Dictionary = {1: anchor + Vector3(near_m, 0, 0), 2: anchor - Vector3(far_m, 0, 0)}
+	return AIThreatAssignment.assign(
+			defenders, dpos, _vel_zero(defenders), men, mpos, {10: 0.3, 20: 0.5}, OUR_NET,
+			{2: 10, 1: 20}, {}, {10: 0.9, 20: 0.1})
 
 
-func test_the_house_pin_breaks_exact_danger_ties_by_peer_id() -> void:
+func test_the_house_man_stays_with_his_defender_over_one_as_near() -> void:
+	var out: Dictionary = _house_after_holding(1.5, 1.8)
+	assert_eq(out.get(2, -1), 10, "no trade over a few tenths of a metre")
+	assert_eq(out.get(1, -1), 20)
+
+
+func test_the_house_man_goes_to_a_defender_clearly_nearer() -> void:
+	var out: Dictionary = _house_after_holding(0.5, 9.0)
+	assert_eq(out.get(1, -1), 10, "the body beside him has him, not the one drawn away")
+
+
+func test_two_men_in_the_house_are_matched_before_the_perimeter() -> void:
+	# Two lethal men and a dearer feed outside, two defenders: neither lethal
+	# man is left for the feed.
+	var defenders: Array[int] = [1, 2]
+	var men: Array[int] = [10, 20, 30]
+	var mpos: Dictionary = {10: Vector3(-2, 0, 24), 20: Vector3(2, 0, 20), 30: Vector3(6, 0, 16)}
+	var dpos: Dictionary = {1: Vector3(-2, 0, 21), 2: Vector3(4, 0, 18)}
+	var out: Dictionary = AIThreatAssignment.assign(
+			defenders, dpos, _vel_zero(defenders), men, mpos, {10: 0.2, 20: 0.2, 30: 0.9},
+			OUR_NET, {}, {}, {10: 0.9, 20: 0.7, 30: 0.1})
+	assert_eq(out.get(1, -1), 10)
+	assert_eq(out.get(2, -1), 20)
+
+
+func test_the_house_breaks_exact_danger_ties_by_peer_id() -> void:
 	# Two net-front men mirrored about the slot at equal depth. score_shoot is
 	# x-symmetric, so this pair scores BIT-IDENTICALLY in live play — the faceoff
 	# net-front. One defender, so only the house man is covered and the loser of
@@ -293,7 +307,7 @@ func test_the_house_pin_breaks_exact_danger_ties_by_peer_id() -> void:
 			OUR_NET, {}, {}, mdanger)
 	assert_eq(a[1], 10, "the lower peer id wins the tie")
 	assert_eq(b[1], 10,
-			"and wins it from the other list order too — the pin is not "
+			"and wins it from the other list order too — it is not "
 			+ "decided by snapshot insertion order")
 
 

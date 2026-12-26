@@ -498,6 +498,57 @@ func test_a_man_whose_areas_holder_is_goal_side_of_him_stays_that_holders() -> v
 	assert_ne(brain.assigned_threat(140), 210)
 
 
+# ── A man past the edge of a free defender's ice ─────────────────────────────
+# Their carrier (200) low on the strong wall with our strong D (130) on him, and
+# two men in our weak winger's ice, him goal-side of both: 210 high, 220 at
+# `second`. Our centre (100) and weak D (140) have nobody.
+func _overloaded_weak_side(second: Vector3) -> WorldSnapshot:
+	var snap := WorldSnapshot.new()
+	for entry: Array in [
+			[100, 0, Vector3(-0.5, 0.0, 19.5)],
+			[110, 0, second + Vector3(0.0, 0.0, 1.0)],
+			[120, 0, Vector3(6.0, 0.0, 13.0)],
+			[130, 0, Vector3(7.5, 0.0, 22.5)],
+			[140, 0, Vector3(-1.0, 0.0, 24.0)],
+			[200, 1, Vector3(9.0, 0.0, 21.5)],
+			[210, 1, Vector3(-10.0, 0.0, 12.0)],
+			[220, 1, second]]:
+		var s := SkaterNetworkState.new()
+		s.position = entry[2]
+		snap.skater_states[entry[0]] = s
+	var p := PuckNetworkState.new()
+	p.carrier_peer_id = 200
+	p.position = Vector3(9.0, 0.0, 21.5)
+	snap.puck_state = p
+	return snap
+
+
+func _ticked_net_drive_brain(snap: WorldSnapshot) -> TeamBrain:
+	var brain: TeamBrain = _net_drive_brain()
+	brain.force_retick()
+	brain.tick(0.001, snap)
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.get_slot(100), AIRoleSlots.Slot.ZONE_C, "fixture sanity: labels")
+	return brain
+
+
+func test_a_free_defender_takes_an_open_man_at_the_edge_of_his_ice() -> void:
+	var second := Vector3(-6.0, 0.0, 18.0)
+	var brain: TeamBrain = _ticked_net_drive_brain(_overloaded_weak_side(second))
+	assert_false(AIZoneCoverage.in_area(AIRoleSlots.Slot.ZONE_C, brain.strong_x(),
+			OUR_NET_Z, second), "fixture sanity: he is outside the centre's corridor")
+	assert_eq(brain.assigned_threat(100), 220, "the centre has the man by the slot")
+	assert_eq(brain.assigned_threat(110), 210,
+			"which frees the winger for the high man; got %s" % str(brain.threat_assignments))
+
+
+func test_a_free_defender_does_not_leave_his_ice_for_a_far_man() -> void:
+	var brain: TeamBrain = _ticked_net_drive_brain(
+			_overloaded_weak_side(Vector3(-11.5, 0.0, 16.0)))
+	assert_eq(brain.assigned_threat(100), -1, "the centre keeps the slot")
+	assert_eq(brain.assigned_threat(140), -1, "the weak D keeps the net front")
+
+
 func test_the_area_owning_the_puck_covers_nobody() -> void:
 	# Whoever pressure_owner names is on the carrier, not on a man — handing
 	# him one too is the double-commit the area split exists to prevent.
