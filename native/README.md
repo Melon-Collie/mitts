@@ -222,7 +222,7 @@ without a built binary, loses performance, never correctness — CI builds it):
   keeper's grid (`shot_set`), four lookups. The matched cells come back only to
   the queries that read them (the pick, the xG spread, a deflection). Weights round
   through float as the GDScript's packed arrays do, so the two agree to the bit.
-  38 → 5 µs a read; the carrier's carry search 26–28% faster in the zone.
+  About 2600 → 15 µs a read inside the dots, between two of the measured paces.
   `tests/unit/ai/test_native_shot_odds_parity.gd`.
 
 - **Carry space** — `AIEvadeRead.evade_safety` (the keep odds every

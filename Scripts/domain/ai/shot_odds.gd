@@ -678,24 +678,23 @@ static func _bracket(grid: Array[float], v: float) -> int:
 
 # The field of the tier in net.
 static func _field() -> AIShotField:
-	var which: int = _tier
-	if _fields[which] == null:
-		_fields[which] = AIShotField.load_tier(which)
-	return _fields[which]
+	prepare(_tier)
+	return _fields[_tier]
 
 
-# Builds the field, so nothing reads it half-built: run once on the main thread
-# before the AI worker starts.
-static func prepare() -> void:
-	_field()
+# Builds the field of the goalie of `difficulty`, most of a second the first time, and
+# leaves the tier in net alone. Main thread only: use_tier runs it before the AI
+# worker can ask for a tier.
+static func prepare(difficulty: int = GoalieSkillProfile.Difficulty.HARD) -> void:
+	if _fields[difficulty] == null:
+		_fields[difficulty] = AIShotField.load_tier(difficulty)
 
 
 # The goalie in net is of `difficulty` (GoalieSkillProfile.Difficulty) from the next
 # query on, his field built now; a profile of no tier (-1) reads as Hard.
 static func use_tier(difficulty: int) -> void:
 	var which: int = difficulty if difficulty >= 0 else GoalieSkillProfile.Difficulty.HARD
-	if _fields[which] == null:
-		_fields[which] = AIShotField.load_tier(which)
+	prepare(which)
 	_tier = which
 
 

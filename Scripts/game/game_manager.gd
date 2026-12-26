@@ -608,7 +608,8 @@ func _ready() -> void:
 	NativeCarryRolloutFactory.install()
 	NativeShotOddsFactory.install()
 	NativeCarrySpaceFactory.install()
-	AIShotOdds.prepare()
+	# The game boots into free play.
+	AIShotOdds.prepare(PlayerPrefs.freeplay_goalie_difficulty)
 	AIReboundField.prepare()
 	# Make Manrope the engine-wide fallback font so every Control that
 	# doesn't set its own font picks it up automatically — saves us from

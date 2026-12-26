@@ -111,8 +111,8 @@ records:
 - the keeper's replicated read at DECISION time — what the bot sees;
 - the goalie's open set: FLAT / LOW / HIGH, each fired clean at 24 aims post to
   post through the bot's own release (charged wrister publishing its aim; a
-  one-timer leaves cold). The release is deterministic, so this is the open set
-  itself, and the odds for any shooter are it spread by his placement scatter;
+  one-timer leaves at the pace the clap reaches). The release is deterministic,
+  so this is the open set itself, and the odds for any shooter are it spread by his placement scatter;
 - the shot the planner picks from that read, and what it did.
 
 Keeper states: SET (settled, square); a feed from 3 m and from 6 m across, each
