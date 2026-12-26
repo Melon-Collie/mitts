@@ -285,8 +285,10 @@ const _NET_HALF_WIDTH: float = GameRules.NET_HALF_WIDTH
 # target is the five-hole (his stance is opened via snap_to_standing_pose).
 const _LOW_TARGETS: Array[Vector2] = [
 	Vector2(-0.62, 0.30), Vector2(0.0, 0.24), Vector2(0.62, 0.30)]
+# The top corners sit with the bullseye's upper edge at the crossbar, low enough
+# that a HIGH shot from the slot reaches them on the flattest blade.
 const _HIGH_TARGETS: Array[Vector2] = [
-	Vector2(-0.62, 0.95), Vector2(0.62, 0.95)]
+	Vector2(-0.62, 0.88), Vector2(0.62, 0.88)]
 # Hit tolerance (m) around a target's centre — matched to the bullseye's drawn
 # outer radius (TutorialTargets._BANDS), so hitting the target you SEE gives
 # credit. Credit lands when the puck reaches the net-plane on the bullseye,
@@ -296,10 +298,8 @@ const _TARGET_FRONT_OFFSET: float = 0.10  # float the bullseyes just in front of
 # Saucer wave wall: across the shooting lane, this far in front of the shooter.
 const _TARGET_WALL_SIZE:  Vector3 = Vector3(2.0, 0.12, 0.08)
 const _TARGET_WALL_AHEAD: float   = 2.2
-# Where the HIGH wave restages the shooter. On the default blade curve a HIGH shot
-# from here crosses the net at 0.32-0.43 m whatever its power, under the top
-# corners' 0.61 m lower edge, so the wave cannot be cleared from its station (#598).
-const _DOORSTEP_DIST_M: float = 2.5
+const _TARGETS_LAST_WAVE: int = 2
+const _TARGETS_LOWER_BEAT: int = 3
 
 # Team 0 attacks toward -Z; the shot-resolution helpers project puck travel onto
 # this axis (matches PenaltyShotRules' attack_dir convention).
@@ -338,8 +338,7 @@ var _shot_air_time:      float = 0.0
 var _targets:          Array[Vector2] = []
 var _target_hit:       Array[bool]    = []
 var _targets_remaining: int = 0
-# 0 flat wave, 1 saucer wave, 2 MID slot wave, 3 HIGH doorstep wave,
-# 4 toggle-off beat.
+# 0 flat wave, 1 saucer wave, 2 HIGH wave, _TARGETS_LOWER_BEAT the toggle-off beat.
 var _targets_phase:     int = 0
 var _target_node: TutorialTargets = null
 var _wall_node:   TutorialWall    = null
@@ -957,7 +956,7 @@ func _process(delta: float) -> void:
 	# match below, so handle them here and return.
 	if _shooting_active:
 		_shooting_tick(delta)
-		if _current_step_id() == STEP_SHOOT_TARGETS and _targets_phase == 4 \
+		if _current_step_id() == STEP_SHOOT_TARGETS and _targets_phase == _TARGETS_LOWER_BEAT \
 				and _skater.elevation_level == 0:
 			_complete_step()
 		return
@@ -1349,11 +1348,6 @@ func _slot_z() -> float:
 	return -(GameRules.GOAL_LINE_Z - GameRules.SLOT_DIST_M)
 
 
-# Player's shooting spot for the HIGH wave — in tight on the same lane.
-func _doorstep_z() -> float:
-	return -(GameRules.GOAL_LINE_Z - _DOORSTEP_DIST_M)
-
-
 # Shared setup for every shooting drill: stand the player at start_z facing the
 # net, put the puck on the stick, and listen for shots.
 func _setup_shooting_drill(start_z: float) -> void:
@@ -1432,8 +1426,7 @@ func _expected_elevation() -> int:
 		STEP_SHOOT_TARGETS:
 			match _targets_phase:
 				1: return ShotMechanics.ELEVATION_LOW
-				2: return ShotMechanics.ELEVATION_MID
-				3: return ShotMechanics.ELEVATION_HIGH
+				2: return ShotMechanics.ELEVATION_HIGH
 				_: return ShotMechanics.ELEVATION_FLAT
 		STEP_DEFLECT:
 			return ShotMechanics.ELEVATION_MID
@@ -1584,23 +1577,16 @@ func _begin_restage() -> void:
 # prediction-history clear once per attempt.
 const _STATION_DRIFT_TOL: float = 0.75
 
-# Station the active targets wave shoots from: the slot for the flat / saucer /
-# MID waves, the doorstep for the HIGH wave.
-func _targets_station_z() -> float:
-	return _doorstep_z() if _targets_phase == 3 else _slot_z()
-
-
-# Returns the shooter to the wave's station, then stages the next puck. The
-# target waves are calibrated per range — the rung that reaches the corners from
-# the slot can't reach them from the doorstep, and vice versa — while the puck
-# stages relative to wherever the player is STANDING. Without this the shooter
-# creeps netward a stride per attempt and the range each wave teaches quietly
-# drifts out from under it. Only the target drill re-stations: the other
+# Returns the shooter to the slot, then stages the next puck. The target waves
+# are calibrated for its range — in tight no loft climbs to the top corners —
+# while the puck stages relative to wherever the player is STANDING. Without this
+# the shooter creeps netward a stride per attempt until the corners can't be hit.
+# Only the target drill re-stations: the other
 # shooting steps have no range calibration to protect, and the free finish is
 # meant to roam.
 func _restage_shooter() -> void:
 	if _current_step_id() == STEP_SHOOT_TARGETS:
-		var station := Vector3(0.0, 1.0, _targets_station_z())
+		var station := Vector3(0.0, 1.0, _slot_z())
 		var drift: float = Vector2(_skater.global_position.x - station.x,
 				_skater.global_position.z - station.z).length()
 		if drift > _STATION_DRIFT_TOL:
@@ -1613,12 +1599,12 @@ func _restage_shooter() -> void:
 func _on_targets_wave_cleared() -> bool:
 	match _current_step_id():
 		STEP_SHOOT_TARGETS:
-			if _targets_phase < 3:
+			if _targets_phase < _TARGETS_LAST_WAVE:
 				_show_targets_wave(_targets_phase + 1)
 				return false
 			# High wave cleared → the toggle-off beat. Completion happens in
 			# _process once the player scrolls elevation back off.
-			_targets_phase = 4
+			_targets_phase = _TARGETS_LOWER_BEAT
 			_targets = []
 			if _target_node != null and is_instance_valid(_target_node):
 				_target_node.clear()
@@ -1630,9 +1616,7 @@ func _on_targets_wave_cleared() -> bool:
 
 # Sets the copy + target set for one wave of the Pick Your Spot drill.
 # Wave 0: flat shots at the low holes. Wave 1: same holes, but a board in the
-# lane forces the LOW saucer. Wave 2: MID at the top corners from the slot.
-# Wave 3: the same corners from the doorstep, where only HIGH reaches them —
-# the pairing is the range lesson (see _DOORSTEP_DIST_M).
+# lane forces the LOW saucer. Wave 2: HIGH at the top corners.
 func _show_targets_wave(phase: int) -> void:
 	_targets_phase = phase
 	match phase:
@@ -1648,19 +1632,6 @@ func _show_targets_wave(phase: int) -> void:
 			_show_target_set(_LOW_TARGETS)
 		2:
 			_set_live_copy("TUT_TARGETS_HIGH")
-			_clear_wall()
-			_show_target_set(_HIGH_TARGETS)
-		3:
-			# Same corners, in tight — MID can't climb to them from here, so the
-			# player has to reach for the top rung. Moved on the spot rather than
-			# on the restage beat that follows, so the player is already standing
-			# on the doorstep as the copy telling them so appears; the puck lands
-			# on the beat like every other wave change. HIGH is an in-tight tool
-			# and the drill should stand them where it works (see
-			# _DOORSTEP_DIST_M).
-			_local_controller.teleport_to(
-					Vector3(0.0, 1.0, _doorstep_z()), Vector2(0.0, -1.0))
-			_set_live_copy("TUT_TARGETS_DOORSTEP")
 			_clear_wall()
 			_show_target_set(_HIGH_TARGETS)
 
