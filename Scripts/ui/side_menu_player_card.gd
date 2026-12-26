@@ -7,8 +7,8 @@ extends SideMenuItem
 
 const _HEIGHT: float = 188.0
 const _CREST_PX: float = 250.0
-const _CREST_REST_ALPHA: float = 0.32
-const _CREST_LIT_ALPHA: float = 0.6
+const _CREST_REST_STRENGTH: float = 0.32
+const _CREST_LIT_STRENGTH: float = 0.6
 const _STRIPE_PX: float = 6.0
 const _STRIPE_LIT_PX: float = 12.0
 const _NUMBER_SIZE: int = 78
@@ -28,7 +28,7 @@ func _init() -> void:
 	super()
 	custom_minimum_size.y = _HEIGHT
 
-	_banner = ClubBanner.new(_CREST_PX, _STRIPE_PX, _CREST_REST_ALPHA)
+	_banner = ClubBanner.new(_CREST_PX, _STRIPE_PX, _CREST_REST_STRENGTH)
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_banner)
 
@@ -81,8 +81,8 @@ static func detail_line(draft: PlayerDraft) -> String:
 
 
 func _tween_light(tween: Tween, lit: bool) -> void:
-	tween.tween_property(_banner.crest, "modulate:a",
-			_CREST_LIT_ALPHA if lit else _CREST_REST_ALPHA, _LIGHT_S)
+	tween.tween_property(_banner.crest, "strength",
+			_CREST_LIT_STRENGTH if lit else _CREST_REST_STRENGTH, _LIGHT_S)
 	tween.tween_property(_banner.stripe, "offset_top",
 			-_STRIPE_LIT_PX if lit else -_STRIPE_PX, _LIGHT_S)
 	tween.tween_property(_edit, "modulate:a", 1.0 if lit else _EDIT_REST_ALPHA, _LIGHT_S)
