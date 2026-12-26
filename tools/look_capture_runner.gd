@@ -250,7 +250,6 @@ func _place_goalie(puck: Puck) -> void:
 	var goalie: Goalie = (load("res://Scenes/Goalie.tscn") as PackedScene).instantiate() as Goalie
 	goalie.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(goalie)
-	goalie.add_to_group(IceRingField.GOALIE_GROUP)
 	var controller := KeeperController.new()
 	add_child(controller)
 	controller.setup(goalie, puck, GameRules.GOAL_LINE_Z, true)

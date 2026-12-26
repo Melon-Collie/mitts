@@ -4,16 +4,14 @@ extends Control
 ## mark on the scorebug and the box score.
 ##
 ## The crest is drawn taller than the badge, so the badge crops it top and
-## bottom, and a third of it hangs off the left edge. It is muted rather than
-## faded (crest_tone.gdshader): transparency lets a dark panel grey every
-## colour, and the lettering needs it dark enough on the light fruits (Lemon,
-## Lime) too.
+## bottom, and a third of it hangs off the left edge. It is muted more than
+## faded: fading over a dark panel greys every colour, and the lettering needs
+## it dark enough on the light fruits (Lemon, Lime) too.
 
 const _CREST_BLEED: float = 0.32
-const _CREST_ALPHA: float = 0.85
+const _CREST_STRENGTH: float = 0.85
 const _CREST_SATURATION: float = 0.55
 const _CREST_VALUE: float = 0.75
-const _CREST_TONE := preload("res://Shaders/crest_tone.gdshader")
 
 var _crest: ClubCrest = null
 var _label: Label = null
@@ -30,12 +28,9 @@ func _init(width: float, crest_px: float, font_size: int, inset: float,
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_crest = ClubCrest.new(crest_px)
-	_crest.modulate.a = _CREST_ALPHA
-	var tone := ShaderMaterial.new()
-	tone.shader = _CREST_TONE
-	tone.set_shader_parameter(&"saturation", _CREST_SATURATION)
-	tone.set_shader_parameter(&"value", _CREST_VALUE)
-	_crest.material = tone
+	_crest.ground = MenuStyle.BROADCAST_BG
+	_crest.strength = _CREST_STRENGTH
+	_crest.mute(_CREST_SATURATION, _CREST_VALUE)
 	_crest.anchor_top = 0.5
 	_crest.anchor_bottom = 0.5
 	if mirrored:

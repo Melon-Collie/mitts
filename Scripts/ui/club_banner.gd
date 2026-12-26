@@ -13,7 +13,7 @@ var _fill: ColorRect = null
 var _ink: Color = Color.WHITE
 
 
-func _init(crest_px: float, stripe_px: float, crest_alpha: float) -> void:
+func _init(crest_px: float, stripe_px: float, crest_strength: float) -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fill = ColorRect.new()
@@ -30,7 +30,7 @@ func _init(crest_px: float, stripe_px: float, crest_alpha: float) -> void:
 	crest.offset_right = crest_px * _CREST_OFF_EDGE
 	crest.offset_top = -crest_px * 0.5
 	crest.offset_bottom = crest_px * 0.5
-	crest.modulate.a = crest_alpha
+	crest.strength = crest_strength
 	add_child(crest)
 
 	stripe = ColorRect.new()
@@ -45,6 +45,7 @@ func set_club(club: int) -> void:
 	_fill.color = colors["base"]
 	stripe.color = colors["stripe"]
 	_ink = colors["text"]
+	crest.ground = _fill.color
 	crest.set_club(club)
 
 

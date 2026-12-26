@@ -8,7 +8,7 @@ extends CanvasLayer
 const _BAND_PX: float = 84.0
 const _BAND_STRIPE_PX: float = 5.0
 const _BAND_CREST_PX: float = 190.0
-const _BAND_CREST_ALPHA: float = 0.4
+const _BAND_CREST_STRENGTH: float = 0.4
 const _SIDE_PX: int = 28
 const _PAD_PX: int = 24
 
@@ -61,7 +61,7 @@ func _init() -> void:
 
 
 func _build_band() -> void:
-	_band = ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, _BAND_CREST_ALPHA)
+	_band = ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, _BAND_CREST_STRENGTH)
 	_band.custom_minimum_size.y = _BAND_PX
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

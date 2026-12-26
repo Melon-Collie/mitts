@@ -10,7 +10,7 @@ const SIDE_PX: int = 56
 
 const _HEIGHT_PX: float = 132.0
 const _CREST_PX: float = 280.0
-const _CREST_ALPHA: float = 0.4
+const _CREST_STRENGTH: float = 0.4
 const _STRIPE_PX: float = 6.0
 const _TITLE_PX: int = 72
 
@@ -20,7 +20,7 @@ var _detail: Label = null
 
 
 func _init() -> void:
-	super(_CREST_PX, _STRIPE_PX, _CREST_ALPHA)
+	super(_CREST_PX, _STRIPE_PX, _CREST_STRENGTH)
 	custom_minimum_size.y = _HEIGHT_PX
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -16,7 +16,7 @@ const _NAME_FONT_PX: int = 25
 const _SCORE_FONT_PX: int = 30
 const _OVERTIME_FONT_PX: int = 21
 const _EMPTY := Color(MenuStyle.SURFACE_ELEV, 0.55)
-const _LOST_ALPHA: float = 0.45
+const _LOST_STRENGTH: float = 0.45
 
 # Says "this club is yours".
 var player_bar: ColorRect = null
@@ -81,11 +81,12 @@ func show_game(state: TournamentState, game: int, line: int) -> void:
 
 func _wear(club: int, lost: bool) -> void:
 	_crest.set_club(club)
-	_crest.modulate.a = _LOST_ALPHA if lost else 1.0
 	var colors: Dictionary = TeamColorRegistry.get_ui_colors(club, 0)
 	_stripe.visible = not lost
 	_stripe.color = colors["stripe"]
 	_fill.color = MenuStyle.SURFACE_ELEV if lost else colors["base"]
+	_crest.ground = _fill.color
+	_crest.strength = _LOST_STRENGTH if lost else 1.0
 	var ink: Color = MenuStyle.TEXT_DIM if lost else colors["text"]
 	for label: Label in [_seed, _name, _score]:
 		label.add_theme_color_override(&"font_color", ink)
