@@ -911,7 +911,11 @@ where the coverer stands. In front of a man who would gain on him while he
 builds to his pace (the ramp cushion, `AIRoleRushD.head_start_on_me`), he goes
 across no further than the depth he holds past that cushion
 (`AIDefensiveVerbs._depth_before_width`): every stride he spends crossing is
-one his retreat needed. Sent to the stand, the weak D on a man driving the
+one his retreat needed. It is a rule for a body in front of the man: one
+further off the man's line than a cover envelope is holding no depth on him,
+and goes to the stand. Bound by it all the same, a D given the net-front man
+from the far side of the zone was sent backwards on his own side of the ice
+while the man stood alone. Sent to the stand, the weak D on a man driving the
 middle at 8 m/s crossed 3.6 m to the strong side of him and was a stride behind
 from the hash marks in (`test_odd_man_net_drive.gd`). A stand on his own side of
 the man is skated to as it is: closing on the line costs him no depth.

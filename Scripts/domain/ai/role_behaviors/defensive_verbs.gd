@@ -107,7 +107,9 @@ static func cover_threat(ctx: RoleContext, d: RoleDecision, man_pid: int,
 # no further across than the depth he holds on the man past what building to
 # his pace gives up (AIRoleRushD.head_start_on_me). The stride a coverer spends
 # crossing in front of a man who gains on him is the stride his retreat needs,
-# and the man is past him as he gets there.
+# and the man is past him as he gets there. A body further off that line than a
+# cover envelope is not in front of him: it holds no depth on him, and goes to
+# the stand.
 static func _depth_before_width(ctx: RoleContext, man: SkaterNetworkState, man_pid: int,
 		stand: Vector3) -> Vector3:
 	var to_net := Vector3(ctx.defending_goal_pos.x - man.position.x, 0.0,
@@ -118,7 +120,9 @@ static func _depth_before_width(ctx: RoleContext, man: SkaterNetworkState, man_p
 	var dir_net: Vector3 = to_net / net_dist
 	var side := Vector3(-dir_net.z, 0.0, dir_net.x)
 	var from_man: Vector3 = ctx.self_pos - man.position
-	if from_man.dot(side) * (stand - man.position).dot(side) >= 0.0:
+	var off_line: float = from_man.dot(side)
+	if off_line * (stand - man.position).dot(side) >= 0.0 \
+			or absf(off_line) > AIRushRead.cover_envelope_m():
 		return stand
 	var depth: float = from_man.dot(dir_net)
 	var cushion: float = AIRoleRushD.head_start_on_me(ctx, dir_net, man.velocity, net_dist,

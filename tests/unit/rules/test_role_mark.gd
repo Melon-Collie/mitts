@@ -273,6 +273,16 @@ func test_a_man_who_is_not_gaining_is_covered_from_the_stand() -> void:
 	assert_almost_eq(across.x, across.y, 0.001)
 
 
+func test_a_coverer_wide_of_the_mans_line_goes_to_him() -> void:
+	# As deep as the one who backs up, and well off the driver's line: he is in
+	# front of nobody, and backing up leaves the man alone.
+	var ctx: RoleContext = _driver_ctx(3.0, Vector3(0.0, 0.0, 8.0))
+	ctx.self_pos.x = -AIRushRead.cover_envelope_m() - 1.0
+	ctx.snapshot.skater_states[1].position.x = ctx.self_pos.x
+	var across: Vector2 = _sent_across(ctx)
+	assert_almost_eq(across.x, across.y, 0.001)
+
+
 func test_a_stand_on_his_own_side_of_the_man_is_skated_to() -> void:
 	# No crossing in front of the man: closing on his line costs him no depth.
 	var ctx: RoleContext = _driver_ctx(3.0, Vector3(0.0, 0.0, 8.0))
