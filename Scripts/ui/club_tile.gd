@@ -1,9 +1,9 @@
 class_name ClubTile
 extends Button
 
-# One club to pick, on its own colors: a tall tile has the whole sleeve over the name,
-# a low one the name with the forearm at the edge. The chosen one is framed and at full strength, the rest a little dark
-# until they are pointed at.
+# One club to pick, on its own colors: a tall tile has its sleeve's stripes over the
+# name, a low one beside it. The chosen one is framed and at full strength, the rest
+# a little dark until they are pointed at.
 
 const _FRAME_PX: int = 4
 const _GAP_PX: int = 2
@@ -36,7 +36,7 @@ func _init(club: int, tile_size: Vector2) -> void:
 	SoundManager.wire_button(self)
 
 	var tall: bool = tile_size.y >= _TALL_FROM_PX
-	var stripes := SleeveStripes.new(tile_size.x - _INSET_PX * 2.0 if tall else _LOW_SLEEVE_PX, tall)
+	var stripes := SleeveStripes.new(tile_size.x - _INSET_PX * 2.0 if tall else _LOW_SLEEVE_PX)
 	var banner := SleeveBanner.new(stripes, _STRIPE_PX)
 	banner.set_club(club)
 	banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,

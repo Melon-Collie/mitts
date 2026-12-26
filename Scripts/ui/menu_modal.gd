@@ -62,7 +62,7 @@ func _init() -> void:
 
 
 func _build_band() -> void:
-	_band = SleeveBanner.new(SleeveStripes.new(_BAND_SLEEVE_PX, false, _BAND_CLOSE_PX),
+	_band = SleeveBanner.new(SleeveStripes.new(_BAND_SLEEVE_PX, _BAND_CLOSE_PX),
 			_BAND_STRIPE_PX)
 	_band.custom_minimum_size.y = _BAND_PX
 	var row := HBoxContainer.new()

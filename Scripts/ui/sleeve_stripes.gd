@@ -1,9 +1,9 @@
 class_name SleeveStripes
 extends Control
 
-# A club's home sleeve laid on its side and leaned over, drawn to this control's
-# right edge: the shoulder to the left, the cuff to the right, and half the arm's
-# girth down the height. What a menu wears of a kit.
+# The forearm of a club's home sleeve laid on its side and leaned over, drawn to
+# this control's right edge: the elbow to the left, the cuff to the right, and half
+# the arm's girth down the height. What a menu wears of a kit.
 
 # How far the top runs ahead of the bottom, in heights.
 const _LEAN: float = 0.42
@@ -14,16 +14,14 @@ const _FOREARM_POS: float = 0.5
 const _PAST_CUFF_POS: float = 2.0
 
 var _length_px: float = 0.0
-var _from_pos: float = 0.0
 var _clear_px: float = 0.0
 var _club: int = -1
 
 
-# `length_px` is the whole sleeve's, `whole` draws it from the shoulder rather
-# than the elbow, and the last `clear_px` are cuff alone, for what sits over them.
-func _init(length_px: float, whole: bool = false, clear_px: float = 0.0) -> void:
+# `length_px` is the whole sleeve's, shoulder to cuff; the last `clear_px` are cuff
+# alone, for what sits over them.
+func _init(length_px: float, clear_px: float = 0.0) -> void:
 	_length_px = length_px
-	_from_pos = 0.0 if whole else _FOREARM_POS
 	_clear_px = clear_px
 	custom_minimum_size.x = reach_px()
 	clip_contents = true
@@ -32,7 +30,7 @@ func _init(length_px: float, whole: bool = false, clear_px: float = 0.0) -> void
 
 # The width it needs: lettering kept this far off the right edge is clear of it.
 func reach_px() -> float:
-	return _length_px * (1.0 - _from_pos) + _clear_px
+	return _length_px * (1.0 - _FOREARM_POS) + _clear_px
 
 
 func set_club(club: int) -> void:
@@ -46,7 +44,7 @@ func _draw() -> void:
 	var sleeve: Dictionary = TeamColorRegistry.get_preset(_club).home.sleeve
 	var stripes: Array[Dictionary] = []
 	for stripe: Dictionary in sleeve.stripes:
-		if _end_of(stripe) > _from_pos:
+		if _end_of(stripe) > _FOREARM_POS:
 			stripes.append(stripe)
 	var start: float = _start_of(stripes)
 	draw_colored_polygon(_band(start, _PAST_CUFF_POS), sleeve.base)
@@ -68,15 +66,13 @@ func _draw_peaked(stripe: Dictionary) -> void:
 		draw_colored_polygon(_laid(piece), stripe.color)
 
 
-# Where the sleeve comes in: the shoulder, or a forearm's first stripe, so that a
-# sleeve of another color than the ground does not start on bare cloth.
+# Where the sleeve comes in: its first stripe, so that one of another color than the
+# ground does not start on bare cloth.
 func _start_of(stripes: Array[Dictionary]) -> float:
-	if _from_pos <= 0.0:
-		return 0.0
 	var start: float = 1.0
 	for stripe: Dictionary in stripes:
 		start = minf(start, stripe.pos - stripe.width * 0.5)
-	return maxf(start, _from_pos)
+	return maxf(start, _FOREARM_POS)
 
 
 func _band(from_pos: float, to_pos: float) -> PackedVector2Array:

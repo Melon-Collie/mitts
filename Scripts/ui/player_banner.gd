@@ -22,7 +22,7 @@ var _detail: Label = null
 
 
 func _init() -> void:
-	super(SleeveStripes.new(_SLEEVE_PX, true, SIDE_PX + _CLOSE_PX + _CLOSE_GAP_PX), _STRIPE_PX)
+	super(SleeveStripes.new(_SLEEVE_PX, SIDE_PX + _CLOSE_PX + _CLOSE_GAP_PX), _STRIPE_PX)
 	custom_minimum_size.y = _HEIGHT_PX
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
