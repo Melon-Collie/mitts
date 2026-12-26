@@ -4308,7 +4308,8 @@ func _on_puck_release_requested(direction: Vector3, power: float, is_slapper: bo
 		# exclude — the host already played it locally above.
 		NetworkManager.send_shot_to_all(puck.get_puck_position(), is_slapper, power)
 		var releaser_peer_id: int = _registry.resolve_peer_id(puck.get_carrier())
-		_start_pending_shot_from_carrier()
+		if not _start_pending_shot_from_carrier():
+			return
 		puck.release(direction, power)
 		_note_shot_trajectory()
 		_note_release_for_turnovers(releaser_peer_id)
@@ -4541,7 +4542,8 @@ func _fire_remote_shot(direction: Vector3, power: float, is_slapper: bool, shoot
 		# locally the instant they released).
 		NetworkManager.send_shot_to_all(shot_pos, is_slapper, power, shooter_peer_id)
 	if NetworkManager.is_host:
-		_start_pending_shot_from_carrier()
+		if not _start_pending_shot_from_carrier():
+			return
 		puck.release(direction, power)
 		_note_shot_trajectory()
 		_note_release_for_turnovers(shooter_peer_id)
@@ -4567,9 +4569,12 @@ func _on_remote_derived_release(direction: Vector3, power: float, is_slapper: bo
 	_fire_remote_shot(direction, power, is_slapper, shooter_peer_id)
 
 
-func _start_pending_shot_from_carrier() -> void:
+# Arms the shot trackers for the carrier's release. False when there is none to
+# fire: a release establishes possession, and with a penalty pending against his
+# team that is the whistle, which takes the puck off his stick in here.
+func _start_pending_shot_from_carrier() -> bool:
 	if puck == null or puck.carrier == null:
-		return
+		return false
 	var shooter_peer_id: int = _registry.resolve_peer_id(puck.carrier)
 	_loose_puck_released_by = shooter_peer_id
 	# A pass/shot from carry is a deliberate play — instant possession
@@ -4577,6 +4582,8 @@ func _start_pending_shot_from_carrier() -> void:
 	# carrier is still set, before release() fires the generic release signal.
 	if _possession_tracker != null:
 		_possession_tracker.on_deliberate_release(shooter_peer_id)
+		if puck.carrier == null:
+			return false
 	_shot_tracker.on_shot_started(shooter_peer_id)
 	# Release INTENT, which the trajectory read can't recover: a pass is a paced
 	# wrister in Mitts, so an errant one aimed up the middle projects at the far
@@ -4587,6 +4594,7 @@ func _start_pending_shot_from_carrier() -> void:
 		_shot_tracker.note_release_intent(shooter.controller.last_release_was_shot)
 		_shot_tracker.note_release_style(puck.carrier.elevation_level,
 				shooter.controller.last_release_hand == "BH")
+	return true
 
 
 # Re-reads the pending shot's on-net flag from the puck's live ballistic
