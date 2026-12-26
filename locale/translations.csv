@@ -537,7 +537,11 @@ OPTIONS_DIFFICULTY_EASY,Easy,Fácil
 OPTIONS_DIFFICULTY_NORMAL,Normal,Normal
 OPTIONS_DIFFICULTY_HARD,Hard,Difícil
 OPTIONS_SHARE_STATS,Share Gameplay Stats,Compartir estadísticas
-OPTIONS_SHARE_STATS_NOTE,"Uploads match results so you can track your career. With this off, the Career menu and replay playback are unavailable: both are built from your uploaded games.","Sube los resultados de los partidos para que puedas seguir tu carrera. Si lo desactivas, el menú Carrera y las repeticiones no están disponibles: ambos se crean con los partidos que subes."
+STAT_SHARING_QUESTION,Share your game data?,¿Compartir tus datos de juego?
+STAT_SHARING_NOTE,"This sends us your match results, your connection quality and, after a crash, a report with the end of the game's log. All of it carries your Steam ID, and a crash report also has your name and can name the players you were with.\n\nThe Career menu and replay playback are built from these match results, so they need this on. You can change it at any time in Options → Gameplay.","Nos envía los resultados de tus partidos, la calidad de tu conexión y, si el juego falla, un informe con el final de su registro. Todo lleva tu ID de Steam, y el informe de fallo incluye además tu nombre y puede nombrar a quienes jugaban contigo.\n\nEl menú Carrera y las repeticiones se crean con esos resultados, así que lo necesitan activado. Puedes cambiarlo cuando quieras en Opciones → Juego."
+STAT_SHARING_YES,Share,Compartir
+STAT_SHARING_NO,Don't Share,No compartir
+OPTIONS_SHARE_STATS_NOTE,"Uploads match results so you can track your career, along with connection quality and crash reports. With this off, the Career menu and replay playback are unavailable: both are built from your uploaded games.","Sube los resultados de los partidos para que puedas seguir tu carrera, además de la calidad de la conexión y los informes de fallos. Si lo desactivas, el menú Carrera y las repeticiones no están disponibles: ambos se crean con los partidos que subes."
 OPTIONS_CAMERA_MODE,Mode,Modo
 OPTIONS_CAMERA_MODE_NOTE,Dynamic frames you and the puck together and leans toward the attacking zone. Locked keeps you in the middle and only zooms out to hold the puck in view.,«Dinámica» encuadra a tu jugador y al disco a la vez y se inclina hacia la zona de ataque. «Fija» te mantiene en el centro y solo se aleja para no perder de vista el disco.
 OPTIONS_CAMERA_DYNAMIC,Dynamic,Dinámica

@@ -22,6 +22,7 @@ const _STAGE_REPLAY: String = "replay"
 
 const _SHOTS: Array[Dictionary] = [
 	{"name": "boot", "stage": _STAGE_BOOT, "open": "_open_nothing"},
+	{"name": "stat_sharing", "stage": _STAGE_BOOT, "open": "_open_stat_sharing"},
 	{"name": "options_gameplay", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 0},
 	{"name": "options_camera", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 1},
 	{"name": "options_video", "stage": _STAGE_BOOT, "open": "_open_boot_options", "arg": 2},
@@ -159,6 +160,8 @@ func begin(only: String, out_dir: String, list_only: bool) -> void:
 	if not locale.is_empty():
 		LocaleManager.apply(locale)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
+	# Answered, or a first run's question covers the title card in every shot.
+	PlayerPrefs.answer_stat_sharing(true)
 	for shot: Dictionary in shots:
 		if shot.stage != _stage:
 			await _enter_stage(shot.stage)
@@ -393,7 +396,8 @@ func _overlay_open() -> bool:
 	match _stage:
 		_STAGE_BOOT:
 			var options: Control = _boot().get("_settings_panel") as Control
-			return options != null and options.visible
+			var question: ConfirmDialog = _boot().get("_sharing_question") as ConfirmDialog
+			return (options != null and options.visible) or (question != null and question.visible)
 		_STAGE_FREE_PLAY:
 			var side: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
 			var analytics: PostGameAnalytics = _find(get_tree().current_scene,
@@ -704,6 +708,11 @@ func _open_scoreboard() -> void:
 		_fail("the match has no Scoreboard")
 		return
 	board.show_board()
+
+
+func _open_stat_sharing() -> void:
+	PlayerPrefs.stat_sharing_answered = false
+	_invoke(_boot(), "_ask_about_sharing")
 
 
 func _open_boot_options(tab: int) -> void:

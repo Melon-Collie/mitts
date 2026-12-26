@@ -27,6 +27,7 @@ var _title_column: Control = null  # logo + menu; hidden under the settings over
 var _button_column: Control = null
 var _loading_label: Label = null
 var _settings_panel: OptionsPanel = null
+var _sharing_question: ConfirmDialog = null
 var _input_received: bool = false
 var _transitioned: bool = false
 var _cover: Control = null  # the ice card, over the arena until it is ready
@@ -180,6 +181,21 @@ func _build_ui() -> void:
 
 	# Settings overlay sits on top of everything; hidden until Options is hit.
 	_build_settings()
+	_sharing_question = ConfirmDialog.new()
+	add_child(_sharing_question)
+	_sharing_question.confirmed.connect(PlayerPrefs.answer_stat_sharing.bind(true))
+	_sharing_question.cancelled.connect(PlayerPrefs.answer_stat_sharing.bind(false))
+	# Deferred past PlayerPrefs' Steam Cloud reconcile, which may bring an answer
+	# given on another machine, and past Play taking the focus.
+	_ask_about_sharing.call_deferred()
+
+
+# Nothing is uploaded before this is answered (PlayerPrefs.share_gameplay_stats).
+func _ask_about_sharing() -> void:
+	if PlayerPrefs.stat_sharing_answered:
+		return
+	_sharing_question.open(tr("STAT_SHARING_QUESTION"), tr("STAT_SHARING_YES"),
+			_button_column, tr("STAT_SHARING_NOTE"), tr("STAT_SHARING_NO"))
 
 
 # Dark behind the menu, clear over the player: the ice is near white, and the

@@ -424,13 +424,15 @@ var pad_bindings: Dictionary = {}  # gamepad action -> JoyButton index (see PAD_
 # is applied — the canonical source for Options' "Reset to Defaults".
 var default_bindings: Dictionary = {}
 
-# Telemetry / privacy. When false, no career-stats rows are uploaded at game
-# over (GameManager skips CareerStatsReporter). Both the Career screen and the
-# replay browser are driven entirely by that uploaded backend data, so opting
-# out leaves them empty — the Career menu is greyed out in the side menu and
-# replays can't be browsed. Default on. Toggle + notice live in
+# Telemetry / privacy. When false, no career-stats, network-quality or crash
+# rows are uploaded. Both the Career screen and the replay browser are driven
+# entirely by that uploaded backend data, so opting out leaves them empty — the
+# Career menu is greyed out in the side menu and replays can't be browsed. Off
+# until the player says yes: the title card asks (Boot), and the toggle lives in
 # Options → Gameplay → Privacy.
-var share_gameplay_stats: bool = true
+var share_gameplay_stats: bool = false
+# Whether the player has answered the title card's question about it.
+var stat_sharing_answered: bool = false
 
 # UI language. Empty string means "follow the OS language" (resolved to a
 # shipped locale, else English); a non-empty code ("en", "es") forces that
@@ -642,6 +644,7 @@ func save() -> void:
 	cfg.set_value("game", "freeplay_goalie_difficulty", freeplay_goalie_difficulty)
 	cfg.set_value("game", "hud_scale", hud_scale)
 	cfg.set_value("game", "share_gameplay_stats", share_gameplay_stats)
+	cfg.set_value("game", "stat_sharing_answered", stat_sharing_answered)
 	cfg.set_value("game", "locale", locale)
 	cfg.set_value("replay", "recording_enabled", replay_recording_enabled)
 	cfg.set_value("replay", "keep_count", replay_keep_count)
@@ -1174,6 +1177,20 @@ func _apply_grade_broadcast(c: Color) -> Color:
 	c.b = clampf(luma + (c.b - luma) * SAT, 0.0, 1.0)
 	return c
 
+# A file with no answer in it was written when sharing was on unless turned off,
+# so an off there is a choice the player made and an on is not.
+func _load_stat_sharing(cfg: ConfigFile) -> void:
+	var stored: bool = cfg.get_value("game", "share_gameplay_stats", true)
+	stat_sharing_answered = cfg.get_value("game", "stat_sharing_answered", not stored)
+	share_gameplay_stats = stored and stat_sharing_answered
+
+
+func answer_stat_sharing(shares: bool) -> void:
+	share_gameplay_stats = shares
+	stat_sharing_answered = true
+	save()
+
+
 func _load() -> void:
 	# InputMap still holds the untouched project defaults on the FIRST load
 	# (apply_bindings hasn't run yet), so snapshot them for Reset to Defaults
@@ -1301,7 +1318,7 @@ func _load() -> void:
 		goalie_difficulty = clampi(int(cfg.get_value("game", "goalie_difficulty", GoalieSkillProfile.Difficulty.NORMAL)), 0, GOALIE_DIFFICULTY_LABELS.size() - 1)
 		freeplay_goalie_difficulty = clampi(int(cfg.get_value("game", "freeplay_goalie_difficulty", GoalieSkillProfile.Difficulty.EASY)), 0, GOALIE_DIFFICULTY_LABELS.size() - 1)
 		hud_scale = clampf(cfg.get_value("game", "hud_scale", 1.0), HUD_SCALE_MIN, HUD_SCALE_MAX)
-		share_gameplay_stats = cfg.get_value("game", "share_gameplay_stats", true)
+		_load_stat_sharing(cfg)
 		var raw_locale: Variant = cfg.get_value("game", "locale", "")
 		locale = raw_locale if raw_locale is String else ""
 		replay_recording_enabled = cfg.get_value("replay", "recording_enabled", true)
