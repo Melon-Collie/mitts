@@ -938,9 +938,6 @@ LOBBY_FRIENDS,Friends,Amigos
 LOBBY_PUBLIC,Public,Pública
 LOBBY_HINT_NO_STEAM,Steam isn't running. Offline only.,Steam no está abierto. Solo sin conexión.
 LOBBY_HINT_CONNECTED,Remove connected players to go offline.,Quita a los jugadores conectados para jugar sin conexión.
-LOBBY_HINT_OFFLINE,Just you and bots. Open it up anytime.,Solo tú y los bots. Ábrela cuando quieras.
-LOBBY_HINT_FRIENDS,Steam friends can join.,Tus amigos de Steam pueden unirse.
-LOBBY_HINT_PUBLIC,Listed in the public game browser.,Aparece en el buscador público de partidas.
 LOBBY_HINT_CREATING,Creating Steam lobby…,Creando la sala de Steam…
 SLOT_YOU,YOU,TÚ
 MENU_PLAY,Play,Jugar

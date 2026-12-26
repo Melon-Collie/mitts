@@ -3,11 +3,11 @@ extends Control
 
 # Title card shown at app launch. Holds the user on the logo while Hockey.tscn
 # loads in a background thread, and brings the arena up behind it, the player
-# standing at center ice (TitleBackdrop), once that has loaded. A small menu — Play / Options / Exit — sits
-# under the logo: Play bootstraps free play (or the first-run tutorial) and
-# transitions to the rink, Options opens the settings overlay in place, Exit
-# quits. There is no separate main menu screen; Escape from free play opens
-# the SideMenu instead.
+# standing at center ice (TitleBackdrop), once that has loaded. A small menu —
+# Play / Options / Exit — sits under the logo: Play bootstraps free play (or the
+# first-run tutorial) and transitions to the rink, Options opens the settings
+# overlay in place, Exit quits. There is no separate main menu screen; Escape
+# from free play opens the SideMenu instead.
 
 const _HOCKEY_SCENE_PATH := "res://Scenes/Hockey.tscn"
 # The menu's share of the screen; the player stands in the rest.
@@ -16,10 +16,6 @@ const _MENU_WIDTH: float = 0.48
 # and its reflections are captured on the first of them.
 const _BACKDROP_SETTLE_FRAMES: int = 6
 const _COVER_FADE_S: float = 0.9
-# Where the plate is centered across the screen, on the player's shins, and how
-# far up from the bottom.
-const _PLATE_CENTER: float = 0.71
-const _PLATE_BOTTOM: float = 56.0
 
 enum BackdropStage { LOADING, ARENA, SETTLING, SHOWN }
 
@@ -30,7 +26,6 @@ var _settings_panel: OptionsPanel = null
 var _input_received: bool = false
 var _transitioned: bool = false
 var _cover: Control = null  # the ice card, over the arena until it is ready
-var _plate: PlayerPlate = null
 var _backdrop: TitleBackdrop = null
 var _backdrop_stage: BackdropStage = BackdropStage.LOADING
 var _settle_frames: int = 0
@@ -240,13 +235,11 @@ func _on_settings_pressed() -> void:
 	_settings_panel.open()
 
 
-# The title menu and the player's plate would show through the screen's window
-# onto the arena, so both hide while it is up.
+# The title menu would show through the screen's window onto the arena, so it
+# hides while that is up.
 func _on_settings_visibility_changed() -> void:
 	var open: bool = _settings_panel.visible
 	_title_column.visible = not open
-	if _plate != null:
-		_plate.visible = not open
 	ControllerNav.set_subtree_focusable(_button_column, not open)
 	if not open:
 		_focus_title_menu()
@@ -302,9 +295,7 @@ func _bring_up_backdrop() -> void:
 			add_child(_backdrop)
 			_backdrop_stage = BackdropStage.ARENA
 		BackdropStage.ARENA:
-			var draft: PlayerDraft = PlayerDraft.from_prefs()
-			_backdrop.show_player(draft)
-			_add_plate(draft)
+			_backdrop.show_player(PlayerDraft.from_prefs())
 			_backdrop_stage = BackdropStage.SETTLING
 		BackdropStage.SETTLING:
 			_settle_frames += 1
@@ -314,23 +305,6 @@ func _bring_up_backdrop() -> void:
 			lift.tween_property(_cover, "modulate:a", 0.0, _COVER_FADE_S)
 			lift.tween_callback(_cover.hide)
 			_backdrop_stage = BackdropStage.SHOWN
-
-
-# Under the cover, so it comes up with the arena.
-func _add_plate(draft: PlayerDraft) -> void:
-	var plate := PlayerPlate.new(draft.look(), draft.color_slot)
-	plate.anchor_left = _PLATE_CENTER
-	plate.anchor_right = _PLATE_CENTER
-	plate.anchor_top = 1.0
-	plate.anchor_bottom = 1.0
-	plate.offset_top = -_PLATE_BOTTOM
-	plate.offset_bottom = -_PLATE_BOTTOM
-	plate.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	plate.visible = not _settings_panel.visible
-	add_child(plate)
-	move_child(plate, _cover.get_index())
-	_plate = plate
 
 
 func _try_transition() -> void:
