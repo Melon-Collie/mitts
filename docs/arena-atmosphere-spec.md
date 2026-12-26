@@ -25,9 +25,9 @@ pass is reverted.
 - **SSAO** (contact shadows) — grounds skaters/goal to the ice. Default on
   (it was silently *off* before — the `.tscn` set `ssao_radius`/`ssao_intensity`
   but never `ssao_enabled`).
-- **Ice roughness** — `ice_roughness_head_on` (0.28) in `hockey_rink.gd`, low
+- **Ice roughness** — `ice_roughness_head_on` (0.35) in `hockey_rink.gd`, low
   enough that reflections hold together looking down.
-- Bright even lighting (ambient `0.34`, bowl
+- Bright even lighting **restored** to the original values (ambient `0.25`, bowl
   fills `0.25`, glow threshold `1.3`).
 - **Volumetric fog** kept as an **opt-in** toggle, **default off**, thin density
   (`0.008`) — a faint atmosphere for anyone who wants it, not the default look.
@@ -67,7 +67,7 @@ spot/omni rig + ambient is the whole lighting model for most players.
 
 | Property | Value | Note |
 |---|---|---|
-| `ambient_light_energy` | `0.34` | The even-fill floor — **raise this first** if the rink still reads too dim/uneven at the boards. |
+| `ambient_light_energy` | `0.25` | Restored. The even-fill floor — **raise this first** if the rink still reads too dim/uneven at the boards. |
 | `ssr_enabled` | `true` | Ice reflections. |
 | `ssr_max_steps` | `56` | |
 | `ssao_enabled` | `true` | Contact shadows. |
@@ -90,7 +90,7 @@ Cranking the ceiling rig to compensate just blew out the ice and washed the
 crowd (an overhead-spill dead end). The right fix is to make the boards show
 their *own* color:
 
-- **Board bands self-emit** (`hockey_rink.gd`): `wall_emission_energy 0→0.26`,
+- **Board bands self-emit** (`hockey_rink.gd`): `wall_emission_energy 0→0.15`,
   `kickplate_emission_energy 0→0.5` (gold lip), `cap_rail_emission_energy 0→0.5`
   (navy top rail). Each band emits its own color, so the boards read correctly
   top-down with **zero** light spilled onto ice or crowd. Kept under the glow
@@ -100,7 +100,7 @@ their *own* color:
 - **Overhead rig left at ship values** (`spot_angle 50`, both attenuations `0.5`)
   — flattening them over-brightened the ice and washed the crowd, so that's
   reverted. The mild center pooling is accepted; if it bugs you, the fix is a
-  small **ambient** bump, which evens without the overhead spill.
+  small **ambient** bump (`0.25→0.30`), which evens without the overhead spill.
 
 - **Sponsor panels are unshaded** (`hockey_rink.gd._add_board_ads`) — same
   problem, blunter answer. The ad ribbon carries its own art rather than a band
@@ -116,7 +116,7 @@ subtler); a `0.03` ambient nudge for center pooling. All one-liners.
 
 The stated target is a **bright, even NHL sheet**. Levers, in order of impact:
 
-1. **`ambient_light_energy`** — the dominant even-fill. Push `0.34 → 0.40`
+1. **`ambient_light_energy`** — the dominant even-fill. Push `0.25 → 0.32 → 0.40`
    until the corners read as bright as center. This is the main dial.
 2. **Flatten the center hotspot** — if the ice looks "spotlit" (bright middle,
    dim ends) rather than evenly flooded, the fix is to lower the ceiling-spot
@@ -157,32 +157,15 @@ louder than the play. A real bowl sits well below the ice's light. Ambient can't
 make that split: it fills the bowl and the ice alike, and lowering it starves
 the corners (above). So the bowl's own surfaces take it in their albedo:
 
-- `ArenaBowlSpec.HOUSE_LIGHT` (`0.38`) multiplies the concrete, the shell, the
+- `ArenaBowlSpec.HOUSE_LIGHT` (`0.55`) multiplies the concrete, the shell, the
   seats and the fans (`ArenaBowlSpec.in_house_light`, and the crowd shader's
   `house_light` uniform).
-- `ArenaBowlSpec.HOUSE_SATURATION` (`0.75`) pulls the fans' colour toward grey.
+- `ArenaBowlSpec.HOUSE_SATURATION` (`0.7`) pulls the fans' colour toward grey.
 - Not dimmed: the rinkside staff and furniture (down at the ice), the unshaded
   vomitory tunnels (the concourse keeps its own light), and everything emissive.
 
 Dials: `HOUSE_LIGHT` up toward `1.0` for a brighter house, `HOUSE_SATURATION` up
 for louder fans. Both are one-liners.
-
-## Live-play look (applied)
-
-White ice, paint at full colour, and everyone planted on the sheet.
-`.claude/hooks/render-look.sh` renders it and prints the ice's brightness.
-
-- **White point.** AgX rolls the lit sheet off to a light grey. The Broadcast
-  grade's `WHITE_GAIN` puts it back, one gain on all three channels. Not ACES or
-  Filmic: both turn the blues purple, and with them the team kits.
-- **Paint.** `ice_subsurface_fade` (`0.05`) is how much the ice veils the lines.
-- **Wear.** Skate cuts are tinted between the sheet and the paint
-  (`scratch_color` in `ice.gdshader`), so they show on both.
-- **Contact shadows.** `IceRingField` feeds the ice shader a pool of shade under
-  each skater and goalie; the eight ceiling lights split a cast shadow too thin
-  to ground him. Follows the Player Shadows setting.
-- **Sheen.** `ice_specular` and `ice_roughness_head_on` set the ceiling lights'
-  highlights. Sharper or stronger, they burn out the hash marks under them.
 
 ## Options wiring (done)
 

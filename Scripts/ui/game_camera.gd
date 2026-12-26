@@ -323,7 +323,7 @@ func _tick_close_up(delta: float) -> void:
 			or not GameManager.is_in_goal_celebration():
 		return
 	var others := PackedVector2Array()
-	for group: StringName in [&"skaters", IceRingField.GOALIE_GROUP]:
+	for group: StringName in [&"skaters", ActorSpawner.GOALIE_GROUP]:
 		for node: Node in get_tree().get_nodes_in_group(group):
 			var body: Node3D = node as Node3D
 			if body != null and body != _goal_cine_scorer:

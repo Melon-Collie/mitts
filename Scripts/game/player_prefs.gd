@@ -1160,14 +1160,6 @@ func _apply_grade_broadcast(c: Color) -> Color:
 	c.g = lerp(c.g, smoothstep(0.0, 1.0, c.g), 0.5)
 	c.b = lerp(c.b, smoothstep(0.0, 1.0, c.b), 0.5)
 	luma = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
-	# White point: the tonemap rolls the lit sheet off to a light grey, and this
-	# puts it back at white. One gain for all three channels, so no hue moves.
-	const WHITE_GAIN: float = 1.07
-	var gain: float = lerpf(1.0, WHITE_GAIN, smoothstep(0.45, 0.85, luma))
-	c.r *= gain
-	c.g *= gain
-	c.b *= gain
-	luma *= gain
 	const SAT: float = 0.96
 	c.r = clampf(luma + (c.r - luma) * SAT, 0.0, 1.0)
 	c.g = clampf(luma + (c.g - luma) * SAT, 0.0, 1.0)

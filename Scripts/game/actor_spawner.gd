@@ -14,6 +14,8 @@ const GOALIE_SCENE: PackedScene = preload("res://Scenes/Goalie.tscn")
 const LOCAL_CONTROLLER_SCENE: PackedScene = preload("res://Scenes/LocalController.tscn")
 const REMOTE_CONTROLLER_SCENE: PackedScene = preload("res://Scenes/RemoteController.tscn")
 const AI_CONTROLLER_SCENE: PackedScene = preload("res://Scenes/AIController.tscn")
+# Every goalie on the ice; the goal close-up frames its shot round them.
+const GOALIE_GROUP: StringName = &"goalies"
 
 var _scene_root: Node = null
 
@@ -89,7 +91,7 @@ func spawn_single_goalie(puck: Puck, goal_line_z: float, is_server: bool,
 
 
 func _attach_goalie_cosmetics(controller: GoalieController, goalie: Goalie) -> void:
-	goalie.add_to_group(IceRingField.GOALIE_GROUP)
+	goalie.add_to_group(GOALIE_GROUP)
 	var sound := GoalieSoundController.new()
 	goalie.add_child(sound)
 	sound.setup(controller, goalie)

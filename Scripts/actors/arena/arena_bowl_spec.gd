@@ -16,10 +16,10 @@ extends RefCounted
 # ice, and a real bowl sits well below it, so the eye lands on the play. The
 # environment's ambient fills the bowl and the ice alike and cannot tell them
 # apart, so the bowl's own surfaces carry the difference in their albedo.
-const HOUSE_LIGHT: float = 0.38
+const HOUSE_LIGHT: float = 0.55
 # How much of a fan's colour survives that dimmer light. The crowd is mostly
 # team colours at full saturation; at full chroma it reads as confetti.
-const HOUSE_SATURATION: float = 0.75
+const HOUSE_SATURATION: float = 0.7
 
 
 static func in_house_light(c: Color) -> Color:
