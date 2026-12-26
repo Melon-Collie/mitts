@@ -897,6 +897,10 @@ the searches' turnover bounds (`LEAST_VALUE`, `most_lost`) stand.
 
 `AIDefensiveVerbs.cover_threat` is the whole of it: take the ice between him and
 our net, from inside the lane the puck would be fed to him through, riding him.
+On him comes first (`AIDefensiveVerbs.stands_on`: goal-side, the cover anchor
+on his line to our net under the stick), and the feed only picks among those
+stands. Scored on the feed alone, a spot in the lane from the point 3 m wide of
+the man beat every stand on him.
 Every off-puck defensive role calls it and differs *only* in which man it names —
 MARK and the five 5v5 zone roles from the threat partition, BACK_WEAK and NZ_MID
 from whoever entered their lane, BACK_MID from whoever is driving the middle. **Man
@@ -911,10 +915,13 @@ where the coverer stands. In front of a man who would gain on him while he
 builds to his pace (the ramp cushion, `AIRoleRushD.head_start_on_me`), he goes
 across no further than the depth he holds past that cushion
 (`AIDefensiveVerbs._depth_before_width`): every stride he spends crossing is
-one his retreat needed. Sent to the stand, the weak D on a man driving the
+one his retreat needed. It is a rule for a body in front of the man: one with
+the man's line out of his stick's reach is holding no depth on him, and goes to
+the stand. Bound by it all the same, a D given the net-front man
+from the far side of the zone was sent backwards on his own side of the ice
+while the man stood alone. Sent to the stand, the weak D on a man driving the
 middle at 8 m/s crossed 3.6 m to the strong side of him and was a stride behind
-from the hash marks in (`test_odd_man_net_drive.gd`). A stand on his own side of
-the man is skated to as it is: closing on the line costs him no depth.
+from the hash marks in (`test_odd_man_net_drive.gd`).
 
 Zone coverage picks a man up on its own ice (`AIZoneCoverage.in_coverage_ice`:
 our zone, out to a cover envelope past the line), in the partition and in
@@ -945,6 +952,21 @@ area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
 
+**The house is matched first, and a man in it goes to whoever is there.** Every
+man who would more likely than not finish a feed (`NET_FRONT_DANGER_BAR`) is
+matched before anybody else, all of them together, by danger over the time to
+get to him. The defender who has him keeps him against one no more than
+`HOUSE_HANDOFF_S` nearer, and no longer: kept for as long as his area allowed,
+he stayed with a D drawn across the ice while a free one stood beside him.
+
+**A defender with nobody helps at the edge of his ice.** An area can hold two men
+while its neighbour's holds none. When the matching leaves a man to nobody, it
+is run again with every zone defender it gave nobody eligible out to a cover
+envelope past his own area (`AIZoneHybrid._send_the_free`): he takes the
+open man, or a held one whose defender goes to the open man. From the edge of
+his ice he still has a man there under his stick, so it is not given up. Not
+further; not the D with the net; and not a man down, where the wedge stays home.
+
 The matching's switch margin (`AIThreatAssignment.HYSTERESIS_MARGIN_FRAC`) damps
 trading men, and only that. A fresh matching that keeps every man the last one
 held and adds a man it left open is taken as soon as it is the better one,
@@ -953,6 +975,33 @@ held to it waits on a bar that grows with every man already covered. In the
 point-shot fixture the weak-wall man came down into the strong D's ice with the
 centre idle beside the slot man, and the handoff that covers both was worth
 less than the margin for three seconds.
+
+**Zone low, man high.** At even strength 5v5 coverage is a hybrid
+(`AIZoneHybrid`; a man down keeps the wedge, 3v3 keeps MARK). The puck above the
+tops of the circles makes it man to man, the puck below the dots makes it a zone
+again, and between them it stands.
+
+- **A defenseman has the net, in both.** `AIZoneHybrid.net_keeper` is the weak D,
+  or the strong D while his partner is on the puck. He is handed only a man in
+  the box, one covered from it, or one driving down the slot behind everybody;
+  with nobody he rests on the net front. He keeps the label until his partner can
+  be there before the puck can (`keep_the_net`). Never send the centre to the net
+  in his place: the centre supports.
+- **Low, the job comes first.** The strong D contests, the centre supports low and
+  has the slot, the strong winger has the point and goes low only with a point man
+  he followed there, and the weak winger is in the high slot: the weak point is
+  given up for it. A carrier taking it up the strong wall is the strong D's while
+  he is under his stick, then the centre's, so the point stays covered.
+- **High, the man comes first.** A defender keeps his man wherever he goes until
+  beaten by him (`beaten`: behind him and out of a cover envelope), and whose man
+  takes a pass has the puck, the passer staying his defender's
+  (`keep_the_passer`). Two men who cross are handed across when both defenders are
+  nearer the other's. A defender with nobody takes any man nobody has, whatever
+  ice he is in. A man in the house left open frees every defender whose man
+  is not in it.
+- **Behind the net, each D holds a post** (`zone_defense.gd`), and the strong one
+  goes after a carrier only with his back turned, or slow enough to be reached
+  before he is out the far side; the centre fills the post he left.
 
 **The body on the carrier keeps him.** The area rule names the puck's owner by
 where the puck is, and the bodies are not always where their areas are: off a
@@ -973,7 +1022,7 @@ winger pair (`AIRoleSlots5.zone_pair_partner`) — are raced to their posts, not
 to the men. A strong D skating across to a man on the weak wall reads nearer
 the net-front post than his partner; swapped, his man stands outside the box
 his new label owns, and the partner whose label could have him already has the
-net-front man, whom the house pin keeps, so nobody has him. A weak winger
+net-front man, so nobody has him. A weak winger
 riding his man in toward the middle reads nearer the strong post than the
 strong winger drifting the other way; swapped, the two cross the ice to trade
 the man (`tests/instruments/ai/test_zone_winger_swaps.gd`). So a body whose man

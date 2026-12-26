@@ -13,11 +13,12 @@ class_name AIDefensiveVerbs
 # Goal-side is measured along the man→our-net LINE, never the Z axis: for a man
 # wide of the net, "behind him in Z" admits a spot BESIDE him, off the lane.
 const COVER_GOAL_SIDE_TOLERANCE_M: float = 0.5
+const COVER_ROUNDS: Array[bool] = [true, false]
 
 
 # The spot that most deflates the threat of the carrier's feed to the man at
 # `man_pos`, moving at `man_vel` (AIPossessionValue.threat_of_feed: the lane ×
-# his one-timer or his possession of the spot), searched around the threat
+# his one-timer or his possession of the spot) from on him, searched round the threat
 # partition's cover anchor (AIThreatAssignment.cover_anchor).
 #
 # The search center must track the man 1:1: one that moves slower than he does (a
@@ -35,52 +36,48 @@ static func cover_man_target(ctx: RoleContext, man_pos: Vector3, man_vel: Vector
 	var self_caps: AISkaterCaps = ctx.caps_by_peer.get(ctx.peer_id)
 
 	var search_center: Vector3 = AIThreatAssignment.cover_anchor(man_pos, our_net)
-	var candidates: Array[Vector3] = AIStationSearch.generate_candidates_around(ctx.self_pos, search_center)
+	var candidates: Array[Vector3] = AIStationSearch.generate_candidates_around(
+			ctx.self_pos, search_center, true)
 	# Switch-hysteresis: hold the covering spot unless a fresh one deflates the
 	# feed clearly more (see AIStationSearch.TARGET_SWITCH_MARGIN).
 	AIStationSearch.append_incumbent(ctx, candidates)
 
-	# Goal-side axis: the man→our-net direction (see COVER_GOAL_SIDE_TOLERANCE_M).
-	var to_net_x: float = our_net.x - man_pos.x
-	var to_net_z: float = our_net.z - man_pos.z
-	var to_net_len: float = sqrt(to_net_x * to_net_x + to_net_z * to_net_z)
-	var has_lane: bool = to_net_len > 0.001
-	if has_lane:
-		to_net_x /= to_net_len
-		to_net_z /= to_net_len
-
-	var best_pos: Vector3 = ctx.self_pos
-	var best_score: float = -INF
-	# Best of the candidates that failed ONLY the goal-side filter — for a man on
-	# our goal line, where the buffer and crease leave no legal goal-side spot.
-	var fallback_pos: Vector3 = ctx.self_pos
-	var fallback_score: float = -INF
 	# The man's possession with nobody of ours at a candidate: no candidate raises
 	# it, so a candidate whose lane times it cannot beat the one-timer skips it.
 	var possession_bound: float = poss.feed_possession(carrier_pos, man_pos, man_vel)
-	for c: Vector3 in candidates:
-		if not AIStationSearch.is_legal_position(c):
-			continue
-		if AIStationSearch.too_close_to_teammate(c, teammates):
-			continue
-		poss.push_defender(c, Vector3.ZERO, self_caps)
-		var threat: float = poss.threat_of_feed(carrier_pos, man_pos, man_vel,
-				our_goalie_pos, possession_bound)
-		poss.pop_defender()
-		var score: float = -threat + AIStationSearch.incumbent_bonus(ctx, c)
-		# A man on the net (no lane) disables the goal-side filter.
-		var proj: float = (c.x - man_pos.x) * to_net_x + (c.z - man_pos.z) * to_net_z \
-				if has_lane else 0.0
-		if not has_lane or proj >= -COVER_GOAL_SIDE_TOLERANCE_M:
+	# A man on our goal line has no legal stand on him, the buffer and the crease
+	# taking them all: the second round then takes the best of the rest.
+	for on_him: bool in COVER_ROUNDS:
+		var best_pos: Vector3 = ctx.self_pos
+		var best_score: float = -INF
+		for c: Vector3 in candidates:
+			if stands_on(c, man_pos, our_net) != on_him \
+					or not AIStationSearch.is_legal_position(c) \
+					or AIStationSearch.too_close_to_teammate(c, teammates):
+				continue
+			poss.push_defender(c, Vector3.ZERO, self_caps)
+			var threat: float = poss.threat_of_feed(carrier_pos, man_pos, man_vel,
+					our_goalie_pos, possession_bound)
+			poss.pop_defender()
+			var score: float = -threat + AIStationSearch.incumbent_bonus(ctx, c)
 			if score > best_score:
 				best_score = score
 				best_pos = c
-		elif score > fallback_score:
-			fallback_score = score
-			fallback_pos = c
-	if best_score == -INF and fallback_score > -INF:
-		return fallback_pos
-	return best_pos
+		if best_score > -INF:
+			return best_pos
+	return ctx.self_pos
+
+
+# Whether a body at `c` covers a man at `man_pos`: goal-side of him, with the
+# cover anchor on his line to our net under its stick. Further off, he can be
+# fed or go to the net round it, whatever the spot does to the feed.
+static func stands_on(c: Vector3, man_pos: Vector3, our_net: Vector3) -> bool:
+	if c.distance_to(AIThreatAssignment.cover_anchor(man_pos, our_net)) \
+			> AIBotMechanics.BLADE_REACH_M:
+		return false
+	var to_net := Vector2(our_net.x - man_pos.x, our_net.z - man_pos.z)
+	return to_net.length() < 0.001 or Vector2(c.x - man_pos.x, c.z - man_pos.z).dot(
+			to_net.normalized()) >= -COVER_GOAL_SIDE_TOLERANCE_M
 
 
 # The stand for a defender given somebody to cover: on the man, in the feed
@@ -103,11 +100,12 @@ static func cover_threat(ctx: RoleContext, d: RoleDecision, man_pid: int,
 	return true
 
 
-# `stand`, when it is across the man's line to our net from this body, brought
-# no further across than the depth he holds on the man past what building to
-# his pace gives up (AIRoleRushD.head_start_on_me). The stride a coverer spends
-# crossing in front of a man who gains on him is the stride his retreat needs,
-# and the man is past him as he gets there.
+# `stand`, brought no further across the man's line to our net than the depth
+# this body holds on him past what building to his pace gives up
+# (AIRoleRushD.head_start_on_me). The stride a coverer spends crossing in front
+# of a man who gains on him is the stride his retreat needs, and the man is past
+# him as he gets there. A body with that line out of his stick's reach is not in
+# front of the man: he holds no depth on him, and goes to the stand.
 static func _depth_before_width(ctx: RoleContext, man: SkaterNetworkState, man_pid: int,
 		stand: Vector3) -> Vector3:
 	var to_net := Vector3(ctx.defending_goal_pos.x - man.position.x, 0.0,
@@ -118,7 +116,8 @@ static func _depth_before_width(ctx: RoleContext, man: SkaterNetworkState, man_p
 	var dir_net: Vector3 = to_net / net_dist
 	var side := Vector3(-dir_net.z, 0.0, dir_net.x)
 	var from_man: Vector3 = ctx.self_pos - man.position
-	if from_man.dot(side) * (stand - man.position).dot(side) >= 0.0:
+	var off_line: float = from_man.dot(side)
+	if absf(off_line) > AIBotMechanics.BLADE_REACH_M:
 		return stand
 	var depth: float = from_man.dot(dir_net)
 	var cushion: float = AIRoleRushD.head_start_on_me(ctx, dir_net, man.velocity, net_dist,

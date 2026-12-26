@@ -20,6 +20,7 @@ var numbers_up_val: bool = false
 var live_draw_dot_val: Vector2 = Vector2.INF
 var ping_chase_peer_val: int = -1
 var pressure_slot_override_val: int = AIRoleSlots.Slot.NONE
+var net_keeper_val: int = -1
 var slot_by_peer: Dictionary[int, int] = {}
 var assigned_threat_by_peer: Dictionary[int, int] = {}
 var position_by_peer: Dictionary[int, int] = {}
@@ -74,6 +75,10 @@ func ping_chase_peer() -> int:
 
 func pressure_slot_override() -> int:
 	return pressure_slot_override_val
+
+
+func has_the_net(peer_id: int) -> bool:
+	return peer_id == net_keeper_val
 
 
 func get_team_size() -> int:

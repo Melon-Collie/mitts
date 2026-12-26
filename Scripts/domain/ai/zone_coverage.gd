@@ -3,17 +3,14 @@ class_name AIZoneCoverage
 # D-zone coverage geometry: the 5v5 DZONE roles' areas and anchors
 # (AIRoleZoneDefense, and TeamBrain's zone eligibility), the defensive home
 # posts station retreats floor at, and the house gate (HOUSE_TOP_DEPTH_M) the
-# transition reads race to. Design: docs/5v5-ai-plan.md §3/§5; the numbers are
-# the researched NHL hybrid ("man-on-man below the dots, zone above") mapped
-# onto this rink.
+# transition reads race to. Who takes whom at even strength is AIZoneHybrid.
+# Design: docs/5v5-ai-plan.md §3/§5.
 #
 # Model: five puck-relative RESPONSIBILITY AREAS (strong/weak D low, C in
 # the slot, strong/weak W high), each with a breathing rest anchor — the
 # structure collapses toward the house as the puck goes below the goal line
-# and extends toward the points as it goes high. A defender may only be handed
-# a man standing in his area, and releases him at the area boundary — the
-# neighbour whose ice he enters inherits him. Exactly one role owns pressure on
-# the puck at any time (pressure_owner).
+# and extends toward the points as it goes high. Exactly one role owns pressure
+# on the puck at any time (pressure_owner).
 #
 # All coordinates are world-space; "depth" is metres from the defended goal
 # line INTO the zone (negative = behind the goal line). The strong side is
@@ -251,6 +248,19 @@ static func in_area(slot: int, strong_x: float, own_goal_z: float,
 			return d >= NET_FRONT_DEPTH_M - margin and u <= margin
 		_:
 			return false
+
+
+# Whether zone role `slot` may be handed a man at `man_pos` (`margin`: the
+# incumbent's release margin). The puck owner's area is everyone's while he is
+# on the puck, or a man in it is in nobody's — except a man down, where the
+# one's area is the perimeter the wedge has given up, and no wedge man leaves
+# the house for it.
+static func may_be_handed(slot: int, on_puck_slot: int, strong_x: float, own_goal_z: float,
+		man_pos: Vector3, margin: float, man_down: bool) -> bool:
+	var one_owns: bool = man_down and on_puck_slot == AIRoleSlots.Slot.ZONE_W_STRONG
+	if not one_owns and in_area(on_puck_slot, strong_x, own_goal_z, man_pos, 0.0, man_down):
+		return true
+	return in_area(slot, strong_x, own_goal_z, man_pos, margin, man_down)
 
 
 # The role's breathing rest anchor for the current puck position. Anchors

@@ -41,7 +41,8 @@ extends GutTest
 #     (puck loose 51% of its life) into a real possession sequence, one attacker
 #     left the zone, and breadth fell 2.43 -> 2.02 through a 2.2 floor while the
 #     number of men going unattended barely moved. A count of men nobody has is
-#     denominator-free and says what the assertion message says.
+#     denominator-free and says what the assertion message says. The weak point
+#     with the puck low is given up on purpose and not counted.
 #   OPEN DANGER — the finish-danger of the most dangerous unattended man. The
 #     outcome reading: the count above counts bodies, this counts what they
 #     are worth.
@@ -101,22 +102,20 @@ const ZONE_SLOTS: Array[int] = [
 ]
 
 # Attackers in the zone that no defender has, per tick, in the low cycle
-# (measured 0.61). The carrier rims it up the strong wall before the strong D
+# (measured 0.49). The carrier rims it up the strong wall before the strong D
 # reaches him, and the attack works it point to wall and back: 165 of its 360
 # ticks are a loose puck, which carry the count.
 const UNCOVERED_CEILING: float = 1.34
 # The same count over the low cycle's ticks with an attacker on the puck
-# (measured 0.11 over 195: each feed taken starts a handoff).
-const UNCOVERED_CARRIED_CEILING: float = 0.71
+# (measured 0.00 over 86).
+const UNCOVERED_CARRIED_CEILING: float = 0.60
 # The scripted crossing cutter (measured 0.00). The cutter himself — the man
 # this fixture is about — is pinned on his own below.
 const UNCOVERED_CEILING_CROSSING_CUTTER: float = 0.28
 # Share of the D-zone ticks the cutter may go unattended (measured 0 of 360).
 const CUTTER_DROPPED_CEILING: float = 0.05
-# The scripted point shot (measured 0.11): the weak-wall man on his first 38
-# ticks, high on the wall in the weak winger's area while the weak winger has
-# the point man, until the strong D is handed him and the centre the slot man.
-const UNCOVERED_CEILING_POINT_SHOT: float = 0.39
+# The scripted point shot (measured 0.01).
+const UNCOVERED_CEILING_POINT_SHOT: float = 0.28
 # The man nobody has should not routinely be a prime scoring threat. A loose
 # guard — it separated the two models weakly — against a collapse.
 const OPEN_DANGER_CEILING: float = 0.25
@@ -206,6 +205,8 @@ func _run(attackers: Array, defenders: Array, carrier: int) -> Result:
 				continue
 			if snap.skater_states[opp].position.z >= -GameRules.BLUE_LINE_Z:
 				continue   # not in the zone — nobody's to cover
+			if _given_up(brain, snap.skater_states[opp].position):
+				continue
 			r.in_zone_sum += 1
 			if covered.has(opp):
 				continue
@@ -218,6 +219,12 @@ func _run(attackers: Array, defenders: Array, carrier: int) -> Result:
 		r.open_danger_sum += worst
 		r.open_danger_worst = maxf(r.open_danger_worst, worst)
 	return r
+
+
+# The weak point while the puck is low: the weak winger is in the high slot.
+func _given_up(brain: TeamBrain, at: Vector3) -> bool:
+	return not brain._hybrid.man_mode and at.x * brain.strong_x() < 0.0 \
+			and AIZoneCoverage.depth_of(NET_Z, at) > AIZoneHybrid.HIGH_DEPTH_M
 
 
 func _report(label: String, r: Result) -> void:

@@ -287,6 +287,17 @@ breakaway (`tools/rush_hunt_runner.gd`; log to `.preview/rush_hunt/`). One
 match is one seed: goals swing widely between runs, so read the entry classes,
 or run it long.
 
+**To see what the defence leaves open in its own zone, measure it.**
+`.claude/hooks/measure-coverage.sh [matches] [seconds]` plays all-bot 5v5
+matches side by side, headless, and adds them up: the share of the time a man is
+open in the slot or behind everybody, on the rush in and once the zone is set;
+which zone role has nobody while a man is nobody's; where each role stands on
+its man; cuts across in front of the net with no stick in reach; and the shots
+and goals off each. `COVERAGE_TRACE=1` adds a line for every man left open, with
+everybody's place, role and man (`tools/coverage_hunt_runner.gd`; logs to
+`.preview/coverage/`). Read a change against the spread between matches, and
+run the same number of minutes each side.
+
 **To count the rushes the bots give up off a faceoff, measure them.**
 `.claude/hooks/measure-faceoff-rushes.sh [size] [trials]` whistles a draw at
 every dot in turn in an all-bot match and classes the entries of the next eight
