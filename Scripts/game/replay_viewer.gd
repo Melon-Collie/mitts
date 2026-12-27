@@ -210,8 +210,7 @@ func _spawn_skater_from_roster(entry: Dictionary) -> void:
 	# Latch off the flat-on-ice slot rings, name labels, and
 	# slapper indicators — they're designed for the local player's top-down
 	# gameplay camera and look wrong (or misleading, in the top-down POV cam)
-	# from the director's camera angles. The latch, not the coordinator's own
-	# replay check, is what hides them here: this viewer never sets replay mode.
+	# from the director's camera angles.
 	skater.set_world_hud_hidden(true)
 	skater.set_player_name(p_name)
 	# Tape and gear style before the uniform paint — the same ordering contract
