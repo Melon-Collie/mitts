@@ -397,3 +397,23 @@ func test_a_stick_a_stride_off_is_pressure() -> void:
 func test_no_clear_from_inside_their_zone() -> void:
 	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(0.0, 0.0, -15.0), Vector3.ZERO, []))
 	assert_eq(dump.clear_dir, Vector3.ZERO)
+
+
+# ── Told to by a ping ────────────────────────────────────────────────────────
+
+func _intent(ctx: RoleContext) -> int:
+	var carrier := AIRoleCarrier.new()
+	carrier.decide(ctx)
+	return carrier.intended_action
+
+
+func test_a_dump_call_sends_it_down_the_ice_with_nobody_on_him() -> void:
+	# Free in his own zone, then through the middle: neither is a puck he would
+	# give up himself.
+	for at: Vector3 in [Vector3(6.0, 0.0, 14.0), Vector3(6.0, 0.0, 1.0)]:
+		var ctx: RoleContext = _ctx(at, Vector3(0.0, 0.0, -4.0), [
+				[2, 0, Vector3(-6.0, 0.0, at.z)], [3, 1, Vector3(0.0, 0.0, -14.0)],
+				[4, 1, Vector3(-5.0, 0.0, -16.0)]])
+		assert_ne(_intent(ctx), AIRoleCarrier.INTENT_DUMP, "fixture sanity: he keeps it")
+		ctx.ping_dump_active = true
+		assert_eq(_intent(ctx), AIRoleCarrier.INTENT_DUMP, "from %s" % at)

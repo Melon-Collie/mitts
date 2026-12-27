@@ -139,10 +139,12 @@ var protects_the_puck: bool = true
 
 # ── Smart-ping directive (a human teammate's tactical order) ──────────────────
 # From TeamBrain.ping_* (AIPingDirectives).
-# GO_THERE override for RoleDecision.target_position; Vector3.INF = none.
+# Where a GET_BACK sends him, over RoleDecision.target_position; Vector3.INF = none.
 var ping_move_target: Vector3 = Vector3.INF
 # The carrier multiplies its shoot EV by AIRoleCarrier.PING_SHOOT_EV_MULT.
 var ping_shoot_active: bool = false
+# The carrier sends the puck down the ice, as a team killing a penalty does.
+var ping_dump_active: bool = false
 # The pinger of a live PASS_TO_ME / IM_OPEN ping (-1 none); the carrier
 # multiplies that receiver's pass EV by AICarrierPassSearch.PING_PASS_EV_MULT.
 var ping_pass_target_peer: int = -1

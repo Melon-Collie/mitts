@@ -315,7 +315,7 @@ func test_a_marker_ordered_onto_the_carrier_gives_up_his_man() -> void:
 	brain.force_retick()
 	brain.tick(0.001, _make_dzone_3v3())
 	assert_eq(brain.assigned_threat(110), 210, "fixture sanity: 110 has a man")
-	brain.apply_ping(PingRules.Type.PRESSURE_CARRIER, 120, 200, 110, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.PRESSURE_CARRIER, 120, 200, 110)
 	brain.tick(0.001, _make_dzone_3v3())
 	assert_eq(brain.get_slot(110), AIRoleSlots.Slot.PRESSURE)
 	assert_false(brain.threat_assignments.has(110),
@@ -329,7 +329,7 @@ func test_cover_him_sends_one_defender_to_that_man() -> void:
 	brain.force_retick()
 	brain.tick(0.001, _make_dzone_3v3())
 	assert_eq(brain.assigned_threat(120), 220, "fixture sanity: 120 has him")
-	brain.apply_ping(PingRules.Type.COVER_HIM, 100, 220, 110, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.COVER_HIM, 100, 220, 110)
 	brain.tick(0.001, _make_dzone_3v3())
 	assert_eq(brain.assigned_threat(110), 220, "the order holds")
 	assert_eq(brain.assigned_threat(120), 210,
@@ -343,7 +343,7 @@ func test_a_bot_ordered_to_defend_is_handed_a_man() -> void:
 	var brain: TeamBrain = _make_brain_3v3()
 	var snap: WorldSnapshot = _make_dzone_3v3()
 	snap.skater_states[120].position = Vector3(-10.0, 0.0, 9.0)
-	brain.apply_ping(PingRules.Type.DEFEND, 110, 100, 100, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.DEFEND, 110, 100, 100)
 	brain.tick(0.001, snap)
 	assert_eq(brain.get_slot(100), AIRoleSlots.Slot.MARK)
 	assert_eq(brain.assigned_threat(100), 220,

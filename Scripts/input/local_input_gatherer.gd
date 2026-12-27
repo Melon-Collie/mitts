@@ -46,6 +46,13 @@ const TRIGGER_FULL: float = 0.92
 # magnitude above a deliberate ease-off and below a spring return.
 const TRIGGER_SPRING_RATE: float = 6.0
 
+# Mouse travel that counts as a full push of a held cursor's offset.
+const HELD_PUSH_PX: float = 90.0
+# Let go, the cursor waits this long at most for the mouse to be back where it
+# was, or the stick to come back to centre.
+const HOLD_SETTLE_S: float = 0.25
+const HOLD_SETTLED_PX: float = 6.0
+
 var _camera: Camera3D
 # The local player's own skater — the on-screen anchor for the gamepad cursor and
 # the source of the facing the blade rests ahead of.
@@ -124,6 +131,14 @@ var _prev_pad_stick_check: bool = false
 var _prev_pad_elev_up: bool = false
 var _prev_pad_elev_down: bool = false
 
+# A held cursor stays put on screen, blade and aim with it, while the hand that
+# moves it is busy with something else (hold_cursor).
+var _cursor_held: bool = false
+var _held_screen: Vector2 = Vector2.ZERO
+var _held_travel_px: Vector2 = Vector2.ZERO
+var _hold_settle_s: float = 0.0
+var _held_by_pad: bool = false
+
 func _init(camera: Camera3D) -> void:
 	_camera = camera
 
@@ -157,6 +172,53 @@ func set_local_team_id(team_id: int) -> void:
 func set_aim_skater(skater: Skater) -> void:
 	_aim_skater = skater
 
+# Freezes the aim cursor where it is, or lets it go. Meanwhile the mouse is
+# captured, so it neither runs into the window's edge nor drags a pointer about,
+# and is put back where it was after.
+func hold_cursor(held: bool) -> void:
+	if held == _cursor_held:
+		return
+	if held:
+		_held_by_pad = _gamepad_active()
+		_held_screen = _screen_cursor(_held_by_pad)
+		_held_travel_px = Vector2.ZERO
+		if not _held_by_pad:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		_hold_settle_s = HOLD_SETTLE_S
+		if not _held_by_pad:
+			PlayerPrefs.apply_input()
+			get_viewport().warp_mouse(_held_screen)
+	_cursor_held = held
+
+# How far the hand has pushed since the cursor was held, 1 long at full push and
+# +y down the screen.
+func held_offset() -> Vector2:
+	if _held_by_pad:
+		return _pad_right_stick_dz()
+	return _held_travel_px / HELD_PUSH_PX
+
+func _input(event: InputEvent) -> void:
+	if _cursor_held and event is InputEventMouseMotion:
+		_held_travel_px = (_held_travel_px + (event as InputEventMouseMotion).relative) \
+				.limit_length(HELD_PUSH_PX)
+
+func _exit_tree() -> void:
+	if _cursor_held and not _held_by_pad:
+		PlayerPrefs.apply_input()
+
+func _is_cursor_frozen() -> bool:
+	return _cursor_held or _hold_settle_s > 0.0
+
+func _settle_hold(delta: float) -> void:
+	if _cursor_held or _hold_settle_s <= 0.0:
+		return
+	_hold_settle_s -= delta
+	var back: bool = _pad_right_stick_dz().is_zero_approx() if _held_by_pad \
+			else get_viewport().get_mouse_position().distance_to(_held_screen) < HOLD_SETTLED_PX
+	if back:
+		_hold_settle_s = 0.0
+
 # Gamepad drives aim/buttons only when it is the ACTIVE device (last-input-wins,
 # via InputDeviceTracker) AND a pad is present. Using the tracker rather than the
 # raw pref is what lets a controller stay connected without stealing the mouse:
@@ -166,6 +228,7 @@ func _gamepad_active() -> bool:
 	return InputDeviceTracker.is_gamepad_active() and _pad_device >= 0
 
 func _process(delta: float) -> void:
+	_settle_hold(delta)
 	# Accumulate just_pressed events every frame — unless input is blocked,
 	# in which case presses made over menu UI shouldn't queue up and fire
 	# the moment the menu closes.
@@ -173,7 +236,8 @@ func _process(delta: float) -> void:
 		return
 	if _gamepad_active():
 		_accumulate_gamepad_edges(delta)
-		_update_pad_cursor(delta)
+		if not _is_cursor_frozen():
+			_update_pad_cursor(delta)
 		return
 	if Input.is_action_just_pressed("shoot"):
 		_pending_shoot_pressed = true
@@ -355,6 +419,8 @@ func _read_move(pad: bool) -> Vector2:
 # _update_pad_cursor). Seeds the gamepad cursor to the anchor on first read so it
 # starts on the player even before _process runs.
 func _screen_cursor(pad: bool) -> Vector2:
+	if _is_cursor_frozen():
+		return _held_screen
 	if not pad:
 		return get_viewport().get_mouse_position()
 	if not _pad_cursor_valid:

@@ -119,7 +119,7 @@ func test_view_mirrors_ping_chase_peer() -> void:
 	brain.build_view()
 	assert_eq(brain.get_view().ping_chase_peer(), -1, "no order -> -1")
 
-	brain.apply_ping(PingRules.Type.GET_PUCK, P2, P1, P1, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.GET_PUCK, P2, P1, P1)
 	brain.build_view()
 	assert_eq(brain.get_view().ping_chase_peer(), brain.ping_chase_peer(),
 			"chase order frozen to match the live brain")
@@ -133,7 +133,7 @@ func test_a_carrier_change_the_brain_sees_ends_the_order_it_settles() -> void:
 		snap.skater_states[pid] = SkaterNetworkState.new()
 	snap.puck_state.carrier_peer_id = -1
 	brain.tick(0.01, snap)
-	brain.apply_ping(PingRules.Type.GET_PUCK, P2, P1, P1, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.GET_PUCK, P2, P1, P1)
 	assert_eq(brain.ping_chase_peer(), P1)
 	snap.puck_state.carrier_peer_id = OPP
 	brain.tick(0.01, snap)

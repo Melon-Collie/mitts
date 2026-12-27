@@ -21,7 +21,8 @@ func _panel(field: StringName) -> Object:
 
 func test_ready_builds_every_panel() -> void:
 	for field: StringName in [&"_scorebug", &"_chyron", &"_prompts", &"_ghost_banner",
-			&"_icing_race", &"_penalties", &"_stat_feed", &"_votes", &"_pause_card"]:
+			&"_icing_race", &"_penalties", &"_stat_feed", &"_votes", &"_pause_card",
+			&"_ping_wheel"]:
 		assert_not_null(_panel(field), "HUD._ready must build %s" % field)
 
 
