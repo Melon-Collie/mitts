@@ -93,7 +93,10 @@ static func line_ride(ctx: RoleContext, ap: AICarrierApproach,
 # Whether their carrier is going down a wing: his lead outside the mid-lane band
 # a man driving the middle is picked up in. False with no carrier read.
 static func carrier_in_a_wing(ctx: RoleContext) -> bool:
-	var read: AIRushRead = ctx.rush_read
+	return _in_a_wing(ctx.rush_read)
+
+
+static func _in_a_wing(read: AIRushRead) -> bool:
 	var i: int = read.attackers.find(read.carrier_peer) if read != null else -1
 	return i != -1 \
 			and absf(read.attacker_leads[i].x) >= AIRoleRushD.D2_MID_LANE_HALF_WIDTH_M
@@ -103,9 +106,18 @@ static func carrier_in_a_wing(ctx: RoleContext) -> bool:
 # who does not own the carrier, bar a BACK_STRONG whose partner's carrier is in
 # the middle himself (he keeps the strong lane).
 static func holds_middle(ctx: RoleContext, slot: int) -> bool:
-	return AIRoleSlots.is_back_line_d(slot) \
-			and not AIRoleSlots.owns_back_line_carrier(ctx.team_brain, slot) \
-			and (slot == AIRoleSlots.Slot.BACK_MID or carrier_in_a_wing(ctx))
+	return AIRoleSlots.is_back_line_d(slot) and slot == middle_slot(
+			ctx.team_brain.pressure_slot_override() if ctx.team_brain != null
+					else AIRoleSlots.Slot.NONE, ctx.rush_read)
+
+
+# The role with the middle's job (holds_middle) while `carrier_slot` has the
+# carrier (BACK_STRONG by default, AIRoleSlots.owns_back_line_carrier); NONE
+# while nobody has it.
+static func middle_slot(carrier_slot: int, read: AIRushRead) -> int:
+	if carrier_slot != AIRoleSlots.Slot.BACK_MID:
+		return AIRoleSlots.Slot.BACK_MID
+	return AIRoleSlots.Slot.BACK_STRONG if _in_a_wing(read) else AIRoleSlots.Slot.NONE
 
 
 # 5v5: while the carrier's lead runs between the two back-line D, both goal-side

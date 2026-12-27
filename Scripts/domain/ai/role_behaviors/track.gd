@@ -102,13 +102,13 @@ static func _decide_mid(ctx: RoleContext) -> RoleDecision:
 		d.arrive_at_speed = true
 		return d
 
-	# HOME: cover the man in my ice; with nobody there, hold the post — never
+	# HOME: cover my man once he is in my ice; till then hold the post, never
 	# chase out of the structure.
-	if AIDefensiveVerbs.cover_threat(ctx, d,
-			man_in_lane_peer(ctx, read, 0.0, _pickup_depth_m()),
-			AIRoleReads.resolve_defensive_play_ref(ctx)):
+	var post: Vector3 = _post(ctx, read)
+	var pickup: float = mid_pickup_depth_m()
+	if AIRushSort.cover_man(ctx, d, AIRushSort.my_man(ctx, pickup), post, pickup):
 		return d
-	d.target_position = _post(ctx, read)
+	d.target_position = post
 	return d
 
 
@@ -123,8 +123,8 @@ static func _post(ctx: RoleContext, read: AIRushRead) -> Vector3:
 
 # How far off our net a man may be and still be in "my ice": the post plus a
 # cover envelope. Bounding the man bounds the stand, since cover_man_target sits
-# goal-side of him — so "never chase out of the structure" holds.
-static func _pickup_depth_m() -> float:
+# goal-side of him; AIRushSort.cover_man bounds the stand on one picked up early.
+static func mid_pickup_depth_m() -> float:
 	return _post_depth() + AIRushRead.cover_envelope_m()
 
 
@@ -133,9 +133,9 @@ static func _post_depth() -> float:
 	return AIZoneCoverage.HOUSE_TOP_DEPTH_M - CIRCLE_TOP_INSET_M
 
 
-# Lane ownership, not man-marking: the attacker (not the carrier) nearest our
-# net on my side of centre (`side` ±1; 0 is the whole ice) and within
-# `pickup_m` of our net. -1 when nobody is. A side lane leaves the middle's man
+# 3v3's side lane (5v5's men are AIRushSort's picks): the attacker, not the
+# carrier, nearest our net on my side of centre (`side` ±1) and within
+# `pickup_m` of our net. -1 when nobody is. The lane leaves the middle's man
 # (_middle_lane_index) to the body holding the middle of our line.
 static func man_in_lane_peer(ctx: RoleContext, read: AIRushRead,
 		side: float, pickup_m: float) -> int:
@@ -149,13 +149,12 @@ static func _man_in_lane_index(ctx: RoleContext, read: AIRushRead,
 	var best_depth: float = pickup_m
 	var our_net: Vector3 = ctx.defending_goal_pos
 	var the_middles: int = _middle_lane_index(read) \
-			if side != 0.0 and AIRoleRushD.middle_held(ctx) else -1
+			if AIRoleRushD.middle_held(ctx) else -1
 	for i: int in read.attackers.size():
 		if read.attackers[i] == read.carrier_peer or i == the_middles:
 			continue
 		var lead: Vector3 = read.attacker_leads[i]
-		# Half-ice filter only when there IS a neighbour (side != 0).
-		if side != 0.0 and lead.x * side < 0.0:
+		if lead.x * side < 0.0:
 			continue  # other half of the ice — the neighbour's man
 		# Seeded at the pickup bound: a man outside my ice never wins.
 		var depth: float = lead.distance_to(our_net)

@@ -277,7 +277,9 @@ change is to **extend it up the ice**, with three transition lanes instead of fi
 areas.
 
 The threat partition doesn't die — it keeps running for DZONE. It simply stops being
-TRANS_DEFENSE's primary structure.
+TRANS_DEFENSE's primary structure. In 5v5 the lanes share one list of picks, so two of
+them never name one man (`AIRushSort`, `Scripts/domain/ai/CLAUDE.md` → "The rush is
+sorted once").
 
 ---
 

@@ -506,6 +506,12 @@ func test_d2_deep_in_his_zone_steps_up_while_the_carrier_is_far_off() -> void:
 # meant a lone second attacker on the boards read as "the mid-lane drive" and
 # pulled him off the lane the layered defense keeps him in.
 
+# The man the brain's sort hands this body (peer 1) as BACK_MID.
+func _sort_as_back_mid(ctx: RoleContext) -> void:
+	ctx.assigned_threat_peer = AIRushSort.sort({1: AIRoleSlots.Slot.BACK_MID},
+			AIRoleSlots.Slot.NONE, ctx.rush_read, ctx.strong_x, -1, {}, {}).get(1, -1)
+
+
 # D2 travels with the rush, so his post carries no ramp cushion: it is on our
 # line, and the second man is in his ice.
 func _d2_target(second_x: float) -> Vector3:
@@ -515,6 +521,7 @@ func _d2_target(second_x: float) -> Vector3:
 		[11, 1, Vector3(second_x, 0.0, 5.0), rush_vel],  # second man
 	], 10)
 	ctx.self_velocity = rush_vel
+	_sort_as_back_mid(ctx)
 	return AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID).target_position
 
 
@@ -700,6 +707,8 @@ func test_back_mid_does_not_leave_the_line_for_a_man_up_the_ice() -> void:
 	var ctx: RoleContext = _far_middle_ctx(probe_z + _past_pickup_m(_far_middle_ctx(probe_z))
 			- margin_m)
 	assert_gt(_past_pickup_m(ctx), 0.0, "precondition: the man is outside his pickup")
+	_sort_as_back_mid(ctx)
+	assert_eq(ctx.assigned_threat_peer, 11, "precondition: he is this D's man")
 	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID)
 	assert_almost_eq(OUR_NET_Z - d.target_position.z, AIRoleNeutralZone.line_depth_m(),
 			0.05, "the middle holds our line; got %s" % d.target_position)

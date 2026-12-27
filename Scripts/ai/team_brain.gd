@@ -413,16 +413,6 @@ func has_the_net(peer_id: int) -> bool:
 	return peer_id == _hybrid.net_keeper
 
 
-# The man-on-threat partition for the current tick. DZONE and TRANS_DEFENSE
-# only; every other state returns {} so no defender carries a stale assignment.
-#
-# The men are every opponent who is not already owned: while an opponent
-# CARRIES he is the puck-owner's, so he is excluded and the men are his potential
-# receivers; with the puck loose every opponent is a man, the ex-carrier
-# included. Each man's value is the raw pass-threat surface from the feed source
-# (no defenders in the view). `prev` is last tick's partition, threaded through
-# for switch hysteresis — which is also what carries a marker across a pass
-# without re-shuffling the whole coverage.
 # Whether the loose puck is our dump-in: released by one of ours from a carry
 # outside their zone, and not touched since. Classified once per release. The
 # same release made inside their zone (a pass, a shot gone wide) keeps the
@@ -439,6 +429,14 @@ func _read_dump_in(snapshot: WorldSnapshot) -> void:
 			and -signf(_own_goal_z) * _last_carry_pos.z <= GameRules.BLUE_LINE_Z
 
 
+# The man-on-threat partition for the current tick. DZONE and TRANS_DEFENSE
+# only; every other state returns {} so no defender carries a stale assignment.
+# A 5v5 rush is AIRushSort's.
+#
+# The men are every opponent not already owned: a carrier is the puck-owner's;
+# with the puck loose every opponent is a man, the ex-carrier included. Each
+# man's value is the raw pass-threat surface from the feed source (no defenders
+# in the view). `prev`, last tick's partition, damps switches.
 func _compute_threat_assignments(snapshot: WorldSnapshot,
 		prev: Dictionary) -> Dictionary[int, int]:
 	var empty: Dictionary[int, int] = {}
@@ -452,6 +450,9 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 	# We have it — this is not a coverage problem.
 	if carrier_pid != -1 and _team_id_by_peer.get(carrier_pid, -1) == team_id:
 		return empty
+	if team_size >= 5 and state == AIPossessionState.State.TRANS_DEFENSE:
+		return AIRushSort.sort(slot_assignments, _pressure_slot_override, rush_read, _strong_x,
+				snapshot.loose_puck_released_by, _ping_cover_pins, prev)
 	# The feed source: the opponent carrier, else the puck — the same resolution
 	# as AIRoleReads.resolve_defensive_play_ref, so brain and marker read one
 	# play. Do not require a live carrier: that dissolves the whole coverage for

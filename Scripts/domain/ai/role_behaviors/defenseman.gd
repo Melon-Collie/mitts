@@ -377,6 +377,29 @@ static func _decide_line_hold(ctx: RoleContext, lane_x: float,
 	return d
 
 
+# The set shape's D (`slot` BACK_STRONG / BACK_MID) keeps the line he is on while
+# their puck is still in their zone: until its carrier is inside the gap he has to
+# keep on it (AILastManDiscipline.may_hold_forward_stand) or a man of theirs is
+# behind him. Null when it is not his to hold; never a trip back up to it.
+static func hold_line_in_set_shape(ctx: RoleContext, slot: int) -> RoleDecision:
+	if ctx.team_size < 5 or not ctx.self_is_defense or ctx.team_brain == null \
+			or ctx.team_brain.man_down() \
+			or ctx.snapshot == null or ctx.snapshot.puck_state == null \
+			or _depth_inside_attacked_zone(ctx, ctx.snapshot.puck_state.position) <= 0.0 \
+			or _depth_inside_attacked_zone(ctx, ctx.self_pos) \
+					< DP_LINE_INSET_M - POINT_VACATED_SLACK_M:
+		return null
+	var lane_x: float = ctx.strong_x * (DP_STRONG_LANE_X_M \
+			if slot == AIRoleSlots.Slot.BACK_STRONG else -DP_WEAK_LANE_X_M)
+	var stand := Vector3(lane_x, 0.0,
+			-ctx.own_goal_dir * (GameRules.BLUE_LINE_Z + DP_LINE_INSET_M))
+	var was_holding: bool = ctx.prev_held_forward_stand
+	if not AILastManDiscipline.may_hold_forward_stand(ctx, was_holding, stand) \
+			or AILastManDiscipline.attackers_behind(ctx, stand, was_holding) > 0:
+		return null
+	return _decide_line_hold(ctx, lane_x, false)
+
+
 # The situational pinch: step down my wall onto their man as he plays a puck
 # between the line and the half-wall — a carrier bottled there, or a loose puck
 # we are losing up it that he will collect — to keep it in; or null to hold the
