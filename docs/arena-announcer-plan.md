@@ -16,8 +16,8 @@ PA voice is expected to be formulaic, slow, and smeared by a big room.
 
 Each sentence is built from recorded pieces:
 
-> `Blueberry GOAL!` · `Scored by,` · `number nineteen,` · `Foley.` ·
-> `Assisted by,` · `number twelve,` · `Carr.`
+> `Blueberry goal.` · `Scored by,` · `number nineteen.` ·
+> `Assisted by,` · `number twelve,` · `and,` · `number eighty-eight.`
 
 Three things keep the joins from being heard:
 
@@ -32,12 +32,11 @@ Three things keep the joins from being heard:
 
 ### Who he names
 
-- **Bots by number and name.** The bundled roster is 30 bots with 30 distinct
-  surnames, so every one can be recorded.
-- **People by number alone.** Names are free text. "Number eighty-eight" works
-  for anyone, and every number from 0 to 99 is recorded.
-- A custom bot from a host's own `user://bot_identities.json`, or an unrecorded
-  one, is called by number like a person.
+Everyone, by jersey number alone (the user's decision, 2026-12-27). People's
+names are free text and cannot be recorded; the bundled bots' could be, but
+naming only them would treat bots better than people. Every number from 0 to 99
+is recorded, so he can call anyone, a host's own bots included. Two teammates
+can wear the same number; the HUD, which shows names, settles which.
 
 If any piece of a line is missing on disk the whole line is skipped; he never
 says half a sentence. The game can therefore ship with a partial recording.
@@ -132,17 +131,17 @@ and fights already send peer ids.
 
 ### Tests
 
-Every clip a line can ask for is in the script's list; every bundled bot
-surname and every team has its clips; a line ends on a final reading and has
+Every clip a line can ask for is in the script's list; every number and
+every team has its clips; a line ends on a final reading and has
 none before its sentence ends; a missing clip drops the line; the priority
 order; and, once recorded, the longest line of each kind against its window.
 
 ## Phases
 
-1. **Pilot.** The user records the 14 pilot clips (a phone will do). Claude
+1. **Pilot.** The user records the 10 pilot clips (a phone will do). Claude
    builds the bus and an offline mix of three goals: the call over the horn and
-   cheer, then the announcement over live play. **This decides whether the idea works before 400 clips are
-   recorded.**
+   cheer, then the announcement over live play. **This decides whether the idea works before the other 350-odd clips
+   are recorded.**
 2. **Goals.** Rules, announcer, slider, slicer, peer ids on the goal, tests;
    session 1. The feature is worth shipping here.
 3. **Penalties and strength.** Session 2.

@@ -1,15 +1,15 @@
 # Arena announcer — recording script
 
-What to record for `docs/arena-announcer-plan.md`: 428 clips over four
-sessions, plus a 14-clip pilot to do first. Each session is a usable release on
+What to record for `docs/arena-announcer-plan.md`: 366 clips over four
+sessions, plus a 10-clip pilot to do first. Each session is a usable release on
 its own, so stopping after any of them is fine.
 
 | | Clips | Gives you |
 |---|---|---|
-| Pilot | 14 (re-recorded in session 1) | Proof that it works |
-| Session 1 | 292 | Every goal call |
+| Pilot | 10 (re-recorded in session 1) | Proof that it works |
+| Session 1 | 232 | Every goal call |
 | Session 2 | 56 | Penalties, power plays, penalty shots, fights |
-| Session 3 | 56 | Welcome, last minute, overtime, final score, first star |
+| Session 3 | 54 | Welcome, last minute, overtime, final score, first star |
 | Session 4 | 24 | Sponsor reads and house notices |
 
 ## The voice
@@ -45,7 +45,7 @@ need to go slower than feels natural.
 
 ## Pilot
 
-Read these 14 in the voice.
+Read these 10 in the voice.
 
 | Id | Read | How |
 |---|---|---|
@@ -59,20 +59,16 @@ Read these 14 in the voice.
 | `num_19_final` | Number nineteen. | final |
 | `num_12_held` | Number twelve, | held |
 | `num_88_final` | Number eighty-eight. | final |
-| `name_foley_held` | Foley, | held |
-| `name_foley_final` | Foley. | final |
-| `name_carr_held` | Carr, | held |
-| `name_carr_final` | Carr. | final |
 
 A goal is spoken twice: a short call in the celebration, then the full
 announcement once play has restarted. The pilot clips make:
 
 - **In the celebration:** Blueberry GOAL!
-- **Over live play:** Lemon goal. Scored by, number nineteen, Foley. Assisted
-  by, number twelve, Carr.
+- **Over live play:** Lemon goal. Scored by, number nineteen. Assisted by,
+  number twelve, and, number eighty-eight.
 - **Over live play:** Lemon goal. Scored by, number eighty-eight. Unassisted.
 
-## Session 1 — goals (292)
+## Session 1 — goals (232)
 
 ### 1A. Numbers, held (100) — `num_NN_held`
 
@@ -86,26 +82,7 @@ The same hundred again, each ending **final**.
 Read down the list rather than chanting it: picture a player for each one, or
 the pitch starts to follow a tune.
 
-### 1C. Bot names (60) — `name_<name>_held`, `name_<name>_final`
-
-Each name twice in a row: **held**, then **final**. They are your players, so
-settle how each is said before you start and stick to it. The suggestions are
-guesses from the spelling.
-
-| Name | Suggested | Name | Suggested | Name | Suggested |
-|---|---|---|---|---|---|
-| Berg | BERG | Kovac | KOH-vach | Renz | RENZ |
-| Boyd | BOYD | Krol | KROLL | Res | REZ |
-| Brandt | BRANT | Lavoie | lav-WAH | Roux | ROO |
-| Carr | CAR | Lind | LIND | Salo | SAH-lo |
-| Cobb | COB | Marsh | MARSH | Stam | STAHM |
-| Dahl | DOLL | Mauer | MOW-er | Tesar | TESS-ar |
-| Duval | doo-VAL | Nagy | NAHJ | Vasko | VASS-ko |
-| Ferro | FAIR-oh | Pohl | POLE | Vogel | VOH-gull |
-| Foley | FOH-lee | Pruitt | PROO-it | Voss | VOSS |
-| Halloran | HAL-er-an | Quill | QUILL | Rask | RASK |
-
-### 1D. Joining words (8)
+### 1C. Joining words (8)
 
 Two takes of each, not quite alike.
 
@@ -116,7 +93,7 @@ Two takes of each, not quite alike.
 | `and_01`, `_02` | and, | held |
 | `unassisted_01`, `_02` | Unassisted. | final |
 
-### 1E. Goals, flat (12) — `goal_flat_<TEAM>`
+### 1D. Goals, flat (12) — `goal_flat_<TEAM>`
 
 "Pomegranate goal." and so on, **flat**, for each team in this order. The same
 order is used for every team block below.
@@ -127,7 +104,7 @@ order is used for every team block below.
 | DRG Dragonfruit | LIM Lime | PLM Plum | WAT Watermelon |
 | COC Coconut | CHR Cherry | PCH Peach | BLK Blackberry |
 
-### 1F. Goals, big (12) — `goal_big_<TEAM>`
+### 1E. Goals, big (12) — `goal_big_<TEAM>`
 
 "Pomegranate GOAL!" and so on, **big**. Last, when the voice is warm.
 
@@ -145,10 +122,10 @@ order is used for every team block below.
 | 2E | `full_strength_<TEAM>` | Blueberry, at full strength. | final | 12 |
 | 2F | `penalty_shot_<TEAM>` | Penalty shot, Blueberry. Taking the shot, | held | 12 |
 
-Assembled: *Blueberry penalty. Number twelve, Carr. A minor penalty, for
+Assembled: *Blueberry penalty. Number twelve, a minor penalty, for
 boarding. Lemon, on the power play.*
 
-## Session 3 — the rest of the night (56)
+## Session 3 — the rest of the night (54)
 
 | Block | Id | Read | How | Clips |
 |---|---|---|---|---|
@@ -164,12 +141,8 @@ boarding. Lemon, on the power play.*
 | | `score_00` … `score_20` | Zero. One. Two. … Twenty. | final | 21 |
 | 3E | `first_star_01` | Tonight's first star. | final | 1 |
 | | `first_star_02` | And your first star of the game. | final | 1 |
-| | `name_wall_final` | Wall. | final | 1 |
-| | `name_ward_final` | Ward. | final | 1 |
-
+| | 
 Assembled: *Your final score. Blueberry, four. Lemon, two.*
-
-Wall and Ward are the two goalies, who can be a star but never score.
 
 ## Session 4 — sponsors and house notices (24)
 
