@@ -1,6 +1,6 @@
 # Highlights: saves and hits in the reels, and a game watched back afterwards
 
-Status: **phase 1 built**, the rest proposed. Five phases, each its own PR and playtest.
+Status: **phases 1 and 2 built**, the rest proposed. Five phases, each its own PR and playtest.
 How replays work today is in `Scripts/game/CLAUDE.md`; this plan says what
 changes.
 
@@ -95,13 +95,18 @@ reels and the viewer:
   and overlapping ones keep the higher ranked.
 
 The two bars are set by measuring all-bot matches at 3v3 and 5v5, aiming at about
-two saves and one or two hits a period, then by playtest.
+two saves and one or two hits a period, then by playtest. Measured over nine
+periods, before the "one play" rule: a save counts from an xG of 0.14 (2.3 a
+period at 3v3, 1.5 at 5v5), a hit from the force HitRules expects to floor a man,
+or any that did (1.2 and 1.5). `.claude/hooks/measure-highlights.sh` counts them.
 
 **The record** is a `highlight` replay event carrying its type, who, the team and
 the xG or force. The host raises it as the save or hit happens, through
 `GameManager._record_replay_audio_event`, which already puts an event in the
 host's recorder and file and mirrors it to every peer's. No new RPC. A save whose
-rebound goes in is not retracted; the "one play" rule drops it on reading.
+rebound goes in is not retracted; the "one play" rule drops it on reading. A hit
+is recorded up to 0.25 s late, once it is known whether he went down, and carries
+how long ago the contact was.
 
 **Tests.** Ranking, both bars, the overlap rules, and the event's round trip
 through a file.

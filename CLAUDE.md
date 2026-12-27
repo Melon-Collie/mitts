@@ -299,6 +299,12 @@ everybody's place, role and man (`tools/coverage_hunt_runner.gd`; logs to
 `.preview/coverage/`). Read a change against the spread between matches, and
 run the same number of minutes each side.
 
+**To see how many saves and hits a period make a highlight, measure it.**
+`.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side
+by side, headless, and prints a period's saves, checks and goals, how many of each
+clear `HighlightRules`' bars, and how many are left once a play counts once
+(`tools/highlight_hunt_runner.gd`; every one listed in `.preview/highlights/`).
+
 **To count the rushes the bots give up off a faceoff, measure them.**
 `.claude/hooks/measure-faceoff-rushes.sh [size] [trials]` whistles a draw at
 every dot in turn in an all-bot match and classes the entries of the next eight

@@ -109,6 +109,21 @@ movement-locked tick fills the file with duplicate static frames. Recording is
 one-way I/O and adjudicates nothing, which is why it can live outside the
 orchestrator that sits next to it.
 
+## Highlights
+
+A save or a hit worth showing again is a `highlight` event in every peer's
+recorder and file. `HighlightSpotter` (host) picks them off the shot and hit
+trackers by `HighlightRules`, and they travel by `_record_replay_audio_event` like
+any other event.
+
+- **The event says a play cleared its bar, not that it will be shown.** A save
+  whose rebound goes in stays recorded. Whoever builds a list of highlights makes
+  the goals ones too and passes the lot through `HighlightRules.one_a_play`.
+- **Time it by `Highlight.ts`, not the event's stamp**: a hit is recorded after
+  the wait to see whether its man went down.
+- **A goal's stretch starts where its play did** (`GoalReplayRules.clip_start_ts`),
+  so set `from_ts` from the play's events before asking for one a play.
+
 ## Replays are posed on the render clock
 
 The replay drivers sample a clip at render time and pose the actors in

@@ -349,6 +349,7 @@ var _shot_tracker: ShotOnGoalTracker = null
 # thread, while the AI worker reads through the default one.
 var _xg_query := AIShotOdds.Query.new()
 var _hit_tracker: HitTracker = null
+var _highlight_spotter: HighlightSpotter = null
 var _stick_ties: StickTieTracker = null
 var _fights: FightTracker = null
 var _penalties: PenaltyTracker = null
@@ -862,6 +863,7 @@ func _physics_process(delta: float) -> void:
 	_apply_ghost_state(delta)
 	_shot_tracker.tick(delta)
 	_hit_tracker.tick(delta)
+	_highlight_spotter.tick()
 	_stick_ties.tick(not _state_machine.is_movement_locked())
 	_fights.tick(delta, _fights_allowed(), _state_machine.current_phase)
 	if _state_machine.current_phase == GamePhase.Phase.PLAYING:
@@ -2298,6 +2300,12 @@ func _wire_subsystems() -> void:
 	_punches.punch_landed.connect(_on_punch_landed)
 	_hit_tracker.impact_landed.connect(_on_impact_landed)
 	_hit_tracker.hit_credited.connect(_on_hit_credited)
+	_highlight_spotter = HighlightSpotter.new()
+	_highlight_spotter.setup(_registry, NetworkManager.local_time,
+			func() -> Vector3: return puck.get_puck_position())
+	_shot_tracker.shot_resolved.connect(_highlight_spotter.on_shot_resolved)
+	_hit_tracker.impact_landed.connect(_highlight_spotter.on_check)
+	_highlight_spotter.spotted.connect(_on_highlight_spotted)
 	_penalties = PenaltyTracker.new()
 	_penalties.setup(_registry, _state_buffer_manager, get_puck, _holding_team)
 	_special_teams.setup(_registry)
@@ -2710,7 +2718,8 @@ func _play_pickup_sound(carrier: Skater) -> void:
 # offline file viewer) can re-fire the sound/VFX at the right virtual time.
 # Audio-only events use kind ∈ { puck_boards, puck_goal_body, puck_deflection,
 # puck_body_block, puck_strip, puck_goalie, puck_post, puck_pickup, shot };
-# body_check carries extra payload via _record_body_check_replay_event.
+# body_check carries extra payload via _record_body_check_replay_event, and
+# `highlight` (no sound) a save or hit worth showing again (_on_highlight_spotted).
 #
 # Reached from physics-tick paths, so this only stamps the raw fields into the
 # preallocated queue (allocation-free apart from any caller-built `extra`
@@ -3149,6 +3158,11 @@ func _record_body_check_replay_event(checker_peer_id: int, victim: Skater,
 		if contact != BoardCheckRules.NONE:
 			extra[ReplayCrowdTrack.BOARD_CONTACT] = [contact.x, contact.y, contact.z]
 	_record_replay_audio_event("body_check", checker_pos, force, extra)
+
+
+func _on_highlight_spotted(highlight: Highlight, pos: Vector3) -> void:
+	_record_replay_audio_event(Highlight.EVENT_KIND, pos, 0.0,
+			highlight.to_event(NetworkManager.local_time()))
 
 
 # Local peer is a spectator. Set the flag so HUD chrome can hide local-only
