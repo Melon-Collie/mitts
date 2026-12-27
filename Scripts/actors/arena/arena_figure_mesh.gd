@@ -125,12 +125,13 @@ static func head_transform(post: Vector3, yaw: float, girth: float,
 
 
 # A material for figures, with the figure's own pivots and palette written in.
-# Its `mood` stays 0 until someone writes it, so figures on a material
+# What it feels stays 0 until someone writes it, so figures on a material
 # nobody excites — and with no sway or hop rolled in INSTANCE_CUSTOM — hold still.
 static func new_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER_PATH)
-	mat.set_shader_parameter("mood", Vector2.ZERO)
+	mat.set_shader_parameter("home_feeling", Vector4.ZERO)
+	mat.set_shader_parameter("visitor_feeling", Vector4.ZERO)
 	mat.set_shader_parameter("body_top_y", BODY_TOP_Y)
 	mat.set_shader_parameter("shoulder", SHOULDER)
 	mat.set_shader_parameter("elbow", ELBOW)

@@ -454,16 +454,18 @@ func _crowd_reacts(event: Dictionary) -> void:
 		"goal":
 			bowl.goal(clampi(int(event.get("scoring_team_id", 0)), 0, 1))
 		ReplayCrowdTrack.PERIOD_END:
-			bowl.excite(ArenaCrowdReactions.PERIOD_END_EXCITEMENT)
+			bowl.horn(false, 0)
 		ReplayCrowdTrack.GAME_OVER:
 			var last: Dictionary = last_goal_before(_driver.get_events(), _driver.get_virtual_clock())
-			bowl.final_horn(int(last.get("score0", 0)) - int(last.get("score1", 0)))
+			bowl.horn(true, int(last.get("score0", 0)) - int(last.get("score1", 0)))
 		ReplayCrowdTrack.FIGHT_START:
 			bowl.watch_fight(true)
 		ReplayCrowdTrack.FIGHT_END:
 			bowl.watch_fight(false)
 		"body_check":
-			bowl.check_landed(float(event.get("speed", 0.0)))
+			var checker: PlayerRecord = _records.get(int(event.get("checker_peer_id", -1)))
+			bowl.check_landed(checker.team.team_id if checker != null and checker.team != null else -1,
+					float(event.get("speed", 0.0)))
 
 
 # The newest goal event at or before `clock`, or {} when there is none.

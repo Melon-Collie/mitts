@@ -3,10 +3,10 @@ extends Node3D
 
 # Camera flashes popping in the bowl while the crowd is at a roar — the
 # broadcast tell that something big just happened. Driven by how
-# excited the home team's fans are (ArenaCrowd.set_mood pushes it in), so
-# the bulbs need no signal wiring of their own: home goals (1.0) and
-# period/game ends (0.7) clear the threshold, the pre-game buzz (0.55) and
-# body-check rumbles (≤0.45) stay dark.
+# excited the home team's fans are (ArenaCrowd.set_feeling pushes it in), so
+# the bulbs need no signal wiring of their own: a home goal or win
+# (1.0) and a fight (0.9) clear the threshold, the pre-game buzz (0.55) and a hit's
+# roar (≤0.6) stay dark.
 #
 # A handful of pooled billboard quads, not a particle system: each flash
 # must land on an actual seated spectator, and per-flash placement is a

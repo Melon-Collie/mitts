@@ -514,10 +514,10 @@ func _stage_checks() -> void:
 	mine.controller.teleport_to(centre)
 	_hold_host_skater()
 	_trace_host()
-	GameManager.body_check_broadcast.connect(func(force: float) -> void:
+	GameManager.body_check_by_team.connect(func(_team: int, force: float) -> void:
 		_event({"ev": "check", "t": NetworkManager.local_time(), "force": force}))
 	var landed: Array[int] = [0]
-	GameManager.body_check_broadcast.connect(func(_force: float) -> void: landed[0] += 1)
+	GameManager.body_check_by_team.connect(func(_team: int, _force: float) -> void: landed[0] += 1)
 	var was_far: bool = false
 	for _i: int in _TIMEOUT_FRAMES * 4:
 		await get_tree().physics_frame
@@ -711,7 +711,7 @@ func _client(port: int) -> void:
 	NetworkManager.body_check_landed.connect(func(_h: int, _v: int, force: float, _d: Vector3) -> void:
 		_event({"ev": "check_heard", "t": _client_stamp(), "force": force}))
 	# The check's thud and burst, whichever of the two set them off.
-	GameManager.body_check_broadcast.connect(func(force: float) -> void:
+	GameManager.body_check_by_team.connect(func(_team: int, force: float) -> void:
 		_event({"ev": "check_cued", "t": _client_stamp(), "force": force}))
 	GameManager.match_pause_changed.connect(func(paused: bool) -> void:
 		_event({"ev": "paused" if paused else "resumed", "t": _client_stamp(),

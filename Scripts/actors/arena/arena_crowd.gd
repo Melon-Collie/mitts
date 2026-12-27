@@ -22,7 +22,7 @@ const _AWAY_SECTION_FILL: float = 0.7
 
 # Shared by both crowd MultiMeshes and — static — across arena instances:
 # the cached body/head meshes embed this material, so it must be the same
-# object for every bowl the process ever builds, or mood writes from a
+# object for every bowl the process ever builds, or its writes from a
 # fresh arena would land on a dead material.
 static var _crowd_material: ShaderMaterial = null
 
@@ -86,9 +86,9 @@ static func release_shared_material() -> void:
 
 # Shared material — crowd.gdshader reads the per-instance MultiMesh color for
 # albedo (its alpha flags a bare head), shades it by height on the figure, and
-# animates sway, hop and the arms from INSTANCE_CUSTOM + the mood
-# uniform. One material across every crowd MultiMesh and across rebuilds, so
-# the mood persists and a single uniform write drives the whole bowl.
+# animates sway, hop and the arms from INSTANCE_CUSTOM + the
+# feeling uniforms. One material across every crowd MultiMesh and across rebuilds, so
+# a feeling persists and a single uniform write drives the whole bowl.
 # Cull disabled like the terrace material: the figures are open where they sit
 # on the seat, and a camera below an upper-deck row sees up into them.
 static func shared_material() -> ShaderMaterial:
@@ -99,13 +99,31 @@ static func shared_material() -> ShaderMaterial:
 	return _crowd_material
 
 
-# How the home team's fans (x) and the visitors' (y) feel, -1 dejected to 1
-# celebrating. Written by the owner's reactions — this is the sink, not the
-# clock. The flashbulbs are the building's, so they pop for its own team.
-func set_mood(mood: Vector2) -> void:
-	shared_material().set_shader_parameter("mood", mood)
-	if _flashbulbs != null and is_instance_valid(_flashbulbs):
-		_flashbulbs.set_excitement(maxf(mood.x, 0.0))
+# How a side's fans take `reaction` at `level` (0..1), as crowd.gdshader's
+# feeling reads it.
+static func feeling(reaction: CrowdReactionRules.Reaction, level: float) -> Vector4:
+	match reaction:
+		CrowdReactionRules.Reaction.CHEER, CrowdReactionRules.Reaction.ROAR:
+			return Vector4(level, 0.0, 0.0, 0.0)
+		CrowdReactionRules.Reaction.GROAN:
+			return Vector4(-level, 0.0, 0.0, 0.0)
+		CrowdReactionRules.Reaction.APPLAUSE:
+			return Vector4(0.0, level, 0.0, 0.0)
+		CrowdReactionRules.Reaction.BOO:
+			return Vector4(0.0, 0.0, level, 0.0)
+		CrowdReactionRules.Reaction.OOH:
+			return Vector4(0.0, 0.0, 0.0, level)
+	return Vector4.ZERO
+
+
+# What `team_id`'s fans feel. Written by the owner's reactions — this is the
+# sink, not the clock. The flashbulbs are the building's, so they pop for its
+# own team.
+func set_feeling(team_id: int, felt: Vector4) -> void:
+	var home: bool = CrowdReactionRules.is_home(team_id)
+	shared_material().set_shader_parameter("home_feeling" if home else "visitor_feeling", felt)
+	if home and _flashbulbs != null and is_instance_valid(_flashbulbs):
+		_flashbulbs.set_excitement(maxf(felt.x, 0.0))
 
 
 # The time the sway, the hop and the pounding are at (s); the owner's clock.
