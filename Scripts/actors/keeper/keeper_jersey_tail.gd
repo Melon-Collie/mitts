@@ -51,8 +51,8 @@ var _top := PackedVector3Array()
 var _facet := PackedVector3Array()
 var _seg := PackedFloat32Array()
 var _top_from_collar_m: float
-# Each column's U round the jersey's paint (JerseyDecal), the last a turn on
-# from the first.
+# Each column's U round the jersey's paint (JerseyDecal), running on across the
+# paint's seam, so the last is a whole turn from the first.
 var _u := PackedFloat32Array()
 var _material: Material = null
 var _colliders := KeeperTailColliders.new()
@@ -84,9 +84,11 @@ func _init(material: Material) -> void:
 			_seg.append(lerpf(FRONT_LENGTH_M, BACK_LENGTH_M, back) / float(_ROWS - 1))
 	var hem_ring: PackedVector3Array = KeeperGearMeshes.jersey_ring(h, 0, 2)
 	var back_u: float = float(JerseyDecal.BACK_CENTER_X) / float(JerseyDecal.IMG_W)
-	for c: int in FLAPS:
-		_u.append(back_u + KeeperGearMeshes.round_share(hem_ring, _top[c]))
-	_u.append(_u[0] + 1.0)
+	for c: int in FLAPS + 1:
+		var u: float = back_u + KeeperGearMeshes.round_share(hem_ring, _top[c % FLAPS])
+		if c > 0:
+			u = _u[c - 1] + wrapf(u - _u[c - 1], -0.5, 0.5)
+		_u.append(u)
 	_top_from_collar_m = 2.0 * h.y
 	for r: int in _ROWS:
 		var row := PackedVector3Array()

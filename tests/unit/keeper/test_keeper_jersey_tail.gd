@@ -106,6 +106,22 @@ func test_standing_ready_and_still_it_hangs_as_built() -> void:
 	assert_lt(_sunk(), SINK_M, "out of the pants and the thigh guards")
 
 
+func test_the_paint_runs_round_him_once_without_a_jump() -> void:
+	# A column across the paint's seam that is not unwrapped squeezes the whole
+	# way round him into itself, which shows on a kit with a waved hem.
+	var uvs: PackedVector2Array = _tail().mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var widest: float = 0.0
+	var low: float = INF
+	var high: float = -INF
+	for t: int in range(0, uvs.size(), 3):
+		var us: Array[float] = [uvs[t].x, uvs[t + 1].x, uvs[t + 2].x]
+		widest = maxf(widest, us.max() - us.min())
+		low = minf(low, us.min())
+		high = maxf(high, us.max())
+	assert_lt(widest, 3.0 / KeeperJerseyTail.FLAPS, "no column takes more than its share of the paint")
+	assert_almost_eq(high - low, 1.0, 1e-4, "once round him")
+
+
 func test_through_his_moves_it_stays_out_of_what_it_drapes_over() -> void:
 	var moves: Array[Callable] = [
 		func() -> void: _motor.push_to(Vector2(1.0, -0.2)),
