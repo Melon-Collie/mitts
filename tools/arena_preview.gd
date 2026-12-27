@@ -19,7 +19,8 @@ extends SceneTree
 # come from the environment so the caller drives it without editing this file:
 # ARENA_PREVIEW_OUT (default user://arena_preview), ARENA_PREVIEW_SHOTS (comma
 # separated names from _SHOTS, default all), ARENA_PREVIEW_EXCITEMENT (the
-# crowd's 0..1 reaction, default 0), ARENA_PREVIEW_LOOK ("x,y,z": a point on
+# crowd's reaction, 1 celebrating to -1 dejected, default 0; "home,away" gives
+# each side's fans their own), ARENA_PREVIEW_LOOK ("x,y,z": a point on
 # the ice the crowd turns fully to watch, as through a fight),
 # ARENA_PREVIEW_BANG ("x,y,z,amount,startle": a body driven into the boards
 # there), ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
@@ -249,9 +250,9 @@ func _render_shots() -> void:
 			var crew: Node = rink.find_child("IceResurfacer", false, false)
 			crew.call("pose_at", 18.0, crew_at.to_float())
 			lead_machine = crew.get_child(0)
-	var excitement: String = OS.get_environment("ARENA_PREVIEW_EXCITEMENT")
-	if not excitement.is_empty():
-		ArenaCrowd.shared_material().set_shader_parameter("excitement", excitement.to_float())
+	var mood: PackedFloat64Array = OS.get_environment("ARENA_PREVIEW_EXCITEMENT").split_floats(",", false)
+	if not mood.is_empty():
+		ArenaCrowd.shared_material().set_shader_parameter("mood", Vector2(mood[0], mood[-1]))
 	var look: PackedFloat64Array = OS.get_environment("ARENA_PREVIEW_LOOK").split_floats(",")
 	if look.size() == 3:
 		ArenaCrowd.shared_material().set_shader_parameter("look_at",
@@ -363,12 +364,15 @@ const _WALL_AUDIT_SLACK: float = 0.012
 # No arm is longer than this, so nothing further inside the glass is the crowd's.
 const _WALL_AUDIT_DEPTH: float = 0.8
 const _WALL_AUDIT_CAMERA_Y: float = 6.0
-# [excitement, bang, startle, look weight] per pass.
+# [mood, bang, startle, look weight] per pass.
 const _WALL_AUDIT_STATES: Array[Vector4] = [
 	Vector4(0.0, 0.0, 0.0, 0.0),
 	Vector4(0.3, 0.0, 0.0, 0.0),
 	Vector4(0.6, 0.0, 0.0, 0.0),
 	Vector4(1.0, 0.0, 0.0, 0.0),
+	Vector4(-0.5, 0.0, 0.0, 0.0),
+	Vector4(-1.0, 0.0, 0.0, 0.0),
+	Vector4(-1.0, 0.5, 0.5, 0.0),
 	Vector4(0.0, 0.45, 0.45, 0.0),
 	Vector4(0.0, 0.45, 0.0, 0.0),
 	Vector4(0.0, 1.0, 1.0, 0.0),
@@ -405,7 +409,7 @@ func _audit_wall(stands: ArenaStands, cam: Camera3D, out_dir: String) -> void:
 		var inside: PackedInt32Array = _pixels_inside_the_glass(stands, at,
 				(await _capture()).get_size())
 		for state: Vector4 in _WALL_AUDIT_STATES:
-			mat.set_shader_parameter("excitement", state.x)
+			mat.set_shader_parameter("mood", Vector2(state.x, state.x))
 			mat.set_shader_parameter("bang_pos", at)
 			mat.set_shader_parameter("bang", state.y)
 			mat.set_shader_parameter("bang_startle", state.z)
@@ -425,7 +429,7 @@ func _audit_wall(stands: ArenaStands, cam: Camera3D, out_dir: String) -> void:
 			if dump:
 				(await _capture()).save_png("%s/wall_%s_%d.png" % [out_dir,
 						view.replace(" ", ""), _WALL_AUDIT_STATES.find(state)])
-			print("[wall] %-8s excitement %.1f bang %.2f startle %.2f look %.0f  through %5d px  deepest %.3f m  %s"
+			print("[wall] %-8s mood %.1f bang %.2f startle %.2f look %.0f  through %5d px  deepest %.3f m  %s"
 					% [view, state.x, state.y, state.z, state.w, through, deepest,
 							"OK" if through == 0 else "THROUGH THE GLASS"])
 	print("[wall] %s" % ("clear" if worst == 0 else "worst pass: %d px through" % worst))

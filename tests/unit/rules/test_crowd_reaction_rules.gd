@@ -11,6 +11,14 @@ func test_the_building_cheers_its_own_goals_and_groans_at_the_others() -> void:
 	assert_eq(CrowdReactionRules.goal(AWAY), Reaction.GROAN)
 
 
+func test_the_fans_take_sides_as_the_building_does() -> void:
+	assert_eq(CrowdReactionRules.sides(HOME), Vector2(1.0, -1.0))
+	assert_eq(CrowdReactionRules.sides(AWAY), Vector2(-1.0, 1.0))
+	assert_eq(CrowdReactionRules.final_sides(2), CrowdReactionRules.sides(HOME))
+	assert_eq(CrowdReactionRules.final_sides(-1), CrowdReactionRules.sides(AWAY))
+	assert_eq(CrowdReactionRules.final_sides(0), Vector2.ONE)
+
+
 func test_the_horn_sounds_for_home_goals_only() -> void:
 	assert_true(CrowdReactionRules.sounds_horn(HOME))
 	assert_false(CrowdReactionRules.sounds_horn(AWAY))

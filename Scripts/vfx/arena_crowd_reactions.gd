@@ -1,10 +1,10 @@
 class_name ArenaCrowdReactions
 extends Node
 
-# How the bowl reacts, and the clock it does it on: the bursts of excitement,
-# the fans at the glass, the turn to a fight, and the time the crowd shader
-# sways by. ArenaStands owns one for its lifetime and hands it each rebuild's
-# ArenaCrowd, which is only the sink these are written to.
+# How the bowl reacts, and the clock it does it on: each side's bursts of joy
+# and dejection, the fans at the glass, the turn to a fight, and the time the
+# crowd shader sways by. ArenaStands owns one for its lifetime and hands it each
+# rebuild's ArenaCrowd, which is only the sink these are written to.
 #
 # The crowd material is static (ArenaCrowd.shared_material), so a new bowl
 # writes its idle state over whatever the last scene's left there.
@@ -37,7 +37,8 @@ const _LOOK_TURN_TIME: float = 0.6
 const _CLOCK_WRAP_S: float = 3600.0
 
 var _crowd: ArenaCrowd = null
-var _excitement: float = 0.0
+# The home team's fans (x) and the visitors' (y), -1 dejected to 1 celebrating.
+var _mood: Vector2 = Vector2.ZERO
 var _excite_tween: Tween = null
 var _bang_tween: Tween = null
 var _bang_at: Vector3 = Vector3.ZERO
@@ -59,6 +60,9 @@ var _crowd_clock: float = 0.0
 # Whether a replay is on screen, and whether its frame has reached the goal.
 var _replaying: bool = false
 var _replay_after_goal: bool = false
+# The score (home, away) going into the replayed goal, which says whose it was.
+var _replay_score: Vector2i = Vector2i.ZERO
+var _home_margin: int = 0
 
 
 func _ready() -> void:
@@ -76,23 +80,33 @@ func _write_all() -> void:
 	if _crowd == null:
 		return
 	_crowd.set_clock_rate(_clock_rate)
-	_set_excitement(_excitement)
+	_set_mood(_mood)
 	_set_look_weight(_look_weight)
 	_write_bang()
 
 
-# Ramp the bowl to at least `level` (0..1), hold, then settle back to the idle
-# sway. A stronger burst always wins over a fading weaker one.
+# Ramp the whole bowl to at least `level` (0..1), hold, then settle back to the
+# idle sway.
 func excite(level: float) -> void:
-	var target: float = clampf(maxf(level, _excitement), 0.0, 1.0)
-	if target <= 0.0:
+	_burst(Vector2(level, level))
+
+
+# Each side's fans to `felt` (-1..1), held, then settled. A side already feeling
+# something stronger keeps it, whichever way it goes.
+func _burst(felt: Vector2) -> void:
+	var target := Vector2(_stronger(_mood.x, felt.x), _stronger(_mood.y, felt.y))
+	if target == Vector2.ZERO:
 		return
 	if _excite_tween != null and _excite_tween.is_valid():
 		_excite_tween.kill()
 	_excite_tween = _reaction_tween()
-	_excite_tween.tween_method(_set_excitement, _excitement, target, _EXCITE_RISE_TIME)
-	_excite_tween.tween_interval(_EXCITE_HOLD_TIME * target)
-	_excite_tween.tween_method(_set_excitement, target, 0.0, _EXCITE_DECAY_TIME)
+	_excite_tween.tween_method(_set_mood, _mood, target, _EXCITE_RISE_TIME)
+	_excite_tween.tween_interval(_EXCITE_HOLD_TIME * maxf(absf(target.x), absf(target.y)))
+	_excite_tween.tween_method(_set_mood, target, Vector2.ZERO, _EXCITE_DECAY_TIME)
+
+
+static func _stronger(current: float, felt: float) -> float:
+	return clampf(current if absf(current) > absf(felt) else felt, -1.0, 1.0)
 
 
 func _process(delta: float) -> void:
@@ -108,22 +122,38 @@ func _process(delta: float) -> void:
 			_set_look_weight(_look_weight)
 
 
-# ── Crowd excitement ─────────────────────────────────────────────────────────
+# ── Crowd mood ───────────────────────────────────────────────────────────────
 
-func _set_excitement(v: float) -> void:
-	_excitement = v
+func _set_mood(mood: Vector2) -> void:
+	_mood = mood
 	if _crowd != null:
-		_crowd.set_excitement(v)
+		_crowd.set_mood(mood)
 
 
-func on_goal_scored(_team: Variant, _scorer: String, _a1: String, _a2: String) -> void:
-	excite(GOAL_EXCITEMENT)
+func on_goal_scored(team: Variant, _scorer: String, _a1: String, _a2: String) -> void:
+	goal((team as Team).team_id if team is Team else CrowdReactionRules.HOME_TEAM)
+
+
+# A goal by `team_id`: its own fans are up, the others dejected.
+func goal(team_id: int) -> void:
+	_burst(CrowdReactionRules.sides(team_id) * GOAL_EXCITEMENT)
+
+
+# The game over on `home_margin` goals.
+func final_horn(home_margin: int) -> void:
+	_burst(CrowdReactionRules.final_sides(home_margin) * PERIOD_END_EXCITEMENT)
+
+
+func on_score_changed(home: int, away: int) -> void:
+	_home_margin = home - away
 
 
 func on_phase_changed(new_phase: int) -> void:
 	watch_fight(new_phase == GamePhase.Phase.FIGHT)
-	if new_phase == GamePhase.Phase.END_OF_PERIOD or new_phase == GamePhase.Phase.GAME_OVER:
+	if new_phase == GamePhase.Phase.END_OF_PERIOD:
 		excite(PERIOD_END_EXCITEMENT)
+	elif new_phase == GamePhase.Phase.GAME_OVER:
+		final_horn(_home_margin)
 
 
 # The gloves are off: the bowl gets up, arms raised, and turns to the fight
@@ -139,8 +169,9 @@ func watch_fight(on: bool) -> void:
 	if _excite_tween != null and _excite_tween.is_valid():
 		_excite_tween.kill()
 	_excite_tween = _reaction_tween()
-	_excite_tween.tween_method(_set_excitement, _excitement,
-			_FIGHT_EXCITEMENT if on else 0.0, _EXCITE_RISE_TIME if on else _EXCITE_DECAY_TIME)
+	_excite_tween.tween_method(_set_mood, _mood,
+			Vector2.ONE * _FIGHT_EXCITEMENT if on else Vector2.ZERO,
+			_EXCITE_RISE_TIME if on else _EXCITE_DECAY_TIME)
 	if _look_tween != null and _look_tween.is_valid():
 		_look_tween.kill()
 	_look_tween = _reaction_tween()
@@ -154,21 +185,23 @@ func _set_look_weight(w: float) -> void:
 		_crowd.set_look(_look_at, w)
 
 
-# A replay plays the crowd as it was: idle through the play it re-runs, on its
-# feet from the goal frame. The live goal's burst is still running when the
-# replay takes over, so the first frame before the goal cuts it — under the
+# A replay plays the crowd as it was: idle through the play it re-runs, taking
+# the goal as it did from the goal frame. The live goal's burst is still running
+# when the replay takes over, so the first frame before the goal cuts it — under the
 # stinger, which covers the screen when that frame is posed.
 func on_replay_frame(game_state: Dictionary, _carrier_team: int) -> void:
 	var after_goal: bool = PhaseRules.is_after_goal(
 			int(game_state.get("phase", GamePhase.Phase.PLAYING)))
+	var score := Vector2i(int(game_state.get("score0", 0)), int(game_state.get("score1", 0)))
 	if _replaying and after_goal == _replay_after_goal:
 		return
 	_replaying = true
 	_replay_after_goal = after_goal
 	if after_goal:
-		excite(GOAL_EXCITEMENT)
+		goal(CrowdReactionRules.scorer_between(_replay_score, score))
 	else:
 		_calm()
+		_replay_score = score
 
 
 func on_replay_stopped() -> void:
@@ -178,7 +211,7 @@ func on_replay_stopped() -> void:
 func _calm() -> void:
 	if _excite_tween != null and _excite_tween.is_valid():
 		_excite_tween.kill()
-	_set_excitement(0.0)
+	_set_mood(Vector2.ZERO)
 
 
 # ── The crowd's clock ────────────────────────────────────────────────────────

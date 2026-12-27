@@ -452,9 +452,12 @@ func _crowd_reacts(event: Dictionary) -> void:
 	var bowl: ArenaCrowdReactions = _stands.reactions()
 	match event.get("kind", ""):
 		"goal":
-			bowl.excite(ArenaCrowdReactions.GOAL_EXCITEMENT)
-		ReplayCrowdTrack.PERIOD_END, ReplayCrowdTrack.GAME_OVER:
+			bowl.goal(clampi(int(event.get("scoring_team_id", 0)), 0, 1))
+		ReplayCrowdTrack.PERIOD_END:
 			bowl.excite(ArenaCrowdReactions.PERIOD_END_EXCITEMENT)
+		ReplayCrowdTrack.GAME_OVER:
+			var last: Dictionary = last_goal_before(_driver.get_events(), _driver.get_virtual_clock())
+			bowl.final_horn(int(last.get("score0", 0)) - int(last.get("score1", 0)))
 		ReplayCrowdTrack.FIGHT_START:
 			bowl.watch_fight(true)
 		ReplayCrowdTrack.FIGHT_END:

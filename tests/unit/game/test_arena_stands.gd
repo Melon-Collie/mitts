@@ -372,7 +372,7 @@ func test_a_build_with_ads_off_hides_the_ribbon() -> void:
 
 
 func _shown_excitement() -> float:
-	return float(ArenaCrowd.shared_material().get_shader_parameter("excitement"))
+	return (ArenaCrowd.shared_material().get_shader_parameter("mood") as Vector2).x
 
 
 func _replay_frame(stands: ArenaStands, phase: int) -> void:

@@ -380,6 +380,8 @@ func _wire_game_signals() -> void:
 		gm.team_colors_ready.connect(setup)
 	if gm.has_signal("goal_scored"):
 		gm.goal_scored.connect(_reactions.on_goal_scored)
+	if gm.has_signal("score_changed"):
+		gm.score_changed.connect(_reactions.on_score_changed)
 	if gm.has_signal("phase_changed"):
 		gm.phase_changed.connect(_reactions.on_phase_changed)
 	for check_sig: String in ["body_check_broadcast", "replay_body_check"]:

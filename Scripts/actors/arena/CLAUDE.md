@@ -117,6 +117,24 @@ nearest back from it first (`bang_startle`). Whatever would still pass the wall
 (the turn to a fight, the sway) is laid flat on it, last. The pose is the
 shader's, so only the wall audit below can say an arm stays out of the rink.
 
+## Whose fan is whose
+
+Every fan sides with a team: the visitors' colors with the visitors, everyone
+else (plain clothes included) with the home team. `ArenaCrowd.roll_fan` decides
+it with the colors, and `paint` writes it to `INSTANCE_CUSTOM.w`, so it moves
+with the fan ratios like the paint does. `ArenaCrowdReactions` keeps one mood a
+side, -1 dejected to 1 celebrating (`CrowdReactionRules.sides`): a goal or the
+final horn lifts one side and drops the other; a fight, a hit, a period's end
+and the pregame move both. A replay reads whose goal it was off its frames'
+score.
+
+A dejected fan holds the head, buries the face in the hands, or hangs the head
+and shakes it, rolled per fan in `crowd.gdshader`. At the glass there is no room
+to slump. A far figure's arm has no elbow (`PART_FAR_ARM`), so it shortens onto
+the head: left at its length it reads as a cheer.
+`ARENA_PREVIEW_EXCITEMENT=-1,1 .claude/hooks/render-arena.sh fans,fans_above`
+draws an away goal.
+
 ## Verifying a change
 
 A geometry bug is a proportion or a placement, and a display-less test passes a
