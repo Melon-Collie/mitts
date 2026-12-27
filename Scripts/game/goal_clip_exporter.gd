@@ -4,10 +4,11 @@ extends Node
 # Owns the "save this goal as a GIF" feature end to end: when to capture, what
 # the player's press means, and handing the result to the encoder.
 #
-# Two places a goal can be saved, one capture behind both:
+# Where a goal can be saved, one capture behind all of it:
 #   - the in-game goal cinematic (GoalReplayDriver), live as it airs, and
-#   - the post-game screen, which airs a stored goal again through this node's
-#     own GoalReplayDriver (save_stored_goal) and captures that.
+#   - a stored goal aired again through this node's own GoalReplayDriver
+#     (save_stored_goal) and captured: the post-game screen's, or one the replay
+#     viewer cut from its recording (ReplayGoalSaver).
 #
 # Both are segment-shaped: a segment opens, frames accumulate for its whole
 # length, and it closes. During the live cinematic the player's press ARMS the
@@ -21,7 +22,8 @@ extends Node
 # so a save touches no RPC, needs no host, and never has to agree with anyone.
 #
 # Owned by GameManager, which forwards the player's press to request_export()
-# and the post-game screen's pick to save_stored_goal().
+# and the post-game screen's pick to save_stored_goal(); the replay viewer's
+# ReplayGoalSaver owns one of its own.
 
 enum State {
 	IDLE,      ## nothing armed; a segment may or may not be capturing
@@ -117,14 +119,15 @@ func can_save_stored() -> bool:
 			and not _stored_driver.is_active()
 
 
-# Airs `clip` (a GoalReplayStore entry) as the goal cinematic on the live
-# actors and saves it. Whatever else poses them keeps going under the incoming
-# wipe and must let go on stored_replay_taking_over. False when nothing started.
-func save_stored_goal(clip: Dictionary, codec: WorldStateCodec, registry: PlayerRegistry,
+# Airs `clip` (a GoalReplayStore entry) as the goal cinematic on the actors of
+# `records` (peer_id → PlayerRecord) and saves it. Whatever else poses them keeps
+# going under the incoming wipe and must let go on stored_replay_taking_over.
+# False when nothing started.
+func save_stored_goal(clip: Dictionary, codec: WorldStateCodec, records: Dictionary,
 		puck: Puck, goalie_controllers: Array) -> bool:
 	if not can_save_stored():
 		return false
-	_stored_driver.replay_clip(clip, codec, registry, puck, goalie_controllers)
+	_stored_driver.replay_clip(clip, codec, records, puck, goalie_controllers)
 	if not _stored_driver.is_active():
 		return false
 	_open_segment(String(clip.get("scorer_name", "")), clip)

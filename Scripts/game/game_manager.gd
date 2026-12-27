@@ -2922,7 +2922,7 @@ func save_goal_gif(index: int) -> void:
 	if index < 0 or index >= clips.size():
 		return
 	_goal_clip_exporter.save_stored_goal(
-			clips[index], _codec, _registry, puck, goalie_controllers)
+			clips[index], _codec, _registry.all(), puck, goalie_controllers)
 
 
 # ── Intermission (between-period break presentation) ─────────────────────────

@@ -1,11 +1,13 @@
 class_name GoalGifPicker
 extends MenuModal
 
-# Post-game "save a goal as a GIF": a plate per goal of the match, in scoring
-# order. Picking one hands its index up; the goal then airs again behind the
-# game-over screen while it is captured (GameManager.save_goal_gif).
+# "Save a goal as a GIF": a plate per goal of the match, in scoring order.
+# Picking one hands its index up; the goal then airs again while it is captured,
+# behind the game-over screen (GameManager.save_goal_gif) or in the replay viewer
+# (ReplayGoalSaver).
 
 signal goal_picked(index: int)
+signal closed
 
 const _WIDTH: float = 640.0
 const _CREST_PX: float = 56.0
@@ -33,13 +35,15 @@ func _init() -> void:
 
 # `clips` are GoalReplayStore entries in scoring order; a plate's index is its
 # clip's. `can_save` false lists them without letting one be picked (a save is
-# already under way). `background` is the screen this covers.
-func present(clips: Array[Dictionary], can_save: bool, background: Control) -> void:
+# already under way). `clubs` are the two sides', `hint` says what a pick does,
+# and `background` is the screen this covers.
+func present(clips: Array[Dictionary], can_save: bool, clubs: Array[int], hint: String,
+		background: Control) -> void:
 	_title.text = tr(&"GOAL_PICKER_TITLE")
-	_note.text = tr(&"GOAL_PICKER_HINT")
+	_note.text = hint
 	_plates.clear()
 	for i: int in clips.size():
-		var plate: MenuPlate = _build_plate(clips[i])
+		var plate: MenuPlate = _build_plate(clips[i], clubs)
 		if can_save:
 			plate.pressed.connect(goal_picked.emit.bind(i))
 		else:
@@ -54,7 +58,7 @@ func present(clips: Array[Dictionary], can_save: bool, background: Control) -> v
 
 
 # The period, the scorer over his helpers, and the crest of the club it counted for.
-func _build_plate(clip: Dictionary) -> MenuPlate:
+func _build_plate(clip: Dictionary, clubs: Array[int]) -> MenuPlate:
 	var scorer: String = String(clip.get("scorer_name", ""))
 	if scorer.is_empty():
 		scorer = tr(&"INTERMISSION_GOAL_TAG")
@@ -68,5 +72,12 @@ func _build_plate(clip: Dictionary) -> MenuPlate:
 	var plate := MenuPlate.new(HudChrome.period_ordinal(int(clip.get("period", 0))), scorer, line)
 	var team_id: int = int(clip.get("scoring_team_id", -1))
 	if team_id >= 0:
-		plate.add_crest(HudChrome.team_club(team_id), _CREST_PX)
+		plate.add_crest(clubs[team_id], _CREST_PX)
 	return plate
+
+
+func close() -> void:
+	var was_open: bool = visible
+	super()
+	if was_open:
+		closed.emit()

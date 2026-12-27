@@ -75,3 +75,43 @@ func test_the_way_back_opens_the_games_and_only_once() -> void:
 	assert_true(career.visible)
 	assert_eq(career.get("_active"), CareerStatsScreen.Tab.GAMES)
 	assert_eq(NetworkManager.pending_watched_replay, "")
+
+
+func _hud_saving(goals: int) -> ReplayViewerHUD:
+	var entries: Array = []
+	for i: int in goals:
+		entries.append({"kind": ReplayFileWriter.KIND_EVENT, "host_ts": float(i),
+				"payload": JSON.stringify({"kind": "goal", "scorer": "Cobb"}).to_utf8_buffer()})
+	var driver := FileReplayDriver.new()
+	add_child_autofree(driver)
+	driver.setup(WorldStateCodec.new(), {}, null, [], entries)
+	var saver := ReplayGoalSaver.new()
+	add_child_autofree(saver)
+	saver.setup(driver, WorldStateCodec.new(), {}, null, [], [{}, {}])
+	var director := CameraDirector.new()
+	add_child_autofree(director)
+	director.setup(func() -> Vector3: return Vector3.ZERO, func() -> Array[Skater]: return [])
+	var hud := ReplayViewerHUD.new()
+	add_child_autofree(hud)
+	hud.setup(driver, director, [0, 1] as Array[int], 3, func() -> Dictionary: return {},
+			func() -> Array: return [[0, 0, 0], [0, 0, 0]], saver)
+	return hud
+
+
+func test_a_replay_with_no_goals_offers_none_to_save() -> void:
+	assert_null(_hud_saving(0).get("_goal_picker"))
+
+
+func test_escape_closes_the_goals_and_not_the_viewer_under_them() -> void:
+	if not GifExporter.is_available():
+		pending("the GIF encoder is not built here")
+		return
+	_hud.queue_free()
+	await wait_process_frames(1)
+	var hud: ReplayViewerHUD = _hud_saving(2)
+	hud.call("_open_goal_picker")
+	var picker: GoalGifPicker = hud.get("_goal_picker") as GoalGifPicker
+	assert_true(picker.visible)
+	_press_escape()
+	assert_false(picker.visible)
+	assert_false((hud.get("_menu") as ReplayMenu).visible)

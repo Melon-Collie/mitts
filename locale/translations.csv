@@ -893,6 +893,10 @@ REPLAY_TIME,%s / %s,%s / %s
 REPLAY_GOAL_AT,%s   %d–%d,%s   %d–%d
 REPLAY_AT,%s  ·  %s,%s  ·  %s
 REPLAY_START_OVER,Start Over,Desde el principio
+REPLAY_GIF,GIF,GIF
+REPLAY_GIF_HINT,"The goal plays while its GIF saves, then you are back where you were.","El gol se repite mientras se guarda su GIF y luego vuelves adonde estabas."
+REPLAY_GIF_AIRING,SAVING GIF…  ·  %s TO CANCEL,GUARDANDO GIF…  ·  %s PARA CANCELAR
+REPLAY_KEY_HINT_GIF,"  ·  F save GIF","  ·  F guardar GIF"
 REPLAY_BOX_SCORE,Box Score,Estadísticas
 REPLAY_BACK_TO_REPLAYS,Back to Replays,Volver a repeticiones
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s

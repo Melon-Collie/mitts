@@ -3,7 +3,7 @@ extends CanvasLayer
 
 # The replay viewer's screen: the broadcast scorebug and goal banner as a match
 # shows them, fed from the recording, over the ReplayTransport. It owns the
-# playback keys, the ReplayMenu and the box score.
+# playback keys, the ReplayMenu, the box score and the goals to save as GIFs.
 
 # Back to the career screen's games, where the replay was opened from.
 signal replays_requested
@@ -11,6 +11,7 @@ signal replays_requested
 # Under the scorebug, clear of it.
 const _PENALTY_CARD_AT := Vector2(8.0, 96.0)
 const _GOAL_BANNER_S: float = 4.0
+const _AIRING_MARGIN_PX: float = 32.0
 
 var _driver: FileReplayDriver = null
 var _director: CameraDirector = null
@@ -31,17 +32,29 @@ var _transport: ReplayTransport = null
 var _scoreboard: Scoreboard = null
 var _menu: ReplayMenu = null
 var _bug_dialog: BugReportDialog = null
+var _saver: ReplayGoalSaver = null
+var _goal_picker: GoalGifPicker = null
+# Up while a goal airs for its GIF, when everything else is down.
+var _airing_note: PanelContainer = null
+var _airing_label: Label = null
+var _toasts: ToastStack = null
 var _score: Array[int] = [0, 0]
 var _period: int = 1
 var _clock: float = 0.0
 # Closing the menu leaves a replay that was already paused paused.
 var _was_paused_before_menu: bool = false
+# The same for the goals to save.
+var _was_paused_before_picker: bool = false
+# Whether the chrome was up as a goal started airing.
+var _chrome_before_airing: bool = true
 
 
 # `players_provider` and `period_scores_provider` feed the box score, in the
-# shapes GameManager's getters have.
+# shapes GameManager's getters have. `saver` saves the goals, if there is one.
 func setup(driver: FileReplayDriver, director: CameraDirector, clubs: Array[int],
-		num_periods: int, players_provider: Callable, period_scores_provider: Callable) -> void:
+		num_periods: int, players_provider: Callable, period_scores_provider: Callable,
+		saver: ReplayGoalSaver = null) -> void:
+	_saver = saver if saver != null and saver.is_offered() else null
 	_driver = driver
 	_director = director
 	_clubs = clubs
@@ -56,6 +69,8 @@ func setup(driver: FileReplayDriver, director: CameraDirector, clubs: Array[int]
 	_scoreboard.configure(clubs[0], clubs[1], num_periods, players_provider, period_scores_provider)
 	add_child(_scoreboard)
 	_build_menu()
+	if _saver != null:
+		_build_goal_saving()
 	_driver.game_state_changed.connect(_on_game_state_changed)
 	_driver.event_emitted.connect(_on_event)
 	_driver.seeked.connect(_drop_goal)
@@ -95,7 +110,7 @@ func _build_chrome() -> void:
 	add_child(_chyron)
 	_chyron.build(over_transport)
 
-	_transport = ReplayTransport.new(_driver, _director, _name_of)
+	_transport = ReplayTransport.new(_driver, _director, _name_of, _saver != null)
 	_transport.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_transport.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_transport.timeline().show_recording(_driver.get_start_ts(), _driver.get_duration(),
@@ -104,23 +119,49 @@ func _build_chrome() -> void:
 		over_transport.offset_bottom = -_transport.size.y)
 	_transport.menu_pressed.connect(_open_menu)
 	_transport.box_score_pressed.connect(_toggle_box_score)
+	_transport.save_goal_pressed.connect(_open_goal_picker)
 	_transport.hide_pressed.connect(_set_chrome_shown.bind(false))
 	_chrome.add_child(_transport)
 
 
 func _build_menu() -> void:
-	_menu = ReplayMenu.new()
+	_menu = ReplayMenu.new(_saver != null)
 	_menu.closed.connect(_on_menu_closed)
 	_menu.start_over_pressed.connect(func() -> void:
 		_driver.seek(_driver.get_start_ts())
 		_driver.play())
 	_menu.box_score_pressed.connect(_toggle_box_score)
+	_menu.save_goal_pressed.connect(_open_goal_picker)
 	_menu.replays_pressed.connect(replays_requested.emit)
 	_menu.free_play_pressed.connect(GameManager.return_to_free_play)
 	_menu.bug_report_requested.connect(func() -> void: _bug_dialog.open(_menu.focus_root()))
 	add_child(_menu)
 	_bug_dialog = BugReportDialog.new()
 	add_child(_bug_dialog)
+
+
+func _build_goal_saving() -> void:
+	_goal_picker = GoalGifPicker.new()
+	_goal_picker.goal_picked.connect(_on_goal_picked)
+	_goal_picker.closed.connect(_on_goal_picker_closed)
+	add_child(_goal_picker)
+	_goal_picker.layer = layer + 1
+	_airing_note = PanelContainer.new()
+	_airing_note.add_theme_stylebox_override(&"panel", MenuStyle.broadcast_panel(16, 8))
+	_airing_note.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_airing_note.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_airing_note.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_airing_note.offset_right = -_AIRING_MARGIN_PX
+	_airing_note.offset_bottom = -_AIRING_MARGIN_PX
+	_airing_note.hide()
+	add_child(_airing_note)
+	_airing_label = HudChrome.lbl("", 18, MenuStyle.BROADCAST_CREAM)
+	_airing_label.add_theme_font_override(&"font", MenuStyle.UI_FONT)
+	_airing_note.add_child(_airing_label)
+	_toasts = ToastStack.new()
+	add_child(_toasts)
+	_saver.airing_changed.connect(_on_airing_changed)
+	_saver.export_finished.connect(_on_export_finished)
 
 
 func _process(_delta: float) -> void:
@@ -177,7 +218,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _menu.visible:
+	if _menu.visible or (_goal_picker != null and _goal_picker.visible):
+		return
+	if _airing_note != null and _airing_note.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			_saver.cancel()
+			get_viewport().set_input_as_handled()
 		return
 	var handled: bool = false
 	if event.is_action_pressed(&"ui_cancel"):
@@ -222,6 +268,10 @@ func _on_key(key: InputEventKey) -> bool:
 			_driver.step_seconds(step)
 		KEY_G:
 			_transport.go_to_goal(-1 if key.shift_pressed else 1)
+		KEY_F:
+			if _saver == null:
+				return false
+			_open_goal_picker()
 		KEY_H:
 			_set_chrome_shown(not _chrome.visible)
 		KEY_COMMA, KEY_PERIOD:
@@ -285,3 +335,44 @@ func _on_menu_closed() -> void:
 	_director.set_process_unhandled_input(true)
 	if not _was_paused_before_menu:
 		_driver.play()
+
+
+# ── Saving a goal ────────────────────────────────────────────────────────────
+
+func _open_goal_picker() -> void:
+	_scoreboard.hide_board()
+	_was_paused_before_picker = _driver.is_paused()
+	_driver.pause()
+	_director.set_process_unhandled_input(false)
+	_goal_picker.present(_saver.goal_credits(), _saver.can_save(), _clubs,
+			tr(&"REPLAY_GIF_HINT"), _chrome)
+
+
+func _on_goal_picker_closed() -> void:
+	_director.set_process_unhandled_input(true)
+	if not _was_paused_before_picker:
+		_driver.play()
+
+
+func _on_goal_picked(index: int) -> void:
+	_goal_picker.close()
+	if not _saver.save(index):
+		_on_export_finished("", false)
+
+
+# The cinematic has the screen and its own cameras.
+func _on_airing_changed(airing: bool) -> void:
+	if airing:
+		_chrome_before_airing = _chrome.visible
+	_set_chrome_shown(_chrome_before_airing and not airing)
+	_director.process_mode = Node.PROCESS_MODE_DISABLED if airing else Node.PROCESS_MODE_INHERIT
+	_airing_note.visible = airing
+	_airing_label.text = tr(&"REPLAY_GIF_AIRING") % ControllerGlyphs.prompt(
+			tr(&"KEY_ESC"), "[%s]" % ControllerGlyphs.joy_label(JOY_BUTTON_B))
+
+
+func _on_export_finished(path: String, ok: bool) -> void:
+	if ok:
+		_toasts.push("%s  %s" % [tr(&"CLIP_SAVED"), path.get_file()], MenuStyle.BROADCAST_CREAM)
+	else:
+		_toasts.push(tr(&"CLIP_SAVE_FAILED"), HudChrome.WARN_AMBER)

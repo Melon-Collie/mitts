@@ -165,6 +165,22 @@ clip's time (`Skater.step_posed_state`), and the tick leaves it alone on those
 frames, so a slow motion slows it and a pause holds it.
 `test_replay_holds_a_pinned_puck.gd`.
 
+## A goal saved from the file viewer
+
+`ReplayGoalSaver` airs a recorded goal as the goal cinematic on the viewer's own
+actors, so `GoalClipExporter` can capture it, and puts the playback back.
+`ReplayFileClips` cuts the clip out of the file in the shape `GoalReplayStore`
+keeps; its goal moment is the first `GOAL_CELEBRATION` frame, because a client
+stamps the goal event off its estimate of the host's clock.
+
+- **The viewer's world was already held, and stays held.** `GoalReplayDriver.stop`
+  puts replay mode back as it found it; `ReplayLiveSimHold.release` always lets go
+  of the puck, for a match's drive, so the saver takes it back.
+- **The playback seeks to the clip's start at full cover**, before the cinematic
+  takes the actors: that is what stands up the roster of that moment.
+- **The playback is paused while the goal airs, and the world is not.** Clock,
+  sound and effects follow `ReplayGoalSaver.is_posing` over the pause.
+
 ## The goal cinematic takes the world over at full cover
 
 The incoming wipe sweeps over live play, never a frozen frame:

@@ -6,12 +6,20 @@ extends EdgeMenu
 
 signal start_over_pressed
 signal box_score_pressed
+signal save_goal_pressed
 signal replays_pressed
 signal free_play_pressed
 
 var _score: PauseScoreCard = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
+var _offers_goals: bool = false
+
+
+# `offers_goals`: there are goals here to save as GIFs.
+func _init(offers_goals: bool = false) -> void:
+	super()
+	_offers_goals = offers_goals
 
 
 func _ready() -> void:
@@ -23,6 +31,9 @@ func _ready() -> void:
 	_add_gap(6.0)
 	_add_row(tr(&"REPLAY_START_OVER"), SideMenuRow.Rank.MAIN, _leave_for.bind(start_over_pressed))
 	_add_row(tr(&"REPLAY_BOX_SCORE"), SideMenuRow.Rank.MAIN, _leave_for.bind(box_score_pressed))
+	if _offers_goals:
+		_add_row(tr(&"GAME_OVER_SAVE_GOAL"), SideMenuRow.Rank.MAIN,
+				_leave_for.bind(save_goal_pressed))
 	_add_row(tr(&"REPLAY_BACK_TO_REPLAYS"), SideMenuRow.Rank.MAIN, replays_pressed.emit)
 	_add_spacer()
 	_options_panel = _add_options()

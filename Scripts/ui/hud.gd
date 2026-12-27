@@ -1020,6 +1020,7 @@ func _on_game_over_analytics() -> void:
 # Lists the match's goals to save as GIFs, over the game-over screen.
 func _on_game_over_save_goal() -> void:
 	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif(),
+			[HudChrome.team_club(0), HudChrome.team_club(1)], tr(&"GOAL_PICKER_HINT"),
 			_game_over_popup.focus_root())
 
 

@@ -186,7 +186,8 @@ takes the scorebug off).
 `HudScorebug` (`show_clubs`, since there are no live teams) and `HudGoalChyron` from
 the recording, over the `ReplayTransport`, whose `ReplayTimeline` marks each goal with
 the scoring club's crest. Nothing on the transport takes focus: Space, the arrows and
-the pad belong to playback. Leaving goes back to where the replay was opened
+the pad belong to playback. While a goal airs to be saved (`ReplayGoalSaver`), the
+chrome is down and Escape cancels it. Leaving goes back to where the replay was opened
 (`GameManager.return_to_replays`): the career screen's games, at that game.
 
 **The side menu lights one item at a time.** `SideMenu` (free play's Escape

@@ -21,7 +21,7 @@ func test_a_picked_goal_hands_up_its_place_in_the_list() -> void:
 	var picker := GoalGifPicker.new()
 	add_child_autofree(picker)
 	watch_signals(picker)
-	picker.present(_clips(), true, null)
+	picker.present(_clips(), true, [_HOME, _AWAY], "", null)
 	assert_true(picker.visible)
 	(_plates(picker)[1] as Button).pressed.emit()
 	assert_signal_emitted_with_parameters(picker, "goal_picked", [1])
@@ -30,7 +30,7 @@ func test_a_picked_goal_hands_up_its_place_in_the_list() -> void:
 func test_no_goal_can_be_picked_while_one_is_saving() -> void:
 	var picker := GoalGifPicker.new()
 	add_child_autofree(picker)
-	picker.present(_clips(), false, null)
+	picker.present(_clips(), false, [_HOME, _AWAY], "", null)
 	assert_eq(_plates(picker).size(), 2)
 	for plate: Node in _plates(picker):
 		assert_true((plate as Button).disabled)

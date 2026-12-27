@@ -27,7 +27,7 @@ extends Node
 # Normal-play brackets are well under this (45 Hz = ~22 ms, throttled to
 # REPLAY_FILE_RATE on disk, ~44 ms; jitter adds tens of ms on top). Dead-puck
 # phases record only their first frame, so their brackets ARE gaps by design.
-const _GAP_THRESHOLD_S: float = 0.5
+const GAP_THRESHOLD_S: float = 0.5
 # Dwell scales with playback_speed (uses virtual clock, not wall time) so
 # at 4× the dwell flies by — consistent with the rest of playback where
 # speed multiplies everything.
@@ -293,6 +293,11 @@ func get_events() -> Array[Dictionary]:
 	return _events
 
 
+# A recorded goal (an entry of get_events) as a clip GoalReplayDriver can air.
+func cut_goal_clip(goal: Dictionary) -> Dictionary:
+	return ReplayFileClips.goal(_frames, _timestamps, _events, goal)
+
+
 # ── Driving ──────────────────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
@@ -326,7 +331,7 @@ func _skip_recording_gaps() -> void:
 	if idx < 0 or idx >= _frames.size() - 1:
 		return
 	var bracket_dt: float = _timestamps[idx + 1] - _timestamps[idx]
-	if bracket_dt <= _GAP_THRESHOLD_S:
+	if bracket_dt <= GAP_THRESHOLD_S:
 		return
 	# Hold the FROM frame for _GAP_DWELL_S of virtual time so the moment
 	# that triggered the gap (goal, period end) registers visually before
@@ -362,7 +367,7 @@ func _apply_current_frame(sim_delta: float) -> void:
 	# the rink in one bracket.
 	var bracket_dt: float = _cursor.bracket_dt()
 	var t: float = 0.0
-	if bracket_dt > 0.0 and bracket_dt <= _GAP_THRESHOLD_S and not _is_faceoff_reset_bracket():
+	if bracket_dt > 0.0 and bracket_dt <= GAP_THRESHOLD_S and not _is_faceoff_reset_bracket():
 		t = _cursor.alpha()
 	ReplayPlaybackEngine.apply_interpolated_snapshot(
 			_cursor.from_snap(), _cursor.to_snap(), t, bracket_dt, sim_delta,

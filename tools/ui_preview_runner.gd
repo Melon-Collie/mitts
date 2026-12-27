@@ -109,6 +109,9 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "replay_goal", "stage": _STAGE_REPLAY, "open": "_open_replay_goal"},
 	{"name": "replay_follow", "stage": _STAGE_REPLAY, "open": "_open_replay_follow"},
 	{"name": "replay_menu", "stage": _STAGE_REPLAY, "open": "_open_replay_menu"},
+	{"name": "replay_goal_picker", "stage": _STAGE_REPLAY, "open": "_open_replay_goal_picker"},
+	{"name": "replay_goal_airing", "stage": _STAGE_REPLAY, "open": "_open_replay_goal_airing"},
+	{"name": "replay_goal_saved", "stage": _STAGE_REPLAY, "open": "_open_replay_goal_saved"},
 	# Leaves the viewer, so it is last.
 	{"name": "replay_back_to_games", "stage": _STAGE_REPLAY, "open": "_open_replay_exit"},
 ]
@@ -420,7 +423,12 @@ func _overlay_open() -> bool:
 					or (_find(get_tree().current_scene, PauseMenu) as PauseMenu).visible
 		_STAGE_REPLAY:
 			var viewer: ReplayViewerHUD = _replay_hud()
-			return viewer != null and (viewer.get("_menu") as ReplayMenu).visible
+			if viewer == null:
+				return false
+			var goals: GoalGifPicker = viewer.get("_goal_picker") as GoalGifPicker
+			var airing: Control = viewer.get("_airing_note") as Control
+			return (viewer.get("_menu") as ReplayMenu).visible \
+					or (goals != null and goals.visible) or (airing != null and airing.visible)
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -563,7 +571,8 @@ func _open_goal_picker() -> void:
 		{"period": 2, "scorer_name": "Player", "scoring_team_id": 0},
 		{"period": 3, "scorer_name": "Vasko", "scoring_team_id": 1, "assist1_name": "Ferro"},
 	]
-	picker.present(clips, true, popup.focus_root())
+	picker.present(clips, true, [HudChrome.team_club(0), HudChrome.team_club(1)],
+			tr(&"GOAL_PICKER_HINT"), popup.focus_root())
 
 
 # The game-over screen after Hide UI. Follows game_over_match, which put the screen up.
@@ -656,6 +665,45 @@ func _open_replay_follow() -> void:
 
 func _open_replay_menu() -> void:
 	_invoke(_replay_hud(), "_open_menu")
+
+
+# The replay shots of a goal's GIF need the native encoder (native/README.md).
+func _open_replay_goal_picker() -> void:
+	if not GifExporter.is_available():
+		_fail("no GIF encoder built, so the viewer offers no goal to save")
+		return
+	_invoke(_replay_hud(), "_open_goal_picker")
+
+
+# Partway into the cinematic of the recording's last goal. The recording made
+# here is too sparse to air one from: a match runs at a frame a second.
+func _open_replay_goal_airing() -> void:
+	_open_replay_goal_picker()
+	var picker: GoalGifPicker = _replay_hud().get("_goal_picker") as GoalGifPicker
+	if picker == null:
+		return
+	picker.goal_picked.emit((picker.get("_plates") as MenuPlateList).get_child_count() - 1)
+	if not _goal_airing():
+		_fail("the goal would not air; give UI_PREVIEW_REPLAY a replay recorded at full rate")
+		return
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+func _goal_airing() -> bool:
+	var note: Control = _replay_hud().get("_airing_note") as Control
+	return note != null and note.visible
+
+
+# The same goal aired to its end, its GIF written and the playback back.
+func _open_replay_goal_saved() -> void:
+	await _open_replay_goal_airing()
+	if not _goal_airing():
+		return
+	var saver: ReplayGoalSaver = _replay_hud().get("_saver") as ReplayGoalSaver
+	var result: Array = await saver.export_finished
+	print("[ui-preview] goal saved: %s" % ProjectSettings.globalize_path(str(result[0])))
+	if not bool(result[1]):
+		_fail("the goal's GIF did not save")
 
 
 # Back to Replays: the career screen, on the game just watched.

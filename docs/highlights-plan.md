@@ -1,6 +1,6 @@
 # Highlights: saves and hits in the reels, and a game watched back afterwards
 
-Status: **proposed**, nothing built. Five phases, each its own PR and playtest.
+Status: **phase 1 built**, the rest proposed. Five phases, each its own PR and playtest.
 How replays work today is in `Scripts/game/CLAUDE.md`; this plan says what
 changes.
 
@@ -68,7 +68,7 @@ three places:
 - `stop()` turns replay mode off. The viewer lives in replay mode, so the driver
   must put back what it found.
 - `ReplayLiveSimHold.release` clears the puck's hold. The viewer's puck is always
-  held, so this too must restore what it found, as it does for the goalies.
+  held, so the viewer's side (`ReplayGoalSaver`) takes the hold back.
 
 The viewer pauses `FileReplayDriver` and seeks it to the clip first, which
 rebuilds the roster as it stood at that goal, then seeks back afterwards.
