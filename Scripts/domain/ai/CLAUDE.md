@@ -383,6 +383,14 @@ which decides the rest state. Raced up to the post, he has the most momentum to
 brake out, and the carrier went to the slower man in the middle while he
 drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
 
+- **In 5v5 the D keep the line they are on until something takes it off them.**
+  Whether F1 can pressure the puck picks the shape; it does not send the D home.
+  A D already on their line holds it in his lane, keep-ins included, while the
+  puck is in their zone (`AIRoleDefenseman.hold_line_in_set_shape`), and starts
+  the jobs below once the carrier is inside the gap he has to keep on him or a
+  man of theirs is behind him: any man, though a forward of ours is home, since
+  the stretch pass is what this shape is for. Never a trip back up to the line,
+  and never a man down.
 - `BACK_STRONG` owns the carrier — in 5v5, unless the brain names `BACK_MID`
   (`AIRoleSlots.owns_back_line_carrier`, `AIRoleSlots.back_line_owner`).
   A carrier in a lane, his lead outside both D, is the D's on that side

@@ -814,6 +814,61 @@ func test_no_point_pinch_he_cannot_get_on_before_the_play() -> void:
 	assert_false(d.pressures_puck, "too far to pressure the pickup")
 
 
+# ── The set shape's D on their line ──────────────────────────────────────────
+
+class ManDown extends TeamStrategyView:
+	func man_down() -> bool:
+		return true
+
+
+# Our D at `self_pos`, their carrier behind his net moving at `carrier_vel`, and
+# `others` of theirs.
+func _set_shape_ctx(self_pos: Vector3, others: Array = [],
+		carrier_pos: Vector3 = Vector3(3.0, 0.0, -28.0),
+		carrier_vel: Vector3 = Vector3.ZERO) -> RoleContext:
+	var ctx: RoleContext = _make_ctx(self_pos,
+			[[10, 1, carrier_pos, carrier_vel]] + others, 10)
+	ctx.team_brain = TeamStrategyView.new()
+	return ctx
+
+
+const ON_THE_LINE := Vector3(6.0, 0.0, -(GameRules.BLUE_LINE_Z + 1.0))
+
+
+func test_the_set_shapes_d_keep_the_line_while_nothing_takes_it_off_them() -> void:
+	for slot: int in [AIRoleSlots.Slot.BACK_STRONG, AIRoleSlots.Slot.BACK_MID]:
+		var d: RoleDecision = AIRoleRushD.decide(_set_shape_ctx(ON_THE_LINE), slot)
+		assert_almost_eq(d.target_position.z, ON_THE_LINE.z, 0.01)
+		assert_eq(signf(d.target_position.x),
+				1.0 if slot == AIRoleSlots.Slot.BACK_STRONG else -1.0, "his own side of it")
+
+
+func test_a_carrier_inside_their_gap_or_a_man_behind_takes_it_off_them() -> void:
+	var slot: int = AIRoleSlots.Slot.BACK_STRONG
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE, [],
+			Vector3(5.0, 0.0, -13.0), Vector3(0.0, 0.0, 8.0)), slot))
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE,
+			[[11, 1, Vector3(-9.0, 0.0, 2.0)]]), slot))
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE,
+			[[11, 1, Vector3(-9.0, 0.0, 2.0)],
+			[2, TEAM_ID, Vector3(0.0, 0.0, 20.0)]]), slot),
+			"a stretch man too, whoever of ours is home")
+
+
+func test_the_line_is_kept_not_retaken_and_never_a_man_down() -> void:
+	var slot: int = AIRoleSlots.Slot.BACK_STRONG
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(
+			_set_shape_ctx(Vector3(6.0, 0.0, 0.0)), slot), "already backed off it")
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE, [],
+			Vector3(3.0, 0.0, -5.0)), slot), "the puck is out")
+	var down: RoleContext = _set_shape_ctx(ON_THE_LINE)
+	down.team_brain = ManDown.new()
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(down, slot))
+	var forward: RoleContext = _set_shape_ctx(ON_THE_LINE)
+	forward.self_is_defense = false
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(forward, slot))
+
+
 # ── A live draw ──────────────────────────────────────────────────────────────
 
 class LiveDraw extends TeamStrategyView:

@@ -57,6 +57,9 @@ static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 	var going_home: RoleDecision = AIBackLineStands.start_home(ctx)
 	if going_home != null:
 		return going_home
+	var on_their_line: RoleDecision = AIRoleDefenseman.hold_line_in_set_shape(ctx, slot)
+	if on_their_line != null:
+		return on_their_line
 	var bracket: float = AIBackLineStands.bracket_side(ctx, slot)
 	var owner: bool = AIRoleSlots.owns_back_line_carrier(ctx.team_brain, slot)
 	var squeeze: RoleDecision = AIWallSqueeze.decide_back_line(ctx, owner and bracket == 0.0)
