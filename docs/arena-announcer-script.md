@@ -141,7 +141,7 @@ boarding. Lemon, on the power play.*
 | | `score_00` … `score_20` | Zero. One. Two. … Twenty. | final | 21 |
 | 3E | `first_star_01` | Tonight's first star. | final | 1 |
 | | `first_star_02` | And your first star of the game. | final | 1 |
-| | 
+
 Assembled: *Your final score. Blueberry, four. Lemon, two.*
 
 ## Session 4 — sponsors and house notices (24)
