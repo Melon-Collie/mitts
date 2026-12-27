@@ -4,6 +4,9 @@ class_name CrowdReactionRules
 ## is the home team's with a pocket of travelling fans: it roars for one side,
 ## groans for the other, and carries the last few minutes with it as a mood.
 ##
+## The sound asks for the home team's side of it. The fans on screen ask for both:
+## the visitors' is the same rule with the other team's id.
+##
 ## Stateless and engine-free: the caller owns the mood and the clock.
 
 enum Reaction { NONE, CHEER, GROAN, OOH, ROAR, BOO, APPLAUSE }
@@ -81,6 +84,11 @@ static func sounds_horn(scoring_team: int) -> bool:
 
 static func goal(scoring_team: int) -> Reaction:
 	return Reaction.CHEER if is_home(scoring_team) else Reaction.GROAN
+
+
+# Whose goal took the score (home, away) from `before` to `after`.
+static func scorer_between(before: Vector2i, after: Vector2i) -> int:
+	return 1 - HOME_TEAM if after.y > before.y else HOME_TEAM
 
 
 # The shot's speed as a share of a save's range; 0 for a touch nobody rises for.

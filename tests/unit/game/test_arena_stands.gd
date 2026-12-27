@@ -372,7 +372,7 @@ func test_a_build_with_ads_off_hides_the_ribbon() -> void:
 
 
 func _shown_excitement() -> float:
-	return float(ArenaCrowd.shared_material().get_shader_parameter("excitement"))
+	return (ArenaCrowd.shared_material().get_shader_parameter("home_feeling") as Vector4).x
 
 
 func _replay_frame(stands: ArenaStands, phase: int) -> void:
@@ -409,10 +409,10 @@ func test_the_next_clip_of_a_reel_starts_idle_again() -> void:
 	assert_eq(_shown_excitement(), 0.0)
 
 
-func test_a_replayed_hit_rumbles_the_crowd() -> void:
+func test_a_replayed_home_hit_brings_the_crowd_up() -> void:
 	var stands: ArenaStands = _make_stands(3, 2)
 	_replay_frame(stands, GamePhase.Phase.PLAYING)
-	GameManager.replay_body_check.emit(1000.0)
+	GameManager.replay_body_check.emit(0, 5000.0)
 	await wait_seconds(0.3)
 	assert_gt(_shown_excitement(), 0.0)
 

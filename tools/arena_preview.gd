@@ -18,8 +18,10 @@ extends SceneTree
 # llvmpipe is far slower and forward+ needs it. Shot list and output directory
 # come from the environment so the caller drives it without editing this file:
 # ARENA_PREVIEW_OUT (default user://arena_preview), ARENA_PREVIEW_SHOTS (comma
-# separated names from _SHOTS, default all), ARENA_PREVIEW_EXCITEMENT (the
-# crowd's 0..1 reaction, default 0), ARENA_PREVIEW_LOOK ("x,y,z": a point on
+# separated names from _SHOTS, default all), ARENA_PREVIEW_EXCITEMENT (how
+# far up the whole crowd is, 0..1, default 0), ARENA_PREVIEW_REACTION
+# ("APPLAUSE,OOH": a CrowdReactionRules.Reaction for the home team's fans and one
+# for the visitors', at full), ARENA_PREVIEW_LOOK ("x,y,z": a point on
 # the ice the crowd turns fully to watch, as through a fight),
 # ARENA_PREVIEW_BANG ("x,y,z,amount,startle": a body driven into the boards
 # there), ARENA_PREVIEW_RINK (anything: the real boards, glass and goals in
@@ -251,7 +253,11 @@ func _render_shots() -> void:
 			lead_machine = crew.get_child(0)
 	var excitement: String = OS.get_environment("ARENA_PREVIEW_EXCITEMENT")
 	if not excitement.is_empty():
-		ArenaCrowd.shared_material().set_shader_parameter("excitement", excitement.to_float())
+		_feel(Vector4(excitement.to_float(), 0.0, 0.0, 0.0), Vector4(excitement.to_float(), 0.0, 0.0, 0.0))
+	var felt: PackedStringArray = OS.get_environment("ARENA_PREVIEW_REACTION").split(",", false)
+	if not felt.is_empty():
+		_feel(ArenaCrowd.feeling(CrowdReactionRules.Reaction[felt[0]], 1.0),
+				ArenaCrowd.feeling(CrowdReactionRules.Reaction[felt[-1]], 1.0))
 	var look: PackedFloat64Array = OS.get_environment("ARENA_PREVIEW_LOOK").split_floats(",")
 	if look.size() == 3:
 		ArenaCrowd.shared_material().set_shader_parameter("look_at",
@@ -299,6 +305,11 @@ func _render_shots() -> void:
 		print("[arena_preview] %s -> %s" % [name, ProjectSettings.globalize_path(path)])
 
 	quit()
+
+
+func _feel(home: Vector4, visitors: Vector4) -> void:
+	ArenaCrowd.shared_material().set_shader_parameter("home_feeling", home)
+	ArenaCrowd.shared_material().set_shader_parameter("visitor_feeling", visitors)
 
 
 # Draw the current camera and read the frame back. Two frames because the first
@@ -363,12 +374,20 @@ const _WALL_AUDIT_SLACK: float = 0.012
 # No arm is longer than this, so nothing further inside the glass is the crowd's.
 const _WALL_AUDIT_DEPTH: float = 0.8
 const _WALL_AUDIT_CAMERA_Y: float = 6.0
+# The reactions the crowd has besides the cheer and the dejection the states
+# below hold, each audited at full on a quiet bowl.
+const _WALL_AUDIT_FEELINGS: Array[Vector4] = [
+	Vector4(0.0, 1.0, 0.0, 0.0), Vector4(0.0, 0.0, 1.0, 0.0), Vector4(0.0, 0.0, 0.0, 1.0),
+]
 # [excitement, bang, startle, look weight] per pass.
 const _WALL_AUDIT_STATES: Array[Vector4] = [
 	Vector4(0.0, 0.0, 0.0, 0.0),
 	Vector4(0.3, 0.0, 0.0, 0.0),
 	Vector4(0.6, 0.0, 0.0, 0.0),
 	Vector4(1.0, 0.0, 0.0, 0.0),
+	Vector4(-0.5, 0.0, 0.0, 0.0),
+	Vector4(-1.0, 0.0, 0.0, 0.0),
+	Vector4(-1.0, 0.5, 0.5, 0.0),
 	Vector4(0.0, 0.45, 0.45, 0.0),
 	Vector4(0.0, 0.45, 0.0, 0.0),
 	Vector4(0.0, 1.0, 1.0, 0.0),
@@ -404,8 +423,15 @@ func _audit_wall(stands: ArenaStands, cam: Camera3D, out_dir: String) -> void:
 		cam.look_at(at, Vector3.FORWARD)
 		var inside: PackedInt32Array = _pixels_inside_the_glass(stands, at,
 				(await _capture()).get_size())
-		for state: Vector4 in _WALL_AUDIT_STATES:
-			mat.set_shader_parameter("excitement", state.x)
+		for pass_i: int in _WALL_AUDIT_STATES.size() + _WALL_AUDIT_FEELINGS.size():
+			var state := Vector4.ZERO
+			var felt: Vector4
+			if pass_i < _WALL_AUDIT_STATES.size():
+				state = _WALL_AUDIT_STATES[pass_i]
+				felt = Vector4(state.x, 0.0, 0.0, 0.0)
+			else:
+				felt = _WALL_AUDIT_FEELINGS[pass_i - _WALL_AUDIT_STATES.size()]
+			_feel(felt, felt)
 			mat.set_shader_parameter("bang_pos", at)
 			mat.set_shader_parameter("bang", state.y)
 			mat.set_shader_parameter("bang_startle", state.z)
@@ -424,9 +450,9 @@ func _audit_wall(stands: ArenaStands, cam: Camera3D, out_dir: String) -> void:
 			worst = maxi(worst, through)
 			if dump:
 				(await _capture()).save_png("%s/wall_%s_%d.png" % [out_dir,
-						view.replace(" ", ""), _WALL_AUDIT_STATES.find(state)])
-			print("[wall] %-8s excitement %.1f bang %.2f startle %.2f look %.0f  through %5d px  deepest %.3f m  %s"
-					% [view, state.x, state.y, state.z, state.w, through, deepest,
+						view.replace(" ", ""), pass_i])
+			print("[wall] %-8s felt %s bang %.2f startle %.2f look %.0f  through %5d px  deepest %.3f m  %s"
+					% [view, felt, state.y, state.z, state.w, through, deepest,
 							"OK" if through == 0 else "THROUGH THE GLASS"])
 	print("[wall] %s" % ("clear" if worst == 0 else "worst pass: %d px through" % worst))
 

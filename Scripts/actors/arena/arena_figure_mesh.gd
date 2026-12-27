@@ -23,6 +23,7 @@ const PART_FOREARM: float = 2.0
 const PART_LEG: float = 3.0
 const PART_SHOE: float = 4.0
 const PART_HEAD: float = 5.0
+const PART_FAR_ARM: float = 6.0
 
 # Where the torso ends and, a neck's gap above it, the head begins.
 const BODY_TOP_Y: float = 0.452
@@ -36,6 +37,11 @@ const TRUNK_TURN_MAX: float = 0.5
 # How far a fan at the glass leans back from a body landing on it
 # (crowd.gdshader's startle), radians about the hips.
 const STARTLE_LEAN: float = 0.24
+# The most a dejected fan bows the head, about NECK, and slumps forward about
+# the hips (crowd.gdshader), radians.
+const BOW_MAX: float = 0.5
+const SLUMP_MAX: float = 0.38
+const NECK: Vector3 = Vector3(0.0, BODY_TOP_Y, 0.010)
 
 # ── Stature ──────────────────────────────────────────────────────────────────
 # One unscaled figure stands 0.692 m from the tread to the crown of its head.
@@ -119,12 +125,13 @@ static func head_transform(post: Vector3, yaw: float, girth: float,
 
 
 # A material for figures, with the figure's own pivots and palette written in.
-# Its `excitement` stays 0 until someone writes it, so figures on a material
+# What it feels stays 0 until someone writes it, so figures on a material
 # nobody excites — and with no sway or hop rolled in INSTANCE_CUSTOM — hold still.
 static func new_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER_PATH)
-	mat.set_shader_parameter("excitement", 0.0)
+	mat.set_shader_parameter("home_feeling", Vector4.ZERO)
+	mat.set_shader_parameter("visitor_feeling", Vector4.ZERO)
 	mat.set_shader_parameter("body_top_y", BODY_TOP_Y)
 	mat.set_shader_parameter("shoulder", SHOULDER)
 	mat.set_shader_parameter("elbow", ELBOW)
@@ -132,6 +139,9 @@ static func new_material() -> ShaderMaterial:
 	mat.set_shader_parameter("elbow_unbend", elbow_unbend())
 	mat.set_shader_parameter("hip", HIP)
 	mat.set_shader_parameter("startle_lean", STARTLE_LEAN)
+	mat.set_shader_parameter("neck", NECK)
+	mat.set_shader_parameter("bow_max", BOW_MAX)
+	mat.set_shader_parameter("slump_max", SLUMP_MAX)
 	mat.set_shader_parameter("head_turn_max", HEAD_TURN_MAX)
 	mat.set_shader_parameter("trunk_turn_max", TRUNK_TURN_MAX)
 	var skin: PackedVector3Array = PackedVector3Array()
@@ -253,7 +263,7 @@ static func far_body_mesh(surface_material: Material = null) -> ArrayMesh:
 	ArenaMeshEmit.loft(st, _hexagons(_FAR_TORSO), PART_BODY, false, true)
 	for m: Vector3 in _SIDES:
 		ArenaMeshEmit.beam(st, SHOULDER * m, HAND * m, UPPER_ARM_THICKNESS,
-				UPPER_ARM_THICKNESS, Vector3.UP, PART_UPPER_ARM, false, true)
+				UPPER_ARM_THICKNESS, Vector3.UP, PART_FAR_ARM, false, true)
 	ArenaMeshEmit.beam(st, Vector3(0.0, HIP.y, HIP.z), Vector3(0.0, KNEE.y, KNEE.z),
 			(KNEE.x + THIGH_THICKNESS * 0.5) * 2.0, THIGH_THICKNESS, Vector3.RIGHT,
 			PART_LEG, false, true)
@@ -282,7 +292,9 @@ static func elbow_unbend() -> float:
 # the vertical axis by no more than their limits, so each point is swept along
 # that arc, and an arm's sphere with its shoulder. A startled trunk leans back
 # about the hips, which moves a point no further back, up or down than the
-# lean's sine times how far it stands above, in front of or behind them.
+# lean's sine times how far it stands above, in front of or behind them; a
+# dejected one slumps forward the same way. A bowed head stays inside the arms'
+# spheres.
 static func crowd_pose_bounds() -> AABB:
 	if _pose_bounds.has_volume():
 		return _pose_bounds
@@ -299,7 +311,7 @@ static func crowd_pose_bounds() -> AABB:
 			var v: Vector3 = verts[i]
 			var m := Vector3(signf(v.x), 1.0, 1.0)
 			match uvs[i].x:
-				PART_UPPER_ARM:
+				PART_UPPER_ARM, PART_FAR_ARM:
 					reach = maxf(reach, v.distance_to(SHOULDER * m))
 				PART_FOREARM:
 					reach = maxf(reach,
@@ -316,6 +328,10 @@ static func crowd_pose_bounds() -> AABB:
 	bounds = bounds.expand(bounds.end + Vector3(0.0, (HIP.z - bounds.position.z) * lean,
 			(bounds.end.y - HIP.y) * lean))
 	bounds = bounds.expand(bounds.position - Vector3.UP * (bounds.end.z - HIP.z) * lean)
+	var slump: float = sin(SLUMP_MAX)
+	bounds = bounds.expand(bounds.end + Vector3.UP * (bounds.end.z - HIP.z) * slump)
+	bounds = bounds.expand(bounds.position - Vector3(0.0, (HIP.z - bounds.position.z) * slump,
+			(bounds.end.y - HIP.y) * slump))
 	_pose_bounds = bounds
 	return bounds
 

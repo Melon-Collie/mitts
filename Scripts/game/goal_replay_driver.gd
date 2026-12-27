@@ -50,9 +50,9 @@ signal replay_stopped
 # at that instant (clock, score, phase) and the team carrying the puck (-1 loose),
 # so the board and the crowd can play the moment as it was.
 signal replay_frame_changed(game_state: Dictionary, carrier_team: int)
-# A recorded body check the replay re-fires, with the live broadcast's force, so
-# the crowd rises to it as it did live.
-signal body_check_replayed(force: float)
+# A recorded body check the replay re-fires, with the live one's hitter and force,
+# so the crowd takes it as it did live.
+signal body_check_replayed(hitter_team_id: int, force: float)
 # A replayed body into the boards, a check's or his own crash, at its contact.
 signal boards_check_replayed(contact: Vector3, force: float)
 
@@ -393,7 +393,9 @@ func _dispatch_due_events() -> void:
 		var event: Dictionary = _events[_next_event_idx].event
 		ReplayEventReplayer.dispatch(event, _registry)
 		if event.get("kind", "") == "body_check":
-			body_check_replayed.emit(float(event.get("speed", 0.0)))
+			body_check_replayed.emit(
+					_registry.resolve_team_id_for_peer(int(event.get("checker_peer_id", -1))),
+					float(event.get("speed", 0.0)))
 		var contact: Vector3 = ReplayEventReplayer.board_contact(event, _registry.all())
 		if contact != BoardCheckRules.NONE:
 			boards_check_replayed.emit(contact, float(event.get("speed", 0.0)))

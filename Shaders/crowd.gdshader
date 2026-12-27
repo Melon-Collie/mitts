@@ -1,12 +1,13 @@
 // Spectator crowd animation and shading. Both crowd MultiMeshes (bodies +
-// heads) share one material with this shader, so the whole bowl animates off a
-// single `excitement` uniform and one clock write a frame.
+// heads) share one material with this shader, so the whole bowl animates off
+// what each side's fans feel and one clock write a frame.
 //
-// Per-instance INSTANCE_CUSTOM (set once at build time in ArenaCrowd):
+// Per-instance INSTANCE_CUSTOM (written by ArenaCrowd as it paints them):
 //   .x = phase (0..1)      — de-syncs motion between neighbours, and seeds the
 //                            per-person shade and hair rolls below
 //   .y = sway amplitude    — how much this fan rocks side to side
 //   .z = hop amplitude     — how hard this fan jumps when excited
+//   .w = side              — 0 the home team's fan, 1 the visitors'
 // Per-instance COLOR: the paint, with alpha 0 marking a bare head (skin, no hat
 // or hair colour of its own) for the hair pass.
 //
@@ -15,9 +16,9 @@
 // move as one person even though they're separate draw calls.
 //
 // The figure (ArenaFigureMesh) tags each vertex's part in UV.x: 0 torso, 1
-// upper arm, 2 forearm, 3 leg, 4 shoe, 5 head. The arms are posed here, rigidly
+// upper arm, 2 forearm, 3 leg, 4 shoe, 5 head, 6 a far figure's one-piece arm. The arms are posed here, rigidly
 // about the shoulder and elbow pivots, and the trunk leans back about the hips
-// when startled — the cull bounds rely on nothing else moving them
+// when startled, forward when dejected, the head bowed on it — the cull bounds rely on nothing else moving them
 // (ArenaFigureMesh.crowd_pose_bounds). The rinkside staff use this shader too,
 // on a material nobody excites, with no wall written and no sway or hop rolled.
 shader_type spatial;
@@ -29,8 +30,11 @@ render_mode cull_disabled;
 uniform float engine_time = 1.0;
 uniform float clock = 0.0;
 
-// 0 = idle murmur sway, 1 = goal celebration. Tweened by ArenaStands.
-uniform float excitement : hint_range(0.0, 1.0) = 0.0;
+// What each side's fans feel, all 0 an idle murmur sway: x 1 celebrating a goal
+// to -1 dejected at one, y applauding, z booing, w the "ohh" at a near thing.
+// Written by ArenaCrowd.feeling, tweened by ArenaCrowdReactions.
+uniform vec4 home_feeling = vec4(0.0);
+uniform vec4 visitor_feeling = vec4(0.0);
 // Where the seated torso ends, written from ArenaFigureMesh.
 uniform float body_top_y;
 // The right arm's joints (the left mirrors them in X), and the turn at the
@@ -42,6 +46,11 @@ uniform float elbow_unbend;
 // The hips a startled trunk leans back about, and how far (radians).
 uniform vec3 hip;
 uniform float startle_lean;
+// Where a dejected head bows about, and the most it bows and the trunk under it
+// slumps forward about the hips (radians).
+uniform vec3 neck;
+uniform float bow_max;
+uniform float slump_max;
 // ArenaFigureMesh's bare-skin tones: the face under a cap or hair paint.
 uniform vec3 skin_tones[5];
 // Something on the ice to watch (a fight), in world space, and how far the bowl
@@ -117,6 +126,51 @@ const float CHEER_SHARE = 0.7;
 const float ARM_RAISE = 2.75;
 const float ARM_SPREAD = 0.35;
 const float ARM_PUMP = 0.22;
+// A dejected fan does one of three things, by share: holds the head in both
+// hands, buries the face in them, or (the rest) hangs the head and shakes it.
+const float HOLD_HEAD_SHARE = 0.38;
+const float BURY_FACE_SHARE = 0.34;
+// Each sinks into it from a level of their own, up to GLOOM_LATEST, over GLOOM_RAMP.
+const float GLOOM_LATEST = 0.4;
+const float GLOOM_RAMP = 0.5;
+// What each does with the bow and the slump, as shares of the most.
+const float HOLD_BOW = 0.3;
+const float HANG_BOW = 0.85;
+const float HANG_SLUMP = 0.4;
+// Where the palms go, on the upright head (y, z): over the crown, and the face.
+const vec2 CROWN_PALM = vec2(0.69, -0.03);
+const vec2 FACE_PALM = vec2(0.565, -0.135);
+// The arm's turn about the vertical through the shoulder: elbows out with the
+// hands on the crown, hands in with them on the face (radians).
+const float CROWN_ELBOWS_OUT = 0.6;
+const float FACE_HANDS_IN = 0.24;
+// And the tilt across the shoulders that brings the palms in onto the crown.
+const float CROWN_HANDS_IN = 0.24;
+// The slow shake of a hung head: how far each way (radians) and how fast.
+const float SHAKE_TURN = 0.4;
+const float SHAKE_RATE = 3.6;
+// Fans join the applause, the boos and the "ohh" one by one as it builds, up to
+// JOIN_LATEST, so a small moment draws a scatter of them.
+const float JOIN_LATEST = 0.7;
+const float JOIN_RAMP = 0.2;
+// The clap, held up under the chin: the hands' turn in about the shoulders apart
+// and together, and how many hops' beats it runs at.
+const vec2 CLAP_PALM = vec2(0.50, -0.205);
+const float CLAP_OPEN = -0.25;
+const float CLAP_SHUT = 0.32;
+const float CLAP_RATE = 1.8;
+// A booing fan cups the hands to the mouth and leans into it, or (this share)
+// swats one arm at the ice: how far up, how far it swings and how fast.
+const float SWAT_SHARE = 0.45;
+const vec2 MOUTH_PALM = vec2(0.525, -0.165);
+const float BOO_SLUMP = 0.4;
+const float SWAT_RAISE = 1.9;
+const float SWAT_SWING = 0.5;
+const float SWAT_RATE = 7.0;
+// At a near thing half grab the head and the rest rock back in the seat, by
+// this share of a startle's lean.
+const float GASP_HOLD_SHARE = 0.5;
+const float GASP_LEAN = 0.9;
 // Where hair or a cap starts on the head: high on the face, low at the back.
 const float HAIRLINE_FRONT = 0.655;
 const float HAIRLINE_SIDE = 0.615;
@@ -243,6 +297,32 @@ vec2 reach_turns(vec2 target) {
 	return vec2(at_shoulder, fore_at - bearing(hand.yz - elbow.yz) - at_shoulder);
 }
 
+// How far a fan who joins at `starts` (0..1) has joined something at `level`.
+float joined(float level, float starts) {
+	float from = starts * JOIN_LATEST;
+	return smoothstep(from, from + JOIN_RAMP, level);
+}
+
+// Takes an arm `amount` of the way to its palm at `palm` (y, z): the turns at
+// the shoulder and elbow, turned in about the shoulder by `swing_to` and across
+// it by `spread_to`. A far figure's arm (part 6) has no elbow, so it folds:
+// shortens to end at the palm, and cannot point an elbow out.
+void take_palm(int part, float side, vec2 palm, float swing_to, float spread_to,
+		float amount, inout vec2 turns, inout float swing, inout float spread,
+		inout float fold) {
+	if (part == 6) {
+		vec2 to_palm = palm - shoulder.yz;
+		vec2 to_hand = hand.yz - shoulder.yz;
+		turns.x = mix(turns.x, bearing(to_palm) - bearing(to_hand), amount);
+		fold = mix(fold, length(to_palm) / length(to_hand), amount);
+		swing = mix(swing, side * max(swing_to, 0.0), amount);
+	} else {
+		turns = mix(turns, reach_turns(palm), amount);
+		swing = mix(swing, side * swing_to, amount);
+	}
+	spread = mix(spread, side * spread_to, amount);
+}
+
 void vertex() {
 	float seed = INSTANCE_CUSTOM.x;
 	float phase = seed * 6.2831853;
@@ -255,7 +335,8 @@ void vertex() {
 	int part = int(UV.x + 0.5);
 	float from_bang = distance(MODEL_MATRIX[3].xz, bang_pos.xz);
 	float near_bang = bang * (1.0 - smoothstep(BANG_FULL_M, BANG_REACH_M, from_bang));
-	float roused = clamp(max(excitement, near_bang), 0.0, 1.0);
+	vec4 feeling = INSTANCE_CUSTOM.w > 0.5 ? visitor_feeling : home_feeling;
+	float roused = clamp(max(feeling.x, near_bang), 0.0, 1.0);
 	v_leg = part == 3 ? 1.0 : 0.0;
 	v_shoe = part == 4 ? 1.0 : 0.0;
 	v_head = part == 5 ? 1.0 : 0.0;
@@ -273,7 +354,32 @@ void vertex() {
 	float startle = at_wall ? bang_startle
 			* (1.0 - smoothstep(STARTLE_FULL_M, STARTLE_REACH_M, from_bang)) : 0.0;
 
-	if (part == 1 || part == 2) {
+	// A body on the glass in front of them takes over from whatever they felt.
+	float unshaken = 1.0 - max(near_bang, startle);
+	float gloom_starts = roll(seed, 21.17) * GLOOM_LATEST;
+	float gloom = smoothstep(gloom_starts, gloom_starts + GLOOM_RAMP, -feeling.x)
+			* unshaken;
+	float gloom_roll = roll(seed, 33.71);
+	bool holds_head = gloom_roll < HOLD_HEAD_SHARE;
+	bool buries_face = !holds_head && gloom_roll < HOLD_HEAD_SHARE + BURY_FACE_SHARE;
+	// The glass is nearer than a slump reaches.
+	if (at_wall && buries_face) {
+		buries_face = false;
+		holds_head = true;
+	}
+	float bow = -bow_max * (holds_head ? HOLD_BOW : buries_face ? 1.0 : HANG_BOW);
+	float slump = at_wall || holds_head ? 0.0 : -slump_max * (buries_face ? 1.0 : HANG_SLUMP);
+
+	float joins = roll(seed, 45.233);
+	float clap = joined(feeling.y, joins) * unshaken;
+	float boo = joined(feeling.z, joins) * unshaken;
+	float gasp = joined(feeling.w, joins) * unshaken;
+	bool gasp_holds = roll(seed, 61.07) < GASP_HOLD_SHARE;
+	// A swat needs the room the glass takes.
+	bool swats = !at_wall && roll(seed, 52.91) < SWAT_SHARE;
+
+	bool is_arm = part == 1 || part == 2 || part == 6;
+	if (is_arm) {
 		float side = sign(VERTEX.x);
 		float cheer;
 		// The arm's turns about the shoulder (x) and the elbow (y).
@@ -304,15 +410,44 @@ void vertex() {
 			float pump = ARM_PUMP * sin(crowd_clock() * hop_freq + phase);
 			turns = vec2(cheer * (ARM_RAISE + pump), elbow_unbend * cheer);
 		}
+		float swing = 0.0;
 		float spread = -side * cheer * ARM_SPREAD;
-		vec3 v = VERTEX;
+		float fold = 1.0;
+		if (gloom > 0.0 && holds_head) {
+			take_palm(part, side, turn_x(vec3(0.0, CROWN_PALM), neck.yz, bow).yz,
+					-CROWN_ELBOWS_OUT, CROWN_HANDS_IN, gloom, turns, swing, spread, fold);
+		} else if (gloom > 0.0 && buries_face) {
+			take_palm(part, side, turn_x(vec3(0.0, FACE_PALM), neck.yz, bow).yz,
+					FACE_HANDS_IN, 0.0, gloom, turns, swing, spread, fold);
+		}
+		if (clap > 0.0) {
+			float beat = abs(sin(crowd_clock() * hop_freq * CLAP_RATE + phase));
+			take_palm(part, side, CLAP_PALM, mix(CLAP_SHUT, CLAP_OPEN, beat), 0.0,
+					clap, turns, swing, spread, fold);
+		}
+		if (boo > 0.0 && !swats) {
+			take_palm(part, side, MOUTH_PALM, FACE_HANDS_IN, 0.0, boo,
+					turns, swing, spread, fold);
+		} else if (boo > 0.0 && side == (joins < 0.5 ? 1.0 : -1.0)) {
+			float swat = SWAT_SWING * sin(crowd_clock() * SWAT_RATE + phase);
+			turns = mix(turns, vec2(SWAT_RAISE + swat, elbow_unbend), boo);
+		}
+		if (gasp > 0.0 && gasp_holds) {
+			take_palm(part, side, CROWN_PALM, -CROWN_ELBOWS_OUT, CROWN_HANDS_IN, gasp,
+					turns, swing, spread, fold);
+		}
+		vec3 root = vec3(side * shoulder.x, shoulder.yz);
+		vec3 v = root + (VERTEX - root) * fold;
 		vec3 n = NORMAL;
 		if (part == 2) {
 			v = turn_x(v, elbow.yz, turns.y);
 			n = turn_x(n, vec2(0.0), turns.y);
 		}
-		v = turn_z(turn_x(v, shoulder.yz, turns.x), vec2(side * shoulder.x, shoulder.y), spread);
-		n = turn_z(turn_x(n, vec2(0.0), turns.x), vec2(0.0), spread);
+		vec3 at_shoulder = vec3(side * shoulder.x, 0.0, shoulder.z);
+		v = turn_y(turn_x(v, shoulder.yz, turns.x) - at_shoulder, swing) + at_shoulder;
+		n = turn_y(turn_x(n, vec2(0.0), turns.x), swing);
+		v = turn_z(v, vec2(side * shoulder.x, shoulder.y), spread);
+		n = turn_z(n, vec2(0.0), spread);
 		VERTEX = v;
 		NORMAL = n;
 	}
@@ -321,9 +456,17 @@ void vertex() {
 	v_height = VERTEX.y;
 	v_normal = NORMAL;
 	v_x = VERTEX.x;
-	if (startle > 0.0 && part != 3 && part != 4) {
+	if (gloom > 0.0 && part == 5) {
+		float shake = holds_head || buries_face ? 0.0
+				: gloom * SHAKE_TURN * sin(crowd_clock() * SHAKE_RATE + phase);
+		VERTEX = turn_x(turn_y(VERTEX, shake), neck.yz, bow * gloom);
+		NORMAL = turn_x(turn_y(NORMAL, shake), vec2(0.0), bow * gloom);
+	}
+	float hip_lean = startle_lean * (startle + (gasp_holds ? 0.0 : GASP_LEAN * gasp))
+			+ slump * gloom - (at_wall || swats ? 0.0 : slump_max * BOO_SLUMP * boo);
+	if (hip_lean != 0.0 && part != 3 && part != 4) {
 		// Eased in from the seat like the look below, so the hips stay put.
-		float lean = startle_lean * startle
+		float lean = hip_lean
 				* (part == 5 ? 1.0 : smoothstep(0.0, body_top_y, VERTEX.y));
 		VERTEX = turn_x(VERTEX, hip.yz, lean);
 		NORMAL = turn_x(NORMAL, vec2(0.0), lean);
@@ -352,7 +495,7 @@ void vertex() {
 
 	// The wall itself, last: whatever of an arm the turn to a fight or the sway
 	// would still carry through it lies flat against it instead.
-	if (at_wall && (part == 1 || part == 2)) {
+	if (at_wall && is_arm) {
 		float height = MODEL_MATRIX[3].y + VERTEX.y * figure_scale;
 		float clear = wall_d - WALL_SKIN
 				- (height < wall_board_top_y ? wall_board_out / figure_scale : 0.0);

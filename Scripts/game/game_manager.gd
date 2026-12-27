@@ -44,12 +44,9 @@ signal local_player_landed_hit(magnitude: float)
 # delivered impulse), so intensity is normalized at each emit site; the camera
 # just consumes 0..1. Drives the directional impact kick.
 signal local_player_impact(direction: Vector3, intensity: float)
-# Host-authoritative body-check impact, re-emitted for cosmetic listeners
-# (crowd reaction in ArenaStands) after the sound fires in
-# _on_body_check_landed. `force` is the same VFX-scale impact force.
-signal body_check_broadcast(force: float)
-# The same credited check, live only, with the hitter's team: what the crowd
-# takes sides on.
+# Host-authoritative body-check impact, live only, after its sound fires, with
+# the hitter's team: what the crowd takes sides on. `force` is the same VFX-scale
+# impact force.
 signal body_check_by_team(hitter_team_id: int, force: float)
 # A live puck met a goalie or the iron at `speed` (m/s), on every peer, once a
 # contact. Not emitted for a replayed one.
@@ -89,8 +86,8 @@ signal goal_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 signal highlight_frame_changed(game_state: Dictionary, carrier_team: int)
 signal highlight_stopped
 # A body check re-fired by a goal replay (the cinematic, or a stored goal
-# re-aired for its GIF): body_check_broadcast's counterpart for the stands.
-signal replay_body_check(force: float)
+# re-aired for its GIF): body_check_by_team's counterpart for the stands.
+signal replay_body_check(hitter_team_id: int, force: float)
 # A hard check that drove its victim into the boards, or a skater crashing into
 # them on his own, live or replayed, at the point on the glass he met
 # (BoardCheckRules): the boards' thud and rattle, the snow off them and the fans
@@ -5136,7 +5133,6 @@ func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
 	if SkaterVFX.check_sound_audible(force):
 		SoundManager.play_world(SoundManager.Sound.BODY_CHECK, victim_rec.skater.global_position,
 				SkaterVFX.check_sound_volume_db(force), 0.08, SkaterVFX.check_sound_pitch_scale(force))
-	body_check_broadcast.emit(force)
 	body_check_by_team.emit(_registry.resolve_team_id_for_peer(hitter_peer_id), force)
 	play_boards_check(BoardCheckRules.contact(victim_rec.skater.global_position, hit_dir), force)
 	# The hitter's check-delivery body pose (shoulder drive through the contact)

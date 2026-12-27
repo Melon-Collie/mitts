@@ -46,7 +46,7 @@ signal stored_replay_taking_over
 ## cancelled), so the arena board can show the goal's recorded clock and score.
 signal stored_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 signal stored_replay_stopped
-signal stored_replay_body_check(force: float)
+signal stored_replay_body_check(hitter_team_id: int, force: float)
 signal stored_replay_boards_check(contact: Vector3, force: float)
 
 var _capture: ClipFrameCapture = null
