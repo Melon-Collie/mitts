@@ -55,7 +55,8 @@ func show_games(games: Array[CareerGame]) -> void:
 		card.queue_free()
 	for game: CareerGame in games:
 		var card := CareerGameCard.new(game)
-		card.watch_pressed.connect(_on_watch_pressed)
+		card.watch_pressed.connect(_open_replay.bind(false))
+		card.highlights_pressed.connect(_open_replay.bind(true))
 		card.analytics_pressed.connect(_on_analytics_pressed)
 		_list.add_child(card)
 		if not _watched.is_empty() and game.path == _watched:
@@ -112,8 +113,9 @@ static func _unix_of(iso: String) -> int:
 	return int(Time.get_unix_time_from_datetime_string(iso)) if not iso.is_empty() else 0
 
 
-func _on_watch_pressed(game: CareerGame) -> void:
+func _open_replay(game: CareerGame, on_highlights: bool) -> void:
 	NetworkManager.pending_replay_path = game.path
+	NetworkManager.pending_replay_highlights = on_highlights
 	GameManager.on_scene_exit()
 	get_tree().change_scene_to_file(Constants.SCENE_REPLAY_VIEWER)
 

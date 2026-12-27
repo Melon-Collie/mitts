@@ -32,7 +32,7 @@ func _init(titles: Array[String], width_px: float) -> void:
 
 func select(index: int) -> void:
 	for i: int in _segments.size():
-		_dress(_segments[i], i == index)
+		dress(_segments[i], i == index)
 
 
 func segment(index: int) -> Button:
@@ -44,7 +44,8 @@ func _on_pressed(index: int) -> void:
 	picked.emit(index)
 
 
-func _dress(btn: Button, held: bool) -> void:
+# `held`: it is the one picked.
+static func dress(btn: Button, held: bool) -> void:
 	var rest := StyleBoxFlat.new()
 	rest.bg_color = MenuStyle.TEAL if held else MenuStyle.SURFACE_INPUT
 	var hover := StyleBoxFlat.new()

@@ -19,13 +19,14 @@ const _SPEED_LABELS: Array[String] = ["¼×", "½×", "1×", "2×", "4×"]
 const _NORMAL_SPEED: int = 2
 # A goal is watched from this long before it.
 const _GOAL_LEAD_S: float = 6.0
-# Going back a goal just after landing on one goes to the one before it.
+# Going back just after landing on a play goes to the one before it.
 const _GOAL_GRACE_S: float = 2.0
 const _MARGIN_PX: int = 40
 const _BUTTON_PX: float = 46.0
 const _PLAY_PX: float = 58.0
 const _CAMERA_PX: float = 400.0
 const _SPEED_PX: float = 270.0
+const _HIGHLIGHTS := Vector2(118.0, 38.0)
 const _IDLE_S: float = 3.0
 const _FADE_S: float = 0.3
 const _CAMERA_KEYS: Array[StringName] = [&"REPLAY_CAMERA_BROADCAST", &"REPLAY_CAMERA_CHASE",
@@ -49,11 +50,15 @@ var _idle_s: float = 0.0
 var _fade: Tween = null
 var _faded: bool = false
 var _offers_goals: bool = false
+# Null when the recording has no highlights.
+var _reel: ReplayHighlightReel = null
+var _highlights: Button = null
 
 
 # `offers_goals`: there are goals here to save as GIFs.
 func _init(driver: FileReplayDriver, director: CameraDirector, name_of: Callable,
-		offers_goals: bool = false) -> void:
+		offers_goals: bool = false, reel: ReplayHighlightReel = null) -> void:
+	_reel = reel
 	_offers_goals = offers_goals
 	_driver = driver
 	_director = director
@@ -74,8 +79,11 @@ func _init(driver: FileReplayDriver, director: CameraDirector, name_of: Callable
 	_timeline = ReplayTimeline.new()
 	_timeline.scrubbed.connect(_driver.seek_drag)
 	_timeline.scrub_ended.connect(_driver.commit_drag)
-	_timeline.goal_pressed.connect(func(ts: float) -> void: _driver.seek(ts - _GOAL_LEAD_S))
+	_timeline.goal_pressed.connect(func(ts: float) -> void: _driver.seek(_goal_lead_in(ts)))
+	_timeline.highlight_pressed.connect(func(h: Highlight) -> void: _driver.seek(h.from_ts))
 	rows.add_child(_timeline)
+	if _reel != null:
+		_timeline.show_highlights(_reel.highlights(), _reel.credits())
 
 	# Three equal thirds, so the play button stays on the screen's middle.
 	var controls := HBoxContainer.new()
@@ -101,18 +109,34 @@ func step_speed(direction: int) -> void:
 	_set_speed(index)
 
 
-func go_to_goal(direction: int) -> void:
-	var target: float = goal_start(_timeline.goal_times(), _driver.get_virtual_clock(), direction)
+# The next goal, or the next highlight while only those play; back one with
+# `direction` -1.
+func go_to_play(direction: int) -> void:
+	var starts: Array[float] = []
+	if _is_on_highlights():
+		starts = _reel.starts()
+	else:
+		for ts: float in _timeline.goal_times():
+			starts.append(_goal_lead_in(ts))
+	var target: float = step(starts, _driver.get_virtual_clock(), direction)
 	if target >= 0.0:
 		_driver.seek(target)
 
 
-# Where watching the next goal from `clock` starts, or the one before with
-# `direction` -1; -1.0 when there is none that way.
-static func goal_start(goals: Array[float], clock: float, direction: int) -> float:
+func _is_on_highlights() -> bool:
+	return _reel != null and _reel.is_on()
+
+
+func _goal_lead_in(ts: float) -> float:
+	var start: float = maxf(ts - _GOAL_LEAD_S, 0.0)
+	return _reel.start_of(ts, start) if _is_on_highlights() else start
+
+
+# The first of `starts` after `clock`, or with `direction` -1 the last before it;
+# -1.0 when there is none that way.
+static func step(starts: Array[float], clock: float, direction: int) -> float:
 	var found: float = -1.0
-	for ts: float in goals:
-		var start: float = maxf(ts - _GOAL_LEAD_S, 0.0)
+	for start: float in starts:
 		if direction > 0 and start > clock + 0.1:
 			return start
 		if direction < 0 and start < clock - _GOAL_GRACE_S:
@@ -196,8 +220,13 @@ func _follow_button(text: String, direction: int) -> Button:
 func _build_playback() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 8)
+	if _reel != null:
+		# As wide as the switch at the other end, for the play button's sake.
+		var balance := Control.new()
+		balance.custom_minimum_size.x = _HIGHLIGHTS.x
+		row.add_child(balance)
 	row.add_child(_mark_button(ReplayTransportButton.Mark.LAST_GOAL, &"REPLAY_LAST_GOAL",
-			go_to_goal.bind(-1)))
+			go_to_play.bind(-1)))
 	row.add_child(_mark_button(ReplayTransportButton.Mark.BACK, &"REPLAY_BACK",
 			func() -> void: _driver.step_seconds(-LONG_STEP_S)))
 	_play = ReplayTransportButton.new(ReplayTransportButton.Mark.PLAY, _PLAY_PX, true)
@@ -206,8 +235,27 @@ func _build_playback() -> Control:
 	row.add_child(_mark_button(ReplayTransportButton.Mark.FORWARD, &"REPLAY_FORWARD",
 			func() -> void: _driver.step_seconds(LONG_STEP_S)))
 	row.add_child(_mark_button(ReplayTransportButton.Mark.NEXT_GOAL, &"REPLAY_NEXT_GOAL",
-			go_to_goal.bind(1)))
+			go_to_play.bind(1)))
+	if _reel != null:
+		_highlights = Button.new()
+		_highlights.text = tr(&"REPLAY_HIGHLIGHTS")
+		_highlights.tooltip_text = tr(&"REPLAY_HIGHLIGHTS_TIP")
+		_highlights.custom_minimum_size = _HIGHLIGHTS
+		_highlights.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_highlights.focus_mode = Control.FOCUS_NONE
+		_highlights.add_theme_font_override(&"font", MenuStyle.name_font_spaced())
+		_highlights.add_theme_font_size_override(&"font_size", 15)
+		_highlights.pressed.connect(func() -> void: _reel.set_on(not _reel.is_on()))
+		SoundManager.wire_button(_highlights)
+		row.add_child(_highlights)
+		_reel.switched.connect(_show_reel)
+		_show_reel(_reel.is_on())
 	return row
+
+
+func _show_reel(on: bool) -> void:
+	PickStrip.dress(_highlights, on)
+	_timeline.light_highlights(on)
 
 
 func _mark_button(mark: ReplayTransportButton.Mark, tip: StringName,
@@ -255,6 +303,8 @@ func _refresh_hints(is_gamepad: bool) -> void:
 		_hints.text = tr(&"REPLAY_KEY_HINTS")
 		if _offers_goals:
 			_hints.text += tr(&"REPLAY_KEY_HINT_GIF")
+		if _reel != null:
+			_hints.text += tr(&"REPLAY_KEY_HINT_HIGHLIGHTS")
 		return
 	_hints.text = tr(&"REPLAY_PAD_HINTS") % [ControllerGlyphs.joy_label(JOY_BUTTON_A),
 			ControllerGlyphs.joy_label(JOY_BUTTON_LEFT_SHOULDER),

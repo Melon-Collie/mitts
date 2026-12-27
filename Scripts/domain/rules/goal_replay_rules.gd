@@ -146,6 +146,19 @@ static func clip_start_ts(events: Array[Dictionary], anchor_ts: float,
 	return clampf(play_start, anchor_ts - MAX_PRE_TOUCH, anchor_ts - MIN_PRE_TOUCH)
 
 
+# Where the play that scored starts, anchored on the scoring touch, or on the goal
+# when nobody's touch is in `events`.
+static func play_start_ts(events: Array[Dictionary], goal_ts: float, scoring_team: int,
+		defending_goal_z: float) -> float:
+	var anchor_ts: float = goal_ts
+	var anchor_z: float = defending_goal_z
+	var touch: int = scoring_touch_index(events, goal_ts, scoring_team)
+	if touch >= 0:
+		anchor_ts = events[touch].host_ts
+		anchor_z = float((events[touch].event.pos as Array)[2])
+	return clip_start_ts(events, anchor_ts, anchor_z, signf(defending_goal_z), scoring_team)
+
+
 # Game time the slow motion begins: just before the scoring touch, but never
 # more than SLOWMO_MAX_SPAN before the goal. It runs on through POST_GOAL_TAIL. touch_ts < 0 means no touch, which
 # slows only the last SLOWMO_MAX_SPAN.

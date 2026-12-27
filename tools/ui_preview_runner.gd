@@ -110,6 +110,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "replay_viewer", "stage": _STAGE_REPLAY, "open": "_open_replay_middle"},
 	{"name": "replay_goal", "stage": _STAGE_REPLAY, "open": "_open_replay_goal"},
 	{"name": "replay_follow", "stage": _STAGE_REPLAY, "open": "_open_replay_follow"},
+	{"name": "replay_highlights", "stage": _STAGE_REPLAY, "open": "_open_replay_highlights"},
 	{"name": "replay_menu", "stage": _STAGE_REPLAY, "open": "_open_replay_menu"},
 	{"name": "replay_goal_picker", "stage": _STAGE_REPLAY, "open": "_open_replay_goal_picker"},
 	{"name": "replay_goal_airing", "stage": _STAGE_REPLAY, "open": "_open_replay_goal_airing"},
@@ -663,6 +664,30 @@ func _open_replay_follow() -> void:
 	var timeline: ReplayTimeline = (hud.get("_transport") as ReplayTransport).timeline()
 	Input.warp_mouse(timeline.global_position + Vector2(float(timeline.call("_x_of",
 			timeline.goal_times()[0])), 12.0))
+
+
+# Only the highlights playing, a wipe on its way to the last of them, the pointer
+# on the first save or hit.
+func _open_replay_highlights() -> void:
+	var hud: ReplayViewerHUD = _replay_hud()
+	var reel: ReplayHighlightReel = hud.get("_reel") as ReplayHighlightReel
+	if reel == null:
+		_fail("the replay has no highlights in it")
+		return
+	reel.open()
+	var plays: Array[Highlight] = reel.highlights()
+	var driver: FileReplayDriver = hud.get("_driver") as FileReplayDriver
+	if plays.size() > 1:
+		driver.seek(plays[-2].to_ts - 0.05)
+		driver.play()
+		await driver.seeked
+	driver.pause()
+	var timeline: ReplayTimeline = (hud.get("_transport") as ReplayTransport).timeline()
+	for play: Highlight in plays:
+		if play.type != Highlight.Type.GOAL:
+			Input.warp_mouse(timeline.global_position
+					+ Vector2(float(timeline.call("_x_of", play.ts)), 22.0))
+			return
 
 
 func _open_replay_menu() -> void:

@@ -900,6 +900,14 @@ REPLAY_GIF,GIF,GIF
 REPLAY_GIF_HINT,"The goal plays while its GIF saves, then you are back where you were.","El gol se repite mientras se guarda su GIF y luego vuelves adonde estabas."
 REPLAY_GIF_AIRING,SAVING GIF…  ·  %s TO CANCEL,GUARDANDO GIF…  ·  %s PARA CANCELAR
 REPLAY_KEY_HINT_GIF,"  ·  F save GIF","  ·  F guardar GIF"
+REPLAY_KEY_HINT_HIGHLIGHTS,"  ·  L highlights","  ·  L jugadas destacadas"
+REPLAY_HIGHLIGHTS,Highlights,Destacados
+REPLAY_HIGHLIGHTS_TIP,"Plays only the goals, the best saves and the biggest hits.","Reproduce solo los goles, las mejores paradas y las cargas más duras."
+REPLAY_FULL_GAME,Full Game,Partido completo
+REPLAY_NO_HIGHLIGHTS,"There are no highlights in this game.","Este partido no tiene jugadas destacadas."
+REPLAY_SAVE,Save,Parada
+REPLAY_HIT,Hit,Carga
+REPLAY_PLAY_ON,%s  ·  %s on %s,%s  ·  %s a %s
 REPLAY_BOX_SCORE,Box Score,Estadísticas
 REPLAY_BACK_TO_REPLAYS,Back to Replays,Volver a repeticiones
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s
@@ -1028,6 +1036,7 @@ CAREER_LOCAL_REPLAY,Local replay,Repetición local
 CAREER_YOU_LINE,YOU · %dG %dA · %d SOG,TÚ · %dG %dA · %d TP
 CAREER_WATCH,Watch Replay,Ver repetición
 CAREER_WATCH_MISSING,Replay not on this computer,La repetición no está en este equipo
+CAREER_HIGHLIGHTS,Highlights,Destacados
 CAREER_ANALYTICS,Analytics,Analíticas
 CAREER_ANALYTICS_MISSING,No shots were logged for this game,No se registraron tiros en este partido
 CAREER_ANALYTICS_LABEL,%s · replayed from the game's shot log,%s · reconstruido del registro de tiros

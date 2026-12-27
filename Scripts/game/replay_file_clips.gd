@@ -43,7 +43,7 @@ static func goal(frames: Array[PackedByteArray], timestamps: Array[float],
 	# From the goal back, so a cut in the tail does not end the clip there.
 	var first: int = maxi(timestamps.bsearch(goal_ts, false) - 1, 0)
 	while first > 0 and timestamps[first - 1] >= end_ts - GoalReplayDriver.CLIP_DURATION \
-			and not _is_cut(frames, timestamps, first):
+			and not is_cut(frames, timestamps, first):
 		first -= 1
 	var clip_frames: Array[PackedByteArray] = frames.slice(first, last + 1)
 	var clip_timestamps: Array[float] = timestamps.slice(first, last + 1)
@@ -74,7 +74,7 @@ static func _goal_moment(frames: Array[PackedByteArray], timestamps: Array[float
 
 # Whether the world jumps between frame `i` and the one before it: a gap in the
 # recording, or a faceoff's reset.
-static func _is_cut(frames: Array[PackedByteArray], timestamps: Array[float], i: int) -> bool:
+static func is_cut(frames: Array[PackedByteArray], timestamps: Array[float], i: int) -> bool:
 	if timestamps[i] - timestamps[i - 1] > FileReplayDriver.GAP_THRESHOLD_S:
 		return true
 	return WorldStateCodec.phase_of(frames[i]) == GamePhase.Phase.FACEOFF_PREP \

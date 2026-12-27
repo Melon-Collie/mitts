@@ -7,6 +7,8 @@ extends EdgeMenu
 signal start_over_pressed
 signal box_score_pressed
 signal save_goal_pressed
+# Between the highlights alone and the full game.
+signal highlights_pressed
 signal replays_pressed
 signal free_play_pressed
 
@@ -14,12 +16,16 @@ var _score: PauseScoreCard = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
 var _offers_goals: bool = false
+var _offers_highlights: bool = false
+var _highlights: SideMenuRow = null
 
 
-# `offers_goals`: there are goals here to save as GIFs.
-func _init(offers_goals: bool = false) -> void:
+# `offers_goals`: there are goals here to save as GIFs. `offers_highlights`: there
+# are highlights to play.
+func _init(offers_goals: bool = false, offers_highlights: bool = false) -> void:
 	super()
 	_offers_goals = offers_goals
+	_offers_highlights = offers_highlights
 
 
 func _ready() -> void:
@@ -31,6 +37,9 @@ func _ready() -> void:
 	_add_gap(6.0)
 	_add_row(tr(&"REPLAY_START_OVER"), SideMenuRow.Rank.MAIN, _leave_for.bind(start_over_pressed))
 	_add_row(tr(&"REPLAY_BOX_SCORE"), SideMenuRow.Rank.MAIN, _leave_for.bind(box_score_pressed))
+	if _offers_highlights:
+		_highlights = _add_row(tr(&"REPLAY_HIGHLIGHTS"), SideMenuRow.Rank.MAIN,
+				_leave_for.bind(highlights_pressed))
 	if _offers_goals:
 		_add_row(tr(&"GAME_OVER_SAVE_GOAL"), SideMenuRow.Rank.MAIN,
 				_leave_for.bind(save_goal_pressed))
@@ -58,10 +67,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # `at` is the game clock the replay stands on.
-func open(clubs: Array[int], home: int, away: int, at: String) -> void:
+func open(clubs: Array[int], home: int, away: int, at: String,
+		on_highlights: bool = false) -> void:
 	if visible:
 		return
 	_wear(PlayerDraft.from_prefs().color_slot)
+	if _highlights != null:
+		_highlights.set_title(tr(&"REPLAY_FULL_GAME" if on_highlights else &"REPLAY_HIGHLIGHTS"))
 	_score.show_clubs(clubs[0], clubs[1])
 	_score.show_score(home, away)
 	_score.show_status(at, false)

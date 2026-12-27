@@ -1,6 +1,6 @@
 # Highlights: saves and hits in the reels, and a game watched back afterwards
 
-Status: **phases 1 to 3 built**, the rest proposed. Five phases, each its own PR and playtest.
+Status: **phases 1 to 4 built**, the rest proposed. Five phases, each its own PR and playtest.
 How replays work today is in `Scripts/game/CLAUDE.md`; this plan says what
 changes.
 
@@ -153,7 +153,8 @@ clips cut short by a horn or a goal, a client missing a clip.
 **Career.** A game's card gets *Highlights* beside *Watch*, opening the viewer in
 highlights mode.
 
-**In the viewer**, highlights mode is a switch on the transport bar.
+**In the viewer**, highlights mode is a switch on the transport bar, the L key and
+a line in the menu, which is the pad's way to it.
 `FileReplayDriver` is given the list of clip windows and, at the end of one, seeks
 to the next behind the Mitts wipe. The scorebug stays up, so score and clock tell
 the story between clips. The jump-to-goal keys step through highlights while it is

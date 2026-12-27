@@ -26,6 +26,7 @@ var _driver: FileReplayDriver = null
 var _camera_director: CameraDirector = null
 var _hud: ReplayViewerHUD = null
 var _goal_saver: ReplayGoalSaver = null
+var _reel: ReplayHighlightReel = null
 var _crowd: CrowdAudioController = null
 # The arena's center-hung scoreboard (inside the instanced RinkArena scene).
 # Fed the recorded game state / goal events directly — its live GameManager
@@ -75,6 +76,8 @@ func _ready() -> void:
 	PlayerPrefs.apply_video()
 	var path: String = NetworkManager.pending_replay_path
 	NetworkManager.pending_replay_path = ""
+	var opens_on_highlights: bool = NetworkManager.pending_replay_highlights
+	NetworkManager.pending_replay_highlights = false
 	if path.is_empty():
 		push_error("ReplayViewer: no replay path; returning to main menu")
 		GameManager.return_to_free_play()
@@ -98,8 +101,11 @@ func _ready() -> void:
 	_mount_crowd_audio()
 	_start_playback(read_result.frames)
 	_mount_goal_saver()
+	_mount_reel()
 	_mount_hud(read_result.header)
 	_hud.replays_requested.connect(GameManager.return_to_replays.bind(path))
+	if opens_on_highlights and not _reel.open():
+		_hud.say_no_highlights()
 
 
 func _exit_tree() -> void:
@@ -378,6 +384,14 @@ func _mount_goal_saver() -> void:
 	_goal_saver.boards_check.connect(GameManager.play_boards_check)
 
 
+func _mount_reel() -> void:
+	_reel = ReplayHighlightReel.new()
+	add_child(_reel)
+	_reel.setup(_driver, _driver.find_highlights(_header_roster),
+			ReplayHighlightTrack.names(_header_roster, _driver.get_events()),
+			[_home_colors, _away_colors])
+
+
 # The world runs for a goal's cinematic over a paused playback, and goes back to
 # the playback's own state after it.
 func _on_goal_posing_changed(posing: bool) -> void:
@@ -624,7 +638,7 @@ func _mount_hud(header: Dictionary) -> void:
 	_num_periods = _scoreboard_num_periods(header)
 	_hud.setup(_driver, _camera_director, [_home_color_slot, _away_color_slot] as Array[int],
 		_num_periods, Callable(self, "_scoreboard_players"),
-		Callable(self, "_scoreboard_period_scores"), _goal_saver)
+		Callable(self, "_scoreboard_period_scores"), _goal_saver, _reel)
 	_hud.show_penalties(_penalty_ledger, _team_size, _peer_name,
 			ReplayPenaltyTrack.spans(_penalty_snaps, _team_size,
 					_driver.get_start_ts() + _driver.get_duration()))

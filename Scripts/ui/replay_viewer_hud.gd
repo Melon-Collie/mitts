@@ -33,6 +33,7 @@ var _scoreboard: Scoreboard = null
 var _menu: ReplayMenu = null
 var _bug_dialog: BugReportDialog = null
 var _saver: ReplayGoalSaver = null
+var _reel: ReplayHighlightReel = null
 var _goal_picker: GoalGifPicker = null
 # Up while a goal airs for its GIF, when everything else is down.
 var _airing_note: PanelContainer = null
@@ -50,10 +51,12 @@ var _chrome_before_airing: bool = true
 
 
 # `players_provider` and `period_scores_provider` feed the box score, in the
-# shapes GameManager's getters have. `saver` saves the goals, if there is one.
+# shapes GameManager's getters have. `saver` saves the goals and `reel` plays the
+# highlights, if there are any.
 func setup(driver: FileReplayDriver, director: CameraDirector, clubs: Array[int],
 		num_periods: int, players_provider: Callable, period_scores_provider: Callable,
-		saver: ReplayGoalSaver = null) -> void:
+		saver: ReplayGoalSaver = null, reel: ReplayHighlightReel = null) -> void:
+	_reel = reel if reel != null and reel.is_offered() else null
 	_saver = saver if saver != null and saver.is_offered() else null
 	_driver = driver
 	_director = director
@@ -69,6 +72,8 @@ func setup(driver: FileReplayDriver, director: CameraDirector, clubs: Array[int]
 	_scoreboard.configure(clubs[0], clubs[1], num_periods, players_provider, period_scores_provider)
 	add_child(_scoreboard)
 	_build_menu()
+	_toasts = ToastStack.new()
+	add_child(_toasts)
 	if _saver != null:
 		_build_goal_saving()
 	_driver.game_state_changed.connect(_on_game_state_changed)
@@ -84,6 +89,10 @@ func show_penalties(ledger: PenaltyLedger, team_size: int, peer_name: Callable,
 	_penalty_team_size = team_size
 	_peer_name = peer_name
 	_transport.timeline().show_power_plays(spans)
+
+
+func say_no_highlights() -> void:
+	_toasts.push(tr(&"REPLAY_NO_HIGHLIGHTS"), MenuStyle.BROADCAST_CREAM)
 
 
 func _build_chrome() -> void:
@@ -110,7 +119,7 @@ func _build_chrome() -> void:
 	add_child(_chyron)
 	_chyron.build(over_transport)
 
-	_transport = ReplayTransport.new(_driver, _director, _name_of, _saver != null)
+	_transport = ReplayTransport.new(_driver, _director, _name_of, _saver != null, _reel)
 	_transport.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_transport.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_transport.timeline().show_recording(_driver.get_start_ts(), _driver.get_duration(),
@@ -125,13 +134,14 @@ func _build_chrome() -> void:
 
 
 func _build_menu() -> void:
-	_menu = ReplayMenu.new(_saver != null)
+	_menu = ReplayMenu.new(_saver != null, _reel != null)
 	_menu.closed.connect(_on_menu_closed)
 	_menu.start_over_pressed.connect(func() -> void:
 		_driver.seek(_driver.get_start_ts())
 		_driver.play())
 	_menu.box_score_pressed.connect(_toggle_box_score)
 	_menu.save_goal_pressed.connect(_open_goal_picker)
+	_menu.highlights_pressed.connect(func() -> void: _reel.set_on(not _reel.is_on()))
 	_menu.replays_pressed.connect(replays_requested.emit)
 	_menu.free_play_pressed.connect(GameManager.return_to_free_play)
 	_menu.bug_report_requested.connect(func() -> void: _bug_dialog.open(_menu.focus_root()))
@@ -158,8 +168,6 @@ func _build_goal_saving() -> void:
 	_airing_label = HudChrome.lbl("", 18, MenuStyle.BROADCAST_CREAM)
 	_airing_label.add_theme_font_override(&"font", MenuStyle.UI_FONT)
 	_airing_note.add_child(_airing_label)
-	_toasts = ToastStack.new()
-	add_child(_toasts)
 	_saver.airing_changed.connect(_on_airing_changed)
 	_saver.export_finished.connect(_on_export_finished)
 
@@ -267,7 +275,11 @@ func _on_key(key: InputEventKey) -> bool:
 		KEY_RIGHT:
 			_driver.step_seconds(step)
 		KEY_G:
-			_transport.go_to_goal(-1 if key.shift_pressed else 1)
+			_transport.go_to_play(-1 if key.shift_pressed else 1)
+		KEY_L:
+			if _reel == null:
+				return false
+			_reel.set_on(not _reel.is_on())
 		KEY_F:
 			if _saver == null:
 				return false
@@ -296,9 +308,9 @@ func _on_pad(button: JoyButton) -> bool:
 		JOY_BUTTON_BACK:
 			_set_chrome_shown(not _chrome.visible)
 		JOY_BUTTON_LEFT_SHOULDER:
-			_transport.go_to_goal(-1)
+			_transport.go_to_play(-1)
 		JOY_BUTTON_RIGHT_SHOULDER:
-			_transport.go_to_goal(1)
+			_transport.go_to_play(1)
 		JOY_BUTTON_DPAD_LEFT:
 			_driver.step_seconds(-ReplayTransport.LONG_STEP_S)
 		JOY_BUTTON_DPAD_RIGHT:
@@ -328,7 +340,8 @@ func _open_menu() -> void:
 	# The camera's keys are the arrows the menu is walked with.
 	_director.set_process_unhandled_input(false)
 	_menu.open(_clubs, _score[0], _score[1], tr(&"REPLAY_AT") % [
-			HudChrome.period_ordinal(_period), HudChrome.format_clock(_clock)])
+			HudChrome.period_ordinal(_period), HudChrome.format_clock(_clock)],
+			_reel != null and _reel.is_on())
 
 
 func _on_menu_closed() -> void:

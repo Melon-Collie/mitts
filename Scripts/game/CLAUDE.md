@@ -128,6 +128,10 @@ any other event.
   tail and stops at a whistle, a horn or a goal. A late joiner's store is short,
   so the host names the plays of a break's reel and a client shows those it has
   (`ARCHITECTURE.md` → *Intermission*). The post-game reel is each peer's own.
+- **From a file, `ReplayHighlightTrack` finds them**, over the whole recording: a
+  stretch stops at the cuts either side of its play, and a goal runs through its
+  celebration. A file with no `highlight` event falls back on its checks, held to
+  the same bar.
 
 ## Replays are posed on the render clock
 
@@ -200,6 +204,16 @@ stamps the goal event off its estimate of the host's clock.
   takes the actors: that is what stands up the roster of that moment.
 - **The playback is paused while the goal airs, and the world is not.** Clock,
   sound and effects follow `ReplayGoalSaver.is_posing` over the pause.
+
+## Only the highlights, in the file viewer
+
+`FileReplayDriver.play_only` is the whole of it: the same playback, whose clock
+stops at the end of one stretch and asks for the next (`stretch_awaited`).
+`ReplayHighlightReel` answers with the wipe and, at full cover,
+`go_to_next_stretch`, an ordinary seek, so rosters, sounds and cameras follow as
+for any other. Anything that moves the clock meanwhile calls the wipe's seek off.
+A clock put between two stretches goes on to the next when playing, and holds
+still while paused or dragged.
 
 ## The goal cinematic takes the world over at full cover
 

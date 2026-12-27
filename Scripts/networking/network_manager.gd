@@ -293,6 +293,8 @@ var scene_swap_pending: bool = false
 # Path to a .mreplay set by the career screen's games before changing scene
 # to the viewer. Cleared by ReplayViewer._ready after consumption.
 var pending_replay_path: String = ""
+# Whether that one opens playing only its highlights. Cleared with it.
+var pending_replay_highlights: bool = false
 # The replay just left for the list it came from: the free-play SideMenu opens
 # the career screen on it. Not cleared by reset(), which leaving a replay runs;
 # SideMenu clears it on _ready.

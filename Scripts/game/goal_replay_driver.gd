@@ -195,9 +195,8 @@ func replay_clip(clip: Dictionary,
 		var pos: Array = _events[touch_idx].event.pos
 		touch_pos = Vector3(pos[0], pos[1], pos[2])
 	_net_cam_position = GoalReplayRules.net_cam_position(defending_goal_z, touch_pos.x)
-	var anchor_ts: float = touch_ts if touch_ts >= 0.0 else _goal_ts
-	_clip_start_ts = maxf(_clip_start_ts, GoalReplayRules.clip_start_ts(
-			_events, anchor_ts, touch_pos.z, signf(defending_goal_z), _scoring_team))
+	_clip_start_ts = maxf(_clip_start_ts, GoalReplayRules.play_start_ts(
+			_events, _goal_ts, _scoring_team, defending_goal_z))
 	_slowmo_start_ts = GoalReplayRules.slowmo_start_ts(touch_ts, _goal_ts)
 	_virtual_clock = _clip_start_ts
 	_next_event_idx = 0
