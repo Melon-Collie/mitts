@@ -102,7 +102,7 @@ It mirrors the organ, which already has this shape.
 | `ArenaAnnouncer` | `Scripts/game/` | Listens to `GameManager`, asks the rules, plays the clips in order. Added by `game_scene.gd` beside `ArenaOrgan`, so not in tutorials or drills |
 | "Announcer" bus | `SoundManager` | High- and low-pass, light distortion, slap delay, reverb |
 | Volume slider | `PlayerPrefs`, `audio_tab.gd` | His own, as the organ has |
-| Ducking | Organ and Crowd buses | A compressor on each, side-chained to the Announcer bus, so no ducking code. To prove in the pilot |
+| Ducking | Organ and Crowd buses | A compressor on each, side-chained to the Announcer bus, so no ducking code |
 | Clips | `Sounds/announcer/` | Mono ogg, named by clip id |
 | Slicer | `tools/slice_announcer.py` | One long recording → named clips |
 
@@ -127,7 +127,8 @@ and fights already send peer ids.
 - The three stars land half a second apart, too fast to read three. He calls
   only the first unless that reveal is slowed down.
 - `normalize_sfx.py` levels each file on its own, which would flatten the big
-  read against the flat one. The slicer sets one gain for a whole session.
+  read against the flat one. The slicer levels each kind of read to its own
+  target.
 
 ### Tests
 
@@ -148,6 +149,25 @@ order; and, once recorded, the longest line of each kind against its window.
 4. **The rest of the night.** Welcome, last minute, overtime, final, first
    star; session 3.
 5. **Color.** Sponsor reads and house notices; session 4.
+
+## What the pilot measured
+
+Nine clips cut into a home goal and two announcements, played through the
+game's own buses with its horn, cheer, organ and murmur (2026-12-27). Whether it
+sounds right is the user's to judge; these are the settings it was made with.
+
+- **Side-chain ducking works.** A compressor on Arena and on Organ keyed to the
+  Announcer bus (threshold -28 dB, ratio 4 and 6, attack 20 ms, release 350 ms)
+  drops the horn and cheer about 9 dB under the call.
+- **Ducking alone is not enough.** The first mix left the call 7 dB under the
+  crowd. It took 11 dB of gain at the end of the bus, and 9 dB more on the big
+  read, for speech recognition to make out the call in the mix.
+- **Bus, in order:** high-pass 220 Hz, low-pass 5200 Hz, compressor (-20 dB,
+  4:1, +6 dB), light distortion (0.08), slap echoes at 95 and 170 ms, reverb
+  (room 0.8, wet 0.22), gain.
+- **Gaps:** 0.4 s after a sentence, about 0.1 s inside one.
+- **Clips do need levelling.** Read in one sitting they still varied by 6 dB.
+  The slicer evens out the flat reads, and the big reads to a level of their own.
 
 ## Decisions for the user
 
