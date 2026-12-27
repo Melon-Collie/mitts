@@ -22,8 +22,8 @@ need to go slower than feels natural.
 |---|---|
 | **held** | Ends on a comma. The pitch stays up, as if the next words are coming |
 | **final** | Ends on a full stop. The pitch falls and he is done |
-| **big** | The home goal. Projected, the last word stretched: "GOOOAL!" |
-| **flat** | The visitors' goal. Correct, polite, no joy in it |
+| **big** | The home goal, called over the horn. Projected, the last word stretched: "GOOOAL!" Under 2 seconds |
+| **flat** | The visitors' goal, and the start of every full announcement. Even and correct, not gloomy |
 
 ## Recording
 
@@ -64,13 +64,13 @@ Read these 14 in the voice.
 | `name_carr_held` | Carr, | held |
 | `name_carr_final` | Carr. | final |
 
-They make lines such as:
+A goal is spoken twice: a short call in the celebration, then the full
+announcement once play has restarted. The pilot clips make:
 
-- Blueberry GOAL! Scored by, number nineteen, Foley. Assisted by, number
-  twelve, Carr.
-- Blueberry GOAL! Scored by, number eighty-eight. Assisted by, number nineteen,
-  Foley, and, number twelve, Carr.
-- Lemon goal. Scored by, number twelve, Carr. Unassisted.
+- **In the celebration:** Blueberry GOAL!
+- **Over live play:** Lemon goal. Scored by, number nineteen, Foley. Assisted
+  by, number twelve, Carr.
+- **Over live play:** Lemon goal. Scored by, number eighty-eight. Unassisted.
 
 ## Session 1 — goals (292)
 

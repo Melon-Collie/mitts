@@ -46,7 +46,8 @@ says half a sentence. The game can therefore ship with a partial recording.
 
 | Moment | Line | Window it has to fit |
 |---|---|---|
-| Goal | team, scorer, assists | Starts as the goal replay takes over; may run on through the skate-in |
+| Goal: the call | "Blueberry GOAL!" and no more | The celebration, `GOAL_CELEBRATION_DURATION`, 2.5 s |
+| Goal: the announcement | team, scorer, assists | Over live play, once the puck is dropped and the organ is done |
 | Penalty (5v5, NHL rules) | team, man, foul, then who is on the power play | The stoppage: 2 s of countdown plus up to about 3.4 s of skate-in; may run on over the draw |
 | Penalty shot (3v3) | team, shooter | The set-up |
 | Fight | both men to the box | The whistle to the draw |
@@ -58,11 +59,19 @@ says half a sentence. The game can therefore ship with a partial recording.
 | End-of-game screen | the first star | As his card lands |
 | Intermission | a sponsor read or a house notice | About 18 s |
 
-**Why the goal waits for the replay.** The first 2.5 s belong to the horn and
-the cheer, and at the skate-in the home team's organ song plays. The replay
-between them has only the crowd's murmur until its own goal frame. Replays vary
-in length and can be voted away, so the line keeps playing into the skate-in
-with the organ ducked under it. This is a change of feel to judge by ear.
+**A goal is announced twice** (the user's decision, 2026-12-27). The call goes
+out in the celebration, over the horn and the cheer. The details wait until play
+is under way again and the organ has finished, because arenas commonly announce
+a goal over live play. The home team's song is about 5.3 s and the skate-in and
+countdown about 4 s, so the announcement starts a second or two after the drop.
+
+- He waits on both: a live-play phase, and `ArenaOrgan.is_playing()` false.
+- A whistle does not cut him off. Another goal does, and an announcement still
+  waiting when the next goal goes in is dropped.
+- An overtime winner has no restart. Its announcement plays under the winners'
+  celebration in place of the final score, which will not fit beside it.
+- The goal replay sounds the crowd again at its goal frame; he does not repeat
+  the call there.
 
 **The minor's length is never read out.** It is a tenth of the period (24 s in
 a four-minute one), so "two minutes for boarding" would contradict the HUD. He
@@ -71,14 +80,17 @@ says "a minor penalty, for boarding".
 **No calls for icing, offside, hits or saves.** The whistle, the toast and the
 crowd have those.
 
-**Home and away.** The home goal gets the big read, the visitors' the flat one.
-Every team can be either, so each has both.
+**Home and away.** In the celebration the home team gets the big read and the
+visitors the flat one. The announcement opens with the flat read for both, so it
+needs no clips of its own. Every team can be either, so each has both.
 
 ### When lines collide
 
-One line at a time. Goal outranks penalty, which outranks the rest. A goal cuts
-in on a lesser line; anything else waits, and is dropped if it has not started
-within a few seconds, because old news is worse than silence. Pause freezes him
+One line at a time. The goal call outranks everything and cuts in. After it come
+the goal announcement, then a penalty, then the rest; these wait their turn. A
+line that has not started within a few seconds of its moment is dropped, because
+old news is worse than silence; the goal announcement alone keeps until play
+resumes. Pause freezes him
 and a match reset stops him, as with the organ.
 
 ## Building it
@@ -107,7 +119,8 @@ and fights already send peer ids.
 ### Traps
 
 - An own goal can have no scorer to credit. "Scored by" is its own clip so the
-  line can stop at "Blueberry goal."
+  line can do without it. With nobody to name there is no announcement: the
+  call has already said it.
 - `penalty_called` fires when the arm goes up and `penalty_whistled` when play
   stops. He holds the call until the whistle, and there can be more than one.
 - `skater_left_box` also fires for a man let out by a goal or the horn. Full
@@ -127,8 +140,8 @@ order; and, once recorded, the longest line of each kind against its window.
 ## Phases
 
 1. **Pilot.** The user records the 14 pilot clips (a phone will do). Claude
-   builds the bus and an offline mix of three goal lines, with and without the
-   crowd and organ. **This decides whether the idea works before 400 clips are
+   builds the bus and an offline mix of three goals: the call over the horn and
+   cheer, then the announcement over live play. **This decides whether the idea works before 400 clips are
    recorded.**
 2. **Goals.** Rules, announcer, slider, slicer, peer ids on the goal, tests;
    session 1. The feature is worth shipping here.
@@ -142,7 +155,6 @@ order; and, once recorded, the longest line of each kind against its window.
 | Question | Recommendation |
 |---|---|
 | Straight or funny? | Dead straight in play; the jokes stay in the sponsor reads. "Pomegranate penalty" is funny because he means it. |
-| Goal line over the replay, or at the skate-in? | Over the replay. |
 | Peer ids on the goal message (protocol bump)? | Yes. |
 | Other languages? | English only for now; the HUD carries every fact in both languages. |
 | More than one voice? | No. One building, one announcer. |
