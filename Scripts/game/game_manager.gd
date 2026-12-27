@@ -93,15 +93,15 @@ signal replay_body_check(hitter_team_id: int, force: float)
 # (BoardCheckRules): the boards' thud and rattle, the snow off them and the fans
 # behind them react to it.
 signal boards_checked(contact: Vector3, force: float)
-# Goal-clip GIF export (GoalClipExporter). state is a GoalClipExporter.State —
+# Highlight GIF export (HighlightClipExporter). state is a HighlightClipExporter.State —
 # the HUD reads it to swap its prompt between "save", "saving", and gone.
 # finished carries the written path, or "" when the export failed.
-signal goal_clip_state_changed(state: GoalClipExporter.State)
+signal goal_clip_state_changed(state: HighlightClipExporter.State)
 signal goal_clip_available_changed(available: bool)
 signal goal_clip_export_finished(path: String, ok: bool)
-# Whether the post-game screen can start a goal save changed (can_save_goal_gif):
-# an export began or ended, or a stored goal finished airing.
-signal goal_gif_saving_changed
+# Whether the post-game screen can start a save changed (can_save_highlight_gif):
+# an export began or ended, or a stored play finished airing.
+signal highlight_gif_saving_changed
 # Between-period intermission presentation. started raises the band (score +
 # countdown) on every peer INTERMISSION_SETTLE into the break, for `window_s`
 # (IntermissionReelRules.window_s), with the ended period's highlights looping
@@ -435,7 +435,7 @@ var _highlight_capture := HighlightCapture.new()
 # Saves the goal cinematic / post-game reel as a GIF on request. Persistent
 # (it owns a capture viewport and may be mid-encode across a teardown) while
 # the drivers it listens to are rebuilt per match — hence re-setup per spawn.
-var _goal_clip_exporter: GoalClipExporter = null
+var _highlight_clip_exporter: HighlightClipExporter = null
 var _post_game_replay_driver: PostGameReplayDriver = null
 # One-shot timer that starts the post-game highlight loop after the final-horn
 # beat plays on the ice, roughly when the HUD reveals the final-score card.
@@ -2242,28 +2242,28 @@ func _wire_subsystems() -> void:
 	_intermission_replay_driver.replay_frame_changed.connect(highlight_frame_changed.emit)
 	_intermission_replay_driver.reel_stopped.connect(highlight_stopped.emit)
 
-	# Goal-clip GIF export. Built once and re-pointed at each match's live
-	# cinematic; after the match the post-game screen saves stored goals through
-	# it (save_goal_gif). Neither reel is wired — the break is a fixed window
+	# Highlight GIF export. Built once and re-pointed at each match's live
+	# cinematic; after the match the post-game screen saves stored plays through
+	# it (save_highlight_gif). Neither reel is wired — the break is a fixed window
 	# nobody should be spending on file management.
-	if _goal_clip_exporter == null:
-		_goal_clip_exporter = GoalClipExporter.new()
-		add_child(_goal_clip_exporter)
-		_goal_clip_exporter.state_changed.connect(goal_clip_state_changed.emit)
-		_goal_clip_exporter.availability_changed.connect(goal_clip_available_changed.emit)
-		_goal_clip_exporter.export_finished.connect(goal_clip_export_finished.emit)
-		_goal_clip_exporter.stored_replay_taking_over.connect(_stop_post_game_reel)
-		_goal_clip_exporter.stored_replay_finished.connect(_start_post_game_replay)
-		_goal_clip_exporter.stored_replay_finished.connect(goal_gif_saving_changed.emit)
-		_goal_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
-		_goal_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
-		_goal_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
-		_goal_clip_exporter.stored_replay_boards_check.connect(play_boards_check)
-		_goal_clip_exporter.state_changed.connect(
-				func(_state: GoalClipExporter.State) -> void: goal_gif_saving_changed.emit())
-		_goal_clip_exporter.set_goal_label_provider(
+	if _highlight_clip_exporter == null:
+		_highlight_clip_exporter = HighlightClipExporter.new()
+		add_child(_highlight_clip_exporter)
+		_highlight_clip_exporter.state_changed.connect(goal_clip_state_changed.emit)
+		_highlight_clip_exporter.availability_changed.connect(goal_clip_available_changed.emit)
+		_highlight_clip_exporter.export_finished.connect(goal_clip_export_finished.emit)
+		_highlight_clip_exporter.stored_replay_taking_over.connect(_stop_post_game_reel)
+		_highlight_clip_exporter.stored_replay_finished.connect(_start_post_game_replay)
+		_highlight_clip_exporter.stored_replay_finished.connect(highlight_gif_saving_changed.emit)
+		_highlight_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
+		_highlight_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
+		_highlight_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
+		_highlight_clip_exporter.stored_replay_boards_check.connect(play_boards_check)
+		_highlight_clip_exporter.state_changed.connect(
+				func(_state: HighlightClipExporter.State) -> void: highlight_gif_saving_changed.emit())
+		_highlight_clip_exporter.set_goal_label_provider(
 				func() -> String: return String(_pending_clip_meta.get("scorer_name", "")))
-	_goal_clip_exporter.setup(_goal_replay_driver)
+	_highlight_clip_exporter.setup(_goal_replay_driver)
 
 	_codec = WorldStateCodec.new()
 	_codec.setup(_registry, _state_machine,
@@ -2876,7 +2876,11 @@ func _watch_highlight(ts: float, event: Dictionary) -> void:
 		return
 	var by: String = GOALIE_NAMES[clampi(highlight.team_id, 0, 1)] \
 			if highlight.type == Highlight.Type.SAVE else _name_of(highlight.by_peer)
+	var team: int = clampi(highlight.team_id, 0, 1)
+	var colors: Dictionary = TeamColorRegistry.get_colors(teams[team].color_slot, team)
 	_highlight_capture.watch(highlight, {
+		"stinger_primary": colors.primary,
+		"stinger_secondary": colors.secondary,
 		"period": _state_machine.current_period if _state_machine != null else 0,
 		"by_name": by,
 		"on_name": _name_of(highlight.on_peer),
@@ -2921,8 +2925,8 @@ func _start_post_game_replay() -> void:
 func _stop_post_game_replay() -> void:
 	_stop_post_game_reel()
 	# A goal airing for its GIF holds the same actors the reel does.
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.cancel_stored()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.cancel_stored()
 
 
 func _stop_post_game_reel() -> void:
@@ -2934,30 +2938,30 @@ func _stop_post_game_reel() -> void:
 		_post_game_replay_driver.stop()
 
 
-# The goals the post-game screen offers to save, in scoring order. Read-only
-# HighlightStore entries (period, scoring_team_id, scorer_name, assists).
-func saved_goal_clips() -> Array[Dictionary]:
+# The plays the post-game screen offers to save, in the order they happened.
+# Read-only HighlightStore entries.
+func saved_highlight_clips() -> Array[Dictionary]:
 	if _highlights == null:
 		return []
-	return _highlights.goals()
+	return _highlights.reel()
 
 
-func can_save_goal_gif() -> bool:
-	return _goal_clip_exporter != null and _goal_clip_exporter.can_save_stored() \
-			and not saved_goal_clips().is_empty()
+func can_save_highlight_gif() -> bool:
+	return _highlight_clip_exporter != null and _highlight_clip_exporter.can_save_stored() \
+			and not saved_highlight_clips().is_empty()
 
 
-# Post-game "save this goal": the goal airs again as its cinematic and is
-# captured. The highlight reel plays on under the incoming wipe, steps aside at
-# full cover (GoalClipExporter.stored_replay_taking_over), and resumes when the
-# goal has aired (stored_replay_finished).
-func save_goal_gif(index: int) -> void:
-	if not can_save_goal_gif() or _codec == null or puck == null or _registry == null:
+# Post-game "save this play": it airs again as its cinematic and is captured. The
+# highlight reel plays on under the incoming wipe, steps aside at full cover
+# (HighlightClipExporter.stored_replay_taking_over), and resumes when the play has
+# aired (stored_replay_finished).
+func save_highlight_gif(index: int) -> void:
+	if not can_save_highlight_gif() or _codec == null or puck == null or _registry == null:
 		return
-	var clips: Array[Dictionary] = saved_goal_clips()
+	var clips: Array[Dictionary] = saved_highlight_clips()
 	if index < 0 or index >= clips.size():
 		return
-	_goal_clip_exporter.save_stored_goal(
+	_highlight_clip_exporter.save_stored(
 			clips[index], _codec, _registry.all(), puck, goalie_controllers)
 
 
@@ -3377,12 +3381,12 @@ func request_local_skip_vote() -> void:
 # — every peer captures its own view and writes its own file, so unlike the
 # skip vote there is nothing here to agree on.
 func request_goal_clip_export() -> void:
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.request_export()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.request_export()
 
 
 func can_export_goal_clip() -> bool:
-	return _goal_clip_exporter != null and _goal_clip_exporter.can_export()
+	return _highlight_clip_exporter != null and _highlight_clip_exporter.can_export()
 
 
 func _on_remote_skip_replay_request(peer_id: int) -> void:
@@ -5687,8 +5691,8 @@ func on_scene_exit() -> void:
 	# Runs after the drivers stop, so a clip the player armed mid-cinematic has
 	# already been handed to the encoder by the stop()'s replay_stopped edge;
 	# this only drops whatever was still speculative.
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.abort()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.abort()
 	_highlights = null
 	_recorder = null
 	_shot_tracker = null

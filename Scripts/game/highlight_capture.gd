@@ -61,6 +61,7 @@ func _cut(entry: Dictionary) -> void:
 		last += 1
 	entry.frames = frames.slice(first, last + 1)
 	entry.timestamps = timestamps.slice(first, last + 1)
+	entry.events = _recorder.extract_events(timestamps[first], timestamps[last])
 	_store.add(entry, h)
 
 

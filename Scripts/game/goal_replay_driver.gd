@@ -1,7 +1,9 @@
 class_name GoalReplayDriver
 extends Node
 
-# Drives the in-game goal replay, on every peer from its own recorder, by:
+# Drives the in-game goal replay, on every peer from its own recorder, and any
+# stored highlight aired again for its GIF (a save or a hit by
+# HighlightCinematicRules), by:
 #   1. Extracting the last CLIP_DURATION seconds from ReplayRecorder on goal.
 #   2. Parking the live sim (ReplayLiveSimHold: the puck sim, goalie AI, and
 #      interpolation on every posed actor) so it doesn't fight the replay.
@@ -65,7 +67,7 @@ var _goalies: Array[Goalie] = []
 var _goalie_controllers: Array[GoalieController] = []
 
 # The live cinematic mirrors replay mode to clients; a stored goal replayed for
-# one peer's GIF export (GoalClipExporter) stays local.
+# one peer's GIF export (HighlightClipExporter) stays local.
 var use_shared_replay_mode: bool = true
 
 var _frames: Array[PackedByteArray] = []
@@ -73,8 +75,13 @@ var _timestamps: Array[float] = []
 var _scoring_team: int = -1
 var _clip_start_ts: float = 0.0
 var _clip_end_ts: float = 0.0
+# The goal, or the moment of the save or hit.
 var _goal_ts: float = 0.0
 var _slowmo_start_ts: float = 0.0
+var _slowmo_end_ts: float = INF
+# Peer id of the man the hard cam goes to for a hit; -1 otherwise.
+var _hit_peer: int = -1
+var _hit_man: Skater = null
 var _virtual_clock: float = 0.0
 var _stage: Stage = Stage.IDLE
 var _outro_elapsed: float = 0.0
@@ -104,7 +111,8 @@ var _took_over: bool = false
 # Whether replay mode was on already as a local replay took over (the replay
 # viewer lives in it), for its stop to leave as it was.
 var _was_replay_mode: bool = false
-# Goal-line z of the defending goal; 0 means no goal was supplied and no net cam.
+# Goal-line z of the defending goal; 0 means there is none in the play, or none was
+# supplied, and no net cam.
 var _defending_goal_z: float = 0.0
 var _goal_center: Vector3 = Vector3.ZERO
 
@@ -145,7 +153,8 @@ func start(recorder: ReplayRecorder,
 
 # Plays a clip as the goal cinematic: one start() just extracted, or one
 # HighlightStore kept from get_active_clip(). The trim and the slow motion are
-# re-derived from its events, so a stored goal replays exactly as it aired.
+# re-derived from its events, so a stored goal replays exactly as it aired. A clip
+# whose `highlight` is a save or a hit airs whole, with that play's own.
 func replay_clip(clip: Dictionary,
 		codec: WorldStateCodec,
 		records: Dictionary,
@@ -158,9 +167,6 @@ func replay_clip(clip: Dictionary,
 	var timestamps: Array[float] = clip.timestamps
 	if frames.size() < 2:
 		return
-	var defending_goal_z: float = float(clip.get("defending_goal_z", 0.0))
-	_scoring_team = int(clip.get("scoring_team_id", -1))
-
 	_codec = codec
 	_records = records
 	_puck = puck
@@ -182,29 +188,17 @@ func replay_clip(clip: Dictionary,
 	events.assign(clip.get("events", []))
 	_events = events
 
-	# The clip runs a short tail past the goal frame; the scoring touch is the
-	# scoring team's last contact before it. The trim and the slow motion hang
-	# off those two.
-	_goal_ts = float(clip.get("goal_ts", -1.0))
-	if _goal_ts < _clip_start_ts or _goal_ts > _clip_end_ts:
-		_goal_ts = _clip_end_ts
-	var touch_idx: int = GoalReplayRules.scoring_touch_index(_events, _goal_ts, _scoring_team)
-	var touch_ts: float = float(_events[touch_idx].host_ts) if touch_idx >= 0 else -1.0
-	var touch_pos := Vector3(0.0, 0.0, defending_goal_z)
-	if touch_idx >= 0:
-		var pos: Array = _events[touch_idx].event.pos
-		touch_pos = Vector3(pos[0], pos[1], pos[2])
-	_net_cam_position = GoalReplayRules.net_cam_position(defending_goal_z, touch_pos.x)
-	_clip_start_ts = maxf(_clip_start_ts, GoalReplayRules.play_start_ts(
-			_events, _goal_ts, _scoring_team, defending_goal_z))
-	_slowmo_start_ts = GoalReplayRules.slowmo_start_ts(touch_ts, _goal_ts)
+	var play: Highlight = clip.get("highlight") as Highlight
+	if play == null or play.type == Highlight.Type.GOAL:
+		_frame_goal(clip)
+	else:
+		_frame_play(play)
 	_virtual_clock = _clip_start_ts
 	_next_event_idx = 0
 	while _next_event_idx < _events.size() and _events[_next_event_idx].host_ts < _clip_start_ts:
 		_next_event_idx += 1
 
-	_defending_goal_z = defending_goal_z
-	_goal_center = Vector3(0.0, 0.0, defending_goal_z)
+	_goal_center = Vector3(0.0, 0.0, _defending_goal_z)
 	_has_cut_to_net_cam = false
 	_took_over = false
 
@@ -213,6 +207,44 @@ func replay_clip(clip: Dictionary,
 	_stage = Stage.WIPE_IN
 	_stinger.play(_stinger_primary, _stinger_secondary)
 	replay_started.emit()
+
+
+# The clip runs a short tail past the goal frame; the scoring touch is the scoring
+# team's last contact before it. The trim and the slow motion hang off those two.
+func _frame_goal(clip: Dictionary) -> void:
+	_defending_goal_z = float(clip.get("defending_goal_z", 0.0))
+	_scoring_team = int(clip.get("scoring_team_id", -1))
+	_goal_ts = float(clip.get("goal_ts", -1.0))
+	if _goal_ts < _clip_start_ts or _goal_ts > _clip_end_ts:
+		_goal_ts = _clip_end_ts
+	var touch_ts: float = _aim_net_cam(_goal_ts, _scoring_team)
+	_clip_start_ts = maxf(_clip_start_ts, GoalReplayRules.play_start_ts(
+			_events, _goal_ts, _scoring_team, _defending_goal_z))
+	_slowmo_start_ts = GoalReplayRules.slowmo_start_ts(touch_ts, _goal_ts)
+	_slowmo_end_ts = INF
+	_hit_peer = -1
+
+
+func _frame_play(play: Highlight) -> void:
+	_defending_goal_z = HighlightCinematicRules.net_z(play)
+	_scoring_team = -1
+	_goal_ts = play.ts
+	_aim_net_cam(play.ts, 1 - play.team_id)
+	var slowmo: Array[float] = HighlightCinematicRules.slowmo_span(play)
+	_slowmo_start_ts = slowmo[0]
+	_slowmo_end_ts = slowmo[1]
+	_hit_peer = play.on_peer if play.type == Highlight.Type.HIT else -1
+
+
+# Stands the net cam across from the shot: the last touch of `shooting_team` by
+# `ts`, whose stamp it returns, or -1.0 with none.
+func _aim_net_cam(ts: float, shooting_team: int) -> float:
+	var touch: int = GoalReplayRules.scoring_touch_index(_events, ts, shooting_team)
+	var touch_x: float = 0.0
+	if touch >= 0:
+		touch_x = float((_events[touch].event.pos as Array)[0])
+	_net_cam_position = GoalReplayRules.net_cam_position(_defending_goal_z, touch_x)
+	return float(_events[touch].host_ts) if touch >= 0 else -1.0
 
 
 # At full cover: park the live world, enter replay mode and stand up the
@@ -232,7 +264,11 @@ func _take_over() -> void:
 	add_child(_hard_cam)
 	# Not _puck: stop() clears it, and a freed camera still draws out its frame.
 	var puck: Puck = _puck
-	_hard_cam.setup(func() -> Vector3: return puck.global_position)
+	# Looked up only now: taking_over can stand up another roster.
+	var hit_record: PlayerRecord = _records.get(_hit_peer)
+	_hit_man = hit_record.skater if hit_record != null else null
+	_hard_cam.setup(func() -> Vector3:
+		return _hit_man.global_position if _hit_zoom() > 0.0 else puck.global_position)
 
 	if _defending_goal_z != 0.0:
 		_net_cam = SpectatorCamera.new()
@@ -291,6 +327,7 @@ func stop() -> void:
 	_next_event_idx = 0
 	_codec = null
 	_records = {}
+	_hit_man = null
 	_puck = null
 	_goalies = []
 	_goalie_controllers = []
@@ -349,7 +386,8 @@ func _process(delta: float) -> void:
 
 
 func _advance(delta: float) -> void:
-	var speed: float = GoalReplayRules.playback_speed(_virtual_clock, _slowmo_start_ts)
+	var speed: float = GoalReplayRules.playback_speed(
+			_virtual_clock, _slowmo_start_ts, _slowmo_end_ts)
 	var prev_clock: float = _virtual_clock
 	_virtual_clock += delta * speed
 	if _virtual_clock >= _clip_end_ts:
@@ -382,6 +420,8 @@ func _pose(sim_delta: float) -> void:
 			replay_frame_changed.emit(gs,
 					_team_of(int(snap.get("carrier_peer_id", -1))))
 
+	if _hard_cam != null:
+		_hard_cam.close_in(HighlightCinematicRules.HIT_FRAME_M, _hit_zoom())
 	# One-way cut to the net cam for the finish; it holds through the outro.
 	if not _has_cut_to_net_cam and _net_cam != null \
 			and _virtual_clock >= _slowmo_start_ts \
@@ -389,6 +429,12 @@ func _pose(sim_delta: float) -> void:
 		_net_cam.snap_to_position()
 		_net_cam.make_current()
 		_has_cut_to_net_cam = true
+
+
+func _hit_zoom() -> float:
+	if not is_instance_valid(_hit_man):
+		return 0.0
+	return HighlightCinematicRules.hit_zoom(_goal_ts, _virtual_clock)
 
 
 # Walk events whose timestamps have passed the virtual clock and fire each

@@ -188,7 +188,7 @@ the recording, over the `ReplayTransport`, whose `ReplayTimeline` marks each goa
 the scoring club's crest and each save and hit worth showing again with a small mark.
 Its *Highlights* switch plays only those (`ReplayHighlightReel`), and a game's card on
 the career screen opens straight into it. Nothing on the transport takes focus: Space, the arrows and
-the pad belong to playback. While a goal airs to be saved (`ReplayGoalSaver`), the
+the pad belong to playback. While a play airs to be saved (`ReplayHighlightSaver`), the
 chrome is down and Escape cancels it. Leaving goes back to where the replay was opened
 (`GameManager.return_to_replays`): the career screen's games, at that game.
 
@@ -298,7 +298,7 @@ point behind the view.
 each figure) and the actions, over the reel. Hide UI fades all of it, and through
 `ui_hidden` the HUD's own panels, leaving a Show UI button that fades out too
 until something is touched. Escape shows the UI again before it opens the pause
-menu. `PostGameAnalytics` and `GoalGifPicker` open over it.
+menu. `PostGameAnalytics` and `HighlightGifPicker` open over it.
 
 ## Players shown as themselves
 

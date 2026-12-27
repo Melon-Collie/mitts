@@ -1,29 +1,30 @@
-class_name GoalClipExporter
+class_name HighlightClipExporter
 extends Node
 
-# Owns the "save this goal as a GIF" feature end to end: when to capture, what
+# Owns the "save this play as a GIF" feature end to end: when to capture, what
 # the player's press means, and handing the result to the encoder.
 #
-# Where a goal can be saved, one capture behind all of it:
+# Where a play can be saved, one capture behind all of it:
 #   - the in-game goal cinematic (GoalReplayDriver), live as it airs, and
-#   - a stored goal aired again through this node's own GoalReplayDriver
-#     (save_stored_goal) and captured: the post-game screen's, or one the replay
-#     viewer cut from its recording (ReplayGoalSaver).
+#   - a stored highlight, a goal, a save or a hit, aired again through this
+#     node's own GoalReplayDriver (save_stored) and captured: the post-game
+#     screen's, or one the replay viewer cut from its recording
+#     (ReplayHighlightSaver).
 #
 # Both are segment-shaped: a segment opens, frames accumulate for its whole
 # length, and it closes. During the live cinematic the player's press ARMS the
 # open segment rather than starting a capture, because a press two thirds of
 # the way through a goal still means "save the goal," not "save the last two
 # seconds." The cost of that is capturing speculatively on every cinematic —
-# see ClipFrameCapture. A stored goal is armed from its first frame, so the
+# see ClipFrameCapture. A stored play is armed from its first frame, so the
 # post-game screen captures nothing it won't save.
 #
 # Entirely local. Every peer runs its own replay drivers off its own recorder,
 # so a save touches no RPC, needs no host, and never has to agree with anyone.
 #
 # Owned by GameManager, which forwards the player's press to request_export()
-# and the post-game screen's pick to save_stored_goal(); the replay viewer's
-# ReplayGoalSaver owns one of its own.
+# and the post-game screen's pick to save_stored(); the replay viewer's
+# ReplayHighlightSaver owns one of its own.
 
 enum State {
 	IDLE,      ## nothing armed; a segment may or may not be capturing
@@ -38,14 +39,14 @@ signal state_changed(state: State)
 signal availability_changed(available: bool)
 ## ok = false on any failure; path is empty in that case.
 signal export_finished(path: String, ok: bool)
-## A stored goal finished airing for its export (not when one is cancelled), so
+## A stored play finished airing for its export (not when one is cancelled), so
 ## whatever it displaced can resume.
 signal stored_replay_finished
-## A stored goal's incoming wipe covers the screen and its replay is about to
+## A stored play's incoming wipe covers the screen and its replay is about to
 ## pose the actors, so whatever it played over (the post-game reel) lets go.
 signal stored_replay_taking_over
-## The stored goal's replay_frame_changed and its every stop (finished or
-## cancelled), so the arena board can show the goal's recorded clock and score.
+## The stored play's replay_frame_changed and its every stop (finished or
+## cancelled), so the arena board can show its recorded clock and score.
 signal stored_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 signal stored_replay_stopped
 signal stored_replay_body_check(hitter_team_id: int, force: float)
@@ -56,9 +57,11 @@ var _exporter: GifExporter = null
 var _goal_driver: GoalReplayDriver = null
 var _stored_driver: GoalReplayDriver = null
 var _state: State = State.IDLE
-# Scorer of the segment currently being captured, for the filename.
+# Whose play the segment being captured is, and which kind (Highlight.Type), for the
+# filename.
 var _segment_label: String = ""
-# Supplies the scorer for the live cinematic (a stored goal carries its own
+var _segment_type: Highlight.Type = Highlight.Type.GOAL
+# Supplies the scorer for the live cinematic (a stored play carries its own
 # meta). A Callable rather than a GameManager reach-up, per the layering rule.
 var _goal_label_provider: Callable = Callable()
 var _cancelling_stored: bool = false
@@ -111,7 +114,7 @@ func set_goal_label_provider(provider: Callable) -> void:
 	_goal_label_provider = provider
 
 
-# True when a stored goal can be aired and saved now: the encoder exists and
+# True when a stored play can be aired and saved now: the encoder exists and
 # nothing is capturing, armed or encoding.
 func can_save_stored() -> bool:
 	return GifExporter.is_available() and _state == State.IDLE \
@@ -119,23 +122,26 @@ func can_save_stored() -> bool:
 			and not _stored_driver.is_active()
 
 
-# Airs `clip` (a HighlightStore entry) as the goal cinematic on the actors of
+# Airs `clip` (a HighlightStore entry) as its cinematic on the actors of
 # `records` (peer_id → PlayerRecord) and saves it. Whatever else poses them keeps
 # going under the incoming wipe and must let go on stored_replay_taking_over.
 # False when nothing started.
-func save_stored_goal(clip: Dictionary, codec: WorldStateCodec, records: Dictionary,
+func save_stored(clip: Dictionary, codec: WorldStateCodec, records: Dictionary,
 		puck: Puck, goalie_controllers: Array) -> bool:
 	if not can_save_stored():
 		return false
 	_stored_driver.replay_clip(clip, codec, records, puck, goalie_controllers)
 	if not _stored_driver.is_active():
 		return false
-	_open_segment(String(clip.get("scorer_name", "")), clip)
+	var play: Highlight = clip.get("highlight") as Highlight
+	var type: Highlight.Type = play.type if play != null else Highlight.Type.GOAL
+	_open_segment(String(clip.get("scorer_name" if type == Highlight.Type.GOAL else "by_name", "")),
+			clip, type)
 	_set_state(State.ARMED)
 	return true
 
 
-# Ends a stored goal's airing without saving it or announcing it finished.
+# Ends a stored play's airing without saving it or announcing it finished.
 func cancel_stored() -> void:
 	if not _stored_driver.is_active():
 		return
@@ -157,7 +163,7 @@ func _on_goal_replay_started() -> void:
 
 
 # Stopped before finished: finished resumes the post-game reel, whose first
-# frame must not be cleared by this goal's stop.
+# frame must not be cleared by this play's stop.
 func _on_stored_replay_stopped() -> void:
 	_close_segment()
 	stored_replay_stopped.emit()
@@ -166,12 +172,14 @@ func _on_stored_replay_stopped() -> void:
 
 
 # `clip` carries the stinger colors the segment's intro wipe is painted in.
-func _open_segment(label: String, clip: Dictionary) -> void:
+func _open_segment(label: String, clip: Dictionary,
+		type: Highlight.Type = Highlight.Type.GOAL) -> void:
 	# Without the extension there is no encode to feed, so don't pay the
 	# capture cost either.
 	if _capture == null or not GifExporter.is_available():
 		return
 	_segment_label = label
+	_segment_type = type
 	_capture.start(clip.get("stinger_primary", Color.BLACK) as Color,
 			clip.get("stinger_secondary", Color.WHITE) as Color)
 	availability_changed.emit(true)
@@ -189,7 +197,7 @@ func _close_segment() -> void:
 	_capture.stop()
 	availability_changed.emit(false)
 	var frames: Array[Image] = _capture.take()
-	if not _exporter.export_frames(frames, _capture.fps(), _segment_label):
+	if not _exporter.export_frames(frames, _capture.fps(), _segment_label, _segment_type):
 		_set_state(State.IDLE)
 		export_finished.emit("", false)
 		return
@@ -197,7 +205,7 @@ func _close_segment() -> void:
 
 
 # World teardown (match end, quit to free play, kicked). Drops any segment in
-# progress and any stored goal still airing; an encode already handed to the
+# progress and any stored play still airing; an encode already handed to the
 # worker thread is left to finish and land its file, since the frames it holds
 # are complete and no longer depend on anything being torn down.
 func abort() -> void:

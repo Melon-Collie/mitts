@@ -6,7 +6,7 @@ extends EdgeMenu
 
 signal start_over_pressed
 signal box_score_pressed
-signal save_goal_pressed
+signal save_gif_pressed
 # Between the highlights alone and the full game.
 signal highlights_pressed
 signal replays_pressed
@@ -15,16 +15,16 @@ signal free_play_pressed
 var _score: PauseScoreCard = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
-var _offers_goals: bool = false
+var _offers_gifs: bool = false
 var _offers_highlights: bool = false
 var _highlights: SideMenuRow = null
 
 
-# `offers_goals`: there are goals here to save as GIFs. `offers_highlights`: there
+# `offers_gifs`: there are plays here to save as GIFs. `offers_highlights`: there
 # are highlights to play.
-func _init(offers_goals: bool = false, offers_highlights: bool = false) -> void:
+func _init(offers_gifs: bool = false, offers_highlights: bool = false) -> void:
 	super()
-	_offers_goals = offers_goals
+	_offers_gifs = offers_gifs
 	_offers_highlights = offers_highlights
 
 
@@ -40,9 +40,9 @@ func _ready() -> void:
 	if _offers_highlights:
 		_highlights = _add_row(tr(&"REPLAY_HIGHLIGHTS"), SideMenuRow.Rank.MAIN,
 				_leave_for.bind(highlights_pressed))
-	if _offers_goals:
-		_add_row(tr(&"GAME_OVER_SAVE_GOAL"), SideMenuRow.Rank.MAIN,
-				_leave_for.bind(save_goal_pressed))
+	if _offers_gifs:
+		_add_row(tr(&"GAME_OVER_SAVE_GIF"), SideMenuRow.Rank.MAIN,
+				_leave_for.bind(save_gif_pressed))
 	_add_row(tr(&"REPLAY_BACK_TO_REPLAYS"), SideMenuRow.Rank.MAIN, replays_pressed.emit)
 	_add_spacer()
 	_options_panel = _add_options()

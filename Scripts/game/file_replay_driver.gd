@@ -374,9 +374,13 @@ func get_events() -> Array[Dictionary]:
 	return _events
 
 
-# A recorded goal (an entry of get_events) as a clip GoalReplayDriver can air.
-func cut_goal_clip(goal: Dictionary) -> Dictionary:
-	return ReplayFileClips.goal(_frames, _timestamps, _events, goal)
+# One of find_highlights as a clip GoalReplayDriver can air, less its credit and
+# the wipe's colors.
+func cut_clip(highlight: Highlight) -> Dictionary:
+	if highlight.type != Highlight.Type.GOAL:
+		return ReplayFileClips.play(_frames, _timestamps, _events, highlight)
+	return ReplayFileClips.goal(_frames, _timestamps, _events,
+			ReplayFileClips.goal_of(_events, highlight))
 
 
 # `roster` is the file header's.

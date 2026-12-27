@@ -1,6 +1,6 @@
 # Highlights: saves and hits in the reels, and a game watched back afterwards
 
-Status: **phases 1 to 4 built**, the rest proposed. Five phases, each its own PR and playtest.
+Status: **all five phases built**, *Later* proposed. Five phases, each its own PR and playtest.
 How replays work today is in `Scripts/game/CLAUDE.md`; this plan says what
 changes.
 
@@ -29,7 +29,7 @@ changes.
 | `HighlightStore` | Every highlight's clip, in memory, gone when the match world is |
 | `PostGameReplayDriver` | Plays a list of clips on the hard cam; both reels |
 | `GoalReplayDriver.replay_clip` | Airs a stored goal as the full cinematic |
-| `GoalClipExporter`, `GoalGifPicker` | The post-game screen's "Save Goal GIF" |
+| `HighlightClipExporter`, `HighlightGifPicker` | The post-game screen's "Save GIF" |
 | `.mreplay` | Every lobby match on disk (20 kept by default), with goals, checks and their force, and puck contacts as events |
 | `ReplayViewer`, `FileReplayDriver` | Plays the file with seek, speed and jump-to-goal |
 
@@ -68,7 +68,7 @@ three places:
 - `stop()` turns replay mode off. The viewer lives in replay mode, so the driver
   must put back what it found.
 - `ReplayLiveSimHold.release` clears the puck's hold. The viewer's puck is always
-  held, so the viewer's side (`ReplayGoalSaver`) takes the hold back.
+  held, so the viewer's side (`ReplayHighlightSaver`) takes the hold back.
 
 The viewer pauses `FileReplayDriver` and seeks it to the clip first, which
 rebuilds the roster as it stood at that goal, then seeks back afterwards.
@@ -173,6 +173,9 @@ The picker lists highlights rather than goals, on the post-game screen and in th
 viewer. `GoalReplayDriver` needs a version of its cinematic for a play with no
 goal: slow motion around the save or the contact, on the hard cam for a hit and
 the net cam for a save. Files are named for the type (`goal_`, `save_`, `hit_`).
+The slow motion and the net are `HighlightCinematicRules`; a hit's hard cam goes to
+the man hit and closes in on him, since the puck can be yards away by the contact and
+from the hard cam's usual width a check is too small to read in a GIF.
 
 ## Later, not in this plan
 

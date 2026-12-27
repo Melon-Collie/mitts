@@ -87,13 +87,10 @@ func credits() -> Array[String]:
 		if h.type == Highlight.Type.GOAL:
 			lines.append("")
 			continue
-		var is_save: bool = h.type == Highlight.Type.SAVE
-		var what: String = tr(&"REPLAY_SAVE" if is_save else &"REPLAY_HIT")
-		var by: String = GameManager.GOALIE_NAMES[clampi(h.team_id, 0, 1)] if is_save \
-				else _names.get(h.by_peer, "")
-		var on: String = _names.get(h.on_peer, "")
-		lines.append(what if by.is_empty() or on.is_empty()
-				else tr(&"REPLAY_PLAY_ON") % [what, by, on])
+		var who: Dictionary = ReplayHighlightTrack.credit(h, _names)
+		var what: String = tr(&"REPLAY_SAVE" if h.type == Highlight.Type.SAVE else &"REPLAY_HIT")
+		lines.append(what if who.by_name.is_empty() or who.on_name.is_empty()
+				else tr(&"REPLAY_PLAY_ON") % [what, who.by_name, who.on_name])
 	return lines
 
 

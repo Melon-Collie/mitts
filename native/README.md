@@ -36,7 +36,7 @@ test and vertex snap rather than a textbook one, over its own tree.
 `tests/unit/actors/test_native_body_ao_parity.gd` bakes the game's meshes both
 ways. 150–200 ms to about 33 a mesh on the box that measured it.
 
-`NativeGifEncoder` (goal-clip GIF export, `Scripts/game/gif_exporter.gd`) is
+`NativeGifEncoder` (highlight GIF export, `Scripts/game/gif_exporter.gd`) is
 registered here but is **not** a port and touches no tick. It qualifies on the
 other half of the rule — a coarse boundary around work GDScript is simply too
 slow for (palette quantization plus LZW over ~150 frames: seconds interpreted,

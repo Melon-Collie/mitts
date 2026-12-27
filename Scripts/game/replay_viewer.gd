@@ -25,7 +25,7 @@ var _codec: WorldStateCodec = null
 var _driver: FileReplayDriver = null
 var _camera_director: CameraDirector = null
 var _hud: ReplayViewerHUD = null
-var _goal_saver: ReplayGoalSaver = null
+var _highlight_saver: ReplayHighlightSaver = null
 var _reel: ReplayHighlightReel = null
 var _crowd: CrowdAudioController = null
 # The arena's center-hung scoreboard (inside the instanced RinkArena scene).
@@ -41,7 +41,7 @@ var _fights_recorded: bool = false
 # Recorded game phase of the currently-applied frame (GamePhase.Phase; −1
 # before the first frame lands). Backs the is_faceoff_prep() stub.
 var _replay_phase: int = -1
-# What the file's playback last showed, for after a goal aired for its GIF has
+# What the file's playback last showed, for after a play aired for its GIF has
 # fed the board states of its own.
 var _playback_game_state: Dictionary = {}
 # Cached so the player_joined event handler can spawn mid-game arrivals
@@ -100,8 +100,7 @@ func _ready() -> void:
 	_mount_camera()
 	_mount_crowd_audio()
 	_start_playback(read_result.frames)
-	_mount_goal_saver()
-	_mount_reel()
+	_mount_highlights()
 	_mount_hud(read_result.header)
 	_hud.replays_requested.connect(GameManager.return_to_replays.bind(path))
 	if opens_on_highlights and not _reel.open():
@@ -371,39 +370,40 @@ func _start_playback(frames: Array) -> void:
 	_driver.play()
 
 
-func _mount_goal_saver() -> void:
-	_goal_saver = ReplayGoalSaver.new()
-	add_child(_goal_saver)
-	_goal_saver.setup(_driver, _codec, _records, _puck, _goalie_controllers,
-			[_home_colors, _away_colors])
-	_goal_saver.posing_changed.connect(_on_goal_posing_changed)
-	_goal_saver.frame_changed.connect(_on_goal_frame)
-	_goal_saver.body_check.connect(func(team: int, force: float) -> void:
-		if _stands != null:
-			_stands.reactions().check_landed(team, force))
-	_goal_saver.boards_check.connect(GameManager.play_boards_check)
-
-
-func _mount_reel() -> void:
+func _mount_highlights() -> void:
+	var highlights: Array[Highlight] = _driver.find_highlights(_header_roster)
+	var names: Dictionary[int, String] = ReplayHighlightTrack.names(
+			_header_roster, _driver.get_events())
+	var team_colors: Array[Dictionary] = [_home_colors, _away_colors]
 	_reel = ReplayHighlightReel.new()
 	add_child(_reel)
-	_reel.setup(_driver, _driver.find_highlights(_header_roster),
-			ReplayHighlightTrack.names(_header_roster, _driver.get_events()),
-			[_home_colors, _away_colors])
+	_reel.setup(_driver, highlights, names, team_colors)
+	_highlight_saver = ReplayHighlightSaver.new()
+	add_child(_highlight_saver)
+	_highlight_saver.setup(_driver, _codec, _records, _puck, _goalie_controllers,
+			team_colors, highlights, names)
+	_highlight_saver.posing_changed.connect(_on_saver_posing_changed)
+	_highlight_saver.frame_changed.connect(_on_saver_frame)
+	_highlight_saver.body_check.connect(func(team: int, force: float) -> void:
+		if _stands != null:
+			_stands.reactions().check_landed(team, force))
+	_highlight_saver.boards_check.connect(GameManager.play_boards_check)
 
 
-# The world runs for a goal's cinematic over a paused playback, and goes back to
+# The world runs for a play's cinematic over a paused playback, and goes back to
 # the playback's own state after it.
-func _on_goal_posing_changed(posing: bool) -> void:
+func _on_saver_posing_changed(posing: bool) -> void:
 	_hold_world(_driver.is_paused() and not posing)
 	if not posing:
 		_on_replay_game_state(_playback_game_state)
 	elif _jumbotron != null:
-		var credit: Dictionary = _goal_saver.airing_credit()
+		var credit: Dictionary = _highlight_saver.airing_credit()
+		if (credit.highlight as Highlight).type != Highlight.Type.GOAL:
+			return
 		_jumbotron.show_goal(credit.scorer_name, credit.scoring_team_id)
 
 
-func _on_goal_frame(gs: Dictionary) -> void:
+func _on_saver_frame(gs: Dictionary) -> void:
 	_replay_phase = int(gs.get("phase", -1))
 	if _jumbotron != null:
 		_jumbotron.apply_replay_game_state(gs)
@@ -416,7 +416,7 @@ func _process(_delta: float) -> void:
 	if _driver == null:
 		return
 	var rate: float = 0.0 if _driver.is_paused() else _driver.playback_speed
-	if _goal_saver.is_posing():
+	if _highlight_saver.is_posing():
 		rate = 1.0
 	RenderClock.rate = rate
 	if _stands != null:
@@ -638,7 +638,7 @@ func _mount_hud(header: Dictionary) -> void:
 	_num_periods = _scoreboard_num_periods(header)
 	_hud.setup(_driver, _camera_director, [_home_color_slot, _away_color_slot] as Array[int],
 		_num_periods, Callable(self, "_scoreboard_players"),
-		Callable(self, "_scoreboard_period_scores"), _goal_saver, _reel)
+		Callable(self, "_scoreboard_period_scores"), _highlight_saver, _reel)
 	_hud.show_penalties(_penalty_ledger, _team_size, _peer_name,
 			ReplayPenaltyTrack.spans(_penalty_snaps, _team_size,
 					_driver.get_start_ts() + _driver.get_duration()))

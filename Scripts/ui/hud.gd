@@ -25,7 +25,7 @@ var _votes: HudRematchVotes = HudRematchVotes.new()
 
 var _game_over_popup: GameOverPopup = null
 var _post_game_analytics: PostGameAnalytics = null
-var _goal_gif_picker: GoalGifPicker = null
+var _highlight_gif_picker: HighlightGifPicker = null
 var _indicators: OffScreenPlayerIndicators = null
 var _intermission_overlay: IntermissionOverlay = null
 var _matchup_overlay: MatchupIntroOverlay = null
@@ -100,10 +100,10 @@ func _ready() -> void:
 	# walled off from its buttons and handed back when the reader closes.
 	_post_game_analytics.set_focus_background(_game_over_popup.focus_root())
 	add_child(_post_game_analytics)
-	_goal_gif_picker = GoalGifPicker.new()
-	_goal_gif_picker.goal_picked.connect(_on_goal_gif_picked)
-	add_child(_goal_gif_picker)
-	_game_over_popup.save_goal_pressed.connect(_on_game_over_save_goal)
+	_highlight_gif_picker = HighlightGifPicker.new()
+	_highlight_gif_picker.picked.connect(_on_gif_picked)
+	add_child(_highlight_gif_picker)
+	_game_over_popup.save_gif_pressed.connect(_on_game_over_save_gif)
 	_intermission_overlay = IntermissionOverlay.new()
 	add_child(_intermission_overlay)
 	_matchup_overlay = MatchupIntroOverlay.new()
@@ -206,7 +206,7 @@ func _ready() -> void:
 	GameManager.goal_clip_available_changed.connect(_prompts.set_clip_available)
 	GameManager.goal_clip_state_changed.connect(_prompts.set_clip_state)
 	GameManager.goal_clip_export_finished.connect(_on_goal_clip_export_finished)
-	GameManager.goal_gif_saving_changed.connect(_refresh_goal_saving)
+	GameManager.highlight_gif_saving_changed.connect(_refresh_gif_saving)
 	# Prompts follow the active device: rebuild the persistent on-screen hints when
 	# the mouse↔pad handoff flips (auto-disconnected when this HUD frees).
 	InputDeviceTracker.device_changed.connect(_on_device_changed)
@@ -894,7 +894,7 @@ func _present_game_over_screen(result_text: String, result_color: Color) -> void
 	# Before present: it decides which actions exist, and present focuses one.
 	_refresh_tournament_outcome()
 	_game_over_popup.present(summary)
-	_refresh_goal_saving()
+	_refresh_gif_saving()
 
 
 # The local player's own result; none for a tie or a spectator.
@@ -985,8 +985,8 @@ func _on_game_reset() -> void:
 	_set_play_chrome_visible(true)
 	if _post_game_analytics != null:
 		_post_game_analytics.close()
-	if _goal_gif_picker != null:
-		_goal_gif_picker.close()
+	if _highlight_gif_picker != null:
+		_highlight_gif_picker.close()
 	if _pause_menu != null:
 		_pause_menu.close()
 	if _side_menu != null:
@@ -1028,22 +1028,22 @@ func _on_game_over_analytics() -> void:
 		_post_game_analytics.present()
 
 
-# Lists the match's goals to save as GIFs, over the game-over screen.
-func _on_game_over_save_goal() -> void:
-	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif(),
-			[HudChrome.team_club(0), HudChrome.team_club(1)], tr(&"GOAL_PICKER_HINT"),
+# Lists the match's highlights to save as GIFs, over the game-over screen.
+func _on_game_over_save_gif() -> void:
+	_highlight_gif_picker.present(GameManager.saved_highlight_clips(), GameManager.can_save_highlight_gif(),
+			[HudChrome.team_club(0), HudChrome.team_club(1)], tr(&"GIF_PICKER_HINT"),
 			_game_over_popup.focus_root())
 
 
-func _on_goal_gif_picked(index: int) -> void:
-	_goal_gif_picker.close()
-	GameManager.save_goal_gif(index)
+func _on_gif_picked(index: int) -> void:
+	_highlight_gif_picker.close()
+	GameManager.save_highlight_gif(index)
 
 
-func _refresh_goal_saving() -> void:
-	_game_over_popup.set_goal_saving(
-			GifExporter.is_available() and not GameManager.saved_goal_clips().is_empty(),
-			GameManager.can_save_goal_gif())
+func _refresh_gif_saving() -> void:
+	_game_over_popup.set_gif_saving(
+			GifExporter.is_available() and not GameManager.saved_highlight_clips().is_empty(),
+			GameManager.can_save_highlight_gif())
 
 
 func _on_game_over_exit() -> void:

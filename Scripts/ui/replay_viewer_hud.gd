@@ -3,7 +3,7 @@ extends CanvasLayer
 
 # The replay viewer's screen: the broadcast scorebug and goal banner as a match
 # shows them, fed from the recording, over the ReplayTransport. It owns the
-# playback keys, the ReplayMenu, the box score and the goals to save as GIFs.
+# playback keys, the ReplayMenu, the box score and the plays to save as GIFs.
 
 # Back to the career screen's games, where the replay was opened from.
 signal replays_requested
@@ -32,10 +32,10 @@ var _transport: ReplayTransport = null
 var _scoreboard: Scoreboard = null
 var _menu: ReplayMenu = null
 var _bug_dialog: BugReportDialog = null
-var _saver: ReplayGoalSaver = null
+var _saver: ReplayHighlightSaver = null
 var _reel: ReplayHighlightReel = null
-var _goal_picker: GoalGifPicker = null
-# Up while a goal airs for its GIF, when everything else is down.
+var _gif_picker: HighlightGifPicker = null
+# Up while a play airs for its GIF, when everything else is down.
 var _airing_note: PanelContainer = null
 var _airing_label: Label = null
 var _toasts: ToastStack = null
@@ -44,18 +44,18 @@ var _period: int = 1
 var _clock: float = 0.0
 # Closing the menu leaves a replay that was already paused paused.
 var _was_paused_before_menu: bool = false
-# The same for the goals to save.
+# The same for the plays to save.
 var _was_paused_before_picker: bool = false
-# Whether the chrome was up as a goal started airing.
+# Whether the chrome was up as a play started airing.
 var _chrome_before_airing: bool = true
 
 
 # `players_provider` and `period_scores_provider` feed the box score, in the
-# shapes GameManager's getters have. `saver` saves the goals and `reel` plays the
-# highlights, if there are any.
+# shapes GameManager's getters have. `reel` plays the highlights and `saver` saves
+# them as GIFs, if there are any.
 func setup(driver: FileReplayDriver, director: CameraDirector, clubs: Array[int],
 		num_periods: int, players_provider: Callable, period_scores_provider: Callable,
-		saver: ReplayGoalSaver = null, reel: ReplayHighlightReel = null) -> void:
+		saver: ReplayHighlightSaver = null, reel: ReplayHighlightReel = null) -> void:
 	_reel = reel if reel != null and reel.is_offered() else null
 	_saver = saver if saver != null and saver.is_offered() else null
 	_driver = driver
@@ -75,7 +75,7 @@ func setup(driver: FileReplayDriver, director: CameraDirector, clubs: Array[int]
 	_toasts = ToastStack.new()
 	add_child(_toasts)
 	if _saver != null:
-		_build_goal_saving()
+		_build_gif_saving()
 	_driver.game_state_changed.connect(_on_game_state_changed)
 	_driver.event_emitted.connect(_on_event)
 	_driver.seeked.connect(_drop_goal)
@@ -128,7 +128,7 @@ func _build_chrome() -> void:
 		over_transport.offset_bottom = -_transport.size.y)
 	_transport.menu_pressed.connect(_open_menu)
 	_transport.box_score_pressed.connect(_toggle_box_score)
-	_transport.save_goal_pressed.connect(_open_goal_picker)
+	_transport.save_gif_pressed.connect(_open_gif_picker)
 	_transport.hide_pressed.connect(_set_chrome_shown.bind(false))
 	_chrome.add_child(_transport)
 
@@ -140,7 +140,7 @@ func _build_menu() -> void:
 		_driver.seek(_driver.get_start_ts())
 		_driver.play())
 	_menu.box_score_pressed.connect(_toggle_box_score)
-	_menu.save_goal_pressed.connect(_open_goal_picker)
+	_menu.save_gif_pressed.connect(_open_gif_picker)
 	_menu.highlights_pressed.connect(func() -> void: _reel.set_on(not _reel.is_on()))
 	_menu.replays_pressed.connect(replays_requested.emit)
 	_menu.free_play_pressed.connect(GameManager.return_to_free_play)
@@ -150,12 +150,12 @@ func _build_menu() -> void:
 	add_child(_bug_dialog)
 
 
-func _build_goal_saving() -> void:
-	_goal_picker = GoalGifPicker.new()
-	_goal_picker.goal_picked.connect(_on_goal_picked)
-	_goal_picker.closed.connect(_on_goal_picker_closed)
-	add_child(_goal_picker)
-	_goal_picker.layer = layer + 1
+func _build_gif_saving() -> void:
+	_gif_picker = HighlightGifPicker.new()
+	_gif_picker.picked.connect(_on_gif_picked)
+	_gif_picker.closed.connect(_on_gif_picker_closed)
+	add_child(_gif_picker)
+	_gif_picker.layer = layer + 1
 	_airing_note = PanelContainer.new()
 	_airing_note.add_theme_stylebox_override(&"panel", MenuStyle.broadcast_panel(16, 8))
 	_airing_note.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -226,7 +226,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _menu.visible or (_goal_picker != null and _goal_picker.visible):
+	if _menu.visible or (_gif_picker != null and _gif_picker.visible):
 		return
 	if _airing_note != null and _airing_note.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -283,7 +283,7 @@ func _on_key(key: InputEventKey) -> bool:
 		KEY_F:
 			if _saver == null:
 				return false
-			_open_goal_picker()
+			_open_gif_picker()
 		KEY_H:
 			_set_chrome_shown(not _chrome.visible)
 		KEY_COMMA, KEY_PERIOD:
@@ -350,25 +350,25 @@ func _on_menu_closed() -> void:
 		_driver.play()
 
 
-# ── Saving a goal ────────────────────────────────────────────────────────────
+# ── Saving a GIF ────────────────────────────────────────────────────────────
 
-func _open_goal_picker() -> void:
+func _open_gif_picker() -> void:
 	_scoreboard.hide_board()
 	_was_paused_before_picker = _driver.is_paused()
 	_driver.pause()
 	_director.set_process_unhandled_input(false)
-	_goal_picker.present(_saver.goal_credits(), _saver.can_save(), _clubs,
+	_gif_picker.present(_saver.credits(), _saver.can_save(), _clubs,
 			tr(&"REPLAY_GIF_HINT"), _chrome)
 
 
-func _on_goal_picker_closed() -> void:
+func _on_gif_picker_closed() -> void:
 	_director.set_process_unhandled_input(true)
 	if not _was_paused_before_picker:
 		_driver.play()
 
 
-func _on_goal_picked(index: int) -> void:
-	_goal_picker.close()
+func _on_gif_picked(index: int) -> void:
+	_gif_picker.close()
 	if not _saver.save(index):
 		_on_export_finished("", false)
 

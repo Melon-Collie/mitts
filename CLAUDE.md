@@ -213,8 +213,8 @@ first-run defaults and never touches your prefs. The UI comes out faithful but t
 Compatibility renderer), and a match runs at about a frame a second, so the full
 set takes several minutes. Name only the shots you need.
 The `replay` shots show the replay viewer on a few seconds of match recorded for them;
-`UI_PREVIEW_REPLAY=<file.mreplay>` plays that one instead, which `replay_goal_airing`
-and `replay_goal_saved` need (and the native GIF encoder built).
+`UI_PREVIEW_REPLAY=<file.mreplay>` plays that one instead, which the `_airing`
+and `_saved` shots of a goal, a save and a hit need (and the native GIF encoder built).
 `UI_PREVIEW_LOCALE=es` draws the screens in another language.
 `UI_PREVIEW_RENDERER=forward_plus` draws on the renderer the game ships instead
 (software Vulkan here, slower still): the check for anything whose read depends

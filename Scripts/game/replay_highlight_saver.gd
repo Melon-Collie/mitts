@@ -1,15 +1,15 @@
-class_name ReplayGoalSaver
+class_name ReplayHighlightSaver
 extends Node
 
-# Saves a recorded goal as a GIF from the replay viewer: cuts it out of the
-# recording, airs it as the goal cinematic on the viewer's own actors while
-# GoalClipExporter captures it, then puts the playback back where it was.
+# Saves a recorded highlight as a GIF from the replay viewer: cuts it out of the
+# recording, airs it as its cinematic on the viewer's own actors while
+# HighlightClipExporter captures it, then puts the playback back where it was.
 #
 # The file's playback is paused throughout, and is taken to the clip's start once
 # the incoming wipe covers the screen, which stands up the roster as it was at
-# that goal.
+# that play.
 
-# A goal was picked (true) or its airing is over, saved or not (false). The
+# A play was picked (true) or its airing is over, saved or not (false). The
 # viewer's chrome is down between the two.
 signal airing_changed(airing: bool)
 # The cinematic has the actors, from full cover until its end: the world runs at
@@ -29,7 +29,10 @@ var _puck: Puck = null
 var _goalie_controllers: Array[GoalieController] = []
 # Per team, { primary, secondary }: what the wipe is painted in.
 var _team_colors: Array[Dictionary] = []
-var _exporter: GoalClipExporter = null
+var _exporter: HighlightClipExporter = null
+var _highlights: Array[Highlight] = []
+# Peer id -> name, of everybody who was in the match.
+var _names: Dictionary[int, String] = {}
 var _clip: Dictionary = {}
 var _resume_ts: float = 0.0
 var _resume_playing: bool = false
@@ -38,14 +41,17 @@ var _posing: bool = false
 
 
 func setup(playback: FileReplayDriver, codec: WorldStateCodec, records: Dictionary, puck: Puck,
-		goalie_controllers: Array[GoalieController], team_colors: Array[Dictionary]) -> void:
+		goalie_controllers: Array[GoalieController], team_colors: Array[Dictionary],
+		highlights: Array[Highlight], names: Dictionary[int, String]) -> void:
+	_highlights = highlights
+	_names = names
 	_playback = playback
 	_codec = codec
 	_records = records
 	_puck = puck
 	_goalie_controllers = goalie_controllers
 	_team_colors = team_colors
-	_exporter = GoalClipExporter.new()
+	_exporter = HighlightClipExporter.new()
 	add_child(_exporter)
 	_exporter.stored_replay_taking_over.connect(_on_taking_over)
 	_exporter.stored_replay_stopped.connect(_on_stopped)
@@ -58,15 +64,39 @@ func setup(playback: FileReplayDriver, codec: WorldStateCodec, records: Dictiona
 
 # Whether this build and this recording have anything to save at all.
 func is_offered() -> bool:
-	return GifExporter.is_available() and not goal_credits().is_empty()
+	return GifExporter.is_available() and not _highlights.is_empty()
 
 
-# The recording's goals in order, as GoalGifPicker lists them.
-func goal_credits() -> Array[Dictionary]:
-	var credits: Array[Dictionary] = []
-	for event: Dictionary in ReplayFileClips.goals(_playback.get_events()):
-		credits.append(ReplayFileClips.credit(event))
-	return credits
+# The recording's highlights in order, as HighlightGifPicker lists them.
+func credits() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for h: Highlight in _highlights:
+		found.append(_credit(h, _playback.cut_clip(h)))
+	return found
+
+
+# The part of `clip` that says what it is of.
+func _credit(h: Highlight, clip: Dictionary) -> Dictionary:
+	if h.type == Highlight.Type.GOAL:
+		return {
+			"highlight": h,
+			"period": clip.period,
+			"scoring_team_id": clip.scoring_team_id,
+			"scorer_name": clip.scorer_name,
+			"assist1_name": clip.assist1_name,
+			"assist2_name": clip.assist2_name,
+		}
+	var found: Dictionary = ReplayHighlightTrack.credit(h, _names)
+	found.highlight = h
+	found.period = _period_of(clip.frames)
+	return found
+
+
+func _period_of(frames: Array[PackedByteArray]) -> int:
+	if frames.is_empty():
+		return 0
+	return int((_codec.decode_for_replay(frames[0]).get("game_state", {}) as Dictionary)
+			.get("period", 0))
 
 
 func can_save() -> bool:
@@ -77,21 +107,22 @@ func is_posing() -> bool:
 	return _posing
 
 
-# Who scored the goal being aired (ReplayFileClips.credit's keys); {} between.
+# The play being aired, as credits() has it; {} between.
 func airing_credit() -> Dictionary:
 	return _clip
 
 
-# The goal at `index` in goal_credits(). False when nothing started.
+# The play at `index` in credits(). False when nothing started.
 func save(index: int) -> bool:
-	var goals: Array[Dictionary] = ReplayFileClips.goals(_playback.get_events())
-	if not can_save() or index < 0 or index >= goals.size():
+	if not can_save() or index < 0 or index >= _highlights.size():
 		return false
-	var clip: Dictionary = _playback.cut_goal_clip(goals[index])
-	var colors: Dictionary = _team_colors[clip.scoring_team_id]
+	var play: Highlight = _highlights[index]
+	var clip: Dictionary = _playback.cut_clip(play)
+	clip.merge(_credit(play, clip))
+	var colors: Dictionary = _team_colors[clampi(play.team_id, 0, 1)]
 	clip.stinger_primary = colors.primary
 	clip.stinger_secondary = colors.secondary
-	if not _exporter.save_stored_goal(clip, _codec, _records, _puck, _goalie_controllers):
+	if not _exporter.save_stored(clip, _codec, _records, _puck, _goalie_controllers):
 		return false
 	_clip = clip
 	_resume_ts = _playback.get_virtual_clock()

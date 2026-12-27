@@ -17,7 +17,7 @@ var _skip_vote_total: int = 0
 # capturing (the cinematic, or a clip of the post-game reel).
 var _clip_label: Label = null
 var _clip_available: bool = false
-var _clip_state: GoalClipExporter.State = GoalClipExporter.State.IDLE
+var _clip_state: HighlightClipExporter.State = HighlightClipExporter.State.IDLE
 var _menu_hint_label: Label = null
 var _menu_hint_tween: Tween = null
 
@@ -136,7 +136,7 @@ func set_clip_available(available: bool) -> void:
 	_clip_available = available
 	_refresh_clip()
 
-func set_clip_state(state: GoalClipExporter.State) -> void:
+func set_clip_state(state: HighlightClipExporter.State) -> void:
 	_clip_state = state
 	_refresh_clip()
 
@@ -145,12 +145,12 @@ func set_clip_state(state: GoalClipExporter.State) -> void:
 func _refresh_clip() -> void:
 	if _clip_label == null:
 		return
-	var busy: bool = _clip_state != GoalClipExporter.State.IDLE
+	var busy: bool = _clip_state != HighlightClipExporter.State.IDLE
 	_clip_label.visible = _clip_available or busy
 	_clip_label.text = _clip_text()
 
 func _clip_text() -> String:
-	if _clip_state != GoalClipExporter.State.IDLE:
+	if _clip_state != HighlightClipExporter.State.IDLE:
 		return tr("CLIP_SAVING")
 	var key: String = ControllerGlyphs.prompt(
 			"[F]", "[%s]" % ControllerGlyphs.joy_label(JOY_BUTTON_X))

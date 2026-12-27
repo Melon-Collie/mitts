@@ -60,6 +60,30 @@ static func goal(frames: Array[PackedByteArray], timestamps: Array[float],
 	return clip
 
 
+# A save or a hit as a clip: the stretch ReplayHighlightTrack gave it.
+static func play(frames: Array[PackedByteArray], timestamps: Array[float],
+		events: Array[Dictionary], highlight: Highlight) -> Dictionary:
+	var first: int = timestamps.bsearch(highlight.from_ts)
+	var last: int = timestamps.bsearch(highlight.to_ts, false)
+	return {
+		"frames": frames.slice(first, last),
+		"timestamps": timestamps.slice(first, last),
+		"start_ts": highlight.from_ts,
+		"end_ts": highlight.to_ts,
+		"events": _events_between(events, highlight.from_ts, highlight.to_ts),
+	}
+
+
+# The recorded goal a goal's highlight is of, as an entry of `events`; {} for none.
+static func goal_of(events: Array[Dictionary], highlight: Highlight) -> Dictionary:
+	var nearest: Dictionary = {}
+	for event: Dictionary in goals(events):
+		if nearest.is_empty() or absf(event.host_ts - highlight.ts) \
+				< absf(nearest.host_ts - highlight.ts):
+			nearest = event
+	return nearest
+
+
 # The first celebration frame, which is the puck in the net; the event's own
 # stamp where the recording has none near it.
 static func _goal_moment(frames: Array[PackedByteArray], timestamps: Array[float],

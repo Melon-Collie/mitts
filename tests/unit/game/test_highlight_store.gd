@@ -41,6 +41,11 @@ func _save(start_ts: float, xg: float, period: int = 1) -> void:
 			Highlight.save(start_ts + _MOMENT, 0, 5, xg))
 
 
+func _goals() -> Array[Dictionary]:
+	return _store.reel().filter(func(clip: Dictionary) -> bool:
+		return (clip.highlight as Highlight).type == Highlight.Type.GOAL)
+
+
 func test_new_store_is_empty() -> void:
 	assert_true(_store.is_empty())
 	assert_eq(_store.size(), 0)
@@ -55,7 +60,7 @@ func test_add_appends_clip() -> void:
 func test_add_preserves_order() -> void:
 	_store.add(_clip(2, 1.0, 2.0), Highlight.goal(0.0, 0))
 	_store.add(_clip(2, 3.0, 4.0), Highlight.goal(0.0, 0))
-	var clips: Array[Dictionary] = _store.goals()
+	var clips: Array[Dictionary] = _goals()
 	assert_eq(clips.size(), 2)
 	assert_eq(float(clips[0].start_ts), 1.0)
 	assert_eq(float(clips[1].start_ts), 3.0)
@@ -82,12 +87,12 @@ func test_over_the_cap_the_lowest_ranked_goes_and_goals_last() -> void:
 	_save(1100.0, 0.2)
 	_goal(1200.0)
 	assert_eq(_store.size(), HighlightStore.MAX_CLIPS)
-	assert_eq(_store.goals().size(), goals + 1)
+	assert_eq(_goals().size(), goals + 1)
 	assert_eq(_store.reel()[-2].start_ts, 1000.0, "the better save stayed")
 	_goal(1300.0)
 	_goal(1400.0)
-	assert_eq(_store.goals().size(), HighlightStore.MAX_CLIPS)
-	assert_eq(float(_store.goals()[0].start_ts), 20.0, "then the oldest goal went")
+	assert_eq(_goals().size(), HighlightStore.MAX_CLIPS)
+	assert_eq(float(_goals()[0].start_ts), 20.0, "then the oldest goal went")
 
 
 func test_a_reel_is_one_a_play_in_the_order_they_happened() -> void:
@@ -96,7 +101,7 @@ func test_a_reel_is_one_a_play_in_the_order_they_happened() -> void:
 	_save(20.0, 0.4)
 	var starts: Array = _store.reel().map(func(c: Dictionary) -> float: return c.start_ts)
 	assert_eq(starts, [20.0, 50.0], "the save before the goal is the goal's play")
-	assert_eq(_store.goals().size(), 1)
+	assert_eq(_goals().size(), 1)
 
 
 func test_an_intermission_shows_its_own_period() -> void:
@@ -112,7 +117,7 @@ func test_it_finds_its_own_copy_of_the_plays_the_host_names() -> void:
 	_save(10.0, 0.4)
 	_save(10.6, 0.5)
 	_goal(40.0)
-	var goal: Highlight = _store.goals()[0].highlight
+	var goal: Highlight = _goals()[0].highlight
 	var types := PackedByteArray([Highlight.Type.GOAL, Highlight.Type.SAVE, Highlight.Type.SAVE,
 			Highlight.Type.HIT])
 	# A goal stamped a little off, the second save, a save it never had, a hit.
@@ -127,7 +132,7 @@ func test_keeps_the_stinger_colors_for_the_clip_intro() -> void:
 	clip.stinger_primary = Color.ORANGE
 	clip.stinger_secondary = Color.NAVY_BLUE
 	_store.add(clip, Highlight.goal(0.0, 0))
-	var stored: Dictionary = _store.goals()[0]
+	var stored: Dictionary = _goals()[0]
 	assert_eq(stored.stinger_primary, Color.ORANGE)
 	assert_eq(stored.stinger_secondary, Color.NAVY_BLUE)
 
@@ -140,7 +145,7 @@ func test_keeps_what_the_cinematic_needs_to_air_the_goal_again() -> void:
 	clip.defending_goal_z = 25.0
 	_store.add(clip, Highlight.goal(0.0, 0))
 	events.clear()
-	var stored: Dictionary = _store.goals()[0]
+	var stored: Dictionary = _goals()[0]
 	assert_eq((stored.events as Array).size(), 1, "a copy, not the replay's own list")
 	assert_eq(float(stored.goal_ts), 0.02)
 	assert_eq(float(stored.defending_goal_z), 25.0)
@@ -152,4 +157,4 @@ func test_stored_frames_survive_source_mutation() -> void:
 	# Mutating the source arrays after add() must not affect the stored copy.
 	(clip.frames as Array).clear()
 	(clip.timestamps as Array).clear()
-	assert_eq((_store.goals()[0].frames as Array).size(), 3)
+	assert_eq((_goals()[0].frames as Array).size(), 3)

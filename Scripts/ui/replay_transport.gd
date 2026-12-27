@@ -8,7 +8,7 @@ extends PanelContainer
 
 signal menu_pressed
 signal box_score_pressed
-signal save_goal_pressed
+signal save_gif_pressed
 signal hide_pressed
 
 const SPEEDS: Array[float] = [0.25, 0.5, 1.0, 2.0, 4.0]
@@ -49,17 +49,17 @@ var _shown_mode: int = -1
 var _idle_s: float = 0.0
 var _fade: Tween = null
 var _faded: bool = false
-var _offers_goals: bool = false
+var _offers_gifs: bool = false
 # Null when the recording has no highlights.
 var _reel: ReplayHighlightReel = null
 var _highlights: Button = null
 
 
-# `offers_goals`: there are goals here to save as GIFs.
+# `offers_gifs`: there are plays here to save as GIFs.
 func _init(driver: FileReplayDriver, director: CameraDirector, name_of: Callable,
-		offers_goals: bool = false, reel: ReplayHighlightReel = null) -> void:
+		offers_gifs: bool = false, reel: ReplayHighlightReel = null) -> void:
 	_reel = reel
-	_offers_goals = offers_goals
+	_offers_gifs = offers_gifs
 	_driver = driver
 	_director = director
 	_name_of = name_of
@@ -280,10 +280,10 @@ func _build_right() -> Control:
 	var more := HBoxContainer.new()
 	more.add_theme_constant_override(&"separation", 2)
 	row.add_child(more)
-	if _offers_goals:
+	if _offers_gifs:
 		var save: Button = _text_button(tr(&"REPLAY_GIF"))
-		save.tooltip_text = tr(&"GAME_OVER_SAVE_GOAL")
-		save.pressed.connect(save_goal_pressed.emit)
+		save.tooltip_text = tr(&"GAME_OVER_SAVE_GIF")
+		save.pressed.connect(save_gif_pressed.emit)
 		more.add_child(save)
 	for entry: Array in [[&"REPLAY_STATS", box_score_pressed], [&"REPLAY_HIDE", hide_pressed],
 			[&"REPLAY_MENU", menu_pressed]]:
@@ -301,7 +301,7 @@ func _set_speed(index: int) -> void:
 func _refresh_hints(is_gamepad: bool) -> void:
 	if not is_gamepad:
 		_hints.text = tr(&"REPLAY_KEY_HINTS")
-		if _offers_goals:
+		if _offers_gifs:
 			_hints.text += tr(&"REPLAY_KEY_HINT_GIF")
 		if _reel != null:
 			_hints.text += tr(&"REPLAY_KEY_HINT_HIGHLIGHTS")

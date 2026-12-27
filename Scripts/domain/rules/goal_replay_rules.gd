@@ -169,9 +169,12 @@ static func slowmo_start_ts(touch_ts: float, goal_ts: float) -> float:
 
 
 # Playback rate at game time `clock`: full speed, easing to SLOWMO_SPEED over
-# SLOWMO_RAMP from slowmo_start.
-static func playback_speed(clock: float, slowmo_start: float) -> float:
+# SLOWMO_RAMP from slowmo_start, and back from slowmo_end, which a goal's never
+# reaches.
+static func playback_speed(clock: float, slowmo_start: float, slowmo_end: float = INF) -> float:
 	var t: float = smoothstep(slowmo_start, slowmo_start + SLOWMO_RAMP, clock)
+	if clock > slowmo_end:
+		t *= 1.0 - smoothstep(slowmo_end, slowmo_end + SLOWMO_RAMP, clock)
 	return lerpf(1.0, SLOWMO_SPEED, t)
 
 

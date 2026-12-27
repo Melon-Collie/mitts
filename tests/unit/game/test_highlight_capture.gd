@@ -58,6 +58,18 @@ func test_it_waits_for_the_tail_then_keeps_the_whole_stretch() -> void:
 	assert_eq(clip.on_name, "SOMEONE")
 
 
+func test_it_keeps_the_events_of_its_stretch_to_air_again() -> void:
+	_run(5.0)
+	_recorder.record_event(_clock, {"kind": "shot"})
+	_run(5.0)
+	_save_now()
+	_recorder.record_event(_clock, {"kind": "puck_collision"})
+	_run(HighlightRules.SAVE_AFTER_S + 0.1)
+	var events: Array[Dictionary] = _store.reel()[0].events
+	assert_eq(events.size(), 1)
+	assert_eq(events[0].event.kind, "puck_collision")
+
+
 func test_play_stopping_ends_it_with_the_tail_it_has() -> void:
 	for phase: GamePhase.Phase in [GamePhase.Phase.END_OF_PERIOD,
 			GamePhase.Phase.GOAL_CELEBRATION, GamePhase.Phase.FACEOFF_PREP]:

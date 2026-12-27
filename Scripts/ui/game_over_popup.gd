@@ -17,7 +17,7 @@ signal lobby_vote_toggled
 signal free_play_pressed
 signal exit_pressed
 signal analytics_pressed
-signal save_goal_pressed
+signal save_gif_pressed
 # Hide UI and back again, for whatever else is drawn over the reel.
 signal ui_hidden(hidden: bool)
 
@@ -68,7 +68,7 @@ var _rest_tween: Tween = null
 var _cards: HBoxContainer = null
 var _star_stage: FigureStage = null
 var _star_cards: Array[StarCard] = []
-var _save_goal_btn: Button = null
+var _save_gif_btn: Button = null
 var _rematch_btn: Button = null
 var _lobby_btn: Button = null
 var _vote_label: Label = null
@@ -204,11 +204,11 @@ func _build_footer() -> PanelContainer:
 	analytics_btn.pressed.connect(func() -> void: analytics_pressed.emit())
 	actions.add_child(analytics_btn)
 
-	# Hidden until set_goal_saving says there is a goal to save.
-	_save_goal_btn = _action_button(tr(&"GAME_OVER_SAVE_GOAL"))
-	_save_goal_btn.pressed.connect(func() -> void: save_goal_pressed.emit())
-	_save_goal_btn.visible = false
-	actions.add_child(_save_goal_btn)
+	# Hidden until set_gif_saving says there is a play to save.
+	_save_gif_btn = _action_button(tr(&"GAME_OVER_SAVE_GIF"))
+	_save_gif_btn.pressed.connect(func() -> void: save_gif_pressed.emit())
+	_save_gif_btn.visible = false
+	actions.add_child(_save_gif_btn)
 
 	actions.add_child(_exit_button())
 
@@ -452,11 +452,11 @@ func _lobby_button_text(local_vote: int) -> String:
 	return tr(&"GAME_OVER_CONTINUE") if _in_tournament else tr(&"GAME_OVER_RETURN_LOBBY")
 
 
-# Shown when the match has a goal to save and GIF export is built in; disabled
+# Shown when the match has a play to save and GIF export is built in; disabled
 # while a save is under way.
-func set_goal_saving(available: bool, can_save: bool) -> void:
-	_save_goal_btn.visible = available
-	_save_goal_btn.disabled = not can_save
+func set_gif_saving(available: bool, can_save: bool) -> void:
+	_save_gif_btn.visible = available
+	_save_gif_btn.disabled = not can_save
 
 
 func hide_popup() -> void:

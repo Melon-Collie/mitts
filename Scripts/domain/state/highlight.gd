@@ -8,7 +8,8 @@ enum Type { SAVE, HIT, GOAL }
 
 ## The replay event's kind.
 const EVENT_KIND: String = "highlight"
-const _TYPE_KEY: Array[String] = ["save", "hit", "goal"]
+## By Type: a play's type in its event, and at the front of its GIF's name.
+const TYPE_KEY: Array[String] = ["save", "hit", "goal"]
 
 var type: Type = Type.SAVE
 ## Host time of the save, the contact or the goal.
@@ -68,7 +69,7 @@ static func goal(at: float, scoring_team: int, scorer_peer: int = -1) -> Highlig
 ## `recorded_at` is the event's own stamp, which a hit's trails (HighlightSpotter).
 func to_event(recorded_at: float) -> Dictionary:
 	var event: Dictionary = {
-		"type": _TYPE_KEY[type],
+		"type": TYPE_KEY[type],
 		"team": team_id,
 		"on_peer_id": on_peer,
 		"seconds_ago": snappedf(recorded_at - ts, 0.001),

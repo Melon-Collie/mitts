@@ -83,9 +83,10 @@ func _hud_saving(goals: int) -> ReplayViewerHUD:
 	var driver := FileReplayDriver.new()
 	add_child_autofree(driver)
 	driver.setup(WorldStateCodec.new(), {}, null, [], entries)
-	var saver := ReplayGoalSaver.new()
+	var saver := ReplayHighlightSaver.new()
 	add_child_autofree(saver)
-	saver.setup(driver, WorldStateCodec.new(), {}, null, [], [{}, {}])
+	saver.setup(driver, WorldStateCodec.new(), {}, null, [], [{}, {}],
+			driver.find_highlights([]), {} as Dictionary[int, String])
 	var director := CameraDirector.new()
 	add_child_autofree(director)
 	director.setup(func() -> Vector3: return Vector3.ZERO, func() -> Array[Skater]: return [])
@@ -96,19 +97,19 @@ func _hud_saving(goals: int) -> ReplayViewerHUD:
 	return hud
 
 
-func test_a_replay_with_no_goals_offers_none_to_save() -> void:
-	assert_null(_hud_saving(0).get("_goal_picker"))
+func test_a_replay_with_no_highlights_offers_none_to_save() -> void:
+	assert_null(_hud_saving(0).get("_gif_picker"))
 
 
-func test_escape_closes_the_goals_and_not_the_viewer_under_them() -> void:
+func test_escape_closes_the_gif_list_and_not_the_viewer_under_them() -> void:
 	if not GifExporter.is_available():
 		pending("the GIF encoder is not built here")
 		return
 	_hud.queue_free()
 	await wait_process_frames(1)
 	var hud: ReplayViewerHUD = _hud_saving(2)
-	hud.call("_open_goal_picker")
-	var picker: GoalGifPicker = hud.get("_goal_picker") as GoalGifPicker
+	hud.call("_open_gif_picker")
+	var picker: HighlightGifPicker = hud.get("_gif_picker") as HighlightGifPicker
 	assert_true(picker.visible)
 	_press_escape()
 	assert_false(picker.visible)

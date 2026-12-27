@@ -35,6 +35,15 @@ static func names(roster: Array, events: Array[Dictionary]) -> Dictionary[int, S
 	return found
 
 
+# Who made a save or a hit and on whom, under the keys a HighlightStore entry has.
+static func credit(h: Highlight, everybody: Dictionary[int, String]) -> Dictionary:
+	return {
+		"by_name": GameManager.GOALIE_NAMES[clampi(h.team_id, 0, 1)]
+				if h.type == Highlight.Type.SAVE else everybody.get(h.by_peer, ""),
+		"on_name": everybody.get(h.on_peer, ""),
+	}
+
+
 static func _add_name(found: Dictionary[int, String], entry: Dictionary) -> void:
 	var shown: String = str(entry.get("player_name", ""))
 	if not shown.is_empty():

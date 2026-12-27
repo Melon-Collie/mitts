@@ -53,12 +53,13 @@ func is_busy() -> bool:
 
 # Queues an encode. Returns false when one is already running or the input is
 # unusable — the caller decides what to tell the player.
-func export_frames(frames: Array[Image], fps: int, label: String) -> bool:
+func export_frames(frames: Array[Image], fps: int, label: String,
+		type: Highlight.Type = Highlight.Type.GOAL) -> bool:
 	if is_busy() or frames.is_empty() or not is_available():
 		return false
 	_frames = frames
 	_fps = maxi(1, fps)
-	_out_path = _next_path(label)
+	_out_path = _next_path(label, type)
 	_result_ok = false
 	_thread = Thread.new()
 	if _thread.start(_run) != OK:
@@ -123,17 +124,17 @@ func _exit_tree() -> void:
 		_thread = null
 
 
-func _next_path(label: String) -> String:
+func _next_path(label: String, type: Highlight.Type) -> String:
 	var now: Dictionary = Time.get_datetime_dict_from_system()
 	var stamp: String = "%04d-%02d-%02d_%02d-%02d-%02d" % [
 		now.year, now.month, now.day, now.hour, now.minute, now.second,
 	]
 	var slug: String = _slugify(label)
 	var clip_name: String = "%s_%s" % [stamp, slug] if not slug.is_empty() else stamp
-	return CLIP_DIR.path_join("goal_%s%s" % [clip_name, CLIP_EXT])
+	return CLIP_DIR.path_join("%s_%s%s" % [Highlight.TYPE_KEY[type], clip_name, CLIP_EXT])
 
 
-# Scorer names reach the filename, so strip anything a filesystem would
+# Player names reach the filename, so strip anything a filesystem would
 # object to rather than trusting a display name to be path-safe.
 static func _slugify(text: String) -> String:
 	var out: String = ""

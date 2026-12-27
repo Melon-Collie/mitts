@@ -2,7 +2,7 @@ class_name HighlightStore
 extends RefCounted
 
 # Every highlight of the match as a clip, for the reels behind the intermission
-# and the final score and for saving a goal as a GIF: the recorder ring holds
+# and the final score and for saving one as a GIF: the recorder ring holds
 # only its last seconds. Goals come from the live cinematic
 # (GameManager._on_goal_replay_started_capture), saves and hits from
 # HighlightCapture. Every peer keeps its own; cleared at each new match.
@@ -12,11 +12,11 @@ const MAX_CLIPS: int = 36
 
 # Each entry: { highlight: Highlight, frames: Array[PackedByteArray],
 #               timestamps: Array[float], start_ts: float, end_ts: float,
-#               period: int, … }, the highlight's stretch being the clip's own.
-# A save or hit adds by_name and on_name, for its caption. A goal adds
-# scoring_team_id, scorer_name, assist1_name and assist2_name, and what
-# GoalReplayDriver.replay_clip needs to air it again: events, goal_ts,
-# defending_goal_z, stinger_primary and stinger_secondary.
+#               period: int, events, stinger_primary, stinger_secondary, … },
+# the highlight's stretch being the clip's own, and the last three for
+# GoalReplayDriver.replay_clip to air it again. A save or hit adds by_name and
+# on_name, for its caption. A goal adds scoring_team_id, scorer_name, assist1_name
+# and assist2_name, and for its cinematic goal_ts and defending_goal_z.
 var _clips: Array[Dictionary] = []
 
 
@@ -56,14 +56,8 @@ func is_empty() -> bool:
 	return _clips.is_empty()
 
 
-# The goals, in scoring order. Read-only, as every list here: the frames are
-# shared.
-func goals() -> Array[Dictionary]:
-	return _clips.filter(func(clip: Dictionary) -> bool:
-		return (clip.highlight as Highlight).type == Highlight.Type.GOAL)
-
-
-# The match's highlights, one a play, in the order they happened.
+# The match's highlights, one a play, in the order they happened. Read-only, as
+# every list here: the frames are shared.
 func reel() -> Array[Dictionary]:
 	return _clips_of(HighlightRules.one_a_play(_highlights(-1)))
 

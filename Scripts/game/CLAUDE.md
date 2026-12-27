@@ -189,12 +189,20 @@ clip's time (`Skater.step_posed_state`), and the tick leaves it alone on those
 frames, so a slow motion slows it and a pause holds it.
 `test_replay_holds_a_pinned_puck.gd`.
 
-## A goal saved from the file viewer
+## A highlight saved as a GIF
 
-`ReplayGoalSaver` airs a recorded goal as the goal cinematic on the viewer's own
-actors, so `GoalClipExporter` can capture it, and puts the playback back.
+`HighlightClipExporter` airs a stored highlight again on `GoalReplayDriver` and
+captures it. A goal re-derives the cinematic it had. A save or a hit airs its whole
+stretch with the slow motion of `HighlightCinematicRules`, which comes back out: a
+save cuts to the net cam behind its goalie, a hit stays on the hard cam, which goes to
+the man about to be hit and closes in on him.
+
+## A highlight saved from the file viewer
+
+`ReplayHighlightSaver` airs a recorded highlight as its cinematic on the viewer's own
+actors, so `HighlightClipExporter` can capture it, and puts the playback back.
 `ReplayFileClips` cuts the clip out of the file in the shape `HighlightStore`
-keeps; its goal moment is the first `GOAL_CELEBRATION` frame, because a client
+keeps; a goal's moment is the first `GOAL_CELEBRATION` frame, because a client
 stamps the goal event off its estimate of the host's clock.
 
 - **The viewer's world was already held, and stays held.** `GoalReplayDriver.stop`
@@ -202,8 +210,8 @@ stamps the goal event off its estimate of the host's clock.
   of the puck, for a match's drive, so the saver takes it back.
 - **The playback seeks to the clip's start at full cover**, before the cinematic
   takes the actors: that is what stands up the roster of that moment.
-- **The playback is paused while the goal airs, and the world is not.** Clock,
-  sound and effects follow `ReplayGoalSaver.is_posing` over the pause.
+- **The playback is paused while the play airs, and the world is not.** Clock,
+  sound and effects follow `ReplayHighlightSaver.is_posing` over the pause.
 
 ## Only the highlights, in the file viewer
 

@@ -250,8 +250,8 @@ STAT_NOTE_STICK,Lit rows are what the stick changes.,Las filas iluminadas son lo
 STAT_NOTE_SKATES,Lit rows are what the skates change.,Las filas iluminadas son lo que cambian los patines.
 CLIP_SAVE_PROMPT,%s SAVE GIF,%s GUARDAR GIF
 CLIP_SAVING,SAVING GIF…,GUARDANDO GIF…
-CLIP_SAVED,Goal clip saved,Clip guardado
-CLIP_SAVE_FAILED,Goal clip save failed,Error al guardar el clip
+CLIP_SAVED,GIF saved,GIF guardado
+CLIP_SAVE_FAILED,GIF save failed,Error al guardar el GIF
 TEAM_HOME,HOME,LOCAL
 TEAM_AWAY,AWAY,VISITANTE
 POS_BADGE_C,C,C
@@ -391,15 +391,16 @@ GAME_OVER_EXIT,Exit Game,Salir del juego
 GAME_OVER_UNVOTE,Unvote,Quitar voto
 GAME_OVER_VOTE_TALLY,%d / %d voted,%d / %d han votado
 GAME_OVER_VOTE_TALLY_LOBBY,%d / %d voted · returning to lobby,%d / %d han votado · volviendo a la sala
-GAME_OVER_SAVE_GOAL,Save Goal GIF,Guardar GIF de gol
+GAME_OVER_SAVE_GIF,Save GIF,Guardar GIF
 GAME_OVER_VICTORY,VICTORY,VICTORIA
 GAME_OVER_DEFEAT,DEFEAT,DERROTA
 GAME_OVER_HIDE_UI,Hide UI,Ocultar interfaz
 GAME_OVER_SHOW_UI,Show UI,Mostrar interfaz
-GOAL_PICKER_TITLE,SAVE A GOAL,GUARDAR UN GOL
-GOAL_PICKER_HINT,The goal replays behind this screen while its GIF saves.,El gol se repite detrás de esta pantalla mientras se guarda su GIF.
-GOAL_PICKER_ASSISTS,Assists: %s,Asistencias: %s
-GOAL_PICKER_UNASSISTED,Unassisted,Sin asistencia
+GIF_PICKER_TITLE,SAVE A GIF,GUARDAR UN GIF
+GIF_PICKER_HINT,The play runs again behind this screen while its GIF saves.,La jugada se repite detrás de esta pantalla mientras se guarda su GIF.
+GIF_PICKER_ASSISTS,Assists: %s,Asistencias: %s
+GIF_PICKER_UNASSISTED,Unassisted,Sin asistencia
+GIF_PICKER_ON,%s on %s,%s a %s
 HINT_TAB_BOX_SCORE,TAB · BOX SCORE,TAB · ESTADÍSTICAS
 INTERMISSION_GOAL_TAG,GOAL,GOL
 INTERMISSION_ASSIST_LINE,ASST: %s,ASIST.: %s
@@ -897,7 +898,7 @@ REPLAY_GOAL_AT,%s   %d–%d,%s   %d–%d
 REPLAY_AT,%s  ·  %s,%s  ·  %s
 REPLAY_START_OVER,Start Over,Desde el principio
 REPLAY_GIF,GIF,GIF
-REPLAY_GIF_HINT,"The goal plays while its GIF saves, then you are back where you were.","El gol se repite mientras se guarda su GIF y luego vuelves adonde estabas."
+REPLAY_GIF_HINT,"The play runs while its GIF saves, then you are back where you were.","La jugada se repite mientras se guarda su GIF y luego vuelves adonde estabas."
 REPLAY_GIF_AIRING,SAVING GIF…  ·  %s TO CANCEL,GUARDANDO GIF…  ·  %s PARA CANCELAR
 REPLAY_KEY_HINT_GIF,"  ·  F save GIF","  ·  F guardar GIF"
 REPLAY_KEY_HINT_HIGHLIGHTS,"  ·  L highlights","  ·  L jugadas destacadas"
@@ -905,6 +906,7 @@ REPLAY_HIGHLIGHTS,Highlights,Destacados
 REPLAY_HIGHLIGHTS_TIP,"Plays only the goals, the best saves and the biggest hits.","Reproduce solo los goles, las mejores paradas y las cargas más duras."
 REPLAY_FULL_GAME,Full Game,Partido completo
 REPLAY_NO_HIGHLIGHTS,"There are no highlights in this game.","Este partido no tiene jugadas destacadas."
+REPLAY_GOAL,Goal,Gol
 REPLAY_SAVE,Save,Parada
 REPLAY_HIT,Hit,Carga
 REPLAY_PLAY_ON,%s  ·  %s on %s,%s  ·  %s a %s
