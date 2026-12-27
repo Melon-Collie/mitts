@@ -123,6 +123,11 @@ any other event.
   the wait to see whether its man went down.
 - **A goal's stretch starts where its play did** (`GoalReplayRules.clip_start_ts`),
   so set `from_ts` from the play's events before asking for one a play.
+- **In a match, every peer keeps its own clips** (`HighlightStore`): goals from
+  the live cinematic, saves and hits from `HighlightCapture`, which waits for the
+  tail and stops at a whistle, a horn or a goal. A late joiner's store is short,
+  so the host names the plays of a break's reel and a client shows those it has
+  (`ARCHITECTURE.md` → *Intermission*). The post-game reel is each peer's own.
 
 ## Replays are posed on the render clock
 
@@ -184,7 +189,7 @@ frames, so a slow motion slows it and a pause holds it.
 
 `ReplayGoalSaver` airs a recorded goal as the goal cinematic on the viewer's own
 actors, so `GoalClipExporter` can capture it, and puts the playback back.
-`ReplayFileClips` cuts the clip out of the file in the shape `GoalReplayStore`
+`ReplayFileClips` cuts the clip out of the file in the shape `HighlightStore`
 keeps; its goal moment is the first `GOAL_CELEBRATION` frame, because a client
 stamps the goal event off its estimate of the host's clock.
 

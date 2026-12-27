@@ -603,27 +603,38 @@ func _on_goal_clip_export_finished(path: String, ok: bool) -> void:
 
 # ── Intermission (between-periods highlight reel) ────────────────────────────
 
-func _on_intermission_started(period: int, reel_seconds: float) -> void:
+func _on_intermission_started(period: int, window_s: float) -> void:
 	# The band replaces the END-OF-PERIOD chyron; the reel is already rolling
 	# behind it.
 	_chyron.hide_banner()
 	_intermission_overlay.present(HudChrome.intermission_title(period),
 			_scorebug.home_score(), _scorebug.away_score(),
 			HudChrome.team_stripe(0), HudChrome.team_stripe(1),
-			reel_seconds)
+			window_s)
 	_intermission_overlay.set_skip_text(_prompts.skip_text())
 
-func _on_intermission_clip_started(scoring_team_id: int, scorer_name: String,
-		assist1_name: String, assist2_name: String) -> void:
-	var assists: PackedStringArray = PackedStringArray()
-	if not assist1_name.is_empty():
-		assists.append(assist1_name)
-	if not assist2_name.is_empty():
-		assists.append(assist2_name)
-	var tag_color: Color = HudChrome.team_ink(scoring_team_id) \
-			if scoring_team_id >= 0 else MenuStyle.BROADCAST_CREAM
-	_intermission_overlay.set_goal_caption(
-			tag_color, scorer_name, ", ".join(assists))
+func _on_intermission_clip_started(clip: Dictionary) -> void:
+	var play: Highlight = clip.highlight
+	var color: Color = HudChrome.team_ink(play.team_id) \
+			if play.team_id >= 0 else MenuStyle.BROADCAST_CREAM
+	match play.type:
+		Highlight.Type.GOAL:
+			var assists: PackedStringArray = PackedStringArray()
+			for key: String in ["assist1_name", "assist2_name"]:
+				if not String(clip.get(key, "")).is_empty():
+					assists.append(clip[key])
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_GOAL_TAG"), color,
+					clip.get("scorer_name", ""), "" if assists.is_empty()
+					else tr(&"INTERMISSION_ASSIST_LINE") % ", ".join(assists))
+		Highlight.Type.SAVE:
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_SAVE_TAG"), color,
+					clip.by_name, _against(clip.on_name))
+		Highlight.Type.HIT:
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_HIT_TAG"), color,
+					clip.by_name, _against(clip.on_name))
+
+func _against(player_name: String) -> String:
+	return "" if player_name.is_empty() else tr(&"INTERMISSION_AGAINST_LINE") % player_name
 
 func _on_intermission_ended() -> void:
 	_intermission_overlay.hide_overlay()

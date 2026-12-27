@@ -1,6 +1,6 @@
 # Highlights: saves and hits in the reels, and a game watched back afterwards
 
-Status: **phases 1 and 2 built**, the rest proposed. Five phases, each its own PR and playtest.
+Status: **phases 1 to 3 built**, the rest proposed. Five phases, each its own PR and playtest.
 How replays work today is in `Scripts/game/CLAUDE.md`; this plan says what
 changes.
 
@@ -26,7 +26,7 @@ changes.
 
 | Piece | Today |
 |---|---|
-| `GoalReplayStore` | Every goal's clip, in memory, gone when the match world is |
+| `HighlightStore` | Every highlight's clip, in memory, gone when the match world is |
 | `PostGameReplayDriver` | Plays a list of clips on the hard cam; both reels |
 | `GoalReplayDriver.replay_clip` | Airs a stored goal as the full cinematic |
 | `GoalClipExporter`, `GoalGifPicker` | The post-game screen's "Save Goal GIF" |
@@ -113,10 +113,10 @@ through a file.
 
 ## Phase 3: the reels
 
-**Capture.** `GoalReplayStore` becomes `HighlightStore`. On a `highlight` event
-each peer waits for the tail, then cuts the clip from its own recorder. Proposed
-windows: a save from 3.5 s before to 1.5 s after, a hit from 2.5 s before to 2 s
-after (long enough to see him land). A whistle, horn or goal closes the clip early
+**Capture.** `HighlightStore` holds goals, saves and hits. On a `highlight` event
+each peer waits for the tail, then cuts the clip from its own recorder
+(`HighlightCapture`): a save from 3.5 s before to 1.5 s after, a hit from 2.5 s
+before to 2 s after (long enough to see him land). A whistle, horn or goal closes the clip early
 with what it has. When the store is full, the lowest-ranked save or hit goes
 first and goals last.
 
@@ -125,7 +125,7 @@ names the goalie and the shooter for a save, the hitter and the man hit for a hi
 The strings go through the locale file.
 
 **Intermission length.** The break lasts as long as its reel, between 20 s and a
-proposed cap of 60 s:
+cap of 60 s:
 
 - Every goal of the period is in. Saves and hits are added best first while they
   fit under the cap. Goals alone may run past it.
@@ -141,9 +141,12 @@ changes the wire, so `PROTOCOL_VERSION` goes up;
 
 **Post-game** loops every stored highlight behind the final score.
 
+**A goalless period** gets a reel only with at least two highlights, and is the
+ice crew's otherwise.
+
 **Tests.** The pick under the cap (many goals, none, exact fit), eviction order,
-clips cut short by a horn or a goal, a client missing a clip, and the skip vote
-ending a longer break.
+clips cut short by a horn or a goal, a client missing a clip.
+`stage-net.sh break <preset>` plays a break over a link and prints each side's.
 
 ## Phase 4: watch a recorded game's highlights
 
@@ -169,15 +172,6 @@ The picker lists highlights rather than goals, on the post-game screen and in th
 viewer. `GoalReplayDriver` needs a version of its cinematic for a play with no
 goal: slow motion around the save or the contact, on the hard cam for a hit and
 the net cam for a save. Files are named for the type (`goal_`, `save_`, `hit_`).
-
-## Open questions
-
-1. **The ice crew.** Resurfacers come out in a break with no goals to show. Once
-   saves and hits count, nearly every break has a reel and they would hardly ever
-   be seen. Proposed: a goalless period gets a reel only if it has at least two
-   highlights, and is the crew's otherwise. The alternative is to leave every
-   goalless break to the crew.
-2. **The cap.** Is 60 s right for the longest break?
 
 ## Later, not in this plan
 

@@ -360,6 +360,9 @@ func _ready() -> void:
 	cull_mask &= ~RenderLayers.OVERHEAD_DRESSING
 	GameManager.pregame_intro_started.connect(play_intro)
 	GameManager.period_break_started.connect(hold_period_break_wide)
+	# The break's own length is known only now.
+	GameManager.intermission_started.connect(func(_period: int, window_s: float) -> void:
+		_wide_hold_left = maxf(_wide_hold_left, window_s + _WIDE_HOLD_SLACK))
 	GameManager.period_intro_started.connect(
 			func(_period: int, duration: float) -> void: play_intro(duration))
 	GameManager.goal_scored.connect(_on_goal_scored_cinematic)

@@ -67,11 +67,14 @@ const PERIOD_BREAK_SETTLE: float   = 0.5   # s every skater should be set at the
 # every client has received the END_OF_PERIOD phase byte (unreliable WS)
 # before the reliable replay-mode RPC branches on it.
 const INTERMISSION_SETTLE: float   = 2.0
-# Total between-period break length (settle beat + band/reel window). The
-# on-screen countdown counts the post-settle window down. Comfortably covers the
+# Shortest between-period break (settle beat + band/reel window), and a reel-less
+# one's length. Comfortably covers the
 # worst skate-off trip (far corner → bench ≈ 44 m at FACEOFF_SKATE_IN_SPEED ≈
 # 4.9 s).
 const INTERMISSION_DURATION: float = 20.0
+# Longest break saves and hits are added to the reel for. The period's goals are
+# all in, and can run past it (IntermissionReelRules).
+const INTERMISSION_MAX: float      = 60.0
 const OT_ENABLED: bool             = true
 const OT_DURATION: float           = 4.0 * 60.0   # 240 s per OT period
 # The lobby's Fighting toggle, as a new lobby opens (FightRules.allowed).

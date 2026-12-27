@@ -119,7 +119,7 @@ func can_save_stored() -> bool:
 			and not _stored_driver.is_active()
 
 
-# Airs `clip` (a GoalReplayStore entry) as the goal cinematic on the actors of
+# Airs `clip` (a HighlightStore entry) as the goal cinematic on the actors of
 # `records` (peer_id → PlayerRecord) and saves it. Whatever else poses them keeps
 # going under the incoming wipe and must let go on stored_replay_taking_over.
 # False when nothing started.

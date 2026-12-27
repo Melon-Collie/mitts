@@ -105,6 +105,8 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "game_over_goal_picker", "stage": _STAGE_MATCH, "open": "_open_goal_picker"},
 	{"name": "game_over_ui_hidden", "stage": _STAGE_MATCH, "open": "_open_ui_hidden"},
 	{"name": "matchup_intro_match", "stage": _STAGE_MATCH, "open": "_open_matchup_intro"},
+	{"name": "intermission_save", "stage": _STAGE_MATCH, "open": "_open_intermission", "arg": Highlight.Type.SAVE},
+	{"name": "intermission_hit", "stage": _STAGE_MATCH, "open": "_open_intermission", "arg": Highlight.Type.HIT},
 	{"name": "replay_viewer", "stage": _STAGE_REPLAY, "open": "_open_replay_middle"},
 	{"name": "replay_goal", "stage": _STAGE_REPLAY, "open": "_open_replay_goal"},
 	{"name": "replay_follow", "stage": _STAGE_REPLAY, "open": "_open_replay_follow"},
@@ -748,6 +750,16 @@ func _open_matchup_intro() -> void:
 		if waited > _MATCH_START_TIMEOUT_FRAMES:
 			_fail("the matchup card never finished presenting")
 			return
+
+
+func _open_intermission(type: Highlight.Type) -> void:
+	var hud: HUD = _find(get_tree().current_scene, HUD) as HUD
+	var play: Highlight = Highlight.save(0.0, 0, 2, 0.5) if type == Highlight.Type.SAVE \
+			else Highlight.hit(0.0, 1, 2, 3, 8.0, true)
+	hud.call("_on_intermission_started", 1, 43.0)
+	hud.call("_on_intermission_clip_started", {"highlight": play,
+			"by_name": GameManager.GOALIE_NAMES[0] if type == Highlight.Type.SAVE else "KOWALSKI",
+			"on_name": "BERGSTROM"})
 
 
 func _open_scoreboard() -> void:

@@ -189,6 +189,9 @@ signal replay_event_received(host_ts: float, event: Dictionary)
 # GoalReplayDriver in lockstep with the host's, and the true edge starts it
 # only when the GOAL_SCORED phase byte that normally does was lost.
 signal replay_mode_changed(active: bool)
+# The host's break between periods: how long its band is up, and the plays its
+# reel shows, a Highlight.Type and the host's stamp each.
+signal intermission_received(window_s: float, types: PackedByteArray, times: PackedFloat64Array)
 # The host's pause (GameManager's MatchPause.State) and the count before a resume.
 signal match_pause_received(state: int, countdown_s: float)
 
@@ -2108,6 +2111,31 @@ func notify_replay_mode(active: bool) -> void:
 	# it (active) when the GOAL_SCORED phase byte that normally starts it was
 	# lost.
 	replay_mode_changed.emit(active)
+
+
+# Ahead of the replay mode that starts the reel, on the same ordered channel.
+func notify_intermission_to_all(window_s: float, reel: Array[Highlight]) -> void:
+	if not is_host:
+		return
+	for peer_id: int in connected_peer_ids():
+		notify_intermission_to(peer_id, window_s, reel)
+
+
+func notify_intermission_to(peer_id: int, window_s: float, reel: Array[Highlight]) -> void:
+	var types := PackedByteArray()
+	var times := PackedFloat64Array()
+	for h: Highlight in reel:
+		types.append(h.type)
+		times.append(h.ts)
+	notify_intermission.rpc_id(peer_id, window_s, types, times)
+
+
+@rpc("authority", "reliable")
+func notify_intermission(window_s: float, types: PackedByteArray,
+		times: PackedFloat64Array) -> void:
+	if is_host:
+		return
+	intermission_received.emit(window_s, types, times)
 
 
 # The host's pause, to every peer already in the match. Each takes the same

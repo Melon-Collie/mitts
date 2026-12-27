@@ -33,7 +33,7 @@ func _init() -> void:
 	_close_on_outside_click()
 
 
-# `clips` are GoalReplayStore entries in scoring order; a plate's index is its
+# `clips` are HighlightStore entries in scoring order; a plate's index is its
 # clip's. `can_save` false lists them without letting one be picked (a save is
 # already under way). `clubs` are the two sides', `hint` says what a pick does,
 # and `background` is the screen this covers.

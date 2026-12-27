@@ -30,7 +30,7 @@ extends Node
 # Goalie nodes) via the actor-driven ReplayPlaybackEngine, so there is no
 # headless unit test; the pieces it composes are covered instead
 # (test_goal_replay_rules, test_world_state_codec, test_replay_recorder,
-# test_goal_replay_store).
+# test_highlight_store).
 
 # Seconds of history extracted: the longest play GoalReplayRules keeps
 # (MAX_PRE_TOUCH), room for the scoring touch to sit before the goal, and the
@@ -144,7 +144,7 @@ func start(recorder: ReplayRecorder,
 
 
 # Plays a clip as the goal cinematic: one start() just extracted, or one
-# GoalReplayStore kept from get_active_clip(). The trim and the slow motion are
+# HighlightStore kept from get_active_clip(). The trim and the slow motion are
 # re-derived from its events, so a stored goal replays exactly as it aired.
 func replay_clip(clip: Dictionary,
 		codec: WorldStateCodec,
@@ -302,7 +302,7 @@ func is_active() -> bool:
 	return _stage != Stage.IDLE
 
 
-# Snapshot of the clip currently being replayed, for GoalReplayStore to keep a
+# Snapshot of the clip currently being replayed, for HighlightStore to keep a
 # copy that outlives the ~18 s recorder ring. start_ts is the TRIMMED start (the
 # play that scored) so the post-game loop begins where the live cinematic did,
 # not at the raw clip head; the rest is what replay_clip() reads to air it

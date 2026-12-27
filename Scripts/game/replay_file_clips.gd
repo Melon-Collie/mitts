@@ -1,7 +1,7 @@
 class_name ReplayFileClips
 extends RefCounted
 
-# Cuts plays out of a recorded match in the shape GoalReplayStore keeps them in,
+# Cuts plays out of a recorded match in the shape HighlightStore keeps them in,
 # so GoalReplayDriver airs one from a file as it does one from the match's own
 # recorder.
 
@@ -19,7 +19,7 @@ static func goals(events: Array[Dictionary]) -> Array[Dictionary]:
 	return found
 
 
-# Who scored it and when, under the keys a GoalReplayStore entry has.
+# Who scored it and when, under the keys a HighlightStore entry has.
 static func credit(goal_event: Dictionary) -> Dictionary:
 	var data: Dictionary = goal_event.data
 	return {

@@ -850,8 +850,8 @@ func _tick_phase(delta: float) -> bool:
 				_set_phase(GamePhase.Phase.PLAYING)
 				return true
 		GamePhase.Phase.END_OF_PERIOD:
-			# Only completes for a scoreless period's break: a period with
-			# goals enters replay mode (which freezes tick) and ends via
+			# Only completes for a break without a reel: a reel
+			# enters replay mode (which freezes tick) and ends via
 			# finish_period_break instead.
 			if _phase_timer >= GameRules.INTERMISSION_DURATION:
 				_advance_period()
@@ -860,7 +860,7 @@ func _tick_phase(delta: float) -> bool:
 
 # Ends the between-period break immediately (host). The intermission highlight
 # reel owns the break's real length — replay mode freezes tick() while it
-# plays, so the END_OF_PERIOD timer only drives the goalless quick break — and
+# plays, so the END_OF_PERIOD timer only drives a break without one — and
 # the reel's completion (natural or skip-vote) calls this to roll the next
 # period. Returns true when the break was actually ended (caller then runs
 # phase-entry side effects); no-op outside END_OF_PERIOD.
