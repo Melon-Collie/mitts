@@ -91,6 +91,36 @@ static func pressure_margin_s(snapshot: WorldSnapshot, team_id: int,
 	return best
 
 
+# Whether our release from a carry at `from` is a dump-in: from outside their
+# zone. The same release made inside it is still our attack's.
+static func is_dump_in(from: Vector3, own_goal_z: float) -> bool:
+	return from.is_finite() and not _in_their_zone(from, own_goal_z)
+
+
+# Whether they are winning a loose puck in their zone, by more than the band a
+# race is a tie in (none once `was_losing`). Our shot on its way in is not lost.
+static func losing_loose(snapshot: WorldSnapshot, team_id: int, own_goal_z: float,
+		team_id_by_peer: Dictionary, caps_by_peer: Dictionary, was_losing: bool) -> bool:
+	if snapshot == null or snapshot.puck_state == null \
+			or snapshot.puck_state.carrier_peer_id != -1:
+		return false
+	var puck: Vector3 = snapshot.puck_state.position
+	if not _in_their_zone(puck, own_goal_z) \
+			or _on_their_net(puck, snapshot.puck_state.velocity, own_goal_z) \
+			or not read_loose(snapshot, team_id, team_id_by_peer, caps_by_peer, _loose):
+		return false
+	return _loose.ours_s - _loose.theirs_s \
+			> (0.0 if was_losing else AIActionScoring.CHASE_CONTEST_MARGIN_S)
+
+
+# Whether the puck is flying into the mouth of their net.
+static func _on_their_net(puck: Vector3, vel: Vector3, own_goal_z: float) -> bool:
+	var toward: float = -signf(own_goal_z) * vel.z
+	var short_of: float = GameRules.GOAL_LINE_Z + signf(own_goal_z) * puck.z
+	return toward > 0.0 and short_of > 0.0 \
+			and absf(puck.x + vel.x * short_of / toward) <= GameRules.NET_HALF_WIDTH
+
+
 # A loose puck as the side that collects it plays it: who touches it first and
 # where, and when their collector's first play is away. Filled by read_loose.
 class LoosePlay:

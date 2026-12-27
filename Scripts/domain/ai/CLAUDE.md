@@ -342,6 +342,14 @@ when he has the time, and the possession table's shape when it is played before 
 a shot gone wide — keeps the attack's shape. Who released it and from where is
 all the read uses; whom it was meant for is never published.
 
+**A puck they are winning off our attack can start a forecheck, never the set
+shape.** Loose in their zone and theirs by more than the tie band
+(`AIForecheckRead.losing_loose`; our shot on its way in is not lost), it is raced
+the same way before they pick it up: FORECHECK when we can pressure whoever
+plays it, else the attack's shape stands until they have it. The set shape posts
+the D pair on our own line, so picking it that early would empty the points on a
+puck nobody has yet.
+
 **The forecheck is the 1-2-2** (3v3: the 1-1-1). F1 pressures the puck (PRESSURE);
 F2 reacts in front of their net (`F2_NET`: the breakout argmax centred in the
 slot, where the reverse and the net-front outlet run);

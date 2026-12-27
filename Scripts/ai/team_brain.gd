@@ -277,7 +277,12 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 	# before its carrier can move it, else set up in the neutral zone
 	# (Scripts/domain/ai/CLAUDE.md → "Forecheck or set up").
 	_read_dump_in(snapshot)
-	var their_deep_puck: bool = state == AIPossessionState.State.FORECHECK \
+	# A puck they are winning off our attack only ever opens a forecheck: the set
+	# shape would send our points home before they have it.
+	var losing_it: bool = state == AIPossessionState.State.OZONE and not _dumping_in \
+			and AIForecheckRead.losing_loose(snapshot, team_id, _own_goal_z,
+					_team_id_by_peer, _caps_by_peer, _forechecking)
+	var their_deep_puck: bool = losing_it or state == AIPossessionState.State.FORECHECK \
 			or (state == AIPossessionState.State.NEUTRAL
 					and AIPossessionState.in_their_zone(snapshot, _own_goal_z))
 	forecheck_margin_s = -INF
@@ -290,17 +295,17 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 			forecheck_depth_margin_s = AIForecheckRead.depth_margin_s(snapshot, team_id,
 					_own_goal_z, _team_id_by_peer, _caps_by_peer, _position_by_peer,
 					team_size >= 5, _free_s)
-	# A dump-in first played outside their zone is no forecheck: the possession
-	# table's shape stands.
+	# A dump-in first played outside their zone keeps the possession table's shape.
 	if not their_deep_puck and forecheck_margin_s == -INF:
 		_forechecking = false
 	else:
-		# A man down never forechecks: the men it sends deep are the ones the
-		# set shape is already short of.
+		# A man down never forechecks: the set shape is already short of its men.
 		_forechecking = _edge >= 0 and AIForecheckRead.can_forecheck(
 				forecheck_margin_s, _forechecking, forecheck_depth_margin_s)
-		state = AIPossessionState.State.FORECHECK if _forechecking \
-				else AIPossessionState.State.TRANS_DEFENSE
+		if _forechecking:
+			state = AIPossessionState.State.FORECHECK
+		elif not losing_it:
+			state = AIPossessionState.State.TRANS_DEFENSE
 
 	if draw.live:
 		state = draw.shape(state, rush_read.carrier_peer != -1)
@@ -413,20 +418,15 @@ func has_the_net(peer_id: int) -> bool:
 	return peer_id == _hybrid.net_keeper
 
 
-# Whether the loose puck is our dump-in: released by one of ours from a carry
-# outside their zone, and not touched since. Classified once per release. The
-# same release made inside their zone (a pass, a shot gone wide) keeps the
-# offensive shape.
+# Classifies each release once (AIForecheckRead.is_dump_in).
 func _read_dump_in(snapshot: WorldSnapshot) -> void:
 	var released_by: int = snapshot.loose_puck_released_by \
 			if snapshot != null and snapshot.puck_state != null else -1
 	if released_by == _seen_release_by:
 		return
 	_seen_release_by = released_by
-	_dumping_in = released_by != -1 \
-			and _team_id_by_peer.get(released_by, -1) == team_id \
-			and _last_carry_pos.is_finite() \
-			and -signf(_own_goal_z) * _last_carry_pos.z <= GameRules.BLUE_LINE_Z
+	_dumping_in = _team_id_by_peer.get(released_by, -1) == team_id \
+			and AIForecheckRead.is_dump_in(_last_carry_pos, _own_goal_z)
 
 
 # The man-on-threat partition for the current tick. DZONE and TRANS_DEFENSE
