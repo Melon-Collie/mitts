@@ -299,6 +299,16 @@ everybody's place, role and man (`tools/coverage_hunt_runner.gd`; logs to
 `.preview/coverage/`). Read a change against the spread between matches, and
 run the same number of minutes each side.
 
+**To see how good each club is, rate them.** `.claude/hooks/rate-clubs.sh [size]
+[passes] [seconds]` plays every club against every other in all-bot matches,
+headless, home and away, each with its own roster, goalie and systems, and
+prints each club's goal and xG margin a minute, how often luck alone would
+spread them that far, and what the spread is worth in wins
+(`tools/club_rate_runner.gd`, `tools/club_rate_report.py`; logs to
+`.preview/club_rate/`). Hours for a full run, with the native kernels built; it
+carries on from the matches already there, so delete them after a change to the
+bots.
+
 **To see how many saves and hits a period make a highlight, measure it.**
 `.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side
 by side, headless, and prints a period's saves, checks and goals, how many of each
