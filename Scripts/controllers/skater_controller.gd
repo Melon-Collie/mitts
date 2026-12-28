@@ -660,8 +660,8 @@ var faceoff_draw_window: float = 1.0
 # of two planted, edged skates; the side latches as it comes on
 # (HockeyStopRules.latch_side).
 var hockey_stop_min_speed: float = 3.0   # m/s floor — no stop pose from a shuffle
-var hockey_stop_release_speed: float = 0.8  # m/s a stop already dug in is held down to
-var hockey_stop_max_yaw_deg: float = 70.0  # lower-body turn cap across travel
+var hockey_stop_release_speed: float = SkaterMovementRules.STOP_RELEASE_SPEED  # m/s a stop already dug in is held down to
+var hockey_stop_max_yaw_deg: float = 55.0  # hips' turn cap across travel; the legs turn the rest
 # The stop as where its skates go (SkaterLocomotion._stop_path), metres.
 var hockey_stop_spread_m: float = 0.11   # each skate out past its hip: a wide base along travel
 var hockey_stop_lead_m: float = 0.28     # both skates set toward travel: the hips sit back of them

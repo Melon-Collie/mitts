@@ -122,17 +122,31 @@ func test_a_slow_backward_skater_turns_forward_on_a_flick() -> void:
 	assert_lt(_facing_off(AHEAD), 20.0, "below the engage band the body still comes round")
 
 
-func test_a_stop_turns_round_to_a_cursor_behind() -> void:
-	_skate(AHEAD, 6.0, AHEAD, 30, Vector2(0.0, -1.0))
-	for _i: int in 60:
-		_skater.velocity = AHEAD * 4.0
+func _brake(speed: float, cursor: Vector3, ticks: int, stick: Vector2 = Vector2.ZERO) -> void:
+	for _i: int in ticks:
+		_skater.velocity = AHEAD * speed
 		var input := InputState.new()
 		input.brake = true
-		input.mouse_world_pos = _skater.global_position + BEHIND * 6.0
+		input.move_vector = stick
+		input.mouse_world_pos = _skater.global_position + cursor * 6.0
 		input.mouse_world_pos.y = 0.0
 		input.delta = DT
 		_controller._process_input(input, DT)
-	assert_lt(_facing_off(BEHIND), 20.0, "stopping and looking back turns the body to go back")
+
+
+func test_a_hockey_stop_holds_the_body_until_it_lets_go() -> void:
+	_skate(AHEAD, 6.0, AHEAD, 30, Vector2(0.0, -1.0))
+	_brake(4.0, BEHIND, 60)
+	assert_lt(_facing_off(AHEAD), 1.0, "dug in, the hips are committed whatever the cursor does")
+	_brake(0.5, BEHIND, 60)
+	assert_lt(_facing_off(BEHIND), 20.0, "stopped and looking back, the body turns to go back")
+
+
+func test_a_shuffle_squares_to_the_cursor() -> void:
+	_skate(AHEAD, 6.0, AHEAD, 30, Vector2(0.0, -1.0))
+	var right := AHEAD.rotated(Vector3.UP, deg_to_rad(-90.0))
+	_brake(1.2, right, 60, Vector2(1.0, 0.0))
+	assert_lt(_facing_off(right), 20.0)
 
 
 func test_a_lefty_reaches_round_the_forehand_then_pivots_onto_the_backhand() -> void:

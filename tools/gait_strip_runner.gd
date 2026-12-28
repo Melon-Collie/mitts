@@ -59,6 +59,9 @@ const SCENARIOS: Array[Dictionary] = [
 	{"name": "stop", "warm": 200, "step": 6},
 	# The same stop from where it digs in to standing: the sit and the rise out.
 	{"name": "stopend", "warm": 212, "step": 12},
+	# The same stop with the cursor swung from side to side through it: the hips
+	# and skates hold while the shoulders follow.
+	{"name": "stoplook", "warm": 200, "step": 10},
 	# The stick held back with the cursor up-ice: skating backward, C-cuts.
 	{"name": "back", "warm": 240, "step": 5},
 	# Backward crossovers.
@@ -295,7 +298,7 @@ func _steer(input: InputState) -> void:
 		"glide":
 			if turning:
 				move = Vector2.ZERO
-		"stop", "stopend":
+		"stop", "stopend", "stoplook":
 			if turning:
 				move = Vector2.ZERO
 				input.brake = true
@@ -305,6 +308,9 @@ func _steer(input: InputState) -> void:
 		var x: float = DANGLE_HALF_WIDTH * sin(TAU * DANGLE_HZ * maxf(_tick - 30, 0) * DT)
 		input.mouse_world_pos = _skater.global_position + Vector3(x, 0.0, -1.2)
 	match String(_scenarios[_index]["name"]):
+		"stoplook":
+			if turning:
+				aim = travel.rotated(deg_to_rad(120.0) * sin(TAU * (_tick - TURN_AT) * DT))
 		"back":
 			move = -up_ice
 			aim = up_ice

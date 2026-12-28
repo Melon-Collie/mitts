@@ -1144,11 +1144,16 @@ func _turn(s: SimSkater) -> void:
 	var lefty: bool = s.agent._is_left_handed
 	var to_mouse := Vector2(s.input.mouse_world_pos.x - s.pos.x,
 			s.input.mouse_world_pos.z - s.pos.z)
+	var hockey_stop: bool = SkaterMovementRules.is_hockey_stop(Vector2(s.vel.x, s.vel.z).length(),
+			s.input.brake, s.input.move_vector.length() > move_cfg.move_deadzone)
 	if (s.input.slap_held or s.swing_at >= ticks) and slap_line != Vector2.ZERO:
 		var stance: Vector2 = SlapperRules.stance_facing(slap_line.normalized(),
 				-1.0 if lefty else 1.0, _caps.slapper_stance_open_rad)
 		var step_rad: float = _caps.slapper_stance_turn_rad_s * DT
 		turned = s.facing.rotated(clampf(s.facing.angle_to(stance), -step_rad, step_rad))
+	elif hockey_stop:
+		s.turn_rate = 0.0
+		return
 	elif to_mouse.length() > move_cfg.move_deadzone:
 		var carrying: bool = carrier_id == s.peer_id
 		var cursor_dir: Vector2 = to_mouse.normalized()

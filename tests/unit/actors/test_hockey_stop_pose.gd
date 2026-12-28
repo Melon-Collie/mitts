@@ -148,3 +148,71 @@ func test_the_skid_is_a_snowplow_on_both_inside_edges() -> void:
 	assert_gt(skid, 0.6, "pulling back at speed skids")
 	assert_gt(widest, 0.40, "the skates go out wide")
 	assert_gt(inside, 5.0, "both blades on their inside edges")
+
+
+# The drawn pelvis' heading over the ice, radians.
+func _hips_heading() -> float:
+	var body: Skeleton3D = _skater.mesh_root.get_node("BodyRig") as Skeleton3D
+	var hips: Basis = body.get_bone_global_pose(SkaterBodySkeleton.HIPS_BONE).basis
+	var ahead: Vector3 = -(_skater.global_transform.basis * hips).z
+	return atan2(ahead.x, -ahead.z)
+
+
+func _toe_heading(left: bool) -> float:
+	var toe: Vector3 = _skater.global_transform.basis * (_boot(left).basis * Vector3.DOWN)
+	return atan2(toe.x, -toe.z)
+
+
+# Dug in, the hips and skates are committed: a cursor swung right round turns the
+# shoulders and nothing below them. Swung from either side, since the stop's own
+# side is fixed as it goes on.
+func test_the_mouse_cannot_turn_the_hips_through_a_stop() -> void:
+	var input := InputState.new()
+	for side: float in [1.0, -1.0]:
+		_skater.global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 25.0)
+		_skater.velocity = Vector3(0.0, 0.0, -9.0)
+		_controller._pose.facing = Vector2(0.0, -1.0)
+		_controller._skating.reset_to_rest()
+		for _i: int in 60:
+			_step(input, false)
+		var hips_from: float = 0.0
+		var toes_from: float = 0.0
+		var last_hips: float = _hips_heading()
+		var hips_swing: float = 0.0
+		var toes_swing: float = 0.0
+		var hips_step: float = 0.0
+		var trunk_lo: float = INF
+		var trunk_hi: float = -INF
+		var i: int = 0
+		while _skater.velocity.length() > SkaterMovementRules.STOP_RELEASE_SPEED + 0.2:
+			var off: float = side * deg_to_rad(120.0) * sin(TAU * 1.0 * i * DT)
+			input.move_vector = Vector2.ZERO
+			input.brake = true
+			input.mouse_world_pos = _skater.global_position + Vector3(sin(off), 0.0, -cos(off)) * 4.0
+			input.mouse_world_pos.y = 0.0
+			input.delta = DT
+			_controller._process_input(input, DT)
+			_skater.global_position += _skater.velocity * DT
+			_skater._process(DT)
+			var hips: float = _hips_heading()
+			hips_step = maxf(hips_step, absf(angle_difference(last_hips, hips)))
+			last_hips = hips
+			if i == SETTLE_TICKS:
+				hips_from = hips
+				toes_from = _toe_heading(true)
+			elif i > SETTLE_TICKS:
+				hips_swing = maxf(hips_swing, absf(angle_difference(hips_from, hips)))
+				toes_swing = maxf(toes_swing, absf(angle_difference(toes_from, _toe_heading(true))))
+				trunk_lo = minf(trunk_lo, _skater.upper_body.rotation.y)
+				trunk_hi = maxf(trunk_hi, _skater.upper_body.rotation.y)
+			i += 1
+			if i > 200:
+				break
+		gut.p("swung %+.0f: hips %.1f°, toes %.1f°, fastest %.1f° a tick, shoulders %.0f° over %d ticks" % [side,
+				rad_to_deg(hips_swing), rad_to_deg(toes_swing), rad_to_deg(hips_step),
+				rad_to_deg(trunk_hi - trunk_lo), i])
+		assert_between(i, SETTLE_TICKS + 20, 200, "the stop ran its length")
+		assert_lt(rad_to_deg(hips_swing), 10.0, "the hips hold")
+		assert_lt(rad_to_deg(toes_swing), 12.0, "the skates hold")
+		assert_lt(rad_to_deg(hips_step), 6.0, "and turn into the stop without a jump")
+		assert_gt(rad_to_deg(trunk_hi - trunk_lo), 40.0, "the shoulders still follow the cursor")

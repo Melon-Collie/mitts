@@ -2421,6 +2421,12 @@ func body_drop_below_frame() -> float:
 	return _skating_crouch_drop - _frame_drop
 
 
+# How far the hips are committed to a hockey stop, 0..1: the shoulders turn on
+# them past the spine's usual limit rather than bring them round
+# (SkaterSpineRig.STOP_TWIST_LIMIT).
+var hip_commit: float = 0.0
+
+
 func ground_plant() -> float:
 	return _plant
 
