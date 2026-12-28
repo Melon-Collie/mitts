@@ -67,6 +67,9 @@ static func post_of(slot: int, state: int, own_goal_z: float, strong_x: float,
 		# A marker with nobody left to mark has the net front.
 		var area: int = slot if AIRoleSlots5.is_zone_slot(slot) \
 				else AIRoleSlots.Slot.ZONE_D_WEAK
+		if view.coverage_shape() == AIZoneCoverage.Shape.BOX:
+			return AIZoneBox.post(area, AIZoneCoverage.pressure_slot(view, strong_x, own_goal_z,
+					puck_pos), strong_x, own_goal_z, puck_pos)
 		return AIZoneCoverage.anchor_of(area, strong_x, own_goal_z, puck_pos,
 				view.coverage_shape())
 	if team_size >= 5:

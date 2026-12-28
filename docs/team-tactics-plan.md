@@ -29,9 +29,13 @@ against changes the game and not just the jersey.
 - **The 1-2-2 and 1-3-1 are set shapes, not rush defences.** They stand while
   the play is in front of them. Once it is on them, or they are caught up the
   ice, the team defends the rush as every team does, three back.
-- **The box and one**: the defensemen and the wingers hold a box in the house;
-  the centre is the one, on the puck in the corners and behind the net, and in
-  the middle of the box when it goes high. The wingers take the points.
+- **The box and one rotates.** The defensemen and the wingers are the corners of
+  a box in the house, and the one is whoever's corner the puck is outside: the
+  strong defenseman in the corner and behind the net, the winger on his side
+  above the hash marks and at the point. The centre fills the corner he left.
+  Reversed, the other defenseman goes and the first takes the net front. Nobody
+  lets the carrier go before the next man has him. Not modelled: the double-team
+  on the wall some teams play, the centre in on it and a corner left open.
 - **The defensive arrow follows the system**, since it reads the posts the bots
   are raced to.
 - **The host's file decides**, as it does for the bots' cards. A player's own

@@ -59,8 +59,8 @@ const W_WEAK_POINT_DEPTH_M: float = 11.0
 const BREATHE_LOW_DEPTH_M: float = 0.0
 const BREATHE_HIGH_DEPTH_M: float = HOUSE_TOP_DEPTH_M
 # ── The box and one ──────────────────────────────────────────────────────────
-# The box: out to the dots, its base below the dots' hash marks. The one has
-# the low ice outside it.
+# The box: out to the dots, its base below the dots' hash marks. Who leaves it
+# for the puck, and who fills in: AIZoneBox.
 const BOX_HALF_WIDTH_M: float = GameRules.END_ZONE_FACEOFF_DOT_X
 const BOX_BASE_DEPTH_M: float = 5.5
 const BOX_BASE_U_M: float = 2.5
@@ -140,8 +140,8 @@ static func in_coverage_ice(own_goal_z: float, pos: Vector3) -> bool:
 	return signf(own_goal_z) * pos.z >= GameRules.BLUE_LINE_Z - AIRushRead.cover_envelope_m()
 
 
-# The zone role on the puck: the brain's carrier owner while a carrier comes at
-# our net at pace (TeamStrategyView.pressure_slot_override), else the area that
+# The zone role on the puck: the brain's pick of a body for it
+# (TeamStrategyView.pressure_slot_override), else the area that
 # holds the puck (pressure_owner). `view` may be null (no brain).
 static func pressure_slot(view: TeamStrategyView, strong_x: float, own_goal_z: float,
 		puck_pos: Vector3) -> int:
@@ -296,7 +296,7 @@ static func anchor_of(slot: int, strong_x: float, own_goal_z: float,
 	var t: float = clampf((d_p - BREATHE_LOW_DEPTH_M)
 			/ (BREATHE_HIGH_DEPTH_M - BREATHE_LOW_DEPTH_M), 0.0, 1.0)
 	if shape == Shape.BOX:
-		return _box_anchor(slot, strong_x, own_goal_z, puck_pos, t)
+		return _box_anchor(slot, strong_x, own_goal_z, t)
 	if shape == Shape.WEDGE:
 		match slot:
 			AIRoleSlots.Slot.ZONE_D_STRONG:
@@ -385,28 +385,28 @@ static func _in_wedge_area(slot: int, d: float, u: float, x: float, margin: floa
 			return false
 
 
-# World point at lateral u (strong-signed) and depth d in the defended zone.
 # The role that chases the puck round the outside of `shape` while the rest stay
 # in the house; NONE for a shape without one.
 static func the_one(shape: int) -> int:
-	match shape:
-		Shape.WEDGE:
-			return AIRoleSlots.Slot.ZONE_W_STRONG
-		Shape.BOX:
-			return AIRoleSlots.Slot.ZONE_C
-	return AIRoleSlots.Slot.NONE
+	return AIRoleSlots.Slot.ZONE_W_STRONG if shape == Shape.WEDGE else AIRoleSlots.Slot.NONE
+
+
+# Whether `pos` is in the house (_in_house).
+static func in_house(own_goal_z: float, pos: Vector3) -> bool:
+	return _in_house(depth_of(own_goal_z, pos), pos.x, 0.0)
 
 
 static func _in_box_base(d: float, x: float, margin: float) -> bool:
 	return d >= -margin and d < BOX_BASE_DEPTH_M + margin and absf(x) <= BOX_HALF_WIDTH_M + margin
 
 
-# The one everywhere low outside the box, the base inside it, the top above.
+# The corner of the box a puck belongs to: the base below the hash marks, the
+# top above them.
 static func _box_owner(d: float, u: float, x: float) -> int:
 	if _in_box_base(d, x, 0.0):
 		return AIRoleSlots.Slot.ZONE_D_STRONG if u >= 0.0 else AIRoleSlots.Slot.ZONE_D_WEAK
-	if d < BOX_BASE_DEPTH_M or (d < LOW_ZONE_DEPTH_M and absf(x) > BOX_HALF_WIDTH_M):
-		return AIRoleSlots.Slot.ZONE_C
+	if d < BOX_BASE_DEPTH_M or (d < AIZoneBox.WALL_HANDOFF_DEPTH_M and absf(x) > BOX_HALF_WIDTH_M):
+		return AIRoleSlots.Slot.ZONE_D_STRONG
 	return AIRoleSlots.Slot.ZONE_W_STRONG if u >= 0.0 else AIRoleSlots.Slot.ZONE_W_WEAK
 
 
@@ -417,9 +417,8 @@ static func _in_box_area(slot: int, d: float, u: float, x: float, margin: float)
 		AIRoleSlots.Slot.ZONE_D_WEAK:
 			return _in_box_base(d, x, margin) and u <= margin
 		AIRoleSlots.Slot.ZONE_C:
-			# His own low ice, and the middle of the box when the puck is not in it.
-			return (d < LOW_ZONE_DEPTH_M + margin and not _in_box_base(d, x, -margin)) \
-					or (d >= NET_FRONT_DEPTH_M - margin and _in_house(d, x, margin))
+			# The middle, with nobody out of the box to fill in for.
+			return d >= NET_FRONT_DEPTH_M - margin and _in_house(d, x, margin)
 		AIRoleSlots.Slot.ZONE_W_STRONG:
 			return d >= BOX_BASE_DEPTH_M - margin and u >= -margin
 		AIRoleSlots.Slot.ZONE_W_WEAK:
@@ -429,8 +428,7 @@ static func _in_box_area(slot: int, d: float, u: float, x: float, margin: float)
 
 
 # `t`: 0 with the puck low, 1 with it at the point.
-static func _box_anchor(slot: int, strong_x: float, own_goal_z: float, puck_pos: Vector3,
-		t: float) -> Vector3:
+static func _box_anchor(slot: int, strong_x: float, own_goal_z: float, t: float) -> Vector3:
 	var top_u: float = lerpf(BOX_TOP_LOW_U_M, BOX_TOP_HIGH_U_M, t)
 	var top_depth: float = lerpf(BOX_TOP_LOW_DEPTH_M, BOX_TOP_HIGH_DEPTH_M, t)
 	match slot:
@@ -439,8 +437,6 @@ static func _box_anchor(slot: int, strong_x: float, own_goal_z: float, puck_pos:
 		AIRoleSlots.Slot.ZONE_D_WEAK:
 			return _at(strong_x, own_goal_z, -BOX_BASE_U_M, BOX_BASE_REST_DEPTH_M)
 		AIRoleSlots.Slot.ZONE_C:
-			if pressure_owner(strong_x, own_goal_z, puck_pos, Shape.BOX) == slot:
-				return Vector3(puck_pos.x, 0.0, puck_pos.z)
 			return _at(strong_x, own_goal_z, 0.0, BOX_ONE_DEPTH_M)
 		AIRoleSlots.Slot.ZONE_W_STRONG:
 			return _at(strong_x, own_goal_z, top_u, top_depth)
@@ -450,6 +446,7 @@ static func _box_anchor(slot: int, strong_x: float, own_goal_z: float, puck_pos:
 			return Vector3(0.0, 0.0, own_goal_z)
 
 
+# World point at lateral u (strong-signed) and depth d in the defended zone.
 static func _at(strong_x: float, own_goal_z: float, u: float, d: float) -> Vector3:
 	var own_dir: float = signf(own_goal_z)
 	return Vector3(strong_x * u, 0.0, own_dir * (GameRules.GOAL_LINE_Z - d))

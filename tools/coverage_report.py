@@ -52,6 +52,10 @@ def main(paths):
         idle = sorted(((v, k) for k, v in total.items() if k.startswith(phase + "_idle_")), reverse=True)
         print("  idle while a man is nobody's  "
               + ", ".join("%s %.0f%%" % (k.rsplit("_", 1)[1], 100 * v / max(n(of), 1)) for v, k in idle))
+    puck = sorted(((v, k[7:]) for k, v in total.items() if k.startswith("onpuck_Z")), reverse=True)
+    if puck:
+        print("\nnearest the puck: " + ", ".join(
+            "%s %.0f%%" % (role, 100 * v / sum(p[0] for p in puck)) for v, role in puck))
     print("\nrole   s on a man   goal-side   holds him   across his line to the net   outside his ice (puck role's ice)")
     for key in sorted(total):
         found = re.fullmatch(r"man_([A-Z]\w*)", key)

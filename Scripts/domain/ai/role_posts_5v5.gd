@@ -250,8 +250,8 @@ static func post_of(slot: int, state: int, own_goal_z: float, strong_x: float,
 	return Vector3.INF
 
 
-# The box and one: the D pair the base, the centre the one on the puck, the
-# wingers the top.
+# The box and one: the D pair the base, the wingers the top, the centre filling
+# in for whoever goes out to the puck.
 static func _box_specs(own_goal_z: float, strong_x: float, puck_pos: Vector3) -> Array[AIRoleSlots5.SlotSpec]:
 	var out: Array[AIRoleSlots5.SlotSpec] = []
 	for corner: Array in [
@@ -260,8 +260,8 @@ static func _box_specs(own_goal_z: float, strong_x: float, puck_pos: Vector3) ->
 			[AIRoleSlots.Slot.ZONE_C, AIRoleSlots5.Group.F, 0],
 			[AIRoleSlots.Slot.ZONE_W_STRONG, AIRoleSlots5.Group.F, side_home_f(strong_x, own_goal_z)],
 			[AIRoleSlots.Slot.ZONE_W_WEAK, AIRoleSlots5.Group.F, side_home_f(-strong_x, own_goal_z)]]:
-		out.append(AIRoleSlots5.SlotSpec.make(corner[0], corner[1], AIZoneCoverage.anchor_of(corner[0],
-				strong_x, own_goal_z, puck_pos, AIZoneCoverage.Shape.BOX), corner[2]))
+		out.append(AIRoleSlots5.SlotSpec.make(corner[0], corner[1], AIZoneBox.race_target(corner[0],
+				strong_x, own_goal_z, puck_pos), corner[2]))
 	return out
 
 

@@ -1063,9 +1063,15 @@ carrier always has an owner by name, or the man who had him loses him with the
 pass.
 
 **The box and one** (`AIZoneCoverage.Shape.BOX`) is the areas alone, as the wedge
-is, but for the rule below: the D pair the base, the wingers the top, the centre
-the one on the low perimeter, and no box man leaves the house for a man out
-there (`AIZoneCoverage.the_one`).
+is, but the one rotates (`AIZoneBox`): the D pair the base, the wingers the top,
+and the corner whose ice the puck is on goes out to it, the strong D anywhere low
+and a winger above the hash marks. The centre covers the ice he left
+(`fill_areas`) and stands on his post, or in the middle with the puck inside the
+box. He goes to the puck himself only when he is sooner there, or when the
+corner has a man in the house he could not take over first (`puck_owner`). The
+centre keeps his label while he fills (`keep_the_filler`): raced, the winger in
+the corner he fills to would take it. Opponents outside the box without the puck
+are given up on the low perimeter.
 
 **The body on the carrier keeps him.** The area rule names the puck's owner by
 where the puck is, and the bodies are not always where their areas are: off a

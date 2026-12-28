@@ -232,24 +232,85 @@ func test_the_hybrid_keeps_a_man_at_the_net_with_the_puck_low() -> void:
 	assert_lt(brain.threat_assignments.size(), 4, "the wingers' ice is theirs, not a man")
 
 
-func test_the_box_and_one_sends_the_centre_to_the_corner() -> void:
-	var brain: TeamBrain = _set_in_our_zone(T.DZone.BOX_PLUS_ONE, Vector3(10.0, 0.0, 24.0))
-	assert_eq(_holder(brain, S.ZONE_C), 1)
-	assert_eq(AIZoneCoverage.pressure_slot(brain, brain.strong_x(), OUR_NET_Z, _at[11]), S.ZONE_C)
-	for slot: int in [S.ZONE_D_STRONG, S.ZONE_D_WEAK, S.ZONE_W_STRONG, S.ZONE_W_WEAK]:
-		var post: Vector3 = AIZoneCoverage.anchor_of(slot, brain.strong_x(), OUR_NET_Z, _at[11],
-				AIZoneCoverage.Shape.BOX)
-		assert_lt(absf(post.x), AIZoneCoverage.BOX_HALF_WIDTH_M, "the box stays in the house")
+func _box(carrier_at: Vector3) -> TeamBrain:
+	return _set_in_our_zone(T.DZone.BOX_PLUS_ONE, carrier_at)
 
 
-func test_one_role_of_the_box_and_one_owns_every_puck() -> void:
+func _on_puck(brain: TeamBrain) -> int:
+	return AIZoneCoverage.pressure_slot(brain, brain.strong_x(), OUR_NET_Z, _at[11])
+
+
+func _post(brain: TeamBrain, slot: int) -> Vector3:
+	return AIZoneBox.post(slot, _on_puck(brain), brain.strong_x(), OUR_NET_Z, _at[11])
+
+
+func test_the_box_sends_its_nearest_corner_and_the_centre_fills_it() -> void:
+	for place: Array in [[Vector3(11.0, 0.0, 24.0), S.ZONE_D_STRONG, 5],
+			[Vector3(2.0, 0.0, 28.0), S.ZONE_D_STRONG, 5],
+			[Vector3(12.0, 0.0, 17.0), S.ZONE_W_STRONG, 3],
+			[Vector3(7.0, 0.0, 10.0), S.ZONE_W_STRONG, 3]]:
+		var brain: TeamBrain = _box(Vector3(11.0, 0.0, 24.0))
+		_at[11] = place[0]
+		brain.force_retick()
+		brain.tick(0.2, _snapshot(11))
+		assert_eq(_on_puck(brain), place[1], "on a puck at %s" % place[0])
+		assert_eq(_holder(brain, place[1]), place[2])
+		assert_eq(_holder(brain, S.ZONE_C), 1)
+		assert_eq(_post(brain, S.ZONE_C), AIZoneCoverage.anchor_of(place[1], brain.strong_x(),
+				OUR_NET_Z, _at[11], AIZoneCoverage.Shape.BOX), "the centre has the corner he left")
+
+
+func test_the_box_mirrors_when_the_puck_is_reversed() -> void:
+	var brain: TeamBrain = _box(Vector3(11.0, 0.0, 24.0))
+	_at.merge({1: Vector3(2, 0, 24), 5: Vector3(9, 0, 24), 11: Vector3(-11, 0, 24)}, true)
+	brain.force_retick()
+	brain.tick(0.2, _snapshot(11))
+	assert_eq(_on_puck(brain), S.ZONE_D_STRONG)
+	assert_eq(_holder(brain, S.ZONE_D_STRONG), 4, "the other defenseman goes")
+	assert_eq(_holder(brain, S.ZONE_D_WEAK), 5, "and the first has the net front")
+	assert_lt(_post(brain, S.ZONE_C).x, 0.0, "the centre slides across")
+
+
+func test_the_centre_takes_the_puck_when_he_is_the_sooner_there() -> void:
+	_box(Vector3(11.0, 0.0, 24.0))
+	_at[1] = Vector3(8, 0, 20)
+	_at[5] = Vector3(1, 0, 24)
+	var brain: TeamBrain = _brain_as_placed(_tactics(0, 0, T.DZone.BOX_PLUS_ONE, 0), 11)
+	assert_eq(_on_puck(brain), S.ZONE_C)
+	assert_almost_eq(_post(brain, S.ZONE_D_STRONG).x, AIZoneCoverage.BOX_BASE_U_M, 0.01,
+			"and the corner stays home")
+
+
+func test_the_defenseman_has_the_carrier_until_the_winger_does() -> void:
+	_box(Vector3(12.0, 0.0, 18.0))
+	_at[5] = Vector3(11, 0, 19)
+	_at[3] = Vector3(4, 0, 14)
+	var system: AITeamTactics = _tactics(0, 0, T.DZone.BOX_PLUS_ONE, 0)
+	var brain: TeamBrain = _brain_as_placed(system, 11)
+	assert_eq(_on_puck(brain), _holder_slot(brain, 5), "above the hash marks, still his")
+	_at[3] = Vector3(11.5, 0, 18.7)
+	brain.force_retick()
+	brain.tick(0.2, _snapshot(11))
+	assert_eq(_on_puck(brain), _holder_slot(brain, 3), "the winger is on him")
+
+
+func _holder_slot(brain: TeamBrain, pid: int) -> int:
+	return brain.slot_assignments[pid]
+
+
+func test_a_man_in_a_vacated_corner_is_the_centres() -> void:
+	_box(Vector3(11.0, 0.0, 24.0))
+	_at.merge({5: Vector3(9, 0, 24), 1: Vector3(2.5, 0, 23), 12: Vector3(3, 0, 22.5)}, true)
+	var brain: TeamBrain = _brain_as_placed(_tactics(0, 0, T.DZone.BOX_PLUS_ONE, 0), 11)
+	assert_eq(brain.threat_assignments.get(1, -1), 12)
+
+
+func test_a_corner_of_the_box_has_every_puck_and_the_centre_none() -> void:
 	for x: float in range(-12, 13, 2):
 		for depth: float in range(-3, 19):
 			var p := Vector3(x, 0.0, OUR_NET_Z - depth)
-			var owner_slot: int = AIZoneCoverage.pressure_owner(1.0, OUR_NET_Z, p,
-					AIZoneCoverage.Shape.BOX)
-			assert_true(AIZoneCoverage.in_area(owner_slot, 1.0, OUR_NET_Z, p, 0.0,
-					AIZoneCoverage.Shape.BOX), "in his own ice at %s" % p)
+			assert_true(AIZoneCoverage.pressure_owner(1.0, OUR_NET_Z, p, AIZoneCoverage.Shape.BOX)
+					in [S.ZONE_D_STRONG, S.ZONE_D_WEAK, S.ZONE_W_STRONG, S.ZONE_W_WEAK], "%s" % p)
 
 
 # ── The power play ───────────────────────────────────────────────────────────

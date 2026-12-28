@@ -221,6 +221,8 @@ static func _d_at_the_net(defenders: Array[PlayerRecord], net: Vector3) -> bool:
 func _sample_defender(reg: PlayerRegistry, d: PlayerRecord, on_puck: bool, nobodys: bool,
 		phase: String, net: Vector3) -> void:
 	var role: String = _role_of(d)
+	if on_puck:
+		_add("onpuck_%s" % role)
 	if _man_of(d) == -1:
 		if nobodys and not on_puck and role.begins_with("Z"):
 			_add("%s_idle_%s" % [phase, role])
@@ -247,9 +249,9 @@ func _sample_defender(reg: PlayerRegistry, d: PlayerRecord, on_puck: bool, nobod
 # area of the role on the puck, which any zone role may be sent into.
 func _sample_ice(peer: int, role: String, at: Vector3, net: Vector3) -> void:
 	var brain: TeamBrain = GameManager.team_brains[1 - _poss_team]
-	var slot: int = brain.get_slot(peer)
-	if not AIRoleSlots5.is_zone_slot(slot):
+	if not AIRoleSlots5.is_zone_slot(brain.get_slot(peer)):
 		return
+	var slot: int = brain.area_slot(peer)
 	var strong: float = brain.strong_x()
 	var shape: int = brain.coverage_shape()
 	if AIZoneCoverage.in_area(slot, strong, net.z, at, AIZoneCoverage.AREA_RELEASE_MARGIN_M, shape):
