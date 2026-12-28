@@ -59,6 +59,10 @@ class_name BotIdentityRegistry
 #
 # Fields are optional; missing values default to the neutral build.
 #
+# "goalies" is a second list, one goalie a club: { "team": "Lemon", "name":
+# "Nylund", "number": 30 }. An edited roster need only list the ones it changes;
+# a club it leaves out, or a field, is the bundled file's.
+#
 # A well-formed file with zero entries is valid — the caller treats an empty
 # pool as "use the built-in deterministic defaults".
 
@@ -147,7 +151,12 @@ const _FB_TONGUE: Array[int] = [GearModelRegistry.TONGUE_TUCKED,
 		GearModelRegistry.TONGUE_TUCKED, GearModelRegistry.TONGUE_OUT,
 		GearModelRegistry.TONGUE_TUCKED]
 
+# The goalie of a club neither file has one for.
+const GENERIC_GOALIE: Dictionary = {"name": "Goalie", "number": 30}
+
 static var _identities: Array[Dictionary] = []
+# Club name -> { name, number }.
+static var _goalies: Dictionary[String, Dictionary] = {}
 static var _loaded: bool = false
 # The file the roster came from; empty when neither loaded.
 static var _loaded_path: String = ""
@@ -157,6 +166,7 @@ static func ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
+	_goalies = goalies_in(JSON.parse_string(FileAccess.get_file_as_string(RES_JSON_PATH)))
 	for path: String in [USER_JSON_PATH, RES_JSON_PATH]:
 		if _try_load_from(path):
 			return
@@ -188,6 +198,43 @@ static func club_player(club: String, slot: int, team_size: int) -> Dictionary:
 			if found.is_empty():
 				found = entry
 	return found
+
+
+# `club`'s goalie: { name, number }.
+static func club_goalie(club: String) -> Dictionary:
+	ensure_loaded()
+	return _goalies.get(club, GENERIC_GOALIE)
+
+
+# The goalies of parsed roster JSON by club, over `shipped`'s.
+static func goalies_in(data: Variant,
+		shipped: Dictionary[String, Dictionary] = {}) -> Dictionary[String, Dictionary]:
+	var found: Dictionary[String, Dictionary] = shipped.duplicate()
+	if not data is Dictionary or not (data as Dictionary).get("goalies") is Array:
+		return found
+	for raw: Variant in (data as Dictionary)["goalies"]:
+		if not raw is Dictionary:
+			continue
+		var club: String = String((raw as Dictionary).get("team", ""))
+		if not club.is_empty():
+			found[club] = normalize_goalie(raw as Dictionary, found.get(club, GENERIC_GOALIE))
+	return found
+
+
+# One goalie from JSON or the wire, a field that is missing or blank taken from
+# `otherwise`.
+static func normalize_goalie(raw: Dictionary, otherwise: Dictionary) -> Dictionary:
+	var goalie_name: String = str(raw.get("name", "")).strip_edges()
+	return {
+		"name": goalie_name if not goalie_name.is_empty() else String(otherwise.name),
+		"number": clampi(int(raw.get("number", otherwise.number)), 0, 99),
+	}
+
+
+# The peer id a goalie goes by where players are told apart by one: he has no
+# real one, and no player's is negative.
+static func goalie_peer_id(team_id: int) -> int:
+	return -(team_id + 1)
 
 
 # Whether the bot `identity` belongs in `club`'s lineup slot: its own player
@@ -270,6 +317,7 @@ static func _try_load_from(path: String) -> bool:
 		if String(entry.get("name", "")).is_empty():
 			continue
 		_identities.append(normalize_entry(entry))
+	_goalies = goalies_in(data, _goalies)
 	_loaded_path = path
 	return true
 

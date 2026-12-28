@@ -15,7 +15,7 @@ const _RES_JSON_PATH: String = "res://data/bot_identities.json"
 # Parse the bundled file directly rather than going through the registry's
 # static cache so a prior test that called ensure_loaded() can't mask a
 # malformed file behind a stale parse.
-func _bundled_entries() -> Array:
+func _bundled_entries(list: String = "identities") -> Array:
 	var file := FileAccess.open(_RES_JSON_PATH, FileAccess.READ)
 	assert_not_null(file, "bundled %s must exist" % _RES_JSON_PATH)
 	if file == null:
@@ -23,9 +23,9 @@ func _bundled_entries() -> Array:
 	var text: String = file.get_as_text()
 	file.close()
 	var data: Variant = JSON.parse_string(text)
-	assert_true(data is Dictionary and data.has("identities"),
-			"%s must be a Dictionary with an 'identities' array" % _RES_JSON_PATH)
-	return (data as Dictionary).get("identities", [])
+	assert_true(data is Dictionary and data.has(list),
+			"%s must be a Dictionary with an '%s' array" % [_RES_JSON_PATH, list])
+	return (data as Dictionary).get(list, [])
 
 
 func test_bundled_file_has_a_full_roster() -> void:
@@ -50,10 +50,10 @@ func test_every_bundled_body_is_inside_its_band() -> void:
 
 func test_names_and_numbers_are_unique() -> void:
 	# pick_for_slot() dedupes by name, and jersey numbers should be distinct so
-	# two bots on the ice never collide visually.
+	# two bots, or a bot and a goalie, on the ice never collide visually.
 	var seen_names: Dictionary = {}
 	var seen_numbers: Dictionary = {}
-	for entry: Dictionary in _bundled_entries():
+	for entry: Dictionary in _bundled_entries() + _bundled_entries("goalies"):
 		var entry_name: String = entry.get("name", "")
 		assert_false(seen_names.has(entry_name),
 				"duplicate bot name '%s'" % entry_name)
@@ -161,6 +161,46 @@ func test_every_clubs_three_are_its_center_a_winger_and_a_defenseman() -> void:
 		spots.sort()
 		assert_true(spots in [["C", "LW", "RD"], ["C", "LD", "RW"]],
 				"%s sends one man to each side of the ice, one of them a D: %s" % [club, spots])
+
+
+func test_every_club_has_one_goalie() -> void:
+	var minded: Array = _bundled_entries("goalies").map(
+			func(entry: Dictionary) -> String: return entry.team)
+	var clubs: Array = _clubs()
+	minded.sort()
+	clubs.sort()
+	assert_eq(minded, clubs)
+	for entry: Dictionary in _bundled_entries("goalies"):
+		assert_false(String(entry.get("name", "")).is_empty(), "%s's has a name" % entry.team)
+		assert_between(int(entry.get("number", 0)), 1, 99, "%s's number" % entry.team)
+
+
+func test_an_edited_file_changes_only_the_goalies_it_lists() -> void:
+	var shipped: Dictionary[String, Dictionary] = BotIdentityRegistry.goalies_in({"goalies": [
+			{"team": "Lemon", "name": "Nylund", "number": 30},
+			{"team": "Lime", "name": "Doyle", "number": 32}]})
+	var edited: Dictionary[String, Dictionary] = BotIdentityRegistry.goalies_in(
+			{"goalies": [{"team": "Lemon", "name": "Gretzky"}]}, shipped)
+	assert_eq(edited["Lemon"], {"name": "Gretzky", "number": 30}, "his number was left out")
+	assert_eq(edited["Lime"], {"name": "Doyle", "number": 32})
+	assert_eq(BotIdentityRegistry.goalies_in({"identities": []}, shipped), shipped,
+			"a roster from before there were goalies")
+	assert_eq(BotIdentityRegistry.goalies_in({"goalies": ["x", {}]}, shipped), shipped)
+
+
+# A client's own roster file may differ: the host's goalies are the match's.
+func test_a_client_goes_by_the_hosts_goalies() -> void:
+	var was_host: bool = NetworkManager.is_host
+	var was: Array = NetworkManager.pending_goalies
+	NetworkManager.pending_goalies = [{"name": "Hasek", "number": 39.0}, {"name": "Roy", "number": 33}]
+	NetworkManager.is_host = false
+	assert_eq(NetworkManager.goalie_of(0, 3), {"name": "Hasek", "number": 39})
+	assert_eq(NetworkManager.goalie_of(1, 5), {"name": "Roy", "number": 33})
+	NetworkManager.is_host = true
+	assert_eq(NetworkManager.goalie_of(0, 3), BotIdentityRegistry.club_goalie(
+			TeamColorRegistry.get_preset_name(3)))
+	NetworkManager.is_host = was_host
+	NetworkManager.pending_goalies = was
 
 
 func test_a_clubs_seats_are_dealt_its_own_players() -> void:

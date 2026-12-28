@@ -23,10 +23,13 @@ static func find(frames: Array[PackedByteArray], timestamps: Array[float],
 	return shown
 
 
-# Everybody who was in the match, by peer id: the header's roster and whoever
-# joined later. The viewer's own records hold only who is on the ice at the clock.
-static func names(roster: Array, events: Array[Dictionary]) -> Dictionary[int, String]:
+# Everybody who was in the match, by peer id: the header's roster, whoever joined
+# later, and the two goalies (BotIdentityRegistry.goalie_peer_id). The viewer's own records hold only who is on the ice at the clock.
+static func names(roster: Array, events: Array[Dictionary],
+		goalies: Array[Dictionary]) -> Dictionary[int, String]:
 	var found: Dictionary[int, String] = {}
+	for team_id: int in goalies.size():
+		found[BotIdentityRegistry.goalie_peer_id(team_id)] = goalies[team_id].name
 	for entry: Variant in roster:
 		_add_name(found, entry as Dictionary)
 	for event: Dictionary in events:
@@ -38,8 +41,8 @@ static func names(roster: Array, events: Array[Dictionary]) -> Dictionary[int, S
 # Who made a save or a hit and on whom, under the keys a HighlightStore entry has.
 static func credit(h: Highlight, everybody: Dictionary[int, String]) -> Dictionary:
 	return {
-		"by_name": GameManager.GOALIE_NAMES[clampi(h.team_id, 0, 1)]
-				if h.type == Highlight.Type.SAVE else everybody.get(h.by_peer, ""),
+		"by_name": everybody.get(BotIdentityRegistry.goalie_peer_id(h.team_id)
+				if h.type == Highlight.Type.SAVE else h.by_peer, ""),
 		"on_name": everybody.get(h.on_peer, ""),
 	}
 

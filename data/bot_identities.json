@@ -60,5 +60,19 @@
     {"name": "Stroud", "number": 74, "team": "Blackberry", "is_left_handed": false, "height": 75, "weight": 222, "profile": 0, "position": "RW", "threes": true, "tape_blade": 2, "tape_span": 3, "tape_knob": 0, "knob_style": 0, "skate_model": 5, "glove_model": 1, "lace_color": 2, "stick_model": 0, "helmet_face": 1},
     {"name": "Stam", "number": 52, "team": "Blackberry", "is_left_handed": true, "height": 76, "weight": 228, "curve": 2, "flex": 2, "position": "LD", "threes": true, "tape_blade": 2, "tape_knob": 2, "skate_model": 5, "glove_model": 1, "lace_color": 2, "helmet_face": 2},
     {"name": "Grimm", "number": 48, "team": "Blackberry", "is_left_handed": false, "height": 77, "weight": 238, "profile": 0, "position": "RD", "tape_blade": 2, "tape_span": 3, "tape_knob": 2, "knob_style": 2, "skate_model": 1, "glove_model": 0, "lace_color": 2, "stick_model": 1, "helmet_face": 2}
+  ],
+  "goalies": [
+    {"team": "Pomegranate", "name": "Wall", "number": 31},
+    {"team": "Blueberry", "name": "Ward", "number": 35},
+    {"team": "Pineapple", "name": "Okafor", "number": 1},
+    {"team": "Lemon", "name": "Nylund", "number": 30},
+    {"team": "Dragonfruit", "name": "Tanaka", "number": 70},
+    {"team": "Lime", "name": "Doyle", "number": 32},
+    {"team": "Plum", "name": "Varga", "number": 60},
+    {"team": "Watermelon", "name": "Barlow", "number": 38},
+    {"team": "Coconut", "name": "Leota", "number": 61},
+    {"team": "Cherry", "name": "Falk", "number": 68},
+    {"team": "Peach", "name": "Beaumont", "number": 79},
+    {"team": "Blackberry", "name": "Crowe", "number": 49}
   ]
 }

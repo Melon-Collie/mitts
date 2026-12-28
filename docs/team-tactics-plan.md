@@ -3,7 +3,7 @@
 Status: **built** for the neutral zone, the forecheck, our own zone and the
 power play, and for the clubs' rosters. A club's systems are its line in
 `data/team_tactics.json`; its players are the five cards that name it in
-`data/bot_identities.json`.
+`data/bot_identities.json`, and its goalie its line in the same file's `goalies`.
 
 Each club plays its own systems with its own players, so that who you are up
 against changes the game and not just the jersey.

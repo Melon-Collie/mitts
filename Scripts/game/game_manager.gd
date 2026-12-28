@@ -231,11 +231,6 @@ var _puck_oob_timer: float = 0.0
 var _puck_net_stuck_timer: float = 0.0
 # Swept goal detection (host): the puck path the goals test each tick.
 var _goal_tracker := GoalCrossingTracker.new()
-# The AI goalies' fixed identities, indexed by team_id — spawned onto the
-# jerseys and reused by the Three Stars podium when a goalie stars. Same on
-# every machine, so a goalie star candidate needs no wire traffic.
-const GOALIE_NAMES: Array[String] = ["WALL", "WARD"]
-const GOALIE_NUMBERS: Array[int] = [31, 35]
 
 # True while the local goal cinematic OR intermission reel is playing. Gates
 # the skip_replay action so we don't fire stray vote RPCs outside a skippable
@@ -2152,9 +2147,18 @@ func _spawn_goalies() -> void:
 	teams[0].goalie_controller = result.bottom_controller
 	for team_id: int in [0, 1]:
 		var goalie: Goalie = result.bottom_goalie if team_id == 0 else result.top_goalie
-		var colors: Dictionary = TeamColorRegistry.get_colors(teams[team_id].color_slot, team_id)
-		goalie.apply_uniform(colors)
-		goalie.apply_jersey_info(GOALIE_NAMES[team_id], GOALIE_NUMBERS[team_id])
+		_dress_goalie(goalie, team_id)
+
+
+# In his club's kit, with his own name and number on it.
+func _dress_goalie(goalie: Goalie, team_id: int) -> void:
+	goalie.apply_uniform(TeamColorRegistry.get_colors(teams[team_id].color_slot, team_id))
+	var identity: Dictionary = _goalie_identity(team_id)
+	goalie.apply_jersey_info(identity.name, identity.number)
+
+
+func _goalie_identity(team_id: int) -> Dictionary:
+	return NetworkManager.goalie_of(team_id, teams[team_id].color_slot)
 
 
 func _calls_icing() -> bool:
@@ -2882,7 +2886,7 @@ func _watch_highlight(ts: float, event: Dictionary) -> void:
 	var highlight: Highlight = Highlight.from_event(event, ts)
 	if highlight == null:
 		return
-	var by: String = GOALIE_NAMES[clampi(highlight.team_id, 0, 1)] \
+	var by: String = _goalie_identity(clampi(highlight.team_id, 0, 1)).name \
 			if highlight.type == Highlight.Type.SAVE else _name_of(highlight.by_peer)
 	var team: int = clampi(highlight.team_id, 0, 1)
 	var colors: Dictionary = TeamColorRegistry.get_colors(teams[team].color_slot, team)
@@ -3534,6 +3538,7 @@ func _build_replay_header() -> Dictionary:
 		"team_size": _state_machine.team_size if _state_machine != null else GameRules.DEFAULT_TEAM_SIZE,
 		"home_color_slot": NetworkManager.pending_home_color_slot,
 		"away_color_slot": NetworkManager.pending_away_color_slot,
+		"goalies": [_goalie_identity(0), _goalie_identity(1)] if teams.size() == 2 else [],
 		"recorded_by_peer_id": NetworkManager.local_peer_id(),
 		"roster": roster,
 	}
@@ -5371,12 +5376,13 @@ func get_stars_of_game() -> Array[PlayerRecord]:
 
 
 # A starred goalie has no roster record, so the podium gets a synthesized
-# one carrying just what the HUD reads (name, number, team, is_goalie). The
-# negative peer id is a sentinel — this record never enters the registry.
+# one carrying just what the HUD reads (name, number, team, is_goalie). It
+# never enters the registry.
 func _goalie_star_record(team_id: int) -> PlayerRecord:
-	var rec := PlayerRecord.new(-(team_id + 1), 0, false, teams[team_id])
-	rec.player_name = GOALIE_NAMES[team_id]
-	rec.jersey_number = GOALIE_NUMBERS[team_id]
+	var rec := PlayerRecord.new(BotIdentityRegistry.goalie_peer_id(team_id), 0, false, teams[team_id])
+	var identity: Dictionary = _goalie_identity(team_id)
+	rec.player_name = identity.name
+	rec.jersey_number = identity.number
 	rec.is_bot = true
 	rec.is_goalie = true
 	return rec
@@ -6024,7 +6030,7 @@ func _apply_team_colors_to_actors(team_id: int) -> void:
 	# set up in _spawn_goalies.
 	var gc: GoalieController = teams[team_id].goalie_controller
 	if gc != null and gc.goalie != null:
-		gc.goalie.apply_uniform(colors)
+		_dress_goalie(gc.goalie, team_id)
 	if _registry == null:
 		return
 	for peer_id: int in _registry.all():
@@ -6824,9 +6830,7 @@ func spawn_tutorial_goalie(live: bool = false) -> void:
 		# drill asks the player to shoot at open between his pads.
 		_tutorial_goalie_controller.snap_to_standing_pose(true)
 	if teams.size() > 1:
-		var colors: Dictionary = TeamColorRegistry.get_colors(teams[1].color_slot, 1)
-		_tutorial_goalie.apply_uniform(colors)
-		_tutorial_goalie.apply_jersey_info("WARD", 35)
+		_dress_goalie(_tutorial_goalie, 1)
 
 
 func despawn_tutorial_goalie() -> void:
@@ -6855,9 +6859,7 @@ func spawn_penalty_goalie() -> void:
 	# wiring so the AI's threat/facing logic reads the breakaway correctly.
 	_penalty_goalie_controller.team_id = 1
 	if teams.size() > 1:
-		var colors: Dictionary = TeamColorRegistry.get_colors(teams[1].color_slot, 1)
-		_penalty_goalie.apply_uniform(colors)
-		_penalty_goalie.apply_jersey_info("WARD", 35)
+		_dress_goalie(_penalty_goalie, 1)
 
 
 func despawn_penalty_goalie() -> void:

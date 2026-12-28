@@ -280,6 +280,9 @@ var pending_ot_enabled: bool = GameRules.OT_ENABLED
 var pending_rule_set: int = GameRules.DEFAULT_RULE_SET
 var pending_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var pending_fighting: bool = GameRules.FIGHTING_ENABLED
+# Client: the match's two goalies, home then away, from the host's roster
+# (goalie_of); empty before a match and on the host.
+var pending_goalies: Array = []
 # Host's AI difficulty picks, mirrored to clients for lobby DISPLAY only —
 # the AI itself is host-simulated from the host's PlayerPrefs, so clients
 # never feed these back into gameplay (and never write them to their own
@@ -1057,6 +1060,7 @@ func reset() -> void:
 	pending_rule_set = GameRules.DEFAULT_RULE_SET
 	pending_team_size = GameRules.DEFAULT_TEAM_SIZE
 	pending_fighting = GameRules.FIGHTING_ENABLED
+	pending_goalies = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
 	pending_goalie_difficulty = GoalieSkillProfile.Difficulty.NORMAL
 	_input_timer = 0.0
@@ -2910,12 +2914,14 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_rule_set: int = GameRules.DEFAULT_RULE_SET,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
-		p_fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		p_fighting: bool = GameRules.FIGHTING_ENABLED,
+		p_goalies: Array = []) -> void:
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
 	pending_team_size = p_team_size
 	pending_fighting = p_fighting
+	pending_goalies = p_goalies
 	# The Hockey scene is about to be (re)loaded for this join — stash any
 	# slot/roster RPCs that land before the new scene's _ready.
 	scene_swap_pending = true
@@ -2942,7 +2948,8 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	_grant_load_grace(peer_id)
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
-		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight)
+		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
+		_goalies_of(hslot, aslot))
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -2952,12 +2959,14 @@ func notify_game_start(p_num_periods: int, p_period_duration: float,
 		p_rule_set: int = GameRules.DEFAULT_RULE_SET,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
-		p_fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		p_fighting: bool = GameRules.FIGHTING_ENABLED,
+		p_goalies: Array = []) -> void:
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
 	pending_team_size = p_team_size
 	pending_fighting = p_fighting
+	pending_goalies = p_goalies
 	# Lobby → Hockey transition incoming; same stash-forcing as join-in-progress.
 	scene_swap_pending = true
 	game_started.emit({
@@ -3005,8 +3014,22 @@ func send_game_start(config: Dictionary) -> void:
 		_grant_load_grace(peer_id)
 		notify_game_start.rpc_id(peer_id,
 			config.num_periods, config.period_duration,
-			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight)
+			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
+			_goalies_of(hslot, aslot))
 	game_started.emit(config)
+
+# The goalie of `team_id`, playing as the club in `color_slot`: { name, number }.
+# The host's roster file names him, so a client goes by what the host sent.
+func goalie_of(team_id: int, color_slot: int) -> Dictionary:
+	var own: Dictionary = BotIdentityRegistry.club_goalie(TeamColorRegistry.get_preset_name(color_slot))
+	if is_host or team_id >= pending_goalies.size():
+		return own
+	return BotIdentityRegistry.normalize_goalie(pending_goalies[team_id], own)
+
+
+func _goalies_of(home_color_slot: int, away_color_slot: int) -> Array:
+	return [goalie_of(0, home_color_slot), goalie_of(1, away_color_slot)]
+
 
 func send_lobby_roster(peer_id: int, roster: Array) -> void:
 	sync_lobby_roster.rpc_id(peer_id, roster)

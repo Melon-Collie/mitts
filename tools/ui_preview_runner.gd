@@ -797,7 +797,7 @@ func _open_intermission(type: Highlight.Type) -> void:
 			else Highlight.hit(0.0, 1, 2, 3, 8.0, true)
 	hud.call("_on_intermission_started", 1, 43.0)
 	hud.call("_on_intermission_clip_started", {"highlight": play,
-			"by_name": GameManager.GOALIE_NAMES[0] if type == Highlight.Type.SAVE else "KOWALSKI",
+			"by_name": "WALL" if type == Highlight.Type.SAVE else "KOWALSKI",
 			"on_name": "BERGSTROM"})
 
 

@@ -113,5 +113,9 @@ func test_a_match_with_nothing_to_show_or_no_frames_has_none() -> void:
 func test_the_names_are_everybodys_who_was_in_the_match() -> void:
 	_event(5.0, {"kind": "player_joined", "peer_id": 7, "player_name": "Roux"})
 	_event(9.0, {"kind": "player_left", "peer_id": 2})
-	var names: Dictionary[int, String] = ReplayHighlightTrack.names(_ROSTER, _events)
-	assert_eq(names, {2: "Cobb", 3: "Dahl", 7: "Roux"} as Dictionary[int, String])
+	var names: Dictionary[int, String] = ReplayHighlightTrack.names(_ROSTER, _events,
+			[{"name": "Falk", "number": 68}, {"name": "Doyle", "number": 32}] as Array[Dictionary])
+	assert_eq(names, {-1: "Falk", -2: "Doyle", 2: "Cobb", 3: "Dahl", 7: "Roux"}
+			as Dictionary[int, String])
+	var save: Highlight = Highlight.save(5.0, 1, 2, 0.5)
+	assert_eq(ReplayHighlightTrack.credit(save, names).by_name, "Doyle", "his own net's goalie")

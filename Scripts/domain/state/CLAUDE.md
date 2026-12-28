@@ -103,7 +103,8 @@ radius) into `AISkaterCaps`, so the AI never disagrees with the body.
 - **Prefs** (`player_prefs.gd`) store the six ints under `attr_scale_version`
   5. An older save loads the neutral build.
 - **Bots** carry curated cards in `data/bot_identities.json`, read through
-  `PlayerAttributes.from_dict`, which takes only the native keys.
+  `PlayerAttributes.from_dict`, which takes only the native keys. A club's goalie,
+  in the same file, is a name and a number: he has no build.
 - **Online**, the build locks at join: six ints through `request_join` /
   `spawn_remote_skater`, coerced by the host. The lobby roster relays the
   same join-time build (in a `PlayerLook`) so the lobby's skaters are drawn at

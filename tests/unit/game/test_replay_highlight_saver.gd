@@ -42,7 +42,7 @@ func before_each() -> void:
 	add_child_autofree(_saver)
 	var colors: Dictionary = {"primary": Color.RED, "secondary": Color.WHITE}
 	_saver.setup(_playback, codec, {}, _puck, [], [colors, colors],
-			_playback.find_highlights([]), {7: "Vasko"} as Dictionary[int, String])
+			_playback.find_highlights([]), {-1: "Falk", 7: "Vasko"} as Dictionary[int, String])
 
 
 func after_each() -> void:
@@ -80,7 +80,7 @@ func _needs_the_encoder() -> bool:
 func test_the_plays_of_the_recording_are_listed() -> void:
 	var credits: Array[Dictionary] = _saver.credits()
 	assert_eq(credits.size(), 2)
-	assert_eq(credits[_SAVE].by_name, GameManager.GOALIE_NAMES[0])
+	assert_eq(credits[_SAVE].by_name, "Falk")
 	assert_eq(credits[_SAVE].on_name, "Vasko")
 	assert_eq(credits[_GOAL].scorer_name, "Cobb")
 

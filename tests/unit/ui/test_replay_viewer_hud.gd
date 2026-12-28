@@ -122,7 +122,7 @@ func _hud_with_highlights() -> ReplayViewerHUD:
 	add_child_autofree(reel)
 	var plays: Array[Highlight] = [Highlight.save(10.0, 0, 2, 0.5),
 			Highlight.hit(40.0, 1, 3, 2, 8.0, true)]
-	reel.setup(_driver, plays, {2: "Cobb", 3: "Dahl"}, [{}, {}])
+	reel.setup(_driver, plays, {-1: "Falk", 2: "Cobb", 3: "Dahl"}, [{}, {}])
 	var director := CameraDirector.new()
 	add_child_autofree(director)
 	director.setup(func() -> Vector3: return Vector3.ZERO, func() -> Array[Skater]: return [])
@@ -153,7 +153,7 @@ func test_the_highlights_switch_from_the_bar_the_key_and_the_menu() -> void:
 func test_a_highlight_says_who_did_it_to_whom() -> void:
 	var reel: ReplayHighlightReel = _hud_with_highlights().get("_reel") as ReplayHighlightReel
 	var lines: Array[String] = reel.credits()
-	assert_string_contains(lines[0], GameManager.GOALIE_NAMES[0])
+	assert_string_contains(lines[0], "Falk")
 	assert_string_contains(lines[0], "Cobb")
 	assert_string_contains(lines[1], "Dahl")
 
