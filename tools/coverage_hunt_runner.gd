@@ -14,6 +14,8 @@ extends "res://tools/rush_hunt_runner.gd"
 #   switch    a defender given another man than the one he had
 # On the puck, every tick: a cut across in front of the net, with or without a
 # defender's stick in reach of it, and the shots and goals inside two seconds.
+# A puck that has sat still in the zone for _STILL_S prints a STILL line, with
+# everybody's place and role, and another each time as long again.
 # Counts, not rates: tools/coverage_report.py adds matches up.
 
 const _SAMPLE_EVERY_TICKS: int = 9
@@ -30,10 +32,16 @@ const _CUT_RANGE_M: float = 6.0
 const _CUT_FOLLOW_S: float = 2.0
 # An open spell shorter than this is a man passing between two defenders.
 const _SPELL_S: float = 0.5
+# The puck is still while it stays this near one spot.
+const _STILL_M: float = 1.5
+const _STILL_S: float = 8.0
 
 var _n: Dictionary = {}
 var _zone_since: int = -1
 var _spells: Dictionary = {}
+# Where the puck last moved from, and when (_live_ticks).
+var _still_at := Vector3.INF
+var _still_since: int = 0
 # Each defender's last man this possession.
 var _last_man: Dictionary = {}
 # The puck since this carrier had it, newest last.
@@ -91,13 +99,32 @@ func _physics_process(_delta: float) -> void:
 		_zone_since = _live_ticks
 		_add("zone_possessions")
 	var net := Vector3(0.0, 0.0, _attack_z(_poss_team) * GameRules.GOAL_LINE_Z)
+	_watch_for_a_standstill(reg, carrier, puck)
 	_follow_cut(reg, carrier, puck, net)
 	_note_shooters(reg, puck, net)
 	if _live_ticks % _SAMPLE_EVERY_TICKS == 0:
 		_sample(reg, carrier, puck, net)
 
 
+func _watch_for_a_standstill(reg: PlayerRegistry, carrier: Skater, puck: Vector3) -> void:
+	if puck.distance_to(_still_at) > _STILL_M:
+		_still_at = puck
+		_still_since = _live_ticks
+		return
+	var ticks: int = _live_ticks - _still_since
+	if ticks == 0 or ticks % int(_STILL_S * Engine.physics_ticks_per_second) != 0:
+		return
+	var line: String = "[coverage] STILL %.0f s, puck %s, carrier %d:" % [_seconds(ticks), puck,
+			reg.resolve_peer_id(carrier) if carrier != null else -1]
+	for team_id: int in 2:
+		for rec: PlayerRecord in _side(reg, team_id):
+			var at: Vector3 = rec.skater.global_position
+			line += " %d/%s(%.1f,%.1f)" % [rec.peer_id, _role_of(rec), at.x, at.z]
+	print(line)
+
+
 func _leave_zone() -> void:
+	_still_at = Vector3.INF
 	_zone_since = -1
 	for peer: int in _spells:
 		_close_spell(peer)
