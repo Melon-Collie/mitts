@@ -17,13 +17,11 @@ const SoundManagerScript := preload("res://Scripts/game/sound_manager.gd")
 # puck.linear_velocity, which is zero during replay (apply_interpolated_snapshot
 # writes velocity=ZERO to the frozen RigidBody).
 #
-# Pass `registry` for body_check events so the dispatcher can find the
-# checker and victim skaters and drive the checker's check-delivery pose
-# directly. We deliberately do NOT re-emit body_checked_player: that signal
-# is wired to GameManager closures (sound, hit-landed stats, replay-event
-# recording) that should not run during playback — the third would recurse.
-# File-viewer callers pass a peer_id → PlayerRecord Dictionary via
-# dispatch_with_records when no PlayerRegistry is available.
+# `records` (peer_id → PlayerRecord) is how a body_check finds the checker and
+# victim skaters, to drive the checker's check-delivery pose directly. We
+# deliberately do NOT re-emit body_checked_player: that signal is wired to
+# GameManager closures (sound, hit-landed stats, replay-event recording) that
+# should not run during playback — the third would recurse.
 
 
 # Volume curve mirrors GameManager._puck_speed_volume so the host's live
@@ -57,13 +55,9 @@ static func board_contact(event: Dictionary, records: Dictionary) -> Vector3:
 			_pos_from_array(event.get("hit_dir", [])))
 
 
-static func dispatch(event: Dictionary, registry: PlayerRegistry) -> void:
-	dispatch_with_records(event, _registry_to_records(registry))
-
-
 # `records`: peer_id → PlayerRecord. Both GoalReplayDriver (via registry.all())
 # and FileReplayDriver (via its own peer_id → PlayerRecord map) can feed this.
-static func dispatch_with_records(event: Dictionary, records: Dictionary) -> void:
+static func dispatch(event: Dictionary, records: Dictionary) -> void:
 	var kind: String = event.get("kind", "")
 	var pos: Vector3 = _pos_from_array(event.get("pos", []))
 	var speed: float = float(event.get("speed", 0.0))
@@ -132,12 +126,6 @@ static func dispatch_with_records(event: Dictionary, records: Dictionary) -> voi
 				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN)
 		_:
 			pass  # unknown kind — silently skip so future schema additions don't crash old viewers
-
-
-static func _registry_to_records(registry: PlayerRegistry) -> Dictionary:
-	if registry == null:
-		return {}
-	return registry.all()
 
 
 static func _pos_from_array(arr: Variant) -> Vector3:

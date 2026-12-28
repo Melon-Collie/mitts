@@ -6,6 +6,7 @@ extends PanelContainer
 # Meant to be scanned: the deep numbers are on the analytics screen.
 
 signal watch_pressed(game: CareerGame)
+signal highlights_pressed(game: CareerGame)
 signal analytics_pressed(game: CareerGame)
 
 const _RESULT_PX: float = 76.0
@@ -152,8 +153,15 @@ func _actions(game: CareerGame) -> Control:
 	var watch: Button = _action("▶  " + tr(&"CAREER_WATCH"), game.path.is_empty(),
 			tr(&"CAREER_WATCH_MISSING"))
 	watch.pressed.connect(func() -> void: watch_pressed.emit(game))
-	col.add_child(watch)
 	_watch = watch
+	var highlights: Button = _action(tr(&"CAREER_HIGHLIGHTS"), game.path.is_empty(),
+			tr(&"CAREER_WATCH_MISSING"))
+	highlights.pressed.connect(func() -> void: highlights_pressed.emit(game))
+	var replay := HBoxContainer.new()
+	replay.add_theme_constant_override(&"separation", 8)
+	replay.add_child(watch)
+	replay.add_child(highlights)
+	col.add_child(replay)
 	var analytics: Button = _action(tr(&"CAREER_ANALYTICS"), game.shots <= 0,
 			tr(&"CAREER_ANALYTICS_MISSING"))
 	analytics.pressed.connect(func() -> void: analytics_pressed.emit(game))
@@ -166,7 +174,7 @@ func _actions(game: CareerGame) -> Control:
 func _action(text: String, missing: bool, why: String) -> Button:
 	var btn := Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(160, 40)
+	btn.custom_minimum_size = Vector2(140, 40)
 	btn.add_theme_font_override(&"font", MenuStyle.NAME_FONT)
 	btn.add_theme_font_size_override(&"font_size", 15)
 	btn.disabled = missing

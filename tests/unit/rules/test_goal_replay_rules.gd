@@ -344,3 +344,11 @@ func test_net_cam_look_target_holds_at_the_goal_mouth() -> void:
 		assert_eq(held.x, in_net.x)
 		var in_slot := Vector3(0.0, 0.0, goal_z - z_sign * 8.0)
 		assert_eq(GoalReplayRules.net_cam_look_target(in_slot, goal_z), in_slot)
+
+
+func test_a_slow_motion_with_an_end_returns_to_full_speed() -> void:
+	assert_almost_eq(GoalReplayRules.playback_speed(10.9, 10.0, 11.0),
+			GoalReplayRules.SLOWMO_SPEED, 0.001)
+	assert_almost_eq(GoalReplayRules.playback_speed(11.0 + GoalReplayRules.SLOWMO_RAMP, 10.0, 11.0),
+			1.0, 0.001)
+	assert_almost_eq(GoalReplayRules.playback_speed(99.0, 10.0), GoalReplayRules.SLOWMO_SPEED, 0.001)

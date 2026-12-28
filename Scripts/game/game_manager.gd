@@ -93,30 +93,25 @@ signal replay_body_check(hitter_team_id: int, force: float)
 # (BoardCheckRules): the boards' thud and rattle, the snow off them and the fans
 # behind them react to it.
 signal boards_checked(contact: Vector3, force: float)
-# Goal-clip GIF export (GoalClipExporter). state is a GoalClipExporter.State —
+# Highlight GIF export (HighlightClipExporter). state is a HighlightClipExporter.State —
 # the HUD reads it to swap its prompt between "save", "saving", and gone.
 # finished carries the written path, or "" when the export failed.
-signal goal_clip_state_changed(state: GoalClipExporter.State)
+signal goal_clip_state_changed(state: HighlightClipExporter.State)
 signal goal_clip_available_changed(available: bool)
 signal goal_clip_export_finished(path: String, ok: bool)
-# Whether the post-game screen can start a goal save changed (can_save_goal_gif):
-# an export began or ended, or a stored goal finished airing.
-signal goal_gif_saving_changed
+# Whether the post-game screen can start a save changed (can_save_highlight_gif):
+# an export began or ended, or a stored play finished airing.
+signal highlight_gif_saving_changed
 # Between-period intermission presentation. started raises the band (score +
-# countdown) on every peer INTERMISSION_SETTLE into the break — with the
-# ended period's goals looping behind it when there are any; clip_started
-# fires as each goal clip begins so the band can caption it with the goal
-# credit; ended fires when a reel is torn down (a reel-less break's band is
-# dismissed by the next faceoff prep instead). `reel_seconds` is the
-# post-settle window (INTERMISSION_DURATION − INTERMISSION_SETTLE) for the
-# band's countdown — derived from shared constants, so clients match the
-# host's timer up to clock skew, which is fine for a cosmetic count.
-signal intermission_started(period: int, reel_seconds: float)
-signal intermission_clip_started(
-		scoring_team_id: int, scorer_name: String,
-		assist1_name: String, assist2_name: String)
+# countdown) on every peer INTERMISSION_SETTLE into the break, for `window_s`
+# (IntermissionReelRules.window_s), with the ended period's highlights looping
+# behind it when it has a reel. clip_started fires as each clip begins, with its
+# HighlightStore entry, for the band's caption. ended fires when a reel is torn
+# down (a reel-less break's band is dismissed by the next faceoff prep instead).
+signal intermission_started(period: int, window_s: float)
+signal intermission_clip_started(clip: Dictionary)
 signal intermission_ended
-# Fired alongside intermission_started when this peer has no goal clips to
+# Fired alongside intermission_started when this peer has no clips to
 # reel — the band will stand alone over the live rink for `window_seconds`.
 # The rink's ice crew (IceResurfacer, wired in HockeyRink) fills the
 # empty window. Local-only: a mid-game joiner with fewer clips than the host
@@ -350,6 +345,7 @@ var _shot_tracker: ShotOnGoalTracker = null
 # thread, while the AI worker reads through the default one.
 var _xg_query := AIShotOdds.Query.new()
 var _hit_tracker: HitTracker = null
+var _highlight_spotter: HighlightSpotter = null
 var _stick_ties: StickTieTracker = null
 var _fights: FightTracker = null
 var _penalties: PenaltyTracker = null
@@ -435,11 +431,12 @@ var _recorder: ReplayRecorder = null
 var _goal_replay_driver: GoalReplayDriver = null
 # Every goal's trimmed clip, kept for the whole match so the post-game screen
 # can loop all of them (the recorder ring only holds the last few seconds).
-var _goal_replay_store: GoalReplayStore = null
+var _highlights: HighlightStore = null
+var _highlight_capture := HighlightCapture.new()
 # Saves the goal cinematic / post-game reel as a GIF on request. Persistent
 # (it owns a capture viewport and may be mid-encode across a teardown) while
 # the drivers it listens to are rebuilt per match — hence re-setup per spawn.
-var _goal_clip_exporter: GoalClipExporter = null
+var _highlight_clip_exporter: HighlightClipExporter = null
 var _post_game_replay_driver: PostGameReplayDriver = null
 # One-shot timer that starts the post-game highlight loop after the final-horn
 # beat plays on the ice, roughly when the HUD reveals the final-score card.
@@ -450,9 +447,16 @@ var _post_game_replay_timer: SceneTreeTimer = null
 # mirrored replay-mode edge.
 var _intermission_replay_driver: PostGameReplayDriver = null
 var _intermission_timer: SceneTreeTimer = null
-# Host-only: ends the fixed intermission window (stops the looping reel,
+# Host-only: ends the intermission's window (stops the looping reel,
 # which advances the period). Cleared alongside _intermission_timer.
 var _intermission_end_timer: SceneTreeTimer = null
+# This peer's clips of the break under way, and when its window is up on the
+# host's clock (host only; 0 outside one).
+var _intermission_clips: Array[Dictionary] = []
+var _intermission_until: float = 0.0
+# Client: a break announced before this peer saw the period end, as
+# [window_s, types, times]; dropped by any phase but the break's.
+var _early_intermission: Array = []
 # Host-only: the referee's beat between a goalie securing the puck and the
 # whistle (_on_goalie_covered_puck); one at a time.
 var _cover_whistle: SceneTreeTimer = null
@@ -662,6 +666,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.peer_joined.connect(on_player_connected)
 	# After the roster, on the same ordered channel.
 	NetworkManager.peer_joined.connect(_send_pause_to_joiner)
+	NetworkManager.peer_joined.connect(_send_intermission_to_joiner)
 	NetworkManager.peer_disconnected.connect(on_player_disconnected)
 	NetworkManager.world_state_received.connect(_on_world_state_received)
 	NetworkManager.keeper_wire_received.connect(_on_keeper_wire_received)
@@ -717,6 +722,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.skip_replay_vote_updated.connect(_on_remote_skip_replay_vote)
 	NetworkManager.replay_event_received.connect(_on_replay_event_received)
 	NetworkManager.replay_mode_changed.connect(_on_remote_replay_mode_changed)
+	NetworkManager.intermission_received.connect(_on_remote_intermission)
 	replay_started.connect(_on_local_replay_started)
 	replay_stopped.connect(_on_local_replay_stopped)
 
@@ -730,6 +736,7 @@ func _process(delta: float) -> void:
 	# Before the state-machine tick below: a phase entry can start a cinematic
 	# that extracts the recorder's events, which must include this frame's.
 	_drain_replay_event_queue()
+	_highlight_capture.tick(_live_phase())
 	# Cosmetic, both roles: skaters "step off the ice" at their bench door
 	# during the period-break skate-off (see _update_period_break_hiding).
 	_update_period_break_hiding()
@@ -864,6 +871,7 @@ func _physics_process(delta: float) -> void:
 	_apply_ghost_state(delta)
 	_shot_tracker.tick(delta)
 	_hit_tracker.tick(delta)
+	_highlight_spotter.tick()
 	_stick_ties.tick(not _state_machine.is_movement_locked())
 	_fights.tick(delta, _fights_allowed(), _state_machine.current_phase)
 	if _state_machine.current_phase == GamePhase.Phase.PLAYING:
@@ -2214,9 +2222,8 @@ func _wire_subsystems() -> void:
 	_recorder.setup()
 	_goal_replay_driver = GoalReplayDriver.new()
 	add_child(_goal_replay_driver)
-	# Shadow each goal's clip as its live cinematic starts so the post-game
-	# highlight loop has all of them (the recorder ring only holds ~18 s).
-	_goal_replay_store = GoalReplayStore.new()
+	_highlights = HighlightStore.new()
+	_highlight_capture.setup(_recorder, _highlights)
 	_goal_replay_driver.replay_started.connect(_on_goal_replay_started_capture)
 	_goal_replay_driver.taking_over.connect(goal_replay_taking_over.emit)
 	_goal_replay_driver.replay_frame_changed.connect(goal_replay_frame_changed.emit)
@@ -2226,9 +2233,9 @@ func _wire_subsystems() -> void:
 	add_child(_post_game_replay_driver)
 	_post_game_replay_driver.replay_frame_changed.connect(highlight_frame_changed.emit)
 	_post_game_replay_driver.reel_stopped.connect(highlight_stopped.emit)
-	# Intermission reel: loops the ended period's clips for the fixed break
-	# window (the host's INTERMISSION_DURATION timer ends it), replay mode
-	# mirrored so every peer's reel brackets together. Its start/stop also
+	# Intermission reel: loops the ended period's clips for the break's window
+	# (the host's timer ends it), replay mode mirrored so every peer's reel
+	# brackets together. Its start/stop also
 	# flips _in_replay_locally (skip-vote gate), same as the goal cinematic.
 	_intermission_replay_driver = PostGameReplayDriver.new()
 	_intermission_replay_driver.use_shared_replay_mode = true
@@ -2240,28 +2247,28 @@ func _wire_subsystems() -> void:
 	_intermission_replay_driver.replay_frame_changed.connect(highlight_frame_changed.emit)
 	_intermission_replay_driver.reel_stopped.connect(highlight_stopped.emit)
 
-	# Goal-clip GIF export. Built once and re-pointed at each match's live
-	# cinematic; after the match the post-game screen saves stored goals through
-	# it (save_goal_gif). Neither reel is wired — the break is a fixed window
+	# Highlight GIF export. Built once and re-pointed at each match's live
+	# cinematic; after the match the post-game screen saves stored plays through
+	# it (save_highlight_gif). Neither reel is wired — the break is a fixed window
 	# nobody should be spending on file management.
-	if _goal_clip_exporter == null:
-		_goal_clip_exporter = GoalClipExporter.new()
-		add_child(_goal_clip_exporter)
-		_goal_clip_exporter.state_changed.connect(goal_clip_state_changed.emit)
-		_goal_clip_exporter.availability_changed.connect(goal_clip_available_changed.emit)
-		_goal_clip_exporter.export_finished.connect(goal_clip_export_finished.emit)
-		_goal_clip_exporter.stored_replay_taking_over.connect(_stop_post_game_reel)
-		_goal_clip_exporter.stored_replay_finished.connect(_start_post_game_replay)
-		_goal_clip_exporter.stored_replay_finished.connect(goal_gif_saving_changed.emit)
-		_goal_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
-		_goal_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
-		_goal_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
-		_goal_clip_exporter.stored_replay_boards_check.connect(play_boards_check)
-		_goal_clip_exporter.state_changed.connect(
-				func(_state: GoalClipExporter.State) -> void: goal_gif_saving_changed.emit())
-		_goal_clip_exporter.set_goal_label_provider(
+	if _highlight_clip_exporter == null:
+		_highlight_clip_exporter = HighlightClipExporter.new()
+		add_child(_highlight_clip_exporter)
+		_highlight_clip_exporter.state_changed.connect(goal_clip_state_changed.emit)
+		_highlight_clip_exporter.availability_changed.connect(goal_clip_available_changed.emit)
+		_highlight_clip_exporter.export_finished.connect(goal_clip_export_finished.emit)
+		_highlight_clip_exporter.stored_replay_taking_over.connect(_stop_post_game_reel)
+		_highlight_clip_exporter.stored_replay_finished.connect(_start_post_game_replay)
+		_highlight_clip_exporter.stored_replay_finished.connect(highlight_gif_saving_changed.emit)
+		_highlight_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
+		_highlight_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
+		_highlight_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
+		_highlight_clip_exporter.stored_replay_boards_check.connect(play_boards_check)
+		_highlight_clip_exporter.state_changed.connect(
+				func(_state: HighlightClipExporter.State) -> void: highlight_gif_saving_changed.emit())
+		_highlight_clip_exporter.set_goal_label_provider(
 				func() -> String: return String(_pending_clip_meta.get("scorer_name", "")))
-	_goal_clip_exporter.setup(_goal_replay_driver)
+	_highlight_clip_exporter.setup(_goal_replay_driver)
 
 	_codec = WorldStateCodec.new()
 	_codec.setup(_registry, _state_machine,
@@ -2303,6 +2310,12 @@ func _wire_subsystems() -> void:
 	_punches.punch_landed.connect(_on_punch_landed)
 	_hit_tracker.impact_landed.connect(_on_impact_landed)
 	_hit_tracker.hit_credited.connect(_on_hit_credited)
+	_highlight_spotter = HighlightSpotter.new()
+	_highlight_spotter.setup(_registry, NetworkManager.local_time,
+			func() -> Vector3: return puck.get_puck_position())
+	_shot_tracker.shot_resolved.connect(_highlight_spotter.on_shot_resolved)
+	_hit_tracker.impact_landed.connect(_highlight_spotter.on_check)
+	_highlight_spotter.spotted.connect(_on_highlight_spotted)
 	_penalties = PenaltyTracker.new()
 	_penalties.setup(_registry, _state_buffer_manager, get_puck, _holding_team)
 	_special_teams.setup(_registry)
@@ -2717,7 +2730,8 @@ func _play_pickup_sound(carrier: Skater) -> void:
 # offline file viewer) can re-fire the sound/VFX at the right virtual time.
 # Audio-only events use kind ∈ { puck_boards, puck_goal_body, puck_deflection,
 # puck_body_block, puck_strip, puck_goalie, puck_post, puck_pickup, shot };
-# body_check carries extra payload via _record_body_check_replay_event.
+# body_check carries extra payload via _record_body_check_replay_event, and
+# `highlight` (no sound) a save or hit worth showing again (_on_highlight_spotted).
 #
 # Reached from physics-tick paths, so this only stamps the raw fields into the
 # preallocated queue (allocation-free apart from any caller-built `extra`
@@ -2775,6 +2789,7 @@ func _drain_replay_event_queue() -> void:
 		var ts: float = _replay_evt_ts[i]
 		if _recorder != null:
 			_recorder.record_event(ts, event)
+			_watch_highlight(ts, event)
 		if _replay_evt_to_file[i] == 1:
 			_replay_file.record_event(ts, JSON.stringify(event).to_utf8_buffer())
 		# Mirror the event onto every client / spectator so their recorders see
@@ -2796,6 +2811,7 @@ func _on_replay_event_received(host_ts: float, event: Dictionary) -> void:
 	if NetworkManager.is_replay_mode() or _recorder_closed(host_ts):
 		return
 	_recorder.record_event(host_ts, event)
+	_watch_highlight(host_ts, event)
 	# Persist into the client's own .mreplay file too — the writer isn't
 	# host-gated, so a client recording needs these events as well as the frames
 	# or it plays back silent.
@@ -2824,7 +2840,7 @@ func _on_remote_replay_mode_changed(active: bool) -> void:
 		# cinematic.
 		if _state_machine != null \
 				and _state_machine.current_phase == GamePhase.Phase.END_OF_PERIOD:
-			_start_client_intermission_replay()
+			_start_intermission_reel()
 		elif _goal_replay_driver != null and not _goal_replay_driver.is_active():
 			_phase_coord.start_goal_replay()
 	else:
@@ -2851,27 +2867,50 @@ func _stash_goal_clip_meta(scoring_team: Team, scorer_name: String,
 	}
 
 
-# Copy the just-started goal cinematic's clip into the persistent store so the
-# post-game loop can replay every goal, not just the last few in the ring
-# buffer. Fires on every peer (each runs its own GoalReplayDriver).
-func _on_goal_replay_started_capture() -> void:
-	if _goal_replay_store == null or _goal_replay_driver == null:
+# Whether this match's highlights are ever shown again. Free play is an endless
+# sandbox with no breaks and no game-over screen, and drills run neither.
+func _keeps_highlights() -> bool:
+	return _highlights != null and not NetworkManager.is_free_play_mode \
+			and not NetworkManager.is_drill_mode()
+
+
+# A save or hit just put in the recorder, on every peer.
+func _watch_highlight(ts: float, event: Dictionary) -> void:
+	if not _keeps_highlights():
 		return
-	# Free play is an endless sandbox with no game-over screen — capturing its
-	# goals would just grow the store for a reel that never plays. Drills route
-	# around the cinematic entirely, but guard both for clarity.
-	if NetworkManager.is_free_play_mode or NetworkManager.is_drill_mode():
+	var highlight: Highlight = Highlight.from_event(event, ts)
+	if highlight == null:
+		return
+	var by: String = GOALIE_NAMES[clampi(highlight.team_id, 0, 1)] \
+			if highlight.type == Highlight.Type.SAVE else _name_of(highlight.by_peer)
+	var team: int = clampi(highlight.team_id, 0, 1)
+	var colors: Dictionary = TeamColorRegistry.get_colors(teams[team].color_slot, team)
+	_highlight_capture.watch(highlight, {
+		"stinger_primary": colors.primary,
+		"stinger_secondary": colors.secondary,
+		"period": _state_machine.current_period if _state_machine != null else 0,
+		"by_name": by,
+		"on_name": _name_of(highlight.on_peer),
+	})
+
+
+func _name_of(peer_id: int) -> String:
+	var record: PlayerRecord = _registry.get_record(peer_id) if _registry != null else null
+	return record.display_name() if record != null else ""
+
+
+# Copy the just-started goal cinematic's clip into the store. Fires on every peer
+# (each runs its own GoalReplayDriver).
+func _on_goal_replay_started_capture() -> void:
+	if _goal_replay_driver == null or not _keeps_highlights():
 		return
 	var clip: Dictionary = _goal_replay_driver.get_active_clip()
 	clip.merge(_pending_clip_meta)
-	_goal_replay_store.add(clip)
+	_highlights.add(clip, Highlight.goal(clip.goal_ts, int(clip.scoring_team_id)))
 
 
 func _schedule_post_game_replay() -> void:
-	if _post_game_replay_driver == null or _goal_replay_store == null:
-		return
-	# Nothing scored (0-0) — leave the frozen final frame behind the card.
-	if _goal_replay_store.is_empty():
+	if _post_game_replay_driver == null or _highlights == null:
 		return
 	_post_game_replay_timer = get_tree().create_timer(GameRules.GAME_OVER_PRESENT_DELAY_S)
 	_post_game_replay_timer.timeout.connect(_start_post_game_replay)
@@ -2879,21 +2918,22 @@ func _schedule_post_game_replay() -> void:
 
 func _start_post_game_replay() -> void:
 	_post_game_replay_timer = null
-	# The game may have been reset (rematch / leave) during the delay.
-	if _post_game_replay_driver == null or _goal_replay_store == null \
-			or _goal_replay_store.is_empty():
+	# The game may have been reset (rematch / leave) during the delay. With nothing
+	# to show, the frozen final frame stays behind the card.
+	if _post_game_replay_driver == null or _highlights == null \
+			or _highlights.is_empty():
 		return
 	if _codec == null or puck == null or _registry == null:
 		return
 	_post_game_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
-	_post_game_replay_driver.start(_goal_replay_store.clips())
+	_post_game_replay_driver.start(_highlights.reel())
 
 
 func _stop_post_game_replay() -> void:
 	_stop_post_game_reel()
 	# A goal airing for its GIF holds the same actors the reel does.
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.cancel_stored()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.cancel_stored()
 
 
 func _stop_post_game_reel() -> void:
@@ -2905,115 +2945,132 @@ func _stop_post_game_reel() -> void:
 		_post_game_replay_driver.stop()
 
 
-# The goals the post-game screen offers to save, in scoring order. Read-only
-# GoalReplayStore entries (period, scoring_team_id, scorer_name, assists).
-func saved_goal_clips() -> Array[Dictionary]:
-	if _goal_replay_store == null:
+# The plays the post-game screen offers to save, in the order they happened.
+# Read-only HighlightStore entries.
+func saved_highlight_clips() -> Array[Dictionary]:
+	if _highlights == null:
 		return []
-	return _goal_replay_store.clips()
+	return _highlights.reel()
 
 
-func can_save_goal_gif() -> bool:
-	return _goal_clip_exporter != null and _goal_clip_exporter.can_save_stored() \
-			and _goal_replay_store != null and not _goal_replay_store.is_empty()
+func can_save_highlight_gif() -> bool:
+	return _highlight_clip_exporter != null and _highlight_clip_exporter.can_save_stored() \
+			and not saved_highlight_clips().is_empty()
 
 
-# Post-game "save this goal": the goal airs again as its cinematic and is
-# captured. The highlight reel plays on under the incoming wipe, steps aside at
-# full cover (GoalClipExporter.stored_replay_taking_over), and resumes when the
-# goal has aired (stored_replay_finished).
-func save_goal_gif(index: int) -> void:
-	if not can_save_goal_gif() or _codec == null or puck == null or _registry == null:
+# Post-game "save this play": it airs again as its cinematic and is captured. The
+# highlight reel plays on under the incoming wipe, steps aside at full cover
+# (HighlightClipExporter.stored_replay_taking_over), and resumes when the play has
+# aired (stored_replay_finished).
+func save_highlight_gif(index: int) -> void:
+	if not can_save_highlight_gif() or _codec == null or puck == null or _registry == null:
 		return
-	var clips: Array[Dictionary] = _goal_replay_store.clips()
+	var clips: Array[Dictionary] = saved_highlight_clips()
 	if index < 0 or index >= clips.size():
 		return
-	_goal_clip_exporter.save_stored_goal(
-			clips[index], _codec, _registry, puck, goalie_controllers)
+	_highlight_clip_exporter.save_stored(
+			clips[index], _codec, _registry.all(), puck, goalie_controllers)
 
 
 # ── Intermission (between-period break presentation) ─────────────────────────
-# Every break is a fixed INTERMISSION_DURATION. INTERMISSION_SETTLE after the
-# horn (the chyron + skate-off beat, and the window that guarantees clients
-# have the END_OF_PERIOD phase byte before the replay-mode RPC lands) every
-# peer raises the intermission band + countdown; when the ended period has
-# goals the host also starts the looping reel behind it — replay mode then
-# freezes the SM timer and the host's end timer (or a unanimous skip vote)
-# stops the reel, whose reel_stopped rolls the next period via
-# GameStateMachine.finish_period_break. A scoreless period holds just the
-# band over the wide rink and rides the SM's INTERMISSION_DURATION timer.
+# INTERMISSION_SETTLE after the horn (the chyron + skate-off beat, and the window
+# that lets clients see the END_OF_PERIOD phase byte first) the host picks the
+# break's reel and its length, tells every peer, and each raises the band and
+# its countdown. With a reel, the host then starts it: replay mode freezes the SM
+# timer, and the host's end timer (or a unanimous skip vote) stops the reel, whose
+# reel_stopped rolls the next period via GameStateMachine.finish_period_break.
+# Without one, the band stands over the wide rink and the ice crew, and rides the
+# SM's INTERMISSION_DURATION timer.
 
 func _on_period_break_for_intermission(_duration: float) -> void:
 	if _state_machine == null:
 		return
 	_skip_votes.clear()  # the break is a fresh skippable window
+	if not NetworkManager.is_host:
+		if not _early_intermission.is_empty():
+			_on_remote_intermission.callv(_early_intermission)
+		return
 	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE, false)
 	_intermission_timer.timeout.connect(_on_intermission_settle_elapsed)
 
 
-# The settle beat is over: raise the band everywhere; host starts the reel
-# (no-op for a scoreless period) and re-baselines the skip tally clients see.
+# Host: the settle beat is over.
 func _on_intermission_settle_elapsed() -> void:
 	_intermission_timer = null
 	# The break may have been cut short (reset / return-to-lobby) during the
 	# settle beat.
-	if _state_machine == null \
-			or _state_machine.current_phase != GamePhase.Phase.END_OF_PERIOD:
+	if not is_period_break() or _highlights == null:
 		return
-	intermission_started.emit(_state_machine.current_period,
-			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
-	if _goal_replay_store == null or _goal_replay_store.clips_for_period(
-			_state_machine.current_period).is_empty():
-		intermission_idle_started.emit(
-				GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
-		_set_ice_cleared_for_crew(true)
+	var clips: Array[Dictionary] = _highlights.intermission_reel(_state_machine.current_period)
+	var reel: Array[Highlight] = _plays_of(clips)
+	var window_s: float = IntermissionReelRules.window_s(reel)
+	_intermission_until = NetworkManager.local_time() + window_s
+	NetworkManager.notify_intermission_to_all(window_s, reel)
+	_present_intermission(window_s, clips)
+	# Re-baseline the skip tally every peer's band shows.
+	var total: int = _total_skip_voters()
+	NetworkManager.notify_skip_replay_vote_to_all(0, total)
+	skip_replay_vote_updated.emit(0, total)
+	if _start_intermission_reel():
+		_intermission_end_timer = get_tree().create_timer(window_s, false)
+		_intermission_end_timer.timeout.connect(_end_intermission_replay)
+
+
+static func _plays_of(clips: Array[Dictionary]) -> Array[Highlight]:
+	var plays: Array[Highlight] = []
+	for clip: Dictionary in clips:
+		plays.append(clip.highlight)
+	return plays
+
+
+# Client: the host's break. A mid-game joiner may hold fewer of its clips, and
+# loops those, or none, and watches the ice crew.
+func _on_remote_intermission(window_s: float, types: PackedByteArray,
+		times: PackedFloat64Array) -> void:
 	if NetworkManager.is_host:
-		var total: int = _total_skip_voters()
-		NetworkManager.notify_skip_replay_vote_to_all(0, total)
-		skip_replay_vote_updated.emit(0, total)
-		_start_intermission_replay()
-
-
-func _start_intermission_replay() -> void:
-	if _intermission_replay_driver == null or _goal_replay_store == null \
-			or _codec == null or puck == null or _registry == null:
 		return
-	var clips: Array[Dictionary] = _goal_replay_store.clips_for_period(
-			_state_machine.current_period)
+	if not is_period_break() or _highlights == null:
+		_early_intermission = [window_s, types, times]
+		return
+	_early_intermission = []
+	_present_intermission(window_s, _highlights.matching(types, times))
+
+
+# A peer that joins during a break takes what is left of it. Its reel, if any,
+# is not started: it has none of the clips.
+func _send_intermission_to_joiner(peer_id: int) -> void:
+	var left_s: float = _intermission_until - NetworkManager.local_time()
+	if NetworkManager.is_host and is_period_break() and left_s > 0.0:
+		NetworkManager.notify_intermission_to(peer_id, left_s, _plays_of(_intermission_clips))
+
+
+func _present_intermission(window_s: float, clips: Array[Dictionary]) -> void:
+	_intermission_clips = clips
+	intermission_started.emit(_state_machine.current_period, window_s)
 	if clips.is_empty():
-		return  # scoreless break — the band stands alone over the live rink
+		intermission_idle_started.emit(window_s)
+		_set_ice_cleared_for_crew(true)
+
+
+# Loops this peer's clips of the break, until the host ends it: the host's end
+# timer or a skip stops its own, and the mirrored replay mode every client's.
+# False when there are none.
+func _start_intermission_reel() -> bool:
+	if _intermission_replay_driver == null or _intermission_clips.is_empty() \
+			or _codec == null or puck == null or _registry == null:
+		return false
 	_show_all_skaters()
 	_intermission_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
-	_intermission_replay_driver.start(clips)
-	_intermission_end_timer = get_tree().create_timer(
-			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE, false)
-	_intermission_end_timer.timeout.connect(_end_intermission_replay)
+	_intermission_replay_driver.start(_intermission_clips)
+	return true
 
 
-# Host: the fixed intermission window is up — stop the looping reel, whose
-# reel_stopped handler advances to the next period's prep.
+# Host: the window is up — stop the looping reel, whose reel_stopped handler
+# advances to the next period's prep.
 func _end_intermission_replay() -> void:
 	_intermission_end_timer = null
 	if _intermission_replay_driver != null and _intermission_replay_driver.is_active():
 		_intermission_replay_driver.stop()
-
-
-# Client-side reel: loop OUR captured copies of this period's goals while the
-# host's sim is frozen; the host's mirror-false (break over / skip) tears it
-# down. A mid-game joiner may hold fewer clips (or none) — its shorter
-# playlist just wraps sooner.
-func _start_client_intermission_replay() -> void:
-	if _intermission_replay_driver == null or _goal_replay_store == null \
-			or _codec == null or puck == null or _registry == null \
-			or _state_machine == null:
-		return
-	var clips: Array[Dictionary] = _goal_replay_store.clips_for_period(
-			_state_machine.current_period)
-	if clips.is_empty():
-		return
-	_show_all_skaters()
-	_intermission_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
-	_intermission_replay_driver.start(clips)
 
 
 # External teardown (scene exit / reset / return-to-lobby). Suppresses the
@@ -3023,6 +3080,8 @@ func _start_client_intermission_replay() -> void:
 var _suppress_intermission_advance: bool = false
 
 func _stop_intermission_replay() -> void:
+	_intermission_clips = []
+	_intermission_until = 0.0
 	if _intermission_timer != null:
 		if _intermission_timer.timeout.is_connected(_on_intermission_settle_elapsed):
 			_intermission_timer.timeout.disconnect(_on_intermission_settle_elapsed)
@@ -3038,11 +3097,7 @@ func _stop_intermission_replay() -> void:
 
 
 func _on_intermission_clip_started(clip: Dictionary) -> void:
-	intermission_clip_started.emit(
-			int(clip.get("scoring_team_id", -1)),
-			String(clip.get("scorer_name", "")),
-			String(clip.get("assist1_name", "")),
-			String(clip.get("assist2_name", "")))
+	intermission_clip_started.emit(clip)
 
 
 # ── Period-break bench hiding ────────────────────────────────────────────────
@@ -3156,6 +3211,11 @@ func _record_body_check_replay_event(checker_peer_id: int, victim: Skater,
 		if contact != BoardCheckRules.NONE:
 			extra[ReplayCrowdTrack.BOARD_CONTACT] = [contact.x, contact.y, contact.z]
 	_record_replay_audio_event("body_check", checker_pos, force, extra)
+
+
+func _on_highlight_spotted(highlight: Highlight, pos: Vector3) -> void:
+	_record_replay_audio_event(Highlight.EVENT_KIND, pos, 0.0,
+			highlight.to_event(NetworkManager.local_time()))
 
 
 # Local peer is a spectator. Set the flag so HUD chrome can hide local-only
@@ -3328,12 +3388,12 @@ func request_local_skip_vote() -> void:
 # — every peer captures its own view and writes its own file, so unlike the
 # skip vote there is nothing here to agree on.
 func request_goal_clip_export() -> void:
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.request_export()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.request_export()
 
 
 func can_export_goal_clip() -> bool:
-	return _goal_clip_exporter != null and _goal_clip_exporter.can_export()
+	return _highlight_clip_exporter != null and _highlight_clip_exporter.can_export()
 
 
 func _on_remote_skip_replay_request(peer_id: int) -> void:
@@ -4892,6 +4952,8 @@ func _on_stats_received(data: Array) -> void:
 
 func _on_remote_phase_changed(new_phase: GamePhase.Phase) -> void:
 	_last_emitted_clock_secs = -1
+	if new_phase != GamePhase.Phase.END_OF_PERIOD:
+		_early_intermission = []
 	# Clients mirror the host's period-break skate-off off the WS phase byte —
 	# there's no reliable RPC for END_OF_PERIOD, and the multi-second break makes
 	# the unreliable channel safe (idempotence guarded inside the coordinator).
@@ -5637,9 +5699,9 @@ func on_scene_exit() -> void:
 	# Runs after the drivers stop, so a clip the player armed mid-cinematic has
 	# already been handed to the encoder by the stop()'s replay_stopped edge;
 	# this only drops whatever was still speculative.
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.abort()
-	_goal_replay_store = null
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.abort()
+	_highlights = null
 	_recorder = null
 	_shot_tracker = null
 	_pickup_claim = null
@@ -5739,8 +5801,9 @@ func _apply_reset() -> void:
 	# screens only reel their own goals.
 	_stop_post_game_replay()
 	_stop_intermission_replay()
-	if _goal_replay_store != null:
-		_goal_replay_store.clear()
+	if _highlights != null:
+		_highlights.clear()
+	_highlight_capture.clear()
 	_pending_clip_meta = {}
 	_state_machine.reset_all()  # also clears the domain-side reserved_slots mirror
 	# Clear the host-side reservation store in lockstep with the domain mirror.

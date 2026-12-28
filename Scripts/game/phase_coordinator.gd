@@ -787,7 +787,7 @@ func start_goal_replay() -> void:
 				_pending_scoring_team.color_slot, _pending_scoring_team.team_id)
 		primary = colors.primary
 		secondary = colors.secondary
-	_goal_replay_driver.start(_recorder, _codec, _registry,
+	_goal_replay_driver.start(_recorder, _codec, _registry.all(),
 			_puck_getter.call() as Puck, _goalie_controllers_getter.call(),
 			_pending_defending_goal_z, primary, secondary, scoring_team_id)
 

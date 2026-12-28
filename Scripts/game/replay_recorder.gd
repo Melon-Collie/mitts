@@ -58,6 +58,11 @@ func record_frame(data: PackedByteArray, host_ts: float) -> void:
 	_count = mini(_count + 1, MEMORY_SIZE)
 
 
+# Host time of the latest frame; -1 before the first.
+func newest_ts() -> float:
+	return _timestamps[(_ptr - 1 + MEMORY_SIZE) % MEMORY_SIZE] if _count > 0 else -1.0
+
+
 func mark_goal(ts: float) -> void:
 	_goal_ts = ts
 

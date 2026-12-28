@@ -60,6 +60,12 @@ const SCENARIOS: Dictionary = {
 # Not a staged touch: the host starts the match alone and pauses it, the client
 # joins the pause, and the host resumes.
 const _JOIN_PAUSE: String = "join-pause"
+# Nor this: a short period in which the host calls `trials` saves and hits, and the break
+# after it, reel and all, as each side saw it.
+const _BREAK: String = "break"
+const _BREAK_PLAY_EVERY_S: float = 6.0
+# Play before the first of them, for the client to be live.
+const _BREAK_LEAD_S: float = 6.0
 const _TIMEOUT_FRAMES: int = 20000
 const _LOG: String = "[net-pair] %s"
 const _LOBBY_GRACE_S: float = 4.0
@@ -280,7 +286,8 @@ func _host(port: int) -> void:
 	# when the match starts joins it in progress, seconds behind.
 	await tree.create_timer(_LOBBY_GRACE_S).timeout
 	var lobby: LobbyManager = _find_lobby(tree.current_scene)
-	lobby.set("_period_duration", _PERIOD_S)
+	lobby.set("_period_duration", _BREAK_LEAD_S
+			+ _BREAK_PLAY_EVERY_S * (_opts.trials as int) if _opts.scenario == _BREAK else _PERIOD_S)
 	# No whistle: a staged puck that misses him slides wherever it goes.
 	lobby.set("_rule_set", GameRules.RuleSet.OFF)
 	lobby.call("_on_start_pressed")
@@ -290,6 +297,10 @@ func _host(port: int) -> void:
 		return _fail("the match never left the opening faceoff")
 	print(_LOG % "live")
 	_skater = GameManager.get_players()[client_id].skater
+	if _opts.scenario == _BREAK:
+		_call_plays(client_id)
+		await _watch_break()
+		return
 	if not _staged():
 		var from: Vector3 = _skater.global_position
 		await _play(_opts.seconds as float)
@@ -310,6 +321,35 @@ func _host(port: int) -> void:
 			await _stage_touches(client_id)
 	_event({"ev": "end", "telemetry": _telemetry()})
 	print(_LOG % "done")
+
+
+func _call_plays(client_id: int) -> void:
+	for i: int in _opts.trials as int:
+		await _play(_BREAK_PLAY_EVERY_S)
+		var now: float = NetworkManager.local_time()
+		var play: Highlight = Highlight.save(now, 1, client_id, 0.4) if i % 2 == 0 \
+				else Highlight.hit(now, 0, client_id, NetworkManager.local_peer_id(), 7.0, true)
+		GameManager.call("_on_highlight_spotted", play, Vector3.ZERO)
+
+
+# Prints the break as this side has it, on the wall clock both share.
+func _watch_break() -> void:
+	var over: Array[bool] = [false]
+	var say: Callable = func(line: String) -> void:
+		print(_LOG % "%s: %.2f %s" % [_role, fmod(Time.get_unix_time_from_system(), 1000.0), line])
+	GameManager.intermission_started.connect(func(period: int, window_s: float) -> void:
+		say.call("break after period %d, %.1f s" % [period, window_s]))
+	GameManager.intermission_idle_started.connect(func(_s: float) -> void: say.call("no reel"))
+	GameManager.intermission_clip_started.connect(func(clip: Dictionary) -> void:
+		var play: Highlight = clip.highlight
+		say.call("clip %s at %.3f, %.2f s, %s on %s" % [Highlight.Type.keys()[play.type], play.ts,
+				play.to_ts - play.from_ts, clip.by_name, clip.on_name]))
+	GameManager.intermission_ended.connect(func() -> void: say.call("reel over"))
+	GameManager.period_intro_started.connect(func(period: int, _s: float) -> void:
+		say.call("period %d" % period)
+		over[0] = true)
+	if not await _until(func() -> bool: return over[0]):
+		_fail("the next period never came")
 
 
 func _stage_touches(client_id: int) -> void:
@@ -688,6 +728,9 @@ func _client(port: int) -> void:
 	_skater = local.skater
 	var controller: LocalController = local.controller as LocalController
 	print(_LOG % "live")
+	if _opts.scenario == _BREAK:
+		await _watch_break()
+		return
 	if not _staged():
 		var ahead: Vector3 = -_skater.global_transform.basis.z
 		controller.input_source = func() -> InputState:

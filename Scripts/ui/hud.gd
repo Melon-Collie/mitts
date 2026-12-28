@@ -26,7 +26,7 @@ var _votes: HudRematchVotes = HudRematchVotes.new()
 
 var _game_over_popup: GameOverPopup = null
 var _post_game_analytics: PostGameAnalytics = null
-var _goal_gif_picker: GoalGifPicker = null
+var _highlight_gif_picker: HighlightGifPicker = null
 var _indicators: OffScreenPlayerIndicators = null
 var _intermission_overlay: IntermissionOverlay = null
 var _matchup_overlay: MatchupIntroOverlay = null
@@ -105,10 +105,10 @@ func _ready() -> void:
 	# walled off from its buttons and handed back when the reader closes.
 	_post_game_analytics.set_focus_background(_game_over_popup.focus_root())
 	add_child(_post_game_analytics)
-	_goal_gif_picker = GoalGifPicker.new()
-	_goal_gif_picker.goal_picked.connect(_on_goal_gif_picked)
-	add_child(_goal_gif_picker)
-	_game_over_popup.save_goal_pressed.connect(_on_game_over_save_goal)
+	_highlight_gif_picker = HighlightGifPicker.new()
+	_highlight_gif_picker.picked.connect(_on_gif_picked)
+	add_child(_highlight_gif_picker)
+	_game_over_popup.save_gif_pressed.connect(_on_game_over_save_gif)
 	_intermission_overlay = IntermissionOverlay.new()
 	add_child(_intermission_overlay)
 	_matchup_overlay = MatchupIntroOverlay.new()
@@ -211,7 +211,7 @@ func _ready() -> void:
 	GameManager.goal_clip_available_changed.connect(_prompts.set_clip_available)
 	GameManager.goal_clip_state_changed.connect(_prompts.set_clip_state)
 	GameManager.goal_clip_export_finished.connect(_on_goal_clip_export_finished)
-	GameManager.goal_gif_saving_changed.connect(_refresh_goal_saving)
+	GameManager.highlight_gif_saving_changed.connect(_refresh_gif_saving)
 	# Prompts follow the active device: rebuild the persistent on-screen hints when
 	# the mouse↔pad handoff flips (auto-disconnected when this HUD frees).
 	InputDeviceTracker.device_changed.connect(_on_device_changed)
@@ -617,27 +617,38 @@ func _on_goal_clip_export_finished(path: String, ok: bool) -> void:
 
 # ── Intermission (between-periods highlight reel) ────────────────────────────
 
-func _on_intermission_started(period: int, reel_seconds: float) -> void:
+func _on_intermission_started(period: int, window_s: float) -> void:
 	# The band replaces the END-OF-PERIOD chyron; the reel is already rolling
 	# behind it.
 	_chyron.hide_banner()
 	_intermission_overlay.present(HudChrome.intermission_title(period),
 			_scorebug.home_score(), _scorebug.away_score(),
 			HudChrome.team_stripe(0), HudChrome.team_stripe(1),
-			reel_seconds)
+			window_s)
 	_intermission_overlay.set_skip_text(_prompts.skip_text())
 
-func _on_intermission_clip_started(scoring_team_id: int, scorer_name: String,
-		assist1_name: String, assist2_name: String) -> void:
-	var assists: PackedStringArray = PackedStringArray()
-	if not assist1_name.is_empty():
-		assists.append(assist1_name)
-	if not assist2_name.is_empty():
-		assists.append(assist2_name)
-	var tag_color: Color = HudChrome.team_ink(scoring_team_id) \
-			if scoring_team_id >= 0 else MenuStyle.BROADCAST_CREAM
-	_intermission_overlay.set_goal_caption(
-			tag_color, scorer_name, ", ".join(assists))
+func _on_intermission_clip_started(clip: Dictionary) -> void:
+	var play: Highlight = clip.highlight
+	var color: Color = HudChrome.team_ink(play.team_id) \
+			if play.team_id >= 0 else MenuStyle.BROADCAST_CREAM
+	match play.type:
+		Highlight.Type.GOAL:
+			var assists: PackedStringArray = PackedStringArray()
+			for key: String in ["assist1_name", "assist2_name"]:
+				if not String(clip.get(key, "")).is_empty():
+					assists.append(clip[key])
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_GOAL_TAG"), color,
+					clip.get("scorer_name", ""), "" if assists.is_empty()
+					else tr(&"INTERMISSION_ASSIST_LINE") % ", ".join(assists))
+		Highlight.Type.SAVE:
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_SAVE_TAG"), color,
+					clip.by_name, _against(clip.on_name))
+		Highlight.Type.HIT:
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_HIT_TAG"), color,
+					clip.by_name, _against(clip.on_name))
+
+func _against(player_name: String) -> String:
+	return "" if player_name.is_empty() else tr(&"INTERMISSION_AGAINST_LINE") % player_name
 
 func _on_intermission_ended() -> void:
 	_intermission_overlay.hide_overlay()
@@ -897,7 +908,7 @@ func _present_game_over_screen(result_text: String, result_color: Color) -> void
 	# Before present: it decides which actions exist, and present focuses one.
 	_refresh_tournament_outcome()
 	_game_over_popup.present(summary)
-	_refresh_goal_saving()
+	_refresh_gif_saving()
 
 
 # The local player's own result; none for a tie or a spectator.
@@ -988,8 +999,8 @@ func _on_game_reset() -> void:
 	_set_play_chrome_visible(true)
 	if _post_game_analytics != null:
 		_post_game_analytics.close()
-	if _goal_gif_picker != null:
-		_goal_gif_picker.close()
+	if _highlight_gif_picker != null:
+		_highlight_gif_picker.close()
 	if _pause_menu != null:
 		_pause_menu.close()
 	if _side_menu != null:
@@ -1031,21 +1042,22 @@ func _on_game_over_analytics() -> void:
 		_post_game_analytics.present()
 
 
-# Lists the match's goals to save as GIFs, over the game-over screen.
-func _on_game_over_save_goal() -> void:
-	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif(),
+# Lists the match's highlights to save as GIFs, over the game-over screen.
+func _on_game_over_save_gif() -> void:
+	_highlight_gif_picker.present(GameManager.saved_highlight_clips(), GameManager.can_save_highlight_gif(),
+			[HudChrome.team_club(0), HudChrome.team_club(1)], tr(&"GIF_PICKER_HINT"),
 			_game_over_popup.focus_root())
 
 
-func _on_goal_gif_picked(index: int) -> void:
-	_goal_gif_picker.close()
-	GameManager.save_goal_gif(index)
+func _on_gif_picked(index: int) -> void:
+	_highlight_gif_picker.close()
+	GameManager.save_highlight_gif(index)
 
 
-func _refresh_goal_saving() -> void:
-	_game_over_popup.set_goal_saving(
-			GifExporter.is_available() and not GameManager.saved_goal_clips().is_empty(),
-			GameManager.can_save_goal_gif())
+func _refresh_gif_saving() -> void:
+	_game_over_popup.set_gif_saving(
+			GifExporter.is_available() and not GameManager.saved_highlight_clips().is_empty(),
+			GameManager.can_save_highlight_gif())
 
 
 func _on_game_over_exit() -> void:

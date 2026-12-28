@@ -1,23 +1,23 @@
 class_name PostGameReplayDriver
 extends Node
 
-# Plays a playlist of goal clips behind a presentation screen. Companion to
+# Plays a playlist of highlight clips behind a presentation screen. Companion to
 # GoalReplayDriver: both consume the same stateless ReplayPlaybackEngine and
 # drive the LIVE actors (skater / puck / goalie nodes) off recorded snapshots,
 # but where GoalReplayDriver plays one clip with cinematic camera cuts + slow-mo
 # + re-fired audio, this plays a PLAYLIST at normal speed on a single broadcast
 # ("hard") cam with no audio — an ambient highlight reel, not a money shot.
 #
-# Source is GoalReplayStore, filled clip-by-clip during the game (the ~18 s
+# Source is HighlightStore, filled clip-by-clip during the game (the ~18 s
 # recorder ring can't hold a whole game). Two configurations, one engine:
-#   - Post-game reel (defaults): loops the whole match's goals forever behind
+#   - Post-game reel (defaults): loops the whole match's highlights forever behind
 #     the final-score screen. Purely cosmetic, each peer loops its OWN store —
 #     replay mode is entered LOCALLY (set_replay_mode_local, no RPC) so the
 #     host stops fighting the frozen scene with live broadcasts and clients
 #     ignore stray frames.
 #   - Intermission reel (use_shared_replay_mode = true): loops the ended
-#     period's goals behind the intermission band for the fixed break window —
-#     GameManager's INTERMISSION_DURATION end timer (or its unanimous skip
+#     period's highlights behind the intermission band for the break's window —
+#     GameManager's end timer for it (or its unanimous skip
 #     vote, which stops this driver) ends it, and reel_stopped is what ends
 #     the break on the host (GameStateMachine.finish_period_break). The shared
 #     replay mode mirrors the flag to clients (same notify_replay_mode RPC as
@@ -27,7 +27,6 @@ extends Node
 # Owned by GameManager. start(clips) / stop() called from there.
 
 @export var playback_speed: float = 1.0
-@export var inter_clip_gap: float = 0.6  # seconds held on the final frame between clips
 # false = play the playlist once and stop (the intermission reel);
 # true = wrap around forever (the post-game reel).
 @export var loop: bool = true
@@ -37,7 +36,7 @@ extends Node
 
 signal reel_started
 # Fired as each clip's playback begins, with the store's clip Dictionary —
-# meta fields (period, scorer_name, …) caption the intermission band.
+# meta fields (highlight, by_name, scorer_name, …) caption the intermission band.
 signal clip_started(clip: Dictionary)
 # Fired at the end of every stop(): natural playlist completion (loop = false),
 # skip-vote unanimity, and external teardown all funnel here.
@@ -183,7 +182,7 @@ func _process(delta: float) -> void:
 	if _gap_elapsed >= 0.0:
 		# Between clips: hold the final frame briefly, then roll to the next.
 		_gap_elapsed += delta
-		if _gap_elapsed >= inter_clip_gap:
+		if _gap_elapsed >= IntermissionReelRules.CLIP_GAP_S:
 			_advance_clip()  # poses the next clip's first frame itself
 			return
 	else:
