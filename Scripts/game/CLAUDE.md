@@ -109,6 +109,30 @@ movement-locked tick fills the file with duplicate static frames. Recording is
 one-way I/O and adjudicates nothing, which is why it can live outside the
 orchestrator that sits next to it.
 
+## Highlights
+
+A save or a hit worth showing again is a `highlight` event in every peer's
+recorder and file. `HighlightSpotter` (host) picks them off the shot and hit
+trackers by `HighlightRules`, and they travel by `_record_replay_audio_event` like
+any other event.
+
+- **The event says a play cleared its bar, not that it will be shown.** A save
+  whose rebound goes in stays recorded. Whoever builds a list of highlights makes
+  the goals ones too and passes the lot through `HighlightRules.one_a_play`.
+- **Time it by `Highlight.ts`, not the event's stamp**: a hit is recorded after
+  the wait to see whether its man went down.
+- **A goal's stretch starts where its play did** (`GoalReplayRules.clip_start_ts`),
+  so set `from_ts` from the play's events before asking for one a play.
+- **In a match, every peer keeps its own clips** (`HighlightStore`): goals from
+  the live cinematic, saves and hits from `HighlightCapture`, which waits for the
+  tail and stops at a whistle, a horn or a goal. A late joiner's store is short,
+  so the host names the plays of a break's reel and a client shows those it has
+  (`ARCHITECTURE.md` → *Intermission*). The post-game reel is each peer's own.
+- **From a file, `ReplayHighlightTrack` finds them**, over the whole recording: a
+  stretch stops at the cuts either side of its play, and a goal runs through its
+  celebration. A file with no `highlight` event falls back on its checks, held to
+  the same bar.
+
 ## Replays are posed on the render clock
 
 The replay drivers sample a clip at render time and pose the actors in
@@ -164,6 +188,40 @@ state the physics tick steps in a match; a replay steps it as it poses, by the
 clip's time (`Skater.step_posed_state`), and the tick leaves it alone on those
 frames, so a slow motion slows it and a pause holds it.
 `test_replay_holds_a_pinned_puck.gd`.
+
+## A highlight saved as a GIF
+
+`HighlightClipExporter` airs a stored highlight again on `GoalReplayDriver` and
+captures it. A goal re-derives the cinematic it had. A save or a hit airs its whole
+stretch with the slow motion of `HighlightCinematicRules`, which comes back out: a
+save cuts to the net cam behind its goalie, a hit stays on the hard cam, which goes to
+the man about to be hit and closes in on him.
+
+## A highlight saved from the file viewer
+
+`ReplayHighlightSaver` airs a recorded highlight as its cinematic on the viewer's own
+actors, so `HighlightClipExporter` can capture it, and puts the playback back.
+`ReplayFileClips` cuts the clip out of the file in the shape `HighlightStore`
+keeps; a goal's moment is the first `GOAL_CELEBRATION` frame, because a client
+stamps the goal event off its estimate of the host's clock.
+
+- **The viewer's world was already held, and stays held.** `GoalReplayDriver.stop`
+  puts replay mode back as it found it; `ReplayLiveSimHold.release` always lets go
+  of the puck, for a match's drive, so the saver takes it back.
+- **The playback seeks to the clip's start at full cover**, before the cinematic
+  takes the actors: that is what stands up the roster of that moment.
+- **The playback is paused while the play airs, and the world is not.** Clock,
+  sound and effects follow `ReplayHighlightSaver.is_posing` over the pause.
+
+## Only the highlights, in the file viewer
+
+`FileReplayDriver.play_only` is the whole of it: the same playback, whose clock
+stops at the end of one stretch and asks for the next (`stretch_awaited`).
+`ReplayHighlightReel` answers with the wipe and, at full cover,
+`go_to_next_stretch`, an ordinary seek, so rosters, sounds and cameras follow as
+for any other. Anything that moves the clock meanwhile calls the wipe's seek off.
+A clock put between two stretches goes on to the next when playing, and holds
+still while paused or dragged.
 
 ## The goal cinematic takes the world over at full cover
 

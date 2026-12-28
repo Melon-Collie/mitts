@@ -30,6 +30,10 @@
 #       join-pause                              the host starts alone and pauses; the
 #                                               client joins the pause and skates on
 #                                               the resume
+#       break                                   a short period with NET_TRIALS saves and
+#                                               hits in it, and the break after: its length, each
+#                                               clip of the reel and the next period, as
+#                                               each side has them
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each

@@ -63,7 +63,7 @@ func test_replay_prompts_follow_the_replay() -> void:
 
 func test_clip_prompt_state_reaches_the_prompts() -> void:
 	GameManager.goal_clip_available_changed.emit(true)
-	GameManager.goal_clip_state_changed.emit(GoalClipExporter.State.IDLE)
+	GameManager.goal_clip_state_changed.emit(HighlightClipExporter.State.IDLE)
 	assert_true(true, "clip prompt signal signatures accept their emits")
 
 

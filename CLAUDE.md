@@ -213,7 +213,8 @@ first-run defaults and never touches your prefs. The UI comes out faithful but t
 Compatibility renderer), and a match runs at about a frame a second, so the full
 set takes several minutes. Name only the shots you need.
 The `replay` shots show the replay viewer on a few seconds of match recorded for them;
-`UI_PREVIEW_REPLAY=<file.mreplay>` plays that one instead.
+`UI_PREVIEW_REPLAY=<file.mreplay>` plays that one instead, which the `_airing`
+and `_saved` shots of a goal, a save and a hit need (and the native GIF encoder built).
 `UI_PREVIEW_LOCALE=es` draws the screens in another language.
 `UI_PREVIEW_RENDERER=forward_plus` draws on the renderer the game ships instead
 (software Vulkan here, slower still): the check for anything whose read depends
@@ -298,6 +299,12 @@ everybody's place, role and man (`tools/coverage_hunt_runner.gd`; logs to
 `.preview/coverage/`). Read a change against the spread between matches, and
 run the same number of minutes each side.
 
+**To see how many saves and hits a period make a highlight, measure it.**
+`.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side
+by side, headless, and prints a period's saves, checks and goals, how many of each
+clear `HighlightRules`' bars, and how many are left once a play counts once
+(`tools/highlight_hunt_runner.gd`; every one listed in `.preview/highlights/`).
+
 **To count the rushes the bots give up off a faceoff, measure them.**
 `.claude/hooks/measure-faceoff-rushes.sh [size] [trials]` whistles a draw at
 every dot in turn in an all-bot match and classes the entries of the next eight
@@ -344,7 +351,8 @@ runs it across values of the forward prediction's intent fade. `stage-net.sh pau
 <preset>` has the host pause the match and resume it while the client skates,
 and reports the client's clock and its own skater against the host's each side
 of it; `stage-net.sh join-pause <preset>` joins the client into a match
-already paused. Two processes because
+already paused; `stage-net.sh break <preset>` calls saves and hits in a short
+period and prints the break after it as each side has it, clip by clip. Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.

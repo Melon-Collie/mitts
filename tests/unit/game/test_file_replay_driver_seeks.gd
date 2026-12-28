@@ -180,3 +180,100 @@ func test_a_late_stamp_is_raised_to_the_one_before_it() -> void:
 	assert_eq(late.get_events()[1].host_ts, 2.0)
 	late.seek(1.0003)
 	assert_almost_eq(late.get_virtual_clock(), 1.0003, 1e-6)
+
+
+# ── Only the highlights ──────────────────────────────────────────────────────
+
+# Two plays: 1 s to 2.5 s, before the join, and 5 s to 7 s, after it.
+func _play_two() -> Array[Highlight]:
+	var plays: Array[Highlight] = [Highlight.goal(2.0, 0), Highlight.goal(6.0, 1)]
+	plays[0].from_ts = 1.0
+	plays[0].to_ts = 2.5
+	plays[1].from_ts = 5.0
+	plays[1].to_ts = 7.0
+	driver.play_only(plays)
+	return plays
+
+
+# Frames of a tenth of a second.
+func _run(seconds: float) -> void:
+	for i: int in roundi(seconds / 0.1):
+		driver._process(0.1)
+
+
+func test_a_highlights_end_holds_until_the_screen_is_covered() -> void:
+	var plays: Array[Highlight] = _play_two()
+	var awaited: Array[Highlight] = []
+	driver.stretch_awaited.connect(func(next: Highlight) -> void: awaited.append(next))
+	driver.seek(1.0)
+	driver.play()
+	_run(1.6)
+	assert_eq(driver.get_virtual_clock(), 2.5)
+	assert_eq(awaited.size(), 0, "the last frame is held a beat first")
+	_run(3.0)
+	assert_eq(awaited, [plays[1]] as Array[Highlight], "asked for once")
+	assert_eq(driver.get_virtual_clock(), 2.5)
+	driver.go_to_next_stretch()
+	assert_eq(driver.get_virtual_clock(), 5.0)
+	assert_eq(rebuilds.size(), 1, "a player joined between the two")
+
+
+func test_the_last_highlight_ends_the_playback_and_play_starts_them_over() -> void:
+	watch_signals(driver)
+	_play_two()
+	driver.seek(6.5)
+	driver.play()
+	_run(2.0)
+	assert_true(driver.is_paused())
+	assert_eq(driver.get_virtual_clock(), 7.0)
+	assert_signal_emit_count(driver, "playback_ended", 1)
+	driver.play()
+	assert_eq(driver.get_virtual_clock(), 1.0)
+
+
+func test_a_clock_put_between_two_highlights_goes_on_to_the_next() -> void:
+	watch_signals(driver)
+	_play_two()
+	driver.seek(3.0)
+	driver.play()
+	_run(0.1)
+	assert_signal_emitted(driver, "stretch_awaited")
+	assert_eq(driver.get_virtual_clock(), 3.0)
+
+
+func test_a_highlight_just_ahead_is_played_into() -> void:
+	watch_signals(driver)
+	_play_two()
+	driver.seek(4.0)
+	driver.play()
+	_run(2.0)
+	assert_signal_not_emitted(driver, "stretch_awaited")
+	assert_almost_eq(driver.get_virtual_clock(), 6.0, 1e-4)
+
+
+func test_a_seek_or_the_full_game_calls_the_wipe_off() -> void:
+	_play_two()
+	driver.seek(3.0)
+	driver.play()
+	_run(0.1)
+	driver.seek(5.5)
+	driver.go_to_next_stretch()
+	assert_eq(driver.get_virtual_clock(), 5.5)
+	driver.seek(3.0)
+	_run(0.1)
+	driver.play_only([] as Array[Highlight])
+	driver.go_to_next_stretch()
+	_run(0.5)
+	assert_almost_eq(driver.get_virtual_clock(), 3.5, 1e-4, "it carries on from there")
+
+
+func test_a_drag_is_left_alone_until_it_ends() -> void:
+	watch_signals(driver)
+	_play_two()
+	driver.play()
+	driver.seek_drag(3.0)
+	_run(0.2)
+	assert_signal_not_emitted(driver, "stretch_awaited")
+	driver.commit_drag()
+	_run(0.1)
+	assert_signal_emitted(driver, "stretch_awaited")

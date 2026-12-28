@@ -2,9 +2,9 @@ class_name IntermissionOverlay
 extends CanvasLayer
 
 # Between-periods presentation, scrim-first like the game-over screen but
-# lighter: the period's goal replays roll behind a soft dim wash while a top
+# lighter: the period's highlights roll behind a soft dim wash while a top
 # band carries "END OF 1ST PERIOD" + the score, a lower-third caption credits
-# the goal currently replaying, and a bottom-right skip line mirrors the HUD's
+# the play currently replaying, and a bottom-right skip line mirrors the HUD's
 # vote tally. Pure presentation — no buttons; the skip vote itself stays on
 # the HUD's skip_replay action, and Tab's box score renders on a higher layer
 # over this as usual.
@@ -27,17 +27,16 @@ var _home_score_label: Label = null
 var _away_score_label: Label = null
 var _caption_block: VBoxContainer = null
 var _caption_tag: Label = null
-var _caption_scorer: Label = null
-var _caption_assists: Label = null
+var _caption_name: Label = null
+var _caption_under: Label = null
 var _skip_label: Label = null
 var _countdown_label: Label = null
 var _present_tween: Tween = null
 var _caption_tween: Tween = null
 var _skip_pulse: Tween = null
 
-# Break time remaining, counted down locally (seeded from the shared
-# GameRules constants on every peer, so it tracks the host's end timer up to
-# clock skew — cosmetic). Label text only rebuilds when the displayed second
+# Break time remaining, counted down locally from the length the host sent, so a
+# client's runs a message's trip behind the host's end timer (cosmetic). Label text only rebuilds when the displayed second
 # changes.
 var _countdown_left: float = 0.0
 var _last_countdown_secs: int = -1
@@ -129,7 +128,7 @@ func _build_score_row() -> Control:
 	return row
 
 
-# Lower-third goal credit for the clip currently replaying.
+# Lower-third credit for the clip currently replaying.
 func _build_caption(root: Control) -> void:
 	_caption_block = VBoxContainer.new()
 	_caption_block.alignment = BoxContainer.ALIGNMENT_END
@@ -141,17 +140,17 @@ func _build_caption(root: Control) -> void:
 	_caption_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_caption_block)
 
-	_caption_tag = _lbl(tr(&"INTERMISSION_GOAL_TAG"), 14, MenuStyle.GOLD)
+	_caption_tag = _lbl("", 14, MenuStyle.GOLD)
 	_caption_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption_block.add_child(_caption_tag)
 
-	_caption_scorer = _lbl("", 30, _WHITE)
-	_caption_scorer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_caption_block.add_child(_caption_scorer)
+	_caption_name = _lbl("", 30, _WHITE)
+	_caption_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption_block.add_child(_caption_name)
 
-	_caption_assists = _lbl("", 14, _DIM)
-	_caption_assists.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_caption_block.add_child(_caption_assists)
+	_caption_under = _lbl("", 16, _WHITE)
+	_caption_under.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption_block.add_child(_caption_under)
 
 
 func present(title: String, home_score: int, away_score: int,
@@ -179,14 +178,15 @@ func present(title: String, home_score: int, away_score: int,
 	_skip_pulse = MenuStyle.pulse(_skip_label)
 
 
-# Caption the clip that just started. `team_color` tints the GOAL tag with the
-# scoring side; empty scorer (untracked scramble) shows a plain GOAL tag.
-func set_goal_caption(team_color: Color, scorer_name: String, assist_text: String) -> void:
+# Captions the clip that just started: what it is, in its side's color, whose it
+# is, and the line under him. An empty name or line leaves its row out.
+func set_caption(tag: String, team_color: Color, player_name: String, under: String) -> void:
+	_caption_tag.text = tag
 	_caption_tag.add_theme_color_override("font_color", team_color)
-	_caption_scorer.text = scorer_name
-	_caption_scorer.visible = not scorer_name.is_empty()
-	_caption_assists.text = tr(&"INTERMISSION_ASSIST_LINE") % assist_text
-	_caption_assists.visible = not assist_text.is_empty()
+	_caption_name.text = player_name
+	_caption_name.visible = not player_name.is_empty()
+	_caption_under.text = under
+	_caption_under.visible = not under.is_empty()
 	if _caption_tween != null and _caption_tween.is_running():
 		_caption_tween.kill()
 	_caption_block.modulate.a = 0.0

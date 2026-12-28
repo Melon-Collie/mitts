@@ -103,13 +103,23 @@ const _SHOTS: Array[Dictionary] = [
 	# Last: the box score closes on Tab, not Escape, so it stays up after its shot.
 	{"name": "scoreboard_match", "stage": _STAGE_MATCH, "open": "_open_scoreboard"},
 	{"name": "game_over_match", "stage": _STAGE_MATCH, "open": "_open_game_over"},
-	{"name": "game_over_goal_picker", "stage": _STAGE_MATCH, "open": "_open_goal_picker"},
+	{"name": "game_over_gif_picker", "stage": _STAGE_MATCH, "open": "_open_gif_picker"},
 	{"name": "game_over_ui_hidden", "stage": _STAGE_MATCH, "open": "_open_ui_hidden"},
 	{"name": "matchup_intro_match", "stage": _STAGE_MATCH, "open": "_open_matchup_intro"},
+	{"name": "intermission_save", "stage": _STAGE_MATCH, "open": "_open_intermission", "arg": Highlight.Type.SAVE},
+	{"name": "intermission_hit", "stage": _STAGE_MATCH, "open": "_open_intermission", "arg": Highlight.Type.HIT},
 	{"name": "replay_viewer", "stage": _STAGE_REPLAY, "open": "_open_replay_middle"},
 	{"name": "replay_goal", "stage": _STAGE_REPLAY, "open": "_open_replay_goal"},
 	{"name": "replay_follow", "stage": _STAGE_REPLAY, "open": "_open_replay_follow"},
+	{"name": "replay_highlights", "stage": _STAGE_REPLAY, "open": "_open_replay_highlights"},
 	{"name": "replay_menu", "stage": _STAGE_REPLAY, "open": "_open_replay_menu"},
+	{"name": "replay_gif_picker", "stage": _STAGE_REPLAY, "open": "_open_replay_gif_picker"},
+	{"name": "replay_goal_airing", "stage": _STAGE_REPLAY, "open": "_open_replay_airing", "arg": Highlight.Type.GOAL},
+	{"name": "replay_save_airing", "stage": _STAGE_REPLAY, "open": "_open_replay_airing", "arg": Highlight.Type.SAVE},
+	{"name": "replay_hit_airing", "stage": _STAGE_REPLAY, "open": "_open_replay_airing", "arg": Highlight.Type.HIT},
+	{"name": "replay_goal_saved", "stage": _STAGE_REPLAY, "open": "_open_replay_saved", "arg": Highlight.Type.GOAL},
+	{"name": "replay_save_saved", "stage": _STAGE_REPLAY, "open": "_open_replay_saved", "arg": Highlight.Type.SAVE},
+	{"name": "replay_hit_saved", "stage": _STAGE_REPLAY, "open": "_open_replay_saved", "arg": Highlight.Type.HIT},
 	# Leaves the viewer, so it is last.
 	{"name": "replay_back_to_games", "stage": _STAGE_REPLAY, "open": "_open_replay_exit"},
 ]
@@ -412,8 +422,8 @@ func _overlay_open() -> bool:
 					return true
 		_STAGE_MATCH:
 			# The game-over screen under it stays: Escape does not close that one.
-			var picker: GoalGifPicker = _find(get_tree().current_scene,
-					GoalGifPicker) as GoalGifPicker
+			var picker: HighlightGifPicker = _find(get_tree().current_scene,
+					HighlightGifPicker) as HighlightGifPicker
 			var pause: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
 			return (picker != null and picker.visible) or (pause != null and pause.visible)
 		_STAGE_TUTORIAL:
@@ -421,7 +431,12 @@ func _overlay_open() -> bool:
 					or (_find(get_tree().current_scene, PauseMenu) as PauseMenu).visible
 		_STAGE_REPLAY:
 			var viewer: ReplayViewerHUD = _replay_hud()
-			return viewer != null and (viewer.get("_menu") as ReplayMenu).visible
+			if viewer == null:
+				return false
+			var goals: HighlightGifPicker = viewer.get("_gif_picker") as HighlightGifPicker
+			var airing: Control = viewer.get("_airing_note") as Control
+			return (viewer.get("_menu") as ReplayMenu).visible \
+					or (goals != null and goals.visible) or (airing != null and airing.visible)
 		_STAGE_TOURNAMENT:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
@@ -550,21 +565,26 @@ func _stage_star_lines() -> void:
 		record.stats.hits = line[3]
 
 
-# Save a Goal over the game-over screen game_over_match put up, with made-up goals.
-func _open_goal_picker() -> void:
+# Save a GIF over the game-over screen game_over_match put up, with made-up plays.
+func _open_gif_picker() -> void:
 	var scene: Node = get_tree().current_scene
 	var popup: GameOverPopup = _find(scene, GameOverPopup) as GameOverPopup
-	var picker: GoalGifPicker = _find(scene, GoalGifPicker) as GoalGifPicker
+	var picker: HighlightGifPicker = _find(scene, HighlightGifPicker) as HighlightGifPicker
 	if popup == null or picker == null:
-		_fail("no game-over screen to pick a goal over")
+		_fail("no game-over screen to pick a play over")
 		return
 	var clips: Array[Dictionary] = [
 		{"period": 1, "scorer_name": "Ferro", "scoring_team_id": 1, "assist1_name": "Vasko",
 				"assist2_name": "Lindqvist"},
+		{"period": 2, "highlight": Highlight.save(0.0, 0, 1, 0.4), "by_name": "Wall",
+				"on_name": "Ferro"},
 		{"period": 2, "scorer_name": "Player", "scoring_team_id": 0},
+		{"period": 3, "highlight": Highlight.hit(0.0, 0, 1, 2, 6.0, true), "by_name": "Player",
+				"on_name": "Vasko"},
 		{"period": 3, "scorer_name": "Vasko", "scoring_team_id": 1, "assist1_name": "Ferro"},
 	]
-	picker.present(clips, true, popup.focus_root())
+	picker.present(clips, true, [HudChrome.team_club(0), HudChrome.team_club(1)],
+			tr(&"GIF_PICKER_HINT"), popup.focus_root())
 
 
 # The game-over screen after Hide UI. Follows game_over_match, which put the screen up.
@@ -655,8 +675,76 @@ func _open_replay_follow() -> void:
 			timeline.goal_times()[0])), 12.0))
 
 
+# Only the highlights playing, a wipe on its way to the last of them, the pointer
+# on the first save or hit.
+func _open_replay_highlights() -> void:
+	var hud: ReplayViewerHUD = _replay_hud()
+	var reel: ReplayHighlightReel = hud.get("_reel") as ReplayHighlightReel
+	if reel == null:
+		_fail("the replay has no highlights in it")
+		return
+	reel.open()
+	var plays: Array[Highlight] = reel.highlights()
+	var driver: FileReplayDriver = hud.get("_driver") as FileReplayDriver
+	if plays.size() > 1:
+		driver.seek(plays[-2].to_ts - 0.05)
+		driver.play()
+		await driver.seeked
+	driver.pause()
+	var timeline: ReplayTimeline = (hud.get("_transport") as ReplayTransport).timeline()
+	for play: Highlight in plays:
+		if play.type != Highlight.Type.GOAL:
+			Input.warp_mouse(timeline.global_position
+					+ Vector2(float(timeline.call("_x_of", play.ts)), 22.0))
+			return
+
+
 func _open_replay_menu() -> void:
 	_invoke(_replay_hud(), "_open_menu")
+
+
+# The replay shots of a goal's GIF need the native encoder (native/README.md).
+func _open_replay_gif_picker() -> void:
+	if not GifExporter.is_available():
+		_fail("no GIF encoder built, so the viewer offers nothing to save")
+		return
+	_invoke(_replay_hud(), "_open_gif_picker")
+
+
+# Partway into the cinematic of the recording's last play of `type`. The recording
+# made here is too sparse to air one from: a match runs at a frame a second.
+func _open_replay_airing(type: Highlight.Type) -> void:
+	_open_replay_gif_picker()
+	var picker: HighlightGifPicker = _replay_hud().get("_gif_picker") as HighlightGifPicker
+	var saver: ReplayHighlightSaver = _replay_hud().get("_saver") as ReplayHighlightSaver
+	if picker == null or saver == null:
+		return
+	var credits: Array[Dictionary] = saver.credits()
+	for i: int in range(credits.size() - 1, -1, -1):
+		if (credits[i].highlight as Highlight).type == type:
+			picker.picked.emit(i)
+			break
+	if not _play_airing():
+		_fail("no such play would air; give UI_PREVIEW_REPLAY a replay recorded at full rate")
+		return
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+func _play_airing() -> bool:
+	var note: Control = _replay_hud().get("_airing_note") as Control
+	return note != null and note.visible
+
+
+# The same aired to its end, its GIF written and the playback back.
+func _open_replay_saved(type: Highlight.Type) -> void:
+	await _open_replay_airing(type)
+	if not _play_airing():
+		return
+	var saver: ReplayHighlightSaver = _replay_hud().get("_saver") as ReplayHighlightSaver
+	var result: Array = await saver.export_finished
+	print("[ui-preview] GIF saved: %s" % ProjectSettings.globalize_path(str(result[0])))
+	if not bool(result[1]):
+		_fail("the GIF did not save")
 
 
 # Back to Replays: the career screen, on the game just watched.
@@ -701,6 +789,16 @@ func _open_matchup_intro() -> void:
 		if waited > _MATCH_START_TIMEOUT_FRAMES:
 			_fail("the matchup card never finished presenting")
 			return
+
+
+func _open_intermission(type: Highlight.Type) -> void:
+	var hud: HUD = _find(get_tree().current_scene, HUD) as HUD
+	var play: Highlight = Highlight.save(0.0, 0, 2, 0.5) if type == Highlight.Type.SAVE \
+			else Highlight.hit(0.0, 1, 2, 3, 8.0, true)
+	hud.call("_on_intermission_started", 1, 43.0)
+	hud.call("_on_intermission_clip_started", {"highlight": play,
+			"by_name": GameManager.GOALIE_NAMES[0] if type == Highlight.Type.SAVE else "KOWALSKI",
+			"on_name": "BERGSTROM"})
 
 
 func _open_scoreboard() -> void:

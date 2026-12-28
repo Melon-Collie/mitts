@@ -47,3 +47,11 @@ func test_export_is_refused_when_there_is_nothing_to_encode() -> void:
 	assert_false(exporter.export_frames([] as Array[Image], 20, "gretzky"),
 			"empty frame list refused")
 	assert_false(exporter.is_busy(), "no thread started")
+
+
+func test_a_file_is_named_for_the_kind_of_play() -> void:
+	var exporter := GifExporter.new()
+	autofree(exporter)
+	for type: Highlight.Type in Highlight.Type.values():
+		assert_string_starts_with(exporter._next_path("Cobb", type).get_file(),
+				["save_", "hit_", "goal_"][type])

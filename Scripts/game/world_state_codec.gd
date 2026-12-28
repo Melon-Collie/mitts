@@ -334,6 +334,21 @@ func _apply_game_state(score0: int, score1: int, new_phase: GamePhase.Phase,
 		clock_updated.emit(t_remaining)
 
 
+# The game phase a recorded packet holds, read without decoding the rest of it;
+# -1 for one decode_for_replay would refuse.
+static func phase_of(data: PackedByteArray) -> int:
+	if data.size() < WS_HEADER_SIZE:
+		return -1
+	var goalies_at: int = WS_HEADER_SIZE \
+			+ data.decode_u8(WS_HEADER_SIZE - 1) * SKATER_BLOCK_SIZE + PUCK_BLOCK_SIZE
+	if data.size() < goalies_at + 1 + GAME_STATE_BLOCK_SIZE:
+		return -1
+	var game_state_at: int = goalies_at + 1 + data.decode_u8(goalies_at) * GOALIE_BLOCK_SIZE
+	if data.size() < game_state_at + GAME_STATE_BLOCK_SIZE:
+		return -1
+	return data.decode_u8(game_state_at + 2)
+
+
 # ── Replay decode (host-side, no side effects) ───────────────────────────────
 
 # Decodes a recorded packet into typed actor states without touching the game
