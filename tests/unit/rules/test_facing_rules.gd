@@ -62,8 +62,8 @@ func test_keeping_the_line_holds_down_to_a_crawl() -> void:
 	assert_almost_eq(_off(LEFT), 0.0, 0.01, "nearly stopped, it hands back to the cursor")
 
 
-func test_braking_faces_the_cursor() -> void:
-	_solve(AHEAD, LEFT, AHEAD * 6.0, true)
+func test_a_slow_brake_faces_the_cursor() -> void:
+	_solve(AHEAD, LEFT, AHEAD * 1.2, true)
 	assert_almost_eq(_off(LEFT), 0.0, 0.01)
 
 

@@ -263,7 +263,9 @@ under `UpperBody`, a leg skeleton under `LowerBody`) could not:
   on top of that, by design.
 - **The twist has a joint limit** (`SkaterSpineRig.TWIST_LIMIT`, 55°). The
   shoulders always point where gameplay put them, so the arms reach their
-  hands; past the limit the hips come round instead.
+  hands; past the limit the hips come round instead. A hockey stop's hips are
+  committed (`Skater.hip_commit`), so through one the limit opens to
+  `STOP_TWIST_LIMIT` and they stay put.
 
 The order has a price: a trunk both folded and twisted — a skating fold and a
 backhand reach — carries its shoulders off `UpperBody`'s markers, 5 cm at full

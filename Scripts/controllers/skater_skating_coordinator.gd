@@ -326,6 +326,7 @@ func reset_to_rest() -> void:
 	_pivot_yaw_l = 0.0
 	_pivot_yaw_r = 0.0
 	if _skater != null:
+		_skater.hip_commit = 0.0
 		_skater.set_leg_swing(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 		_skater.set_leg_contact(1.0, 1.0, INF)
 		_skater.set_skating_crouch_drop(0.0)
@@ -441,6 +442,7 @@ func apply(delta: float) -> void:
 					deg_to_rad(_controller.stride_sit_max_deg)) / deg_to_rad(_controller.stance_hip_deg)
 			stance = maxf(stance, lerpf(stance, reach_sit, authored))
 
+	_skater.hip_commit = stop_weight
 	# The turning side is the way the travel curves; skating backward that is
 	# his other side.
 	var going := Vector2(_skater.velocity.x, _skater.velocity.z).normalized()

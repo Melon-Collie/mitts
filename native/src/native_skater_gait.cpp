@@ -465,7 +465,7 @@ void NativeSkaterGait::sense(double delta, const Vector3 &vel, const Vector2 &in
 	} else if (target.stop < 0.1) {
 		stop_latched = false;
 	}
-	if (local_vel.x * local_vel.x + local_vel.z * local_vel.z > 1e-6) {
+	if (stop_latched && local_vel.x * local_vel.x + local_vel.z * local_vel.z > 1e-6) {
 		stop_yaw_full = hockey_stop_yaw(local_vel, stop_side, deg_to_rad(c.hockey_stop_max_yaw_deg));
 	}
 	stop_yaw = mix.stop > 0.001 ? stop_yaw_full * mix.stop : 0.0;

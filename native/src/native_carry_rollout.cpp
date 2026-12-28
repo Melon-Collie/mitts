@@ -244,12 +244,19 @@ static double turn_rate_step(double prev_rate, double wanted_rate, double max_ac
 	return wanted_rate > from ? MIN(from + reach, wanted_rate) : MAX(from - reach, wanted_rate);
 }
 
+// SkaterMovementRules.STOP_RELEASE_SPEED.
+static constexpr double stop_release_speed = 0.8;
+
 // AICarryRollout._face over FacingRules.solve / reach_edge / turned_toward /
 // yield_on_forehand and
 // BoardPlayRules.board_proximity / board_shield_facing.
 Vector2 NativeCarryRollout::face(const Vector2 &f, const Vector2 &cur, const Vector3 &v,
 		const Vector3 &p, bool braking, bool stance, double step, bool has_puck,
 		bool shield) const {
+	// SkaterMovementRules.is_hockey_stop.
+	if (braking && Vector2(v.x, v.z).length() > stop_release_speed) {
+		return f;
+	}
 	const double fore = facing_cfg.forehand_edge_rad;
 	const double back = facing_cfg.backhand_edge_rad;
 	Vector2 target = cur;

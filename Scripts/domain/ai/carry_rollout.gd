@@ -294,13 +294,16 @@ func _roll(m: int, pos: Vector3, vel: Vector3, facing: Vector2, turn_rate: float
 	touched_boundary[m] = touched
 
 
-# SkaterPoseCoordinator.apply_facing for a cursor held along `cur`: the facing
+# SkaterPoseCoordinator.apply_facing for a cursor held along `cur`: held through
+# a hockey stop (a bot's brake is never a shuffle), else the facing
 # rule's target (a carrier's pivoting at its carry stop, turned along the boards
 # for one on them), the tick's turn toward it (FacingRules.turned_toward), a
 # carrier's yielding to a cursor round its forehand — where the turn asks to
 # be, before its wind-up.
 func _face(f: Vector2, cur: Vector2, v: Vector3, p: Vector3, braking: bool, stance: bool,
 		step: float, caps: AISkaterCaps, has_puck: bool, shield: bool) -> Vector2:
+	if SkaterMovementRules.is_hockey_stop(Vector2(v.x, v.z).length(), braking, false):
+		return f
 	var rules: FacingRules.Config = caps.facing_rules
 	var lefty: bool = caps.is_left_handed
 	FacingRules.solve(_facing_out, f, cur, Vector2(v.x, v.z), braking, stance, lefty,

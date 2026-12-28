@@ -221,7 +221,8 @@ pushes back out, the inside one pushes under the body, so they cross every
 step), the carve and the tight turn (both down, the inside skate leading; the
 tight turn sits to `tight_turn_stance` on a base `tight_turn_spread_m` wider), the
 hockey stop (`_stop_path`, both planted wide along travel with the hips sitting
-back of them, turned square across it; it sits to `hockey_stop_stance`, deeper
+back of them, turned square across it — the body holds its facing through it, so
+the cursor turns only the shoulders (`SkaterMovementRules.is_hockey_stop`); it sits to `hockey_stop_stance`, deeper
 than a stride's reach asks, and once dug in is held down to
 `hockey_stop_release_speed`, so he rises out of it as he comes to rest), the skid (`_skid_path`, a snowplow),
 backward C-cuts (`_ccut_path`, out and ahead and back in, sat to `backward_stance` at

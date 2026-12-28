@@ -296,7 +296,13 @@ func apply_facing(input: InputState, delta: float) -> void:
 		var fight_dir: Vector2 = _controller.fight_facing_dir()
 		if fight_dir != Vector2.ZERO:
 			to_mouse = fight_dir
-		if to_mouse.length() > _controller.move_deadzone:
+		# Dug into a hockey stop, the hips are committed: only the shoulders
+		# follow the cursor.
+		if SkaterMovementRules.is_hockey_stop(
+				Vector2(_skater.velocity.x, _skater.velocity.z).length(), input.brake,
+				input.move_vector.length() > _controller.move_deadzone):
+			facing_turn_rate = 0.0
+		elif to_mouse.length() > _controller.move_deadzone:
 			var cursor_dir: Vector2 = to_mouse.normalized()
 			if s == State.FOLLOW_THROUGH:
 				cursor_dir = _finish_facing_dir(cursor_dir)

@@ -223,9 +223,9 @@ func sense(delta: float, planted: bool, hold: float) -> void:
 		stop_side = HockeyStopRules.latch_side(local_vel)
 	elif _target.stop < 0.1:
 		_stop_latched = false
-	# At rest there is no travel to turn across, and the stop is still fading
-	# out: it keeps the turn it had rather than swinging the legs in one frame.
-	if local_vel.x * local_vel.x + local_vel.z * local_vel.z > 1e-6:
+	# Let go, the stop is still fading out while the body comes round: it keeps
+	# the turn it had rather than swinging the legs in one frame.
+	if _stop_latched and local_vel.x * local_vel.x + local_vel.z * local_vel.z > 1e-6:
 		_stop_yaw_full = HockeyStopRules.stop_yaw(local_vel, stop_side,
 				deg_to_rad(c.hockey_stop_max_yaw_deg))
 	stop_yaw = _stop_yaw_full * mix.stop if mix.stop > 0.001 else 0.0

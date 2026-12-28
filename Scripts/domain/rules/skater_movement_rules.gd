@@ -68,10 +68,19 @@ const SKID_TURN_TAPER: float = PI * 0.25
 # it the brake is the hockey stop and the stick is ignored, and a stop held
 # through slows into the shuffle the stick asks for.
 const SHUFFLE_MAX_SPEED: float = 2.0
+# The ground speed (m/s) a hockey stop lets go of the body at.
+const STOP_RELEASE_SPEED: float = 0.8
 
 
 static func is_shuffle(speed: float, brake: bool, has_input: bool) -> bool:
 	return brake and has_input and speed <= SHUFFLE_MAX_SPEED
+
+
+# A stop dug in: the skates are across the travel and committed, so the body
+# holds its facing until the speed is nearly gone (STOP_RELEASE_SPEED) or the
+# stop slows into a shuffle.
+static func is_hockey_stop(speed: float, brake: bool, has_input: bool) -> bool:
+	return brake and speed > STOP_RELEASE_SPEED and not is_shuffle(speed, brake, has_input)
 
 
 # A league-average body's config, before any attributes apply: SkaterController's
