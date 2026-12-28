@@ -1216,3 +1216,29 @@ ERROR_HOST_ENDED,Host ended the match.,El anfitrión terminó el partido.
 ERROR_CONNECTION_FAILED,Connection failed.,Error de conexión.
 ERROR_CONNECTION_LOST,Lost connection to server.,Se perdió la conexión con el servidor.
 ERROR_CONNECTION_TIMED_OUT,Connection timed out.,Se agotó el tiempo de conexión.
+TEAM_OPTIONS,Team Options,Opciones del equipo
+TEAM_OPTIONS_CHANGED,Team Options (changed),Opciones del equipo (cambiadas)
+TEAM_OPTIONS_TACTICS,Tactics,Táctica
+TEAM_OPTIONS_RESET,Reset to %s's own,Restablecer las de %s
+TEAM_OPTIONS_LAST_LOBBY,"For this lobby only. Changing the team brings its own tactics back.","Solo para esta sala. Al cambiar de equipo vuelve su propia táctica."
+TEAM_OPTIONS_LAST_CUP,For the rest of this tournament.,Para el resto de este torneo.
+TEAM_OPTIONS_OPPONENT,Your opponent plays its own way.,Tu rival juega a su manera.
+TEAM_OPTIONS_5V5_ONLY,Teams only play these in 5v5.,Los equipos solo las usan en 5v5.
+TACTICS_NEUTRAL_ZONE,Neutral zone,Zona neutral
+TACTICS_NEUTRAL_ZONE_0,"One forward meets the puck, one holds the middle and three wait at your blue line. The safest against a rush.","Un delantero sale al disco, otro cubre el centro y tres esperan en tu línea azul. La más segura contra un contraataque."
+TACTICS_NEUTRAL_ZONE_1,"One forward steers the puck to a side, two more wait behind him and the defense pair stays home.","Un delantero lleva el disco hacia un lado, otros dos esperan detrás de él y la pareja defensiva se queda atrás."
+TACTICS_NEUTRAL_ZONE_2,"The trap: one forward up, three across the middle and a single defenseman back.","La trampa: un delantero arriba, tres a lo ancho del centro y un solo defensa atrás."
+TACTICS_FORECHECK,Forecheck,Presión ofensiva
+TACTICS_FORECHECK_0,"One forward goes in on the puck and two wait above him. Careful, and hard to break out past.","Un delantero va al disco y dos esperan por encima. Prudente y difícil de superar en la salida."
+TACTICS_FORECHECK_1,"Two forwards go in on the puck. More turnovers, and more room behind them if it gets out.","Dos delanteros van al disco. Más recuperaciones, y más espacio a su espalda si el disco sale."
+TACTICS_DEFENSIVE_ZONE,Our zone,Zona propia
+TACTICS_DEFENSIVE_ZONE_0,"Defensemen and the center cover areas down low, wingers cover a man up high.","Los defensas y el centro cubren zonas abajo; los aleros marcan a un hombre arriba."
+TACTICS_DEFENSIVE_ZONE_1,"Everybody takes a man and stays with him, even away from the net.","Cada uno toma a un hombre y lo sigue, aunque lo aleje de la portería."
+TACTICS_DEFENSIVE_ZONE_2,"Four guard a box in front of the net while one goes to the puck. The nearest corner goes and the center fills in.","Cuatro forman una caja ante la portería y uno va al disco. Sale la esquina más cercana y el centro ocupa su lugar."
+TACTICS_POWER_PLAY,Power play,Superioridad
+TACTICS_POWER_PLAY_0,"One at the point, three across the circles and one at the net. Passes through the middle.","Uno en la línea azul, tres a la altura de los círculos y uno ante la portería. Pases por el centro."
+TACTICS_POWER_PLAY_1,"Three up high to shoot, two at the net for tips and rebounds.","Tres arriba para tirar y dos ante la portería para desvíos y rebotes."
+TACTICS_HYBRID,Hybrid,Híbrida
+TACTICS_MAN,Man to man,Al hombre
+TACTICS_BOX,Box and one,Caja y uno
+TACTICS_UMBRELLA,Umbrella,Paraguas

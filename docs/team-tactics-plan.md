@@ -38,6 +38,12 @@ against changes the game and not just the jersey.
   on the wall some teams play, the centre in on it and a corner left open.
 - **The defensive arrow follows the system**, since it reads the posts the bots
   are raced to.
+- **A side can be given other systems for a match.** *Team Options* under each
+  roster in the lobby: the host changes either side's, guests see them, and they
+  hold for that lobby until the side changes club. In a tournament the host
+  changes only the player's club, for the rest of the cup (`TournamentState.tactics`,
+  saved with the bracket); an opponent plays its own. The club's file is never
+  written. Off in 3v3, which has no systems.
 - **The host's file decides**, as it does for the bots' cards. A player's own
   `user://team_tactics.json` is read in its place.
 

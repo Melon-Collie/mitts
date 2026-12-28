@@ -2,16 +2,18 @@ class_name LobbyRosterColumn
 extends VBoxContainer
 
 # One team down one edge of the lobby: its club across the top in its own color,
-# then a row a seat. The club is a button while the local player has a say in it.
+# then a row a seat, then the way to its options. The club is a button while the local player has a say in it.
 
 signal club_pressed
 signal seat_pressed(slot: int)
 signal seat_acted(slot: int)
 signal seat_pointed(slot: int, pointed: bool)
+signal options_pressed
 
 const _WIDTH: float = 420.0
 const _HEADER_PX: float = 96.0
 const _CREST_PX: float = 78.0
+const _OPTIONS_PX: float = 40.0
 const _PING_REFRESH_S: float = 2.0
 # Top to bottom: the forwards as they line up, then the defense.
 const _ROW_SLOTS: Array[int] = [1, 0, 2, 3, 4]
@@ -26,6 +28,7 @@ var _offer: Label = null
 var _stripe := Color.TRANSPARENT
 var _open_seat: LobbyRosterRow = null
 var _rows: Dictionary[int, LobbyRosterRow] = {}
+var _options_btn: Button = null
 
 
 func _init(team_id: int) -> void:
@@ -42,6 +45,7 @@ func _init(team_id: int) -> void:
 		row.pointed_changed.connect(func(on: bool) -> void: seat_pointed.emit(slot, on))
 		_rows[slot] = row
 		add_child(row)
+	add_child(_build_options())
 
 
 func _ready() -> void:
@@ -85,6 +89,11 @@ func show_seats(seats: Dictionary[int, LobbySeat], team_size: int) -> void:
 			_rows[slot].show_seat(seats[slot], tr(PositionLabels.badge_key(slot, is_5v5)), _stripe)
 
 
+# `changed`: the side is not playing its club's own way.
+func show_options(changed: bool) -> void:
+	_options_btn.text = tr(&"TEAM_OPTIONS_CHANGED") if changed else tr(&"TEAM_OPTIONS")
+
+
 # The first row the local player can move to, null with none.
 func open_seat() -> Control:
 	return _open_seat
@@ -92,6 +101,19 @@ func open_seat() -> Control:
 
 func _is_mirrored() -> bool:
 	return _team_id == 1
+
+
+func _build_options() -> Button:
+	_options_btn = MenuStyle.popup_button("")
+	_options_btn.custom_minimum_size.y = _OPTIONS_PX
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = MenuStyle.BROADCAST_BG
+	plate.border_color = MenuStyle.TEXT_SEP
+	plate.set_border_width_all(1)
+	plate.set_corner_radius_all(4)
+	_options_btn.add_theme_stylebox_override(&"normal", plate)
+	_options_btn.pressed.connect(options_pressed.emit)
+	return _options_btn
 
 
 func _build_club() -> Button:

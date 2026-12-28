@@ -26,6 +26,7 @@ var _kick_pending_peer: int = -1
 var _settings_panel: LobbySettingsPanel = null
 var _settings_popup: LobbySettingsPopup = null
 var _club_picker: ClubPickerPopup = null
+var _team_options: LobbyTeamOptions = null
 # The side whose club is being picked.
 var _picking_for: int = -1
 # Non-null while the session is a tournament; see LobbyTournamentMode.
@@ -196,6 +197,7 @@ func _finish_tournament() -> void:
 	_tournament.stop_advertising()
 	NetworkManager.pending_bot_slots = {}
 	NetworkManager.pending_bot_identities = {}
+	NetworkManager.pending_team_options = []
 	for peer_id: int in NetworkManager.connected_peer_ids():
 		NetworkManager.send_bot_slots_to(peer_id, {}, {})
 	NetworkManager.send_return_to_lobby_to_all(_build_roster_array())
@@ -260,6 +262,7 @@ func _build_ui() -> void:
 		roster.seat_pressed.connect(_on_seat_pressed.bind(team_id))
 		roster.seat_acted.connect(_on_seat_acted.bind(team_id))
 		roster.seat_pointed.connect(_on_seat_pointed.bind(team_id))
+		roster.options_pressed.connect(func() -> void: _team_options.open(team_id, _board))
 		_rosters.append(roster)
 	sides.add_child(_rosters[0])
 	var open_ice := Control.new()
@@ -284,6 +287,9 @@ func _build_ui() -> void:
 	_club_picker = ClubPickerPopup.new()
 	_club_picker.picked.connect(_on_club_picked)
 	add_child(_club_picker)
+	_team_options = LobbyTeamOptions.new(_tournament)
+	add_child(_team_options)
+	_team_options.changed.connect(_refresh_board)
 	_refresh_board()
 
 
@@ -371,6 +377,7 @@ func _refresh_board() -> void:
 		return
 	_recompute_resolved_colors()
 	NetworkManager.cast_bots(_home_color_slot, _away_color_slot, _team_size)
+	_team_options.settle(_home_color_slot, _away_color_slot, _team_size)
 	_backdrop.set_players(_looks.looks_by_slot(_lobby_slots, _team_size),
 			_home_color_slot, _away_color_slot)
 	for team_id: int in 2:
@@ -381,6 +388,7 @@ func _refresh_board() -> void:
 		for slot: int in _team_size:
 			seats[slot] = _seat_at(team_id, slot)
 		_rosters[team_id].show_seats(seats, _team_size)
+		_rosters[team_id].show_options(_team_options.is_changed(team_id))
 	if _bar.visibility_picker != null:
 		_bar.visibility_picker.refresh()
 	_bar.show_summary(_summary())
@@ -681,6 +689,7 @@ func _on_peer_joined(peer_id: int) -> void:
 		NetworkManager.send_lobby_roster(existing_peer, roster)
 	NetworkManager.send_color_votes_to(peer_id, _color_votes)
 	NetworkManager.send_team_colors_to(peer_id, _home_color_slot, _away_color_slot)
+	NetworkManager.send_team_options_to(peer_id)
 	NetworkManager.send_lobby_settings_to(peer_id, _num_periods, _period_duration, _ot_enabled,
 			_rule_set, _team_size, _bot_difficulty, _goalie_difficulty, _fighting)
 	NetworkManager.send_bot_slots_to(peer_id, NetworkManager.pending_bot_slots, NetworkManager.pending_bot_identities)

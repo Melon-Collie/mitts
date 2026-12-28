@@ -45,6 +45,7 @@ holds only what cannot be derived:
 | `clubs_by_seed` | Eight club slots, index 0 = first seed. |
 | `player_club` | The club slot the player picked. |
 | `team_size`, `num_periods`, `period_duration`, `rule_set`, `fighting`, `bot_difficulty`, `goalie_difficulty` | Match settings, latched when the tournament is created. |
+| `tactics` | The systems the player's club was given for this cup, empty while it plays its own. Changed between games from the lobby's Team Options. |
 | results | Seven entries in bracket order, each a home score, an away score and an overtime flag, or empty for a game not yet played. |
 
 Who advanced, which round is current, the player's next opponent and whether

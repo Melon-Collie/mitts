@@ -283,6 +283,9 @@ var pending_fighting: bool = GameRules.FIGHTING_ENABLED
 # Client: the match's two goalies, home then away, from the host's roster
 # (goalie_of); empty before a match and on the host.
 var pending_goalies: Array = []
+# The two sides' options for the next match, home then away; the host's, mirrored
+# to its guests. Read them through team_options_of.
+var pending_team_options: Array[TeamOptions] = []
 # Host's AI difficulty picks, mirrored to clients for lobby DISPLAY only —
 # the AI itself is host-simulated from the host's PlayerPrefs, so clients
 # never feed these back into gameplay (and never write them to their own
@@ -1061,6 +1064,7 @@ func reset() -> void:
 	pending_team_size = GameRules.DEFAULT_TEAM_SIZE
 	pending_fighting = GameRules.FIGHTING_ENABLED
 	pending_goalies = []
+	pending_team_options = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
 	pending_goalie_difficulty = GoalieSkillProfile.Difficulty.NORMAL
 	_input_timer = 0.0
@@ -3093,6 +3097,32 @@ func send_team_colors(home_slot: int, away_slot: int) -> void:
 
 func send_team_colors_to(peer_id: int, home_slot: int, away_slot: int) -> void:
 	notify_team_colors.rpc_id(peer_id, home_slot, away_slot)
+
+# ── Team options ─────────────────────────────────────────────────────────────
+
+signal team_options_changed
+
+@rpc("authority", "reliable")
+func notify_team_options(options: Array) -> void:
+	pending_team_options.assign(options.map(TeamOptions.from_variant))
+	team_options_changed.emit()
+
+func send_team_options(options: Array[TeamOptions]) -> void:
+	if not is_host:
+		return
+	pending_team_options = options
+	for peer_id: int in connected_peer_ids():
+		send_team_options_to(peer_id)
+
+func send_team_options_to(peer_id: int) -> void:
+	notify_team_options.rpc_id(peer_id, pending_team_options.map(
+			func(side: TeamOptions) -> Dictionary: return side.to_dict()))
+
+# What `team_id` plays with as `club`: what was set for it, else the club's own.
+func team_options_of(team_id: int, club: int) -> TeamOptions:
+	if team_id < pending_team_options.size() and pending_team_options[team_id].club == club:
+		return pending_team_options[team_id]
+	return TeamOptions.of_club(club)
 
 # ── Bot slot toggles ─────────────────────────────────────────────────────────
 # Phase 1 keeps authoring host-only: only the host UI calls send_bot_slot. The

@@ -799,7 +799,9 @@ both, four high and one low (`tests/slow/ai/test_ozone_spacing.gd`;
 `AITeamTactics` holds one choice a phase: neutral zone (1-1-3, 1-2-2, 1-3-1),
 forecheck (1-2-2, 2-1-2), our own zone (hybrid, man to man, box and one) and
 power play (1-3-1, umbrella). `TeamTacticsRegistry` reads each club's from
-`data/team_tactics.json`; `TeamBrain.set_tactics` takes it before the puck drops.
+`data/team_tactics.json`, the lobby's Team Options may replace it for a match
+(`NetworkManager.team_options_of`), and `TeamBrain.set_tactics` takes it before the
+puck drops.
 
 - **A phase reads its own choice and no other**, which is what makes every
   combination a team (`test_team_tactics.gd` seats them all). A read that needs

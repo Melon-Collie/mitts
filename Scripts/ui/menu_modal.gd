@@ -1,8 +1,8 @@
 class_name MenuModal
 extends CanvasLayer
 
-# A titled panel over a menu: a scrim, a heading and a × on a band in the player's
-# club colors, and a body to fill. Closes on the × and on ui_cancel, and keeps the
+# A titled panel over a menu: a scrim, a heading and a × on a band in a club's
+# colors (the player's, unless _worn_club says another), and a body to fill. Closes on the × and on ui_cancel, and keeps the
 # pad off the menu behind it.
 
 const _BAND_PX: float = 84.0
@@ -90,13 +90,21 @@ func focus_root() -> Control:
 # `background` is the menu this covers, `first` what the pad lands on (null: the ×).
 func _show_over(background: Control, first: Control = null) -> void:
 	_note.visible = not _note.text.is_empty()
-	_band.set_club(PlayerDraft.from_prefs().color_slot)
-	for label: Label in [_title, _note]:
-		label.add_theme_color_override(&"font_color", _band.ink())
+	_wear_club()
 	_focus_background = background
 	_focus_restore = ControllerNav.focus_owner(self)
 	visible = true
 	ControllerNav.open_modal(background, self, first if first != null else _close_btn)
+
+
+func _worn_club() -> int:
+	return PlayerDraft.from_prefs().color_slot
+
+
+func _wear_club() -> void:
+	_band.set_club(_worn_club())
+	for label: Label in [_title, _note]:
+		label.add_theme_color_override(&"font_color", _band.ink())
 
 
 # For a popup that holds nothing to lose: a click outside the panel closes it too.

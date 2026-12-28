@@ -85,6 +85,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
 	{"name": "lobby_settings", "stage": _STAGE_LOBBY, "open": "_open_lobby_settings"},
 	{"name": "lobby_clubs", "stage": _STAGE_LOBBY, "open": "_open_lobby_clubs"},
+	{"name": "lobby_team_options", "stage": _STAGE_LOBBY, "open": "_open_lobby_team_options"},
 	# A tournament lobby opens on its bracket; these run in bracket order, each
 	# playing the tournament on from where the last left it.
 	{"name": "tournament_draw", "stage": _STAGE_TOURNAMENT, "open": "_open_nothing"},
@@ -514,6 +515,17 @@ func _open_lobby_clubs() -> void:
 	var home: LobbyRosterColumn = _find(get_tree().current_scene, LobbyRosterColumn) \
 			as LobbyRosterColumn
 	home.club_pressed.emit()
+
+
+# The away club's options, its zone play changed.
+func _open_lobby_team_options() -> void:
+	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
+	(lobby.get("_club_picker") as ClubPickerPopup).close()
+	await _open_full_lobby()
+	((lobby.get("_rosters") as Array)[1] as LobbyRosterColumn).options_pressed.emit()
+	var tactics: TacticsPanel = _find(lobby, TacticsPanel) as TacticsPanel
+	var strip: PickStrip = (tactics.get("_strips") as Dictionary)["defensive_zone"] as PickStrip
+	strip.segment(AITeamTactics.DZone.BOX_PLUS_ONE).pressed.emit()
 
 
 # Stat lines for the game-over shot's stars, by side: away's three goals, home's
