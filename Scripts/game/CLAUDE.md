@@ -68,24 +68,30 @@ Playtester builds ship via GitHub Releases (`latest` tag). `deploy.yml` computes
 ## A tournament is a session over ordinary matches
 
 `GameManager.tournament` (`TournamentCoordinator`) holds the bracket a session
-is playing (`active`, null outside one) and its one save, a section of the
+is playing (`active`, null outside one) and its save, a section of the
 preferences file. Nothing in a match knows a tournament exists: the lobby's
 `LobbyTournamentMode` writes the bracket's two clubs and its latched settings
 into the game-start config, and the host hands the final score back at
 `GAME_OVER`. Design and what is not built yet: `docs/tournament-plan.md`.
 
+- **A season is the same session with a table in front.** `season` is set beside
+  `active`, which is then the season's own cup: it has the club, the settings and
+  the tactics from the first game, and an empty field until the table fills it.
+  Read `season` before treating `active` as a bracket. The two modes have a save
+  each. Design: `docs/season-plan.md`.
 - **`active` ends with the session.** `NetworkManager.reset()` emits
   `session_reset`, and that ends it, so any match played while `active` is set
   was started from a tournament's lobby. Start a tournament AFTER the reset
-  (`SideMenu._enter_offline_lobby`, then `begin_new` / `resume`), never before.
+  (`SideMenu._enter_offline_lobby`, then `begin_new` / `resume`, or a season's pair), never before.
 - **One start, one result.** `record_result` takes a score only for a game the
   lobby began with `begin_match()`. A game that never reaches `GAME_OVER` stays
   unplayed and is played again.
-- **Home is side 0.** The better seed takes it, so the player's club changes
+- **Home is side 0.** The better seed takes it (a season's schedule says, before
+  the playoffs), so the player's club changes
   sides between games; the lobby re-seats the humans and carries the club's bot
   teammates across (`roster_side` is the side they currently hold).
 - **The host owns it; a client mirrors it.** `sync_tournament` carries the
-  whole bracket to a joiner (ahead of the lobby roster, so the client's lobby
+  whole bracket or season to a joiner (ahead of the lobby roster, so the client's lobby
   opens knowing) and to everyone on each change. A client's copy is never
   stored and never recorded into.
 - **Humans sit only on the player's side**, in the lobby and mid-match

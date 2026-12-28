@@ -334,8 +334,6 @@ playtest before the next begins.
 
 - **Human opponents.** Two human sides in one bracket need the bracket to span
   sessions, which is a different feature.
-- **A season** (a schedule, standings, then playoffs). `TournamentState` is the
-  playoff half of one; a season would add a schedule and a table in front of it.
 - **Clubs of different strength.** Decided against for now (seeding is
   cosmetic); the systems a club plays can differ (`docs/team-tactics-plan.md`),
   its bots' skill does not. The route, if it is wanted later, is a skill profile per side in

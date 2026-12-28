@@ -26,6 +26,8 @@ const LOBBY_OP_TIMEOUT: float = 12.0
 # Lobby metadata: the round (TournamentRules' index) a tournament lobby is
 # playing, empty for any other lobby.
 const LOBBY_KEY_TOURNAMENT_ROUND: String = "tournament_round"
+# The same for a season's lobby (SeasonCopy.browser_tag).
+const LOBBY_KEY_SEASON: String = "season"
 
 # ── Availability ────────────────────────────────────────────────────────────
 var is_available: bool = false   # true iff Steam initialised successfully
@@ -308,6 +310,7 @@ func _on_lobby_match_list(lobbies: Array) -> void:
 			"members": Steam.getNumLobbyMembers(id),
 			"max": Steam.getLobbyMemberLimit(id),
 			"tournament_round": Steam.getLobbyData(id, LOBBY_KEY_TOURNAMENT_ROUND),
+			"season": Steam.getLobbyData(id, LOBBY_KEY_SEASON),
 		})
 	lobby_list_received.emit(results)
 

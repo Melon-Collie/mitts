@@ -660,3 +660,7 @@ here whenever you bump, in the same format.
 #      notify_team_options is new: what the host set for each side in the lobby
 #      (TeamOptions). Mixed builds must be refused. Replay FORMAT_VERSION unchanged: the header's
 #      "goalies" is optional.
+# v121: sync_tournament can carry a season (SeasonState.to_dict) in place of a
+#      tournament. A v120 client would read it as no tournament and offer seats
+#      and votes the host refuses. No RPC changed; mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.

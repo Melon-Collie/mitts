@@ -463,12 +463,16 @@ var _net_session_reporter: NetworkSessionReporter = null
 # rematch reset (each game posts its own row).
 var _net_session_reported: bool = false
 var _trophies: TrophyService = null
-# The tournament this session is playing, if any, and its save. The lobby and
-# the menus read it; a tournament game is otherwise an ordinary match.
+# The tournament or season this session is playing, if any, and their saves. The
+# lobby and the menus read it; its games are otherwise ordinary matches.
 var tournament: TournamentCoordinator = TournamentCoordinator.new(
 		func() -> Variant: return PlayerPrefs.tournament_save,
 		func(save: Dictionary) -> void:
 			PlayerPrefs.tournament_save = save
+			PlayerPrefs.save(),
+		func() -> Variant: return PlayerPrefs.season_save,
+		func(save: Dictionary) -> void:
+			PlayerPrefs.season_save = save
 			PlayerPrefs.save())
 var _stat_recorder: SteamStatRecorder = null
 # Streams broadcast frames and events to user://replays/<game_id>.mreplay on a
@@ -5422,7 +5426,7 @@ func _on_game_over() -> void:
 	if NetworkManager.is_host:
 		if _penalties != null:
 			_penalties.end_game(_state_machine.period_duration, _state_machine.team_size)
-		# Side 0 is the bracket's home club. A no-op outside a tournament game.
+		# Side 0 is the game's home club. A no-op outside a tournament or season.
 		tournament.record_result(_state_machine.scores[0], _state_machine.scores[1],
 				_state_machine.is_overtime())
 		# The host's own counters ARE the authority — nothing is in flight, so its
@@ -6098,16 +6102,16 @@ func refresh_freeplay_goalie_difficulty() -> void:
 		gc.apply_skill_profile(goalie_skill_profile)
 
 
-# Host: the bracket, or the empty dictionary outside a tournament, to every
+# Host: the tournament or season, or the empty dictionary outside one, to every
 # client. Runs on every change, a session ending included.
 func _broadcast_tournament() -> void:
 	if NetworkManager.is_host:
-		NetworkManager.send_tournament_to_all(_tournament_wire())
+		NetworkManager.send_tournament_to_all(tournament.to_wire())
 
 
 func _send_tournament_to(peer_id: int) -> void:
 	if NetworkManager.is_host:
-		NetworkManager.send_tournament_to(peer_id, _tournament_wire())
+		NetworkManager.send_tournament_to(peer_id, tournament.to_wire())
 
 
 # The Game Puck for a cup goes to whoever skated in the final: a spectator has
@@ -6116,10 +6120,6 @@ func _on_cup_won() -> void:
 	if _trophies != null and _achievements_active() \
 			and _registry != null and _registry.get_local() != null:
 		_trophies.on_cup_won()
-
-
-func _tournament_wire() -> Dictionary:
-	return tournament.active.to_dict() if tournament.is_active() else {}
 
 
 func _on_tournament_synced(data: Dictionary) -> void:

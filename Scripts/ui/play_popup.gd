@@ -11,16 +11,19 @@ extends MenuModal
 signal start_pressed
 # Emitted with the Steam lobby id of the game the player chose to join.
 signal join_pressed(lobby_id: int)
-# The saved tournament's next game, and the setup for a new one.
+# The saved tournament's or season's next game, and the setup for a new one.
 signal tournament_continue_pressed
 signal tournament_new_pressed
+signal season_continue_pressed
+signal season_new_pressed
 
-const _WIDTH: float = 1000.0
+const _WIDTH: float = 1400.0
 const _LIST_HEIGHT: float = 252.0
 # With no Steam there is only a line saying so.
 const _NO_LIST_HEIGHT: float = 56.0
-const _CUP_PX: float = 128.0
-const _CUP_IN_PX: float = 26.0
+const _EMBLEM_PX: float = 128.0
+const _EMBLEM_IN_PX: float = 26.0
+const _LEAGUE_GAP_PX: int = 6
 
 var _start_btn: PlayTile = null
 var _list_area: Control = null
@@ -28,9 +31,8 @@ var _list_box: MenuPlateList = null
 var _status_label: Label = null
 var _refresh_btn: Button = null
 var _steam_label: Label = null
-var _tournament_tile: PlayTile = null
-var _tournament_new_btn: Button = null
-var _tournament_in_progress: bool = false
+var _tournament_run: PlayRunTile = null
+var _season_run: PlayRunTile = null
 
 
 func _init() -> void:
@@ -50,20 +52,25 @@ func _init() -> void:
 		close()
 		start_pressed.emit())
 	tiles.add_child(_start_btn)
-	var tournament := VBoxContainer.new()
-	tournament.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tournament.add_theme_constant_override(&"separation", 8)
-	tiles.add_child(tournament)
-	_tournament_tile = PlayTile.new(tr(&"TOURNAMENT_TITLE"))
-	_tournament_tile.pressed.connect(_on_tournament_pressed)
-	tournament.add_child(_tournament_tile)
-	_tournament_new_btn = _small_button(tr(&"TOURNAMENT_NEW"))
-	_tournament_new_btn.pressed.connect(func() -> void:
-		close()
-		tournament_new_pressed.emit())
-	tournament.add_child(_tournament_new_btn)
+	_season_run = _add_run(tiles, tr(&"SEASON_TITLE"), tr(&"SEASON_NEW"),
+			season_continue_pressed, season_new_pressed)
+	_tournament_run = _add_run(tiles, tr(&"TOURNAMENT_TITLE"), tr(&"TOURNAMENT_NEW"),
+			tournament_continue_pressed, tournament_new_pressed)
 
 	_build_browser()
+
+
+func _add_run(tiles: HBoxContainer, title: String, new_text: String, continues: Signal,
+		starts: Signal) -> PlayRunTile:
+	var run := PlayRunTile.new(title, new_text)
+	run.continue_pressed.connect(func() -> void:
+		close()
+		continues.emit())
+	run.new_pressed.connect(func() -> void:
+		close()
+		starts.emit())
+	tiles.add_child(run)
+	return run
 
 
 func _ready() -> void:
@@ -71,7 +78,7 @@ func _ready() -> void:
 
 
 func open(background: Control) -> void:
-	_refresh_tournament()
+	_refresh_runs()
 	_list_box.clear()
 	_show_browser(SteamManager.is_available)
 	if SteamManager.is_available:
@@ -96,7 +103,7 @@ func _build_browser() -> void:
 	_steam_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_steam_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(_steam_label)
-	_refresh_btn = _small_button(tr(&"PLAY_REFRESH"))
+	_refresh_btn = small_button(tr(&"PLAY_REFRESH"))
 	_refresh_btn.pressed.connect(_refresh_lobbies)
 	header.add_child(_refresh_btn)
 
@@ -122,48 +129,37 @@ func _show_browser(on_steam: bool) -> void:
 	_list_area.custom_minimum_size.y = _LIST_HEIGHT if on_steam else _NO_LIST_HEIGHT
 
 
-# Continues the saved tournament when one is in progress and sets up a new one
-# otherwise; the note says where the save stands.
-func _refresh_tournament() -> void:
-	var saved: TournamentState = GameManager.tournament.saved()
-	_tournament_in_progress = saved != null \
-			and TournamentRules.status(saved) == TournamentRules.Status.IN_PROGRESS
-	_tournament_new_btn.visible = _tournament_in_progress
-	var line: String = tr(&"PLAY_TOURNAMENT_NOTE") if saved == null \
-			else TournamentCopy.status_line(saved)
-	_tournament_tile.set_line(tr(&"TOURNAMENT_CONTINUE") % line if _tournament_in_progress else line)
-	_dress_tournament(saved)
-
-
-# In the colors of the club still playing for the cup, or behind the cup itself:
-# gold when the last one was won.
-func _dress_tournament(saved: TournamentState) -> void:
-	if _tournament_in_progress:
-		var band := ClubBanner.new(_BAND_CREST_PX, _BAND_STRIPE_PX, 1.0)
-		band.set_club(saved.player_club)
-		_tournament_tile.set_ground(band, band.ink())
-		return
-	var ground := ColorRect.new()
-	ground.color = MenuStyle.SURFACE_ELEV
-	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cup := CupEmblem.new(_CUP_PX)
-	cup.set_won(saved != null
-			and TournamentRules.status(saved) == TournamentRules.Status.CHAMPION)
-	cup.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	cup.offset_left = -_CUP_IN_PX - _CUP_PX
-	cup.offset_right = -_CUP_IN_PX
-	cup.offset_top = -_CUP_PX * 0.5
-	cup.offset_bottom = _CUP_PX * 0.5
-	ground.add_child(cup)
-	_tournament_tile.set_ground(ground, MenuStyle.TEXT_TITLE)
-
-
-func _on_tournament_pressed() -> void:
-	close()
-	if _tournament_in_progress:
-		tournament_continue_pressed.emit()
+# Each tile continues what is under way and sets up a new one otherwise; its line
+# says where the save stands.
+func _refresh_runs() -> void:
+	var cup: TournamentState = GameManager.tournament.saved()
+	if cup != null and TournamentRules.status(cup) == TournamentRules.Status.IN_PROGRESS:
+		_tournament_run.show_under_way(TournamentCopy.status_line(cup), cup.player_club)
 	else:
-		tournament_new_pressed.emit()
+		# Gold when the last one was won.
+		var emblem := CupEmblem.new(_EMBLEM_PX)
+		emblem.set_won(cup != null
+				and TournamentRules.status(cup) == TournamentRules.Status.CHAMPION)
+		_tournament_run.show_idle(tr(&"PLAY_TOURNAMENT_NOTE") if cup == null
+				else TournamentCopy.status_line(cup), emblem, _EMBLEM_PX, _EMBLEM_IN_PX)
+	var season: SeasonState = GameManager.tournament.saved_season()
+	if season != null and not SeasonRules.is_over(season):
+		_season_run.show_under_way(SeasonCopy.status_line(season), season.cup.player_club)
+	else:
+		_season_run.show_idle(tr(&"PLAY_SEASON_NOTE") if season == null
+				else SeasonCopy.status_line(season), _league_emblem(), _EMBLEM_PX, _EMBLEM_IN_PX)
+
+
+# A few of the clubs, two by two.
+static func _league_emblem() -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override(&"h_separation", _LEAGUE_GAP_PX)
+	grid.add_theme_constant_override(&"v_separation", _LEAGUE_GAP_PX)
+	for club: int in TeamColorRegistry.get_all_slots().slice(0, 4):
+		grid.add_child(ClubCrest.new((_EMBLEM_PX - _LEAGUE_GAP_PX) * 0.5, club))
+	return grid
 
 
 func _refresh_lobbies() -> void:
@@ -191,6 +187,9 @@ func _lobby_plate(lobby: Dictionary) -> MenuPlate:
 	if round_tag.is_valid_int():
 		note = "%s   %s" % [tr(&"TOURNAMENT_LOBBY_TITLE")
 				% TournamentCopy.round_name(round_tag.to_int()), note]
+	var season_note: String = SeasonCopy.browser_note(lobby.get("season", ""))
+	if not season_note.is_empty():
+		note = "%s   %s" % [season_note, note]
 	var plate := MenuPlate.new("", lobby_name, "", note)
 	var lobby_id: int = int(lobby.get("lobby_id", 0))
 	plate.pressed.connect(func() -> void:
@@ -203,7 +202,7 @@ func _set_status(text: String) -> void:
 	_status_label.text = text
 
 
-static func _small_button(text: String) -> Button:
+static func small_button(text: String) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.add_theme_font_override(&"font", MenuStyle.NAME_FONT)

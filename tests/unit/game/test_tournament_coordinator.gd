@@ -6,13 +6,16 @@ extends GutTest
 
 const _ALL_CLUBS: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 const _PLAYER_CLUB: int = 4
+const _LENGTH: int = 6  # games in a season
 
 var _stored: Variant = null
+var _stored_season: Variant = null
 var _store_count: int = 0
 
 
 func before_each() -> void:
 	_stored = null
+	_stored_season = null
 	_store_count = 0
 
 
@@ -21,7 +24,9 @@ func _coordinator() -> TournamentCoordinator:
 			func() -> Variant: return _stored,
 			func(save: Dictionary) -> void:
 				_stored = save
-				_store_count += 1)
+				_store_count += 1,
+			func() -> Variant: return _stored_season,
+			func(save: Dictionary) -> void: _stored_season = save)
 
 
 func _draft() -> TournamentState:
@@ -283,3 +288,98 @@ func test_changed_fires_when_a_result_lands() -> void:
 	watch_signals(coordinator)
 	assert_true(_play(coordinator, true))
 	assert_signal_emitted(coordinator, "changed")
+
+
+# ── A season ─────────────────────────────────────────────────────────────────
+
+func _season_started() -> TournamentCoordinator:
+	var coordinator: TournamentCoordinator = _coordinator()
+	assert_true(coordinator.begin_new_season(_draft(), _LENGTH, 9, _ALL_CLUBS))
+	return coordinator
+
+
+func _play_season_game(coordinator: TournamentCoordinator, player_wins: bool) -> void:
+	assert_true(coordinator.begin_match())
+	var home: int = SeasonRules.home_club(coordinator.season,
+			SeasonRules.player_game(coordinator.season))
+	if (home == _PLAYER_CLUB) == player_wins:
+		assert_true(coordinator.record_result(9, 0, false))
+	else:
+		assert_true(coordinator.record_result(0, 9, false))
+
+
+func test_a_new_season_leaves_the_saved_tournament_alone() -> void:
+	var coordinator: TournamentCoordinator = _started()
+	var cup: Dictionary = _stored
+	coordinator.end_session()
+	assert_true(coordinator.begin_new_season(_draft(), _LENGTH, 9, _ALL_CLUBS))
+	assert_eq(_stored, cup)
+	assert_not_null(coordinator.saved_season())
+	assert_eq(coordinator.active.bot_difficulty, BotSkillProfile.Difficulty.HARD)
+	coordinator.end_session()
+	assert_null(coordinator.season)
+	assert_true(coordinator.resume())
+	assert_null(coordinator.season, "a tournament resumed is not a season")
+
+
+func test_one_start_records_one_season_game() -> void:
+	var coordinator: TournamentCoordinator = _season_started()
+	assert_false(coordinator.record_result(2, 1, false), "nothing was started")
+	_play_season_game(coordinator, true)
+	assert_false(coordinator.record_result(2, 1, false))
+	assert_eq(SeasonRules.rounds_played(coordinator.season), 1)
+	assert_eq(_stored_season, coordinator.season.to_dict())
+
+
+func test_a_season_resumes_where_it_was_left() -> void:
+	var coordinator: TournamentCoordinator = _season_started()
+	_play_season_game(coordinator, true)
+	coordinator.set_tactics({"kept": true})
+	coordinator.end_session()
+	assert_true(coordinator.resume_season())
+	assert_eq(SeasonRules.rounds_played(coordinator.season), 1)
+	assert_false(coordinator.active.tactics.is_empty(), "its tactics last the season")
+
+
+func test_a_season_is_played_through_its_playoffs_to_the_cup() -> void:
+	var coordinator: TournamentCoordinator = _season_started()
+	watch_signals(coordinator)
+	for _i: int in _LENGTH:
+		_play_season_game(coordinator, true)
+	assert_eq(SeasonRules.status(coordinator.season), SeasonRules.Status.PLAYOFFS)
+	assert_signal_not_emitted(coordinator, "cup_won")
+	for _i: int in TournamentRules.ROUND_COUNT:
+		assert_true(coordinator.begin_match())
+		assert_true(_play(coordinator, true))
+	assert_signal_emit_count(coordinator, "cup_won", 1)
+	assert_eq(SeasonRules.status(coordinator.saved_season()), SeasonRules.Status.CHAMPION)
+	assert_false(coordinator.begin_match())
+	coordinator.end_session()
+	assert_false(coordinator.resume_season(), "it is over")
+
+
+func test_a_season_that_misses_the_playoffs_has_no_game_left() -> void:
+	var coordinator: TournamentCoordinator = _season_started()
+	for _i: int in _LENGTH:
+		_play_season_game(coordinator, false)
+	assert_eq(SeasonRules.status(coordinator.season), SeasonRules.Status.MISSED)
+	assert_false(coordinator.begin_match())
+
+
+func test_a_client_mirrors_a_season_and_its_cup() -> void:
+	var host: TournamentCoordinator = _season_started()
+	var client := TournamentCoordinator.new(Callable(), Callable(), Callable(), Callable())
+	watch_signals(client)
+	for _i: int in _LENGTH:
+		_play_season_game(host, true)
+		client.adopt_remote(host.to_wire())
+		assert_eq(client.season.to_dict(), host.season.to_dict())
+	for _i: int in TournamentRules.ROUND_COUNT:
+		assert_true(host.begin_match())
+		assert_true(_play(host, true))
+		client.adopt_remote(host.to_wire())
+	assert_signal_emit_count(client, "cup_won", 1)
+	host.end_session()
+	client.adopt_remote(host.to_wire())
+	assert_null(client.season)
+	assert_false(client.is_active())

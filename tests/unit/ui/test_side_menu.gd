@@ -64,7 +64,7 @@ func test_the_panel_ends_its_slide_at_the_edge() -> void:
 func test_escape_closes_each_popup_before_the_menu() -> void:
 	for handler: String in ["_on_play_pressed", "_on_tutorial_pressed", "_on_drills_pressed",
 			"_on_career_pressed", "_on_options_pressed",
-			"_on_exit_pressed", "_on_tournament_new_pressed"]:
+			"_on_exit_pressed", "_on_tournament_new_pressed", "_on_season_new_pressed"]:
 		_menu.call(handler)
 		assert_true(_is_walled(), "%s leaves the rows reachable" % handler)
 		_press_escape()
@@ -146,16 +146,18 @@ func test_one_plate_is_lit_at_a_time() -> void:
 
 
 func test_a_cup_under_way_puts_its_club_on_the_play_tile() -> void:
-	var popup := PlayPopup.new()
-	add_child_autofree(popup)
-	var cup := TournamentState.new()
-	cup.player_club = 7
-	popup.set("_tournament_in_progress", true)
-	popup.call("_dress_tournament", cup)
-	assert_not_null(_ground(popup) as ClubBanner)
-	popup.set("_tournament_in_progress", false)
-	popup.call("_dress_tournament", null)
-	assert_null(_ground(popup) as ClubBanner)
+	var run := PlayRunTile.new("Cup", "New Cup")
+	add_child_autofree(run)
+	watch_signals(run)
+	run.show_under_way("Final", 7)
+	assert_not_null(_ground(run) as ClubBanner)
+	run.tile.pressed.emit()
+	assert_signal_emit_count(run, "continue_pressed", 1)
+	run.show_idle("None yet", Control.new(), 100.0, 10.0)
+	assert_null(_ground(run) as ClubBanner)
+	run.tile.pressed.emit()
+	assert_signal_emit_count(run, "continue_pressed", 1)
+	assert_signal_emit_count(run, "new_pressed", 1)
 
 
 func test_the_play_tiles_ice_has_the_rinks_colors() -> void:
@@ -190,6 +192,5 @@ func test_escape_undoes_a_display_change() -> void:
 	assert_true(dialog.is_queued_for_deletion())
 
 
-func _ground(popup: PlayPopup) -> Control:
-	return ((popup.get("_tournament_tile") as PlayTile).get("_holder") as Control) \
-			.get_child(0) as Control
+func _ground(run: PlayRunTile) -> Control:
+	return (run.tile.get("_holder") as Control).get_child(0) as Control

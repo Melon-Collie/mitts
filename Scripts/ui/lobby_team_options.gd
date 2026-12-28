@@ -4,7 +4,7 @@ extends Node
 # Each side's options (TeamOptions) in the lobby: who may change them, how long a
 # change lasts, and the popup they are changed in. The host's are the match's;
 # guests see them. In a tournament the host changes its own club's, which hold
-# for the rest of the cup.
+# for the rest of the cup or the season.
 
 # The host changed something, or a guest was told it had.
 signal changed
@@ -65,7 +65,7 @@ func _show(team_id: int) -> void:
 	var note: String = _why_not(team_id)
 	var may_edit: bool = note.is_empty()
 	if may_edit:
-		note = tr(&"TEAM_OPTIONS_LAST_CUP") if _tournament != null else tr(&"TEAM_OPTIONS_LAST_LOBBY")
+		note = _tournament.options_note() if _tournament != null else tr(&"TEAM_OPTIONS_LAST_LOBBY")
 	_popup.show_options(_options[team_id], TournamentCopy.club_name(_options[team_id].club),
 			may_edit, note)
 

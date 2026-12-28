@@ -4,6 +4,9 @@ extends RefCounted
 ## was created, and the score of every game played. Who advanced, the current
 ## round and the champion are read off the results by TournamentRules and never
 ## stored. `to_dict` is both the save format and the wire format.
+##
+## A season holds one as its playoffs, whose field is empty until the regular
+## season has filled it.
 
 const VERSION: int = 1
 const CLUB_COUNT: int = 8
@@ -102,7 +105,7 @@ static func from_variant(value: Variant) -> TournamentState:
 		return null
 	var clubs: Variant = raw.get("clubs_by_seed")
 	var results: Variant = raw.get("results")
-	if not clubs is Array or (clubs as Array).size() != CLUB_COUNT:
+	if not clubs is Array or (clubs as Array).size() not in [0, CLUB_COUNT]:
 		return null
 	if not results is Array or (results as Array).size() != GAME_COUNT:
 		return null
