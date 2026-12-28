@@ -11,6 +11,9 @@ class_name AIRoleNeutralZone
 #     layer up from it; once the carrier is past him, back through the middle
 #     (AIRoleTrack's mid recovery).
 #   BACK_WEAK (5v5) — our line's weak lane: picks up the man AIRushSort gives it.
+#   NZ_WALL_L / NZ_WALL_R (5v5) — the outside men of the 1-2-2's and the
+#     1-3-1's layer (AINeutralZoneShape), NZ_MID's job in their own lanes. The
+#     1-3-1's NZ_MID is a defenseman.
 #
 # BACK_STRONG and BACK_MID are AIRoleRushD's: the man who stands the carrier up
 # and the man who holds the middle behind him — unless BACK_MID owns the carrier
@@ -38,7 +41,11 @@ static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 		AIRoleSlots.Slot.NZ_F1:
 			return _decide_f1(ctx)
 		AIRoleSlots.Slot.NZ_MID:
-			return _decide_mid(ctx)
+			return _decide_layer(ctx, NAN)
+		AIRoleSlots.Slot.NZ_WALL_L:
+			return _decide_layer(ctx, -1.0)
+		AIRoleSlots.Slot.NZ_WALL_R:
+			return _decide_layer(ctx, 1.0)
 		_:
 			return decide_back_lane(ctx, -ctx.strong_x)
 
@@ -125,9 +132,20 @@ static func mid_x(puck_x: float) -> float:
 	return clampf(puck_x * NZ_MID_PUCK_SHADE, -NZ_MID_HALF_WIDTH_M, NZ_MID_HALF_WIDTH_M)
 
 
-# ── NZ_MID: the middle of the neutral zone, then back through it ─────────────
+# How far weak of centre BACK_MID's post is: the pair splits the line while a
+# shape with no third man on it stands.
+static func back_mid_weak_x(ctx: RoleContext) -> float:
+	if ctx.team_size < 5:
+		return 0.0
+	if ctx.team_brain != null and ctx.team_brain.nz_shape_stands():
+		return AINeutralZoneShape.back_mid_weak_x(ctx.team_brain.tactics())
+	return BACK_MID_SHADE_M
 
-static func _decide_mid(ctx: RoleContext) -> RoleDecision:
+
+# ── The layer: the neutral zone ahead of our line, then back through it ──────
+
+# NZ_MID's lane, or with `side` (±1) an outside man's.
+static func _decide_layer(ctx: RoleContext, side: float) -> RoleDecision:
 	var ap: AICarrierApproach = ctx.scratch_carrier_approach
 	if not AIDefensiveVerbs.read_carrier_approach(ctx, ap):
 		return AIRoleTrack.decide(ctx, AIRoleSlots.Slot.NZ_MID)
@@ -140,7 +158,11 @@ static func _decide_mid(ctx: RoleContext) -> RoleDecision:
 	var depth: float = clampf(carrier_depth - gap, line_depth_m() + NZ_MID_LAYER_M,
 			GameRules.GOAL_LINE_Z)
 	var d := RoleDecision.new()
-	var post := Vector3(mid_x(ap.carrier_pos.x), 0.0,
+	var x: float = mid_x(ap.carrier_pos.x)
+	if not is_nan(side):
+		x = AINeutralZoneShape.wall_x(ctx.team_brain.tactics() if ctx.team_brain != null
+				else AITeamTactics.standard, side, ctx.strong_x)
+	var post := Vector3(x, 0.0,
 			ctx.own_goal_dir * (GameRules.GOAL_LINE_Z - depth))
 	# A man the back line has no body for, already going behind this layer.
 	var pickup: float = AIRoleTrack.mid_pickup_depth_m()

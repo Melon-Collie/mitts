@@ -48,6 +48,7 @@ func begin(mode: String, seconds: float, difficulty: int, shape: bool) -> void:
 	_mode = mode
 	AIPowerPlayShape.off_for_measurement = not shape
 	await _start_match(difficulty)
+	(load("res://tools/tactics_env.gd") as GDScript).call("apply")
 	GameManager.goal_scored.connect(_on_goal)
 	var tracker: ShotOnGoalTracker = GameManager.get("_shot_tracker")
 	tracker.shot_resolved.connect(_on_shot)

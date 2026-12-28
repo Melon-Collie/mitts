@@ -17,6 +17,10 @@ class_name AIZoneCoverage
 # the brain's hysteretic strong_x sign; lateral positions use u = s·x so
 # the geometry mirrors automatically.
 
+# Which split of the zone a team covers in: the hybrid's five areas, the wedge
+# and one of a team a man down, or the box and one (AITeamTactics.DZone).
+enum Shape { HYBRID, WEDGE, BOX }
+
 # ── The house (researched scoring-chance polygon: posts → dots → circle tops)
 const HOUSE_TOP_DEPTH_M: float = 10.7      # tops of the circles
 
@@ -54,6 +58,20 @@ const W_WEAK_POINT_DEPTH_M: float = 11.0
 # circle tops (the point threat).
 const BREATHE_LOW_DEPTH_M: float = 0.0
 const BREATHE_HIGH_DEPTH_M: float = HOUSE_TOP_DEPTH_M
+# ── The box and one ──────────────────────────────────────────────────────────
+# The box: out to the dots, its base below the dots' hash marks. The one has
+# the low ice outside it.
+const BOX_HALF_WIDTH_M: float = GameRules.END_ZONE_FACEOFF_DOT_X
+const BOX_BASE_DEPTH_M: float = 5.5
+const BOX_BASE_U_M: float = 2.5
+const BOX_BASE_REST_DEPTH_M: float = 2.8
+# The top spreads from the house's top corners to under the points as the puck
+# goes high, and the one drops into the middle when it leaves his ice.
+const BOX_TOP_LOW_U_M: float = 4.0
+const BOX_TOP_LOW_DEPTH_M: float = 8.0
+const BOX_TOP_HIGH_U_M: float = 6.5
+const BOX_TOP_HIGH_DEPTH_M: float = 11.0
+const BOX_ONE_DEPTH_M: float = 5.5
 # When the puck is at the point, the strong winger steps INTO the shot lane —
 # this far up the puck→net line from the puck (block the lane, don't chase
 # the body: the researched winger technique).
@@ -90,13 +108,15 @@ static func depth_of(own_goal_z: float, pos: Vector3) -> float:
 # Which zone role owns PRESSURE on a puck at `puck_pos` — exactly one owner
 # per position, so the area split never double-commits (or zero-commits)
 # on the carrier. Priority: the low battle beats the net-front box beats
-# the slot beats the high halves. `man_down`: the wedge's split instead.
+# the slot beats the high halves. `shape`: whose split it is.
 static func pressure_owner(strong_x: float, own_goal_z: float,
-		puck_pos: Vector3, man_down: bool = false) -> int:
+		puck_pos: Vector3, shape: int = Shape.HYBRID) -> int:
 	var d: float = depth_of(own_goal_z, puck_pos)
 	var u: float = strong_x * puck_pos.x
-	if man_down:
+	if shape == Shape.WEDGE:
 		return _wedge_owner(d, u, puck_pos.x)
+	if shape == Shape.BOX:
+		return _box_owner(d, u, puck_pos.x)
 	# The box starts AT the goal line: behind the net is the battle D's ice.
 	if d >= 0.0 and d < NET_FRONT_DEPTH_M \
 			and absf(puck_pos.x) <= NET_FRONT_HALF_WIDTH_M:
@@ -130,7 +150,7 @@ static func pressure_slot(view: TeamStrategyView, strong_x: float, own_goal_z: f
 	if owner != AIRoleSlots.Slot.NONE:
 		return owner
 	return pressure_owner(strong_x, own_goal_z, puck_pos,
-			view != null and view.man_down())
+			view.coverage_shape() if view != null else Shape.HYBRID)
 
 
 # Whether the puck is loose and a teammate of `team_id` other than `peer_id` is
@@ -148,21 +168,21 @@ static func chased_by_another(snapshot: WorldSnapshot, team_id: int, peer_id: in
 # him: none is nearer our net than he is, to take the ice between, nor within a
 # cover envelope of him. `incumbent`: for the defender on him already, who keeps
 # him until a holder is goal-side of him by the release margin, however near
-# one comes from behind. A man down the one's area is left out: it is the
-# perimeter the wedge has given up.
+# one comes from behind. The one's area is left out (the_one): it is the
+# perimeter the men inside have given up.
 static func behind_every_holder(snapshot: WorldSnapshot, slots: Dictionary,
 		strong_x: float, own_goal_z: float, man_pos: Vector3, incumbent: bool,
-		man_down: bool) -> bool:
+		shape: int) -> bool:
 	var goal_side_m: float = _net_distance(own_goal_z, man_pos) \
 			- (AREA_RELEASE_MARGIN_M if incumbent else 0.0)
 	var owned_within_m: float = 0.0 if incumbent else AIRushRead.cover_envelope_m()
 	var in_an_area: bool = false
 	for pid: int in slots:
 		var slot: int = slots[pid]
-		if man_down and slot == AIRoleSlots.Slot.ZONE_W_STRONG:
+		if slot == the_one(shape):
 			continue
 		if not snapshot.skater_states.has(pid) \
-				or not in_area(slot, strong_x, own_goal_z, man_pos, 0.0, man_down):
+				or not in_area(slot, strong_x, own_goal_z, man_pos, 0.0, shape):
 			continue
 		var holder: Vector3 = snapshot.skater_states[pid].position
 		if _net_distance(own_goal_z, holder) < goal_side_m \
@@ -179,14 +199,15 @@ static func behind_every_holder(snapshot: WorldSnapshot, slots: Dictionary,
 # area the puck is in (`slots`: peer → slot) is on him: the area rule stands.
 static func on_carrier(snapshot: WorldSnapshot, team_id: int, team_id_by_peer: Dictionary,
 		strong_x: float, own_goal_z: float, slots: Dictionary, peers: Array,
-		prev_owner: int) -> int:
+		prev_owner: int, shape: int = Shape.HYBRID) -> int:
 	if snapshot == null or snapshot.puck_state == null:
 		return -1
 	var carrier: int = snapshot.puck_state.carrier_peer_id
 	var cs: SkaterNetworkState = snapshot.skater_states.get(carrier)
 	if cs == null or team_id_by_peer.get(carrier, team_id) == team_id:
 		return -1
-	var area_slot: int = pressure_owner(strong_x, own_goal_z, snapshot.puck_state.position)
+	var area_slot: int = pressure_owner(strong_x, own_goal_z, snapshot.puck_state.position,
+			shape)
 	var to_net := Vector2(-cs.position.x, own_goal_z - cs.position.z).normalized()
 	var best_pid: int = -1
 	var best: float = INF
@@ -218,13 +239,15 @@ static func _net_distance(own_goal_z: float, pos: Vector3) -> float:
 # metres (pass AREA_RELEASE_MARGIN_M for the incumbent-man hysteresis).
 # Areas deliberately overlap a little at the seams — a man on a boundary is
 # briefly double-covered while he's passed off, which is the real handshake.
-# `man_down`: the wedge's areas instead.
+# `shape`: whose areas.
 static func in_area(slot: int, strong_x: float, own_goal_z: float,
-		pos: Vector3, margin: float = 0.0, man_down: bool = false) -> bool:
+		pos: Vector3, margin: float = 0.0, shape: int = Shape.HYBRID) -> bool:
 	var d: float = depth_of(own_goal_z, pos)
 	var u: float = strong_x * pos.x
-	if man_down:
+	if shape == Shape.WEDGE:
 		return _in_wedge_area(slot, d, u, pos.x, margin)
+	if shape == Shape.BOX:
+		return _in_box_area(slot, d, u, pos.x, margin)
 	match slot:
 		AIRoleSlots.Slot.ZONE_D_STRONG:
 			# The whole low perimeter — corners, boards, behind the net, on
@@ -252,15 +275,14 @@ static func in_area(slot: int, strong_x: float, own_goal_z: float,
 
 # Whether zone role `slot` may be handed a man at `man_pos` (`margin`: the
 # incumbent's release margin). The puck owner's area is everyone's while he is
-# on the puck, or a man in it is in nobody's — except a man down, where the
-# one's area is the perimeter the wedge has given up, and no wedge man leaves
-# the house for it.
+# on the puck, or a man in it is in nobody's — except the one's (the_one): it is
+# the perimeter the men inside have given up, and none of them leaves the house
+# for it.
 static func may_be_handed(slot: int, on_puck_slot: int, strong_x: float, own_goal_z: float,
-		man_pos: Vector3, margin: float, man_down: bool) -> bool:
-	var one_owns: bool = man_down and on_puck_slot == AIRoleSlots.Slot.ZONE_W_STRONG
-	if not one_owns and in_area(on_puck_slot, strong_x, own_goal_z, man_pos, 0.0, man_down):
+		man_pos: Vector3, margin: float, shape: int) -> bool:
+	if on_puck_slot != the_one(shape) and in_area(on_puck_slot, strong_x, own_goal_z, man_pos, 0.0, shape):
 		return true
-	return in_area(slot, strong_x, own_goal_z, man_pos, margin, man_down)
+	return in_area(slot, strong_x, own_goal_z, man_pos, margin, shape)
 
 
 # The role's breathing rest anchor for the current puck position. Anchors
@@ -268,12 +290,14 @@ static func may_be_handed(slot: int, on_puck_slot: int, strong_x: float, own_goa
 # extended pose (puck at the point) on the puck's depth, so the structure
 # slides continuously instead of teleporting between stances.
 static func anchor_of(slot: int, strong_x: float, own_goal_z: float,
-		puck_pos: Vector3, man_down: bool = false) -> Vector3:
+		puck_pos: Vector3, shape: int = Shape.HYBRID) -> Vector3:
 	var d_p: float = depth_of(own_goal_z, puck_pos)
 	# 0 = fully collapsed (puck at/below the goal line), 1 = fully extended.
 	var t: float = clampf((d_p - BREATHE_LOW_DEPTH_M)
 			/ (BREATHE_HIGH_DEPTH_M - BREATHE_LOW_DEPTH_M), 0.0, 1.0)
-	if man_down:
+	if shape == Shape.BOX:
+		return _box_anchor(slot, strong_x, own_goal_z, puck_pos, t)
+	if shape == Shape.WEDGE:
 		match slot:
 			AIRoleSlots.Slot.ZONE_D_STRONG:
 				return _at(strong_x, own_goal_z, WEDGE_BASE_U_M, WEDGE_BASE_DEPTH_M)
@@ -362,6 +386,70 @@ static func _in_wedge_area(slot: int, d: float, u: float, x: float, margin: floa
 
 
 # World point at lateral u (strong-signed) and depth d in the defended zone.
+# The role that chases the puck round the outside of `shape` while the rest stay
+# in the house; NONE for a shape without one.
+static func the_one(shape: int) -> int:
+	match shape:
+		Shape.WEDGE:
+			return AIRoleSlots.Slot.ZONE_W_STRONG
+		Shape.BOX:
+			return AIRoleSlots.Slot.ZONE_C
+	return AIRoleSlots.Slot.NONE
+
+
+static func _in_box_base(d: float, x: float, margin: float) -> bool:
+	return d >= -margin and d < BOX_BASE_DEPTH_M + margin and absf(x) <= BOX_HALF_WIDTH_M + margin
+
+
+# The one everywhere low outside the box, the base inside it, the top above.
+static func _box_owner(d: float, u: float, x: float) -> int:
+	if _in_box_base(d, x, 0.0):
+		return AIRoleSlots.Slot.ZONE_D_STRONG if u >= 0.0 else AIRoleSlots.Slot.ZONE_D_WEAK
+	if d < BOX_BASE_DEPTH_M or (d < LOW_ZONE_DEPTH_M and absf(x) > BOX_HALF_WIDTH_M):
+		return AIRoleSlots.Slot.ZONE_C
+	return AIRoleSlots.Slot.ZONE_W_STRONG if u >= 0.0 else AIRoleSlots.Slot.ZONE_W_WEAK
+
+
+static func _in_box_area(slot: int, d: float, u: float, x: float, margin: float) -> bool:
+	match slot:
+		AIRoleSlots.Slot.ZONE_D_STRONG:
+			return _in_box_base(d, x, margin) and u >= -margin
+		AIRoleSlots.Slot.ZONE_D_WEAK:
+			return _in_box_base(d, x, margin) and u <= margin
+		AIRoleSlots.Slot.ZONE_C:
+			# His own low ice, and the middle of the box when the puck is not in it.
+			return (d < LOW_ZONE_DEPTH_M + margin and not _in_box_base(d, x, -margin)) \
+					or (d >= NET_FRONT_DEPTH_M - margin and _in_house(d, x, margin))
+		AIRoleSlots.Slot.ZONE_W_STRONG:
+			return d >= BOX_BASE_DEPTH_M - margin and u >= -margin
+		AIRoleSlots.Slot.ZONE_W_WEAK:
+			return d >= BOX_BASE_DEPTH_M - margin and u <= margin
+		_:
+			return false
+
+
+# `t`: 0 with the puck low, 1 with it at the point.
+static func _box_anchor(slot: int, strong_x: float, own_goal_z: float, puck_pos: Vector3,
+		t: float) -> Vector3:
+	var top_u: float = lerpf(BOX_TOP_LOW_U_M, BOX_TOP_HIGH_U_M, t)
+	var top_depth: float = lerpf(BOX_TOP_LOW_DEPTH_M, BOX_TOP_HIGH_DEPTH_M, t)
+	match slot:
+		AIRoleSlots.Slot.ZONE_D_STRONG:
+			return _at(strong_x, own_goal_z, BOX_BASE_U_M, BOX_BASE_REST_DEPTH_M)
+		AIRoleSlots.Slot.ZONE_D_WEAK:
+			return _at(strong_x, own_goal_z, -BOX_BASE_U_M, BOX_BASE_REST_DEPTH_M)
+		AIRoleSlots.Slot.ZONE_C:
+			if pressure_owner(strong_x, own_goal_z, puck_pos, Shape.BOX) == slot:
+				return Vector3(puck_pos.x, 0.0, puck_pos.z)
+			return _at(strong_x, own_goal_z, 0.0, BOX_ONE_DEPTH_M)
+		AIRoleSlots.Slot.ZONE_W_STRONG:
+			return _at(strong_x, own_goal_z, top_u, top_depth)
+		AIRoleSlots.Slot.ZONE_W_WEAK:
+			return _at(strong_x, own_goal_z, -top_u, top_depth)
+		_:
+			return Vector3(0.0, 0.0, own_goal_z)
+
+
 static func _at(strong_x: float, own_goal_z: float, u: float, d: float) -> Vector3:
 	var own_dir: float = signf(own_goal_z)
 	return Vector3(strong_x * u, 0.0, own_dir * (GameRules.GOAL_LINE_Z - d))

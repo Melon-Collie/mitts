@@ -1,0 +1,16 @@
+{
+  "teams": {
+    "Pomegranate": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Blueberry": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Pineapple": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Lemon": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Dragonfruit": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Lime": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Plum": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Watermelon": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Coconut": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Cherry": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Peach": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"},
+    "Blackberry": {"neutral_zone": "1-1-3", "forecheck": "1-2-2", "defensive_zone": "hybrid", "power_play": "1-3-1"}
+  }
+}

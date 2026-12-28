@@ -46,6 +46,9 @@ enum Slot {
 	POINT_WEAK,     # D: weak-side point, holds the line shaded central.
 	# FORECHECK: the 1-2-2 (F1_PRESSURE and F2_NET shared with 3v3).
 	F3_WALL,        # F: support on the near wall — kills the half-wall outlet.
+	# The 2-1-2's two (AITeamTactics.Forecheck), in place of F2_NET and F3_WALL.
+	F2_DEEP,      # F: down low with F1, on the far side's outlet.
+	F3_SLOT,      # F: alone up the middle, behind the two.
 	DP_STRONG,      # D: offensive blue line, strong side, inside the dots.
 	DP_WEAK,        # D: offensive blue line, weak side.
 	# DZONE: hybrid zone with soft-lock (see zone_coverage.gd).
@@ -73,6 +76,9 @@ enum Slot {
 	BACK_STRONG,  # our line's strong side: stands the carrier up at it.
 	BACK_MID,     # our line's middle: the mid-lane drive and the pass across.
 	BACK_WEAK,    # F (5v5): our line's weak lane.
+	# The 1-2-2's and 1-3-1's layer (AINeutralZoneShape), its outside men.
+	NZ_WALL_L,    # F: the -x side of the layer.
+	NZ_WALL_R,    # F: the +x side.
 	# OZONE a man up: the 1-3-1 (AIPowerPlayShape), NET_FRONT its low one.
 	PP_POINT,     # D: the top of it, the middle of their line.
 	PP_FLANK_L,   # the -x half wall, at the top of the circle.
@@ -106,6 +112,8 @@ const _SLOT_INFO: Dictionary = {
 	Slot.POINT_STRONG: ["PointS", false, false],
 	Slot.POINT_WEAK: ["PointW", false, false],
 	Slot.F3_WALL: ["F3Wall", false, false],
+	Slot.F2_DEEP: ["F2Deep", false, false],
+	Slot.F3_SLOT: ["F3Slot", false, false],
 	Slot.DP_STRONG: ["DPointS", false, false],
 	Slot.DP_WEAK: ["DPointW", false, false],
 	Slot.ZONE_D_STRONG: ["ZDS", false, false],
@@ -127,6 +135,8 @@ const _SLOT_INFO: Dictionary = {
 	Slot.BACK_STRONG: ["BackS", true, true],
 	Slot.BACK_MID: ["BackM", true, false],
 	Slot.BACK_WEAK: ["BackW", true, false],
+	Slot.NZ_WALL_L: ["NzWallL", true, false],
+	Slot.NZ_WALL_R: ["NzWallR", true, false],
 	Slot.PP_POINT: ["PpPoint", false, false],
 	Slot.PP_FLANK_L: ["PpFlankL", false, false],
 	Slot.PP_FLANK_R: ["PpFlankR", false, false],

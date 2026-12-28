@@ -62,14 +62,17 @@ func spot(man_pos: Vector3, puck_pos: Vector3, own_goal_z: float) -> Vector3:
 
 # The post of `slot` in the defending `state`, for a body with no man to be on.
 static func post_of(slot: int, state: int, own_goal_z: float, strong_x: float,
-		puck_pos: Vector3, team_size: int, man_down: bool) -> Vector3:
+		puck_pos: Vector3, team_size: int, view: TeamStrategyView) -> Vector3:
 	if state == AIPossessionState.State.DZONE:
 		# A marker with nobody left to mark has the net front.
 		var area: int = slot if AIRoleSlots5.is_zone_slot(slot) \
 				else AIRoleSlots.Slot.ZONE_D_WEAK
-		return AIZoneCoverage.anchor_of(area, strong_x, own_goal_z, puck_pos, man_down)
+		return AIZoneCoverage.anchor_of(area, strong_x, own_goal_z, puck_pos,
+				view.coverage_shape())
 	if team_size >= 5:
-		return AIRoleSlots5.post_of(slot, state, own_goal_z, strong_x, puck_pos)
+		return AIRolePosts5.post_of(slot, state, own_goal_z, strong_x, puck_pos,
+				view.tactics() if not view.man_down() else AITeamTactics.standard,
+				view.nz_shape_stands())
 	match slot:
 		AIRoleSlots.Slot.BACK_STRONG:
 			return AIRoleSlots.back_post(own_goal_z, puck_pos,
@@ -77,7 +80,7 @@ static func post_of(slot: int, state: int, own_goal_z: float, strong_x: float,
 		AIRoleSlots.Slot.BACK_MID:
 			return AIRoleSlots.back_post(own_goal_z, puck_pos, 0.0)
 		AIRoleSlots.Slot.F2_NET:
-			return AIRoleSlots5.post_of(slot, state, own_goal_z, strong_x, puck_pos)
+			return AIRolePosts5.post_of(slot, state, own_goal_z, strong_x, puck_pos)
 		AIRoleSlots.Slot.F3_HIGH:
 			return Vector3(0.0, 0.0, -signf(own_goal_z) * GameRules.BLUE_LINE_Z)
 	return Vector3.INF

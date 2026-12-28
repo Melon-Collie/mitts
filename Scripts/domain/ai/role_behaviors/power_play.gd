@@ -1,6 +1,6 @@
 class_name AIRolePowerPlay
 
-# The 1-3-1's own three jobs (AIPowerPlayShape; NET_FRONT is the finisher's):
+# The power play's own three jobs (AIPowerPlayShape; NET_FRONT is the finisher's):
 # the point man on top, the two flanks and the bumper. Each holds the ice round
 # his post and stands where he is worth most inside it, through the shared
 # station read (AILastManDiscipline.offensive_station_target).
@@ -15,6 +15,11 @@ const FLANK_DEPTHS_M: Array[float] = [6.5, 9.0, 11.5]
 # The bumper's: between the dots, from the hash marks to the slot's top.
 const BUMPER_X_M: Array[float] = [0.0, 2.0, -2.0]
 const BUMPER_DEPTHS_M: Array[float] = [5.5, 7.0, 8.5]
+# The umbrella's: flanks above the circles, and the second low man either side
+# of the net, off the crease from the one screening on it.
+const UMBRELLA_FLANK_DEPTHS_M: Array[float] = [11.0, 12.5, 14.0]
+const UMBRELLA_LOW_X_M: Array[float] = [0.0, 2.5, -2.5]
+const UMBRELLA_LOW_DEPTHS_M: Array[float] = [3.5, 5.0]
 const _WALL_SIDES: Array[float] = [-1.0, 1.0]
 # The low man's pop-out beside the net: outside the near post and just in front
 # of their goal line, a short pass down the wall from the flank.
@@ -30,16 +35,24 @@ const FLANK_CARRY_MAX_DEPTH_M: float = 13.0
 
 
 static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
+	var umbrella: bool = _system(ctx) == AITeamTactics.PowerPlay.UMBRELLA
+	var flank_depths: Array[float] = UMBRELLA_FLANK_DEPTHS_M if umbrella else FLANK_DEPTHS_M
 	match slot:
 		AIRoleSlots.Slot.PP_POINT:
 			return _decide_point(ctx)
 		AIRoleSlots.Slot.PP_FLANK_L:
-			return _decide_feed_station(ctx, slot, -1.0, FLANK_OUT_M, FLANK_DEPTHS_M, true)
+			return _decide_feed_station(ctx, slot, -1.0, FLANK_OUT_M, flank_depths, true)
 		AIRoleSlots.Slot.PP_FLANK_R:
-			return _decide_feed_station(ctx, slot, 1.0, FLANK_OUT_M, FLANK_DEPTHS_M, true)
+			return _decide_feed_station(ctx, slot, 1.0, FLANK_OUT_M, flank_depths, true)
 		_:
 			return _decide_feed_station(ctx, AIRoleSlots.Slot.PP_BUMPER, 1.0,
-					BUMPER_X_M, BUMPER_DEPTHS_M, false)
+					UMBRELLA_LOW_X_M if umbrella else BUMPER_X_M,
+					UMBRELLA_LOW_DEPTHS_M if umbrella else BUMPER_DEPTHS_M, false)
+
+
+static func _system(ctx: RoleContext) -> int:
+	return ctx.team_brain.tactics().power_play if ctx.team_brain != null \
+			else AITeamTactics.PowerPlay.ONE_THREE_ONE
 
 
 # Where the 1-3-1's low man stands as the low outlet of a teammate carrying on
@@ -125,7 +138,7 @@ static func _decide_point(ctx: RoleContext) -> RoleDecision:
 static func _decide_feed_station(ctx: RoleContext, slot: int, side: float,
 		lateral: Array[float], depths: Array[float], seam_only: bool) -> RoleDecision:
 	var d := RoleDecision.new()
-	var rest: Vector3 = AIPowerPlayShape.post(slot, ctx.own_goal_dir)
+	var rest: Vector3 = AIPowerPlayShape.post(slot, ctx.own_goal_dir, _system(ctx))
 	var carrier_pos: Vector3 = AIRoleReads.resolve_offensive_play_ref(ctx)
 	if not carrier_pos.is_finite():
 		d.target_position = ctx.self_pos

@@ -184,7 +184,7 @@ func test_a_man_up_outside_their_zone_is_the_ordinary_shape() -> void:
 		assert_eq(_slot_of(a, slot), -1)
 
 
-# ── A man down with the puck (_kill_possession_specs) ────────────────────────
+# ── A man down with the puck (AIRolePosts5.kill_possession_specs) ───────────────────────
 
 func _assign_down(ours: Dictionary, carrier_pid: int, state: int,
 		numbers_up: bool = false) -> Dictionary:

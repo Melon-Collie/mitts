@@ -174,12 +174,12 @@ func test_every_defending_role_has_a_post() -> void:
 			elif state == AIPossessionState.State.TRANS_DEFENSE:
 				slots = [AIRoleSlots.Slot.BACK_STRONG, AIRoleSlots.Slot.BACK_MID]
 			elif team_size == 5:
-				slots = AIRoleSlots5._specs_for_state(state, OUR_NET_Z, 1.0,
+				slots = AIRolePosts5.specs_for_state(state, OUR_NET_Z, 1.0,
 						Vector3(5.0, 0.0, -20.0), 0).map(
 						func(spec: AIRoleSlots5.SlotSpec) -> int: return spec.slot)
 			else:
 				slots = [AIRoleSlots.Slot.F2_NET, AIRoleSlots.Slot.F3_HIGH]
 			for slot: int in slots:
 				assert_true(AIDefensiveDuty.post_of(slot, state, OUR_NET_Z, 1.0,
-						Vector3(5.0, 0.0, -20.0), team_size, false).is_finite(),
+						Vector3(5.0, 0.0, -20.0), team_size, TeamStrategyView.new()).is_finite(),
 						"%d in state %d at %d a side" % [slot, state, team_size])

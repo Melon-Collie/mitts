@@ -160,7 +160,7 @@ does not start on its own.
 
 - **5v5 OZONE has three bodies high and central.** It is CARRIER, two points
   on the blue line, NET_FRONT at the crease, and HIGH_SLOT
-  (`role_slots_5v5.gd:_specs_for_state`).
+  (`role_posts_5v5.gd:specs_for_state`).
 - **HIGH_SLOT is scored on the lanes, not the chance.**
   `high_slot.gd:decide` samples a band 8–11 m out and ±3 m across. It scores
   each spot by `lane_clear(feed) × lane_clear(shot)`, the odds the puck gets

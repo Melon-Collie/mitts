@@ -364,6 +364,13 @@ high forward closed at their blue line turned the shape to a forecheck that
 sent F2 to their net front and F3 to their half-wall, both skating up the ice
 past him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
+**The 2-1-2 sends two.** A 5v5 team may play it instead (`AITeamTactics`): F1
+the same, `F2_DEEP` down low on the far side where the reverse goes, and
+`F3_SLOT` alone up the middle, both on the second layer's argmax. F3_SLOT elects
+ahead of F2_DEEP, since two low with nobody behind them is the one way it is
+beaten clean, and covers the strong D's pinch as F3_WALL does
+(`AIRoleForecheck.pinch_filler_slot`).
+
 **The set shape is the 1-1-3** (3v3: the 1-2), **filled from the back.** Our line's
 posts elect first, each with a deadline — the carrier's arrival there less the
 brake margin — so whoever can be set there in time holds it whatever his
@@ -787,6 +794,31 @@ the low jobs had not taken, and the high slot filled the strong point on top of
 both, four high and one low (`tests/slow/ai/test_ozone_spacing.gd`;
 `tests/instruments/ai/test_ozone_spread_sweep.gd` runs more starts).
 
+### A team picks a system for each phase
+
+`AITeamTactics` holds one choice a phase: neutral zone (1-1-3, 1-2-2, 1-3-1),
+forecheck (1-2-2, 2-1-2), our own zone (hybrid, man to man, box and one) and
+power play (1-3-1, umbrella). `TeamTacticsRegistry` reads each club's from
+`data/team_tactics.json`; `TeamBrain.set_tactics` takes it before the puck drops.
+
+- **A phase reads its own choice and no other**, which is what makes every
+  combination a team (`test_team_tactics.gd` seats them all). A read that needs
+  two phases' systems is a sign the job belongs to one of them.
+- **5v5 with nobody short only.** 3v3 has no systems, and a team a man down
+  plays the wedge and the 1-3 whatever it plays at five.
+- **A system is posts first.** They are in `AIRolePosts5`, `AIPowerPlayShape`,
+  `AINeutralZoneShape` and `AIZoneCoverage`'s `Shape`; the election and the
+  defensive arrow both read them there, so neither needs telling.
+
+**The other two set shapes** (`AINeutralZoneShape`). Both put a layer of forwards
+up the ice where the 1-1-3 has its third back man: `NZ_WALL_L` / `NZ_WALL_R`
+ahead of the D pair in the 1-2-2; the same two with a defenseman between them
+(`NZ_MID`) and one D back in the 1-3-1. They stand only while the layer can be
+back on our line ahead of the puck, with nobody caught up the ice and no more of
+theirs behind it than our line has men. Past that the team is in the 1-1-3's
+jobs, which defend the rush for everybody. Never defend a rush from the layer:
+two back against three is the odd-man rush the set shape exists to prevent.
+
 ### A man down, the shape is a wedge and one
 
 A team with fewer skaters on the ice than the other (`TeamBrain.man_down`,
@@ -839,7 +871,7 @@ not price. While the carrier has no break (`RoleContext.numbers_up` false):
   clock) or he has reached the red line. Free short of it he carries: that is
   the clock running. With no clear to make, a pressured carrier plays the
   ordinary compete and a free one keeps it.
-- **Nobody goes with it** (`AIRoleSlots5._kill_possession_specs`): breaking
+- **Nobody goes with it** (`AIRolePosts5.kill_possession_specs`): breaking
   out, the outlets less the stretch man; past our zone a pair on our line
   (`DBACK_L/R`, a forward filling for a D who carries) and the rest SUPPORT
   from behind the puck.
@@ -874,6 +906,9 @@ is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
   (`drop_the_carriers_post`), so a forward carrying up top puts both D on the
   flanks, and a flank who walks the puck up top sends the point man down to the
   flank he left.
+- **The umbrella is the same jobs on other posts**: the flanks up above the
+  circles, level with a pass from the top, and the bumper a second man low at
+  the net.
 - **Short of five, the bumper is given up**: the other four are the width and
   the depth.
 - **The roles are stations** (`AIRolePowerPlay`): the point walks their line
@@ -1021,6 +1056,16 @@ again, and between them it stands.
 - **Behind the net, each D holds a post** (`zone_defense.gd`), and the strong one
   goes after a carrier only with his back turned, or slow enough to be reached
   before he is out the far side; the centre fills the post he left.
+
+**Man to man is the hybrid's high half everywhere** (`AIZoneHybrid.always_man`):
+nobody keeps the net and nobody has ice of his own, behind the net included. The
+carrier always has an owner by name, or the man who had him loses him with the
+pass.
+
+**The box and one** (`AIZoneCoverage.Shape.BOX`) is the areas alone, as the wedge
+is, but for the rule below: the D pair the base, the wingers the top, the centre
+the one on the low perimeter, and no box man leaves the house for a man out
+there (`AIZoneCoverage.the_one`).
 
 **The body on the carrier keeps him.** The area rule names the puck's owner by
 where the puck is, and the bodies are not always where their areas are: off a

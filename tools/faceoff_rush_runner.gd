@@ -23,6 +23,7 @@ func begin_draws(team_size: int, trials: int, first_dot: int, boxed: Array[int],
 	_trace = trace
 	_boxed = boxed
 	await _start_match(team_size, _BOTS_HARD)
+	(load("res://tools/tactics_env.gd") as GDScript).call("apply")
 	var tracker: ShotOnGoalTracker = GameManager.get("_shot_tracker")
 	tracker.shot_resolved.connect(_on_shot)
 	GameManager.goal_scored.connect(_on_goal)

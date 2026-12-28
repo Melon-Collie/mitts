@@ -49,6 +49,7 @@ var _open_on_puck: Dictionary = {}
 func begin(team_size: int, seconds: float, difficulty: int, trace: bool) -> void:
 	_trace = trace
 	await _start_match(team_size, difficulty)
+	(load("res://tools/tactics_env.gd") as GDScript).call("apply")
 	var tracker: ShotOnGoalTracker = GameManager.get("_shot_tracker")
 	tracker.shot_resolved.connect(_on_shot)
 	process_physics_priority = 1_000_000_000
@@ -250,13 +251,13 @@ func _sample_ice(peer: int, role: String, at: Vector3, net: Vector3) -> void:
 	if not AIRoleSlots5.is_zone_slot(slot):
 		return
 	var strong: float = brain.strong_x()
-	var man_down: bool = brain.man_down()
-	if AIZoneCoverage.in_area(slot, strong, net.z, at, AIZoneCoverage.AREA_RELEASE_MARGIN_M, man_down):
+	var shape: int = brain.coverage_shape()
+	if AIZoneCoverage.in_area(slot, strong, net.z, at, AIZoneCoverage.AREA_RELEASE_MARGIN_M, shape):
 		return
 	_add("man_out_%s" % role)
 	var on_puck: int = AIZoneCoverage.pressure_slot(brain, strong, net.z,
 			GameManager.puck.global_position)
-	if AIZoneCoverage.in_area(on_puck, strong, net.z, at, 0.0, man_down):
+	if AIZoneCoverage.in_area(on_puck, strong, net.z, at, 0.0, shape):
 		_add("man_out_by_puck_%s" % role)
 
 

@@ -2064,6 +2064,7 @@ func _spawn_world() -> void:
 		]
 		for brain: TeamBrain in team_brains:
 			brain.rule_set = _state_machine.rule_set
+			brain.set_tactics(TeamTacticsRegistry.for_club(teams[brain.team_id].color_slot))
 		_connect_goal_signals()
 
 

@@ -335,8 +335,9 @@ playtest before the next begins.
   sessions, which is a different feature.
 - **A season** (a schedule, standings, then playoffs). `TournamentState` is the
   playoff half of one; a season would add a schedule and a table in front of it.
-- **Clubs that play differently.** Decided against for now (seeding is
-  cosmetic). The route, if it is wanted later, is a skill profile per side in
+- **Clubs of different strength.** Decided against for now (seeding is
+  cosmetic); the systems a club plays can differ (`docs/team-tactics-plan.md`),
+  its bots' skill does not. The route, if it is wanted later, is a skill profile per side in
   place of the single `GameManager.bot_skill_profile` and
   `goalie_skill_profile`, and a shot model (`AIGoalieModel`) that knows which
   goalie it is shooting at.
