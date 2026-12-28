@@ -20,6 +20,7 @@ var _ghost_banner: HudGhostBanner = null
 var _pause_card: HudPauseCard = null
 var _icing_race: HudIcingRace = null
 var _penalties: HudPenalties = null
+var _ping_wheel: HudPingWheel = null
 var _stat_feed: HudStatFeed = HudStatFeed.new()
 var _votes: HudRematchVotes = HudRematchVotes.new()
 
@@ -81,6 +82,10 @@ func _ready() -> void:
 	_penalties = HudPenalties.new()
 	add_child(_penalties)
 	_penalties.build(_scale_root)
+	_ping_wheel = HudPingWheel.new()
+	_ping_wheel.build(_scale_root)
+	_ping_wheel.opened.connect(GameManager.hold_local_aim.bind(true))
+	_ping_wheel.closed.connect(GameManager.hold_local_aim.bind(false))
 	_build_bug_icon()
 	_prompts = HudPrompts.new()
 	add_child(_prompts)
@@ -251,29 +256,38 @@ func _on_pause_card_menu_requested() -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _call_off_ping() -> void:
+	GameManager.end_smart_ping(SmartPingCoordinator.CALLED_OFF)
+	_ping_wheel.cancel()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var menu_open: bool = _confirm_dialog.visible or _pause_menu.visible or _side_menu.visible
-	# Smart ping: down previews the call, up sends it (SmartPingCoordinator
-	# owns the gating). A menu taking the screen calls a held one off, and the pad's
+	# Smart ping: the wheel times the key and says what its release lands on
+	# (SmartPingCoordinator owns what that says and the gating). A menu taking
+	# the screen calls a held one off, and the pad's
 	# button (rebindable, PlayerPrefs.pad_button) is left to the menu while one
 	# is open: the D-pad navigates it.
 	# Cancel (Escape, pad B) calls a held one off too, and is spent on that: the
 	# release that follows finds nothing to send, and no menu opens.
 	if event.is_action_pressed(&"ui_cancel") and GameManager.is_smart_ping_held():
-		GameManager.end_smart_ping(false)
+		_call_off_ping()
 		get_viewport().set_input_as_handled()
 		return
 	var pad_ping: bool = InputDeviceTracker.is_gamepad_active() \
 			and event is InputEventJoypadButton \
 			and (event as InputEventJoypadButton).button_index == PlayerPrefs.pad_button("smart_ping")
 	if event.is_action_released(&"smart_ping") or (pad_ping and not event.is_pressed()):
-		GameManager.end_smart_ping(not menu_open)
+		if menu_open:
+			_call_off_ping()
+		else:
+			GameManager.end_smart_ping(_ping_wheel.release())
 		if not (pad_ping and menu_open):
 			get_viewport().set_input_as_handled()
 			return
 	elif event.is_action_pressed(&"smart_ping") or (pad_ping and not menu_open):
-		if not menu_open:
-			GameManager.begin_smart_ping()
+		if not menu_open and GameManager.begin_smart_ping():
+			_ping_wheel.press()
 		get_viewport().set_input_as_handled()
 		return
 	# Save the goal clip as a GIF: F (keyboard) or pad X. Consumes the press only

@@ -1156,11 +1156,10 @@ func _state_off_puck(input: InputState, snapshot: WorldSnapshot, self_pos: Vecto
 			_role_decision_cooldown -= _dispatch_armed_span_ticks
 			decision = _cached_role_decision
 		tipping = decision.tips_shot
-		# Smart-ping GO_THERE override: a live location order from a human
-		# teammate replaces the role's move target for its duration. The role
-		# keeps supplying aim / lift / one-timer readiness — only the skating
-		# destination is commandeered (and a check commit is stood down; the
-		# order says go THERE, not through someone).
+		# Smart-ping GET_BACK: called back, his move target is our line's post
+		# until he is there. The role keeps supplying aim / lift / one-timer
+		# readiness — only the skating destination is commandeered (and a check
+		# commit is stood down).
 		if ctx.ping_move_target.is_finite():
 			decision.target_position = _clamp_anchor(ctx.ping_move_target)
 			decision.target_velocity = Vector3.ZERO  # an ordered SPOT, not a man
@@ -1398,6 +1397,7 @@ func _build_role_context(snapshot: WorldSnapshot, self_pos: Vector3,
 		# Live smart-ping directives on this bot (AIPingDirectives).
 		ctx.ping_move_target = _current_strategy.ping_move_target(_peer_id)
 		ctx.ping_shoot_active = _current_strategy.ping_shoot(_peer_id)
+		ctx.ping_dump_active = _current_strategy.ping_dump(_peer_id)
 		ctx.ping_pass_target_peer = _current_strategy.ping_pass_target(_peer_id)
 	else:
 		# RoleContext.new()'s defaults, for no brain (tests).
@@ -1408,6 +1408,7 @@ func _build_role_context(snapshot: WorldSnapshot, self_pos: Vector3,
 		ctx.rush_read = _inert_rush_read
 		ctx.ping_move_target = Vector3.INF
 		ctx.ping_shoot_active = false
+		ctx.ping_dump_active = false
 		ctx.ping_pass_target_peer = -1
 		ctx.team_size = GameRules.DEFAULT_TEAM_SIZE
 		ctx.icing_enforced = false

@@ -67,9 +67,10 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "penalty_box_view_away", "stage": _STAGE_FREE_PLAY, "open": "_show_penalty_box_view", "arg": 1},
 	{"name": "post_game_analytics", "stage": _STAGE_FREE_PLAY, "open": "_open_post_game_analytics"},
 	# Last in their stage: their puppets stay on the ice.
-	{"name": "hud_ping_preview", "stage": _STAGE_FREE_PLAY, "open": "_show_ping_preview"},
+	{"name": "hud_ping_wheel", "stage": _STAGE_FREE_PLAY, "open": "_show_ping_wheel"},
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
-	{"name": "hud_ping_spot", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
+	{"name": "hud_ping_answered", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
+	{"name": "hud_defensive_arrow", "stage": _STAGE_FREE_PLAY, "open": "_show_defensive_arrow"},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
 	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
@@ -1142,20 +1143,42 @@ func _leave_the_box_seat() -> void:
 		_box_seat = null
 
 
-# The ping key held down: the call it would make, before it is sent.
-func _show_ping_preview() -> void:
+# The ping key held down: the wheel of calls.
+func _show_ping_wheel() -> void:
 	_close_side_menu()
 	_leave_the_box_seat()
-	GameManager.begin_smart_ping()
+	var hud: HUD = _find(get_tree().current_scene, HUD) as HUD
+	if hud == null or not GameManager.begin_smart_ping():
+		_fail("free play has no HUD or no cursor to ping with")
+		return
+	hud._ping_wheel.press()
+
+
+# The defensive arrow at three distances from where he belongs, one a bearing.
+func _show_defensive_arrow() -> void:
+	_close_side_menu()
+	_leave_the_box_seat()
+	var me: PlayerRecord = GameManager.get_local_player()
+	if me == null or me.skater == null:
+		_fail("free play has no local skater")
+		return
+	var skater: Skater = me.skater
+	for to_spot: Vector3 in [Vector3(9.0, 0.0, -7.0), Vector3(-4.6, 0.0, -3.6),
+			Vector3(-2.8, 0.0, 2.2)]:
+		var arrow := DefensiveArrow.new()
+		arrow.setup(func() -> Skater: return skater,
+				func() -> Vector3: return skater.global_position + to_spot)
+		get_tree().current_scene.add_child(arrow)
+	await _settle(_SHOT_SETTLE_FRAMES, 1.0)
 
 
 # The player's smart ping as his team's screens draw it, emitted as
 # NetworkManager hands it over so nothing here waits on a cooldown: a call on
-# an opponent, or (`spot`) one on open ice with a bot teammate answering it.
-func _show_ping(spot: bool) -> void:
+# an opponent, with (`answered`) the bot it is for answering it.
+func _show_ping(answered: bool) -> void:
 	_close_side_menu()
 	_leave_the_box_seat()
-	GameManager.end_smart_ping(false)
+	GameManager.end_smart_ping(SmartPingCoordinator.CALLED_OFF)
 	var me: PlayerRecord = GameManager.get_local_player()
 	if me == null or me.skater == null:
 		_fail("free play has no local skater")
@@ -1171,15 +1194,12 @@ func _show_ping(spot: bool) -> void:
 	for node: Node in get_tree().current_scene.get_children():
 		if node is PingMarker:
 			node.queue_free()
-	if spot:
-		NetworkManager.smart_ping_received.emit(me.peer_id, PingRules.Type.GO_THERE,
-				-1, at + Vector3(-1.5, 0.0, -5.0))
+	NetworkManager.smart_ping_received.emit(me.peer_id, PingRules.Type.COVER_HIM,
+			_ping_opponent.peer_id, _ping_teammate.peer_id)
+	if answered:
 		NetworkManager.smart_ping_acknowledged.emit(_ping_teammate.peer_id, me.peer_id)
 		# The answer comes a beat late and pops in: let it land.
 		await _settle(_SHOT_SETTLE_FRAMES, 1.0)
-	else:
-		NetworkManager.smart_ping_received.emit(me.peer_id, PingRules.Type.COVER_HIM,
-				_ping_opponent.peer_id, _ping_opponent.skater.global_position)
 
 
 func _open_post_game_analytics() -> void:

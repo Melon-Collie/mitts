@@ -154,9 +154,15 @@ signal body_check_landed(hitter_peer_id: int, victim_peer_id: int, force: float,
 # own client already played it from its prediction.
 signal board_slam_received(peer_id: int, contact: Vector3, force: float)
 # Smart ping (context-sensitive team message). Fired on every peer (host
-# self-emits) with the sender's resolved ping. `ping_type` is PingRules.Type;
-# `target_peer_id` / `world_pos` meaning depends on it.
-signal smart_ping_received(sender_peer_id: int, ping_type: int, target_peer_id: int, world_pos: Vector3)
+# self-emits) with the sender's resolved ping: `ping_type` is PingRules.Type,
+# `target_peer_id` whom it is about, `addressee_peer_id` the teammate the host
+# finds it is for (either -1 for none).
+signal smart_ping_received(sender_peer_id: int, ping_type: int, target_peer_id: int,
+		addressee_peer_id: int)
+# Host only: a player has sent a ping, not yet told to anyone.
+signal smart_ping_requested(sender_peer_id: int, ping_type: int, target_peer_id: int)
+# The local player's own defensive job, from the host.
+signal defensive_duty_received(duty: AIDefensiveDuty)
 # A bot has taken `pinger_peer_id`'s ping as its order. Fired on every peer.
 signal smart_ping_acknowledged(obeyer_peer_id: int, pinger_peer_id: int)
 signal input_batch_received(peer_id: int, inputs: Array[InputState])
@@ -3460,54 +3466,81 @@ func send_spectator_demoted_to_all(peer_id: int) -> void:
 func notify_spectator_demoted(peer_id: int) -> void:
 	spectator_demoted_received.emit(peer_id)
 
-# ── Smart ping (context-sensitive team message) ──────────────────────────────
-# Vote-shaped relay: a client sends its resolved ping to the host, the host
-# validates (type range + per-peer cooldown) and fans out to ALL peers
-# including the sender, then self-emits — so offline / free play degrades to
-# the local emit (connected_peer_ids() is empty) and bots still obey.
+# ── Smart ping (team message) ────────────────────────────────────────────────
+# A client sends its resolved ping to the host, which validates it (type range +
+# per-peer cooldown) and raises smart_ping_requested; SmartPingCoordinator finds
+# whom it is for and has it broadcast to ALL peers including the sender, with a
+# self-emit — so offline / free play degrades to the local emit
+# (connected_peer_ids() is empty) and bots still obey.
 # Reliable: a ping is a discrete message; a dropped one is a lost order.
-# Display filtering (team-only) and the bot's order are SmartPingCoordinator's.
+# Display filtering (team-only) and the order are SmartPingCoordinator's.
 
 var _last_smart_ping_ms: Dictionary = {}   # peer_id -> Time.get_ticks_msec()
 
 
-func send_smart_ping(ping_type: int, target_peer_id: int, world_pos: Vector3) -> void:
+func send_smart_ping(ping_type: int, target_peer_id: int) -> void:
+	# On a client a mirror of the host's cooldown, so a spammed key doesn't even
+	# hit the wire; the host re-checks against its own clock regardless.
+	if not PingRules.is_valid_type(ping_type) or not _smart_ping_allowed(local_peer_id()):
+		return
 	if is_host:
-		var pid: int = local_peer_id()
-		if not _smart_ping_allowed(pid) or not PingRules.is_valid_type(ping_type):
-			return
-		for remote_id: int in connected_peer_ids():
-			notify_smart_ping.rpc_id(remote_id, pid, ping_type, target_peer_id, world_pos)
-		smart_ping_received.emit(pid, ping_type, target_peer_id, world_pos)
+		smart_ping_requested.emit(local_peer_id(), ping_type, target_peer_id)
 	else:
-		# Client-side cooldown mirror so a spammed key doesn't even hit the wire;
-		# the host re-checks against its own clock regardless.
-		if not _smart_ping_allowed(local_peer_id()):
-			return
-		request_smart_ping.rpc_id(1, ping_type, target_peer_id, world_pos)
+		request_smart_ping.rpc_id(1, ping_type, target_peer_id)
 
 
 @rpc("any_peer", "reliable")
-func request_smart_ping(ping_type: int, target_peer_id: int, world_pos: Vector3) -> void:
+func request_smart_ping(ping_type: int, target_peer_id: int) -> void:
 	if not is_host:
 		return
 	var peer_id: int = multiplayer.get_remote_sender_id()
 	if SimClock.is_held():
 		return
-	if not _smart_ping_allowed(peer_id) or not PingRules.is_valid_type(ping_type):
+	if not PingRules.is_valid_type(ping_type) or not _smart_ping_allowed(peer_id):
+		return
+	smart_ping_requested.emit(peer_id, ping_type, target_peer_id)
+
+
+func broadcast_smart_ping(sender_peer_id: int, ping_type: int, target_peer_id: int,
+		addressee_peer_id: int) -> void:
+	if not is_host:
 		return
 	for remote_id: int in connected_peer_ids():
-		notify_smart_ping.rpc_id(remote_id, peer_id, ping_type, target_peer_id, world_pos)
-	smart_ping_received.emit(peer_id, ping_type, target_peer_id, world_pos)
+		notify_smart_ping.rpc_id(remote_id, sender_peer_id, ping_type, target_peer_id,
+				addressee_peer_id)
+	smart_ping_received.emit(sender_peer_id, ping_type, target_peer_id, addressee_peer_id)
 
 
 @rpc("authority", "reliable")
 func notify_smart_ping(sender_peer_id: int, ping_type: int,
-		target_peer_id: int, world_pos: Vector3) -> void:
+		target_peer_id: int, addressee_peer_id: int) -> void:
 	NetworkSimManager.send(
-			func(pid: int, t: int, tgt: int, pos: Vector3) -> void:
-				smart_ping_received.emit(pid, t, tgt, pos),
-			[sender_peer_id, ping_type, target_peer_id, world_pos], true)
+			func(pid: int, t: int, tgt: int, told: int) -> void:
+				smart_ping_received.emit(pid, t, tgt, told),
+			[sender_peer_id, ping_type, target_peer_id, addressee_peer_id], true)
+
+
+# Host: tells one player where he belongs on defence (DefensiveGuide). Sent on a
+# change alone, so reliable: a dropped one would leave him on the last job.
+func send_defensive_duty(peer_id: int, duty: AIDefensiveDuty) -> void:
+	if not is_host:
+		return
+	if peer_id == local_peer_id():
+		defensive_duty_received.emit(duty)
+	elif connected_peer_ids().has(peer_id):
+		notify_defensive_duty.rpc_id(peer_id, duty.kind, duty.man_peer, duty.post.x, duty.post.z)
+
+
+@rpc("authority", "reliable")
+func notify_defensive_duty(kind: int, man_peer_id: int, post_x: float, post_z: float) -> void:
+	NetworkSimManager.send(
+			func(k: int, man: int, x: float, z: float) -> void:
+				var duty := AIDefensiveDuty.new()
+				duty.kind = k
+				duty.man_peer = man
+				duty.post = Vector3(x, 0.0, z)
+				defensive_duty_received.emit(duty),
+			[kind, man_peer_id, post_x, post_z], true)
 
 
 # Host: tells every peer which bot took a ping as its order, itself included.

@@ -338,6 +338,7 @@ var _tutorial_offsides_active: bool = false
 # ── Subsystems ────────────────────────────────────────────────────────────────
 var _registry: PlayerRegistry = null
 var _pings: SmartPingCoordinator = null
+var _defensive_guide: DefensiveGuide = null
 var _codec: WorldStateCodec = null
 var _shot_tracker: ShotOnGoalTracker = null
 # The xG stat's own scratch on the shot field: it reads at a release, on the main
@@ -857,6 +858,7 @@ func _physics_process(delta: float) -> void:
 					_registry.ai_controllers(), team_brains, current_snapshot, delta)
 			HostCostProbe.record(HostCostProbe.Section.DISPATCH,
 					Time.get_ticks_usec() - t_section)
+			_defensive_guide.tick_host()
 	if _ai_coordinator.harvested_this_tick():
 		HostCostProbe.record(HostCostProbe.Section.WORKER, _ai_coordinator.last_worker_us)
 		HostCostProbe.record(HostCostProbe.Section.BRAINS, _ai_coordinator.last_brain_us)
@@ -2193,7 +2195,10 @@ func _wire_subsystems() -> void:
 			func() -> int: return puck_controller.get_carrier_peer_id() \
 					if puck_controller != null else -1,
 			func(peer_id: int) -> bool: return not _ai_coordinator.is_excluded(peer_id))
-	_pings.bot_ordered.connect(_on_ping_bot_ordered)
+	_pings.ordered.connect(_on_ping_ordered)
+	_defensive_guide = DefensiveGuide.new()
+	_defensive_guide.setup(get_tree(), _registry, _ai_coordinator.duties,
+			_ai_coordinator.duties_revision, get_puck, _is_local_player_defending)
 	_roster_announcer.announced.connect(roster_announced.emit)
 	_registry.player_added.connect(_on_registry_player_added)
 	# Replay file roster events — fire whenever the registry changes after
@@ -2661,7 +2666,9 @@ func _wire_sound_signals() -> void:
 			SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
 	NetworkManager.body_check_landed.connect(_on_body_check_landed)
 	NetworkManager.board_slam_received.connect(_on_board_slam_received)
+	NetworkManager.smart_ping_requested.connect(_on_smart_ping_requested)
 	NetworkManager.smart_ping_received.connect(_on_smart_ping_received)
+	NetworkManager.defensive_duty_received.connect(_on_defensive_duty_received)
 	NetworkManager.smart_ping_acknowledged.connect(_on_smart_ping_acknowledged)
 	NetworkManager.stick_lift_received.connect(
 		func(pos: Vector3, spd: float) -> void:
@@ -5660,6 +5667,7 @@ func on_scene_exit() -> void:
 	puck_controller = null
 	_registry = null
 	_pings = null
+	_defensive_guide = null
 	_codec = null
 	_state_buffer_manager = null
 	current_snapshot = null
@@ -6921,24 +6929,61 @@ func get_players() -> Dictionary[int, PlayerRecord]:
 
 # ── Smart ping (SmartPingCoordinator) ────────────────────────────────────────
 
-func begin_smart_ping() -> void:
-	if _pings != null:
-		_pings.begin()
+# `slice` throughout is SmartPingCoordinator.TAP / CALLED_OFF or a PingRules.Wheel.
+
+func begin_smart_ping() -> bool:
+	return _pings != null and _pings.begin()
 
 
-func end_smart_ping(send: bool) -> void:
+func end_smart_ping(slice: int) -> void:
 	if _pings != null:
-		_pings.end(send)
+		_pings.end(slice)
 
 
 func is_smart_ping_held() -> bool:
 	return _pings != null and _pings.is_held()
 
 
-func _on_smart_ping_received(sender_peer_id: int, ping_type: int,
-		target_peer_id: int, world_pos: Vector3) -> void:
+func smart_ping_call(slice: int) -> PingRules.Resolution:
+	return _pings.call_on(slice) if _pings != null else null
+
+
+func preview_smart_ping(slice: int) -> void:
 	if _pings != null:
-		_pings.on_received(sender_peer_id, ping_type, target_peer_id, world_pos)
+		_pings.preview(slice)
+
+
+func smart_ping_press_point() -> Vector3:
+	return _pings.press_point() if _pings != null else Vector3.INF
+
+
+# Holds the local player's aim where it is while the ping wheel takes the hand
+# that moves it (LocalInputGatherer.hold_cursor).
+func hold_local_aim(held: bool) -> void:
+	var lc: LocalController = _local_controller()
+	if lc != null:
+		lc.hold_aim(held)
+
+
+func held_aim_offset() -> Vector2:
+	var lc: LocalController = _local_controller()
+	return lc.held_aim_offset() if lc != null else Vector2.ZERO
+
+
+func _local_controller() -> LocalController:
+	var rec: PlayerRecord = get_local_player()
+	return rec.controller as LocalController if rec != null else null
+
+
+func _on_smart_ping_requested(sender_peer_id: int, ping_type: int, target_peer_id: int) -> void:
+	if _pings != null:
+		_pings.on_requested(sender_peer_id, ping_type, target_peer_id)
+
+
+func _on_smart_ping_received(sender_peer_id: int, ping_type: int,
+		target_peer_id: int, addressee_peer_id: int) -> void:
+	if _pings != null:
+		_pings.on_received(sender_peer_id, ping_type, target_peer_id, addressee_peer_id)
 
 
 func _on_smart_ping_acknowledged(obeyer_peer_id: int, pinger_peer_id: int) -> void:
@@ -6946,11 +6991,28 @@ func _on_smart_ping_acknowledged(obeyer_peer_id: int, pinger_peer_id: int) -> vo
 		_pings.on_acknowledged(obeyer_peer_id, pinger_peer_id)
 
 
-func _on_ping_bot_ordered(team_id: int, ping_type: int, pinger_peer_id: int,
-		target_peer_id: int, obeyer_peer_id: int, world_pos: Vector3) -> void:
+func _on_ping_ordered(team_id: int, ping_type: int, pinger_peer_id: int,
+		target_peer_id: int, addressee_peer_id: int) -> void:
 	if team_id >= 0 and team_id < team_brains.size():
 		_ai_coordinator.queue_ping(team_id, ping_type, pinger_peer_id,
-				target_peer_id, obeyer_peer_id, world_pos)
+				target_peer_id, addressee_peer_id)
+
+
+func _on_defensive_duty_received(duty: AIDefensiveDuty) -> void:
+	if _defensive_guide != null:
+		_defensive_guide.on_received(duty)
+
+
+# Whether the arrow to the local player's job may show: live play in a match,
+# and nobody on his team on the puck as he sees it.
+func _is_local_player_defending() -> bool:
+	if _state_machine == null or _state_machine.current_phase != GamePhase.Phase.PLAYING \
+			or NetworkManager.is_replay_mode() or NetworkManager.is_tutorial_mode \
+			or NetworkManager.is_drill_mode():
+		return false
+	var carrier_team: int = _get_puck_carrier_team_id()
+	return carrier_team == -1 \
+			or carrier_team != _registry.team_id_by_peer.get(NetworkManager.local_peer_id(), -1)
 
 
 # Where the local player's cursor lies on the ice, Vector3.INF when he has none
@@ -6958,8 +7020,7 @@ func _on_ping_bot_ordered(team_id: int, ping_type: int, pinger_peer_id: int,
 func _local_cursor_on_ice() -> Vector3:
 	if NetworkManager.is_replay_mode() or is_local_spectator():
 		return Vector3.INF
-	var rec: PlayerRecord = get_local_player()
-	var lc: LocalController = rec.controller as LocalController if rec != null else null
+	var lc: LocalController = _local_controller()
 	var input: InputState = lc.get_current_input() if lc != null else null
 	return input.mouse_world_pos if input != null else Vector3.INF
 

@@ -98,7 +98,7 @@ func test_an_ordered_bot_chases_a_puck_the_election_gave_a_teammate() -> void:
 	s.closest_to_puck_by_team[0] = TEAMMATE_ID
 	sm._current_strategy = brain
 	assert_false(sm._should_chase_loose_puck(s, Vector3(-12, 0, 0)), "not his puck")
-	brain.apply_ping(PingRules.Type.GET_PUCK, TEAMMATE_ID, SELF_ID, SELF_ID, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.GET_PUCK, TEAMMATE_ID, SELF_ID, SELF_ID)
 	assert_true(sm._should_chase_loose_puck(s, Vector3(-12, 0, 0)), "ordered onto it")
 	s.tag_up_peers[SELF_ID] = true
 	assert_false(sm._should_chase_loose_puck(s, Vector3(-12, 0, 0)),

@@ -646,7 +646,12 @@ here whenever you bump, in the same format.
 #      the wrong length, so mixed builds must be refused. Replay FORMAT_VERSION
 #      unchanged: a replay poses him from the goalie block, which no field of
 #      this changes.
-# v118: notify_intermission (reliable, host to clients) carries a break's length
+# v118: a smart ping goes to the host as its type and target, and comes back with
+#      the teammate it is for in place of a spot on the ice; PingRules.Type loses
+#      GO_THERE and gains the wheel's calls. notify_defensive_duty is new, which
+#      shifts every RPC index after it. Mixed builds must be refused. Replay
+#      FORMAT_VERSION unchanged.
+# v119: notify_intermission (reliable, host to clients) carries a break's length
 #      and which plays its reel shows; the length is no longer a constant both
 #      ends know. A new @rpc method; mixed builds must be refused. Replay
 #      FORMAT_VERSION unchanged.

@@ -112,8 +112,10 @@ var _hybrid := AIZoneHybrid.new()
 # 5v5 DZONE: zone D who hold their label through this tick's election
 # (_keep_the_labels_men_need), peer → slot.
 var _kept_zone_labels: Dictionary[int, int] = {}
-# COVER_HIM orders live this tick, obeyer → his man: held out of the partition.
+# The men live orders hand out this tick, body → his man: held out of the
+# partition.
 var _ping_cover_pins: Dictionary[int, int] = {}
+var orders: TeamBrainOrders = TeamBrainOrders.new()
 # Where the puck was last carried, read every batch so a release is placed to
 # within one; INF until it has been.
 var _last_carry_pos: Vector3 = Vector3.INF
@@ -299,6 +301,7 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 		# set shape is already short of.
 		_forechecking = _edge >= 0 and AIForecheckRead.can_forecheck(
 				forecheck_margin_s, _forechecking, forecheck_depth_margin_s)
+		_forechecking = _forechecking and not ping_directives.team_called_back()
 		state = AIPossessionState.State.FORECHECK if _forechecking \
 				else AIPossessionState.State.TRANS_DEFENSE
 
@@ -343,12 +346,12 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 	_elect_zone_carrier_owner(snapshot, prev_assignments)
 
 	# Smart-ping obedience: force-slot the obeying bots ahead of the partition,
-	# which matches round the order; COVER_HIM's pair is held out of it (the
+	# which matches round the order; a pair an order makes is held out of it (the
 	# house-pin shape) so nobody else is sent to that man.
 	var ping_carrier: int = snapshot.puck_state.carrier_peer_id \
 			if snapshot != null and snapshot.puck_state != null else -1
 	_ping_cover_pins.clear()
-	ping_directives.apply_overrides(slot_assignments, _ping_cover_pins, ping_carrier)
+	orders.apply(self, snapshot, ping_carrier)
 
 	# Excluded peers are already absent from slot_assignments, so they are never
 	# picked as defenders here.
@@ -356,6 +359,7 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 	threat_assignments.merge(_ping_cover_pins, true)
 
 	_refresh_threat_base_memo(snapshot)
+	orders.read_duties(self, snapshot)
 
 
 # 5v5: which role owns the carrier over the area rule (DZONE) or BACK_STRONG
@@ -688,15 +692,13 @@ func is_one_timer_ready(peer_id: int) -> bool:
 # its slot/threat overrides on the next brain tick, and the per-bot queries
 # below are read every AI dispatch.
 
-func apply_ping(type: int, pinger_peer: int, target_peer: int,
-		obeyer_peer: int, world_pos: Vector3) -> void:
-	ping_directives.add(type, pinger_peer, target_peer, obeyer_peer,
-			world_pos, PingRules.directive_duration_s(type))
+func apply_ping(type: int, pinger_peer: int, target_peer: int, obeyer_peer: int) -> void:
+	orders.take(self, type, pinger_peer, target_peer, obeyer_peer)
 	force_retick()
 
 
 func ping_move_target(peer_id: int) -> Vector3:
-	return ping_directives.move_target_for(peer_id)
+	return orders.called_back_to.get(peer_id, Vector3.INF)
 
 
 func ping_chase_peer() -> int:
@@ -705,6 +707,10 @@ func ping_chase_peer() -> int:
 
 func ping_shoot(peer_id: int) -> bool:
 	return ping_directives.shoot_ping_for(peer_id)
+
+
+func ping_dump(peer_id: int) -> bool:
+	return ping_directives.dump_ping_for(peer_id)
 
 
 func ping_pass_target(peer_id: int) -> int:
@@ -782,7 +788,6 @@ func build_view() -> void:
 	v.covers_whistled_val = covers_whistled()
 	v.numbers_up_val = numbers_up()
 	v.live_draw_dot_val = live_draw_dot()
-	v.ping_chase_peer_val = ping_directives.chase_peer()
 	v.pressure_slot_override_val = _pressure_slot_override
 	v.net_keeper_val = _hybrid.net_keeper
 	v.slot_by_peer.assign(slot_assignments)
@@ -791,10 +796,4 @@ func build_view() -> void:
 	v.one_timer_ready_by_peer.assign(_one_timer_ready_by_peer)
 	v.threat_shoot_base.assign(threat_shoot_base_by_opp)
 	v.rush.copy_from(rush_read)
-	v.ping_move_by_peer.clear()
-	v.ping_shoot_by_peer.clear()
-	v.ping_pass_by_peer.clear()
-	for pid: int in slot_assignments:
-		v.ping_move_by_peer[pid] = ping_directives.move_target_for(pid)
-		v.ping_shoot_by_peer[pid] = ping_directives.shoot_ping_for(pid)
-		v.ping_pass_by_peer[pid] = ping_directives.pass_target_for(pid)
+	orders.freeze_into(v, self)
