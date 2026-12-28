@@ -36,6 +36,28 @@ game and not just the jersey.
 - **The host's file decides**, as it does for the bots' cards. A player's own
   `user://team_tactics.json` is read in its place.
 
+## The clubs (draft, not in the game yet)
+
+Equal strength, different style. No two clubs share all four systems, and the
+bodies cannot be a strength edge: every build and gear option trades one thing
+for another (`Scripts/domain/state/CLAUDE.md`), and one bot difficulty runs them
+all.
+
+| Club | Identity | Neutral zone | Forecheck | Our zone | Power play | Roster |
+|---|---|---|---|---|---|---|
+| Pomegranate | By the book, no weak spot | 1-1-3 | 1-2-2 | hybrid | 1-3-1 | One of everything, balanced gear all round |
+| Blueberry | Small, quick, always two on you | 1-2-2 | 2-1-2 | man | 1-3-1 | The smallest five: agile skates, short sticks |
+| Pineapple | Armor outside, bombs from the top | 1-3-1 | 1-2-2 | box+1 | umbrella | Tower defensemen with stiff sticks, two-way forwards |
+| Lemon | The trap. Nobody enjoys playing them | 1-3-1 | 1-2-2 | hybrid | 1-3-1 | Long sticks everywhere, a rangy centre, one quick finisher |
+| Dragonfruit | All flash, will trade chances | 1-1-3 | 2-1-2 | man | 1-3-1 | Dangling forwards, whippy sticks, a small defenseman who joins the rush |
+| Lime | Pests on the forecheck | 1-2-2 | 2-1-2 | hybrid | umbrella | Short, stocky wingers, mid-size defensemen who pinch |
+| Plum | Patient veterans | 1-1-3 | 1-2-2 | box+1 | 1-3-1 | Mid-size playmakers, closed curves, heavy defensemen who stay home |
+| Watermelon | The heaviest team in the league | 1-2-2 | 2-1-2 | box+1 | umbrella | The biggest five: power skates, a giant at the net |
+| Coconut | Hard to crack, then gone the other way | 1-2-2 | 1-2-2 | box+1 | 1-3-1 | Big, long-stick defensemen, two lean fast wingers |
+| Cherry | Comes at you in pairs | 1-1-3 | 2-1-2 | hybrid | 1-3-1 | Two matched small wingers round a big centre |
+| Peach | Smooth, moves it from the back | 1-1-3 | 1-2-2 | man | umbrella | Light, agile defensemen, open-curve shooters up front |
+| Blackberry | Thorns. Man on man, all night | 1-3-1 | 2-1-2 | man | umbrella | Tall and heavy, but on agile skates to stay with a man |
+
 ## Not built
 
 - **A 2-3 in their zone.** Three at the line with a forward high would need the
