@@ -339,7 +339,7 @@ var _phase_best_pass_rim_pace: float = 0.0
 var _phase_dump_score: float = -INF
 var _phase_dump_dir: Vector3 = Vector3.ZERO
 var _phase_dump_pace: float = 0.0
-# A man down without the numbers: the clear (AICarrierDumpSearch.search_clear),
+# A man down without the numbers, or told to by a ping: the clear (AICarrierDumpSearch.search_clear),
 # ZERO when none gets out, and whether a stick is on us.
 var _phase_killing: bool = false
 var _phase_clear_dir: Vector3 = Vector3.ZERO
@@ -809,7 +809,7 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		_phase_dump_score = _dump.best_score
 		_phase_dump_dir = _dump.best_dir
 		_phase_dump_pace = _dump.best_pace
-	_phase_killing = ctx.man_down and not ctx.numbers_up
+	_phase_killing = (ctx.man_down and not ctx.numbers_up) or ctx.ping_dump_active
 	_phase_clear_dir = Vector3.ZERO
 	if _phase_killing:
 		_dump.search_clear(ctx)
@@ -1031,7 +1031,8 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	var puck_up_ice_m: float = puck_now.z * signf(attacking_goal.z)
 	var kill_out_of_their_zone: bool = _phase_killing and puck_up_ice_m < GameRules.BLUE_LINE_Z
 	if kill_out_of_their_zone and not staggered and _phase_clear_dir != Vector3.ZERO \
-			and (in_own_zone or _phase_pressured or puck_up_ice_m >= 0.0):
+			and (in_own_zone or _phase_pressured or puck_up_ice_m >= 0.0
+					or ctx.ping_dump_active):
 		_hold_elapsed_s = 0.0
 		intended_action = INTENT_DUMP
 		_dumping_in = true
@@ -1041,7 +1042,8 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 		dump_lofted = true
 		_lock_dump_hold(ctx, _phase_clear_dir, dump_launch_speed)
 		return
-	if kill_out_of_their_zone and not _phase_pressured and not retention_hopeless:
+	if kill_out_of_their_zone and not _phase_pressured and not retention_hopeless \
+			and not ctx.ping_dump_active:
 		_hold_elapsed_s = 0.0
 		intended_action = INTENT_CARRY
 		_dumping_in = false

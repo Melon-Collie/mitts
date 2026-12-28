@@ -246,6 +246,17 @@ func _gather() -> InputState:
 		return input_source.call() as InputState
 	return _gatherer.gather()
 
+# Freezes the aim where it is (LocalInputGatherer.hold_cursor), and how far the
+# hand has pushed since.
+func hold_aim(held: bool) -> void:
+	if _gatherer != null:
+		_gatherer.hold_cursor(held)
+
+
+func held_aim_offset() -> Vector2:
+	return _gatherer.held_offset() if _gatherer != null else Vector2.ZERO
+
+
 
 func _step_tick(delta: float) -> void:
 	if skater == null or puck == null or _gatherer == null:

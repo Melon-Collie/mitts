@@ -492,6 +492,16 @@ static func _specs_for_state(state: int, own_goal_z: float, strong_x: float,
 	return empty
 
 
+# Where `slot` is raced to in `state` (the election's own target), INF for a slot
+# the state does not elect.
+static func post_of(slot: int, state: int, own_goal_z: float, strong_x: float,
+		puck_pos: Vector3) -> Vector3:
+	for spec: SlotSpec in _specs_for_state(state, own_goal_z, strong_x, puck_pos, 0):
+		if spec.slot == slot:
+			return spec.target
+	return Vector3.INF
+
+
 # Seats each `kept` body on his slot ahead of every race, and takes the slot out
 # of the election.
 static func _seat_the_kept(specs: Array[SlotSpec], kept: Dictionary,

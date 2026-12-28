@@ -1,7 +1,7 @@
 extends GutTest
 
 # PingRules — the smart-ping decision table (cursor target × possession →
-# context message) and the obeyer election. Peers: 1 = pinger (team 0),
+# context message), the wheel's calls and whom a call is addressed to. Peers: 1 = pinger (team 0),
 # 2 = bot teammate, 3/4 = opponents (team 1).
 
 const PINGER: int = 1
@@ -69,7 +69,6 @@ func test_ping_teammate_with_loose_puck_is_directed_get_puck() -> void:
 	var r: PingRules.Resolution = _resolve(_positions[MATE], -1, puck)
 	assert_eq(r.type, PingRules.Type.GET_PUCK)
 	assert_eq(r.target_peer, MATE)
-	assert_eq(r.world_pos, puck, "retrieval order carries the puck position")
 
 
 func test_ping_teammate_while_opponents_carry_is_defend() -> void:
@@ -103,21 +102,15 @@ func test_carried_puck_resolves_through_its_carrier_not_the_puck() -> void:
 	assert_eq(r.type, PingRules.Type.SHOOT)
 
 
-func test_bare_ice_is_go_there() -> void:
-	var spot := Vector3(3.0, 0.0, -12.0)   # > PICK_RADIUS_M from everyone
-	var r: PingRules.Resolution = _resolve(spot, MATE)
-	assert_eq(r.type, PingRules.Type.GO_THERE)
-	assert_almost_eq(r.world_pos.x, spot.x, 0.001)
-	assert_almost_eq(r.world_pos.z, spot.z, 0.001)
-
-
-func test_go_there_clamps_outside_the_boards_into_the_rink() -> void:
-	var wild := Vector3(500.0, 0.0, -500.0)
-	var r: PingRules.Resolution = _resolve(wild, MATE)
-	assert_eq(r.type, PingRules.Type.GO_THERE)
-	var inner: Vector2 = GameRules.clamp_to_rink_inner(Vector2(wild.x, wild.z))
-	assert_almost_eq(r.world_pos.x, inner.x, 0.001)
-	assert_almost_eq(r.world_pos.z, inner.y, 0.001)
+# Open ice is > PICK_RADIUS_M from everyone.
+func test_open_ice_makes_the_call_the_play_asks_for() -> void:
+	var spot := Vector3(3.0, 0.0, -12.0)
+	assert_eq(_resolve(spot, MATE).type, PingRules.Type.PASS_TO_ME)
+	assert_eq(_resolve(spot, -1, Vector3(9.0, 0.0, 9.0)).type, PingRules.Type.GET_PUCK)
+	var r: PingRules.Resolution = _resolve(spot, OPP_A)
+	assert_eq(r.type, PingRules.Type.PRESSURE_CARRIER)
+	assert_eq(r.target_peer, OPP_A)
+	assert_null(_resolve(spot, PINGER), "his own puck: nothing to ask for")
 
 
 func test_nearest_skater_wins_the_pick() -> void:
@@ -128,43 +121,109 @@ func test_nearest_skater_wins_the_pick() -> void:
 	assert_eq(r.target_peer, OPP_A)
 
 
-# ── Obeyer election ──────────────────────────────────────────────────────────
+# ── The wheel ────────────────────────────────────────────────────────────────
 
-func _choose(type: int, target: int, pos: Vector3, carrier: int,
-		bots: Array, puck_pos: Vector3 = Vector3(0.0, 0.0, -15.0)) -> int:
-	return PingRules.choose_obeyer(type, target, pos, PINGER, carrier,
-			puck_pos, bots, _positions)
+const _NOTHING: int = -1
 
 
-func test_pass_pings_need_no_obeyer() -> void:
-	assert_eq(_choose(PingRules.Type.PASS_TO_ME, PINGER, Vector3.ZERO, MATE, [MATE]), -1)
-	assert_eq(_choose(PingRules.Type.IM_OPEN, PINGER, Vector3.ZERO, -1, [MATE]), -1)
+# The type `slice` says, _NOTHING for none, with the cursor on `at`.
+func _wheel(slice: int, carrier: int, at: Vector3 = Vector3.ZERO,
+		puck_pos: Vector3 = Vector3.ZERO) -> PingRules.Resolution:
+	return PingRules.wheel_call(slice, at, PINGER, TEAM, _positions, TEAM_BY_PEER,
+			carrier, puck_pos)
 
 
-func test_directed_pings_obey_only_when_the_target_is_a_bot() -> void:
-	assert_eq(_choose(PingRules.Type.SHOOT, MATE, Vector3.ZERO, MATE, [MATE]), MATE)
-	assert_eq(_choose(PingRules.Type.SHOOT, MATE, Vector3.ZERO, MATE, []), -1,
-			"a human target gets the bubble, not a directive")
-	assert_eq(_choose(PingRules.Type.GET_OPEN, MATE, Vector3.ZERO, PINGER, [MATE]), MATE)
-	assert_eq(_choose(PingRules.Type.DEFEND, MATE, Vector3.ZERO, OPP_A, [MATE]), MATE)
+func _wheel_type(slice: int, carrier: int, puck_pos: Vector3 = Vector3.ZERO) -> int:
+	var r: PingRules.Resolution = _wheel(slice, carrier, Vector3.ZERO, puck_pos)
+	return r.type if r != null else _NOTHING
 
 
-func test_undirected_get_puck_elects_nearest_bot_to_the_puck() -> void:
-	_positions[5] = Vector3(0.0, 0.0, -14.0)   # second bot, closest to the puck
-	assert_eq(_choose(PingRules.Type.GET_PUCK, -1, Vector3.ZERO, -1, [MATE, 5]), 5)
+func test_the_puck_calls_need_a_teammate_on_it() -> void:
+	assert_eq(_wheel_type(PingRules.Wheel.PASS, MATE), PingRules.Type.PASS_TO_ME)
+	assert_eq(_wheel_type(PingRules.Wheel.PASS, OPP_A), PingRules.Type.IM_OPEN)
+	assert_eq(_wheel_type(PingRules.Wheel.PASS, PINGER), _NOTHING)
+	for slice: int in [PingRules.Wheel.SHOOT, PingRules.Wheel.DUMP]:
+		for carrier: int in [-1, PINGER, OPP_A]:
+			assert_eq(_wheel_type(slice, carrier), _NOTHING, "%d with %d" % [slice, carrier])
+		assert_eq(_wheel(slice, MATE).target_peer, MATE)
 
 
-func test_cover_him_elects_nearest_bot_to_the_pinged_opponent() -> void:
-	_positions[5] = Vector3(-5.0, 0.0, -7.0)   # right next to OPP_B
-	assert_eq(_choose(PingRules.Type.COVER_HIM, OPP_B, _positions[OPP_B], -1,
-			[MATE, 5]), 5)
+func test_the_dump_is_out_of_our_zone_and_in_from_anywhere_else() -> void:
+	var deep := Vector3(0.0, 0.0, GameRules.BLUE_LINE_Z + 1.0)   # team 0 defends +z
+	assert_eq(_wheel_type(PingRules.Wheel.DUMP, MATE, deep), PingRules.Type.GET_OUT)
+	assert_eq(_wheel_type(PingRules.Wheel.DUMP, MATE, Vector3.ZERO), PingRules.Type.DUMP_IN)
+	assert_eq(_wheel_type(PingRules.Wheel.DUMP, MATE, -deep), PingRules.Type.DUMP_IN)
 
 
-func test_go_there_never_conscripts_the_carrier() -> void:
-	# MATE carries and is nearest to the spot; the other bot gets the order.
-	_positions[5] = Vector3(20.0, 0.0, 10.0)
-	var spot := Vector3(6.0, 0.0, 0.0)
-	assert_eq(_choose(PingRules.Type.GO_THERE, -1, spot, MATE, [MATE, 5]), 5)
+func test_cover_and_claim_take_the_man_nearest_the_cursor() -> void:
+	var near_b: Vector3 = _positions[OPP_B] + Vector3(4.0, 0.0, 0.0)
+	var cover: PingRules.Resolution = _wheel(PingRules.Wheel.COVER, OPP_A, near_b)
+	assert_eq([cover.type, cover.target_peer], [PingRules.Type.COVER_HIM, OPP_B])
+	var claim: PingRules.Resolution = _wheel(PingRules.Wheel.CLAIM, OPP_A, near_b)
+	assert_eq([claim.type, claim.target_peer], [PingRules.Type.CLAIM_HIM, OPP_B])
+	var on_him: PingRules.Resolution = _wheel(PingRules.Wheel.COVER, OPP_A, _positions[OPP_A])
+	assert_eq(on_him.type, PingRules.Type.PRESSURE_CARRIER)
+
+
+func test_nobody_is_covered_or_traded_while_we_have_the_puck() -> void:
+	for slice: int in [PingRules.Wheel.COVER, PingRules.Wheel.CLAIM, PingRules.Wheel.SWITCH]:
+		assert_eq(_wheel_type(slice, MATE), _NOTHING)
+		assert_ne(_wheel_type(slice, -1), _NOTHING, "loose is not ours yet")
+	assert_eq(_wheel(PingRules.Wheel.SWITCH, OPP_A).target_peer, MATE)
+
+
+func test_get_back_is_for_the_teammate_under_the_cursor_or_everyone() -> void:
+	assert_eq(_wheel(PingRules.Wheel.GET_BACK, OPP_A, _positions[MATE]).target_peer, MATE)
+	assert_eq(_wheel(PingRules.Wheel.GET_BACK, OPP_A, _positions[OPP_A]).target_peer, -1)
+	assert_eq(_wheel(PingRules.Wheel.GET_BACK, OPP_A, _positions[PINGER]).target_peer, -1)
+
+
+func test_help_is_about_the_pinger() -> void:
+	assert_eq(_wheel(PingRules.Wheel.HELP, PINGER).target_peer, PINGER)
+
+
+# ── Whom a call is for ───────────────────────────────────────────────────────
+
+const FAR_MATE: int = 5
+
+
+func _addressee(type: int, target: int, carrier: int, candidates: Array[int],
+		puck_pos: Vector3 = Vector3(0.0, 0.0, -15.0)) -> int:
+	return PingRules.choose_addressee(type, target, PINGER, carrier, puck_pos, candidates,
+			_positions)
+
+
+func test_a_call_for_the_puck_is_for_nobody_in_particular() -> void:
+	assert_eq(_addressee(PingRules.Type.PASS_TO_ME, PINGER, MATE, [MATE]), -1)
+	assert_eq(_addressee(PingRules.Type.IM_OPEN, PINGER, -1, [MATE]), -1)
+
+
+func test_a_call_naming_a_teammate_is_his_if_he_can_take_it() -> void:
+	for type: int in [PingRules.Type.SHOOT, PingRules.Type.DUMP_IN, PingRules.Type.GET_OUT,
+			PingRules.Type.GET_OPEN, PingRules.Type.DEFEND, PingRules.Type.SWITCH,
+			PingRules.Type.GET_BACK]:
+		assert_eq(_addressee(type, MATE, -1, [MATE]), MATE)
+		assert_eq(_addressee(type, MATE, -1, []), -1, "he cannot take it")
+	assert_eq(_addressee(PingRules.Type.GET_BACK, -1, -1, [MATE]), -1, "the whole team")
+
+
+func test_a_man_or_the_puck_goes_to_the_nearest_teammate() -> void:
+	_positions[FAR_MATE] = Vector3(-5.0, 0.0, -7.0)   # right next to OPP_B
+	assert_eq(_addressee(PingRules.Type.COVER_HIM, OPP_B, -1, [MATE, FAR_MATE]), FAR_MATE)
+	assert_eq(_addressee(PingRules.Type.PRESSURE_CARRIER, OPP_A, OPP_A, [MATE, FAR_MATE]),
+			FAR_MATE)
+	assert_eq(_addressee(PingRules.Type.GET_PUCK, -1, -1, [MATE, FAR_MATE]), FAR_MATE)
+	assert_eq(_addressee(PingRules.Type.HELP, PINGER, OPP_A, [MATE, FAR_MATE]), MATE)
+	assert_eq(_addressee(PingRules.Type.GET_PUCK, MATE, -1, [MATE, FAR_MATE]), MATE, "named")
+
+
+func test_the_teammate_with_the_puck_is_not_sent_after_a_man() -> void:
+	_positions[FAR_MATE] = Vector3(20.0, 0.0, 10.0)
+	assert_eq(_addressee(PingRules.Type.COVER_HIM, OPP_A, MATE, [MATE, FAR_MATE]), FAR_MATE)
+
+
+func test_a_claim_is_the_pingers_own() -> void:
+	assert_eq(_addressee(PingRules.Type.CLAIM_HIM, OPP_A, -1, [MATE]), PINGER)
 
 
 # ── Lookup tables ────────────────────────────────────────────────────────────
@@ -177,30 +236,25 @@ func test_every_type_has_a_message_key_and_duration() -> void:
 
 func test_type_validation_bounds() -> void:
 	assert_true(PingRules.is_valid_type(PingRules.Type.PASS_TO_ME))
-	assert_true(PingRules.is_valid_type(PingRules.Type.GO_THERE))
+	assert_true(PingRules.is_valid_type(PingRules.Type.GET_OUT))
 	assert_false(PingRules.is_valid_type(-1))
 	assert_false(PingRules.is_valid_type(PingRules.Type.size()))
 
 
-func test_a_ping_off_the_wire_must_name_a_real_spot_and_a_real_skater() -> void:
-	var here := Vector3(1.0, 0.0, 2.0)
-	assert_true(PingRules.is_well_formed(PingRules.Type.GO_THERE, -1, here, _positions))
-	assert_true(PingRules.is_well_formed(PingRules.Type.COVER_HIM, OPP_A, here, _positions))
-	assert_false(PingRules.is_well_formed(PingRules.Type.size(), -1, here, _positions))
-	assert_false(PingRules.is_well_formed(PingRules.Type.COVER_HIM, 99, here, _positions),
+func test_a_ping_off_the_wire_must_name_a_real_skater() -> void:
+	assert_true(PingRules.is_well_formed(PingRules.Type.GET_PUCK, -1, _positions))
+	assert_true(PingRules.is_well_formed(PingRules.Type.COVER_HIM, OPP_A, _positions))
+	assert_false(PingRules.is_well_formed(PingRules.Type.size(), -1, _positions))
+	assert_false(PingRules.is_well_formed(PingRules.Type.COVER_HIM, 99, _positions),
 			"a target nobody holds")
-	assert_false(PingRules.is_well_formed(PingRules.Type.GO_THERE, -1,
-			Vector3(NAN, 0.0, 0.0), _positions))
-	assert_false(PingRules.is_well_formed(PingRules.Type.GO_THERE, -1,
-			Vector3(INF, 0.0, 0.0), _positions))
 
 
 func test_a_bot_answers_only_an_order_it_will_carry_out() -> void:
-	assert_true(PingRules.acknowledges(PingRules.Type.GO_THERE, MATE))
+	assert_true(PingRules.acknowledges(PingRules.Type.GET_BACK, MATE))
 	assert_true(PingRules.acknowledges(PingRules.Type.COVER_HIM, MATE))
-	assert_false(PingRules.acknowledges(PingRules.Type.GO_THERE, -1), "nobody took it")
-	assert_false(PingRules.acknowledges(PingRules.Type.SHOOT, MATE),
-			"a shot call is a bias his own read can refuse")
+	assert_false(PingRules.acknowledges(PingRules.Type.COVER_HIM, -1), "nobody took it")
+	for type: int in [PingRules.Type.SHOOT, PingRules.Type.DUMP_IN, PingRules.Type.GET_OUT]:
+		assert_false(PingRules.acknowledges(type, MATE), "his own read can refuse it")
 
 
 # The display seam tr()s these keys off the domain, where the locale ratchet's
@@ -214,3 +268,4 @@ func test_every_call_has_a_catalogue_row() -> void:
 	for t: int in PingRules.Type.values():
 		assert_true(known.has(PingRules.message_key_for(t)), PingRules.message_key_for(t))
 	assert_true(known.has(PingRules.ACK_MESSAGE_KEY), PingRules.ACK_MESSAGE_KEY)
+	assert_true(known.has(PingRules.TO_YOU_KEY), PingRules.TO_YOU_KEY)

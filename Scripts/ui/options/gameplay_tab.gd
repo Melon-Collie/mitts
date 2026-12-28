@@ -16,6 +16,7 @@ var _carrier_ring_check: OnOffSwitch = null
 var _possession_pulse_check: OnOffSwitch = null
 var _loose_halo_check: OnOffSwitch = null
 var _teammate_pings_check: OnOffSwitch = null
+var _defensive_guide_check: OnOffSwitch = null
 var _freeplay_goalie_btn: OptionButton = null
 var _share_stats_check: OnOffSwitch = null
 var _colors_file: CustomDataFile = null
@@ -41,6 +42,7 @@ func _build_content() -> void:
 			PlayerPrefs.possession_pulse_enabled)
 	_loose_halo_check = _add_toggle(&"OPTIONS_LOOSE_PUCK_HALO", PlayerPrefs.loose_puck_halo_enabled)
 	_teammate_pings_check = _add_toggle(&"OPTIONS_TEAMMATE_PINGS", PlayerPrefs.teammate_pings_enabled)
+	_defensive_guide_check = _add_toggle(&"OPTIONS_DEFENSIVE_GUIDE", PlayerPrefs.defensive_guide_enabled)
 	# Applies live to the running free-play goalies on Apply (no match reload).
 	_freeplay_goalie_btn = _add_choice(&"OPTIONS_FREEPLAY_GOALIE", _DIFFICULTY_KEYS,
 			PlayerPrefs.freeplay_goalie_difficulty)
@@ -85,6 +87,7 @@ func read_controls() -> Dictionary:
 		"possession_pulse_enabled": _possession_pulse_check.button_pressed,
 		"loose_puck_halo_enabled": _loose_halo_check.button_pressed,
 		"teammate_pings_enabled": _teammate_pings_check.button_pressed,
+		"defensive_guide_enabled": _defensive_guide_check.button_pressed,
 		"freeplay_goalie_difficulty": _freeplay_goalie_btn.selected,
 		"locale": _selected_locale(),
 		"share_gameplay_stats": _share_stats_check.button_pressed,
@@ -99,6 +102,7 @@ func apply_values(v: Dictionary) -> void:
 	_possession_pulse_check.set_pressed_no_signal(v.possession_pulse_enabled)
 	_loose_halo_check.set_pressed_no_signal(v.loose_puck_halo_enabled)
 	_teammate_pings_check.set_pressed_no_signal(v.teammate_pings_enabled)
+	_defensive_guide_check.set_pressed_no_signal(v.defensive_guide_enabled)
 	_freeplay_goalie_btn.selected = v.freeplay_goalie_difficulty
 	_share_stats_check.set_pressed_no_signal(v.share_gameplay_stats)
 	if v.has("locale"):

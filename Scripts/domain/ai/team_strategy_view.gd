@@ -31,6 +31,9 @@ func ping_move_target(_peer_id: int) -> Vector3:
 func ping_shoot(_peer_id: int) -> bool:
 	return false
 
+func ping_dump(_peer_id: int) -> bool:
+	return false
+
 func ping_pass_target(_peer_id: int) -> int:
 	return -1
 

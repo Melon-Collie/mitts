@@ -27,6 +27,7 @@ var position_by_peer: Dictionary[int, int] = {}
 var one_timer_ready_by_peer: Dictionary[int, bool] = {}
 var ping_move_by_peer: Dictionary[int, Vector3] = {}
 var ping_shoot_by_peer: Dictionary[int, bool] = {}
+var ping_dump_by_peer: Dictionary[int, bool] = {}
 var ping_pass_by_peer: Dictionary[int, int] = {}
 var threat_shoot_base: Dictionary[int, float] = {}
 # Refilled in place via AIRushRead.copy_from.
@@ -63,6 +64,10 @@ func ping_move_target(peer_id: int) -> Vector3:
 
 func ping_shoot(peer_id: int) -> bool:
 	return ping_shoot_by_peer.get(peer_id, false)
+
+
+func ping_dump(peer_id: int) -> bool:
+	return ping_dump_by_peer.get(peer_id, false)
 
 
 func ping_pass_target(peer_id: int) -> int:

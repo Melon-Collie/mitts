@@ -1,37 +1,41 @@
 class_name PingRules
 
-# Smart-ping resolution — the pure decision table that turns "the player
-# pressed the ping key with the cursor HERE, in THIS game situation" into a
-# context-sensitive team message. One key, no menu: the target under the
-# cursor (self / teammate / opponent / loose puck / bare ice) crossed with
-# the possession state picks the message, mirroring what a real player would
-# shout. The resolution runs client-side on the pinger's rendered world (the
-# world the player is reacting to), then rides a tiny RPC; bots obey the
-# resulting directive host-side (see AIPingDirectives / TeamBrain).
+# Smart-ping resolution — the pure decision table that turns "the player tapped
+# the ping key with the cursor HERE, in THIS game situation" into a team message
+# (resolve), the calls the held key's wheel offers in the same situation
+# (wheel_call), and which teammate a call is addressed to (choose_addressee).
+# Resolved client-side on the pinger's rendered world; bots obey host-side (see
+# AIPingDirectives / TeamBrain).
 #
-# Everything here is stateless and engine-free so the full decision table is
-# GUT-testable: tests/unit/rules/test_ping_rules.gd.
+# Stateless and engine-free: tests/unit/rules/test_ping_rules.gd.
 
 enum Type {
-	PASS_TO_ME,        # self-ping while a teammate carries: "Pass to me!"
-	IM_OPEN,           # self-ping with no teammate carrier: "I'm open!"
-	SHOOT,             # ping the carrying teammate: "Shoot!"
-	GET_PUCK,          # ping the loose puck (or a teammate while it's loose)
-	GET_OPEN,          # ping an off-puck teammate while we possess
-	DEFEND,            # ping an off-puck teammate while opponents possess
-	PRESSURE_CARRIER,  # ping the opposing carrier: "Get him!"
-	COVER_HIM,         # ping an off-puck opponent: "Cover him!"
-	GO_THERE,          # ping bare ice: "Over there!" (location marker)
+	PASS_TO_ME,        # we have it: "Pass to me!"
+	IM_OPEN,           # calling for it with no teammate on the puck: "I'm open!"
+	SHOOT,             # the carrying teammate: "Shoot!"
+	GET_PUCK,          # the loose puck (or a teammate while it's loose)
+	GET_OPEN,          # an off-puck teammate while we possess
+	DEFEND,            # an off-puck teammate while opponents possess
+	PRESSURE_CARRIER,  # the opposing carrier: "Get him!"
+	COVER_HIM,         # an off-puck opponent: "Cover him!"
+	CLAIM_HIM,         # an opponent the pinger takes himself: "I've got him!"
+	SWITCH,            # the pinger and a teammate trade men: "Switch!"
+	HELP,              # the nearest teammate comes to the pinger's aid
+	GET_BACK,          # a teammate, or all of them (no target): "Get back!"
+	DUMP_IN,           # the carrying teammate, out of our zone
+	GET_OUT,           # the carrying teammate, in our own zone
 }
 
-# Translation keys for the chat-bubble text, indexed by Type. The domain stays
-# engine-free (no tr() here — that's an engine call): it hands back a stable
-# key and the display seam localizes it (SmartPingCoordinator, PingPreview),
-# which also keeps the wire carrying only the enum int. English/Spanish copy
-# lives in locale/translations.csv.
+# The wheel's calls, clockwise from the top.
+enum Wheel { PASS, SHOOT, COVER, SWITCH, HELP, GET_BACK, CLAIM, DUMP }
+
 # The obeying bot's answer (see acknowledges).
 const ACK_MESSAGE_KEY: String = "PING_ACK"
+# "You: %s", for the player a call is addressed to.
+const TO_YOU_KEY: String = "PING_TO_YOU"
 
+# Translation keys indexed by Type. The domain hands back a key and the display
+# seam localizes it, which also keeps the wire carrying only the enum int.
 const _MESSAGE_KEYS: Array[String] = [
 	"PING_PASS_TO_ME",
 	"PING_IM_OPEN",
@@ -41,13 +45,17 @@ const _MESSAGE_KEYS: Array[String] = [
 	"PING_PICK_HIM_UP",
 	"PING_GET_HIM",
 	"PING_COVER_HIM",
-	"PING_OVER_THERE",
+	"PING_CLAIM_HIM",
+	"PING_SWITCH",
+	"PING_HELP",
+	"PING_GET_BACK",
+	"PING_DUMP_IN",
+	"PING_GET_OUT",
 ]
 
-# How long each ping's bot directive stays live (seconds). Tactical feel
-# tunables, not evaluation curves: long enough for the order to play out,
-# short enough that a stale order can't drag a bot out of the play. Indexed
-# by Type.
+# How long each ping's directive stays live (seconds), indexed by Type. Tactical
+# feel tunables: long enough for the order to play out, short enough that a
+# stale one can't drag a bot out of the play.
 const _DIRECTIVE_DURATION_S: Array[float] = [
 	4.0,  # PASS_TO_ME
 	4.0,  # IM_OPEN
@@ -57,7 +65,18 @@ const _DIRECTIVE_DURATION_S: Array[float] = [
 	5.0,  # DEFEND
 	5.0,  # PRESSURE_CARRIER
 	6.0,  # COVER_HIM
-	5.0,  # GO_THERE
+	8.0,  # CLAIM_HIM
+	6.0,  # SWITCH
+	4.0,  # HELP
+	5.0,  # GET_BACK
+	3.0,  # DUMP_IN
+	3.0,  # GET_OUT
+]
+
+# What the wheel names a call it cannot make right now, indexed by Wheel.
+const _WHEEL_DEFAULT: Array[int] = [
+	Type.PASS_TO_ME, Type.SHOOT, Type.COVER_HIM, Type.SWITCH,
+	Type.HELP, Type.GET_BACK, Type.CLAIM_HIM, Type.DUMP_IN,
 ]
 
 # Cursor pick radius (m, XZ) around a skater / the loose puck. Wider than a
@@ -70,18 +89,15 @@ const PICK_RADIUS_M: float = 2.0
 const COOLDOWN_S: float = 1.5
 
 
-# Resolved ping: what to broadcast. `target_peer` is -1 for untargeted types
-# (IM_OPEN, undirected GET_PUCK, GO_THERE); `world_pos` is meaningful for
-# GET_PUCK (the puck) and GO_THERE (the pinged spot).
+# Resolved ping: what to send. `target_peer` is -1 for untargeted types (IM_OPEN,
+# undirected GET_PUCK, a team-wide GET_BACK).
 class Resolution:
 	extends RefCounted
-	var type: int = Type.GO_THERE
+	var type: int = Type.IM_OPEN
 	var target_peer: int = -1
-	var world_pos: Vector3 = Vector3.ZERO
 
 
-# The decision table. Returns null when the ping is a no-op (pinging
-# yourself while YOU carry the puck — there is nothing to say).
+# What a tap says. Null when it says nothing (the pinger has the puck himself).
 #   cursor_pos        — the pinger's cursor projected to the ice plane
 #   pinger_peer/team  — who pinged
 #   skater_positions  — peer_id -> Vector3 (every live skater)
@@ -91,94 +107,136 @@ class Resolution:
 static func resolve(cursor_pos: Vector3, pinger_peer: int, pinger_team: int,
 		skater_positions: Dictionary, team_id_by_peer: Dictionary,
 		carrier_peer_id: int, puck_pos: Vector3) -> Resolution:
-	# Nearest skater to the cursor within the pick radius.
-	var picked_peer: int = -1
-	var picked_d2: float = PICK_RADIUS_M * PICK_RADIUS_M
-	for pid: int in skater_positions:
-		var p: Vector3 = skater_positions[pid]
-		var dx: float = p.x - cursor_pos.x
-		var dz: float = p.z - cursor_pos.z
-		var d2: float = dx * dx + dz * dz
-		if d2 < picked_d2:
-			picked_d2 = d2
-			picked_peer = pid
-
+	var picked_peer: int = nearest(cursor_pos, skater_positions, PICK_RADIUS_M)
 	# A LOOSE puck is its own pick target; a carried puck resolves through its
 	# carrier's body instead.
 	if carrier_peer_id == -1:
-		var pdx: float = puck_pos.x - cursor_pos.x
-		var pdz: float = puck_pos.z - cursor_pos.z
-		if pdx * pdx + pdz * pdz < picked_d2:
-			return _make(Type.GET_PUCK, -1, puck_pos)
+		var puck_d: float = _distance_xz(puck_pos, cursor_pos)
+		if puck_d < PICK_RADIUS_M and (picked_peer == -1
+				or puck_d < _distance_xz(skater_positions[picked_peer], cursor_pos)):
+			return _make(Type.GET_PUCK, -1)
 
+	var carrier_team: int = team_id_by_peer.get(carrier_peer_id, -1)
 	if picked_peer == -1:
-		# Bare ice: location ping, clamped inside the boards so the marker
-		# (and the obeying bot's destination) is always reachable.
-		var xz: Vector2 = GameRules.clamp_to_rink_inner(
-				Vector2(cursor_pos.x, cursor_pos.z))
-		return _make(Type.GO_THERE, -1, Vector3(xz.x, 0.0, xz.y))
+		# Open ice names nobody: the call the play itself asks for.
+		if carrier_peer_id == -1:
+			return _make(Type.GET_PUCK, -1)
+		if carrier_team != pinger_team:
+			return _make(Type.PRESSURE_CARRIER, carrier_peer_id)
+		picked_peer = pinger_peer
 
 	var teammate_carries: bool = carrier_peer_id != -1 \
-			and carrier_peer_id != pinger_peer \
-			and team_id_by_peer.get(carrier_peer_id, -1) == pinger_team
-
+			and carrier_peer_id != pinger_peer and carrier_team == pinger_team
 	if picked_peer == pinger_peer:
-		if carrier_peer_id == pinger_peer:
-			return null  # pinging yourself while holding the puck says nothing
-		if teammate_carries:
-			return _make(Type.PASS_TO_ME, pinger_peer, cursor_pos)
-		return _make(Type.IM_OPEN, pinger_peer, cursor_pos)
-
-	var picked_pos: Vector3 = skater_positions[picked_peer]
+		return _call_for_it(pinger_peer, carrier_peer_id, teammate_carries)
 	if team_id_by_peer.get(picked_peer, -1) == pinger_team:
 		if picked_peer == carrier_peer_id:
-			return _make(Type.SHOOT, picked_peer, picked_pos)
+			return _make(Type.SHOOT, picked_peer)
 		if carrier_peer_id == -1:
-			# Directed retrieval: THIS teammate goes and gets the loose puck.
-			return _make(Type.GET_PUCK, picked_peer, puck_pos)
+			return _make(Type.GET_PUCK, picked_peer)
 		if carrier_peer_id == pinger_peer or teammate_carries:
-			return _make(Type.GET_OPEN, picked_peer, picked_pos)
-		return _make(Type.DEFEND, picked_peer, picked_pos)
-
-	# Opponent under the cursor.
-	if picked_peer == carrier_peer_id:
-		return _make(Type.PRESSURE_CARRIER, picked_peer, picked_pos)
-	return _make(Type.COVER_HIM, picked_peer, picked_pos)
+			return _make(Type.GET_OPEN, picked_peer)
+		return _make(Type.DEFEND, picked_peer)
+	return _cover(picked_peer, carrier_peer_id)
 
 
-# Which bot should obey the ping, or -1 when the ping needs no obeyer pick:
-# PASS_TO_ME / IM_OPEN apply to whichever bot carries (resolved at consume
-# time), and a directed ping at a human is bubble-only. `bot_peers` is the
-# pinger's team's bots; the current carrier is never conscripted for a
-# positional order (it is playing the puck).
-static func choose_obeyer(type: int, target_peer: int, world_pos: Vector3,
-		pinger_peer: int, carrier_peer_id: int, puck_pos: Vector3,
-		bot_peers: Array, skater_positions: Dictionary) -> int:
+# What `slice` (Wheel) of the held key's wheel says, null when it says nothing
+# in this situation. Arguments are resolve's, the cursor being where it lay as
+# the key went down: a call that names a man takes the nearest one it could mean
+# at any range, since the slice has already said which kind of man that is.
+static func wheel_call(slice: int, cursor_pos: Vector3, pinger_peer: int, pinger_team: int,
+		skater_positions: Dictionary, team_id_by_peer: Dictionary,
+		carrier_peer_id: int, puck_pos: Vector3) -> Resolution:
+	var ours: bool = carrier_peer_id != -1 \
+			and team_id_by_peer.get(carrier_peer_id, -1) == pinger_team
+	var teammate_carries: bool = ours and carrier_peer_id != pinger_peer
+	match slice:
+		Wheel.PASS:
+			return _call_for_it(pinger_peer, carrier_peer_id, teammate_carries)
+		Wheel.SHOOT:
+			return _make(Type.SHOOT, carrier_peer_id) if teammate_carries else null
+		Wheel.DUMP:
+			if not teammate_carries:
+				return null
+			var in_our_zone: bool = PlayerRules.own_goal_dir(pinger_team) * puck_pos.z > GameRules.BLUE_LINE_Z
+			return _make(Type.GET_OUT if in_our_zone else Type.DUMP_IN, carrier_peer_id)
+		Wheel.COVER, Wheel.CLAIM:
+			if ours:
+				return null
+			var man: int = _nearest_of_team(cursor_pos, skater_positions, team_id_by_peer,
+					1 - pinger_team, -1)
+			if man == -1:
+				return null
+			return _make(Type.CLAIM_HIM, man) if slice == Wheel.CLAIM \
+					else _cover(man, carrier_peer_id)
+		Wheel.SWITCH:
+			var mate: int = _nearest_of_team(cursor_pos, skater_positions, team_id_by_peer,
+					pinger_team, pinger_peer)
+			return _make(Type.SWITCH, mate) if mate != -1 and not ours else null
+		Wheel.HELP:
+			return _make(Type.HELP, pinger_peer)
+		Wheel.GET_BACK:
+			var told: int = nearest(cursor_pos, skater_positions, PICK_RADIUS_M)
+			var a_mate: bool = told != pinger_peer \
+					and team_id_by_peer.get(told, -1) == pinger_team
+			return _make(Type.GET_BACK, told if a_mate else -1)
+	return null
+
+
+# What a slice is labelled with while it says nothing.
+static func wheel_default_type(slice: int) -> int:
+	return _WHEEL_DEFAULT[slice]
+
+
+static func _call_for_it(pinger_peer: int, carrier_peer_id: int,
+		teammate_carries: bool) -> Resolution:
+	if carrier_peer_id == pinger_peer:
+		return null
+	return _make(Type.PASS_TO_ME if teammate_carries else Type.IM_OPEN, pinger_peer)
+
+
+static func _cover(man: int, carrier_peer_id: int) -> Resolution:
+	return _make(Type.PRESSURE_CARRIER if man == carrier_peer_id else Type.COVER_HIM, man)
+
+
+# Which teammate a call is addressed to, or -1 for nobody in particular:
+# PASS_TO_ME / IM_OPEN speak to whoever carries, GET_BACK without a target to
+# everyone, and CLAIM_HIM is the pinger's own word. A call that names a teammate
+# is his; one that names a man, the puck or the pinger goes to the nearest of
+# `candidates` (teammates who can take it), never the carrier, who is playing
+# the puck.
+static func choose_addressee(type: int, target_peer: int, pinger_peer: int,
+		carrier_peer_id: int, puck_pos: Vector3, candidates: Array[int],
+		skater_positions: Dictionary) -> int:
 	match type:
-		Type.PASS_TO_ME, Type.IM_OPEN:
-			return -1
-		Type.SHOOT, Type.GET_OPEN, Type.DEFEND:
-			return target_peer if bot_peers.has(target_peer) else -1
+		Type.SHOOT, Type.GET_OPEN, Type.DEFEND, Type.SWITCH, Type.DUMP_IN, Type.GET_OUT, \
+		Type.GET_BACK:
+			return target_peer if candidates.has(target_peer) else -1
+		Type.CLAIM_HIM:
+			return pinger_peer
 		Type.GET_PUCK:
-			if bot_peers.has(target_peer):
+			if candidates.has(target_peer):
 				return target_peer
-			return _nearest_bot(puck_pos, bot_peers, skater_positions,
+			return _nearest_candidate(puck_pos, candidates, skater_positions,
 					pinger_peer, carrier_peer_id)
-		Type.PRESSURE_CARRIER, Type.COVER_HIM:
-			var anchor: Vector3 = skater_positions.get(target_peer, world_pos)
-			return _nearest_bot(anchor, bot_peers, skater_positions,
-					pinger_peer, carrier_peer_id)
-		Type.GO_THERE:
-			return _nearest_bot(world_pos, bot_peers, skater_positions,
-					pinger_peer, carrier_peer_id)
+		Type.PRESSURE_CARRIER, Type.COVER_HIM, Type.HELP:
+			return _nearest_candidate(skater_positions.get(target_peer, puck_pos), candidates,
+					skater_positions, pinger_peer, carrier_peer_id)
 	return -1
 
 
-# Whether the bot `choose_obeyer` picked answers the ping out loud. Only an
-# order he will carry out: a shot call is a bias the carrier's own read can
-# still refuse, and an answer followed by no shot would be a lie.
-static func acknowledges(type: int, obeyer_peer: int) -> bool:
-	return obeyer_peer != -1 and type != Type.SHOOT
+# Whether a call addressed to a HUMAN leaves the bots to their own reads: told to
+# go to the puck he may not, and an order in his name would stand them off it.
+static func leaves_bots_free(type: int) -> bool:
+	return type == Type.GET_PUCK or type == Type.HELP
+
+
+# Whether the bot a ping is addressed to answers it out loud. Only an order he
+# will carry out: a shot or dump call is one the carrier's own read can still
+# refuse, and an answer followed by no shot would be a lie.
+static func acknowledges(type: int, bot_peer: int) -> bool:
+	return bot_peer != -1 and type != Type.SHOOT and type != Type.DUMP_IN \
+			and type != Type.GET_OUT
 
 
 # The translation key for a ping type's bubble text; "" for an out-of-range
@@ -199,38 +257,53 @@ static func is_valid_type(type: int) -> bool:
 	return type >= 0 and type < _MESSAGE_KEYS.size()
 
 
-# Whether a ping off the wire can be shown and obeyed at all: a known type, a
-# finite position, and a target that is nobody or one of `skater_positions`.
-static func is_well_formed(type: int, target_peer: int, world_pos: Vector3,
-		skater_positions: Dictionary) -> bool:
-	if not is_valid_type(type) or not world_pos.is_finite():
-		return false
-	return target_peer == -1 or skater_positions.has(target_peer)
+# Whether a ping off the wire can be shown and obeyed at all: a known type and a
+# target that is nobody or one of `skater_positions`.
+static func is_well_formed(type: int, target_peer: int, skater_positions: Dictionary) -> bool:
+	return is_valid_type(type) and (target_peer == -1 or skater_positions.has(target_peer))
 
 
-static func _make(type: int, target_peer: int, world_pos: Vector3) -> Resolution:
+# The skater nearest `at` within `within_m`, -1 when nobody is.
+static func nearest(at: Vector3, skater_positions: Dictionary, within_m: float) -> int:
+	var best_pid: int = -1
+	var best: float = within_m
+	for pid: int in skater_positions:
+		var d: float = _distance_xz(skater_positions[pid], at)
+		if d < best:
+			best = d
+			best_pid = pid
+	return best_pid
+
+
+static func _make(type: int, target_peer: int) -> Resolution:
 	var r := Resolution.new()
 	r.type = type
 	r.target_peer = target_peer
-	r.world_pos = world_pos
 	return r
 
 
-static func _nearest_bot(to_pos: Vector3, bot_peers: Array,
-		skater_positions: Dictionary, pinger_peer: int,
-		carrier_peer_id: int) -> int:
+static func _distance_xz(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+static func _nearest_of_team(at: Vector3, skater_positions: Dictionary,
+		team_id_by_peer: Dictionary, team_id: int, except: int) -> int:
+	var peers: Array[int] = []
+	for pid: int in skater_positions:
+		if team_id_by_peer.get(pid, -1) == team_id:
+			peers.append(pid)
+	return _nearest_candidate(at, peers, skater_positions, except, -1)
+
+
+static func _nearest_candidate(to_pos: Vector3, candidates: Array[int],
+		skater_positions: Dictionary, pinger_peer: int, carrier_peer_id: int) -> int:
 	var best_pid: int = -1
-	var best_d2: float = INF
-	for pid: int in bot_peers:
-		if pid == pinger_peer or pid == carrier_peer_id:
+	var best: float = INF
+	for pid: int in candidates:
+		if pid == pinger_peer or pid == carrier_peer_id or not skater_positions.has(pid):
 			continue
-		if not skater_positions.has(pid):
-			continue
-		var p: Vector3 = skater_positions[pid]
-		var dx: float = p.x - to_pos.x
-		var dz: float = p.z - to_pos.z
-		var d2: float = dx * dx + dz * dz
-		if d2 < best_d2 or (d2 == best_d2 and (best_pid == -1 or pid < best_pid)):
-			best_d2 = d2
+		var d: float = _distance_xz(skater_positions[pid], to_pos)
+		if d < best or (d == best and pid < best_pid):
+			best = d
 			best_pid = pid
 	return best_pid
