@@ -264,8 +264,7 @@ var pending_color_votes: Dictionary = {}  # peer_id → color_slot (int; host au
 # marked true get an AI bot at game start. Host authoritative; clients mirror.
 var pending_bot_slots: Dictionary[int, bool] = {}
 # Parallel to pending_bot_slots: the curated identity (name / number /
-# handedness) chosen for each bot slot at toggle time. Host picks via
-# BotIdentityRegistry and broadcasts so the lobby UI can show the actual
+# handedness) in each bot slot. The host casts them (cast_bots) and broadcasts so the lobby UI can show the actual
 # bot that will spawn instead of a generic "BOT" placeholder.
 var pending_bot_identities: Dictionary[int, Dictionary] = {}
 # Integer physics-tick counter on the host. Used by AI/perception code as a
@@ -3089,6 +3088,33 @@ func send_bot_slot(slot_key: int, is_bot: bool) -> void:
 	for remote_id: int in connected_peer_ids():
 		notify_bot_slot.rpc_id(remote_id, slot_key, is_bot, identity)
 	bot_slot_changed.emit(slot_key, is_bot)
+
+# Host: puts the clubs' own players in the bot seats (BotIdentityRegistry.cast),
+# leaving alone every bot who already belongs. Emits nothing: the lobby calls it
+# as it redraws.
+func cast_bots(home_color_slot: int, away_color_slot: int, team_size: int) -> void:
+	if not is_host:
+		return
+	var recast: Array[int] = []
+	var used_names: Array[String] = []
+	for key: int in pending_bot_slots:
+		if LobbySlotKey.slot(key) >= team_size:
+			continue
+		var club: String = TeamColorRegistry.get_preset_name(
+				home_color_slot if LobbySlotKey.team_id(key) == 0 else away_color_slot)
+		var have: Dictionary = pending_bot_identities.get(key, {})
+		if BotIdentityRegistry.suits(have, club, LobbySlotKey.slot(key), team_size):
+			used_names.append(have.name)
+		else:
+			recast.append(key)
+	for key: int in recast:
+		var club: String = TeamColorRegistry.get_preset_name(
+				home_color_slot if LobbySlotKey.team_id(key) == 0 else away_color_slot)
+		var identity: Dictionary = BotIdentityRegistry.cast(club, key, team_size, used_names)
+		pending_bot_identities[key] = identity
+		used_names.append(identity.name)
+		for remote_id: int in connected_peer_ids():
+			notify_bot_slot.rpc_id(remote_id, key, true, identity)
 
 func send_bot_slots_to(peer_id: int, bot_slots: Dictionary, identities: Dictionary = {}) -> void:
 	sync_bot_slots.rpc_id(peer_id, bot_slots, identities)

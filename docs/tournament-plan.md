@@ -341,9 +341,5 @@ playtest before the next begins.
   place of the single `GameManager.bot_skill_profile` and
   `goalie_skill_profile`, and a shot model (`AIGoalieModel`) that knows which
   goalie it is shooting at.
-- **Fixed rosters per club.** Opposing bots are drawn from
-  `data/bot_identities.json` as lobby bots are today, so a club's players can
-  change between rounds. Thirty identities cannot give eight clubs five skaters
-  each without repeats.
 - **A tournament column in `career_stats`.** Each game still posts its usual
   row; nothing marks it as a cup game.

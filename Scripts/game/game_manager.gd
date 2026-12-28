@@ -6206,8 +6206,9 @@ func _spawn_bots_from_lobby() -> void:
 		return
 	if NetworkManager.pending_bot_slots.is_empty():
 		return
-	# Identities were chosen at lobby-toggle time and synced to clients so
-	# the lobby UI could preview them — just read them back here.
+	# The lobby cast these seats as it was drawn, so this changes nobody there;
+	# a match started without a lobby is cast here.
+	NetworkManager.cast_bots(teams[0].color_slot, teams[1].color_slot, _state_machine.team_size)
 	var bot_id: int = 0
 	for slot_key: int in NetworkManager.pending_bot_slots:
 		if not NetworkManager.pending_bot_slots[slot_key]:

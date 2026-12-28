@@ -53,6 +53,10 @@ class_name BotIdentityRegistry
 # the packed gear code but are separate groups: a card that dresses its bot in
 # a visor still gets a rolled haircut.
 #
+# Two casting fields: "team" is the club the player skates for, by its name in
+# team_colors.json (none: he may turn up for anybody whose own roster has no
+# player for the spot), and "threes" says he is one of his club's three in 3v3.
+#
 # Fields are optional; missing values default to the neutral build.
 #
 # A well-formed file with zero entries is valid — the caller treats an empty
@@ -163,8 +167,53 @@ static func get_all() -> Array[Dictionary]:
 	return _identities.duplicate()
 
 
-# Picks an identity for a bot slot at lobby-toggle time. If the configured
-# pool has an entry whose name is not in `used_names`, returns one at
+# `club`'s own player for lineup slot `slot`; empty when the roster has none. In
+# 3v3 a side of the ice is its winger or its defenseman, whichever plays threes
+# (the left winger and the right defenseman when no card says).
+static func club_player(club: String, slot: int, team_size: int) -> Dictionary:
+	ensure_loaded()
+	var spots: Array[String] = [PlayerRules.position_name(slot)]
+	var by_threes: bool = team_size < 5 and slot > 0
+	if by_threes and slot == 1:
+		spots = ["LW", "LD"]
+	elif by_threes:
+		spots = ["RD", "RW"]
+	var found: Dictionary = {}
+	for spot: String in spots:
+		for entry: Dictionary in _identities:
+			if club.is_empty() or entry.team != club or entry.position != spot:
+				continue
+			if not by_threes or entry.threes:
+				return entry
+			if found.is_empty():
+				found = entry
+	return found
+
+
+# Whether the bot `identity` belongs in `club`'s lineup slot: its own player
+# where it has one, else anybody who is not some other club's. A bot back from a
+# match carries no team, so he is told by name.
+static func suits(identity: Dictionary, club: String, slot: int, team_size: int) -> bool:
+	if identity.is_empty():
+		return false
+	var own: Dictionary = club_player(club, slot, team_size)
+	return identity.get("name", "") == own.name if not own.is_empty() \
+			else String(identity.get("team", "")).is_empty()
+
+
+# The bot for `club`'s lineup slot: its own player, else a free agent.
+static func cast(club: String, slot_key: int, team_size: int,
+		used_names: Array[String]) -> Dictionary:
+	var own: Dictionary = club_player(club, LobbySlotKey.slot(slot_key), team_size)
+	if not own.is_empty() and not used_names.has(own.name):
+		return own
+	var agent: Dictionary = pick_for_slot(slot_key, used_names).duplicate()
+	agent["team"] = ""
+	return agent
+
+
+# Picks an identity for a bot slot from the whole pool, players of no club
+# first. If the pool has an entry whose name is not in `used_names`, returns one at
 # random so successive toggles in the same lobby don't duplicate — preferring
 # identities whose `position` matches the slot's position (a defenseman
 # archetype fills the LD card), falling back to any unused identity when the
@@ -176,8 +225,10 @@ static func pick_for_slot(slot_key: int, used_names: Array[String]) -> Dictionar
 	var slot_position: String = PlayerRules.position_name(LobbySlotKey.slot(slot_key))
 	var available: Array[Dictionary] = []
 	var position_matches: Array[Dictionary] = []
+	var free_agents: bool = _identities.any(func(e: Dictionary) -> bool:
+		return e.team.is_empty() and not used_names.has(e.name))
 	for entry: Dictionary in _identities:
-		if used_names.has(entry.name):
+		if used_names.has(entry.name) or (free_agents and not entry.team.is_empty()):
 			continue
 		available.append(entry)
 		if not slot_position.is_empty() and entry.get("position", "") == slot_position:
@@ -192,6 +243,7 @@ static func pick_for_slot(slot_key: int, used_names: Array[String]) -> Dictionar
 static func fallback_identity(slot_key: int) -> Dictionary:
 	return {
 		"name":           "Bot %d" % (slot_key + 1),
+		"team":           "",
 		"number":         80 + slot_key,
 		"is_left_handed": LobbySlotKey.slot(slot_key) % 2 == 1,
 		"position":       PlayerRules.position_name(LobbySlotKey.slot(slot_key)),
@@ -251,6 +303,8 @@ static func normalize_entry(entry: Dictionary) -> Dictionary:
 	out["number"] = int(entry.get("number", 0))
 	out["is_left_handed"] = bool(entry.get("is_left_handed", false))
 	out["position"] = position
+	out["team"] = String(entry.get("team", ""))
+	out["threes"] = bool(entry.get("threes", false))
 	# Optional identity skin tone (SkinToneRegistry index); omitted → the
 	# spawn path derives a stable one from the bot's name.
 	if entry.has("skin"):

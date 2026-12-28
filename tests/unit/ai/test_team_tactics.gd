@@ -297,6 +297,13 @@ func test_the_file_names_every_club_and_only_systems_that_exist() -> void:
 		assert_eq(AITeamTactics.from_dict(data["teams"][club]).to_dict(), data["teams"][club], club)
 
 
+func test_no_two_clubs_play_the_same_four_systems() -> void:
+	var seen: Dictionary = {}
+	for slot: int in TeamColorRegistry.get_all_slots():
+		seen[TeamTacticsRegistry.for_club(slot).to_dict()] = true
+	assert_eq(seen.size(), TeamColorRegistry.get_all_slots().size())
+
+
 func test_every_system_has_a_name_that_reads_back() -> void:
 	for t: AITeamTactics in _every_combination():
 		assert_eq(AITeamTactics.from_dict(t.to_dict()).to_dict(), t.to_dict())

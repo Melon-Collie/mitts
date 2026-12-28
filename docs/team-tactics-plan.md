@@ -1,11 +1,12 @@
 # Team tactics — design record
 
 Status: **built** for the neutral zone, the forecheck, our own zone and the
-power play. Every club ships on the default systems; which club plays what is
-one line each in `data/team_tactics.json`. Club rosters are not built.
+power play, and for the clubs' rosters. A club's systems are its line in
+`data/team_tactics.json`; its players are the five cards that name it in
+`data/bot_identities.json`.
 
-Each club plays its own systems, so that who you are up against changes the
-game and not just the jersey.
+Each club plays its own systems with its own players, so that who you are up
+against changes the game and not just the jersey.
 
 ## The systems
 
@@ -36,7 +37,7 @@ game and not just the jersey.
 - **The host's file decides**, as it does for the bots' cards. A player's own
   `user://team_tactics.json` is read in its place.
 
-## The clubs (draft, not in the game yet)
+## The clubs
 
 Equal strength, different style. No two clubs share all four systems, and the
 bodies cannot be a strength edge: every build and gear option trades one thing
@@ -58,6 +59,13 @@ all.
 | Peach | Smooth, moves it from the back | 1-1-3 | 1-2-2 | man | umbrella | Light, agile defensemen, open-curve shooters up front |
 | Blackberry | Thorns. Man on man, all night | 1-3-1 | 2-1-2 | man | umbrella | Tall and heavy, but on agile skates to stay with a man |
 
+**Rosters.** One player a position. In 3v3 a club sends its center, one winger
+and the defenseman from the other side (`"threes"` on the card). A human takes
+the seat of whoever plays it. The host recasts the bots whenever a side changes
+club (`NetworkManager.cast_bots`), and a club with no players of its own, or a
+player's own bots file that names no clubs, is dealt anybody at the position.
+A style is a build and the club's systems; bots have no personalities.
+
 ## Not built
 
 - **A 2-3 in their zone.** Three at the line with a forward high would need the
@@ -65,8 +73,6 @@ all.
   cover for them) to know about a third point, where every system above changes
   a defending shape or a power play's posts. It gets a choice of its own in
   `AITeamTactics` when it exists.
-- **Rosters.** `data/bot_identities.json` has thirty players, six a position;
-  twelve clubs of five need sixty.
 
 Structure and invariants: `Scripts/domain/ai/CLAUDE.md` → *A team picks a
 system for each phase*. Adding one: `Scripts/domain/ai/DECISIONS.md` §8.

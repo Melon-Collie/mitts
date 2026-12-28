@@ -370,6 +370,7 @@ func _refresh_board() -> void:
 	if _bar == null:
 		return
 	_recompute_resolved_colors()
+	NetworkManager.cast_bots(_home_color_slot, _away_color_slot, _team_size)
 	_backdrop.set_players(_looks.looks_by_slot(_lobby_slots, _team_size),
 			_home_color_slot, _away_color_slot)
 	for team_id: int in 2:

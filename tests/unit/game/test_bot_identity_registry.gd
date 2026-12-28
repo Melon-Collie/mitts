@@ -124,9 +124,7 @@ func test_every_bundled_entry_has_a_valid_position() -> void:
 
 
 func test_bundled_pool_covers_every_position() -> void:
-	# A full 5v5 bot game casts 10 bots across 5 positions per team; the pool
-	# needs at least two of each so pick_for_slot never runs a position dry
-	# on the first team.
+	# Two sides with no rosters of their own still cast 10 bots by position.
 	var counts: Dictionary = {}
 	for entry: Dictionary in _bundled_entries():
 		var position: String = String(entry.get("position", ""))
@@ -134,6 +132,85 @@ func test_bundled_pool_covers_every_position() -> void:
 	for position: String in PlayerRules.POSITION_NAMES:
 		assert_gte(int(counts.get(position, 0)), 2,
 				"need at least two bundled '%s' identities" % position)
+
+
+# ── The clubs' rosters ───────────────────────────────────────────────────────
+
+func _clubs() -> Array:
+	return TeamColorRegistry.get_all_slots().map(
+			func(slot: int) -> String: return TeamColorRegistry.get_preset_name(slot))
+
+
+func test_every_club_has_a_player_at_every_position() -> void:
+	var clubs: Array = _clubs()
+	var seats: Dictionary = {}
+	for entry: Dictionary in _bundled_entries():
+		assert_true(clubs.has(entry.get("team", "")), "'%s' plays for a club" % entry.name)
+		var seat: String = "%s %s" % [entry.team, entry.position]
+		assert_false(seats.has(seat), "one player a position: %s" % seat)
+		seats[seat] = true
+	assert_eq(seats.size(), clubs.size() * PlayerRules.POSITION_NAMES.size())
+
+
+func test_every_clubs_three_are_its_center_a_winger_and_a_defenseman() -> void:
+	for club: String in _clubs():
+		var spots: Array = []
+		for entry: Dictionary in _bundled_entries():
+			if entry.team == club and entry.get("threes", false):
+				spots.append(entry.position)
+		spots.sort()
+		assert_true(spots in [["C", "LW", "RD"], ["C", "LD", "RW"]],
+				"%s sends one man to each side of the ice, one of them a D: %s" % [club, spots])
+
+
+func test_a_clubs_seats_are_dealt_its_own_players() -> void:
+	for club: String in _clubs():
+		for team_size: int in [3, 5]:
+			var used: Array[String] = []
+			for slot: int in team_size:
+				var picked: Dictionary = BotIdentityRegistry.cast(club, slot, team_size, used)
+				assert_eq(picked.team, club)
+				assert_true(team_size == 5 or picked.threes, "%s plays threes" % picked.name)
+				assert_true(BotIdentityRegistry.suits(picked, club, slot, team_size))
+				used.append(picked.name)
+
+
+func test_a_club_with_no_roster_gets_free_agents_and_keeps_them() -> void:
+	var agent: Dictionary = BotIdentityRegistry.cast("Durian", 0, 5, [])
+	assert_false(String(agent.name).is_empty())
+	assert_true(BotIdentityRegistry.suits(agent, "Durian", 0, 5), "not dealt again every redraw")
+	assert_eq(BotIdentityRegistry.suits(agent, "Lemon", 0, 5), agent.name == "Grieve",
+			"a club with a center of its own wants him")
+
+
+func test_the_bots_change_with_the_club_and_only_then() -> void:
+	var was_host: bool = NetworkManager.is_host
+	var slots: Dictionary[int, bool] = NetworkManager.pending_bot_slots
+	var identities: Dictionary[int, Dictionary] = NetworkManager.pending_bot_identities
+	NetworkManager.is_host = true
+	NetworkManager.pending_bot_slots = {}
+	NetworkManager.pending_bot_identities = {}
+	for team_id: int in 2:
+		for slot: int in 5:
+			NetworkManager.pending_bot_slots[LobbySlotKey.encode(team_id, slot)] = true
+	NetworkManager.cast_bots(3, 4, 5)
+	var away_before: Array = _teams_and_names(1)
+	assert_eq(_teams_and_names(0).map(func(e: Array) -> String: return e[0]).count("Lemon"), 5)
+	NetworkManager.cast_bots(7, 4, 5)
+	assert_eq(_teams_and_names(0).map(func(e: Array) -> String: return e[0]).count("Watermelon"), 5)
+	assert_eq(_teams_and_names(1), away_before, "the other side is left alone")
+	NetworkManager.is_host = was_host
+	NetworkManager.pending_bot_slots = slots
+	NetworkManager.pending_bot_identities = identities
+
+
+func _teams_and_names(team_id: int) -> Array:
+	var out: Array = []
+	for slot: int in 5:
+		var identity: Dictionary = NetworkManager.pending_bot_identities[
+				LobbySlotKey.encode(team_id, slot)]
+		out.append([identity.team, identity.name])
+	return out
 
 
 func test_normalize_validates_position() -> void:
