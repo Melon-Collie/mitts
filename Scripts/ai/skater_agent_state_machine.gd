@@ -1461,7 +1461,8 @@ func _dispatch_role_decision(ctx: RoleContext) -> RoleDecision:
 			decision = AIRoleMark.decide(ctx)
 		AIRoleSlots.Slot.BACK_STRONG, AIRoleSlots.Slot.BACK_MID:
 			decision = AIRoleRushD.decide(ctx, slot)
-		AIRoleSlots.Slot.NZ_F1, AIRoleSlots.Slot.NZ_MID, AIRoleSlots.Slot.BACK_WEAK:
+		AIRoleSlots.Slot.NZ_F1, AIRoleSlots.Slot.NZ_MID, AIRoleSlots.Slot.BACK_WEAK, \
+		AIRoleSlots.Slot.NZ_WALL_L, AIRoleSlots.Slot.NZ_WALL_R:
 			decision = AIRoleNeutralZone.decide(ctx, slot)
 		AIRoleSlots.Slot.CHASE:
 			decision = AIRoleChase.decide(ctx)
@@ -1490,6 +1491,10 @@ func _dispatch_role_decision(ctx: RoleContext) -> RoleDecision:
 			decision = AIRoleZoneDefense.decide(ctx, slot)
 		AIRoleSlots.Slot.F3_WALL:
 			decision = AIRoleForecheck.decide_wall(ctx)
+		AIRoleSlots.Slot.F2_DEEP:
+			decision = AIRoleForecheck.decide_deep(ctx)
+		AIRoleSlots.Slot.F3_SLOT:
+			decision = AIRoleForecheck.decide_slot(ctx)
 		AIRoleSlots.Slot.BREAKOUT_D2:
 			# The reverse valve: the weak-side breakout outlet's job.
 			decision = AIRoleBreakout.decide(ctx, false)

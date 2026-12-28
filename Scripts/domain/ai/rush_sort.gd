@@ -66,6 +66,16 @@ static func sort(slots: Dictionary[int, int], carrier_slot: int, read: AIRushRea
 		picks.take(_home(slots, AIRoleSlots.Slot.BACK_STRONG, read), 0.0, INF)
 	# With no D home in the middle, the net is the weak side's before the wall is.
 	picks.take(weak, -INF, 0.0 if middle_d != -1 else band)
+	# A shape with a layer up the ice has no BACK_WEAK: what gets behind it is the
+	# pair's, one lane each, and what is still ahead of it the layer's.
+	var wall_strong: int = _home(slots, AIRoleSlots.Slot.NZ_WALL_R if strong_x > 0.0
+			else AIRoleSlots.Slot.NZ_WALL_L, read)
+	var wall_weak: int = _home(slots, AIRoleSlots.Slot.NZ_WALL_L if strong_x > 0.0
+			else AIRoleSlots.Slot.NZ_WALL_R, read)
+	if wall_strong != -1 or wall_weak != -1:
+		picks.take(middle_d, -INF, band)
+		picks.take(wall_strong, 0.0, INF)
+		picks.take(wall_weak, -INF, 0.0)
 	picks.take(_home(slots, AIRoleSlots.Slot.NZ_MID, read), -INF, INF)
 	# Nobody in his lane: a second man through the middle.
 	picks.take(weak, -INF, band)

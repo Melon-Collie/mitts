@@ -52,12 +52,7 @@ var threat_assignments: Dictionary[int, int] = {}    # defender peer -> opp peer
 # assigned-man cover. Empty whenever no MARK slot is live, so consumers fall back
 # to the exact local computation.
 var threat_shoot_base_by_opp: Dictionary[int, float] = {}
-# Scratch defender list + index-matched velocities and caps for the memo fill,
-# and the possession read over them.
-var _memo_defenders: Array[Vector3] = []
-var _memo_defender_vels: Array[Vector3] = []
-var _memo_defender_caps: Array[AISkaterCaps] = []
-var _memo_possession := AIPossessionValue.new()
+var _threat_memo := AIThreatBaseMemo.new()
 # The opposing attack's possession read with no defenders, for the partition's
 # man values (see _compute_threat_assignments).
 var _open_possession := AIPossessionValue.new()
@@ -100,8 +95,8 @@ var coverage_downgraded: bool = false
 var _forechecking: bool = false
 var forecheck_margin_s: float = -INF
 var forecheck_depth_margin_s: float = -INF
-# 5v5: the role, and its holder, that owns a carrier coming at our net at pace
-# (AIRoleSlots.carrier_owner) — in DZONE a zone role, in TRANS_DEFENSE one of
+# 5v5: the role, and its holder, that has the puck over the area rule
+# (_elect_zone_carrier_owner) — in DZONE a zone role, in TRANS_DEFENSE one of
 # the back-line D; NONE / -1 when the area rule (DZONE) or BACK_STRONG
 # (TRANS_DEFENSE) stands.
 var _pressure_slot_override: int = AIRoleSlots.Slot.NONE
@@ -109,6 +104,9 @@ var _pressure_owner_peer: int = -1
 var _zone_peers: Array[int] = []
 # Even-strength 5v5 DZONE: who has whom, and who has the net.
 var _hybrid := AIZoneHybrid.new()
+# Whose ice each peer covers: his slot's, but for the box and one's rotation
+# (AIZoneBox.fill_areas).
+var _area_slots: Dictionary = {}
 # 5v5 DZONE: zone D who hold their label through this tick's election
 # (_keep_the_labels_men_need), peer → slot.
 var _kept_zone_labels: Dictionary[int, int] = {}
@@ -142,6 +140,9 @@ var _short_handed: bool = false
 # Our skaters on the ice less theirs, off the snapshot the slots were last
 # elected on.
 var _edge: int = 0
+# The systems this team plays (set_tactics).
+var _tactics: AITeamTactics = AITeamTactics.standard
+var _nz_shape_stands: bool = false
 var _team_id_by_peer: Dictionary = {}
 # Live per-peer AISkaterCaps from PlayerRegistry. Empty when unwired (tests) →
 # league default.
@@ -324,16 +325,21 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 				and _team_id_by_peer.get(snapshot.puck_state.carrier_peer_id, -1) == team_id:
 			_carrier_lane = AIRoleRushLane.carrier_lane(carrier_state.position.x, _carrier_lane)
 
+	_nz_shape_stands = team_size >= 5 and _edge >= 0 and not draw.live \
+			and state == AIPossessionState.State.TRANS_DEFENSE \
+			and AINeutralZoneShape.stands(_tactics, snapshot, team_id, _own_goal_z,
+					_team_id_by_peer, _nz_shape_stands)
 	var prev_assignments: Dictionary = slot_assignments
 	if team_size >= 5:
-		_hybrid.read(state == AIPossessionState.State.DZONE and _edge >= 0, snapshot,
+		_hybrid.read(state == AIPossessionState.State.DZONE
+				and coverage_shape() == AIZoneCoverage.Shape.HYBRID, snapshot,
 				_own_goal_z, _strong_x)
 		_keep_the_labels_men_need(snapshot)
 		slot_assignments = AIRoleSlots5.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
 				prev_assignments, _strong_x, _caps_by_peer, _position_by_peer,
 				_carrier_lane, _kept_zone_labels, _edge > 0,
-				_edge < 0, numbers_up())
+				_edge < 0, numbers_up(), _tactics, _nz_shape_stands)
 	else:
 		slot_assignments = AIRoleSlots.assign(
 				snapshot, team_id, _own_goal_z, state, _team_id_by_peer,
@@ -358,7 +364,9 @@ func _compute_tick(snapshot: WorldSnapshot) -> void:
 	threat_assignments = _compute_threat_assignments(snapshot, threat_assignments)
 	threat_assignments.merge(_ping_cover_pins, true)
 
-	_refresh_threat_base_memo(snapshot)
+	_threat_memo.refresh(threat_shoot_base_by_opp, snapshot, slot_assignments, team_id,
+			_team_id_by_peer, _caps_by_peer, Vector3(0.0, 0.0, _own_goal_z),
+			_resolve_our_goalie_pos(snapshot))
 	orders.read_duties(self, snapshot)
 
 
@@ -387,9 +395,16 @@ func _elect_zone_carrier_owner(snapshot: WorldSnapshot, prev_assignments: Dictio
 	else:
 		_pressure_owner_peer = AIRoleSlots.carrier_owner(snapshot, team_id, _own_goal_z,
 				_team_id_by_peer, _zone_peers, _caps_by_peer, prev_owner)
-	if _pressure_owner_peer == -1 and state == AIPossessionState.State.DZONE and _edge >= 0:
-		_pressure_owner_peer = _hybrid.carrier_owner(snapshot, team_id, _team_id_by_peer,
-				slot_assignments, _zone_peers, threat_assignments, prev_owner)
+	if _pressure_owner_peer == -1 and state == AIPossessionState.State.DZONE:
+		match coverage_shape():
+			AIZoneCoverage.Shape.HYBRID:
+				_pressure_owner_peer = _hybrid.carrier_owner(snapshot, team_id,
+						_team_id_by_peer, slot_assignments, _zone_peers, threat_assignments,
+						prev_owner)
+			AIZoneCoverage.Shape.BOX:
+				_pressure_owner_peer = AIZoneBox.puck_owner(snapshot, team_id,
+						_team_id_by_peer, _strong_x, _own_goal_z, slot_assignments, _zone_peers,
+						threat_assignments, prev_owner)
 	if _pressure_owner_peer != -1:
 		_pressure_slot_override = slot_assignments[_pressure_owner_peer]
 	_hybrid.keep_the_passer(snapshot, threat_assignments, prev_owner, _pressure_owner_peer)
@@ -407,6 +422,19 @@ func _back_line_carrier_owner(snapshot: WorldSnapshot, prev_owner: int) -> int:
 		return prev_owner if _zone_peers.has(prev_owner) else -1
 	return AIRoleSlots.back_line_owner(snapshot, team_id, _own_goal_z, _team_id_by_peer,
 			_zone_peers, _caps_by_peer, prev_owner, rush_read.attacker_leads[i])
+
+
+func set_tactics(t: AITeamTactics) -> void:
+	_tactics = t
+	_hybrid.always_man = t.d_zone == AITeamTactics.DZone.MAN_TO_MAN
+
+
+func tactics() -> AITeamTactics:
+	return _tactics
+
+
+func nz_shape_stands() -> bool:
+	return _nz_shape_stands
 
 
 func pressure_slot_override() -> int:
@@ -470,6 +498,8 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 	# ELIGIBILITY (Scripts/domain/ai/CLAUDE.md → "Covering a man is one behavior").
 	var pressure_slot: int = AIZoneCoverage.pressure_slot(self, _strong_x, _own_goal_z,
 			snapshot.puck_state.position)
+	var shared_slot: int = AIZoneBox.fill_areas(slot_assignments, coverage_shape(),
+			pressure_slot, _own_goal_z, snapshot.puck_state.position, _area_slots)
 	var defenders: Array[int] = []
 	var defender_pos: Dictionary = {}
 	var defender_vel: Dictionary = {}
@@ -493,7 +523,7 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 		if not snapshot.skater_states.has(pid):
 			continue
 		if is_zone:
-			zone_slot_by_def[pid] = slot
+			zone_slot_by_def[pid] = _area_slots[pid]
 		var s: SkaterNetworkState = snapshot.skater_states[pid]
 		defenders.append(pid)
 		defender_pos[pid] = s.position
@@ -503,7 +533,8 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 			defender_caps[pid] = caps
 	if defenders.is_empty():
 		return empty
-	var hybrid: bool = _edge >= 0 and zone_slot_by_def.size() == defenders.size()
+	var hybrid: bool = coverage_shape() == AIZoneCoverage.Shape.HYBRID \
+			and zone_slot_by_def.size() == defenders.size()
 	if hybrid:
 		_hybrid.slot_by_def = zone_slot_by_def
 		_hybrid.elect_net_keeper()
@@ -534,11 +565,12 @@ func _compute_threat_assignments(snapshot: WorldSnapshot,
 		for def_pid: int in zone_slot_by_def:
 			var held: bool = prev.get(def_pid, -1) == pid
 			var margin: float = AIZoneCoverage.AREA_RELEASE_MARGIN_M if held else 0.0
-			var behind: bool = AIZoneCoverage.behind_every_holder(snapshot, slot_assignments,
-					_strong_x, _own_goal_z, mp, held, _edge < 0)
+			var behind: bool = AIZoneCoverage.behind_every_holder(snapshot, _area_slots,
+					_strong_x, _own_goal_z, mp, held, coverage_shape())
 			if _hybrid.may_take(zone_slot_by_def[def_pid], pressure_slot, mp, held, behind) if hybrid \
 					else (behind or AIZoneCoverage.may_be_handed(zone_slot_by_def[def_pid],
-							pressure_slot, _strong_x, _own_goal_z, mp, margin, _edge < 0)):
+							shared_slot, _strong_x, _own_goal_z, mp, margin,
+							coverage_shape())):
 				if not eligible_men.has(def_pid):
 					eligible_men[def_pid] = {}
 				(eligible_men[def_pid] as Dictionary)[pid] = true
@@ -586,57 +618,32 @@ func _keep_the_labels_men_need(snapshot: WorldSnapshot) -> void:
 		return
 	var pressure_slot: int = AIZoneCoverage.pressure_slot(self, _strong_x, _own_goal_z,
 			snapshot.puck_state.position)
+	if coverage_shape() == AIZoneCoverage.Shape.BOX:
+		AIZoneBox.keep_the_filler(slot_assignments, _pressure_owner_peer, _kept_zone_labels)
+	var shared_slot: int = AIZoneBox.fill_areas(slot_assignments, coverage_shape(),
+			pressure_slot, _own_goal_z, snapshot.puck_state.position, _area_slots)
 	for pid: int in threat_assignments:
 		var label: int = slot_assignments.get(pid, AIRoleSlots.Slot.NONE)
 		var partner: int = AIRoleSlots5.zone_pair_partner(label)
 		var man: SkaterNetworkState = snapshot.skater_states.get(threat_assignments[pid])
 		if partner == AIRoleSlots.Slot.NONE or man == null:
 			continue
-		if AIZoneCoverage.may_be_handed(label, pressure_slot, _strong_x, _own_goal_z,
-				man.position, AIZoneCoverage.AREA_RELEASE_MARGIN_M, _edge < 0) \
-				and not AIZoneCoverage.may_be_handed(partner, pressure_slot, _strong_x, _own_goal_z,
-						man.position, AIZoneCoverage.AREA_RELEASE_MARGIN_M, _edge < 0):
+		if AIZoneCoverage.may_be_handed(label, shared_slot, _strong_x, _own_goal_z,
+				man.position, AIZoneCoverage.AREA_RELEASE_MARGIN_M, coverage_shape()) \
+				and not AIZoneCoverage.may_be_handed(partner, shared_slot, _strong_x, _own_goal_z,
+						man.position, AIZoneCoverage.AREA_RELEASE_MARGIN_M,
+						coverage_shape()):
 			_kept_zone_labels[pid] = label
-	if _edge >= 0:
+	if coverage_shape() == AIZoneCoverage.Shape.HYBRID:
 		_hybrid.keep_the_net(snapshot, slot_assignments, _kept_zone_labels)
-
-
-func _refresh_threat_base_memo(snapshot: WorldSnapshot) -> void:
-	threat_shoot_base_by_opp.clear()
-	if snapshot == null:
-		return
-	var have_mark: bool = false
-	for pid: int in slot_assignments:
-		if slot_assignments[pid] == AIRoleSlots.Slot.MARK:
-			have_mark = true
-			break
-	if not have_mark:
-		return
-	var our_net := Vector3(0.0, 0.0, _own_goal_z)
-	var our_goalie_pos: Vector3 = _resolve_our_goalie_pos(snapshot)
-	_memo_defenders.clear()
-	_memo_defender_vels.clear()
-	_memo_defender_caps.clear()
-	for pid: int in snapshot.skater_states:
-		if _team_id_by_peer.get(pid, -1) == team_id:
-			_memo_defenders.append(snapshot.skater_states[pid].position)
-			_memo_defender_vels.append(snapshot.skater_states[pid].velocity)
-			_memo_defender_caps.append(_caps_by_peer.get(pid))
-	_memo_possession.fill(our_net, _memo_defenders, _memo_defender_vels,
-			_memo_defender_caps)
-	for pid: int in snapshot.skater_states:
-		if _team_id_by_peer.get(pid, -1) == team_id:
-			continue
-		var s: SkaterNetworkState = snapshot.skater_states[pid]
-		threat_shoot_base_by_opp[pid] = _memo_possession.threat_of_carrier(s.position,
-				s.velocity, our_goalie_pos)
 
 
 # Our goalie's current world position, or the goal mouth as a first-frame
 # fallback: AIRoleReads.resolve_our_goalie_pos, which the brain cannot call
 # without a RoleContext (test_bot_mirrors.gd holds the two together).
 func _resolve_our_goalie_pos(snapshot: WorldSnapshot) -> Vector3:
-	var goalie: GoalieNetworkState = snapshot.goalie_states.get(team_id)
+	var goalie: GoalieNetworkState = snapshot.goalie_states.get(team_id) \
+			if snapshot != null else null
 	if goalie == null:
 		return Vector3(0.0, 0.0, _own_goal_z)
 	return Vector3(goalie.position_x, 0.0, goalie.position_z)
@@ -645,6 +652,11 @@ func _resolve_our_goalie_pos(snapshot: WorldSnapshot) -> Vector3:
 # NONE when the peer isn't on this team or the brain hasn't ticked yet.
 func get_slot(peer_id: int) -> int:
 	return slot_assignments.get(peer_id, AIRoleSlots.Slot.NONE)
+
+
+# Whose ice the peer covers (AIZoneBox.fill_areas).
+func area_slot(peer_id: int) -> int:
+	return _area_slots.get(peer_id, get_slot(peer_id))
 
 
 # -1 when the peer has no man-coverage assignment this tick.
@@ -778,22 +790,4 @@ func get_view() -> TeamBrainView:
 func build_view() -> void:
 	if _view == null:
 		_view = TeamBrainView.new()
-	var v: TeamBrainView = _view
-	v.strong_x_val = _strong_x
-	v.carrier_lane_val = _carrier_lane
-	v.team_size_val = team_size
-	v.icing_enforced_val = icing_enforced()
-	v.man_down_val = _edge < 0
-	v.man_up_val = _edge > 0
-	v.covers_whistled_val = covers_whistled()
-	v.numbers_up_val = numbers_up()
-	v.live_draw_dot_val = live_draw_dot()
-	v.pressure_slot_override_val = _pressure_slot_override
-	v.net_keeper_val = _hybrid.net_keeper
-	v.slot_by_peer.assign(slot_assignments)
-	v.assigned_threat_by_peer.assign(threat_assignments)
-	v.position_by_peer.assign(_position_by_peer)
-	v.one_timer_ready_by_peer.assign(_one_timer_ready_by_peer)
-	v.threat_shoot_base.assign(threat_shoot_base_by_opp)
-	v.rush.copy_from(rush_read)
-	orders.freeze_into(v, self)
+	_view.freeze_from(self)

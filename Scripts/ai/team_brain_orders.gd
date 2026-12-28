@@ -152,7 +152,7 @@ func _duty_of(brain: TeamBrain, pid: int, snapshot: WorldSnapshot) -> AIDefensiv
 	var slot: int = brain.slot_assignments[pid]
 	var puck: PuckNetworkState = snapshot.puck_state
 	var post: Vector3 = AIDefensiveDuty.post_of(slot, brain.state, brain._own_goal_z, brain._strong_x,
-			puck.position, brain.team_size, brain._edge < 0)
+			puck.position, brain.team_size, brain)
 	var man: int = brain.threat_assignments.get(pid, -1)
 	if pid == _on_puck_peer or (AIRoleSlots.pressures_puck(slot)
 			and not AIRoleSlots.is_back_line_d(slot)):

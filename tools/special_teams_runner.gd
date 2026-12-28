@@ -44,10 +44,12 @@ var _last_carry_gap_m: float = 0.0
 var _loose_top_speed: float = 0.0
 
 
-func begin(mode: String, seconds: float, difficulty: int, shape: bool) -> void:
+func begin(mode: String, seconds: float, difficulty: int, shape: bool,
+		clubs: Vector2i) -> void:
 	_mode = mode
 	AIPowerPlayShape.off_for_measurement = not shape
-	await _start_match(difficulty)
+	await _start_match(difficulty, clubs)
+	(load("res://tools/tactics_env.gd") as GDScript).call("apply")
 	GameManager.goal_scored.connect(_on_goal)
 	var tracker: ShotOnGoalTracker = GameManager.get("_shot_tracker")
 	tracker.shot_resolved.connect(_on_shot)
@@ -58,6 +60,7 @@ func begin(mode: String, seconds: float, difficulty: int, shape: bool) -> void:
 	var mins: float = seconds / 60.0
 	var live: float = float(maxi(_live_ticks, 1))
 	print("[special-teams] SUMMARY %s" % JSON.stringify({
+		"clubs": [clubs.x, clubs.y], "rosters": [_names(0), _names(1)],
 		"mode": mode, "shape": shape, "difficulty": difficulty, "live_min": mins,
 		"goals_per_min": [_goals[0] / mins, _goals[1] / mins],
 		"sog_per_min": [_sog[0] / mins, _sog[1] / mins],
@@ -198,7 +201,8 @@ func _on_shot(event: ShotEvent) -> void:
 		_shot_this_oz = true
 
 
-func _start_match(difficulty: int) -> void:
+# `clubs`: the club each team plays as, (-1, -1) for the lobby's own.
+func _start_match(difficulty: int, clubs: Vector2i) -> void:
 	var tree: SceneTree = get_tree()
 	PlayerPrefs.preferred_team_size = 5
 	PlayerPrefs.bot_difficulty = difficulty
@@ -211,6 +215,9 @@ func _start_match(difficulty: int) -> void:
 	lobby.set("_period_duration", _PERIOD_SEC)
 	lobby.set("_rule_set", GameRules.RuleSet.NHL)
 	lobby.set("_bot_difficulty", difficulty)
+	if clubs.x >= 0:
+		lobby.set("_home_color_slot", clubs.x)
+		lobby.set("_away_color_slot", clubs.y)
 	lobby.call("_on_spectate_pressed")
 	await tree.process_frame
 	await tree.process_frame
@@ -232,6 +239,14 @@ func _start_match(difficulty: int) -> void:
 			break
 	while GameManager.puck == null:
 		await tree.process_frame
+
+
+func _names(team_id: int) -> Array[String]:
+	var out: Array[String] = []
+	for rec: PlayerRecord in (GameManager.get("_registry") as PlayerRegistry).all().values():
+		if rec.team != null and rec.team.team_id == team_id:
+			out.append(rec.player_name)
+	return out
 
 
 func _find_lobby(node: Node) -> LobbyManager:

@@ -12,6 +12,11 @@ class_name AIRoleForecheck
 #     argmax, which kills the half-wall outlet; fills the strong point while its
 #     D pinches.
 #
+#   F2_DEEP (5v5's 2-1-2) — the second man in: the same argmax down low on the
+#     far side, where the D-to-D pass and the reverse go.
+#   F3_SLOT (the 2-1-2) — the one high forward, the same argmax up the middle;
+#     fills the strong point as F3_WALL does.
+#
 # Nobody is offside here: the puck is in their zone, so F1 and F2 press freely.
 
 # How far off the strong-side boards 3v3's F3 holds at the blue line, so it can
@@ -27,6 +32,11 @@ const F2_NET_HALF_WIDTH_M: float = AIZoneCoverage.SLOT_HALF_WIDTH_M
 # 5v5's F3 on the near wall at half-wall height: the search centre.
 const F3_WALL_INSET_M: float = 4.0
 const F3_WALL_DEPTH_OFF_GOAL_M: float = 12.0
+
+# The 2-1-2's: F2 in the far corner's mouth, F3 high in the slot.
+const F2_DEEP_X_M: float = 5.5
+const F2_DEEP_DEPTH_OFF_GOAL_M: float = 3.0
+const F3_SLOT_DEPTH_OFF_GOAL_M: float = 12.0
 
 # A stand is left only for one that takes this much more ice off the breakout.
 const SWITCH_MARGIN_M: float = 1.0
@@ -67,6 +77,34 @@ static func decide_wall(ctx: RoleContext) -> RoleDecision:
 			-ctx.own_goal_dir * (GameRules.GOAL_LINE_Z
 					- _read_depth_m(ctx, carrier_pos, F3_WALL_DEPTH_OFF_GOAL_M)))
 	return _decide_read_at(ctx, carrier_pos, center)
+
+
+# ── The 2-1-2's F2 and F3 ────────────────────────────────────────────────────
+static func decide_deep(ctx: RoleContext) -> RoleDecision:
+	return _decide_read_near(ctx, -ctx.strong_x * F2_DEEP_X_M, F2_DEEP_DEPTH_OFF_GOAL_M)
+
+
+static func decide_slot(ctx: RoleContext) -> RoleDecision:
+	var fill: RoleDecision = AIRoleDefenseman.rotate_up_to_point(
+			ctx, AIRoleSlots.Slot.DP_STRONG)
+	return fill if fill != null else _decide_read_near(ctx, 0.0, F3_SLOT_DEPTH_OFF_GOAL_M)
+
+
+# The forward who covers the strong D's pinch.
+static func pinch_filler_slot(ctx: RoleContext) -> int:
+	return AIRoleSlots.Slot.F3_SLOT if ctx.team_brain != null \
+			and ctx.team_brain.tactics().forecheck == AITeamTactics.Forecheck.TWO_ONE_TWO \
+			else AIRoleSlots.Slot.F3_WALL
+
+
+static func _decide_read_near(ctx: RoleContext, x: float, post_depth_m: float) -> RoleDecision:
+	var carrier_pos: Vector3 = AIRoleReads.resolve_defensive_play_ref(ctx)
+	if not carrier_pos.is_finite():
+		var d := RoleDecision.new()
+		d.target_position = ctx.self_pos
+		return d
+	return _decide_read_at(ctx, carrier_pos, Vector3(x, 0.0, -ctx.own_goal_dir
+			* (GameRules.GOAL_LINE_Z - _read_depth_m(ctx, carrier_pos, post_depth_m))))
 
 
 # How far off their goal line a second-layer read is centred: its post's

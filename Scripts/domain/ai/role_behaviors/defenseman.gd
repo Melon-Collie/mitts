@@ -365,7 +365,7 @@ static func _decide_line_hold(ctx: RoleContext, lane_x: float,
 	if is_strong:
 		var pinch: RoleDecision = _wall_pinch(ctx, signf(lane_x), line_stand,
 				DP_LINE_INSET_M, AIRoleSlots.Slot.DP_WEAK, DP_LINE_INSET_M,
-				AIRoleSlots.Slot.F3_WALL)
+				AIRoleForecheck.pinch_filler_slot(ctx))
 		if pinch != null:
 			return pinch
 	elif _partner_vacated(ctx, AIRoleSlots.Slot.DP_STRONG):
@@ -565,7 +565,7 @@ static func point_vacated(ctx: RoleContext, slot: int, covering: bool) -> bool:
 	to_stand.y = 0.0
 	if holder.velocity.dot(to_stand) <= 0.0:
 		return true
-	var filler_slot: int = AIRoleSlots.Slot.F3_WALL \
+	var filler_slot: int = AIRoleForecheck.pinch_filler_slot(ctx) \
 			if slot == AIRoleSlots.Slot.DP_STRONG or slot == AIRoleSlots.Slot.DP_WEAK \
 			else AIRoleSlots.Slot.HIGH_SLOT
 	var filler_pos: Vector3

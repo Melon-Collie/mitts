@@ -22,6 +22,9 @@ const POST_DEPTH_M: float = AIStationSearch.GOAL_LINE_BUFFER_M
 const BACK_TURNED_DOT: float = 0.5
 
 var man_mode: bool = false
+# Man to man wherever the puck is, the net included (AITeamTactics.DZone.MAN_TO_MAN):
+# nobody keeps the net front, and nobody has ice of his own.
+var always_man: bool = false
 # The D with the net front, -1 with neither D free of the puck.
 var net_keeper: int = -1
 
@@ -54,7 +57,7 @@ func read(in_coverage: bool, snapshot: WorldSnapshot, goal_z: float, strong: flo
 		_owned_man = -1
 		return
 	var depth: float = AIZoneCoverage.depth_of(own_goal_z, snapshot.puck_state.position)
-	if depth > HIGH_DEPTH_M:
+	if always_man or depth > HIGH_DEPTH_M:
 		man_mode = true
 	elif depth < LOW_DEPTH_M:
 		man_mode = false
@@ -78,6 +81,8 @@ func set_men(peers: Array[int], pos: Dictionary, value: Dictionary, danger: Dict
 # D while his partner is.
 func elect_net_keeper() -> void:
 	net_keeper = -1
+	if always_man:
+		return
 	for pid: int in slot_by_def:
 		if slot_by_def[pid] == AIRoleSlots.Slot.ZONE_D_WEAK:
 			net_keeper = pid
@@ -101,7 +106,7 @@ func carrier_owner(snapshot: WorldSnapshot, team_id: int, team_id_by_peer: Dicti
 	var carrier: int = snapshot.puck_state.carrier_peer_id
 	var cs: SkaterNetworkState = snapshot.skater_states.get(carrier)
 	if cs == null or team_id_by_peer.get(carrier, team_id) == team_id \
-			or behind_the_net(own_goal_z, snapshot.puck_state.position):
+			or (not always_man and behind_the_net(own_goal_z, snapshot.puck_state.position)):
 		return -1
 	if man_mode:
 		for pid: int in peers:
@@ -115,8 +120,18 @@ func carrier_owner(snapshot: WorldSnapshot, team_id: int, team_id_by_peer: Dicti
 			and AIZoneCoverage.pressure_owner(strong_x, own_goal_z, snapshot.puck_state.position) \
 					== AIRoleSlots.Slot.ZONE_W_STRONG:
 		return _up_the_wall_owner(snapshot, cs, slots, peers)
-	return AIZoneCoverage.on_carrier(snapshot, team_id, team_id_by_peer,
+	var on_him: int = AIZoneCoverage.on_carrier(snapshot, team_id, team_id_by_peer,
 			strong_x, own_goal_z, slots, peers, prev_owner)
+	if on_him != -1 or not always_man:
+		return on_him
+	# Man to man all over the zone he is somebody's by name, or he is nobody's
+	# the moment he passes: the area rule's man takes him and keeps him.
+	var area_slot: int = AIZoneCoverage.pressure_owner(strong_x, own_goal_z,
+			snapshot.puck_state.position)
+	for pid: int in peers:
+		if slots.get(pid, AIRoleSlots.Slot.NONE) == area_slot:
+			return pid
+	return -1
 
 
 # The nearest body with `carrier` under his stick, else the centre.
@@ -153,6 +168,8 @@ func keep_the_passer(snapshot: WorldSnapshot, assigned: Dictionary, prev_owner: 
 # Adds to `kept` (peer → label) the weak D's label while his partner cannot
 # take the net from him (partner_has_the_net).
 func keep_the_net(snapshot: WorldSnapshot, slots: Dictionary, kept: Dictionary) -> void:
+	if always_man:
+		return
 	var weak: int = -1
 	var strong: SkaterNetworkState = null
 	for pid: int in slots:
@@ -184,6 +201,8 @@ static func partner_has_the_net(partner: SkaterNetworkState, puck_pos: Vector3,
 # (AIZoneCoverage.behind_every_holder), when he is anybody's. `on_puck_slot`'s
 # ice is anybody's too.
 func may_take(slot: int, on_puck_slot: int, at: Vector3, held: bool, behind: bool) -> bool:
+	if always_man:
+		return true
 	var margin: float = AIZoneCoverage.AREA_RELEASE_MARGIN_M if held else 0.0
 	var own: bool = _in(slot, at, margin)
 	var anybodys: bool = behind or _in(on_puck_slot, at)

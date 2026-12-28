@@ -706,10 +706,8 @@ static func _decide_d2(ctx: RoleContext) -> RoleDecision:
 	if not AIDefensiveVerbs.read_carrier_approach(ctx, ap):
 		d.target_position = ctx.self_pos
 		return d
-	# 5v5's middle shades weak: the strong side is BACK_STRONG's. 3v3's is the
-	# middle itself.
-	var shade: float = AIRoleNeutralZone.BACK_MID_SHADE_M if ctx.team_size >= 5 else 0.0
-	var post: Vector3 = AIRoleNeutralZone.back_post(ctx, ap, -ctx.strong_x * shade)
+	var post: Vector3 = AIRoleNeutralZone.back_post(ctx, ap,
+			-ctx.strong_x * AIRoleNeutralZone.back_mid_weak_x(ctx))
 	# Recovering: at pace to the post, no man (AIRoleTrack's doctrine).
 	if not AIRoleTrack.is_inside(ctx, ctx.rush_read):
 		d.target_position = post

@@ -478,7 +478,7 @@ The bots learn each rule in the phase that adds it.
     stick is on him. Nobody goes with it: a pair holds our line and the rest
     stay behind the puck. Only a break (the rush read's numbers) is attacked,
     by the carrier and one forward (`AICarrierDumpSearch.search_clear`,
-    `AIRoleSlots5._kill_possession_specs`).
+    `AIRolePosts5.kill_possession_specs`).
   - **Measured** in the duel harness, four Hard killers against five Hard
     attackers (*slow* `test_penalty_kill_clear.gd`), against the code before
     it: a defenseman in his corner with a forechecker a stride off was

@@ -15,7 +15,7 @@ const _RES_JSON_PATH: String = "res://data/bot_identities.json"
 # Parse the bundled file directly rather than going through the registry's
 # static cache so a prior test that called ensure_loaded() can't mask a
 # malformed file behind a stale parse.
-func _bundled_entries() -> Array:
+func _bundled_entries(list: String = "identities") -> Array:
 	var file := FileAccess.open(_RES_JSON_PATH, FileAccess.READ)
 	assert_not_null(file, "bundled %s must exist" % _RES_JSON_PATH)
 	if file == null:
@@ -23,9 +23,9 @@ func _bundled_entries() -> Array:
 	var text: String = file.get_as_text()
 	file.close()
 	var data: Variant = JSON.parse_string(text)
-	assert_true(data is Dictionary and data.has("identities"),
-			"%s must be a Dictionary with an 'identities' array" % _RES_JSON_PATH)
-	return (data as Dictionary).get("identities", [])
+	assert_true(data is Dictionary and data.has(list),
+			"%s must be a Dictionary with an '%s' array" % [_RES_JSON_PATH, list])
+	return (data as Dictionary).get(list, [])
 
 
 func test_bundled_file_has_a_full_roster() -> void:
@@ -50,10 +50,10 @@ func test_every_bundled_body_is_inside_its_band() -> void:
 
 func test_names_and_numbers_are_unique() -> void:
 	# pick_for_slot() dedupes by name, and jersey numbers should be distinct so
-	# two bots on the ice never collide visually.
+	# two bots, or a bot and a goalie, on the ice never collide visually.
 	var seen_names: Dictionary = {}
 	var seen_numbers: Dictionary = {}
-	for entry: Dictionary in _bundled_entries():
+	for entry: Dictionary in _bundled_entries() + _bundled_entries("goalies"):
 		var entry_name: String = entry.get("name", "")
 		assert_false(seen_names.has(entry_name),
 				"duplicate bot name '%s'" % entry_name)
@@ -124,9 +124,7 @@ func test_every_bundled_entry_has_a_valid_position() -> void:
 
 
 func test_bundled_pool_covers_every_position() -> void:
-	# A full 5v5 bot game casts 10 bots across 5 positions per team; the pool
-	# needs at least two of each so pick_for_slot never runs a position dry
-	# on the first team.
+	# Two sides with no rosters of their own still cast 10 bots by position.
 	var counts: Dictionary = {}
 	for entry: Dictionary in _bundled_entries():
 		var position: String = String(entry.get("position", ""))
@@ -134,6 +132,125 @@ func test_bundled_pool_covers_every_position() -> void:
 	for position: String in PlayerRules.POSITION_NAMES:
 		assert_gte(int(counts.get(position, 0)), 2,
 				"need at least two bundled '%s' identities" % position)
+
+
+# ── The clubs' rosters ───────────────────────────────────────────────────────
+
+func _clubs() -> Array:
+	return TeamColorRegistry.get_all_slots().map(
+			func(slot: int) -> String: return TeamColorRegistry.get_preset_name(slot))
+
+
+func test_every_club_has_a_player_at_every_position() -> void:
+	var clubs: Array = _clubs()
+	var seats: Dictionary = {}
+	for entry: Dictionary in _bundled_entries():
+		assert_true(clubs.has(entry.get("team", "")), "'%s' plays for a club" % entry.name)
+		var seat: String = "%s %s" % [entry.team, entry.position]
+		assert_false(seats.has(seat), "one player a position: %s" % seat)
+		seats[seat] = true
+	assert_eq(seats.size(), clubs.size() * PlayerRules.POSITION_NAMES.size())
+
+
+func test_every_clubs_three_are_its_center_a_winger_and_a_defenseman() -> void:
+	for club: String in _clubs():
+		var spots: Array = []
+		for entry: Dictionary in _bundled_entries():
+			if entry.team == club and entry.get("threes", false):
+				spots.append(entry.position)
+		spots.sort()
+		assert_true(spots in [["C", "LW", "RD"], ["C", "LD", "RW"]],
+				"%s sends one man to each side of the ice, one of them a D: %s" % [club, spots])
+
+
+func test_every_club_has_one_goalie() -> void:
+	var minded: Array = _bundled_entries("goalies").map(
+			func(entry: Dictionary) -> String: return entry.team)
+	var clubs: Array = _clubs()
+	minded.sort()
+	clubs.sort()
+	assert_eq(minded, clubs)
+	for entry: Dictionary in _bundled_entries("goalies"):
+		assert_false(String(entry.get("name", "")).is_empty(), "%s's has a name" % entry.team)
+		assert_between(int(entry.get("number", 0)), 1, 99, "%s's number" % entry.team)
+
+
+func test_an_edited_file_changes_only_the_goalies_it_lists() -> void:
+	var shipped: Dictionary[String, Dictionary] = BotIdentityRegistry.goalies_in({"goalies": [
+			{"team": "Lemon", "name": "Nylund", "number": 30},
+			{"team": "Lime", "name": "Doyle", "number": 32}]})
+	var edited: Dictionary[String, Dictionary] = BotIdentityRegistry.goalies_in(
+			{"goalies": [{"team": "Lemon", "name": "Gretzky"}]}, shipped)
+	assert_eq(edited["Lemon"], {"name": "Gretzky", "number": 30}, "his number was left out")
+	assert_eq(edited["Lime"], {"name": "Doyle", "number": 32})
+	assert_eq(BotIdentityRegistry.goalies_in({"identities": []}, shipped), shipped,
+			"a roster from before there were goalies")
+	assert_eq(BotIdentityRegistry.goalies_in({"goalies": ["x", {}]}, shipped), shipped)
+
+
+# A client's own roster file may differ: the host's goalies are the match's.
+func test_a_client_goes_by_the_hosts_goalies() -> void:
+	var was_host: bool = NetworkManager.is_host
+	var was: Array = NetworkManager.pending_goalies
+	NetworkManager.pending_goalies = [{"name": "Hasek", "number": 39.0}, {"name": "Roy", "number": 33}]
+	NetworkManager.is_host = false
+	assert_eq(NetworkManager.goalie_of(0, 3), {"name": "Hasek", "number": 39})
+	assert_eq(NetworkManager.goalie_of(1, 5), {"name": "Roy", "number": 33})
+	NetworkManager.is_host = true
+	assert_eq(NetworkManager.goalie_of(0, 3), BotIdentityRegistry.club_goalie(
+			TeamColorRegistry.get_preset_name(3)))
+	NetworkManager.is_host = was_host
+	NetworkManager.pending_goalies = was
+
+
+func test_a_clubs_seats_are_dealt_its_own_players() -> void:
+	for club: String in _clubs():
+		for team_size: int in [3, 5]:
+			var used: Array[String] = []
+			for slot: int in team_size:
+				var picked: Dictionary = BotIdentityRegistry.cast(club, slot, team_size, used)
+				assert_eq(picked.team, club)
+				assert_true(team_size == 5 or picked.threes, "%s plays threes" % picked.name)
+				assert_true(BotIdentityRegistry.suits(picked, club, slot, team_size))
+				used.append(picked.name)
+
+
+func test_a_club_with_no_roster_gets_free_agents_and_keeps_them() -> void:
+	var agent: Dictionary = BotIdentityRegistry.cast("Durian", 0, 5, [])
+	assert_false(String(agent.name).is_empty())
+	assert_true(BotIdentityRegistry.suits(agent, "Durian", 0, 5), "not dealt again every redraw")
+	assert_eq(BotIdentityRegistry.suits(agent, "Lemon", 0, 5), agent.name == "Grieve",
+			"a club with a center of its own wants him")
+
+
+func test_the_bots_change_with_the_club_and_only_then() -> void:
+	var was_host: bool = NetworkManager.is_host
+	var slots: Dictionary[int, bool] = NetworkManager.pending_bot_slots
+	var identities: Dictionary[int, Dictionary] = NetworkManager.pending_bot_identities
+	NetworkManager.is_host = true
+	NetworkManager.pending_bot_slots = {}
+	NetworkManager.pending_bot_identities = {}
+	for team_id: int in 2:
+		for slot: int in 5:
+			NetworkManager.pending_bot_slots[LobbySlotKey.encode(team_id, slot)] = true
+	NetworkManager.cast_bots(3, 4, 5)
+	var away_before: Array = _teams_and_names(1)
+	assert_eq(_teams_and_names(0).map(func(e: Array) -> String: return e[0]).count("Lemon"), 5)
+	NetworkManager.cast_bots(7, 4, 5)
+	assert_eq(_teams_and_names(0).map(func(e: Array) -> String: return e[0]).count("Watermelon"), 5)
+	assert_eq(_teams_and_names(1), away_before, "the other side is left alone")
+	NetworkManager.is_host = was_host
+	NetworkManager.pending_bot_slots = slots
+	NetworkManager.pending_bot_identities = identities
+
+
+func _teams_and_names(team_id: int) -> Array:
+	var out: Array = []
+	for slot: int in 5:
+		var identity: Dictionary = NetworkManager.pending_bot_identities[
+				LobbySlotKey.encode(team_id, slot)]
+		out.append([identity.team, identity.name])
+	return out
 
 
 func test_normalize_validates_position() -> void:

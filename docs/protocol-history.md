@@ -655,3 +655,8 @@ here whenever you bump, in the same format.
 #      and which plays its reel shows; the length is no longer a constant both
 #      ends know. A new @rpc method; mixed builds must be refused. Replay
 #      FORMAT_VERSION unchanged.
+# v120: notify_game_start and notify_join_in_progress each grew a goalies arg,
+#      the two goalies' names and numbers from the host's roster file.
+#      notify_team_options is new: what the host set for each side in the lobby
+#      (TeamOptions). Mixed builds must be refused. Replay FORMAT_VERSION unchanged: the header's
+#      "goalies" is optional.

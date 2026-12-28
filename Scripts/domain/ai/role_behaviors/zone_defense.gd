@@ -1,8 +1,8 @@
 class_name AIRoleZoneDefense
 
 # The five 5v5 DZONE area roles (ZONE_D_STRONG / ZONE_D_WEAK / ZONE_C /
-# ZONE_W_STRONG / ZONE_W_WEAK). Geometry lives in AIZoneCoverage, which a team
-# a man down reads as the wedge and one. Design: docs/5v5-ai-plan.md §3.
+# ZONE_W_STRONG / ZONE_W_WEAK). Geometry lives in AIZoneCoverage, whose
+# Shape says which areas a team plays. Design: docs/5v5-ai-plan.md §3.
 #
 # Per dispatch, in priority order:
 #   1. PRESSURE — I own the puck (AIZoneCoverage.pressure_slot): my area holds it,
@@ -11,25 +11,28 @@ class_name AIRoleZoneDefense
 #   2. COVER — the man TeamBrain's matching gave me; my area is his eligibility,
 #      so when he leaves my ice the neighbour whose ice he enters picks him up.
 #   3. BREATHE — the area's rest anchor, which slides with the puck; the net
-#      front for the D who has the net.
-# With the puck carried behind the net (even strength), each D has a post and
+#      front for the D who has the net; in the box and one, the corner a teammate
+#      left for the puck is the centre's (AIZoneBox).
+# With the puck carried behind the net (the hybrid), each D has a post and
 # the strong one leaves his only when AIZoneHybrid.go_behind_after says to; the
 # centre, with nobody, fills it behind him.
 
 static func decide(ctx: RoleContext, role_slot: int) -> RoleDecision:
 	var own_goal_z: float = ctx.defending_goal_pos.z
 	var strong_x: float = ctx.strong_x
-	var man_down: bool = ctx.team_brain != null and ctx.team_brain.man_down()
+	var shape: int = ctx.team_brain.coverage_shape() if ctx.team_brain != null \
+			else AIZoneCoverage.Shape.HYBRID
 
 	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
 		var d0 := RoleDecision.new()
 		d0.target_position = AIZoneCoverage.anchor_of(
-				role_slot, strong_x, own_goal_z, ctx.self_pos, man_down)
+				role_slot, strong_x, own_goal_z, ctx.self_pos, shape)
 		return d0
 
 	var puck_pos: Vector3 = ctx.snapshot.puck_state.position
 
-	var hybrid: bool = ctx.team_brain != null and not man_down
+	var hybrid: bool = ctx.team_brain != null and shape == AIZoneCoverage.Shape.HYBRID \
+			and ctx.team_brain.tactics().d_zone == AITeamTactics.DZone.HYBRID
 	var carrier: SkaterNetworkState = ctx.snapshot.skater_states.get(
 			ctx.snapshot.puck_state.carrier_peer_id)
 	var at_posts: bool = hybrid and carrier != null \
@@ -40,8 +43,9 @@ static func decide(ctx: RoleContext, role_slot: int) -> RoleDecision:
 		held.target_position = AIZoneHybrid.post(strong_x, own_goal_z)
 		return held
 
-	if AIZoneCoverage.pressure_slot(ctx.team_brain, strong_x, own_goal_z, puck_pos) \
-			== role_slot and not AIZoneCoverage.chased_by_another(ctx.snapshot, ctx.team_id,
+	var on_puck_slot: int = AIZoneCoverage.pressure_slot(ctx.team_brain, strong_x, own_goal_z,
+			puck_pos)
+	if on_puck_slot == role_slot and not AIZoneCoverage.chased_by_another(ctx.snapshot, ctx.team_id,
 					ctx.peer_id):
 		return AIRolePressure.decide(ctx)
 
@@ -60,8 +64,9 @@ static func decide(ctx: RoleContext, role_slot: int) -> RoleDecision:
 	if at_posts and role_slot == AIRoleSlots.Slot.ZONE_C and _strong_post_left(ctx):
 		d.target_position = AIZoneHybrid.post(strong_x, own_goal_z)
 		return d
-	d.target_position = AIZoneCoverage.anchor_of(
-			role_slot, strong_x, own_goal_z, puck_pos, man_down)
+	d.target_position = AIZoneBox.post(role_slot, on_puck_slot, strong_x, own_goal_z, puck_pos) \
+			if shape == AIZoneCoverage.Shape.BOX \
+			else AIZoneCoverage.anchor_of(role_slot, strong_x, own_goal_z, puck_pos, shape)
 	return d
 
 

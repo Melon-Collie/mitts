@@ -48,6 +48,8 @@ var _playback_game_state: Dictionary = {}
 # without re-deriving them from header.
 var _home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var _away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
+# Home then away, { name, number }.
+var _goalies: Array[Dictionary] = []
 var _home_colors: Dictionary = {}
 var _away_colors: Dictionary = {}
 # Regulation period count from the replay header — sizes the Tab scoreboard's
@@ -168,13 +170,9 @@ func _spawn_actors_from_header(header: Dictionary) -> void:
 	_away_colors = TeamColorRegistry.get_colors(_away_color_slot, 1)
 	goalie_result.bottom_goalie.apply_uniform(_home_colors)
 	goalie_result.top_goalie.apply_uniform(_away_colors)
-	# Goalie identity (name + number on the sweater), matching the live spawn in
-	# GameManager._spawn_goalies. The AI goalies' identities are compile-time
-	# constants (not in the .mreplay header), so read them straight from
-	# GameManager. bottom = home = team 0, top = away = team 1 (the same mapping
-	# the goalie_controllers indices use above).
-	goalie_result.bottom_goalie.apply_jersey_info(GameManager.GOALIE_NAMES[0], GameManager.GOALIE_NUMBERS[0])
-	goalie_result.top_goalie.apply_jersey_info(GameManager.GOALIE_NAMES[1], GameManager.GOALIE_NUMBERS[1])
+	_goalies = _goalies_from(header)
+	goalie_result.bottom_goalie.apply_jersey_info(_goalies[0].name, _goalies[0].number)
+	goalie_result.top_goalie.apply_jersey_info(_goalies[1].name, _goalies[1].number)
 	_apply_crowd_colors()
 
 	_recording_peer_id = _entry_int(header, "recorded_by_peer_id", 0)
@@ -182,6 +180,19 @@ func _spawn_actors_from_header(header: Dictionary) -> void:
 	_header_roster = header.get("roster", []) as Array
 	for entry: Variant in _header_roster:
 		_spawn_skater_from_roster(entry as Dictionary)
+
+
+# The home and away goalies the match was played with; a recording made before
+# the header had them gets the ones its clubs have now.
+func _goalies_from(header: Dictionary) -> Array[Dictionary]:
+	var recorded: Array = header.get("goalies", []) as Array
+	var found: Array[Dictionary] = []
+	for color_slot: int in [_home_color_slot, _away_color_slot]:
+		var own: Dictionary = BotIdentityRegistry.club_goalie(
+				TeamColorRegistry.get_preset_name(color_slot))
+		found.append(own if found.size() >= recorded.size()
+				else BotIdentityRegistry.normalize_goalie(recorded[found.size()], own))
+	return found
 
 
 func _spawn_skater_from_roster(entry: Dictionary) -> void:
@@ -373,7 +384,7 @@ func _start_playback(frames: Array) -> void:
 func _mount_highlights() -> void:
 	var highlights: Array[Highlight] = _driver.find_highlights(_header_roster)
 	var names: Dictionary[int, String] = ReplayHighlightTrack.names(
-			_header_roster, _driver.get_events())
+			_header_roster, _driver.get_events(), _goalies)
 	var team_colors: Array[Dictionary] = [_home_colors, _away_colors]
 	_reel = ReplayHighlightReel.new()
 	add_child(_reel)

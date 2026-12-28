@@ -14,6 +14,8 @@ extends "res://tools/rush_hunt_runner.gd"
 #   switch    a defender given another man than the one he had
 # On the puck, every tick: a cut across in front of the net, with or without a
 # defender's stick in reach of it, and the shots and goals inside two seconds.
+# A puck that has sat still in the zone for _STILL_S prints a STILL line, with
+# everybody's place and role, and another each time as long again.
 # Counts, not rates: tools/coverage_report.py adds matches up.
 
 const _SAMPLE_EVERY_TICKS: int = 9
@@ -30,10 +32,16 @@ const _CUT_RANGE_M: float = 6.0
 const _CUT_FOLLOW_S: float = 2.0
 # An open spell shorter than this is a man passing between two defenders.
 const _SPELL_S: float = 0.5
+# The puck is still while it stays this near one spot.
+const _STILL_M: float = 1.5
+const _STILL_S: float = 8.0
 
 var _n: Dictionary = {}
 var _zone_since: int = -1
 var _spells: Dictionary = {}
+# Where the puck last moved from, and when (_live_ticks).
+var _still_at := Vector3.INF
+var _still_since: int = 0
 # Each defender's last man this possession.
 var _last_man: Dictionary = {}
 # The puck since this carrier had it, newest last.
@@ -49,6 +57,7 @@ var _open_on_puck: Dictionary = {}
 func begin(team_size: int, seconds: float, difficulty: int, trace: bool) -> void:
 	_trace = trace
 	await _start_match(team_size, difficulty)
+	(load("res://tools/tactics_env.gd") as GDScript).call("apply")
 	var tracker: ShotOnGoalTracker = GameManager.get("_shot_tracker")
 	tracker.shot_resolved.connect(_on_shot)
 	process_physics_priority = 1_000_000_000
@@ -90,13 +99,32 @@ func _physics_process(_delta: float) -> void:
 		_zone_since = _live_ticks
 		_add("zone_possessions")
 	var net := Vector3(0.0, 0.0, _attack_z(_poss_team) * GameRules.GOAL_LINE_Z)
+	_watch_for_a_standstill(reg, carrier, puck)
 	_follow_cut(reg, carrier, puck, net)
 	_note_shooters(reg, puck, net)
 	if _live_ticks % _SAMPLE_EVERY_TICKS == 0:
 		_sample(reg, carrier, puck, net)
 
 
+func _watch_for_a_standstill(reg: PlayerRegistry, carrier: Skater, puck: Vector3) -> void:
+	if puck.distance_to(_still_at) > _STILL_M:
+		_still_at = puck
+		_still_since = _live_ticks
+		return
+	var ticks: int = _live_ticks - _still_since
+	if ticks == 0 or ticks % int(_STILL_S * Engine.physics_ticks_per_second) != 0:
+		return
+	var line: String = "[coverage] STILL %.0f s, puck %s, carrier %d:" % [_seconds(ticks), puck,
+			reg.resolve_peer_id(carrier) if carrier != null else -1]
+	for team_id: int in 2:
+		for rec: PlayerRecord in _side(reg, team_id):
+			var at: Vector3 = rec.skater.global_position
+			line += " %d/%s(%.1f,%.1f)" % [rec.peer_id, _role_of(rec), at.x, at.z]
+	print(line)
+
+
 func _leave_zone() -> void:
+	_still_at = Vector3.INF
 	_zone_since = -1
 	for peer: int in _spells:
 		_close_spell(peer)
@@ -220,6 +248,8 @@ static func _d_at_the_net(defenders: Array[PlayerRecord], net: Vector3) -> bool:
 func _sample_defender(reg: PlayerRegistry, d: PlayerRecord, on_puck: bool, nobodys: bool,
 		phase: String, net: Vector3) -> void:
 	var role: String = _role_of(d)
+	if on_puck:
+		_add("onpuck_%s" % role)
 	if _man_of(d) == -1:
 		if nobodys and not on_puck and role.begins_with("Z"):
 			_add("%s_idle_%s" % [phase, role])
@@ -246,17 +276,17 @@ func _sample_defender(reg: PlayerRegistry, d: PlayerRecord, on_puck: bool, nobod
 # area of the role on the puck, which any zone role may be sent into.
 func _sample_ice(peer: int, role: String, at: Vector3, net: Vector3) -> void:
 	var brain: TeamBrain = GameManager.team_brains[1 - _poss_team]
-	var slot: int = brain.get_slot(peer)
-	if not AIRoleSlots5.is_zone_slot(slot):
+	if not AIRoleSlots5.is_zone_slot(brain.get_slot(peer)):
 		return
+	var slot: int = brain.area_slot(peer)
 	var strong: float = brain.strong_x()
-	var man_down: bool = brain.man_down()
-	if AIZoneCoverage.in_area(slot, strong, net.z, at, AIZoneCoverage.AREA_RELEASE_MARGIN_M, man_down):
+	var shape: int = brain.coverage_shape()
+	if AIZoneCoverage.in_area(slot, strong, net.z, at, AIZoneCoverage.AREA_RELEASE_MARGIN_M, shape):
 		return
 	_add("man_out_%s" % role)
 	var on_puck: int = AIZoneCoverage.pressure_slot(brain, strong, net.z,
 			GameManager.puck.global_position)
-	if AIZoneCoverage.in_area(on_puck, strong, net.z, at, 0.0, man_down):
+	if AIZoneCoverage.in_area(on_puck, strong, net.z, at, 0.0, shape):
 		_add("man_out_by_puck_%s" % role)
 
 
