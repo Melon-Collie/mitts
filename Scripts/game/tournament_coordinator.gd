@@ -70,6 +70,16 @@ func resume() -> bool:
 	return true
 
 
+# The systems the player's club plays for the rest of the cup
+# (AITeamTactics.to_dict), or empty for its own.
+func set_tactics(tactics: Dictionary) -> void:
+	if active == null:
+		return
+	active.tactics = tactics
+	_store()
+	changed.emit()
+
+
 # Leaves the tournament without touching its save.
 func end_session() -> void:
 	if active == null:

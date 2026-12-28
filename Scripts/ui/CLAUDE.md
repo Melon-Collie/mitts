@@ -219,6 +219,12 @@ follow the `ClubTile` picked. It shares `LobbySettingsPanel` (a `PickStrip` or a
 switch a row) with the lobby's settings popup, and `ClubGrid` with every club picker.
 It stays up behind the question of replacing a cup in progress, so a "no" loses nothing.
 
+**What can change about a side lives in its Team Options.** `LobbyTeamOptions`
+says who may change a side's and how long it lasts, and `TeamOptionsPopup` shows
+them in the club's colors, a `_section` an option (`TacticsPanel` is the first). A
+new one is a field on `TeamOptions`, which is what goes to the guests and to the
+match, and a section there; the lobby's own screen gets nothing.
+
 **The bracket is laid out by hand.** `BracketPanel` places every `BracketLine` from
 its column and middle tables and draws the ways between them itself, the two halves
 meeting at the `CupEmblem`; `BracketOverlay` is the full screen around it, over the

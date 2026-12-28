@@ -45,6 +45,7 @@ holds only what cannot be derived:
 | `clubs_by_seed` | Eight club slots, index 0 = first seed. |
 | `player_club` | The club slot the player picked. |
 | `team_size`, `num_periods`, `period_duration`, `rule_set`, `fighting`, `bot_difficulty`, `goalie_difficulty` | Match settings, latched when the tournament is created. |
+| `tactics` | The systems the player's club was given for this cup, empty while it plays its own. Changed between games from the lobby's Team Options. |
 | results | Seven entries in bracket order, each a home score, an away score and an overtime flag, or empty for a game not yet played. |
 
 Who advanced, which round is current, the player's next opponent and whether
@@ -335,14 +336,11 @@ playtest before the next begins.
   sessions, which is a different feature.
 - **A season** (a schedule, standings, then playoffs). `TournamentState` is the
   playoff half of one; a season would add a schedule and a table in front of it.
-- **Clubs that play differently.** Decided against for now (seeding is
-  cosmetic). The route, if it is wanted later, is a skill profile per side in
+- **Clubs of different strength.** Decided against for now (seeding is
+  cosmetic); the systems a club plays can differ (`docs/team-tactics-plan.md`),
+  its bots' skill does not. The route, if it is wanted later, is a skill profile per side in
   place of the single `GameManager.bot_skill_profile` and
   `goalie_skill_profile`, and a shot model (`AIGoalieModel`) that knows which
   goalie it is shooting at.
-- **Fixed rosters per club.** Opposing bots are drawn from
-  `data/bot_identities.json` as lobby bots are today, so a club's players can
-  change between rounds. Thirty identities cannot give eight clubs five skaters
-  each without repeats.
 - **A tournament column in `career_stats`.** Each game still posts its usual
   row; nothing marks it as a cup game.

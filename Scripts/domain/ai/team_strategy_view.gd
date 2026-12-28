@@ -42,9 +42,9 @@ func ping_pass_target(_peer_id: int) -> int:
 func ping_chase_peer() -> int:
 	return -1
 
-# The 5v5 role that owns the carrier while he comes at our net at pace
-# (AIRoleSlots.carrier_owner): a zone role in DZONE, BACK_STRONG or BACK_MID in
-# TRANS_DEFENSE. NONE: the area that holds the puck owns it
+# The 5v5 role the brain has picked to own the puck, a carrier coming at our net
+# at pace first (AIRoleSlots.carrier_owner): a zone role in DZONE, BACK_STRONG or
+# BACK_MID in TRANS_DEFENSE. NONE: the area that holds the puck owns it
 # (AIZoneCoverage.pressure_slot), or BACK_STRONG does (AIRoleSlots.owns_back_line_carrier).
 func pressure_slot_override() -> int:
 	return AIRoleSlots.Slot.NONE
@@ -57,8 +57,23 @@ func has_the_net(_peer_id: int) -> bool:
 func get_team_size() -> int:
 	return GameRules.DEFAULT_TEAM_SIZE
 
-# Whether we have fewer skaters on the ice than they do: the D-zone coverage is
-# then the wedge and one (AIZoneCoverage).
+# The systems the team plays.
+func tactics() -> AITeamTactics:
+	return AITeamTactics.standard
+
+# Whether the team's own neutral-zone shape is on (AINeutralZoneShape.stands).
+func nz_shape_stands() -> bool:
+	return false
+
+# The AIZoneCoverage.Shape the D-zone coverage is in: the wedge a man down, else
+# the team's system.
+func coverage_shape() -> int:
+	if man_down():
+		return AIZoneCoverage.Shape.WEDGE
+	return AIZoneCoverage.Shape.BOX if tactics().d_zone == AITeamTactics.DZone.BOX_PLUS_ONE \
+			else AIZoneCoverage.Shape.HYBRID
+
+# Whether we have fewer skaters on the ice than they do.
 func man_down() -> bool:
 	return false
 

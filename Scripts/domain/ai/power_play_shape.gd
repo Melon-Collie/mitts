@@ -1,7 +1,7 @@
 class_name AIPowerPlayShape
 
-# The 1-3-1 a 5v5 team with more skaters on the ice sets in their zone: its
-# posts, which of them a carrier of ours is standing on, and who takes the two
+# The shape a 5v5 team with more skaters on the ice sets in their zone, a 1-3-1
+# or an umbrella (AITeamTactics.PowerPlay): its posts, which of them a carrier of ours is standing on, and who takes the two
 # flanks. AIRoleSlots5 runs the rest of the election; AIRolePowerPlay stands
 # each man on his post.
 
@@ -12,6 +12,12 @@ const FLANK_X_M: float = 8.5
 const FLANK_DEPTH_M: float = 9.0
 const BUMPER_DEPTH_M: float = 7.0
 const NET_FRONT_DEPTH_M: float = 2.5
+# The umbrella's flanks: above the circle, a one-timer's range from the top man
+# and level enough with him to walk the puck across the three of them. Its
+# bumper is a second low man, off the far post from the puck.
+const UMBRELLA_FLANK_X_M: float = 8.5
+const UMBRELLA_FLANK_DEPTH_M: float = 12.5
+const UMBRELLA_LOW_DEPTH_M: float = 5.0
 const _NOBODY: Array[int] = [-1]
 
 # An instrument's switch (test_ozone_possession_5v5.gd): the ordinary offense a
@@ -21,7 +27,11 @@ static var off_for_measurement: bool = false
 
 # `slot`'s post for the team defending `own_goal_z`; Vector3.INF for a slot the
 # shape has no post for.
-static func post(slot: int, own_goal_z: float) -> Vector3:
+static func post(slot: int, own_goal_z: float,
+		system: int = AITeamTactics.PowerPlay.ONE_THREE_ONE) -> Vector3:
+	var umbrella: bool = system == AITeamTactics.PowerPlay.UMBRELLA
+	var flank_x: float = UMBRELLA_FLANK_X_M if umbrella else FLANK_X_M
+	var flank_depth: float = UMBRELLA_FLANK_DEPTH_M if umbrella else FLANK_DEPTH_M
 	var own_dir: float = signf(own_goal_z)
 	var opp_goal_z: float = -own_dir * GameRules.GOAL_LINE_Z
 	match slot:
@@ -29,11 +39,12 @@ static func post(slot: int, own_goal_z: float) -> Vector3:
 			return Vector3(0.0, 0.0,
 					-own_dir * (GameRules.BLUE_LINE_Z + AIRoleDefenseman.POINT_INSET_M))
 		AIRoleSlots.Slot.PP_FLANK_L:
-			return Vector3(-FLANK_X_M, 0.0, opp_goal_z + own_dir * FLANK_DEPTH_M)
+			return Vector3(-flank_x, 0.0, opp_goal_z + own_dir * flank_depth)
 		AIRoleSlots.Slot.PP_FLANK_R:
-			return Vector3(FLANK_X_M, 0.0, opp_goal_z + own_dir * FLANK_DEPTH_M)
+			return Vector3(flank_x, 0.0, opp_goal_z + own_dir * flank_depth)
 		AIRoleSlots.Slot.PP_BUMPER:
-			return Vector3(0.0, 0.0, opp_goal_z + own_dir * BUMPER_DEPTH_M)
+			return Vector3(0.0, 0.0, opp_goal_z + own_dir
+					* (UMBRELLA_LOW_DEPTH_M if umbrella else BUMPER_DEPTH_M))
 		AIRoleSlots.Slot.NET_FRONT:
 			return Vector3(0.0, 0.0, opp_goal_z + own_dir * NET_FRONT_DEPTH_M)
 		_:
@@ -42,23 +53,25 @@ static func post(slot: int, own_goal_z: float) -> Vector3:
 
 # The five posts in election order. With fewer than five bodies (`bodies`) the
 # bumper is the post given up: the other four are the shape's width and depth.
-static func specs(own_goal_z: float, bodies: int) -> Array[AIRoleSlots5.SlotSpec]:
+static func specs(own_goal_z: float, bodies: int,
+		system: int = AITeamTactics.PowerPlay.ONE_THREE_ONE) -> Array[AIRoleSlots5.SlotSpec]:
 	var out: Array[AIRoleSlots5.SlotSpec] = [
-		_spec(AIRoleSlots.Slot.PP_POINT, AIRoleSlots5.Group.D, own_goal_z),
-		_spec(AIRoleSlots.Slot.PP_FLANK_L, AIRoleSlots5.Group.ANY, own_goal_z),
-		_spec(AIRoleSlots.Slot.PP_FLANK_R, AIRoleSlots5.Group.ANY, own_goal_z),
-		_spec(AIRoleSlots.Slot.NET_FRONT, AIRoleSlots5.Group.F, own_goal_z),
+		_spec(AIRoleSlots.Slot.PP_POINT, AIRoleSlots5.Group.D, own_goal_z, system),
+		_spec(AIRoleSlots.Slot.PP_FLANK_L, AIRoleSlots5.Group.ANY, own_goal_z, system),
+		_spec(AIRoleSlots.Slot.PP_FLANK_R, AIRoleSlots5.Group.ANY, own_goal_z, system),
+		_spec(AIRoleSlots.Slot.NET_FRONT, AIRoleSlots5.Group.F, own_goal_z, system),
 	]
 	if bodies >= 5:
 		var bumper: AIRoleSlots5.SlotSpec = _spec(
-				AIRoleSlots.Slot.PP_BUMPER, AIRoleSlots5.Group.F, own_goal_z)
+				AIRoleSlots.Slot.PP_BUMPER, AIRoleSlots5.Group.F, own_goal_z, system)
 		bumper.home_slot = 0
 		out.append(bumper)
 	return out
 
 
-static func _spec(slot: int, group: int, own_goal_z: float) -> AIRoleSlots5.SlotSpec:
-	return AIRoleSlots5.SlotSpec.make(slot, group, post(slot, own_goal_z))
+static func _spec(slot: int, group: int, own_goal_z: float,
+		system: int) -> AIRoleSlots5.SlotSpec:
+	return AIRoleSlots5.SlotSpec.make(slot, group, post(slot, own_goal_z, system))
 
 
 static func is_flank(slot: int) -> bool:

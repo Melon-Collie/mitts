@@ -135,7 +135,7 @@ func _targets_at(duel: Object) -> void:
 func _election_at(duel: Object, carrier: int) -> void:
 	var own_goal_z: float = NET.z
 	var brain: TeamBrain = duel.brains[1]
-	var specs: Array = AIRoleSlots5._specs_for_state(AIPossessionState.State.TRANS_DEFENSE,
+	var specs: Array = AIRolePosts5.specs_for_state(AIPossessionState.State.TRANS_DEFENSE,
 			own_goal_z, brain.strong_x(), duel.puck_pos, 0)
 	var snap: WorldSnapshot = duel._build_snapshot()
 	AIRoleSlots5._apply_back_line_deadlines(specs, snap.skater_states[carrier],
