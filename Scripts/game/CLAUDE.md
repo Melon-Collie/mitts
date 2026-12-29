@@ -129,8 +129,14 @@ any other event.
 - **The event says a play cleared its bar, not that it will be shown.** A save
   whose rebound goes in stays recorded. Whoever builds a list of highlights makes
   the goals ones too and passes the lot through `HighlightRules.one_a_play`.
+- **A hit counts for laying its man out flat, or for being as hard as checks come**
+  (`HighlightRules.HIT_MIN_FORCE`). A stumble to a knee is a down window too
+  (`Skater.is_stumbling`), and an ordinary check causes one, so it does not count.
+- **`HighlightShot` aims the hard cam wherever a highlight airs** (both reels, the
+  GIF cinematic, the file viewer's highlights): on the man hit for the whole of a
+  hit, closing in on him, and on the puck otherwise.
 - **Time it by `Highlight.ts`, not the event's stamp**: a hit is recorded after
-  the wait to see whether its man went down.
+  the wait to see whether its man was laid out.
 - **A goal's stretch starts where its play did** (`GoalReplayRules.clip_start_ts`),
   so set `from_ts` from the play's events before asking for one a play.
 - **In a match, every peer keeps its own clips** (`HighlightStore`): goals from
@@ -204,8 +210,7 @@ frames, so a slow motion slows it and a pause holds it.
 `HighlightClipExporter` airs a stored highlight again on `GoalReplayDriver` and
 captures it. A goal re-derives the cinematic it had. A save or a hit airs its whole
 stretch with the slow motion of `HighlightCinematicRules`, which comes back out: a
-save cuts to the net cam behind its goalie, a hit stays on the hard cam, which goes to
-the man about to be hit and closes in on him.
+save cuts to the net cam behind its goalie, a hit stays on the hard cam (`HighlightShot`).
 
 ## A highlight saved from the file viewer
 

@@ -78,7 +78,8 @@ var _smoothed_target: Vector3 = Vector3.ZERO
 var _target_velocity: Vector3 = Vector3.ZERO
 var _smoothing_initialized: bool = false
 var _close_height_m: float = 0.0
-var _close_weight: float = 0.0
+# () -> float, 0 to 1. Read as the frame is made, so a cut lands on its own play's.
+var _close_weight: Callable = Callable()
 
 
 func setup(target_getter: Callable) -> void:
@@ -207,9 +208,10 @@ func _process(delta: float) -> void:
 				look_xform, clampf(look_speed * delta, 0.0, 1.0))
 
 
-# Holds a frame `height_m` tall at the target by `weight`, 1 being all the way,
-# from the rail camera's ordinary framing: closer than replay_fov goes by itself.
-func close_in(height_m: float, weight: float) -> void:
+# Holds a frame `height_m` tall at the target by `weight` (() -> float), 1 being
+# all the way, from the rail camera's ordinary framing: closer than replay_fov goes
+# by itself.
+func close_in(height_m: float, weight: Callable) -> void:
 	_close_height_m = height_m
 	_close_weight = weight
 
@@ -224,7 +226,8 @@ func _broadcast_fov(dist: float) -> float:
 		return max_close_fov
 	var width_fov: float = rad_to_deg(2.0 * atan(frame_width_m / (2.0 * dist)))
 	var close_fov: float = rad_to_deg(2.0 * atan(_close_height_m / (2.0 * dist)))
-	return lerpf(clampf(width_fov, replay_fov, max_close_fov), close_fov, _close_weight)
+	var weight: float = _close_weight.call() if _close_weight.is_valid() else 0.0
+	return lerpf(clampf(width_fov, replay_fov, max_close_fov), close_fov, weight)
 
 
 func _smooth_target_and_velocity(target_pos: Vector3, delta: float) -> void:

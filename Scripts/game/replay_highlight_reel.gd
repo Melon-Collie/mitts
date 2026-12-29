@@ -73,10 +73,20 @@ func starts() -> Array[float]:
 
 # The start of the highlight on at `ts`, or `otherwise`.
 func start_of(ts: float, otherwise: float) -> float:
+	var h: Highlight = _at(ts)
+	return h.from_ts if h != null else otherwise
+
+
+# The highlight on now, for the camera; null with the whole game playing.
+func playing() -> Highlight:
+	return _at(_driver.get_virtual_clock()) if _is_on else null
+
+
+func _at(ts: float) -> Highlight:
 	for h: Highlight in _highlights:
 		if ts >= h.from_ts and ts <= h.to_ts:
-			return h.from_ts
-	return otherwise
+			return h
+	return null
 
 
 # A line on each save and hit: what it was, by whom and on whom. Empty for a goal,

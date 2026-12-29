@@ -25,9 +25,9 @@ var by_peer: int = -1
 var on_peer: int = -1
 ## A save's shot, priced at its release (ShotEvent.xg).
 var xg: float = 0.0
-## A hit's impact force (HitRules' scale), and whether it took him off his feet.
+## A hit's impact force (HitRules' scale), and whether it knocked him flat.
 var force: float = 0.0
-var down: bool = false
+var flat: bool = false
 
 
 static func save(at: float, goalie_team: int, shooter_peer: int, p_xg: float) -> Highlight:
@@ -42,7 +42,7 @@ static func save(at: float, goalie_team: int, shooter_peer: int, p_xg: float) ->
 
 
 static func hit(at: float, hitter_team: int, hitter_peer: int, victim_peer: int,
-		p_force: float, p_down: bool) -> Highlight:
+		p_force: float, p_flat: bool) -> Highlight:
 	var h := Highlight.new()
 	h.type = Type.HIT
 	h.ts = at
@@ -50,7 +50,7 @@ static func hit(at: float, hitter_team: int, hitter_peer: int, victim_peer: int,
 	h.by_peer = hitter_peer
 	h.on_peer = victim_peer
 	h.force = p_force
-	h.down = p_down
+	h.flat = p_flat
 	HighlightRules.frame(h)
 	return h
 
@@ -79,7 +79,7 @@ func to_event(recorded_at: float) -> Dictionary:
 	else:
 		event["by_peer_id"] = by_peer
 		event["force"] = snappedf(force, 0.01)
-		event["down"] = down
+		event["flat"] = flat
 	return event
 
 
@@ -96,5 +96,5 @@ static func from_event(event: Dictionary, host_ts: float) -> Highlight:
 			return save(at, team, on, float(event.get("xg", 0.0)))
 		"hit":
 			return hit(at, team, int(event.get("by_peer_id", -1)), on,
-					float(event.get("force", 0.0)), bool(event.get("down", false)))
+					float(event.get("force", 0.0)), bool(event.get("flat", false)))
 	return null

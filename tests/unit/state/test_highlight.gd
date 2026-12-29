@@ -28,7 +28,7 @@ func test_a_hit_round_trips_at_the_moment_of_contact() -> void:
 	assert_eq(back.by_peer, 3)
 	assert_eq(back.on_peer, 7)
 	assert_almost_eq(back.force, 8.25, 0.0001)
-	assert_true(back.down)
+	assert_true(back.flat)
 	assert_almost_eq(back.ts, 12.0, 0.0001, "not when it was recorded")
 	assert_almost_eq(back.from_ts, 12.0 - HighlightRules.HIT_BEFORE_S, 0.0001)
 
