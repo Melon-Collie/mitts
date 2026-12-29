@@ -1353,7 +1353,6 @@ PARTY_LEAVE_LINE,Back to free play on your own.,Vuelve al juego libre por tu cue
 PARTY_LEAVE_LEADER_LINE,It ends for everyone.,Se termina para todos.
 PARTY_LEAVE_CONFIRM,Leave the party?,¿Salir del grupo?
 PARTY_LEADER_PICKS,The leader picks the game,El líder elige el partido
-PARTY_PLAYER_LOCKED,Leave the party to change your player.,Sal del grupo para cambiar tu jugador.
 PARTY_ENDED,The party ended.,El grupo se terminó.
 PLAY_PARTY_NOTE,Leave your party to join another game.,Sal de tu grupo para unirte a otro partido.
 PLAY_BOTS,Play Bots,Contra bots

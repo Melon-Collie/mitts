@@ -64,14 +64,14 @@ func test_a_party_nobody_has_joined_holds_nothing_back() -> void:
 func test_a_leader_still_picks_the_game() -> void:
 	_enter(true, true, [77])
 	assert_true(GameManager.party.leads_others())
-	_expect(true, false, false, "leading")
+	_expect(true, false, true, "leading")
 
 
 func test_a_member_waits_for_the_leader() -> void:
 	_enter(false, true, [1])
 	assert_true(GameManager.party.is_member())
 	assert_false(GameManager.party.leads_others())
-	_expect(false, false, false, "following")
+	_expect(false, false, true, "following")
 
 
 func test_the_browser_is_shut_while_others_are_here() -> void:

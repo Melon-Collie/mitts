@@ -416,8 +416,10 @@ play, and that the leader can move everyone at once.
   to the public on the way.
 - **While others are in.** A member's Play is off, because the leader picks. The
   tutorial, the drills and the game browser are off for everyone, because each
-  would leave the others behind. The player screen is locked, because builds
-  lock at join.
+  would leave the others behind. The player screen stays open to everyone: a
+  saved change goes to the host, who checks it and tells the rest, and it is
+  worn at once. Only a game locks it. The ice wears the leader's clubs, so a
+  friend's favorite club is saved and shows when he is on his own.
 - **A standard game** (`StandardGame`, Play Bots in the Play popup) starts
   straight from free play. The leader picks 3v3 or 5v5 and one difficulty for
   every bot, goalies included; the party sits together on the home side and bots

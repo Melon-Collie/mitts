@@ -22,6 +22,10 @@ const _RUNS: Dictionary[String, StringName] = {
 	"party-season": &"_on_season_continue_pressed",
 }
 const _DEFENSE: int = 3
+# What each side changes its player to in the party, and the friend's in a match.
+const _FRIEND_NUMBER: int = 77
+const _LEADER_NUMBER: int = 31
+const _LATE_NUMBER: int = 55
 const _SEASON_LENGTH: int = 11
 
 var _role: String = ""
@@ -110,6 +114,13 @@ func _open_party(port: int) -> bool:
 
 
 func _lead() -> void:
+	if not await _until("the friend's new player", func() -> bool:
+			return _number_of(false) == _FRIEND_NUMBER):
+		return
+	_say_players("friend")
+	_change_player(_LEADER_NUMBER, PlayerAttributes.HEIGHT_MIN)
+	await _wait(_SETTLE_S)
+	_say_players("both")
 	GameManager.party.take_to_lobby()
 	if not await _until("the lobby", func() -> bool: return _lobby() != null):
 		return
@@ -122,6 +133,7 @@ func _lead() -> void:
 	await _wait(_SETTLE_S)
 	_say("match")
 	await _wait(_SETTLE_S)
+	_say_players("late")
 
 	GameManager.leave_for_free_play()
 	if not await _until("free play again", func() -> bool:
@@ -130,6 +142,7 @@ func _lead() -> void:
 	_say("back")
 	if not await _friend_skated():
 		return
+	_say_players("back")
 	GameManager.party.start_standard(3, BotSkillProfile.Difficulty.HARD)
 	if not await _until("the standard game", func() -> bool: return _in_match()):
 		return
@@ -176,6 +189,12 @@ func _join_party(port: int) -> bool:
 
 
 func _follow() -> void:
+	_change_player(_FRIEND_NUMBER, PlayerAttributes.HEIGHT_MAX)
+	if not await _until("the leader's new player", func() -> bool:
+			return _number_of(false) == _LEADER_NUMBER):
+		return
+	await _wait(1.0)
+	_say_players("both")
 	if not await _until("the lobby", func() -> bool: return _lobby() != null):
 		return
 	await _wait(_SETTLE_S)
@@ -184,11 +203,18 @@ func _follow() -> void:
 		return
 	await _wait(_SETTLE_S)
 	_say("match")
+	# A change sent as the game was starting reaches the host after it has.
+	NetworkManager.is_free_play_mode = true
+	_change_player(_LATE_NUMBER, PlayerAttributes.HEIGHT_MIN)
+	NetworkManager.is_free_play_mode = false
+	await _wait(1.0)
+	_say_players("late")
 	if not await _until("free play again", func() -> bool: return _on_ice()):
 		return
 	await _wait(_SETTLE_S)
 	_say("back")
 	await _skate()
+	_say_players("back")
 	if not await _until("the standard game", func() -> bool: return _in_match()):
 		return
 	await _wait(_SETTLE_S)
@@ -235,6 +261,41 @@ func _skate() -> void:
 		return input
 	await _wait(1.0)
 	print(_LOG % ("client: skated %.1f m" % record.skater.global_position.distance_to(from)))
+
+
+# Through the player screen's own way out.
+func _change_player(number: int, height: int) -> void:
+	var saved: PlayerDraft = PlayerDraft.from_prefs()
+	var draft: PlayerDraft = saved.copy()
+	draft.jersey_number = number
+	draft.player_name = "No%d" % number
+	draft.is_left_handed = not saved.is_left_handed
+	draft.height = height
+	draft.weight = PlayerAttributes.coerce_weight(height, saved.weight)
+	draft.color_slot = (saved.color_slot + 3) % TeamColorRegistry.get_all_slots().size()
+	draft.commit(saved)
+
+
+func _number_of(local: bool) -> int:
+	for record: PlayerRecord in GameManager.get_players().values():
+		if record.is_local == local and not record.is_bot:
+			return record.jersey_number
+	return -1
+
+
+# Both people as this side has them, on the skater as well as the record.
+func _say_players(stop: String) -> void:
+	var lines: PackedStringArray = PackedStringArray()
+	for record: PlayerRecord in GameManager.get_players().values():
+		if record.is_bot:
+			continue
+		lines.append("%s=%s #%d %s %d in %d lb, thrust %.3f" % ["L" if record.peer_id == 1 else "F",
+				record.player_name, record.jersey_number,
+				"left" if record.skater.is_left_handed else "right",
+				record.attributes.height, record.attributes.weight, record.controller.thrust])
+	lines.sort()
+	print(_LOG % ("%-6s %-6s players: %s; clubs %d-%d" % [_role, stop, "; ".join(lines),
+			GameManager.teams[0].color_slot, GameManager.teams[1].color_slot]))
 
 
 # Where this side is: its scene, its mode, and who it has where.

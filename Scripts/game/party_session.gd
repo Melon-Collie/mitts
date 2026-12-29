@@ -20,6 +20,7 @@ func _init(roster: Callable, leave_scene: Callable) -> void:
 	NetworkManager.host_lobby_ready.connect(changed.emit)
 	NetworkManager.peer_joined.connect(func(_id: int) -> void: changed.emit())
 	NetworkManager.peer_disconnected.connect(func(_id: int) -> void: changed.emit())
+	NetworkManager.player_look_changed.connect(func(_id: int) -> void: changed.emit())
 	NetworkManager.party_free_play_received.connect(_enter_free_play)
 	NetworkManager.game_started.connect(_on_game_started)
 

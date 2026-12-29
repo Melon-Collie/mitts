@@ -352,8 +352,7 @@ func _enter_lobby(begin: Callable = Callable()) -> void:
 # ── Party ────────────────────────────────────────────────────────────────────
 
 # With others here the leader picks what everyone plays, so a guest's Play and
-# anything played alone are off; a build locks at join, so the player screen is
-# too.
+# anything played alone are off.
 func _refresh_party() -> void:
 	var party: PartySession = GameManager.party
 	var together: bool = party.has_others()
@@ -363,7 +362,6 @@ func _refresh_party() -> void:
 		_play_row.set_note(tr(&"PARTY_LEADER_PICKS"))
 	_tutorial_row.set_usable(not together)
 	_drills_row.set_usable(not together)
-	_player_card.set_locked(together, tr(&"PARTY_PLAYER_LOCKED"))
 	_party_popup.refresh()
 
 

@@ -673,3 +673,6 @@ here whenever you bump, in the same format.
 #      standard arg, for a game with no lobby to go back to.
 #      notify_party_free_play is new: the host takes everyone connected back to
 #      free play. Mixed builds must be refused. Replay FORMAT_VERSION unchanged.
+# v124: a player can be changed in a party's free play. request_player_look (client
+#      to host) and notify_player_look (host to clients) are new. Mixed builds
+#      must be refused. Replay FORMAT_VERSION unchanged.
