@@ -15,21 +15,27 @@ var _overlay: BracketOverlay = null
 static func for_session() -> LobbyTournamentMode:
 	if not GameManager.tournament.is_active():
 		return null
+	if GameManager.tournament.season != null:
+		return LobbySeasonMode.for_season(GameManager.tournament.season)
 	return for_state(GameManager.tournament.active)
 
 
 static func for_state(tournament: TournamentState) -> LobbyTournamentMode:
 	var mode := LobbyTournamentMode.new()
-	mode._state = tournament
-	mode._game = TournamentRules.player_game(mode._state)
-	if mode._game == TournamentRules.NO_GAME:
-		mode._game = TournamentRules.last_player_game(mode._state)
+	mode._take_state(tournament)
 	return mode
 
 
 func _ready() -> void:
 	_overlay = BracketOverlay.new()
 	add_child(_overlay)
+
+
+func _take_state(tournament: TournamentState) -> void:
+	_state = tournament
+	_game = TournamentRules.player_game(_state)
+	if _game == TournamentRules.NO_GAME:
+		_game = TournamentRules.last_player_game(_state)
 
 
 # No game left to play: the player's club is out or has the cup.
@@ -69,21 +75,54 @@ func header_text() -> String:
 func advertise() -> void:
 	if not NetworkManager.is_host:
 		return
-	var round_tag: String = "" if is_over() else str(TournamentRules.round_of(_game))
-	SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_TOURNAMENT_ROUND, round_tag)
+	SteamManager.set_lobby_data(_lobby_data_key(), "" if is_over() else _tag())
 
 
 func stop_advertising() -> void:
 	if NetworkManager.is_host:
-		SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_TOURNAMENT_ROUND, "")
+		SteamManager.set_lobby_data(_lobby_data_key(), "")
+
+
+func _lobby_data_key() -> String:
+	return SteamManager.LOBBY_KEY_TOURNAMENT_ROUND
+
+
+func _tag() -> String:
+	return str(TournamentRules.round_of(_game))
+
+
+# What there is to look at from the lobby: each one's name, and what opens it
+# over the control it is given.
+func boards() -> Dictionary[StringName, Callable]:
+	return {&"TOURNAMENT_BRACKET": open_bracket}
+
+
+# The one the lobby opens on: the draw the first time, the round just played
+# after that.
+func open_first_board(background: Control) -> void:
+	open_bracket(background)
 
 
 func open_bracket(background: Control) -> void:
 	_overlay.open(_state, background)
 
 
+# How long the match settings, and a change to the club's own options, last.
+func settings_note() -> String:
+	return tr(&"LOBBY_SETTINGS_TOURNAMENT")
+
+
+func options_note() -> String:
+	return tr(&"TEAM_OPTIONS_LAST_CUP")
+
+
+# Names the game the lobby is for among the session's.
+func roster_key() -> int:
+	return _game
+
+
 # Overwrites the parts of a game-start config the bracket decides. Overtime is
-# forced on: an elimination game has a winner.
+# forced on: every one of these games has a winner.
 func apply_to_config(config: Dictionary) -> void:
 	config["home_color_slot"] = home_club()
 	config["away_color_slot"] = away_club()
@@ -101,9 +140,9 @@ func apply_to_config(config: Dictionary) -> void:
 # lobby reopened on the game it last seated changes nothing.
 func carry_bot_teammates() -> void:
 	var coordinator: TournamentCoordinator = GameManager.tournament
-	if coordinator.roster_game == _game:
+	if coordinator.roster_game == roster_key():
 		return
-	coordinator.roster_game = _game
+	coordinator.roster_game = roster_key()
 	var side: int = club_side()
 	var slots: Dictionary[int, bool] = {}
 	var identities: Dictionary[int, Dictionary] = {}

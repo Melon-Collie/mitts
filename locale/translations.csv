@@ -883,9 +883,47 @@ TOURNAMENT_SETUP_NOTE,"Eight clubs, single elimination. Win three games to take 
 TOURNAMENT_REPLACE_CONFIRM,Start a new tournament?,¿Empezar un torneo nuevo?
 TOURNAMENT_REPLACE_NOTE,The one in progress will be lost.,Se perderá el que está en curso.
 TOURNAMENT_REPLACE_YES,Start New,Empezar
+SEASON_TITLE,Season,Temporada
+SEASON_NEW,New Season,Nueva temporada
+SEASON_GAME_OF,Game %d of %d,Partido %d de %d
+SEASON_INTRO_TITLE,SEASON · %s,TEMPORADA · %s
+SEASON_LOBBY_TITLE,Season: %s,Temporada: %s
+SEASON_MISSED,%s missed the playoffs,%s se quedó fuera de los playoffs
+SEASON_STANDING,"%s, #%d of %d","%s, n.º %d de %d"
+SEASON_OUTCOME_MISSED,Missed the playoffs at #%d,Fuera de los playoffs: n.º %d
+SEASON_OUTCOME_THROUGH,Into the playoffs as the #%d seed,A los playoffs como n.º %d
+SEASON_STANDINGS,Standings,Clasificación
+SEASON_TABLE_NOTE,"Two points for a win, one for a loss in overtime. The top eight make the playoffs.","Dos puntos por victoria y uno por derrota en la prórroga. Los ocho primeros van a los playoffs."
+SEASON_COL_GAMES,GP,PJ
+SEASON_COL_WINS,W,G
+SEASON_COL_LOSSES,L,P
+SEASON_COL_OT_LOSSES,OTL,PPR
+SEASON_COL_DIFFERENCE,DIFF,DIF
+SEASON_COL_POINTS,PTS,PTS
+SEASON_RESULTS,Latest results,Últimos resultados
+SEASON_AT,AT,EN
+SEASON_HOSTED,vs %s,contra %s
+SEASON_VISITED,at %s,en casa de %s
+SEASON_WON_SCORE,W %d-%d,G %d-%d
+SEASON_LOST_SCORE,L %d-%d,P %d-%d
+SEASON_SCORE_OT,%s OT,%s PR
+SEASON_SETUP_START,Start Season,Empezar temporada
+SEASON_SETUP_LENGTH,GAMES IN THE SEASON,PARTIDOS DE LA TEMPORADA
+SEASON_LENGTH_6_NOTE,"Six games, each against a different club.","Seis partidos, cada uno contra un club distinto."
+SEASON_LENGTH_11_NOTE,Every other club once.,Una vez contra cada club.
+SEASON_LENGTH_22_NOTE,"Every other club twice, once at home and once away.","Dos veces contra cada club, una en casa y otra fuera."
+SEASON_LENGTH_44_NOTE,"Every other club four times, twice at home and twice away.","Cuatro veces contra cada club, dos en casa y dos fuera."
+SEASON_SETUP_NOTE,"The top eight clubs go to the playoffs, where three more wins take the cup.","Los ocho primeros van a los playoffs, donde tres victorias más dan la copa."
+SEASON_SETUP_CLOCK,%d h %02d min on the game clock before the playoffs.,%d h %02d min de reloj de juego antes de los playoffs.
+SEASON_REPLACE_CONFIRM,Start a new season?,¿Empezar una temporada nueva?
+PLAYOFFS_INTRO_TITLE,PLAYOFFS · %s,PLAYOFFS · %s
+PLAYOFFS_LOBBY_TITLE,Playoffs: %s,Playoffs: %s
+PLAY_SEASON_NOTE,"A schedule, a table, then the playoffs","Un calendario, una clasificación y los playoffs"
+LOBBY_SETTINGS_SEASON,Set for the whole season.,Fijados para toda la temporada.
+TEAM_OPTIONS_LAST_SEASON,For the rest of this season.,Para el resto de esta temporada.
 GAME_OVER_CONTINUE,Continue,Continuar
 PUCK_CUP_WINNER,Cup Winner,Ganador de la copa
-PUCK_CUP_WINNER_DESC,Win a tournament.,Gana un torneo.
+PUCK_CUP_WINNER_DESC,Win a tournament or a season's playoffs.,Gana un torneo o los playoffs de una temporada.
 TOURNAMENT_INTRO_TITLE,TOURNAMENT · %s,TORNEO · %s
 BOOT_KERNEL_FALLBACK_WARNING,Native acceleration failed to load. Expect low frame rates; please report this.,La aceleración nativa no se cargó. El rendimiento será bajo; por favor repórtalo.
 REPLAY_KEY_HINTS,"SPACE play  ·  ← → 1 s  ·  SHIFT ← → 5 s  ·  , . frame by frame  ·  G next goal  ·  [ ] speed  ·  C camera  ·  ↑ ↓ player  ·  TAB box score  ·  H hide","ESPACIO reproducir  ·  ← → 1 s  ·  MAYÚS ← → 5 s  ·  , . fotograma a fotograma  ·  G gol siguiente  ·  [ ] velocidad  ·  C cámara  ·  ↑ ↓ jugador  ·  TAB estadísticas  ·  H ocultar"

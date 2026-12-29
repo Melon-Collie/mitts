@@ -218,6 +218,7 @@ by mouse or pad. Nothing is saved before Apply, and closing drops the rest.
 follow the `ClubTile` picked. It shares `LobbySettingsPanel` (a `PickStrip` or a
 switch a row) with the lobby's settings popup, and `ClubGrid` with every club picker.
 It stays up behind the question of replacing a cup in progress, so a "no" loses nothing.
+`SeasonSetupPopup` is the same screen with the season's length where the road is.
 
 **What can change about a side lives in its Team Options.** `LobbyTeamOptions`
 says who may change a side's and how long it lasts, and `TeamOptionsPopup` shows
@@ -228,7 +229,9 @@ match, and a section there; the lobby's own screen gets nothing.
 **The bracket is laid out by hand.** `BracketPanel` places every `BracketLine` from
 its column and middle tables and draws the ways between them itself, the two halves
 meeting at the `CupEmblem`; `BracketOverlay` is the full screen around it, over the
-tournament lobby.
+tournament lobby. A season's table is `StandingsPanel` in `StandingsOverlay`; both
+screens are a `ClubScreenOverlay`, and the lobby opens whichever its mode's `boards()`
+lists first.
 
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and

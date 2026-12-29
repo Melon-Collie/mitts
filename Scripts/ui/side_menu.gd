@@ -12,9 +12,11 @@ var _player_popup: PlayerSettingsPopup = null
 var _play_popup: PlayPopup = null
 var _practice: PracticePopup = null
 var _tournament_setup: TournamentSetupPopup = null
-var _tournament_replace_confirm: ConfirmDialog = null
-# The setup popup's draft, held while the replace confirm is up.
-var _pending_tournament: TournamentState = null
+var _season_setup: SeasonSetupPopup = null
+# Asked before a new tournament or season replaces the one in progress.
+var _replace_confirm: ConfirmDialog = null
+# Starts what the setup popup was confirmed with, held while that is asked.
+var _pending_start: Callable = Callable()
 var _career_screen: CareerStatsScreen = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
@@ -42,11 +44,11 @@ func _wire_focus_wall() -> void:
 
 
 func _screens() -> Array[Control]:
-	return [_options_panel, _player_popup, _tournament_setup, _career_screen]
+	return [_options_panel, _player_popup, _tournament_setup, _season_setup, _career_screen]
 
 
 func _dialogs() -> Array[CanvasLayer]:
-	return [_play_popup, _practice, _tournament_replace_confirm, _exit_confirm]
+	return [_play_popup, _practice, _replace_confirm, _exit_confirm]
 
 
 func _is_covered() -> bool:
@@ -187,12 +189,17 @@ func _refresh_player_card() -> void:
 	_wear(draft.color_slot)
 
 
-# What there is to pick up again: the tournament's next game, the course's parts.
+# What there is to pick up again: the next game of the season, or else of the
+# tournament, and the course's parts.
 func _refresh_notes() -> void:
+	var season: SeasonState = GameManager.tournament.saved_season()
 	var saved: TournamentState = GameManager.tournament.saved()
 	var playing: bool = saved != null \
 			and TournamentRules.status(saved) == TournamentRules.Status.IN_PROGRESS
-	_play_row.set_note(TournamentCopy.status_line(saved) if playing else "")
+	if season != null and not SeasonRules.is_over(season):
+		_play_row.set_note(SeasonCopy.status_line(season))
+	else:
+		_play_row.set_note(TournamentCopy.status_line(saved) if playing else "")
 	var done: int = 0
 	for id: String in TutorialRegistry.ALL_IDS:
 		if PlayerPrefs.is_tutorial_complete(id):
@@ -212,6 +219,8 @@ func _build_popups() -> void:
 	_play_popup.join_pressed.connect(_on_join_pressed)
 	_play_popup.tournament_continue_pressed.connect(_on_tournament_continue_pressed)
 	_play_popup.tournament_new_pressed.connect(_on_tournament_new_pressed)
+	_play_popup.season_continue_pressed.connect(_on_season_continue_pressed)
+	_play_popup.season_new_pressed.connect(_on_season_new_pressed)
 	add_child(_play_popup)
 
 	_practice = PracticePopup.new()
@@ -222,10 +231,12 @@ func _build_popups() -> void:
 	_tournament_setup = TournamentSetupPopup.new()
 	_tournament_setup.start_pressed.connect(_on_tournament_setup_confirmed)
 	add_child(_tournament_setup)
-	_tournament_replace_confirm = ConfirmDialog.new()
-	_tournament_replace_confirm.confirmed.connect(_start_pending_tournament)
-	_tournament_replace_confirm.cancelled.connect(func() -> void: _pending_tournament = null)
-	add_child(_tournament_replace_confirm)
+	_season_setup = SeasonSetupPopup.new()
+	_season_setup.start_pressed.connect(_on_season_setup_confirmed)
+	add_child(_season_setup)
+	_replace_confirm = ConfirmDialog.new()
+	_replace_confirm.confirmed.connect(func() -> void: _pending_start.call())
+	add_child(_replace_confirm)
 	_exit_confirm = ConfirmDialog.new()
 	_exit_confirm.confirmed.connect(func() -> void: get_tree().quit())
 	add_child(_exit_confirm)
@@ -310,22 +321,47 @@ func _on_tournament_new_pressed() -> void:
 
 # A new tournament replaces the save, so one in progress is asked about first.
 func _on_tournament_setup_confirmed(draft: TournamentState) -> void:
-	_pending_tournament = draft
 	var saved: TournamentState = GameManager.tournament.saved()
 	if saved != null and TournamentRules.status(saved) == TournamentRules.Status.IN_PROGRESS:
-		_tournament_replace_confirm.open(tr(&"TOURNAMENT_REPLACE_CONFIRM"),
+		_pending_start = _start_tournament.bind(draft)
+		_replace_confirm.open(tr(&"TOURNAMENT_REPLACE_CONFIRM"),
 				tr(&"TOURNAMENT_REPLACE_YES"), _tournament_setup, tr(&"TOURNAMENT_REPLACE_NOTE"))
 		return
-	_start_pending_tournament()
+	_start_tournament(draft)
 
 
-func _start_pending_tournament() -> void:
-	var draft: TournamentState = _pending_tournament
-	_pending_tournament = null
-	if draft == null:
-		return
+func _start_tournament(draft: TournamentState) -> void:
 	_enter_offline_lobby()
 	GameManager.tournament.begin_new(draft, randi(), TeamColorRegistry.get_all_slots())
+	get_tree().change_scene_to_file(Constants.SCENE_LOBBY)
+
+
+func _on_season_continue_pressed() -> void:
+	_enter_offline_lobby()
+	GameManager.tournament.resume_season()
+	get_tree().change_scene_to_file(Constants.SCENE_LOBBY)
+
+
+func _on_season_new_pressed() -> void:
+	_season_setup.open()
+
+
+# As for a tournament: only one season is saved.
+func _on_season_setup_confirmed(draft: TournamentState) -> void:
+	var length: int = _season_setup.length
+	var saved: SeasonState = GameManager.tournament.saved_season()
+	if saved != null and not SeasonRules.is_over(saved):
+		_pending_start = _start_season.bind(draft, length)
+		_replace_confirm.open(tr(&"SEASON_REPLACE_CONFIRM"), tr(&"TOURNAMENT_REPLACE_YES"),
+				_season_setup, tr(&"TOURNAMENT_REPLACE_NOTE"))
+		return
+	_start_season(draft, length)
+
+
+func _start_season(draft: TournamentState, length: int) -> void:
+	_enter_offline_lobby()
+	GameManager.tournament.begin_new_season(draft, length, randi(),
+			TeamColorRegistry.get_all_slots())
 	get_tree().change_scene_to_file(Constants.SCENE_LOBBY)
 
 

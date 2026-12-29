@@ -206,7 +206,7 @@ camera following it, printing `PuckSpinRig`'s spin, tilt and tumble per frame
 
 **To see a SCREEN, render it.** `.claude/hooks/render-ui.sh [shots]` drives the
 real menus and HUD (title card, each Options tab, the free-play HUD and every
-side-menu overlay, the tutorial HUD, the lobby, a tournament's lobby and bracket,
+side-menu overlay, the tutorial HUD, the lobby, a tournament's lobby and bracket, a season's table,
 a 3v3 against bots a few seconds in, the view from each penalty box, a smart ping's bubble and markers) and writes PNGs to `.preview/ui/`. Shot list in `tools/ui_preview_runner.gd`;
 `--list` prints it. Each run gets a throwaway user data directory, so it shows
 first-run defaults and never touches your prefs. The UI comes out faithful but the 3D behind it does not (software
@@ -298,6 +298,16 @@ and goals off each. `COVERAGE_TRACE=1` adds a line for every man left open, with
 everybody's place, role and man (`tools/coverage_hunt_runner.gd`; logs to
 `.preview/coverage/`). Read a change against the spread between matches, and
 run the same number of minutes each side.
+
+**To see how good each club is, rate them.** `.claude/hooks/rate-clubs.sh [size]
+[passes] [seconds]` plays every club against every other in all-bot matches,
+headless, home and away, each with its own roster, goalie and systems, and
+prints each club's goal and xG margin a minute, how often luck alone would
+spread them that far, and what the spread is worth in wins
+(`tools/club_rate_runner.gd`, `tools/club_rate_report.py`; logs to
+`.preview/club_rate/`). Hours for a full run, with the native kernels built; it
+carries on from the matches already there, so delete them after a change to the
+bots.
 
 **To see how many saves and hits a period make a highlight, measure it.**
 `.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side

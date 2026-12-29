@@ -17,6 +17,7 @@ const _STAGE_DRILL: String = "drill"
 const _STAGE_LOBBY: String = "lobby"
 const _STAGE_TOURNAMENT: String = "tournament"
 const _STAGE_TOURNAMENT_FINAL: String = "tournament_final"
+const _STAGE_SEASON: String = "season"
 const _STAGE_MATCH: String = "match"
 const _STAGE_REPLAY: String = "replay"
 
@@ -48,6 +49,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_player_club", "stage": _STAGE_FREE_PLAY, "open": "_open_player_club"},
 	{"name": "side_player_pose", "stage": _STAGE_FREE_PLAY, "open": "_open_player_pose", "arg": PlayerPoseRows.Moment.STAR},
 	{"name": "side_tournament_setup", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tournament_new_pressed"},
+	{"name": "side_season_setup", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_season_new_pressed"},
 	{"name": "side_career", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_career_pressed"},
 	{"name": "side_career_totals", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 0},
 	{"name": "side_career_games", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 1},
@@ -92,6 +94,11 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_lobby", "stage": _STAGE_TOURNAMENT, "open": "_close_tournament_bracket"},
 	{"name": "tournament_after_a_win", "stage": _STAGE_TOURNAMENT, "open": "_open_tournament_bracket_after", "arg": 1},
 	{"name": "tournament_won", "stage": _STAGE_TOURNAMENT, "open": "_open_tournament_bracket_after", "arg": 2},
+	# A season's lobby opens on its table; in order, as the tournament's do.
+	{"name": "season_start", "stage": _STAGE_SEASON, "open": "_open_nothing"},
+	{"name": "season_lobby", "stage": _STAGE_SEASON, "open": "_close_tournament_bracket"},
+	{"name": "season_standings", "stage": _STAGE_SEASON, "open": "_open_standings_after", "arg": 9},
+	{"name": "season_playoffs", "stage": _STAGE_SEASON, "open": "_open_standings_after", "arg": 2},
 	# A tournament's final, from its matchup intro to the screen that wins the cup.
 	{"name": "tournament_intro", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_nothing"},
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
@@ -253,6 +260,14 @@ func _enter_stage(stage: String) -> void:
 			if stage == _STAGE_TOURNAMENT_FINAL:
 				_win_tournament_games(2)
 			path = Constants.SCENE_LOBBY
+	if stage == _STAGE_SEASON:
+		NetworkManager.start_offline()
+		var draft := TournamentState.new()
+		draft.player_club = TeamColorRegistry.DEFAULT_HOME_SLOT
+		if not GameManager.tournament.begin_new_season(draft, SeasonRules.DEFAULT_LENGTH,
+				_TOURNAMENT_SEED, TeamColorRegistry.get_all_slots()):
+			_fail("could not draw the preview season")
+		path = Constants.SCENE_LOBBY
 	_stage = stage
 	tree.change_scene_to_file(path)
 	while tree.current_scene == null or tree.current_scene.scene_file_path != path:
@@ -267,7 +282,7 @@ func _enter_stage(stage: String) -> void:
 	# button in its hover state.
 	var view: Vector2 = get_viewport().get_visible_rect().size
 	# The lobby's bar is there; its middle is open ice.
-	var idle := Vector2(0.5, 0.45) if stage in [_STAGE_LOBBY, _STAGE_TOURNAMENT] \
+	var idle := Vector2(0.5, 0.45) if stage in [_STAGE_LOBBY, _STAGE_TOURNAMENT, _STAGE_SEASON] \
 			else Vector2(0.5, 0.97)
 	Input.warp_mouse(view * idle)
 	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
@@ -442,6 +457,13 @@ func _overlay_open() -> bool:
 			var bracket: BracketOverlay = _find(get_tree().current_scene,
 					BracketOverlay) as BracketOverlay
 			return bracket != null and bracket.visible
+		_STAGE_SEASON:
+			var standings: StandingsOverlay = _find(get_tree().current_scene,
+					StandingsOverlay) as StandingsOverlay
+			var playoffs: BracketOverlay = _find(get_tree().current_scene,
+					BracketOverlay) as BracketOverlay
+			return (standings != null and standings.visible) \
+					or (playoffs != null and playoffs.visible)
 	return false
 
 
@@ -869,6 +891,31 @@ func _close_tournament_bracket() -> void:
 		_fail("the tournament lobby has no BracketOverlay")
 		return
 	bracket.close()
+	var standings: StandingsOverlay = _find(get_tree().current_scene,
+			StandingsOverlay) as StandingsOverlay
+	if standings != null:
+		standings.close()
+
+
+# The table after `games` more, of which the player's club wins one in three, or
+# the bracket once they have filled it.
+func _open_standings_after(games: int) -> void:
+	var coordinator: TournamentCoordinator = GameManager.tournament
+	for i: int in games:
+		var at_home: bool = SeasonRules.home_club(coordinator.season,
+				SeasonRules.player_game(coordinator.season)) == coordinator.active.player_club
+		coordinator.begin_match()
+		if not coordinator.record_result(3 if at_home == (i % 3 == 0) else 1, 2, i % 4 == 1):
+			_fail("the preview season had no game to play")
+			return
+	var mode: LobbySeasonMode = _find(get_tree().current_scene, LobbySeasonMode) as LobbySeasonMode
+	if mode == null:
+		_fail("the lobby is not in season mode")
+		return
+	if coordinator.active.clubs_by_seed.is_empty():
+		mode.open_standings(null)
+	else:
+		mode.open_bracket(null)
 
 
 # The bracket after the player's club has won `wins` more games.

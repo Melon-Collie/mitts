@@ -29,7 +29,7 @@ var _club_picker: ClubPickerPopup = null
 var _team_options: LobbyTeamOptions = null
 # The side whose club is being picked.
 var _picking_for: int = -1
-# Non-null while the session is a tournament; see LobbyTournamentMode.
+# Non-null while the session is a tournament or a season; see LobbyTournamentMode.
 var _tournament: LobbyTournamentMode = null
 # key = peer_id → bool; tracks non-host peers only (host uses Start instead)
 var _ready_states: Dictionary = {}
@@ -132,10 +132,8 @@ func _ready() -> void:
 	# one D-pad move away. A disabled Start still takes focus, so a host alone in a
 	# fresh lobby lands there too.
 	ControllerNav.grab_focus(_bar.main_button())
-	# A tournament lobby opens on its bracket: the draw the first time, the
-	# round just played after that.
 	if _tournament != null:
-		_tournament.open_bracket.call_deferred(_board)
+		_tournament.open_first_board.call_deferred(_board)
 
 
 # The bracket decides the kits and the match settings; the lobby only shows them.
@@ -293,7 +291,7 @@ func _build_ui() -> void:
 	_refresh_board()
 
 
-# What this lobby is for, at the top of the open ice, and a tournament's bracket.
+# What this lobby is for, at the top of the open ice, and a tournament's boards.
 func _build_heading() -> HBoxContainer:
 	var heading := HBoxContainer.new()
 	heading.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -306,17 +304,20 @@ func _build_heading() -> HBoxContainer:
 	title.add_theme_color_override(&"font_outline_color", MenuStyle.BROADCAST_BG)
 	title.add_theme_constant_override(&"outline_size", 10)
 	heading.add_child(title)
+	var boards: Dictionary[StringName, Callable] = {}
 	if _tournament != null:
-		var bracket := MenuStyle.popup_button(tr(&"TOURNAMENT_BRACKET"))
-		bracket.custom_minimum_size = Vector2(130, 40)
+		boards = _tournament.boards()
+	for board_key: StringName in boards:
+		var button := MenuStyle.popup_button(tr(board_key))
+		button.custom_minimum_size = Vector2(130, 40)
 		var plate := StyleBoxFlat.new()
 		plate.bg_color = MenuStyle.BROADCAST_BG
 		plate.border_color = MenuStyle.TEXT_SEP
 		plate.set_border_width_all(1)
 		plate.set_corner_radius_all(4)
-		bracket.add_theme_stylebox_override(&"normal", plate)
-		bracket.pressed.connect(func() -> void: _tournament.open_bracket(_board))
-		heading.add_child(bracket)
+		button.add_theme_stylebox_override(&"normal", plate)
+		button.pressed.connect(func() -> void: boards[board_key].call(_board))
+		heading.add_child(button)
 	return heading
 
 
@@ -328,7 +329,7 @@ func _build_settings_popup() -> void:
 	_settings_panel.settings_changed.connect(_on_settings_panel_changed)
 	var note: String = ""
 	if _tournament != null:
-		note = tr(&"LOBBY_SETTINGS_TOURNAMENT")
+		note = _tournament.settings_note()
 	elif not NetworkManager.is_host:
 		note = tr(&"LOBBY_SETTINGS_HOST_ONLY")
 	_settings_popup = LobbySettingsPopup.new(_settings_panel, note)

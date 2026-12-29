@@ -27,10 +27,10 @@ const _ROUND_NAME_KEYS: Array[String] = [
 # How much likelier the better seed is to win a simulated game, per seed of gap:
 # 54% for fourth against fifth, 78% for first against eighth.
 const SIM_SEED_EDGE: float = 0.04
-# One side's scoring rate in a simulated game. A guess until real scores say
-# otherwise; it only sizes the scores nobody watched.
-const SIM_GOALS_PER_MINUTE: float = 0.25
-const SIM_OVERTIME_SHARE: float = 0.2
+# One side's scoring rate in a simulated game, by skaters a side: what the bots
+# score against each other at Normal under Arcade rules.
+const SIM_GOALS_PER_MINUTE_3V3: float = 0.48
+const SIM_GOALS_PER_MINUTE_5V5: float = 0.32
 
 
 # The eight clubs in seed order: the player's club and seven of the others,
@@ -44,11 +44,11 @@ static func draw(rng_seed: int, player_club: int, all_clubs: Array[int]) -> Arra
 	rng.seed = rng_seed
 	var others: Array[int] = all_clubs.duplicate()
 	others.erase(player_club)
-	_shuffle(others, rng)
+	shuffle(others, rng)
 	field.append(player_club)
 	for i: int in range(TournamentState.CLUB_COUNT - 1):
 		field.append(others[i])
-	_shuffle(field, rng)
+	shuffle(field, rng)
 	return field
 
 
@@ -81,7 +81,7 @@ static func next_game(game: int) -> int:
 # The club on one line of a game's bracket slot (`line` 0 = upper, 1 = lower),
 # known for a later round as soon as its feeder game is played.
 static func entrant(state: TournamentState, game: int, line: int) -> int:
-	if game < 0 or game > FINAL:
+	if game < 0 or game > FINAL or state.clubs_by_seed.is_empty():
 		return NO_CLUB
 	if game < _QUARTERFINAL_COUNT:
 		return state.clubs_by_seed[_QUARTERFINAL_SEEDS[game * 2 + line]]
@@ -189,17 +189,20 @@ static func simulate_to_end(state: TournamentState) -> void:
 		simulate_round(state, round_index)
 
 
-# Whether the bracket `state` describes is a possible one: eight distinct clubs
-# with the player's among them, and every result a legal one for a game whose
-# feeders were played. A save or a peer's copy that fails this is discarded.
+# Whether `state` is a possible tournament: a possible bracket with the player's
+# club in it. A save or a peer's copy that fails this is discarded.
 static func is_valid(state: TournamentState) -> bool:
+	return is_bracket(state) and seed_of(state, state.player_club) != -1
+
+
+# Eight distinct clubs, and every result a legal one for a game whose feeders
+# were played.
+static func is_bracket(state: TournamentState) -> bool:
 	if state == null or state.clubs_by_seed.size() != TournamentState.CLUB_COUNT:
 		return false
 	for i: int in range(TournamentState.CLUB_COUNT):
 		if state.clubs_by_seed.find(state.clubs_by_seed[i]) != i:
 			return false
-	if seed_of(state, state.player_club) == -1:
-		return false
 	for game: int in range(TournamentState.GAME_COUNT):
 		if not state.is_played(game):
 			continue
@@ -225,22 +228,42 @@ static func _simulate_game(state: TournamentState, game: int) -> void:
 	var home: int = home_club(state, game)
 	var seed_gap: int = seed_of(state, away_club(state, game)) - seed_of(state, home)
 	var home_wins: bool = rng.randf() < 0.5 + SIM_SEED_EDGE * seed_gap
+	var score: Vector3i = simulated_score(rng, state)
+	state.set_result(game, score.x if home_wins else score.y, score.y if home_wins else score.x,
+			score.z == 1)
 
-	var regulation_minutes: float = state.num_periods * state.period_duration / 60.0
-	var typical_goals: int = maxi(1, roundi(SIM_GOALS_PER_MINUTE * regulation_minutes))
-	var loser_goals: int = rng.randi_range(0, typical_goals)
-	var overtime: bool = rng.randf() < SIM_OVERTIME_SHARE
-	var margin: int = 1 if overtime else rng.randi_range(1, typical_goals)
-	var winner_goals: int = loser_goals + margin
-	if home_wins:
-		state.set_result(game, winner_goals, loser_goals, overtime)
-	else:
-		state.set_result(game, loser_goals, winner_goals, overtime)
+
+# The score of a game nobody played, sized to the match length and the skaters a
+# side `settings` holds: x the winner's goals, y the loser's, z 1 when it took
+# overtime. Each side scores on its own at a steady rate, and a level score is
+# settled by one more goal.
+static func simulated_score(rng: RandomNumberGenerator, settings: TournamentState) -> Vector3i:
+	var regulation_minutes: float = settings.num_periods * settings.period_duration / 60.0
+	var goals_per_minute: float = SIM_GOALS_PER_MINUTE_5V5 if settings.team_size >= 5 \
+			else SIM_GOALS_PER_MINUTE_3V3
+	var expected_goals: float = goals_per_minute * regulation_minutes
+	var one_side: int = _goals_scored(rng, expected_goals)
+	var other_side: int = _goals_scored(rng, expected_goals)
+	if one_side == other_side:
+		return Vector3i(one_side + 1, other_side, 1)
+	return Vector3i(maxi(one_side, other_side), mini(one_side, other_side), 0)
+
+
+# A Poisson draw (Knuth's): how many goals come in a game that averages
+# `expected_goals`.
+static func _goals_scored(rng: RandomNumberGenerator, expected_goals: float) -> int:
+	var none_scored: float = exp(-expected_goals)
+	var goals: int = 0
+	var chance: float = rng.randf()
+	while chance > none_scored:
+		goals += 1
+		chance *= rng.randf()
+	return goals
 
 
 # Fisher-Yates on the caller's RNG; Array.shuffle draws from the global one and
 # would not reproduce.
-static func _shuffle(values: Array[int], rng: RandomNumberGenerator) -> void:
+static func shuffle(values: Array[int], rng: RandomNumberGenerator) -> void:
 	for i: int in range(values.size() - 1, 0, -1):
 		var j: int = rng.randi_range(0, i)
 		var held: int = values[i]

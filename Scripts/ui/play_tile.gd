@@ -8,7 +8,7 @@ const _HEIGHT: float = 216.0
 const _FRAME_PX: int = 3
 const _LEFT_PX: float = 24.0
 # Clears the art at the right end of the ground.
-const _RIGHT_PX: float = 150.0
+const _RIGHT_PX: float = 205.0
 
 var _holder: Control = null
 var _title: Label = null
@@ -38,7 +38,7 @@ func _init(title: String) -> void:
 	lettering.offset_left = _LEFT_PX
 	lettering.offset_right = -_RIGHT_PX
 	add_child(lettering)
-	_title = LobbyRosterRow.label(46, Color.WHITE, MenuStyle.display_font_spaced())
+	_title = LobbyRosterRow.label(40, Color.WHITE, MenuStyle.display_font_spaced())
 	_title.uppercase = true
 	_title.text = title
 	lettering.add_child(_title)

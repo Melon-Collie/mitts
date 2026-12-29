@@ -81,9 +81,12 @@ version and shape.
   the player's club played, which is how a finished tournament says which round
   it went out in.
 
-A simulated score is sized from the match length by
-`TournamentRules.SIM_GOALS_PER_MINUTE`, which is a guess. It only shapes scores
-nobody watched, and wants setting from real box scores once there are some.
+A simulated score is two independent Poisson draws, one a side, at
+`TournamentRules.SIM_GOALS_PER_MINUTE_3V3` or `_5V5` over the match length; a
+level one is settled in overtime by a goal. Who wins is drawn separately. The
+rates, and the draw's shape, come from all-bot matches
+(`.claude/hooks/rate-clubs.sh`, Normal, Arcade): 0.32 goals a side a minute at
+5v5 over 132 matches (0.29 to 0.34), 0.48 at 3v3 over 22 (0.40 to 0.57).
 
 Tests: `tests/unit/rules/test_tournament_rules.gd` (the draw always contains
 the player's club and eight distinct clubs; the pairing table; a result
@@ -334,8 +337,6 @@ playtest before the next begins.
 
 - **Human opponents.** Two human sides in one bracket need the bracket to span
   sessions, which is a different feature.
-- **A season** (a schedule, standings, then playoffs). `TournamentState` is the
-  playoff half of one; a season would add a schedule and a table in front of it.
 - **Clubs of different strength.** Decided against for now (seeding is
   cosmetic); the systems a club plays can differ (`docs/team-tactics-plan.md`),
   its bots' skill does not. The route, if it is wanted later, is a skill profile per side in

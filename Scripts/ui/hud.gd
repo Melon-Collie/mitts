@@ -42,6 +42,9 @@ var _spectator_banner: PanelContainer = null
 var _spectator_wrapper: Control = null
 # Parent of all scalable HUD chrome — see _update_hud_scale.
 var _scale_root: Control = null
+# The regular-season game this match is, as the match began: two clubs can meet
+# more than once in a season, so the match's kits do not name it.
+var _season_game: int = SeasonRules.NO_GAME
 
 func _ready() -> void:
 	GameManager.team_colors_ready.connect(_on_team_colors_ready)
@@ -175,6 +178,8 @@ func _ready() -> void:
 	GameManager.clock_updated.connect(_scorebug.update_clock)
 	GameManager.game_over.connect(_on_game_over)
 	GameManager.tournament.changed.connect(_refresh_tournament_outcome)
+	if GameManager.tournament.season != null:
+		_season_game = SeasonRules.player_game(GameManager.tournament.season)
 	GameManager.game_reset.connect(_on_game_reset)
 	NetworkManager.rematch_vote_changed.connect(_votes.on_vote_changed)
 	NetworkManager.rematch_voters_changed.connect(_votes.on_voters_changed)
@@ -724,9 +729,15 @@ func _show_matchup_overlay() -> void:
 	var home_header: String = ""
 	var away_header: String = ""
 	var state: TournamentState = GameManager.tournament.active
+	var season: SeasonState = GameManager.tournament.season
 	var game: int = _tournament_game(state)
-	if game != TournamentRules.NO_GAME:
-		title = TournamentCopy.intro_title(game)
+	if season != null and _season_game != SeasonRules.NO_GAME:
+		title = SeasonCopy.intro_title(season, _season_game)
+		home_header = SeasonCopy.placed_club(season, HudChrome.team_club(0))
+		away_header = SeasonCopy.placed_club(season, HudChrome.team_club(1))
+	elif game != TournamentRules.NO_GAME:
+		title = TournamentCopy.intro_title(game) if season == null \
+				else SeasonCopy.playoff_intro_title(game)
 		home_header = TournamentCopy.seeded_club(state, TournamentRules.home_club(state, game))
 		away_header = TournamentCopy.seeded_club(state, TournamentRules.away_club(state, game))
 	_matchup_overlay.present(home_records, away_records,
@@ -941,6 +952,10 @@ func _refresh_tournament_outcome() -> void:
 	var state: TournamentState = GameManager.tournament.active
 	if state == null:
 		_game_over_popup.set_tournament(false, "")
+		return
+	if GameManager.tournament.season != null and _season_game != SeasonRules.NO_GAME:
+		_game_over_popup.set_tournament(true,
+				SeasonCopy.outcome_line(GameManager.tournament.season, _season_game))
 		return
 	var game: int = _tournament_game(state)
 	var cup_club: int = state.player_club if game == TournamentRules.FINAL \

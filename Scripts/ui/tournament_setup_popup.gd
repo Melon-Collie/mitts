@@ -93,14 +93,35 @@ func _build_club_side() -> Control:
 	_clubs = ClubGrid.new(_CLUB_TILE)
 	_clubs.picked.connect(_on_club_picked)
 	clubs.add_child(_clubs)
-	var way: VBoxContainer = _section(side, &"TOURNAMENT_SETUP_ROAD")
+	var way: VBoxContainer = _section(side, _way_key())
 	(way.get_parent() as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_build_way(way)
+	return side
+
+
+func _title() -> String:
+	return tr(&"TOURNAMENT_NEW")
+
+
+func _start_text() -> String:
+	return tr(&"TOURNAMENT_SETUP_START")
+
+
+func _way_key() -> StringName:
+	return &"TOURNAMENT_SETUP_ROAD"
+
+
+# What there is to win and what it takes, under the clubs.
+func _build_way(way: VBoxContainer) -> void:
 	_road = TournamentRoad.new()
 	way.add_child(_road)
+	way.add_child(_way_note(tr(&"TOURNAMENT_SETUP_NOTE")))
+
+
+func _way_note(text: String) -> Label:
 	var note: Label = LobbyRosterRow.label(18, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
-	note.text = tr(&"TOURNAMENT_SETUP_NOTE")
-	way.add_child(note)
-	return side
+	note.text = text
+	return note
 
 
 func _build_settings_side() -> Control:
@@ -125,7 +146,7 @@ func _build_footer() -> Control:
 	cancel.custom_minimum_size.x = 160.0
 	cancel.pressed.connect(hide)
 	row.add_child(cancel)
-	_start_btn = MenuStyle.popup_button(tr(&"TOURNAMENT_SETUP_START"))
+	_start_btn = MenuStyle.popup_button(_start_text())
 	MenuStyle.apply_primary_cta(_start_btn)
 	_start_btn.custom_minimum_size.x = 300.0
 	_start_btn.pressed.connect(func() -> void: start_pressed.emit(_draft))
@@ -176,8 +197,9 @@ func _on_club_picked(club: int) -> void:
 func _wear_club() -> void:
 	var club: int = _draft.player_club
 	_clubs.select(club)
-	_banner.show_title(club, tr(&"TOURNAMENT_NEW"))
-	_road.set_club(club)
+	_banner.show_title(club, _title())
+	if _road != null:
+		_road.set_club(club)
 	_settings.set_mark(_banner.stripe_on(MenuStyle.SURFACE_ELEV))
 
 
