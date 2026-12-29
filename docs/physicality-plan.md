@@ -262,7 +262,7 @@ Read `Scripts/networking/CLAUDE.md` first; this follows the stick lift's shape.
   commit, which wins if Ctrl is still held.
 - **Render it** with a `tools/pose_capture.gd` entry (wind and extension) and
   `render-poses.sh`; a held stick that looks wrong passes every assertion.
-- **Impact feedback** reuses `SkaterVFX`'s throttled burst and thud, scaled by Δv.
+- **Impact feedback** reuses `SkaterVFX`'s throttled thud, scaled by Δv.
   A new cue, if wanted, goes through `tools/normalize_sfx.py` and
   `SoundManager._MIX_DB`.
 
@@ -295,7 +295,7 @@ Read `Scripts/networking/CLAUDE.md` first; this follows the stick lift's shape.
   (and the snapshot's `facing`), not a yaw.
 - **The feedback broadcast carries the victim, the Δv and the direction**, not
   the shover. Its hardness is the stagger ladder's 0..1 (`BodyCheckRules
-  .intensity` of the Δv): the check's burst (`SkaterVFX.fire_impact_burst`), the
+  .intensity` of the Δv): the
   check's thud at the quiet end of its range (`SkaterVFX.shove_volume_db`), and
   the knockback lead (`RemoteController.start_knockback_lead` now takes that
   0..1 rather than a check force). A shove the victim held lands none of it.
@@ -311,7 +311,7 @@ Read `Scripts/networking/CLAUDE.md` first; this follows the stick lift's shape.
   tunables. The trunk's inertia filter mutes the lean over a push this short
   (about 2° six ticks in), so it reads as a push, not a lunge.
 - **The replay event** (follow-up): the host records a `cross_check` event (the
-  Δv and direction) and `ReplayEventReplayer` plays its burst and thud at the same
+  Δv and direction) and `ReplayEventReplayer` plays its thud at the same
   hardness as live (`SkaterVFX.shove_intensity`). Unknown kinds were already
   skipped, so the file format is unchanged.
 

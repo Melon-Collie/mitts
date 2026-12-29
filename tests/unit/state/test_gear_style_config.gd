@@ -21,7 +21,7 @@ func test_default_decodes_to_the_kit_look() -> void:
 	assert_eq(config.facial_hair, HairStyleRegistry.FACIAL_NONE, "and no facial hair")
 	assert_eq(config.hair_color, 0, "in the first palette colour")
 	assert_eq(config.jersey_tuck, GearModelRegistry.TUCK_NONE, "the jersey defaults loose")
-	assert_eq(config.skate_tongue, GearModelRegistry.TONGUE_TUCKED, "the tongue defaults tucked")
+	assert_eq(config.skate_tongue, GearModelRegistry.TONGUE_STANDARD, "the tongue defaults tucked")
 
 
 func test_every_legal_pick_round_trips() -> void:
@@ -107,7 +107,7 @@ func test_a_pre_tongue_code_decodes_tucked() -> void:
 			GearStyleConfig.LACE_DEFAULT_INDEX, 0, GearModelRegistry.FACE_CAGE,
 			HairStyleRegistry.HAIR_SHORT, HairStyleRegistry.FACIAL_NONE, 0,
 			GearModelRegistry.TUCK_LEFT).to_code()
-	assert_eq(GearStyleConfig.from_code(old_code).skate_tongue, GearModelRegistry.TONGUE_TUCKED)
+	assert_eq(GearStyleConfig.from_code(old_code).skate_tongue, GearModelRegistry.TONGUE_STANDARD)
 
 
 # A replay's header carries the code through JSON, as a double: every legal

@@ -164,3 +164,58 @@ func test_the_stick_comes_in_with_no_step() -> void:
 		last_step = come - last
 		last = come
 
+
+
+# ── The grip a wrist can hold ─────────────────────────────────────────────────
+
+const UPPER_M: float = 0.33
+const FOREARM_M: float = 0.33
+const OPEN_MIN: float = PI * 0.25
+const WRIST_SPACING_M: float = 0.12
+# Down and ahead of the shoulder, as a stick's butt points at it on the backhand.
+const ALONG := Vector3(0.0, -0.6, -0.8)
+
+
+# A stick lying on the line through the shoulder, its top hand `near` along it.
+func _stick_from_the_shoulder(near: float) -> Array[Vector3]:
+	var top: Vector3 = SHOULDER + ALONG * near
+	return [top, top + ALONG * 1.3]
+
+
+func _wrist_grip(stick: Array[Vector3], band: float = 0.0) -> float:
+	return BottomHandIK.wrist_grip(SHOULDER, stick[0], stick[1], 0.25, UPPER_M, FOREARM_M,
+			OPEN_MIN, WRIST_SPACING_M, band)
+
+
+func test_a_grip_the_wrist_holds_is_left_where_it_was() -> void:
+	var top: Vector3 = SHOULDER + Vector3(0.0, -0.25, -0.3)
+	var blade: Vector3 = top + Vector3(0.9, -0.8, 0.0)
+	assert_almost_eq(BottomHandIK.wrist_grip(SHOULDER, top, blade, 0.25, UPPER_M, FOREARM_M,
+			OPEN_MIN, WRIST_SPACING_M, 0.0), 0.25, 1e-6, "a shaft across the arm")
+
+
+func test_a_shaft_pointed_at_the_shoulder_draws_the_grip_up_it() -> void:
+	var stick: Array[Vector3] = _stick_from_the_shoulder(0.25)
+	var grip: float = _wrist_grip(stick)
+	assert_lt(grip, 0.24, "slid up from the preferred grip")
+	assert_gt(grip, WRIST_SPACING_M / 1.3, "short of the top hand's glove")
+	assert_almost_eq(BottomHandIK.wrist_opening(SHOULDER, stick[0], stick[1] - stick[0], grip,
+			UPPER_M, FOREARM_M), OPEN_MIN, deg_to_rad(1.5),
+			"to where a bent elbow squares the forearm to the wrist's range")
+
+
+func test_the_grip_never_slides_onto_the_top_hand() -> void:
+	var grip: float = _wrist_grip(_stick_from_the_shoulder(0.45))
+	assert_almost_eq(grip, WRIST_SPACING_M / 1.3, 1e-4,
+			"a wrist no grip can hold stops a glove's spacing down")
+
+
+func test_the_grip_slides_with_no_step() -> void:
+	var last: float = _wrist_grip(_stick_from_the_shoulder(0.1), 0.08)
+	var last_step: float = 0.0
+	for i: int in range(1, 200):
+		var grip: float = _wrist_grip(_stick_from_the_shoulder(0.1 + 0.002 * i), 0.08)
+		assert_lte(grip, last + 1e-6, "further off never slides it back down (step %d)" % i)
+		assert_lt(absf((grip - last) - last_step), 0.004, "nor does its rate jump (step %d)" % i)
+		last_step = grip - last
+		last = grip

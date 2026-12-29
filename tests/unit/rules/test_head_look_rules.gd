@@ -58,3 +58,15 @@ func test_straight_behind_holds_the_side_it_is_turned_to() -> void:
 	assert_almost_eq(HeadLookRules.yaw(just_left_of_behind, 0.0, MAX), -MAX, 1e-6)
 	# Well round to the side, the hold lets go.
 	assert_almost_eq(HeadLookRules.yaw(Vector3(-5.0, 0.0, 1.0), MAX, MAX), -MAX, 1e-6)
+
+
+func test_the_head_turns_the_way_he_turns_and_no_further_than_its_limit() -> void:
+	assert_gt(HeadLookRules.turn_look(0.5, 1.0, 0.4), 0.0)
+	assert_lt(HeadLookRules.turn_look(-0.5, 1.0, 0.4), 0.0)
+	assert_almost_eq(HeadLookRules.turn_look(3.0, 1.0, 0.4), 0.4, 1e-6)
+	assert_eq(HeadLookRules.turn_look(0.0, 1.0, 0.4), 0.0)
+
+
+func test_a_skater_going_backward_does_not_look_into_the_turn() -> void:
+	assert_eq(HeadLookRules.turn_look(1.0, -1.0, 0.4), 0.0)
+	assert_almost_eq(HeadLookRules.turn_look(1.0, 0.5, 0.4), 0.2, 1e-6)

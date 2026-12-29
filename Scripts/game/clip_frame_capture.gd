@@ -1,7 +1,7 @@
 class_name ClipFrameCapture
 extends Node
 
-# Off-screen frame grabber behind the goal-clip GIF export. Owns a small
+# Off-screen frame grabber behind the highlight GIF export. Owns a small
 # SubViewport whose camera mirrors whatever camera is currently live, and
 # reads that viewport back into an Image at a fixed cadence.
 #
@@ -21,7 +21,7 @@ extends Node
 #
 # During the live cinematic capture runs speculatively for the WHOLE clip — the
 # player presses save partway through and expects the entire goal, so there is
-# no version of this that starts on the press (GoalClipExporter).
+# no version of this that starts on the press (HighlightClipExporter).
 #
 # Every segment opens on the Mitts wipe. The one on screen is a CanvasLayer on
 # the main viewport, which the mirror never sees, so the mirror carries its own
@@ -96,7 +96,7 @@ func fps() -> int:
 	return CAPTURE_FPS
 
 
-# Begins a fresh capture segment on the wipe in the scoring team's colors,
+# Begins a fresh capture segment on the wipe in the given colors,
 # dropping anything previously buffered.
 func start(wipe_primary: Color, wipe_secondary: Color) -> void:
 	_stinger.play(wipe_primary, wipe_secondary)

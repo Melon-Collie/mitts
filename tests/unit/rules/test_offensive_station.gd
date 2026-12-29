@@ -126,7 +126,7 @@ func test_retreat_stops_at_the_numbers_layer_not_at_home() -> void:
 	# Centre ice, drifting home — his layer is well up-ice of our own blue line,
 	# so "restore the numbers" and "get to your home post" are far apart here.
 	var lurker := Vector3(0.0, 0.0, -4.0)
-	var lurker_vel := Vector3(0.0, 0.0, 5.0)
+	var lurker_vel := Vector3(0.0, 0.0, 3.0)
 	var ctx: RoleContext = _ctx(stand,
 			[[2, Vector3(8.0, 0.0, -22.0)]],
 			[[10, lurker, lurker_vel]], 2)

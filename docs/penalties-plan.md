@@ -1,8 +1,8 @@
 # Penalties — the NHL ruleset calls fouls
 
-Status: **all six phases built** (faceoff formations; the calls, the box and
+Status: **all seven phases built** (faceoff formations; the calls, the box and
 playing short in 5v5; the penalty shot in 3v3; a fight's minors; the bots'
-penalty kill; the stats), playtest pending. Where what is built differs from
+penalty kill; the stats; the bots' power play), playtest pending. Where what is built differs from
 the proposal, *Phase 2 as built*, *Phase 6 as built* and the penalty shot's
 own section say how.
 Amends `docs/fighting-plan.md` ("No penalty. Both stay on."), the "Deliberately
@@ -27,7 +27,7 @@ out" line of `docs/defensive-play-plan.md`, and the rule-set paragraph of
 | Drawing a call | **Boarding reads the victim's facing 0.3 s before the contact**, so turning your back as the hit arrives draws nothing. |
 | Stacked minors | **The floor is three skaters** in 5v5: a third minor is queued until the first ends. |
 | First build | **Real calls from the start.** No silent phase that only reports what it would have called. |
-| Faceoffs a man short | **A winger takes the draw** when the centre is off the ice, and **both wing spots are always filled**: an empty one costs the draw's scramble, so that side's defenseman steps up into it. He is still a defenseman to the team brain. |
+| Faceoffs a man short | **A winger takes the draw** when the centre is off the ice, and **both hash marks are always filled**: an empty one costs the draw's scramble, so somebody moves into it. They are the wing spots everywhere but a team's own end, where the boards one is a defenseman's. He is still a defenseman to the team brain. |
 | Which box | **The one on the team's own bench's side of centre.** Benches are assigned by team for the walk-out (`PlayerRules.bench_start_position`); the box follows the same assignment. |
 
 ## Why
@@ -81,11 +81,12 @@ prices its own velocity as the run-up.
 
 - the check was thrown at full-check strength or more (`HitRules.FULL_CHECK_IMPULSE`,
   the strength that strips and rocks);
-- the victim is within `BOARDING_ZONE_M` of the boards (proposed 1.5 m: the
+- the victim is within `BOARDING_ZONE_M` of the boards (1.0 m, about a stride: the
   distance a man is thrown into them, wider than `BACKSTOP_MARGIN_M`) and the hit
   drives him toward them (more than 45° into the wall, the backstop's own test);
 - the victim had his back to the hitter: the hitter sat in his rear cone
-  (`BOARDING_REAR_COS`, proposed the rear 90°).
+  (`BOARDING_REAR_COS`, the rear 60°: square from behind, so a hit from behind
+  and beside him is the legal angling).
 
 His facing is read `BOARDING_TURN_GRACE_S` (proposed 0.3 s) **before** the
 contact, from the state buffer the claim resolvers already rewind, so a man who
@@ -131,12 +132,20 @@ foul judged ──▶ DELAYED ──offending team has the puck──▶ whistle
 
 - **Delayed.** The HUD shows the call is coming and against whom. "Has the puck"
   is possession (`GameStateMachine.notify_possession_established`), not a touch:
-  a deflection off the offending team keeps play alive.
+  a deflection off the offending team keeps play alive. A call against a team
+  whose carrier already holds an established possession is due at once
+  (`PossessionTracker.get_holding_team`), since no change of possession is
+  coming to bring it due; one whose carrier has only touched it whistles when
+  he establishes.
 - **A second foul in the delay** by the same team is assessed too. One by the
   fouled team makes the two coincidental (below).
 - **Any other stoppage** in the delay (a goal, an icing, a cover, the horn)
   assesses the call as well: every pending call becomes a minor as the next
-  faceoff is placed, which for a horn is the next period's opening one.
+  faceoff is placed, which for a horn is the next period's opening one. The
+  final horn has no faceoff after it, so a call pending then is charged there
+  (its PIM, as the faceoff would have charged it, coincidental calls in 3v3
+  washing out) but nobody sits and no shot is taken; the minors still running
+  and any penalty shot end with the game (`PenaltyTracker.end_game`).
 - **A goal against a team already short** ends its minor nearest its end, and
   the call pending against it stands.
 - **The faceoff** is in the offending team's end, at the dot on the puck's side
@@ -198,8 +207,10 @@ seat, end-zone alignments included. Nobody stands anywhere new.
 | Men | Spots filled |
 |---|---|
 | 5 | the dot, two wings, two D: seat for seat, unchanged |
-| 4 | the dot, two wings, one D |
+| 4 | the dot, two wings, one D (in their end, at the middle of the line) |
+| 4, in our own end | the dot, both hash marks (the boards D and the boards-side wing), the net front |
 | 3 | the dot, two wings (3v3 at full strength is this, unchanged) |
+| 3, in our own end | the dot, both hash marks |
 | 2 | the dot, one wing |
 
 Casting, the same on every machine:
@@ -207,10 +218,12 @@ Casting, the same on every machine:
 1. **The dot** goes to the lowest seat on the ice. Seats run C, LW, RW, LD, RD,
    so that is the centre, then the left wing, then the right, and a defenseman
    only with no forward left.
-2. **Each wing** keeps its own winger if he is on the ice and not taking the
-   draw. An open wing is filled by its own side's defenseman; only when he is
-   gone too does the other defenseman cross the ice for it.
-3. **A defenseman not cast up** keeps his own spot.
+2. **The spots the table names** are filled before any other, with the men who
+   give up least to stand in them: a man's own spot costs nothing, the other
+   line's (a winger back, a defenseman up) a little, the other side of the ice
+   more. So an open wing is filled by its own side's defenseman, and in our own
+   end a boxed defenseman's spot by the winger from his side.
+3. **A man not needed there** keeps his own spot.
 
 - **"The centre" is the draw-taker** wherever the faceoff used to read the seat:
   the reach-derived distance from the dot (`faceoff_center_distance`), the swipe
@@ -357,8 +370,97 @@ The bots learn each rule in the phase that adds it.
     against 7.5 m to 10.4 m for the wedge (*slow* `test_penalty_kill_shape.gd`).
     The attackers are scripted and there is no goalie in it, so that is the
     shape holding, not what the kill is worth.
-  - **A man up** keeps the ordinary offense (decided 2026-11-12): no power-play
-    shape.
+  - **A man up sets a 1-3-1 in their zone** (decided 2026-12-11, replacing
+    "keeps the ordinary offense" of 2026-11-12; `AIPowerPlayShape`,
+    `AIRolePowerPlay`). A defenseman on top, the other D and a forward on the
+    flanks at the tops of the circles, each on his off wing where the hands
+    allow, a forward in the bumper and one at the net front. Read off the ice
+    as the kill is, so a team up for a held seat plays it too. Breakout and
+    entry are the ordinary ones.
+  - **Measured** against the ordinary offense a man up
+    (`test_ozone_possession_5v5.gd`, `MITTS_OZ_KILLERS=4 MITTS_OZ_STARTS=high
+    MITTS_OZ_JITTER=1`, 96 possessions an arm, Hard bots, the real keeper, a
+    possession ending at its first shot): a slot shot on 0.229 ± 0.043 of
+    possessions against 0.125 ± 0.034, a turnover on 47 against 53, and the
+    set read of the shot 0.012 ± 0.004 against 0.022 ± 0.010. So more shots
+    from the slot and nothing yet in the keeper's read of them; the set read
+    prices a keeper set on the shot, which a feed across the slot is made to
+    deny. Possessions last about 3 s in either arm: nearly half end picked
+    off or stripped by four killers.
+  - **A flank one-times only a feed across the slot.** Set for every feed,
+    flanks shot from the dot lane 6 to 9 m out and the keeper's live read of
+    every one was 0; the bumper's were worth 0.04 to 0.17. The off wing is
+    coached for the seam pass, the one the keeper has to cross his crease
+    for, so a flank sets only when passer and receiver are each outside the
+    post on his own side (`AIRolePowerPlay._crosses_the_slot`).
+  - **The low three hold while the point man carries.** The shape has one
+    man high, so the shared station read finds nobody home behind a flank or
+    the bumper whenever he has the puck, and the kill's one, on him, is a man
+    behind their stands. They keep their stands through that one man while
+    our puck is goal-side of him (`AIRolePowerPlay._through_station_read`);
+    a man behind the puck, or a second behind the stand, backs them off as
+    it does any station. What it gives up is the layer behind a point man
+    who is stripped. Same instrument, 96 possessions: shot 0.500 ± 0.051,
+    slot shot 0.188 ± 0.040, set read 0.0183 ± 0.0072, 46 turnovers, each
+    inside the noise of the arm before it.
+  - **The low man pops out, and the point man is the reset.** With a
+    teammate carrying on a flank the low man stands beside the net on that
+    side, the low triangle with the bumper (`low_outlet`); the point man
+    stands where the pass back reaches him, then where his shot gets
+    through. With the flank's seam one-timer, each moved nothing outside the
+    instrument's noise (shot 0.47 to 0.49 ± 0.05, slot shot 0.18 to 0.21 ±
+    0.04, set read 0.017 to 0.019 ± 0.007): the possessions still end in
+    under 3 s, before the shape is used.
+  - **The short possessions are the offense's, not the shape's.** On the
+    same starts at even strength a possession lasts 2.1 s and three in four
+    end in a turnover (man up: 2.8 s, half). Of the strips, four in five
+    take a man inside a second of his gaining the puck; three shots in four
+    are worth under 0.02 against a set keeper; one pass in ten is lost.
+    The high starts then listed a standing carrier twice, so a fifth of
+    each arm above was the same run counted again and its errors are
+    understated by about a tenth; the starts now differ.
+  - **Staged in the shape, the possession is as short, and it ends on a
+    worthless shot.** `MITTS_OZ_STARTS=set` starts the five on their posts
+    (from the high starts the bumper stood on his station a tenth of the
+    time: those runs measure getting into the shape). 96 possessions: 2.6 s,
+    51 shots, 23 strips, 14 picks. By who shot: the flanks 26 times, one-timed
+    or wristed, every one worth 0.000 against a set keeper (the keeper is
+    back at mid-crease moving across at 3 m/s as a seam one-timer leaves);
+    the bumper and the net-front man 15 times at 0.10 to 0.15. Taking the
+    flank's one-timer away changes nothing (47 shots, 0.0173 ± 0.0085): the
+    same possessions end on a perimeter wrister. The puck moves every 0.4 s;
+    what ends the possession is the carrier's compete taking a shot the
+    keeper has covered.
+  - **The bumper one-touches a feed he would be stripped on.** Five of 18
+    strips took the bumper inside a second of a catch in their box, so he
+    sets for the one-timer whenever a killer's stick reaches his spot before
+    a caught feed's first play is away. Same starts, with and without: 24
+    strips against 23, shots 48 against 51, set read 0.0197 ± 0.0089 against
+    0.0279 ± 0.0111. Nothing moved: he is set on a tenth of his ticks, being
+    more than half a search step off the station the argmax last picked.
+  - **A loose puck is not converged on.** Sending the bumper and the
+    puck-side flank to a short pass off any loose puck that was nobody's
+    pass halved the slot shots (0.094 ± 0.030 against 0.188 ± 0.040, shots
+    0.375 against 0.479): a poke or a bobble mid-possession is such a puck,
+    and it pulled the bumper out of the slot each time. Supporting a
+    retrieval needs the puck read as a shot saved, which no bot is told.
+  - **A puck lost in their zone costs a man up more, and a flank is the
+    outlet** (2026-12-21, after playtest: the power play "loses it in the
+    zone"). A turnover in their zone costs the carrier
+    `AIPossessionFloor.man_up_zone_loss` on top of their possession, and a
+    flank with no one-timer on stands where the pass reaches him
+    (`AIRolePowerPlay._outlet_value`). Same set starts, 72 possessions each
+    (`MITTS_OZ_JITTER=2`): passes picked off 3 against 7, strips 12 against
+    13, shots 57 against 52, possession 2.65 s against 2.57 s. Added to what
+    the puck is worth kept instead (0.05 and 0.10 tried), all-bot matches a
+    man up all game had it held a second longer and shot less (11 and 13
+    shots on goal in 8 minutes against 16 to 19).
+  - **Measured in a match** (`.claude/hooks/measure-special-teams.sh`, Hard,
+    one side a man up all game; goals swing 1 to 7 between two 7-minute runs
+    of the same code, so only the shares are read): the puck in their end 50%
+    of live play against 42% before, a possession in it 4.8 s against 3.3 s.
+    At even strength the same side has it there 34% and shoots a third as
+    often.
   - **Up the ice it is a passive 1-3** (decided 2026-11-12). A team a man
     down never forechecks: their puck outside our zone is always the set shape
     (`TeamBrain`), and the men a forecheck would send deep are the ones that
@@ -369,6 +471,21 @@ The bots learn each rule in the phase that adds it.
     has fewer bodies than posts). A man down, that forward goes no further up
     the ice than their blue line and steers from there
     (`AIRoleNeutralZone.their_line_depth_m`).
+  - **With the puck it clears** (decided 2026-12-21, after playtest: the
+    killers "try too hard to play offense"). In our zone the carrier sends it
+    down the ice at the first clear that gets out; past it he skates it to
+    centre while nobody is on him and dumps it in, or dumps it the moment a
+    stick is on him. Nobody goes with it: a pair holds our line and the rest
+    stay behind the puck. Only a break (the rush read's numbers) is attacked,
+    by the carrier and one forward (`AICarrierDumpSearch.search_clear`,
+    `AIRolePosts5.kill_possession_specs`).
+  - **Measured** in the duel harness, four Hard killers against five Hard
+    attackers (*slow* `test_penalty_kill_clear.gd`), against the code before
+    it: a defenseman in his corner with a forechecker a stride off was
+    stripped and the puck never left the zone, and now it is out in 0.8 s and
+    down to their end boards; a forward free in the neutral zone released it
+    3.4 m short of centre and it was played 19 m up, and now he carries past
+    the red line and it reaches their end boards.
   - **Measured** the same way, the attackers breaking out from behind their
     net: no killer was in their zone on any set-shape tick, the high man
     averaged 10 m from the carrier and 13 m from our line, and the three were
@@ -382,7 +499,8 @@ The bots learn each rule in the phase that adds it.
 | 2 | `PenaltyRules`, the ledger, the delayed call, the box, short-handed play, the box camera, the scorebug strip, bots that avoid fouls and serve them (5v5) (**built**) | a penalty start to finish |
 | 3 | The penalty shot (3v3), bots shooting (**built**) | a foul in 3v3 |
 | 4 | Fights' coincidental minors (5v5) (**built**) | a fight under `NHL` |
-| 5 | The bots' penalty kill: the wedge and one (**built**). A man up keeps the ordinary offense | 5-on-4 against bots |
+| 5 | The bots' penalty kill: the wedge and one (**built**) | 5-on-4 against bots |
+| 7 | The bots' power play: the 1-3-1 in their zone (**built**) | 5-on-4 with and against bots |
 | 6 | Stats (PIM, power-play goals and points, short-handed and penalty-shot goals), the career page's PP% and PK%, Steam stats, Game Pucks (**built**) | the tale of the tape and the career page after a match with a power play |
 
 ## Phase 2 as built
@@ -411,10 +529,12 @@ The bots learn each rule in the phase that adds it.
 - **The bots know a short-handed team may ice the puck**
   (`TeamBrain.icing_enforced`, off `WorldSnapshot.short_handed_team_id`), so a
   dump or a rim down the ice is no longer priced as a whistle against them.
-- **The thresholds are the proposal's**, untested in play: the 1.5 m boarding
-  zone, the rear 90°, the 0.3 s turn grace, the 2 m loose-puck reach. The first
-  playtest moved two: a foul is judged on the hitter's run-up, and a check may
-  be finished up to 1.0 s after the pass (section 1).
+- **The thresholds started as the proposal's**: the 1.5 m boarding zone, the
+  rear 90°, the 0.3 s turn grace, the 2 m loose-puck reach. Playtests have moved
+  four: a foul is judged on the hitter's run-up, a check may be finished up to
+  1.0 s after the pass (section 1), and boarding takes a hit square from behind
+  (the rear 60°) within 1.0 m of the boards. The turn grace and the loose-puck
+  reach are still the proposal's.
 
 Known gaps, each small enough to leave for the playtest to rank:
 

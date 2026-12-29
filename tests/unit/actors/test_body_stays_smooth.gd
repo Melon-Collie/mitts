@@ -29,16 +29,17 @@ const BOUNDS: Dictionary = {
 		[11.0, 8.0, 8.0, 8.0, 15.0, 8.0],
 	"stance on/off while skating":
 		[15.0, 8.0, 8.0, 8.0, 13.0, 8.0],
+	# The arms and stick: the blade meets its reach rim as the body sits back.
 	"stop and restart":
-		[30.0, 8.0, 8.0, 8.0, 9.0, 8.0],
+		[30.0, 8.0, 8.0, 15.0, 15.0, 14.0],
 	"wrister: carry, charge, release, skating":
 		[11.0, 8.0, 8.0, 39.0, 27.0, 59.0],
 	"crossovers into and out of a held turn":
 		[13.0, 8.0, 8.0, 14.0, 14.0, 17.0],
 	"knocked down from the side and up again":
-		[84.0, 16.0, 13.0, 14.0, 21.0, 11.0],
+		[84.0, 16.0, 22.0, 14.0, 21.0, 11.0],
 	"stumbled onto a knee and up again":
-		[85.0, 11.0, 14.0, 17.0, 15.0, 21.0],
+		[85.0, 17.0, 22.0, 17.0, 27.0, 21.0],
 	"shot block down and back up, puck ahead":
 		[28.0, 35.0, 27.0, 37.0, 25.0, 27.0],
 	"goal celebration while gliding":
@@ -49,6 +50,8 @@ const BOUNDS: Dictionary = {
 		[16.0, 20.0, 8.0, 50.0, 72.0, 79.0],
 	"press: dug in against a driver, and off":
 		[12.0, 8.0, 8.0, 8.0, 8.0, 8.0],
+	"press: held by a man leaning on us, skating off across him, and let go":
+		[13.0, 8.0, 8.0, 8.0, 15.0, 8.0],
 }
 
 

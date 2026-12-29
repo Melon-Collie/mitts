@@ -39,6 +39,8 @@ var last_call_facts: String = ""
 var _registry: PlayerRegistry = null
 var _state_buffer: StateBufferManager = null
 var _puck_getter: Callable = Callable()
+# () -> int: PossessionTracker.get_holding_team.
+var _holding_team_getter: Callable = Callable()
 var _rewind_scratch := WorldSnapshot.new()
 # The penalty shot on, as the host judges it, and who this peer last knew to
 # be taking one (-1 for none).
@@ -51,16 +53,36 @@ var _fighters: Array[int] = []
 
 
 func setup(registry: PlayerRegistry, state_buffer: StateBufferManager,
-		puck_getter: Callable) -> void:
+		puck_getter: Callable, holding_team_getter: Callable = Callable()) -> void:
 	_registry = registry
 	_state_buffer = state_buffer
 	_puck_getter = puck_getter
+	_holding_team_getter = holding_team_getter
 
 
 func clear() -> void:
 	ledger.clear()
 	_fighters.clear()
 	apply_box_state()
+
+
+# Host: the final horn. No faceoff follows to assess a pending call, so it is
+# charged here as that faceoff would have charged it, and nobody sits for it;
+# the minors running and any penalty shot end with the game.
+func end_game(period_duration: float, team_size: int) -> void:
+	if ledger.is_empty():
+		return
+	var minor_s: float = PenaltyRules.minor_seconds(period_duration)
+	if PenaltyRules.awards_penalty_shot(team_size):
+		ledger.stage_shot()
+		var offender: int = ledger.shot_offender_peer_id()
+		if offender != -1:
+			penalty_assessed.emit(offender, minor_s)
+	else:
+		for peer_id: int in ledger.assess(minor_s, PenaltyRules.max_serving(team_size)):
+			penalty_assessed.emit(peer_id, minor_s)
+	clear()
+	ledger_changed.emit()
 
 
 # ── Host: the call ───────────────────────────────────────────────────────────
@@ -114,6 +136,10 @@ func on_opposing_contact(hitter_peer_id: int, victim_peer_id: int, force: float,
 			% [eligible, victim_is_carrier, seconds_since_victim_lost_puck, puck_dist, puck_loose]
 	foul_called.emit(hitter_peer_id, foul)
 	ledger_changed.emit()
+	# Called against the team already holding the puck, the call is due now:
+	# no change of possession is coming to bring it due.
+	if _holding_team_getter.is_valid():
+		on_possession_established(_holding_team_getter.call() as int)
 
 
 # Host: two men have dropped the gloves.
@@ -224,11 +250,7 @@ func tick(delta: float, team_size: int) -> void:
 
 # The team with fewer skaters on the ice, -1 at even strength.
 func short_handed_team(team_size: int) -> int:
-	var home: int = ledger.strength(0, team_size)
-	var away: int = ledger.strength(1, team_size)
-	if home == away:
-		return -1
-	return 0 if home < away else 1
+	return ledger.short_handed_team(team_size)
 
 
 # ── Every peer: the box ──────────────────────────────────────────────────────

@@ -213,8 +213,7 @@ static func _blade_late_to_path(release: Vector3, hx: float, hz: float, speed: f
 
 # An unknown keeper reads as home, as AIShotValue reads him.
 static func _keeper_home(goalie_pos: Vector3, attacking_goal: Vector3) -> bool:
-	return not goalie_pos.is_finite() or Vector2(goalie_pos.x - attacking_goal.x,
-			goalie_pos.z - attacking_goal.z).length() <= AIGoalieModel.GOALIE_HOME_M
+	return not goalie_pos.is_finite() or AIGoalieModel.is_home(goalie_pos, attacking_goal)
 
 
 # ── The rebound ──────────────────────────────────────────────────────────────
@@ -242,7 +241,8 @@ static func with_rebound(p: float, credit: float) -> float:
 #
 # The keeper is at `keeper_pos` moving across at `keeper_vel_x` in `stance`, an
 # AIShotOdds.Stance, facing `keeper_yaw` (AIShotValue.now); `keeper_pos` INF
-# means square and set on the release (AIShotValue.set_keeper).
+# means square and set on the release (AIShotValue.set_keeper). `shot_speed_m_s`
+# is what both he and the defenders have to get to the puck in.
 # `precomputed_quality` (>= 0) hands in the shot_quality a caller already has
 # for these arguments. `rebound_credit` (>= 0): the odds of reaching the net
 # carry the rebound's second chance (with_rebound) — the carrier's compete,
@@ -273,10 +273,10 @@ static func score_shoot_value(
 		shooter = AIGoalieModel.release_ahead_of_goalie(shooter, attacking_goal, keeper)
 		if quality < 0.0:
 			quality = AIShotValue.now(shooter, attacking_goal, keeper, keeper_vel_x, stance,
-					keeper_yaw, history)
+					keeper_yaw, history, shot_speed_m_s)
 	else:
 		if quality < 0.0:
-			quality = AIShotValue.set_keeper(shooter, attacking_goal)
+			quality = AIShotValue.set_keeper(shooter, attacking_goal, shot_speed_m_s)
 		keeper = AIGoalieModel.goalie_squared_pos(
 				attacking_goal - Vector3(0.0, 0.0, signf(attacking_goal.z)
 						* AIGoalieModel.GOALIE_RESTING_DEPTH_M), attacking_goal, shooter)
@@ -434,11 +434,6 @@ static func first_arrival(target: Vector3, chasers: Array[Vector3],
 	return best
 
 
-# How far (m) from the net mouth the goalie still counts as HOME for the shot
-# skips its readers make outside the zone; beyond it a direct shot must be
-# priced from anywhere on the rink.
-const THREAT_GOALIE_HOME_M: float = AIGoalieModel.GOALIE_HOME_M
-
 # ── Transition-exposure: the counter-rush cost (5v5-gated at the caller) ─────
 # The turnover cost prices possession AT the loss point
 # (AICarrierField.turnover_cost), so a loss deep in the O-zone
@@ -446,10 +441,12 @@ const THREAT_GOALIE_HOME_M: float = AIGoalieModel.GOALIE_HOME_M
 # vacated. This is the additive second half:
 #   loss_prob × shot(counter_point | covering set) × delay_discount(t_counter)
 # counter_point is our slot (where a rush shoots from); t_counter the fastest
-# opponent's collect-and-carry there at his real Speed cap; the covering set
+# opponent's collect-and-carry there, building to his real Speed cap; the covering set
 # every teammate, and the carrier recovering from the candidate, who beats him
 # home, standing at the goal-side cover anchor (AIThreatAssignment.cover_anchor).
-# Teammates race at the league reference speed (their caps are not in scope).
+# Every racer, theirs and ours, skates the arrival clock from rest, so who
+# beats whom never rides on one side being handed top speed. Teammates race at
+# the league reference speed (their caps are not in scope).
 # One-up-one-back falls out with no pairing rule: a partner holding the point
 # beats any counter home.
 
@@ -488,7 +485,7 @@ static func fill_counter_cover_etas(our_net: Vector3,
 	var cp: Vector3 = counter_point_for(our_net)
 	out_etas.clear()
 	for tm: Vector3 in teammates:
-		out_etas.append(tm.distance_to(cp) / AIArrival.SKATER_REF_SPEED_M_S)
+		out_etas.append(AIArrival.time_to_arrive(tm, cp, Vector3.ZERO))
 
 
 # Each opponent's carry home to the counter point from rest, at his Speed cap:
@@ -536,14 +533,18 @@ static func counter_time(loss_point: Vector3, our_net: Vector3,
 		opponent_caps: Array, opp_home: Array[float] = []) -> float:
 	var counter_point: Vector3 = counter_point_for(our_net)
 
-	# Fastest opponent: collect the loss, then carry to the counter point at
-	# his top speed.
+	# Fastest opponent: collect the loss, then lug it to the counter point from
+	# rest at the collect, on the clock an outlet's carry home is priced by
+	# (fill_counter_opp_home) so the two legs compare. The lug depends on his
+	# top speed alone, so opponents of one speed share it.
 	var carry_dist: float = loss_point.distance_to(counter_point)
 	var t_counter: float = INF
 	var t_collect_best: float = INF
 	var collector: int = -1
 	var has_vels: bool = opponent_vels.size() == opponents.size()
 	var has_caps: bool = opponent_caps.size() == opponents.size()
+	var lug_speed: float = -1.0
+	var lug: float = 0.0
 	for i: int in opponents.size():
 		var speed: float = _opponent_speed(opponent_caps, i, has_caps)
 		var vel: Vector3 = opponent_vels[i] if has_vels else Vector3.ZERO
@@ -551,7 +552,14 @@ static func counter_time(loss_point: Vector3, our_net: Vector3,
 		if t_collect < t_collect_best:
 			t_collect_best = t_collect
 			collector = i
-		var t: float = t_collect + carry_dist / maxf(speed, 0.001)
+		# The lug at top speed all the way is a floor under the clock's: a
+		# collect too late on that is too late.
+		if t_collect + carry_dist / maxf(speed, AIArrival.MIN_TRAVEL_SPEED_M_S) >= t_counter:
+			continue
+		if speed != lug_speed:
+			lug_speed = speed
+			lug = AIArrival.time_to_arrive(loss_point, counter_point, Vector3.ZERO, speed)
+		var t: float = t_collect + lug
 		if t < t_counter:
 			t_counter = t
 	if t_counter == INF:
@@ -614,12 +622,17 @@ static func counter_rush_cost_at(
 				_scratch_counter_cover.append(cover_anchor)
 	else:
 		for tm: Vector3 in teammates:
-			if tm.distance_to(counter_point) / AIArrival.SKATER_REF_SPEED_M_S \
+			if AIArrival.time_to_arrive(tm, counter_point, Vector3.ZERO) \
 					+ setup_margin <= t_counter:
 				_scratch_counter_cover.append(cover_anchor)
+	# The skate at top speed all the way is a floor under the clock's, so a
+	# carrier it leaves short is short without the clock being run.
 	if self_recover_pos.is_finite() \
 			and self_recover_pos.distance_to(counter_point) \
-					/ maxf(self_max_speed, 0.001) + setup_margin <= t_counter:
+					/ maxf(self_max_speed, AIArrival.MIN_TRAVEL_SPEED_M_S) \
+					+ setup_margin <= t_counter \
+			and AIArrival.time_to_arrive(self_recover_pos, counter_point,
+					Vector3.ZERO, self_max_speed) + setup_margin <= t_counter:
 		_scratch_counter_cover.append(cover_anchor)
 
 	# score_shoot_value directly, not a possession read: the counter point IS a shot

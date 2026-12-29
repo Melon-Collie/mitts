@@ -61,14 +61,11 @@ func build_buttons(host: Control) -> HBoxContainer:
 	return row
 
 
-# The status line, indented under the buttons like the tab's row notes, with
-# the confirm dialog parked beside it in the tree.
+# The status line, with the confirm dialog parked beside it in the tree.
 func build_status() -> Control:
 	var box := MarginContainer.new()
-	box.add_theme_constant_override("margin_left",
-			OptionsTab._LABEL_COL_WIDTH + OptionsTab._ROW_SEPARATION)
 	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", 12)
+	_status.add_theme_font_size_override("font_size", 14)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
 	_confirm = ConfirmDialog.new()
@@ -134,13 +131,13 @@ static func needs_restart(state: State, loaded_path: String, user_path: String) 
 
 func _on_create_pressed() -> void:
 	if FileAccess.file_exists(_user_path):
-		_ask("CUSTOM_FILE_CONFIRM_RECREATE", _write_copy)
+		_ask("CUSTOM_FILE_CONFIRM_RECREATE", "CUSTOM_FILE_RECREATE", _write_copy)
 	else:
 		_write_copy()
 
 
 func _on_drop_pressed() -> void:
-	_ask("CUSTOM_FILE_CONFIRM_USE_BUILT_IN", _drop_copy)
+	_ask("CUSTOM_FILE_CONFIRM_USE_BUILT_IN", "CUSTOM_FILE_DELETE", _drop_copy)
 
 
 func _on_open_pressed() -> void:
@@ -172,9 +169,9 @@ func _drop_copy() -> void:
 	refresh()
 
 
-func _ask(message_key: String, then: Callable) -> void:
+func _ask(question_key: String, yes_key: String, then: Callable) -> void:
 	_pending = then
-	_confirm.open(_host.tr(message_key), _host)
+	_confirm.open(_host.tr(question_key), _host.tr(yes_key), _host)
 
 
 func _count(text: String) -> int:

@@ -4,7 +4,7 @@ C++ ports of per-tick math kernels, registered as `Native*` classes
 (`NativeTopHandIK`, `NativeSkaterMovement`,
 `NativePuckStep`, `NativeBladeDangle`, `NativeArmRig`, `NativeSkaterGait`,
 `NativeLegChain`, `NativeCarryRollout`, `NativeShotOdds`, `NativeHemFlaps`,
-`NativeBladePass`, `NativeCarrySpace`). The
+`NativeBladePass`, `NativeCarrySpace`, `NativeBodyAO`). The
 GDScript originals (in `Scripts/domain/rules/`, `Scripts/domain/ai/`,
 `Scripts/controllers/` and `Scripts/actors/`) remain the behavioral
 reference; each ported kernel is pinned to its reference by a seeded fuzz test
@@ -20,9 +20,23 @@ stays in GDScript until it stops changing. Mature orchestration, feel tunables
 and all, may be ported when the measured cost earns it; the GDScript stays the
 reference and the parity test is the gate, as for any kernel.
 
-## The one non-kernel: `NativeGifEncoder`
+## Off the tick: `NativeBodyAO` and `NativeGifEncoder`
 
-`NativeGifEncoder` (goal-clip GIF export, `Scripts/game/gif_exporter.gd`) is
+Both are absent from `NativeKernels.KERNEL_CLASSES`: that census answers "is
+gameplay running the C++ or the GDScript path?", and neither touches a tick.
+
+`NativeBodyAO` is a port with a reference, `BodyAmbientOcclusion.bake`
+(`Scripts/actors/body_ambient_occlusion.gd`): the shade baked into a body
+mesh's vertex colours the first time a skater wears that mesh, which is one
+frame at a spawn or at the first fight's gloves coming off. All of it is in the
+one call (the groups, the weld, the rays); the script asks its two zone
+questions once a zone and hands the answers over as tables. The reference casts
+through the engine's `TriangleMesh`, so the port copies the engine's triangle
+test and vertex snap rather than a textbook one, over its own tree.
+`tests/unit/actors/test_native_body_ao_parity.gd` bakes the game's meshes both
+ways. 150–200 ms to about 33 a mesh on the box that measured it.
+
+`NativeGifEncoder` (highlight GIF export, `Scripts/game/gif_exporter.gd`) is
 registered here but is **not** a port and touches no tick. It qualifies on the
 other half of the rule — a coarse boundary around work GDScript is simply too
 slow for (palette quantization plus LZW over ~150 frames: seconds interpreted,
@@ -31,10 +45,9 @@ well under one in C++). Three consequences worth knowing:
 - **It has no parity gate**, because it has no GDScript reference to agree
   with. `tests/unit/game/test_gif_encoder.gd` pins it by decoding its output
   with an independently written GIF reader instead.
-- **It is deliberately absent from `NativeKernels.KERNEL_CLASSES`.** That
-  census answers "is gameplay running the C++ or the GDScript path?", and a
-  non-gameplay class in it would make the boot log and debug digest report
-  `PARTIAL` for a reason that has nothing to do with the tick.
+- **A non-gameplay class in `KERNEL_CLASSES`** would make the boot log and
+  debug digest report `PARTIAL` for a reason that has nothing to do with the
+  tick.
 - **It is the reason `build_profile.json` enables `Image`.** The other bound
   engine class beyond `RefCounted` / `OS` is `Skeleton3D`, for `NativeArmRig`
   (below).
@@ -88,10 +101,17 @@ editor.
 Players never build anything: `deploy.yml` and `deploy-steam.yml` cross-
 compile the Windows `template_release` DLL with mingw-w64 (statically linked
 runtime, no extra dependencies) before the Godot export, and the export packs
-whatever the `.gdextension` manifest references. A missing DLL ships a
-working game that silently runs the GDScript fallback — the boot log and the
-debug digest's `native_kernels` field are how you catch that, in a shipped
-build exactly as on a dev machine.
+whatever the `.gdextension` manifest references. The Linux `.so` is built
+inside the Steam Runtime SDK container (`.github/scripts/
+build-native-linux-release.sh`) rather than with the runner's g++, whose glibc
+is newer than an un-updated Steam Deck's; `check-glibc-floor.sh` fails the
+deploy if the library asks for more than that runtime has.
+
+A library that is missing or refused by the loader ships a working game on the
+GDScript fallback, at several times the main-thread cost. An exported build
+says so on the title card (`NativeKernels.export_is_on_fallback`); the boot log
+and the debug digest's `native_kernels` field carry it too, in a shipped build
+exactly as on a dev machine.
 
 ## Verifying a port
 
@@ -196,12 +216,13 @@ without a built binary, loses performance, never correctness — CI builds it):
 - **Shot-field read** — `AIShotOdds._weigh` (every shot the bots price, on the
   AI worker): the bilinear spot blend, each spot's kernel over its cells and the
   weighted odds in one call. The GDScript builds the field and hands its packed
-  per-cell arrays over once (`attach_native`, re-run when
-  `NativeShotOddsFactory.install` sets the factory from `GameManager._ready`);
-  each query's inputs stay GDScript. The matched cells come back only to the
-  queries that read them (the pick, the xG spread, a deflection). Weights round
+  per-cell arrays to each query's own kernel, again when the goalie tier changes
+  or `NativeShotOddsFactory.install` sets the factory (from
+  `GameManager._ready`). Each query's inputs stay GDScript, as does the settled
+  keeper's grid (`shot_set`), four lookups. The matched cells come back only to
+  the queries that read them (the pick, the xG spread, a deflection). Weights round
   through float as the GDScript's packed arrays do, so the two agree to the bit.
-  38 → 5 µs a read; the carrier's carry search 26–28% faster in the zone.
+  About 2600 → 15 µs a read inside the dots, between two of the measured paces.
   `tests/unit/ai/test_native_shot_odds_parity.gd`.
 
 - **Carry space** — `AIEvadeRead.evade_safety` (the keep odds every
@@ -221,7 +242,8 @@ without a built binary, loses performance, never correctness — CI builds it):
   anchors, the verlet step, the relaxation (segment lengths, the ring's
   spacing) and the push out of what it drapes over — in one call that reads
   its bones off the skeleton and **writes the flap bones itself**, as
-  `NativeArmRig` does. Its drape, shares and tunables load in `configure`
+  `NativeArmRig` does; a column's anchor can ride a third bone in part (the
+  skater's jersey front, `HemFlaps.front_share`). Its drape, shares and tunables load in `configure`
   (`HemFlaps.configure_native`, re-run on a tuck change), then its colliders:
   the skater's thighs and lathe pants (`collide_skater`,
   `SkaterHemColliders`) or the keeper's pants and thigh guards as rounded

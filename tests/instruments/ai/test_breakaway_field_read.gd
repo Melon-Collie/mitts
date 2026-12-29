@@ -136,11 +136,12 @@ func _cells(lines: PackedStringArray, q: AIShotOdds.Query) -> void:
 	for j: int in q.cells.size():
 		order.append(j)
 	order.sort_custom(func(a: int, b: int) -> bool: return q.weights[a] > q.weights[b])
+	var field: AIShotField = q.field
 	for r: int in mini(TOP_CELLS, order.size()):
 		var c: int = q.cells[order[r]]
 		var t: PackedStringArray = AIShotFieldData.ROWS[c].split("\t")
 		lines.append("    w %.2f %s %s spot (%s, %s) from %s | keeper off %+.2f vel %+.2f depth %.2f square %+.2f stance %d | odds %.2f" % [
-				q.weights[order[r]], t[3], t[4], t[1], t[2], t[5], AIShotOdds._offset[c],
-				AIShotOdds._velocity[c], AIShotOdds._depth[c], AIShotOdds._square[c],
-				AIShotOdds._stance[c], AIShotOdds._odds[c]])
+				q.weights[order[r]], t[3], t[4], t[1], t[2], t[5], field.offset[c],
+				field.velocity[c], field.depth[c], field.square[c],
+				field.stance[c], field.odds[c]])
 	lines.append("    (%d cells)" % q.cells.size())

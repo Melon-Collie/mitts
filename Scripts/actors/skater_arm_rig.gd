@@ -43,10 +43,10 @@ var _head_pieces: Array[MeshInstance3D] = []
 
 # The gait's trunk texture (stride sway, weight shift, stance and check leans,
 # the stagger wobble), applied to the shell bones on top of the spine. The
-# helmet rides only part of it — players hold the head steady while the
-# shoulders work under it — roll hard-damped because it is the oscillating
-# channel, pitch nearly full because a low follow there detaches the helmet
-# from the torso top at deep folds. 1.0 / 1.0 is rigid coupling.
+# helmet tips by only part of it, about the collar the whole of it carries
+# (repose_bone) — players hold the head level while the shoulders work under
+# it — roll hard-damped because it is the oscillating channel. 1.0 / 1.0 is
+# rigid coupling.
 var helmet_pitch_follow: float = 0.85
 var helmet_roll_follow: float = 0.4
 
@@ -65,6 +65,7 @@ var _trunk_texture := Basis.IDENTITY
 var _trunk_texture_head := Basis.IDENTITY
 var _trunk_texture_pitch: float = 0.0
 var _trunk_texture_roll: float = 0.0
+var _trunk_texture_yaw: float = 0.0
 # The texture moved the shoulders the arms root on since the mesh pass last
 # asked (take_retextured).
 var _retextured: bool = false
@@ -328,6 +329,15 @@ func _configure_native() -> void:
 # few frames.
 const _RAISED_POLE_OUT: float = 0.45
 const _RAISED_POLE_OVER := Vector2(-0.2, 0.8)
+# What the pole takes for an arm folded shut (out, up, back), and the
+# shoulder→hand span it comes on over, as a share of the arm's length. The
+# hanging pole runs down and a little back, the line a fist drawn up into its
+# armpit hangs on from its shoulder, and a folded arm's elbow stands a whole
+# upper arm off that line: left there it turns half round as the fist passes.
+# Swung back, the pole lies behind the shoulder, and the hands are held ahead
+# of the trunk.
+const _FOLDED_POLE := Vector3(0.1, 0.8, 0.8)
+const _FOLDED_POLE_OVER := Vector2(0.65, 0.2)
 
 
 # The elbow's pole on this arm's side, tucked by a check load.
@@ -347,6 +357,8 @@ func _raised_pole(marker_local: Vector3, hand_local: Vector3) -> Vector3:
 	if length > 0.0001:
 		pole.x += _RAISED_POLE_OUT * smoothstep(_RAISED_POLE_OVER.x, _RAISED_POLE_OVER.y,
 				line.y / length)
+		pole += _FOLDED_POLE * smoothstep(_FOLDED_POLE_OVER.x, _FOLDED_POLE_OVER.y,
+				length / (_skater.upper_arm_length + _skater.forearm_length))
 	return pole
 
 
@@ -469,14 +481,16 @@ func take_retextured() -> bool:
 	return moved
 
 
-func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
+func set_trunk_texture(pitch_add: float, roll_add: float, yaw_add: float = 0.0) -> void:
 	if is_equal_approx(pitch_add, _trunk_texture_pitch) \
-			and is_equal_approx(roll_add, _trunk_texture_roll):
+			and is_equal_approx(roll_add, _trunk_texture_roll) \
+			and is_equal_approx(yaw_add, _trunk_texture_yaw):
 		return
 	_trunk_texture_pitch = pitch_add
 	_trunk_texture_roll = roll_add
+	_trunk_texture_yaw = yaw_add
 	_retextured = true
-	_trunk_texture = Basis.from_euler(Vector3(pitch_add, 0.0, roll_add))
+	_trunk_texture = Basis.from_euler(Vector3(pitch_add, yaw_add, roll_add))
 	_trunk_texture_head = Basis.from_euler(Vector3(
 			pitch_add * helmet_pitch_follow, 0.0, roll_add * helmet_roll_follow))
 	repose_bone(SkaterMeshBuilder.UpperBone.TORSO)
@@ -505,6 +519,13 @@ const _NOD_PIVOT_DROP_M: float = 0.17
 var _head_nod_shift: Vector3 = Vector3.ZERO
 
 
+# The collar in the spine's frame, as the trunk texture carries it: where the
+# head tips from.
+func collar() -> Vector3:
+	return _trunk_texture * (_pos[SkaterMeshBuilder.UpperBone.HELMET]
+			- Vector3(0.0, _NOD_PIVOT_DROP_M, 0.0))
+
+
 func set_head_angle(angle: float, nod: float = 0.0) -> void:
 	if absf(angle - _head_angle_written) < HEAD_ANGLE_EPS_RAD \
 			and absf(nod - _head_nod_written) < HEAD_ANGLE_EPS_RAD:
@@ -529,12 +550,16 @@ func repose_bone(bone: int) -> void:
 		_skeleton.set_bone_pose(SkaterBodySkeleton.TAIL_BONE, pose)
 	# The trunk texture rotates the upper-body SHELL about the trunk pivot (the
 	# shell is posed in the spine's frame, so a zero-origin premultiply is that
-	# pivot). Arm bones are excluded — they follow the hands; the helmet takes
-	# the stabilized head share instead of the full texture.
+	# pivot). Arm bones are excluded — they follow the hands. The helmet takes
+	# the stabilized head share of the turn, about the collar the full texture
+	# carries: turned about the trunk pivot instead, the share it holds back
+	# slides the head off the collar by that angle times the trunk's height.
 	if bone == SkaterMeshBuilder.UpperBone.TORSO:
 		pose = Transform3D(_trunk_texture, Vector3.ZERO) * pose
 	elif bone == SkaterMeshBuilder.UpperBone.HELMET:
-		pose = Transform3D(_trunk_texture_head, Vector3.ZERO) * pose
+		var rest: Vector3 = _pos[bone] - Vector3(0.0, _NOD_PIVOT_DROP_M, 0.0)
+		pose = Transform3D(_trunk_texture_head * pose.basis,
+				collar() + _trunk_texture_head * (pose.origin - rest))
 	_skeleton.set_bone_pose(bone, pose)
 
 

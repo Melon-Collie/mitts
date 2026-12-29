@@ -135,13 +135,16 @@ const _HEAD_BULK: Array[float] = [0.935, 0.98, 1.00, 1.03, 1.07]
 # SKATE PROFILE — where a skater's skating lives. Each wins one kind of ice and
 # pays in another, about the Stability base:
 #   SHIFTY     tight space: agility (turn, stop, grip), first step, the Shift
-#              stance's grip and side-step. Pays the top end and the coast.
-#   STABILITY  backward: thrust and top speed skating backward (gap control).
+#              stance's grip, side-step and the speed a cut in it keeps, and
+#              the most of its top end kept with the puck. Pays the top end
+#              and the coast.
+#   STABILITY  backward: thrust and top speed skating backward (gap control),
+#              and the ground held in a press (the net front, the wall).
 #              Pays the crossover push across its facing.
 #   POWER      open ice: top speed, glide, and the crossover push across its
 #              facing (building speed wide with the shoulders squared to the
 #              play). Pays the corners, the stance, and backward skating.
-# Top speed is the profiles' alone (~21.5–23.3 mph). Stacked with the body,
+# Top speed is the profiles' alone (~20.8–24.0 mph). Stacked with the body,
 # agility runs ~0.83 (6'8" heavy power) to ~1.16 (5'7" lean shifty).
 const _PROFILE_SPEED_LEAN: Array[float] = [0.96, 1.00, 1.04]    # shifty / stability / power
 const _PROFILE_AGILITY_LEAN: Array[float] = [1.06, 1.00, 0.94]
@@ -154,6 +157,17 @@ const _PROFILE_CROSSOVER_LEAN: Array[float] = [1.07, 1.00, 1.19]
 const _PROFILE_BACKWARD_LEAN: Array[float] = [0.89, 1.00, 0.82]
 const _PROFILE_STANCE_GRIP_LEAN: Array[float] = [1.20, 1.00, 0.90]
 const _PROFILE_SIDESTEP_LEAN: Array[float] = [1.17, 1.00, 0.92]
+# A full-lock stance cut loses scrape × (1 − 1 / stance grip) of its speed a
+# radian, so a weaker stance grip alone would make the cut cheaper. Power's
+# lean is the one that cancels that (0.167 a radian, as Stability); Shifty's
+# makes its harder cut the cheapest too (0.136).
+const _PROFILE_STANCE_SCRAPE_LEAN: Array[float] = [0.70, 1.00, 1.125]
+# The edges a press is held on (PressRules.hold), over the body's own: a
+# Stability skate's flat profile is the one a set man stands on.
+const _PROFILE_PRESS_HOLD_LEAN: Array[float] = [0.87, 1.00, 0.87]
+# Carry retention added to the speed band's: Shifty gives up the least of its
+# top end with the puck (~0.983, against ~0.958 and ~0.967).
+const _PROFILE_CARRY_EDGE: Array[float] = [0.035, 0.0, 0.0]
 
 # STICK FLEX — a stiff shaft pays off only when a big swing bends it; a whippy
 # one bends under less. So stiff is the slapshot stick: a bigger slapper that
@@ -207,7 +221,7 @@ const _SPEED_MULT_MAX: float = 1.060
 # Burst-band ceilings across the span — the NHL EDGE 20–25 mph band.
 const TOP_SPEED_MIN: float = 1.07
 const TOP_SPEED_MAX: float = 1.164
-# Carry retention = base + band position × gain (~0.947–0.972). The base is
+# Carry retention = base + band position × gain + the profile's edge. The base is
 # written as the sum it derives from so the neutral value stays exact.
 const CARRY_BASE: float = 0.92 + 0.07 * (0.15 / 0.39)
 const CARRY_SPEED_GAIN: float = 0.025
@@ -330,7 +344,8 @@ func top_speed_mult() -> float:
 
 # How much of top speed survives carrying the puck (higher = less penalty).
 func carry_speed_mult() -> float:
-	return CARRY_BASE + _speed_band_t(speed_mult()) * CARRY_SPEED_GAIN
+	return CARRY_BASE + _speed_band_t(speed_mult()) * CARRY_SPEED_GAIN \
+			+ _PROFILE_CARRY_EDGE[profile]
 
 
 # Height baseline × frame term (F = mv²/r — mass widens the arc and lengthens
@@ -347,12 +362,21 @@ func glide_drag_mult() -> float:
 	return _PROFILE_GLIDE_LEAN[profile] / girth_mult()
 
 
+# What a press is held with, over the stop's base rate: the body's share of
+# agility (a heavy man's edges give sooner per pound, as in a stop) × the
+# profile's hold. The profile's agility lean is not in it: quick edges are not
+# set ones.
+func press_hold_mult() -> float:
+	return _h(_AGILITY_H, height) * _f(_AGILITY_F) * _PROFILE_PRESS_HOLD_LEAN[profile]
+
+
 func accel_mult() -> float:
 	return _h(_ACCEL_H, height) * _f(_ACCEL_F) * _PROFILE_ACCEL_LEAN[profile]
 
 
 # The skate profile's leans on the push across the facing (crossover strides),
-# on backward thrust and top speed, and on the Shift stance's grip and side-step.
+# on backward thrust and top speed, and on the Shift stance's grip, scrape and
+# side-step.
 func crossover_mult() -> float:
 	return _PROFILE_CROSSOVER_LEAN[profile]
 
@@ -363,6 +387,10 @@ func backward_mult() -> float:
 
 func stance_grip_mult() -> float:
 	return _PROFILE_STANCE_GRIP_LEAN[profile]
+
+
+func stance_scrape_mult() -> float:
+	return _PROFILE_STANCE_SCRAPE_LEAN[profile]
 
 
 func sidestep_mult() -> float:

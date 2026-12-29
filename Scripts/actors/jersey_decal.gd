@@ -47,13 +47,18 @@ const BACK_HEIGHT_M: float = SkaterMeshBuilder.TORSO_SIDE_HEIGHT_M
 const BACK_GIRTH_M: float = 1.31
 const PX_PER_M: Vector2 = Vector2(IMG_W / BACK_GIRTH_M, SIDE_V_MAX_PX / BACK_HEIGHT_M)
 
-# Layout down the back, in metres: the name hangs just under the yoke, as it
-# does under a real sweater's shoulder panel, and the number under it. Sizes are
-# font ems; the glyphs are about 0.7 of that.
-const NAME_GAP_M: float = 0.02
+# Layout down the back, in metres, by what is seen: the name's capitals hang
+# NAME_GAP_M under the yoke, as they do under a real sweater's shoulder panel,
+# and the digits' tops NUMBER_GAP_M under the name's baseline, which leaves
+# their feet clear of the waistband a tucked sweater goes into
+# (test_lettering_scale.gd). Sizes are font ems; a font's capitals or digits
+# stand its *_CAP_EM of that above the baseline.
+const NAME_GAP_M: float = 0.046
 const NAME_EM_M: float = 0.075
-const NUMBER_GAP_M: float = 0.012
-const NUMBER_EM_M: float = 0.25
+const NAME_CAP_EM: float = 0.725
+const NUMBER_GAP_M: float = 0.03
+const NUMBER_EM_M: float = 0.27
+const NUMBER_CAP_EM: float = 0.71
 # The skater's back between the armholes at the name's height, less a margin:
 # 0.45 m shows on the posed rig, and a name wider than this runs onto the
 # sleeves.
@@ -157,10 +162,20 @@ static func draw_back_lettering(canvas: CanvasItem, p_name: String, number: int,
 		name_max_m: float) -> void:
 	var name_top_m: float = yoke_bottom_m + NAME_GAP_M
 	if not p_name.is_empty():
-		_draw_centered(canvas, NAME_FONT, p_name.to_upper(), NAME_EM_M, name_top_m,
-				center_x, px_per_m, color, stroke, name_max_m)
-	_draw_centered(canvas, FONT, str(number), NUMBER_EM_M,
-			name_top_m + NAME_EM_M + NUMBER_GAP_M, center_x, px_per_m, color, stroke, INF)
+		_draw_centered(canvas, NAME_FONT, p_name.to_upper(), NAME_EM_M, NAME_CAP_EM,
+				name_top_m, center_x, px_per_m, color, stroke, name_max_m)
+	_draw_centered(canvas, FONT, str(number), NUMBER_EM_M, NUMBER_CAP_EM,
+			number_top_m(yoke_bottom_m), center_x, px_per_m, color, stroke, INF)
+
+
+# Where the digits' tops and feet lie below the top of a back whose yoke ends
+# `yoke_bottom_m` down it, in metres.
+static func number_top_m(yoke_bottom_m: float) -> float:
+	return yoke_bottom_m + NAME_GAP_M + NAME_EM_M * NAME_CAP_EM + NUMBER_GAP_M
+
+
+static func number_foot_m(yoke_bottom_m: float) -> float:
+	return number_top_m(yoke_bottom_m) + NUMBER_EM_M * NUMBER_CAP_EM
 
 
 # How `s` is set to fit `max_px` across at `font_size`: x the size to set it at,
@@ -190,21 +205,22 @@ static func draw_lettering(canvas: CanvasItem, font: Font, pos: Vector2, s: Stri
 	canvas.draw_string(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
-# `em_m` tall with its em box's top `top_m` below the top of the back. The text
-# is set at the vertical texel density and squeezed or widened to the
-# horizontal one, so it is the shape the font draws once on the body, its
-# stroke included; then fitted to `max_width_m` (fit_lettering), a smaller
-# setting centred in the em box it would have filled.
+# Set `em_m` to the em, its capitals (`cap_em` of that tall) with their tops
+# `top_m` below the top of the back. The text is set at the vertical texel
+# density and squeezed or widened to the horizontal one, so it is the shape the
+# font draws once on the body, its stroke included; then fitted to
+# `max_width_m` (fit_lettering), a smaller setting centred in the band its
+# capitals would have filled.
 static func _draw_centered(canvas: CanvasItem, font: Font, s: String, em_m: float,
-		top_m: float, center_x: float, px_per_m: Vector2, color: Color, stroke: Color,
-		max_width_m: float) -> void:
+		cap_em: float, top_m: float, center_x: float, px_per_m: Vector2, color: Color,
+		stroke: Color, max_width_m: float) -> void:
 	var em_px: int = roundi(em_m * px_per_m.y)
 	var fit: Vector2 = fit_lettering(font, s, em_px, max_width_m * px_per_m.y)
 	var size: int = int(fit.x)
 	var stretch: float = px_per_m.x / px_per_m.y * fit.y
 	var width: float = font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var pos := Vector2(center_x / stretch - width * 0.5,
-			top_m * px_per_m.y + (em_px - size) * 0.5 + font.get_ascent(size))
+			top_m * px_per_m.y + cap_em * (em_px + size) * 0.5)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2(stretch, 1.0))
 	draw_lettering(canvas, font, pos, s, size, color, stroke)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)

@@ -61,3 +61,15 @@ func test_round_trip_spectator_keys() -> void:
 		var k: int = LobbySlotKey.encode(GameRules.SPECTATOR_TEAM_ID, slot)
 		assert_eq(LobbySlotKey.team_id(k), GameRules.SPECTATOR_TEAM_ID)
 		assert_eq(LobbySlotKey.slot(k), slot)
+
+
+func test_only_real_seats_are_seats() -> void:
+	assert_true(LobbySlotKey.is_seat(0, 0, 3))
+	assert_true(LobbySlotKey.is_seat(1, 2, 3))
+	assert_false(LobbySlotKey.is_seat(1, 3, 3), "a 5v5 seat in a 3v3")
+	assert_true(LobbySlotKey.is_seat(1, 4, 5))
+	assert_false(LobbySlotKey.is_seat(5, 0, 5), "encodes onto team 1's first seat")
+	assert_false(LobbySlotKey.is_seat(-2, 0, 5))
+	assert_false(LobbySlotKey.is_seat(0, -1, 5))
+	assert_true(LobbySlotKey.is_seat(GameRules.SPECTATOR_TEAM_ID, 0, 3))
+	assert_false(LobbySlotKey.is_seat(GameRules.SPECTATOR_TEAM_ID, GameRules.MAX_SPECTATORS, 3))

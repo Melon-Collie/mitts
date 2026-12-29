@@ -1,11 +1,12 @@
 class_name CosmeticUnlocks
 ## Which cosmetic options a player may pick (docs/game-pucks-plan.md, Phase 4).
 ## A colour slot offers the team's two colours, white and black for free, and
-## the tape-coverage slot its six original spans; any other option is offered
+## the tape-coverage slot its six original spans, the pose slot five poses; any other option is offered
 ## only as a reward row — one slot, one option and the Game Puck requirement
 ## that unlocks it (a puck id or a ladder tier, "goals@50") —
 ## so a reward never reaches a slot it was not meant for. A pick the player may
-## not wear is worn as the slot's default: the team colour, or heel-to-mid tape.
+## not wear is worn as the slot's default: the team colour, heel-to-mid tape, or the
+## pose an untouched player strikes.
 ## `earned` throughout is the reward requirements the player has met
 ## (GamePuckRules.met_requirements over reward_pucks()).
 ##
@@ -19,8 +20,12 @@ const TAPE_TOE := "tape_toe"
 const LACES := "laces"
 const STICK_PAINT := "stick_paint"
 const TAPE_SPAN := "tape_span"
+# One slot for both of a player's FigurePoses picks: a pose earned is earned for
+# the lineup and the podium.
+const POSE := "pose"
 const COLOR_SLOTS: Array[String] = [TAPE_BLADE, TAPE_KNOB, TAPE_TOE, LACES, STICK_PAINT]
-const SLOTS: Array[String] = [TAPE_BLADE, TAPE_KNOB, TAPE_TOE, LACES, STICK_PAINT, TAPE_SPAN]
+const SLOTS: Array[String] = [TAPE_BLADE, TAPE_KNOB, TAPE_TOE, LACES, STICK_PAINT, TAPE_SPAN,
+		POSE]
 
 const FREE_COLORS: Array[int] = [
 	TapeColorRegistry.TEAM_INDEX, TapeColorRegistry.TEAM_SECOND_INDEX,
@@ -32,23 +37,35 @@ const FREE_SPANS: Array[int] = [
 	StickTapeConfig.Span.FULL, StickTapeConfig.Span.NONE, StickTapeConfig.Span.MID_TO_TOE,
 ]
 
+const FREE_POSES: Array[int] = [
+	FigurePoses.Pose.READY, FigurePoses.Pose.ANTHEM, FigurePoses.Pose.HAND_ON_HIP,
+	FigurePoses.Pose.SALUTE, FigurePoses.Pose.FIST_PUMP,
+]
+
 # { "slot", "option", "puck" }. The signature tape jobs and the yellow laces
 # are homages to real players' looks, never named.
 const REWARDS: Array[Dictionary] = [
 	{"slot": TAPE_SPAN, "option": StickTapeConfig.Span.SPACED, "puck": "hat_trick"},
 	{"slot": TAPE_SPAN, "option": StickTapeConfig.Span.BOTTOM_STRIP, "puck": "breadman"},
 	{"slot": LACES, "option": TapeColorRegistry.YELLOW_INDEX, "puck": "one_timer_dot"},
+	{"slot": POSE, "option": FigurePoses.Pose.OVER_SHOULDER, "puck": "freight_train"},
+	{"slot": POSE, "option": FigurePoses.Pose.ARMS_WIDE, "puck": "overtime_hero"},
+	{"slot": POSE, "option": FigurePoses.Pose.OVERHEAD, "puck": "cup_winner"},
 ]
 
 
 static func is_free(slot: String, option: int) -> bool:
 	if slot == TAPE_SPAN:
 		return FREE_SPANS.has(option)
+	if slot == POSE:
+		return FREE_POSES.has(option)
 	return COLOR_SLOTS.has(slot) and FREE_COLORS.has(option)
 
 
-# How many options a slot has: the palette's colours, or the spans.
+# How many options a slot has: the palette's colours, the spans or the poses.
 static func option_count(slot: String) -> int:
+	if slot == POSE:
+		return FigurePoses.count()
 	return StickTapeConfig.Span.size() if slot == TAPE_SPAN else TapeColorRegistry.count()
 
 
@@ -119,6 +136,15 @@ static func worn_gear_code(code: int, earned: Array[String]) -> int:
 	var gear: GearStyleConfig = GearStyleConfig.from_code(code)
 	gear.lace_color = _worn(LACES, gear.lace_color, earned)
 	return gear.to_code()
+
+
+# A packed pose code as the local player may strike it.
+static func worn_pose_code(code: int, earned: Array[String]) -> int:
+	var lineup: int = FigurePoses.lineup_of(code)
+	var star: int = FigurePoses.star_of(code)
+	return FigurePoses.pack(
+			lineup if is_available(POSE, lineup, earned) else FigurePoses.DEFAULT_LINEUP,
+			star if is_available(POSE, star, earned) else FigurePoses.DEFAULT_STAR)
 
 
 static func _worn(slot: String, option: int, earned: Array[String]) -> int:

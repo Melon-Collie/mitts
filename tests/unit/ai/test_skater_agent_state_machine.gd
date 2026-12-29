@@ -98,11 +98,42 @@ func test_an_ordered_bot_chases_a_puck_the_election_gave_a_teammate() -> void:
 	s.closest_to_puck_by_team[0] = TEAMMATE_ID
 	sm._current_strategy = brain
 	assert_false(sm._should_chase_loose_puck(s, Vector3(-12, 0, 0)), "not his puck")
-	brain.apply_ping(PingRules.Type.GET_PUCK, TEAMMATE_ID, SELF_ID, SELF_ID, Vector3.ZERO)
+	brain.apply_ping(PingRules.Type.GET_PUCK, TEAMMATE_ID, SELF_ID, SELF_ID)
 	assert_true(sm._should_chase_loose_puck(s, Vector3(-12, 0, 0)), "ordered onto it")
 	s.tag_up_peers[SELF_ID] = true
 	assert_false(sm._should_chase_loose_puck(s, Vector3(-12, 0, 0)),
 			"an order cannot send a man who would whistle the play by touching it")
+
+
+# ── The strip cooldown arms on the strip ─────────────────────────────────────
+
+func _carried_then_loose(belief_after: int) -> void:
+	var held := _loose_puck_snap(Vector3(0.5, 0, 0))
+	held.puck_state.carrier_peer_id = SELF_ID
+	held.real_puck_carrier_peer_id = SELF_ID
+	_add_skater(held, SELF_ID, Vector3.ZERO)
+	sm._update_engagement_cooldown(held, held.skater_states[SELF_ID])
+	var stripped := _loose_puck_snap(Vector3(0.8, 0, 0))
+	stripped.puck_state.carrier_peer_id = belief_after
+	stripped.real_puck_carrier_peer_id = -1
+	_add_skater(stripped, SELF_ID, Vector3.ZERO)
+	sm._update_engagement_cooldown(stripped, stripped.skater_states[SELF_ID])
+
+
+func test_a_strip_arms_the_cooldown_while_the_belief_still_has_him_carrying() -> void:
+	_carried_then_loose(SELF_ID)
+	assert_gt(sm._engagement_cooldown, 0)
+
+
+func test_a_strip_arms_the_cooldown_when_the_belief_never_reads_it_loose() -> void:
+	# Collected inside the reaction window, the belief goes from him to them.
+	_carried_then_loose(SELF_ID)
+	var taken := _loose_puck_snap(Vector3(1.2, 0, 0))
+	taken.puck_state.carrier_peer_id = OPP_ID
+	taken.real_puck_carrier_peer_id = OPP_ID
+	_add_skater(taken, SELF_ID, Vector3.ZERO)
+	sm._update_engagement_cooldown(taken, taken.skater_states[SELF_ID])
+	assert_gt(sm._engagement_cooldown, 0)
 
 
 func test_loose_clock_survives_a_scramble_graze() -> void:
@@ -792,6 +823,59 @@ func test_shoot_pressed_charges_then_releases_into_carry() -> void:
 			break
 		assert_true(i.shoot_held, "held high through the whole charge")
 	assert_true(released, "the charge releases into CARRY within the charge budget")
+
+
+func test_a_late_release_hold_ends_at_the_crease_and_the_goal_line() -> void:
+	# Slow hands hold a charged release late (shot_timing_error_s), but not onto
+	# the keeper or over the goal line: the hold ends with him or the puck in the
+	# crease, or the puck a tick from where no shot leaves. The charge itself is
+	# never cut short.
+	var net: Vector3 = sm._attacking_goal_pos
+	var out: float = -signf(net.z)
+	var st := SkaterNetworkState.new()
+	st.velocity = Vector3(0.0, 0.0, -out * 9.0)
+	var s := _self_snap(Vector3.ZERO, true)
+	var edge: float = AICarrierField.SHOT_MIN_FORWARD_OF_LINE_M
+	# Wide of the crease, at the line.
+	var wide: float = CreaseRules.ARC_RADIUS + 1.0
+	st.position = Vector3(wide, 0.0, net.z + out * 1.0)
+	s.puck_state.position = Vector3(wide, 0.0, net.z + out * (edge + 0.05))
+	sm._shoot_charge_tick = AIBotMechanics.BOT_WRISTER_CHARGE_TICKS
+	assert_true(sm._hold_runs_out_of_ice(s, st), "a tick on, the puck is past where a shot leaves")
+	sm._shoot_charge_tick = AIBotMechanics.BOT_WRISTER_CHARGE_TICKS - 1
+	assert_false(sm._hold_runs_out_of_ice(s, st), "still charging: nothing to let go yet")
+	sm._shoot_charge_tick = AIBotMechanics.BOT_WRISTER_CHARGE_TICKS
+	s.puck_state.position = Vector3(wide, 0.0, net.z + out * (edge + 1.0))
+	assert_false(sm._hold_runs_out_of_ice(s, st), "a metre of ice left: the hold runs on")
+	s.puck_state.position = Vector3(wide, 0.0, net.z - out * 0.5)
+	assert_false(sm._hold_runs_out_of_ice(s, st),
+			"already behind the line: there is no shot to save")
+	# Straight in on the keeper.
+	st.position = Vector3(0.0, 0.0, net.z + out * (CreaseRules.ARC_RADIUS + 1.5))
+	s.puck_state.position = Vector3(0.0, 0.0, net.z + out * (CreaseRules.ARC_RADIUS + 0.5))
+	assert_false(sm._hold_runs_out_of_ice(s, st), "outside the crease: the hold runs on")
+	s.puck_state.position = Vector3(0.0, 0.0, net.z + out * (CreaseRules.ARC_RADIUS - 0.1))
+	assert_true(sm._hold_runs_out_of_ice(s, st), "the puck in the crease: let it go")
+
+
+func test_a_shot_latched_ahead_of_its_point_keeps_skating_the_carry() -> void:
+	# The planned point is on the carry he was skating. Gliding straight from the
+	# latch, he passes it abeam and deeper than it was planned.
+	var carrier_stub := _stub_carry(AIRoleCarrier.INTENT_CARRY)
+	carrier_stub.carry_move = 0
+	carrier_stub.carry_stick = Vector2(0.6, -0.8)
+	sm._intended_action = Agent.State.SHOOT_PRESSED
+	sm._locked_pre_aim_point = Vector3(0, 0, -20)
+	sm._shot_hold_share_locked = 2.0
+	sm._shot_press_point = Vector3(2.0, 0, -6.0)
+	var i := InputState.new()
+	sm.dispatch(i, _self_snap(Vector3.ZERO, true))
+	assert_eq(i.move_vector, Vector2(0.6, -0.8), "the carry's stick, to its point")
+	sm._shot_press_point = Vector3.INF
+	sm._dispatch_skip_counter = 0
+	var j := InputState.new()
+	sm.dispatch(j, _self_snap(Vector3.ZERO, true))
+	assert_eq(j.move_vector, Vector2.ZERO, "no point to reach: he glides")
 
 
 func test_shoot_pressed_lost_puck_bails() -> void:
@@ -1491,6 +1575,25 @@ func test_committing_the_loaded_pass_does_not_move_the_cursor() -> void:
 			Vector3.ONE * 0.0001, "commit aims where the carry rested the puck")
 
 
+func test_a_latched_pass_keeps_the_receiver_it_was_latched_for() -> void:
+	# The carrier's next re-eval, mid pre-aim, likes another receiver. The
+	# pre-aim point and the hold are locked for the first, so the pass is his.
+	var carrier := _stub_loading_pass()
+	var s := _self_snap(Vector3.ZERO, true)
+	sm.dispatch(InputState.new(), s)
+	carrier.next_intent = AIRoleCarrier.INTENT_PASS
+	carrier.pass_hold_offset = carrier.pass_now_hold
+	carrier.pass_hold_share = 1.0
+	sm._dispatch_skip_counter = 0
+	sm.dispatch(InputState.new(), s)
+	assert_eq(sm._intended_action, Agent.State.PASS_PRESSED, "fixture sanity: pre-aiming")
+	carrier.next_pass_target = TEAMMATE_ID + 1
+	sm._dispatch_skip_counter = 0
+	sm.dispatch(InputState.new(), s)
+	assert_eq(sm._intended_action, Agent.State.PASS_PRESSED, "fixture sanity: still pre-aiming")
+	assert_eq(sm._pass_target_peer_id, TEAMMATE_ID)
+
+
 func test_a_man_to_beat_keeps_the_carry_presented() -> void:
 	var carrier := _stub_loading_pass()
 	carrier.forward_puck_clearance = -0.5
@@ -1560,15 +1663,16 @@ func test_carry_holds_intent_against_carrier_flip() -> void:
 	assert_gt(sm._intent_wait_ticks, 0, "the pre-aim wait counter advances")
 
 
-func test_a_shot_puck_already_loaded_waits_where_it_sits() -> void:
-	# While the press waits for its planned point, a puck already carrying the
-	# pace the shot was priced at stays there; pulled on to the hold, its sweep
-	# across the body unloads it and the press waits on the load instead.
+func test_a_shot_puck_priced_where_it_sits_waits_there() -> void:
+	# While the press waits for its planned point, a puck priced where it sat and
+	# carrying the pace it was priced at stays there, wherever the blade's drift
+	# has since put it against the offset that was locked.
 	_stub_carry(AIRoleCarrier.INTENT_CARRY)
 	sm._intended_action = Agent.State.SHOOT_PRESSED
 	sm._locked_pre_aim_point = Vector3(0, 0, -20)
 	var hold := Vector3(-0.6, 0, -1.0)
 	sm._shot_hold_offset_locked = hold
+	sm._shot_hold_sits_locked = true
 	var s := _self_snap(Vector3.ZERO, true)
 	var st: SkaterNetworkState = s.skater_states[SELF_ID]
 	var forehand := Vector3(0.6, 0, -0.9)
@@ -1584,6 +1688,130 @@ func test_a_shot_puck_already_loaded_waits_where_it_sits() -> void:
 			"precondition: a puck behind the body is short of the load")
 	assert_eq(sm._pre_aim_target(s, Vector3.ZERO, st), hold,
 			"short of its load, the pre-aim takes it to the hold")
+	# Priced from a pulled hold, the load where it sits is not that shot's: it
+	# goes to the hold.
+	sm._shot_hold_sits_locked = false
+	sm._mouse_max_speed_m_s = 10.0
+	sm._mouse_pos = forehand
+	sm._mouse_body_at = Vector3.ZERO
+	sm._mouse_pos_initialized = true
+	s.puck_state.position = forehand
+	assert_eq(sm._pre_aim_target(s, Vector3.ZERO, st), hold,
+			"loaded short of a hold it was priced from, the pre-aim takes it there")
+
+
+func test_a_shot_priced_from_a_hold_waits_for_the_pull_to_it() -> void:
+	# The shot that won was priced from its hold: where the puck leaves from, and
+	# how surely it is kept there. Pressed from wherever the carry left it, the
+	# release is one nobody priced.
+	_stub_carry(AIRoleCarrier.INTENT_CARRY)
+	sm._intended_action = Agent.State.SHOOT_PRESSED
+	sm._locked_pre_aim_point = Vector3(0, 0, -20)
+	sm._shot_hold_share_locked = 0.0
+	var hold := Vector3(0.6, 0, -1.0)
+	sm._shot_hold_offset_locked = hold
+	sm._mouse_max_speed_m_s = 10.0
+	sm._mouse_pos = Vector3(-0.8, 0, -0.4)
+	sm._mouse_body_at = Vector3.ZERO
+	sm._mouse_pos_initialized = true
+	var s := _self_snap(Vector3.ZERO, true)
+	sm.dispatch(InputState.new(), s)
+	assert_eq(sm.get_state(), Agent.State.CARRY,
+			"loaded or not, the press waits while the cursor is across the body from the hold")
+	for _n: int in 60:
+		sm._dispatch_skip_counter = 0
+		sm.dispatch(InputState.new(), s)
+		if sm.get_state() != Agent.State.CARRY:
+			break
+	assert_eq(sm.get_state(), Agent.State.SHOOT_PRESSED, "the pull done, it goes")
+	assert_almost_eq(Vector3(sm._mouse_pos.x, 0, sm._mouse_pos.z).distance_to(hold), 0.0,
+			sm._mouse_max_speed_m_s * Agent.MOUSE_TICK_DELTA + 0.001, "from the hold")
+
+
+func test_a_shot_priced_where_the_puck_sat_presses_at_once() -> void:
+	_stub_carry(AIRoleCarrier.INTENT_CARRY)
+	sm._intended_action = Agent.State.SHOOT_PRESSED
+	sm._locked_pre_aim_point = Vector3(0, 0, -20)
+	sm._shot_hold_share_locked = 0.0
+	sm._shot_hold_offset_locked = Vector3(0.6, 0, -1.0)
+	sm._shot_hold_sits_locked = true
+	sm._mouse_pos = Vector3(-0.8, 0, -0.4)
+	sm._mouse_body_at = Vector3.ZERO
+	sm._mouse_pos_initialized = true
+	sm.dispatch(InputState.new(), _self_snap(Vector3.ZERO, true))
+	assert_eq(sm.get_state(), Agent.State.SHOOT_PRESSED,
+			"there is no hold to reach: the blade's drift off the locked offset holds nothing up")
+
+
+func test_a_shot_s_load_is_read_along_the_line_it_leaves_on() -> void:
+	# A shooter cutting across the net: his line to the corner from where the
+	# release leaves, his skating through the charge and his hands' hold on, is
+	# not the line from here. The shot was priced on the first, so the press
+	# reads its load there; read from here it waits for his skating to bring the
+	# line round, into the crease.
+	sm.apply_profile(BotSkillProfile.easy())
+	sm._intended_action = Agent.State.SHOOT_PRESSED
+	sm._locked_pre_aim_point = Vector3(-1.0, 0, -20.0)
+	var at := Vector3(-2.5, 0, -15.0)
+	var s := _self_snap(at, true)
+	var st: SkaterNetworkState = s.skater_states[SELF_ID]
+	st.velocity = Vector3(5.1, 0, -7.8)
+	st.facing = Vector2(0.39, -0.92).normalized()
+	s.puck_state.position = at + Vector3(0.54, 0, -1.07)
+	var puck: Vector2 = sm._puck_offset(s, at)
+	var leaves_from: Vector3 = at + st.velocity \
+			* AIBotMechanics.shot_lookahead_s(sm._shot_timing_error_s)
+	var priced: float = sm._holds.share_at(puck, Vector2(
+			sm._locked_pre_aim_point.x - leaves_from.x,
+			sm._locked_pre_aim_point.z - leaves_from.z) - puck, st.facing)
+	assert_lt(sm._share_as_is(s, at, st, sm._locked_pre_aim_point),
+			priced - AIShotHolds.LOAD_READY_SHARE_SLACK,
+			"precondition: along the line from here the puck is short of that load")
+	sm._shot_hold_share_locked = priced
+	assert_true(sm._load_ready(s, at, st), "loaded for the line it leaves on")
+	sm._shot_hold_share_locked = priced + 2.0 * AIShotHolds.LOAD_READY_SHARE_SLACK
+	assert_false(sm._load_ready(s, at, st), "short of a load it does not carry there")
+
+
+func test_a_latched_release_presses_between_dispatches() -> void:
+	# What the press waits on is the blade's pull and the body's travel, which do
+	# not wait for a dispatch: a tier dispatching every seventh tick otherwise
+	# presses up to seven ticks late, most of a metre at breakaway pace.
+	_stub_carry(AIRoleCarrier.INTENT_CARRY)
+	sm._dispatch_period_ticks = 7
+	sm._intended_action = Agent.State.SHOOT_PRESSED
+	sm._locked_pre_aim_point = Vector3(0, 0, -20)
+	sm._shot_hold_share_locked = 2.0
+	var s := _self_snap(Vector3.ZERO, true)
+	sm.dispatch(InputState.new(), s)
+	assert_eq(sm.get_state(), Agent.State.CARRY, "precondition: short of its load, it waits")
+	sm._shot_hold_share_locked = 0.0
+	sm.dispatch(InputState.new(), s)
+	assert_eq(sm.full_dispatch_count, 1, "precondition: this tick is a skipped one")
+	assert_eq(sm.get_state(), Agent.State.SHOOT_PRESSED, "ready on a skipped tick: it presses")
+
+
+func test_a_pre_aim_s_hold_rides_the_body_between_dispatches() -> void:
+	# The hold is a spot off the body. On the throttle's skipped ticks the cursor
+	# steps to the target the last dispatch cached, which has to come with him: a
+	# tier dispatching every sixth tick at breakaway pace otherwise drags the
+	# blade half a metre back off the hold between dispatches.
+	_stub_carry(AIRoleCarrier.INTENT_CARRY)
+	sm._intended_action = Agent.State.SHOOT_PRESSED
+	sm._locked_pre_aim_point = Vector3(0, 0, -20)
+	sm._shot_hold_share_locked = 2.0
+	var hold := Vector3(0.6, 0, -1.0)
+	sm._shot_hold_offset_locked = hold
+	sm._dispatch_period_ticks = 6
+	var i := InputState.new()
+	sm.dispatch(i, _self_snap(Vector3.ZERO, true))
+	var at := Vector3.ZERO
+	for _n: int in 5:
+		at += Vector3(0, 0, -0.1)
+		sm.dispatch(i, _self_snap(at, true))
+	assert_eq(sm.full_dispatch_count, 1, "precondition: the five ticks after it were skipped")
+	assert_almost_eq((i.mouse_world_pos - at).distance_to(hold), 0.0, 0.02,
+			"the cursor is still on the hold, off the body where he is now")
 
 
 func test_carry_pre_aim_times_out_and_fires() -> void:
@@ -1654,16 +1882,17 @@ func _receive_snap(puck_pos: Vector3, puck_vel: Vector3,
 
 
 func test_receive_takes_the_feed_in_stride_when_roughly_synced() -> void:
-	# Puck closing at 20 with the crossing ~0.7 s out; bot 4 m off the line at
+	# Puck closing at 20 with the crossing ~0.6 s out; bot 3.5 m off the line at
 	# 6 m/s arrives inside its own blade window of the puck — running through
 	# the reception keeps the blade on the line when the puck gets there, so no
-	# brake: full speed through the catch (stride is the DEFAULT now).
+	# brake: full speed through the catch (stride is the default).
 	# (Coordinates kept inside the real rink — the receive geometry is
-	# board-aware now, so an out-of-rink stance would be clamped.)
+	# board-aware, so an out-of-rink stance would be clamped.)
+	var self_pos := Vector3(0, 0, 3.5)
 	var s := _receive_snap(Vector3(-14, 0, 0), Vector3(20, 0, 0),
-			Vector3(0, 0, 4), Vector3(0, 0, -6))
+			self_pos, Vector3(0, 0, -6))
 	var input := InputState.new()
-	assert_true(sm._pass_receive_aim_and_steer(input, s, Vector3(0, 0, 4)),
+	assert_true(sm._pass_receive_aim_and_steer(input, s, self_pos),
 			"scenario commits the reception")
 	assert_false(input.brake, "synced arrival → take it in stride, no arrival brake")
 
@@ -1910,17 +2139,18 @@ func test_a_shot_is_priced_over_the_hold_it_can_be_let_go_in() -> void:
 
 func test_a_planned_shot_presses_at_its_point() -> void:
 	# A shot committed ahead of its planned release waits for the body to reach
-	# it: within half a dispatch's skate, so the press lands nearest the point.
+	# it: within half a tick's skate, whatever the tier's dispatch period, so the
+	# press lands nearest the point.
 	var st := SkaterNetworkState.new()
 	st.velocity = Vector3(0.0, 0.0, -9.0)
 	sm._dispatch_period_ticks = 6
 	sm._intended_action = SkaterAgentStateMachine.State.SHOOT_PRESSED
-	var half_dispatch_m: float = 0.5 * 9.0 * 6.0 / float(Agent._PhysicsConstants.PHYSICS_TICK)
+	var half_tick_m: float = 0.5 * 9.0 / float(Agent._PhysicsConstants.PHYSICS_TICK)
 	sm._shot_press_point = Vector3(0.0, 0.0, -20.0)
-	assert_false(sm._press_point_reached(Vector3(0.0, 0.0, -20.0 + 2.0 * half_dispatch_m), st),
-			"two half-dispatches short: the next dispatch lands nearer it")
-	assert_true(sm._press_point_reached(Vector3(0.0, 0.0, -20.0 + 0.9 * half_dispatch_m), st),
-			"inside half a dispatch: press now")
+	assert_false(sm._press_point_reached(Vector3(0.0, 0.0, -20.0 + 2.0 * half_tick_m), st),
+			"two half-ticks short: the next tick lands nearer it")
+	assert_true(sm._press_point_reached(Vector3(0.0, 0.0, -20.0 + 0.9 * half_tick_m), st),
+			"inside half a tick: press now")
 	assert_true(sm._press_point_reached(Vector3(0.0, 0.0, -21.0), st), "past it: press now")
 	sm._shot_press_point = Vector3.INF
 	assert_true(sm._press_point_reached(Vector3(0.0, 0.0, -10.0), st),
@@ -2241,6 +2471,25 @@ func test_carry_aim_faces_the_play_when_anchor_is_underfoot() -> void:
 	sm._carrier.last_carry_anchor = Vector3(0.3, 0, 0.3)
 	var target: Vector3 = _carry_aim(_carry_snap(Vector3.ZERO), Vector3.ZERO)
 	assert_lt(target.normalized().z, -0.9, "underfoot anchor: face the play")
+
+
+func test_carry_aim_stays_behind_the_goal_line_with_a_body_behind_it() -> void:
+	# In the corner behind their goal line, skating along the end boards: the
+	# stick stays back there with him.
+	var line_z: float = -GameRules.GOAL_LINE_Z
+	var behind := Vector3(10, 0, line_z - 2.0)
+	sm._carrier.last_carry_anchor = Vector3(5, 0, line_z - 2.0)
+	var target: Vector3 = _carry_aim(_carry_snap(behind), behind)
+	assert_lt(target.z, line_z, "the puck is not carried out in front of the line")
+
+
+func test_carry_aim_is_held_off_the_goal_line_from_in_front() -> void:
+	var line_z: float = -GameRules.GOAL_LINE_Z
+	var in_front := Vector3(10, 0, line_z + 1.1)
+	sm._carrier.last_carry_anchor = Vector3(10, 0, line_z - 3.0)
+	var target: Vector3 = _carry_aim(_carry_snap(in_front), in_front)
+	assert_almost_eq(target.z, line_z + AIStationSearch.GOAL_LINE_BUFFER_M, 1e-4,
+			"a blade reaching over the line from in front is held short of it")
 
 
 # ── O-zone square-up: point at the goalie when there's no man to beat ────────

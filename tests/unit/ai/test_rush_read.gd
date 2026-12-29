@@ -301,6 +301,24 @@ func test_our_possession_reads_no_rush_but_still_prices_the_counter() -> void:
 	assert_eq(r.backpressure_s, INF, "backpressure is inert while we possess")
 
 
+func test_our_carrier_missing_from_the_snapshot_reads_as_a_loose_puck() -> void:
+	# A boxed skater is erased from the bots' snapshot, and through a penalty
+	# shot everyone but the shooter is, while the puck may still name him.
+	var theirs := {11: [Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 6.0)]}
+	var ours := {1: [Vector3(0.0, 0.0, 16.0), Vector3.ZERO]}
+	var puck_pos := Vector3(2.0, 0.0, 4.0)
+	var teams: Dictionary = _team_map(ours, theirs)
+	teams[2] = 0
+	var dropped := AIRushRead.new()
+	dropped.fill(_snapshot(ours, theirs, 2, puck_pos), 0, OUR_NET_Z, teams, {}, {})
+	var loose: AIRushRead = _read(ours, theirs, -1, puck_pos)
+	assert_true(dropped.is_live)
+	assert_eq(dropped.mode, loose.mode)
+	assert_eq(dropped.numbers, loose.numbers)
+	assert_eq(dropped.attackers, loose.attackers)
+	assert_eq(dropped.pressure_eta_s, 0.0, "nobody of ours is on the puck to be secure")
+
+
 func test_unwired_read_is_not_mistaken_for_a_clear_coast() -> void:
 	# The inert instance every brainless context gets must report is_live false,
 	# so may_hold_forward_stand can tell "nobody told me anything" from "the coast

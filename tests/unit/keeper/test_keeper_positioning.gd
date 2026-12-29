@@ -12,7 +12,9 @@ extends GutTest
 # or swinging across him or with an open receiver across the slot, no deeper
 # than the floor; a carrier of theirs met no further back than hides both posts
 # from the puck. A pass he reads he skates to where its stick meets it, set
-# there, turned to it. A carrier of theirs out of tight holding the puck out to
+# there, turned to it, and set by the time a loaded stick strikes it, short of
+# the spot for a pass too hard to beat across. A rebound an opponent gets to
+# before he could be up he waits on down. A carrier of theirs out of tight holding the puck out to
 # one side he squares to the puck, not the body, and one in tight he meets
 # down on the puck's line. In front of the net he sinks into the low ready once a
 # shot could reach him before his legs and his drop could answer it. At a sharp
@@ -383,6 +385,34 @@ func test_his_depth_answers_how_the_puck_moves() -> void:
 			"a faster swing deeper")
 
 
+# A carrier of theirs skating across in front of him off a sharp angle, out of
+# the bottom of the circle: his depth is one his shuffle keeps on the angle of
+# every point the carrier has to skate through before he could stop, not only
+# where the carrier is, so he backs in as the carrier comes rather than out to
+# meet him; wound up to shoot as he comes, the same. A carrier skating straight
+# at the net, or stopped, asks nothing of it.
+func test_a_carrier_coming_across_backs_him_in_ahead_of_his_swing() -> void:
+	var skates := KeeperFootwork.new()
+	for case: Array in [[Vector2(4.0, -2.5), 7.0, false], [Vector2(3.0, -2.2), 8.0, false], [Vector2(4.5, -3.0), 6.0, false],
+			[Vector2(4.0, -2.5), 7.0, true], [Vector2(3.0, -2.2), 8.0, true]]:
+		var puck: Vector2 = case[0]
+		var speed: float = case[1]
+		var v := Vector2(-speed, 0.0)
+		var d: float = KeeperPositioning.depth_for(puck, v, skates, true, case[2])
+		var stops: float = speed * speed / (2.0 * GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2)
+		for i: int in 11:
+			var p: Vector2 = puck + v.normalized() * stops * i / 10.0
+			var swing: float = absf(p.cross(v)) / p.length_squared()
+			assert_lte(d * swing, skates.shuffle_speed + 1e-6,
+					"%s at %.0f m/s: on the angle %.1f m along his way" % [puck, speed, stops * i / 10.0])
+		var now: float = absf(puck.cross(v)) / puck.length_squared()
+		assert_lt(d, skates.shuffle_speed / now - 0.1, "%s: deeper than the swing he has now asks" % puck)
+	var wide := Vector2(3.0, -3.0)
+	assert_almost_eq(KeeperPositioning.swing_ahead(wide, -wide.normalized() * 8.0), 0.0, 1e-6,
+			"skating straight at the net: no swing")
+	assert_eq(KeeperPositioning.swing_ahead(wide, Vector2.ZERO), 0.0, "stopped: none")
+
+
 # The lines from a puck `from_m` straight out to both posts, ice to bar: whether
 # every one meets his gear, set in the low ready `depth` out, square to it.
 func _hides_both_posts(from_m: float, depth: float) -> bool:
@@ -622,6 +652,37 @@ func test_a_carrier_is_read_on_no_further_than_he_has_to_go() -> void:
 	assert_eq(KeeperPositioning._short_of_him(puck, by_him, 3.0, at), 3.0, "going wide by him: all of it")
 
 
+# Where a carrier has to get to, across the mouth and toward the goal line,
+# each as far as stopping that much of his motion carries him: one driving
+# straight in has nowhere across to go, one with a sway in his stride only as
+# far as stopping the sway takes, one skating across all of his stopping
+# distance, and none further than stopping outright along his heading; and the
+# puck led round by the angle his body sweeps, past a sharp angle no further
+# round than the wider of the puck and where the body gets to.
+func test_a_carrier_is_read_on_only_as_far_as_each_way_he_cannot_stop() -> void:
+	var stop: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
+	var straight: Vector2 = KeeperPositioning._committed_way(Vector2(0.0, 7.0))
+	assert_almost_eq(straight.x, 0.0, 1e-6, "driving straight in: nowhere across")
+	assert_almost_eq(straight.y, 49.0 / (2.0 * stop), 1e-6, "in: his stopping distance")
+	var sway := Vector2(1.5, 6.0)
+	assert_almost_eq(KeeperPositioning._committed_way(sway).x, 2.25 / (2.0 * stop), 1e-6, "a sway: as far as stopping it")
+	assert_almost_eq(KeeperPositioning._committed_way(Vector2(-8.0, 0.0)).x, -64.0 / (2.0 * stop), 1e-6,
+			"skating across: all of it across")
+	for v: Vector2 in [sway, Vector2(0.0, 7.0), Vector2(-8.0, 0.0), Vector2(-3.0, 4.0), Vector2(5.0, -2.0)]:
+		assert_lte(KeeperPositioning._committed_way(v).length(), KeeperPositioning._committed(v.length()) + 1e-6,
+				"%s: no further than stopping outright along his heading carries him" % v)
+	var body := Vector2(0.3, -3.1)
+	var puck := Vector2(0.8, -2.9)
+	assert_almost_eq(KeeperPositioning._led(puck, body, body * 0.5).distance_to(puck), 0.0, 1e-5,
+			"a body coming straight at the net leads the puck nowhere")
+	var beside := Vector2(1.6, -0.5)
+	var led: Vector2 = KeeperPositioning._led(puck, Vector2(0.0, -3.0), beside)
+	assert_lte(absf(KeeperPositioning._off_out(led)),
+			maxf(absf(KeeperPositioning._off_out(puck)), absf(KeeperPositioning._off_out(beside))) + 1e-6,
+			"past a sharp angle, led no further round than the wider of the puck and where he gets to")
+	assert_lt(led.y, 0.0, "in front of his goal line")
+
+
 # The live brain, down for a carrier of theirs who then carries wide round him
 # toward the post: he stays on his knees, reads the carrier on along his way
 # rather than pushing for where the puck was, and ends back by that post
@@ -724,6 +785,53 @@ func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 		var what: String = "%+.0f" % side
 		assert_gt(side * _motor.x, 0.0, "%s: across to the carrier's side of his net" % what)
 		assert_true(_brain.kept_down or _brain.planted or _motor.rest != R.FEET, "%s: playing him down" % what)
+
+
+# The live brain, going down for a carrier of theirs driving in, who passes
+# across to a stick of theirs at the back door as he does: he is never asked
+# up for it, and his knees take him across toward that stick's side.
+func test_a_pass_across_from_in_tight_is_gone_for_on_his_knees() -> void:
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_motor = KeeperMotor.new()
+		_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+		var what: String = "%+.0f" % side
+		var body := Vector2(0.0, -9.0)
+		var velocity := Vector2(0.0, 6.0)
+		var tick: int = 0
+		while not _brain.kept_down and body.y < -2.0:
+			body += velocity * DT
+			_brain.play.step(DT, body, velocity, false, body, true)
+			if tick % PLANNER_EVERY == 0:
+				_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+			_motor.step(DT)
+			tick += 1
+		assert_true(_brain.kept_down and (_motor.rest == R.DOWN or _motor.drops()), "%s: going down for him as he drives in" % what)
+		var stick := Vector2(side * 1.8, -1.0)
+		var puck: Vector2 = body
+		var passed: Vector2 = (stick - puck).normalized() * KeeperPositioning.PASS_M_S
+		var from_x: float = _motor.x
+		var sticks := PackedVector2Array([stick])
+		while puck.distance_to(stick) > 0.1:
+			puck += passed * DT
+			_brain.play.step(DT, puck, passed)
+			_brain.play.read_pass(sticks)
+			if tick % PLANNER_EVERY == 0:
+				_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+			_motor.step(DT)
+			tick += 1
+			assert_ne(_motor.route.rest, R.FEET, "%s: never asked up for the pass" % what)
+		assert_true(_brain.play.meets or _brain.play.seeks, "%s: the pass read to a stick" % what)
+		assert_gt(side * _motor.route.spot.x, 0.0, "%s: his spot across on the stick's side" % what)
+		for i: int in int(0.6 / DT):
+			_brain.play.step(DT, stick, Vector2.ZERO, false, stick, true)
+			if tick % PLANNER_EVERY == 0:
+				_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+			_motor.step(DT)
+			tick += 1
+			assert_ne(_motor.route.rest, R.FEET, "%s: never asked up with it on the stick" % what)
+		assert_gt(side * (_motor.x - from_x), 0.0, "%s: across toward it on his knees" % what)
 
 
 # The live brain against a carrier of theirs who sells one side and stops
@@ -983,8 +1091,8 @@ func _carry_to_post(side: float) -> Vector2:
 
 
 # In tight beside the post he is down in the butterfly on it: his pad seals the
-# ice inside the post against a puck jammed in, and he is turned toward the
-# carrier no further than a slide back across to the far post still goes.
+# ice inside the post against a puck jammed in, and he is asked to turn toward
+# the carrier no further than a slide back across to the far post still goes.
 func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 	var pose := KeeperPose.new()
 	var skel := KeeperSkeleton.new()
@@ -996,8 +1104,53 @@ func test_a_carrier_in_tight_beside_the_post_is_met_planted_on_it() -> void:
 		_motor.pose(pose)
 		skel.pose(pose)
 		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
-		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: turned no further than a slide" % what)
+		assert_lte(absf(_motor.route.facing), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: asked to turn no further than a slide" % what)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + KeeperRoute.DOWN_FACED_RAD + 1e-4,
+				"%s: turned no further than that and what his trunk makes up" % what)
 		assert_gt(-side * _motor.yaw, 0.0, "%s: turned toward the carrier" % what)
+
+
+# Down for a carrier in front of him who then walks the puck out wide of the
+# post at a sharp angle, never driving at it: the post is his there too, planted
+# on it with the ice inside it sealed, not laid along the puck's line with the
+# post open behind his pad.
+func test_down_for_a_carrier_who_walks_wide_of_the_post_he_plants_on_it() -> void:
+	var pose := KeeperPose.new()
+	var skel := KeeperSkeleton.new()
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.loose = false
+		_brain.play.theirs = true
+		_motor = KeeperMotor.new()
+		_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+		var what: String = "%+.0f" % side
+		var puck := Vector2(0.0, -7.0)
+		var was_down: bool = false
+		var tick: int = 0
+		for leg: Array in [[Vector2(0.0, -2.2), 5.0], [Vector2(1.3 * side, -0.4), 3.0]]:
+			var to: Vector2 = leg[0]
+			var held: float = 0.0
+			while held < 1.5:
+				var v: Vector2 = (to - puck).normalized() * float(leg[1]) if puck != to else Vector2.ZERO
+				puck = puck.move_toward(to, float(leg[1]) * DT)
+				if puck == to:
+					held += DT
+				if tick % PLANNER_EVERY == 0:
+					_brain.decide(puck, v, _motor)
+				_motor.step(DT)
+				tick += 1
+			was_down = was_down or _brain.kept_down
+		assert_true(was_down, "%s: down for him in front first" % what)
+		assert_eq(_brain.zone, Z.SHARP, "%s: the puck at a sharp angle" % what)
+		assert_true(_brain.planted, "%s: planted on the post" % what)
+		assert_eq(_motor.rest, R.DOWN, "%s: down throughout" % what)
+		_motor.pose(pose)
+		skel.pose(pose)
+		_assert_near_post_met(puck, side, Vector2(_motor.x, _motor.z), _motor.yaw, skel, what, JAMMED_M)
+		assert_lte(absf(_motor.route.facing), KeeperSlide.MAX_OFF_LINE_RAD + 1e-4, "%s: asked to turn no further than a slide" % what)
+		assert_lte(absf(_motor.yaw), KeeperSlide.MAX_OFF_LINE_RAD + KeeperRoute.DOWN_FACED_RAD + 1e-4,
+				"%s: turned no further than that and what his trunk makes up" % what)
 
 
 # From the plant, the carrier cuts across the top of the crease to the far
@@ -1130,3 +1283,109 @@ func test_in_tight_he_goes_down_on_the_pucks_line() -> void:
 				"%s: on the puck's line" % what)
 		assert_almost_eq(_forward(_motor.yaw).dot((puck - at).normalized()), 1.0,
 				1.0 - cos(KeeperRoute.DOWN_FACED_RAD), "%s: square to it" % what)
+
+
+# Down with the carrier at a sharp angle further off the post than he plants
+# for: the plan is the same every time it is asked, never the plant one time
+# and his feet the next.
+func test_down_with_a_carrier_wide_beyond_the_plant_his_plan_holds() -> void:
+	for side: float in [1.0, -1.0]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.loose = false
+		_brain.play.theirs = true
+		_motor = KeeperMotor.new()
+		_motor.rest = R.DOWN
+		var off: float = KeeperPositioning.TIGHT_M + 2.0 * KeeperPositioning.MARGIN_M
+		var puck := Vector2(side * (GameRules.NET_HALF_WIDTH + off), -0.6)
+		_brain.decide(puck, Vector2.ZERO, _motor)
+		assert_eq(_brain.zone, Z.SHARP, "%+.0f: the puck at a sharp angle" % side)
+		var first: bool = _brain.planted
+		for i: int in 6:
+			_brain.decide(puck, Vector2.ZERO, _motor)
+			assert_eq(_brain.planted, first, "%+.0f: asked again (%d), the same plan" % [side, i])
+
+
+# The live brain, set on a passer at the left point, who passes at `pace` to the
+# far dot: where he is off that stick's angle and how fast he goes as it is struck.
+func _pass_to_the_far_dot(pace: float, loaded: bool) -> Vector2:
+	_brain = KeeperPositioning.new()
+	_brain.play = KeeperPlayRead.new()
+	_motor = KeeperMotor.new()
+	var puck := Vector2(-6.0, -16.5)
+	var stick := Vector2(GameRules.END_ZONE_FACEOFF_DOT_X, -KeeperPositioning.DOT_LINE_M)
+	var sticks := PackedVector2Array([stick])
+	var wound_up := PackedByteArray([1 if loaded else 0])
+	var at: Vector2 = puck.normalized() * KeeperPositioning.crease_edge(puck.normalized())
+	_motor.x = at.x
+	_motor.z = at.y
+	_motor.yaw = KeeperPositioning.facing(at, puck)
+	_brain.play.eyes = at
+	var tick: int = 0
+	var passed := Vector2.ZERO
+	for i: int in 90:
+		_brain.play.step(DT, puck, passed, false, puck, true)
+		if tick % PLANNER_EVERY == 0:
+			_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+		_motor.step(DT)
+		tick += 1
+	passed = (stick - puck).normalized() * pace
+	for i: int in int(puck.distance_to(stick) / pace / DT):
+		puck += passed * DT
+		_brain.play.step(DT, puck, passed)
+		if tick % PLANNER_EVERY == 0:
+			_brain.play.read_pass(sticks, wound_up)
+			_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+		_motor.step(DT)
+		tick += 1
+	return Vector2(absf(stick.normalized().cross(Vector2(_motor.x, _motor.z))), _motor.moving().length())
+
+
+func test_a_one_timer_he_gets_across_for_is_met_set() -> void:
+	var soft: Vector2 = _pass_to_the_far_dot(12.0, true)
+	assert_lt(soft.x, 0.35, "across for it")
+	assert_lt(soft.y, 0.2, "and set")
+	assert_false(_brain.crossing, "on his feet")
+
+
+func test_a_one_timer_that_beats_him_across_he_slides_for() -> void:
+	var hard: Vector2 = _pass_to_the_far_dot(16.0, true)
+	assert_gt(hard.x, KeeperSave.SQUARE_M, "short of its angle as it is struck")
+	assert_gt(hard.y, 1.0, "still coming")
+	assert_true(_brain.crossing and _motor.drops(), "on his way down across")
+	var x: float = _motor.x
+	for i: int in int(0.3 / DT):
+		if i % PLANNER_EVERY == 0:
+			_brain.decide(Vector2(0.0, -30.0), Vector2.ZERO, _motor)
+		_motor.step(DT)
+	assert_gt(_motor.x, x + 0.2, "carried on across, whatever the puck does now")
+	assert_true(_motor.rest != R.FEET or _motor.down_in_a_save(), "down")
+	_pass_to_the_far_dot(16.0, false)
+	assert_false(_brain.crossing, "no shot loaded: still going across on his feet")
+
+
+# Down in a save he has just let go, his rebound lying loose out front and an
+# opponent `away` metres from it: whether he is asked onto his feet.
+func _gets_up_to_a_rebound(away: float) -> bool:
+	_brain = KeeperPositioning.new()
+	_brain.play = KeeperPlayRead.new()
+	_motor = KeeperMotor.new()
+	_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+	var puck := Vector2(0.0, -3.4)
+	_brain.opponents = PackedVector2Array([puck + Vector2(0.0, -away)])
+	for i: int in 60:
+		_brain.play.step(DT, puck, Vector2.ZERO)
+	_motor.save(KeeperSaveMove.Low.BUTTERFLY, 1.0)
+	while not _motor.save_move.is_set():
+		_motor.step(DT)
+	_motor.end_save()
+	for tick: int in int(0.6 / DT):
+		if tick % PLANNER_EVERY == 0:
+			_brain.decide(puck, Vector2.ZERO, _motor)
+		_motor.step(DT)
+	return _motor.rest == R.FEET or _motor.route.rest == R.FEET
+
+
+func test_a_rebound_an_opponent_is_on_is_waited_on_down() -> void:
+	assert_false(_gets_up_to_a_rebound(3.0), "a man on it before he could be up")
+	assert_true(_gets_up_to_a_rebound(15.0), "nobody near: up")

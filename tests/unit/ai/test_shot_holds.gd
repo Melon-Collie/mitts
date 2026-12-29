@@ -20,30 +20,70 @@ func _blade_s(k: int) -> float:
 	return BladeRoute.length(_h.origin, _h.offset[k], AHEAD) / _h.blade_speed
 
 
-func test_no_hold_is_the_puck_where_the_carry_left_it() -> void:
-	# Carried out front, shifted by the stickhandle: a spot no release is taken
-	# from. Every hold is a listed one, each a pull away.
+# The listed hold in the best-loaded pocket: the first, or the one after the
+# puck where it sits.
+func _pocket(h: AIShotHolds) -> int:
+	for k: int in mini(h.count, 2):
+		if h.offset[k].distance_to(h.pocket_offset()) < AIShotHolds.MIN_OFFSET_M:
+			return k
+	return -1
+
+
+func test_the_puck_where_the_carry_left_it_is_the_first_hold() -> void:
+	# Carried out front, shifted by the stickhandle: the shot from there needs no
+	# pull and carries what the load gives there. Every other hold is a pull away.
 	var carried := Vector2(0.3, -1.3)
 	_h.solve_shot(AHEAD, carried, Vector2.ZERO, AHEAD)
 	assert_eq(_h.origin, carried, "the pulls start where the puck is")
-	assert_gt(_h.count, 0)
-	for k: int in _h.count:
+	assert_true(_h.sits)
+	assert_eq(_h.offset[0], carried)
+	assert_eq(_h.pull_s[0], 0.0)
+	assert_almost_eq(_h.share[0], _h.share_at(carried, AHEAD, AHEAD), 0.0001)
+	assert_gt(_h.count, 1)
+	for k: int in range(1, _h.count):
 		assert_gt(_h.offset[k].distance_to(carried), 0.1, "hold %d" % k)
 		assert_gt(_h.pull_s[k], 0.0, "hold %d costs its pull" % k)
 
 
-func test_the_pocket_comes_first() -> void:
-	_h.solve_shot(AHEAD, RIGHT * 0.9, Vector2.ZERO, AHEAD)
+func test_no_facing_to_load_from_lists_no_hold_where_the_puck_sits() -> void:
+	_h.solve_shot(AHEAD, Vector2(0.3, -1.3), Vector2.ZERO, Vector2.ZERO)
+	assert_false(_h.sits)
+	assert_gt(_h.count, 0)
 	assert_almost_eq(_h.offset[0], _h.pocket_offset(), Vector2.ONE * 0.0001)
-	assert_almost_eq(_h.share[0], _h.pocket_result.power_share, 0.001)
 
 
-func test_a_puck_already_in_a_hold_pulls_there_in_no_time() -> void:
+func test_the_pocket_comes_after_the_puck_where_it_sits() -> void:
+	_h.solve_shot(AHEAD, AHEAD * 0.9, Vector2.ZERO, AHEAD)
+	assert_almost_eq(_h.offset[1], _h.pocket_offset(), Vector2.ONE * 0.0001)
+	assert_almost_eq(_h.share[1], _h.pocket_result.power_share, 0.001)
+
+
+func test_a_puck_already_in_a_hold_is_listed_there_once() -> void:
 	# Skating, so the hips stay on the travel and nothing waits for a turn.
-	_h.solve_shot(AHEAD, RIGHT * 0.9, AHEAD * 6.0, AHEAD)
-	var pocket: Vector2 = _h.offset[0]
+	_h.solve_shot(AHEAD, AHEAD * 0.9, AHEAD * 6.0, AHEAD)
+	var pocket: Vector2 = _h.offset[_pocket(_h)]
 	_h.solve_shot(AHEAD, pocket, AHEAD * 6.0, AHEAD)
-	assert_almost_eq(_h.pull_s[0], 0.0, 0.0001)
+	assert_eq(_pocket(_h), 0, "the puck where it sits is the pocket")
+	for k: int in range(1, _h.count):
+		assert_gt(_h.offset[k].distance_to(pocket), 0.1, "hold %d is another spot" % k)
+
+
+# #1034: the puck loaded beside a rusher's hip with a backchecker's stick coming
+# onto that hip. The shot from where it sits is priced at the keep there, not at
+# a snapshot's out in front that it would have to be carried to.
+func test_a_puck_s_keep_where_it_sits_is_read_there() -> void:
+	var h := AIShotHolds.new()
+	var loaded: Vector2 = RIGHT * 0.9
+	h.solve_shot(AHEAD, loaded, _RUSH, AHEAD)
+	var men: Array[Vector3] = [Vector3(0.9, 0.0, 1.6)]
+	var vels: Array[Vector3] = [Vector3(0.0, 0.0, _RUSH.y)]
+	h.price_keep(Vector3.ZERO, _RUSH, AHEAD, AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S, men, vels,
+			_NO_CAPS)
+	assert_eq(h.offset[0], loaded)
+	assert_lt(h.keep[0], 0.5, "his stick is on the hip")
+	var snap: int = _snap(h)
+	assert_gte(snap, 0)
+	assert_gt(h.keep[snap], h.keep[0], "out in front the body is between them")
 
 
 # The listed hold at the carry's presented reach: the snapshot.
@@ -307,9 +347,11 @@ func test_a_pace_matched_backchecker_reaches_the_pocket_on_his_side_before_the_s
 	var h: AIShotHolds = _keep_on_the_rush(Vector3(0.8, 0.0, 2.5),
 			Vector3(0.0, 0.0, _RUSH.y))
 	var snap: int = _snap(h)
+	var pocket: int = _pocket(h)
 	assert_gte(snap, 0)
-	assert_gt(h.offset[0].x, 0.5, "the pocket is beside the hip on his side")
-	assert_lt(h.keep[0], h.keep[snap], "his momentum keeps him level with the hip")
+	assert_gte(pocket, 0)
+	assert_gt(h.offset[pocket].x, 0.5, "the pocket is beside the hip on his side")
+	assert_lt(h.keep[pocket], h.keep[snap], "his momentum keeps him level with the hip")
 
 
 func test_a_backchecker_left_standing_reaches_neither() -> void:
@@ -323,7 +365,8 @@ func test_the_pocket_keeps_more_with_the_backchecker_on_the_far_side() -> void:
 	var vel := Vector3(0.0, 0.0, _RUSH.y)
 	var near: AIShotHolds = _keep_on_the_rush(Vector3(0.8, 0.0, 2.5), vel)
 	var far: AIShotHolds = _keep_on_the_rush(Vector3(-0.8, 0.0, 2.5), vel)
-	assert_gt(far.keep[0], near.keep[0], "the forehand pocket sits further off him")
+	assert_gt(far.keep[_pocket(far)], near.keep[_pocket(near)],
+			"the forehand pocket sits further off him")
 
 
 # Fast hands and no charge keep the press inside a man's reaction, so neither

@@ -87,6 +87,28 @@ static func _block_at(fx: float, fz: float, dirx: float, dirz: float,
 	return clampf(0.5 + (window - t_arrive) / (2.0 * err), 0.0, 1.0)
 
 
+# Whether his body, at (px, pz) skating (vx, vz) at the release, can be within
+# `hold` of the lane point (lx, lz) when the puck gets there at `t_puck`: skated
+# to from his read on the arrival clock block uses. What a stick put on the lane
+# needs of the body holding it (AIPuckLane._blade_block).
+static func holds(lx: float, lz: float, t_puck: float, px: float, pz: float,
+		vx: float, vz: float, hold: float, vmax: float, accel: float,
+		read_delay: float) -> bool:
+	# Before his read he is where his momentum has him, no nearer.
+	var lead: float = minf(t_puck, read_delay)
+	var from := Vector3(px + vx * lead, 0.0, pz + vz * lead)
+	var ox: float = from.x - lx
+	var oz: float = from.z - lz
+	var off: float = sqrt(ox * ox + oz * oz)
+	if off <= hold:
+		return true
+	if t_puck <= read_delay:
+		return false
+	return AIArrival.time_to_arrive(from,
+			Vector3(lx + ox / off * hold, 0.0, lz + oz / off * hold),
+			Vector3(vx, 0.0, vz), vmax, accel) <= t_puck - read_delay
+
+
 # A skater's reach for the accurate lane read: his blade span and the outward
 # buffer, the same "within a blade" the loose-puck chase plays a puck at.
 static func defender_reach(caps: AISkaterCaps) -> float:

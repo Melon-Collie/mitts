@@ -237,7 +237,7 @@ func test_round_the_net() -> void:
 func test_into_the_goalies_reach() -> void:
 	for carry: bool in [false, true]:
 		var sc := Scenario.new()
-		sc.start = Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z - 3.0)
+		sc.start = Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z - 2.7)
 		sc.move = Vector2(0.0, 0.6)
 		sc.carry = carry
 		sc.goalies = _keeper_boxes(Vector3(0.6, 0.0, GameRules.GOAL_LINE_Z - 1.2), PI + 0.3, true)
@@ -245,7 +245,11 @@ func test_into_the_goalies_reach() -> void:
 		var ref: Dictionary = _assert_parity(sc, "goalies, carrying %s" % carry)
 		if not ref.is_empty():
 			assert_gt(ref["goalie_hits"], 0, "the blade met the goalie, carrying %s" % carry)
-			assert_eq((ref["releases"] as PackedVector3Array).size(), 0, "he stripped nothing")
+			var releases: int = (ref["releases"] as PackedVector3Array).size()
+			if carry:
+				assert_gt(releases, 0, "a puck pressed into his gear comes off the blade")
+			else:
+				assert_eq(releases, 0, "with no puck there is nothing to release")
 
 
 # The keeper's save boxes standing ready or down in the butterfly, at `at`

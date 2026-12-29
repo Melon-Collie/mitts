@@ -75,6 +75,23 @@ func test_a_planned_point_comes_due_before_the_next_re_plan_would_pass_it() -> v
 			"the next re-plan still comes before it")
 
 
+func test_a_planned_point_comes_due_sooner_by_the_pull_to_its_hold() -> void:
+	# The shot on arrival is priced with the puck pulled to its hold on the way
+	# (AICarrierArrivalShot.value). The pull starts at the commit, so the commit
+	# leads the point by it: latched a re-eval ahead only, the press waits on the
+	# load past the point, and a breakaway's release is carried in on the keeper.
+	var period_m: float = 9.0 * 9.0 * TICK
+	var pull_s: float = 0.2
+	var c := _planning(4.0, 0.8, 9)
+	c._shoot_now_pull_s = pull_s
+	assert_eq(c._plan_release(_ctx(4.0 + 0.9 * (period_m + 9.0 * pull_s), 9.0)), 1,
+			"within a re-eval's skate and the pull's of it: due")
+	var far := _planning(4.0, 0.8, 9)
+	far._shoot_now_pull_s = pull_s
+	assert_eq(far._plan_release(_ctx(4.0 + 1.5 * period_m + 9.0 * pull_s, 9.0)), 0,
+			"the next re-plan still leaves the pull its time")
+
+
 func test_a_point_he_has_passed_is_dropped() -> void:
 	var c := _planning(5.0, 0.8, 9)
 	c._plan_release(_ctx(8.0, 9.0))
@@ -107,3 +124,30 @@ func test_the_path_best_sits_at_the_peak_between_its_reads() -> void:
 	even.best_pos = Vector3(0.0, 0.0, 10.0)
 	even._refine(0.5, 0.8, Vector3(0.0, 0.0, 15.0), 1.0, 1.5, 0.8, Vector3(0.0, 0.0, 5.0))
 	assert_almost_eq(even.best_t, 1.0, 0.0001, "even neighbours keep the read")
+
+
+
+# ── What the shot competes at under a plan ────────────────────────────────────
+
+func test_a_due_plan_fires_the_shot_at_the_carrys_worth() -> void:
+	assert_eq(AIRoleCarrier.planned_shot_score(1, 0.2, 0.45, 1.15, 0.0), 0.45)
+
+
+func test_a_due_plan_does_not_lift_a_shot_over_the_giveaway_bar() -> void:
+	var under: float = AIRoleCarrier.SHOT_MIN_VALUE * 0.6
+	assert_eq(AIRoleCarrier.planned_shot_score(1, under, 0.45, 1.15, 0.0), under,
+			"the plan says when the shot goes, not that a giveaway is worth taking")
+
+
+func test_settle_doubt_raises_the_bar_a_due_plan_is_held_to() -> void:
+	var over: float = AIRoleCarrier.SHOT_MIN_VALUE * 1.5
+	assert_eq(AIRoleCarrier.planned_shot_score(1, over, 0.45, 1.15, 0.5), over)
+
+
+func test_a_plan_still_ahead_holds_the_shot_unless_it_beats_the_carry() -> void:
+	assert_eq(AIRoleCarrier.planned_shot_score(0, 0.5, 0.45, 1.15, 0.0), -INF)
+	assert_eq(AIRoleCarrier.planned_shot_score(0, 0.6, 0.45, 1.15, 0.0), 0.6)
+
+
+func test_no_plan_leaves_the_shot_as_read() -> void:
+	assert_eq(AIRoleCarrier.planned_shot_score(-1, 0.3, 0.45, 1.15, 0.0), 0.3)

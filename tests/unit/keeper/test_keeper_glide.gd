@@ -7,6 +7,8 @@ extends GutTest
 # turns back on him is followed every tick unbroken, his gear out of the ice.
 
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
+# Where a move in any direction starts: out in the crease, clear of the posts.
+const OUT_Z: float = -1.5
 const PAD_GIVE_M: float = 0.025
 const HARD_GIVE_M: float = 0.005
 const MAX_BONE_STEP_M: float = 12.0 * DT  # nothing on him moves 12 m/s
@@ -102,6 +104,37 @@ func test_a_still_spot_is_glided_to_and_stopped_on_in_time() -> void:
 	_checked("a still spot")
 
 
+# Whichever way the spot lies and however far, the stroke takes him up to the
+# speed it is for and he glides on at it: one that followed the closing gap
+# back down would bring him in late.
+func test_a_stroke_glides_on_at_the_speed_it_reached() -> void:
+	for degrees: float in [0.0, 25.0, 45.0, 70.0, 90.0, -45.0, 135.0, 180.0]:
+		for d: float in [0.15, 0.3, 0.5, 0.65, 0.8, 0.95]:
+			_motor = KeeperMotor.new()
+			_motor.z = OUT_Z
+			var spot: Vector2 = Vector2(0.0, OUT_Z) + Vector2.RIGHT.rotated(deg_to_rad(degrees)) * d
+			_motor.go_to(spot, 0.0)
+			var planned: float = _motor.time_to_goal()
+			var what: String = "%.2f m at %.0f deg" % [d, degrees]
+			var t: float = 0.0
+			var top: float = 0.0
+			var slowed_at: float = -1.0
+			while not _motor.is_idle() and t < 3.0:
+				_motor.step(DT)
+				t += DT
+				var speed: float = _motor.glide.velocity.length()
+				# The stroke's last tick may carry him a tick's push past what the
+				# gap, a tick shorter by then, is for.
+				if slowed_at < 0.0 and speed < top - _motor.glide.accel * DT:
+					slowed_at = Vector2(_motor.x, _motor.z).distance_to(spot)
+				top = maxf(top, speed)
+			# From `top`, the edge stop starts a tick's travel before the spot it
+			# stops on.
+			var stop_m: float = top * top / (2.0 * _motor.glide.accel * GameRules.GOALIE_EDGE_STOP_DECEL_RATIO)
+			assert_lt(slowed_at, stop_m + 2.0 * top * DT, "%s: no slower until the stop" % what)
+			assert_almost_eq(t, planned, 1.5 * DT, "%s: in the time planned" % what)
+
+
 func test_a_spot_that_turns_back_on_him_is_followed_unbroken() -> void:
 	var spot := Vector2(0.0, -1.0)
 	var v := Vector2(2.4, 0.4)
@@ -144,3 +177,21 @@ func test_in_depth_he_skates_no_faster_than_his_c_cuts() -> void:
 	assert_almost_eq(t, KeeperFootwork.push_time(0.9, cap, _motor.footwork.accel), 3.0 * DT,
 			"in the glide's time at the C-cuts' speed")
 	_checked("in depth")
+
+
+# Out of his net to play the puck he strides forward at his stride's speed, no
+# faster than the T-push across, and stops on his spot.
+func test_striding_he_skates_the_way_he_faces_and_stops_there() -> void:
+	var to := Vector2(0.0, -8.0)
+	var top: float = 0.0
+	var t: float = 0.0
+	while t < 3.0:
+		_motor.go_to(to, 0.0, KeeperRoute.Rest.FEET, Vector2.ZERO, true, true)
+		_motor.step(DT)
+		top = maxf(top, _motor.moving().length())
+		assert_gt(_motor.z, to.y - 0.05, "never by it")
+		t += DT
+		if _motor.moving().length() < 0.05 and Vector2(_motor.x, _motor.z).distance_to(to) < 0.05:
+			break
+	assert_almost_eq(top, KeeperGlide.STRIDE_M_S, 0.1, "his stride's top speed")
+	assert_almost_eq(t, KeeperTrip.stride_s(7.0, _motor), 0.25, "in the time his trip is priced at")

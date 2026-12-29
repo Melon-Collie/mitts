@@ -43,9 +43,12 @@ var shoulder: Vector3
 var bottom_shoulder: Vector3
 var carry_fold: float
 var carry_reach_fold: float
+var behind_reach: float
+var behind_reach_band: float
 var hold_fold: float
 var ready_fold: float
 var hold_cfg: StickHoldRules.Config
+var fist_radius: float
 var posture_full_speed: float
 var posture_forward_max_deg: float
 var posture_back_max_deg: float
@@ -106,15 +109,18 @@ static func capture(skater: Skater, ctrl: SkaterController) -> RefCounted:
 	rig.hold_fold = deg_to_rad(ctrl.hold_fold_deg)
 	rig.ready_fold = deg_to_rad(ctrl.ready_fold_deg)
 	rig.hold_cfg = ik._hold_config()
+	rig.fist_radius = skater.hand_sphere_radius
 	rig.posture_full_speed = ctrl.gait_full_speed * ctrl._skating.leg_scale
 	rig.posture_forward_max_deg = ctrl.velocity_lean_forward_max_deg
-	rig.posture_back_max_deg = ctrl.velocity_lean_back_max_deg
+	rig.posture_back_max_deg = ctrl.velocity_lean_backward_max_deg
 	rig.posture_speed = ctrl.velocity_lean_speed
 	rig.ub_offset = skater.upper_body.position
 	rig.blade_y = ctrl.blade_height - (GameRules.FACEOFF_SPAWN_HEIGHT + skater.upper_body.position.y)
 	rig.blade_half = skater.blade_length * 0.5
 	rig.carry_offset = skater.carry_blade_offset
 	rig.reach_min = ctrl.carry_reach_min_m
+	rig.behind_reach = ctrl.behind_reach_m
+	rig.behind_reach_band = ctrl.behind_reach_band_m
 	rig.marker_y = skater.shoulder.position.y
 	rig.hand_rest_y = ctrl.hand_rest_y
 	rig.hand_y_max = ctrl.hand_y_max
@@ -263,13 +269,15 @@ func resolve(arm: Arm, ub: Transform3D, body: Basis, pos: Vector3, cursor: Vecto
 		carrying: bool, purpose: float, side: float, carry_factor: float) -> Vector3:
 	var mouse := Vector3(cursor.x, 0.0, cursor.z)
 	# SkaterIKCoordinator._held_out: a carrier's floor moved out with the skating
-	# fold (carry_reach_floor).
+	# fold (carry_reach_floor), and a cursor behind him out at the stick's span.
+	var rel: Vector3 = body.inverse() * (mouse - pos)
+	var held_out := Vector2(rel.x, rel.z)
 	if carrying:
-		var rel: Vector3 = body.inverse() * (mouse - pos)
-		var held_out: Vector2 = CarryPostureRules.held_out(Vector2(rel.x, rel.z),
+		held_out = CarryPostureRules.held_out(held_out,
 				reach_min + carry_reach_fold * clampf(
 						-arm.posture / deg_to_rad(posture_forward_max_deg), 0.0, 1.0))
-		mouse = pos + body * Vector3(held_out.x, 0.0, held_out.y)
+	held_out = CarryPostureRules.reached_out_behind(held_out, behind_reach, behind_reach_band)
+	mouse = pos + body * Vector3(held_out.x, 0.0, held_out.y)
 	var shoulder_world: Vector3 = ub * shoulder
 	shoulder_world.y = 0.0
 	if (mouse - shoulder_world).length() < 0.01:
@@ -327,17 +335,28 @@ func _held_hand(arm: Arm, reach_hand: Vector3, blade_local: Vector3, fold: float
 		if stick.length() > 0.0001:
 			free = blade + stick * (length / stick.length())
 	if puck_grip <= 0.0:
-		return tilt.transposed() * free
+		return tilt.transposed() * _ahead_of_trunk(arm, tilt, free, blade)
 	var sh: Vector3 = tilt * _shoulder_of(arm, shoulder, fold)
 	var held: Vector3 = StickHoldRules.top_hand(sh, blade, length, signf(shoulder.x), hold_cfg)
 	held = StickHoldRules.reaching(held, reached, blade, sh,
 			length + bottom_reach * SkaterIKCoordinator._HOLD_REACHING_OF_ARM.x,
 			length + bottom_reach * SkaterIKCoordinator._HOLD_REACHING_OF_ARM.y)
+	held = StickHoldRules.crowded(held, reached, blade, sh,
+			SkaterIKCoordinator._HOLD_CROWDED_M.x, SkaterIKCoordinator._HOLD_CROWDED_M.y)
 	held = StickHoldRules.within_reach(held, blade, sh, bottom_reach,
 			SkaterIKCoordinator._HOLD_REACH_BAND)
 	if puck_grip < 1.0:
 		held = blade + ((free - blade) / length).slerp((held - blade) / length, puck_grip) * length
-	return tilt.transposed() * held
+	return tilt.transposed() * _ahead_of_trunk(arm, tilt, held, blade)
+
+
+# SkaterIKCoordinator._ahead_of_trunk.
+func _ahead_of_trunk(arm: Arm, tilt: Basis, hand: Vector3, blade: Vector3) -> Vector3:
+	var top: Vector3 = tilt * _shoulder_of(arm, shoulder, 0.0)
+	var wide: float = absf(shoulder.x)
+	return StickHoldRules.ahead_of_trunk(hand, blade, Vector3(0.0, top.y, top.z),
+			Vector2(wide * SkaterIKCoordinator._TRUNK_OF_SHOULDER.x,
+			wide * SkaterIKCoordinator._TRUNK_OF_SHOULDER.y + fist_radius), signf(shoulder.x))
 
 
 # SkaterIKCoordinator._settled_fold, off the blade marker (the heel).

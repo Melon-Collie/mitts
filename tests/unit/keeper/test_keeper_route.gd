@@ -15,8 +15,9 @@ const MAX_BONE_STEP_M: float = 12.0 * DT  # nothing on him moves 12 m/s
 const GOAL_LINE_Z: float = 0.35
 # The planned time against the time taken. The route prices each move in the
 # whole ticks the motor makes it in; a footwork phase change that falls inside a
-# tick, and a slide's turn as it loads, still land a tick or so either side.
-const PLAN_TOLERANCE_S: float = 4.0 * DT
+# tick, and a slide's turn as it loads, still land a tick either side, and a
+# way strings several moves together.
+const PLAN_TOLERANCE_S: float = 2.5 * DT
 const B := KeeperSkeleton.Bone
 const R := KeeperRoute.Rest
 const DO := KeeperRoute.Do
@@ -102,14 +103,19 @@ func _run_checked(what: String, limit: float = 6.0) -> float:
 func test_from_every_rest_to_every_goal_he_gets_there_in_the_time_planned() -> void:
 	var starts: Array = [
 		[R.FEET, Vector2(0.0, -0.6), 0.0], [R.FEET, Vector2(0.5, -0.3), 0.4],
-		[R.DOWN, Vector2(-0.3, -0.5), 0.0], [R.POST, Vector2(1.0, 0.0), 0.0],
+		[R.DOWN, Vector2(-0.3, -0.5), 0.0], [R.DOWN, Vector2(0.6, -0.9), 0.0],
+		[R.POST, Vector2(1.0, 0.0), 0.0], [R.POST, Vector2(-1.0, 0.0), 0.0],
 	]
-	# On his feet across, forward, steeper than a diagonal and a short step;
-	# down across, near and turned; sealed on either post.
+	# On his feet across, forward, steeper than a diagonal, a short step, a
+	# shorter one off his line and a far one with a turn his trunk leads; down
+	# across, near, turned, a step off his line and far and turned; sealed on
+	# either post.
 	var goals: Array = [
 		[R.FEET, Vector2(-0.8, -0.5), -0.3], [R.FEET, Vector2(0.0, -1.2), 0.0],
 		[R.FEET, Vector2(0.4, -1.3), 0.0], [R.FEET, Vector2(0.15, -0.6), 0.0],
+		[R.FEET, Vector2(-0.05, -0.62), 0.0], [R.FEET, Vector2(1.6, -0.9), 0.5],
 		[R.DOWN, Vector2(0.9, -0.4), 0.0], [R.DOWN, Vector2(-0.2, -0.6), 0.0], [R.DOWN, Vector2(0.3, -0.7), -0.5],
+		[R.DOWN, Vector2(0.05, -0.55), 0.0], [R.DOWN, Vector2(-0.9, -1.0), 0.6],
 		[R.POST, Vector2(1.0, 0.0), 0.0], [R.POST, Vector2(-1.0, 0.0), 0.0],
 	]
 	for start: Array in starts:
@@ -169,6 +175,43 @@ func test_he_turns_on_the_way_or_before_his_feet_move() -> void:
 	_motor.time_to_goal()
 	assert_eq(_motor.route.first, DO.FACE, "a turn beyond it")
 	assert_eq(_motor.route.first_side, beyond)
+
+
+# A spot down one move away, turned within his trunk's lead: his trunk turns
+# on the way and his skates catch up as he sets, with no pivot of its own and
+# no rotation on his knees. Turned further, his trunk stays square on the way.
+func test_his_trunk_leads_toward_a_spot_down() -> void:
+	var spot := Vector2(0.9, -1.1)
+	var within: float = KeeperMotor.LEAD_MAX_RAD * 0.8
+	for turn: float in [within, -within, KeeperMotor.LEAD_MAX_RAD * 1.5]:
+		_place(R.FEET, Vector2(0.0, -1.0), 0.0)
+		_motor.go_to(spot, turn, R.DOWN)
+		var led: bool = absf(turn) <= KeeperMotor.LEAD_MAX_RAD
+		var what: String = "turned %.2f" % turn
+		var planned: float = _motor.time_to_goal()
+		var most: float = 0.0
+		var pivots: int = 0
+		var rotates: int = 0
+		var t: float = 0.0
+		while not _motor.is_idle() and t < 6.0:
+			var pushing: bool = _motor._mover == KeeperMotor.Mover.FOOTWORK \
+					and _motor.footwork.phase != KeeperFootwork.Phase.SET
+			_motor.step(DT)
+			t += DT
+			if pushing:
+				most = maxf(most, absf(_motor.lead))
+			pivots += int(_motor._mover == KeeperMotor.Mover.PIVOT)
+			rotates += int(_motor.slide.turns())
+		assert_eq(_motor.rest, R.DOWN, "%s: down" % what)
+		assert_almost_eq(Vector2(_motor.x, _motor.z), spot, Vector2.ONE * KeeperRoute.THERE_M, "%s: there" % what)
+		assert_almost_eq(_motor.yaw, turn, KeeperRoute.DOWN_FACED_RAD, "%s: facing" % what)
+		assert_almost_eq(t, planned, PLAN_TOLERANCE_S, "%s: in the time planned" % what)
+		if led:
+			assert_almost_eq(most, absf(turn), 1e-4, "%s: his trunk turned to it on the way" % what)
+			assert_eq(pivots + rotates, 0, "%s: no turn of its own" % what)
+		else:
+			assert_eq(most, 0.0, "%s: square on the way" % what)
+			assert_gt(pivots + rotates, 0, "%s: turned by a move of its own" % what)
 
 
 func test_down_he_recovers_toward_a_spot_on_his_feet_and_rises_under_one_on_him() -> void:
@@ -316,15 +359,16 @@ func test_a_facing_moved_mid_pivot_is_turned_on_to() -> void:
 # The last order wins: a move asked for drops the goal; a goal drops the moves
 # still waiting.
 func test_the_last_order_wins() -> void:
-	_motor.go_to(Vector2(1.0, 0.0), 0.0)
-	_motor.push_to(Vector2(-0.5, 0.0))
+	_place(R.FEET, Vector2(0.0, -1.0), 0.0)
+	_motor.go_to(Vector2(1.0, -1.0), 0.0)
+	_motor.push_to(Vector2(-0.5, -1.0))
 	_run_checked("asked after the goal")
 	assert_almost_eq(_motor.x, -0.5, 1e-4)
-	_motor.push_to(Vector2(0.5, 0.0))
-	_motor.c_cut_to(Vector2(0.5, -0.5))
-	_motor.go_to(Vector2(-0.8, 0.0), 0.0)
+	_motor.push_to(Vector2(0.5, -1.0))
+	_motor.c_cut_to(Vector2(0.5, -1.5))
+	_motor.go_to(Vector2(-0.8, -1.0), 0.0)
 	_run_checked("a goal after the asks")
-	assert_almost_eq(Vector2(_motor.x, _motor.z), Vector2(-0.8, 0.0), Vector2.ONE * 1e-4)
+	assert_almost_eq(Vector2(_motor.x, _motor.z), Vector2(-0.8, -1.0), Vector2.ONE * 1e-4)
 
 
 # Down, a spot within his knees' reach he scoots to, whichever way it lies,
@@ -338,8 +382,8 @@ func test_down_he_scoots_to_a_near_spot_and_slides_turned_to_one_behind() -> voi
 		var what: String = "to %s" % near
 		var planned: float = _motor.time_to_goal()
 		assert_eq(_motor.route.first, DO.KNEE_SHUFFLE, "%s: on his knees" % what)
-		assert_almost_eq(planned, near.distance_to(Vector2(0.0, -1.0)) / KeeperSlide.KNEE_SHUFFLE_M_S, 2.0 * DT,
-				"%s: at his knees' pace" % what)
+		var scooted: float = near.distance_to(Vector2(0.0, -1.0)) - KeeperRoute.THERE_M
+		assert_almost_eq(planned, scooted / KeeperSlide.KNEE_SHUFFLE_M_S, 2.0 * DT, "%s: at his knees' pace" % what)
 		var took: float = _run_checked(what)
 		assert_almost_eq(took, planned, PLAN_TOLERANCE_S, "%s: in the time planned" % what)
 		assert_eq(_motor.rest, R.DOWN, "%s: down throughout" % what)

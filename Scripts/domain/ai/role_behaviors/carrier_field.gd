@@ -36,13 +36,11 @@ const OZ_RECEIVE_LINE_BUFFER_M: float = GameRules.DEFAULT_BLADE_LENGTH_M \
 # Haircut on the pass-OPTION value a carry candidate inherits (see
 # pass_option_from): the option is a coarse read — receiver valued at his
 # CURRENT spot, lane judged against CURRENT defenders — and it still has to
-# survive until the carrier arrives and releases. Tactical haircut; the grounded
-# terms are inside the option itself.
+# survive until the carrier arrives and releases.
 const PASS_OPTION_DISCOUNT: float = 0.8
 # Minimum forward distance (m) the PUCK must sit in front of the goal-line plane
 # for a direct shot to be scored at all — on/behind the line the mouth faces
-# away and the only play is a wrap/walk-out carry. Feel gate; a walk-out shooter
-# is well past this by release.
+# away and the only play is a wrap/walk-out carry. Feel gate.
 const SHOT_MIN_FORWARD_OF_LINE_M: float = 0.3
 
 # Opponents, index-matched: positions, velocities, AISkaterCaps (entries may be
@@ -74,6 +72,8 @@ var mates_now: Array[Vector3] = []
 var mates_release: Array[Vector3] = []
 var mate_vels: Array[Vector3] = []
 var mate_caps: Array[AISkaterCaps] = []
+# Our side, the carrier with it, as their keeper has them in his net's frame.
+var rushers := KeeperTrip.Bodies.new()
 # Teammate ETAs to the counter point (5v5), candidate-invariant across a phase,
 # and the counter-threat memo by covering-body count, -1-seeded with them.
 var exposure_mate_etas: Array[float] = []
@@ -101,6 +101,9 @@ var holds := AIShotHolds.new()
 # Where the last receiver_drive_in_value drive was stopped or arrived: the spot
 # its value was priced at, read back right after the call.
 var drive_in_reached: Vector3 = Vector3.INF
+# Where that drive lets its shot go: the point its value was read at, of its end
+# and the rows it crosses. INF for a drive that is stopped or has no room.
+var drive_in_release: Vector3 = Vector3.INF
 # Projection scratch for receiver_drive_in_value: opponents at the start of the
 # drive, and at its end.
 # The way the carrier attacks along z, and where he is along it (fill).
@@ -111,6 +114,10 @@ var _drive_buf: Array[Vector3] = []
 # What possession of a spot is worth to us (against the opponents) and to them
 # (against our defenders), priced by fill().
 var _ours := AIPossessionValue.new()
+# fill()'s: whether we have more skaters on the ice, and the goal we attack.
+var _man_up: bool = false
+var _concede_weight: float = 1.0
+var _attacking_goal: Vector3 = Vector3.ZERO
 var _theirs := AIPossessionValue.new()
 # The keeper's sightline test a screen is read by, at the league's eye height.
 var screen_cfg := GoalieScreenRules.ScreenConfig.new()
@@ -145,8 +152,7 @@ func fill(ctx: RoleContext) -> void:
 			opponent_caps.append(ctx.caps_by_peer.get(peer_id))
 			opponents_release.append(AITrajectory.predict_at(
 					s.position, s.velocity, AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S))
-			opponent_blades_release.append(
-					Vector3(s.blade_contact_world.x, 0.0, s.blade_contact_world.z))
+			opponent_blades_release.append(AIBotMechanics.blade_on_ice(s))
 		else:
 			our_defenders.append(s.position)
 			our_defender_caps.append(ctx.caps_by_peer.get(peer_id))
@@ -157,6 +163,7 @@ func fill(ctx: RoleContext) -> void:
 						s.position, s.velocity, AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S))
 				mate_vels.append(s.velocity)
 				mate_caps.append(ctx.caps_by_peer.get(peer_id))
+	rushers.fill_attack(ctx.attacking_goal_pos, ctx.self_pos, ctx.self_velocity, mates_now, mate_vels)
 	screens_release.assign(opponents_release)
 	screens_release.append_array(our_defenders)
 	if ctx.team_size >= 5:
@@ -171,8 +178,12 @@ func fill(ctx: RoleContext) -> void:
 			if opp_keeper != null else AIShotOdds.Stance.UPRIGHT
 	# In the zone the carrier reads our possession only of spots in it.
 	_ours.fill(ctx.attacking_goal_pos, opponents, opponent_vels, opponent_caps,
-			AIActionScoring.in_offensive_zone(ctx.self_pos, ctx.attacking_goal_pos))
+			AIActionScoring.in_offensive_zone(ctx.self_pos, ctx.attacking_goal_pos),
+			ctx.man_up)
 	_ours.read_from_puck(ctx.self_pos.z)
+	_man_up = ctx.man_up
+	_concede_weight = ctx.concede_weight
+	_attacking_goal = ctx.attacking_goal_pos
 	_theirs.fill(ctx.defending_goal_pos, our_defenders, our_defender_vels, our_defender_caps)
 
 
@@ -263,20 +274,23 @@ func _backing_off_ahead(pos: Vector3, vel: Vector3) -> bool:
 
 
 # The cost of losing the puck at `loss_point` with probability `loss_prob`: the
-# opponent's possession there (AIPossessionValue), in the odds the carrier's
-# gains are priced in. Their man there `arrive_s` from now, against our side
-# carried on to then; `rival` (finite), a man of ours standing there then, on
-# top of them, at his caps.
+# opponent's possession there (AIPossessionValue) plus AIPossessionFloor.man_up_loss
+# a man up, in the odds the carrier's gains are priced in, at what a goal against
+# costs us now (RoleContext.concede_weight). Their man there `arrive_s` from now,
+# against our side carried on to then; `rival` (finite), a man of ours standing
+# there then, on top of them, at his caps.
 func turnover_cost(loss_point: Vector3, loss_prob: float, arrive_s: float = 0.0,
 		rival: Vector3 = Vector3.INF, rival_caps: AISkaterCaps = null) -> float:
 	if not loss_point.is_finite() or loss_prob <= 0.0:
 		return 0.0
-	if not rival.is_finite():
-		return loss_prob * _theirs.at(loss_point, arrive_s)
-	_theirs.push_defender(rival, Vector3.ZERO, rival_caps)
+	if rival.is_finite():
+		_theirs.push_defender(rival, Vector3.ZERO, rival_caps)
 	var v: float = _theirs.at(loss_point, arrive_s)
-	_theirs.pop_defender()
-	return loss_prob * v
+	if rival.is_finite():
+		_theirs.pop_defender()
+	if _man_up:
+		v += AIPossessionFloor.man_up_loss(loss_point, _attacking_goal)
+	return _concede_weight * loss_prob * v
 
 
 # The most `gain × keep − the turnover the rest costs` can be worth when its gain
@@ -301,7 +315,7 @@ func counter_exposure_cost(ctx: RoleContext, loss_point: Vector3,
 		return 0.0
 	var appetite: float = EXPOSURE_APPETITE_DEFENSE if ctx.self_is_defense \
 			else EXPOSURE_APPETITE_FORWARD
-	return appetite * AIActionScoring.counter_rush_cost(
+	return _concede_weight * appetite * AIActionScoring.counter_rush_cost(
 			loss_point, loss_prob, ctx.defending_goal_pos, our_goalie,
 			our_defenders,
 			recover_from, ctx.self_max_speed,
@@ -417,8 +431,7 @@ static func goalie_unsettled_at(ctx: RoleContext, release_time_s: float,
 static func shot_reads(ctx: RoleContext, from_pos: Vector3, release: Vector3) -> bool:
 	return AIActionScoring.in_offensive_zone(from_pos, ctx.attacking_goal_pos) \
 			or AIActionScoring.in_offensive_zone(release, ctx.attacking_goal_pos) \
-			or goalie_now(ctx).distance_to(ctx.attacking_goal_pos) \
-					>= AIActionScoring.THREAT_GOALIE_HOME_M
+			or not AIGoalieModel.is_home(goalie_now(ctx), ctx.attacking_goal_pos)
 
 
 # The hold a carry candidate's shot on arrival is taken from (AIShotHolds
@@ -526,7 +539,7 @@ func _shot_is_dead_from_here(ctx: RoleContext, pos: Vector3, from_pos: Vector3,
 	return keeper_vel_x == 0.0 \
 			and not AIActionScoring.in_offensive_zone(pos, ctx.attacking_goal_pos) \
 			and not AIActionScoring.in_offensive_zone(from_pos, ctx.attacking_goal_pos) \
-			and keeper.distance_to(ctx.attacking_goal_pos) < AIActionScoring.THREAT_GOALIE_HOME_M
+			and AIGoalieModel.is_home(keeper, ctx.attacking_goal_pos)
 
 
 # What the puck at `pos`, outside the attacking zone, is worth past the end of
@@ -602,6 +615,7 @@ func receiver_drive_in_value(ctx: RoleContext, receiver_spot: Vector3,
 		receiver_vel: Vector3 = Vector3.ZERO, from_pos: Vector3 = Vector3.INF,
 		start_s: float = 0.0, own_hands: bool = false) -> float:
 	drive_in_reached = Vector3.INF
+	drive_in_release = Vector3.INF
 	# A delayed offside is up: driving in from outside the zone is not on.
 	if ctx.zone_entry_blocked \
 			and not AIActionScoring.in_offensive_zone(receiver_spot, ctx.attacking_goal_pos):
@@ -702,13 +716,21 @@ func receiver_drive_in_value(ctx: RoleContext, receiver_spot: Vector3,
 			release = at_row
 			release_t = row_t
 			before = Vector3.INF
+	var let_go: Vector3 = reached
 	if release.is_finite():
-		advanced = maxf(advanced, _drive_shot_at(ctx, receiver_spot, receiver_vel, release,
-				release_t, start_s, regime_from))
+		var at_release: float = _drive_shot_at(ctx, receiver_spot, receiver_vel, release,
+				release_t, start_s, regime_from)
+		if at_release > advanced:
+			advanced = at_release
+			let_go = release
 	if before.is_finite():
-		advanced = maxf(advanced, _drive_shot_at(ctx, receiver_spot, receiver_vel, before,
-				before_t, start_s, regime_from))
+		var at_before: float = _drive_shot_at(ctx, receiver_spot, receiver_vel, before,
+				before_t, start_s, regime_from)
+		if at_before > advanced:
+			advanced = at_before
+			let_go = before
 	drive_in_reached = reached
+	drive_in_release = let_go
 	return advanced * keep - _drive_loss_cost(ctx, reached, 1.0 - keep, own_hands)
 
 

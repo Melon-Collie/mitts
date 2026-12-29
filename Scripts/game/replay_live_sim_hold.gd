@@ -16,6 +16,9 @@ var _saved_goalie_processing: Array[bool] = []
 # Every actor the replay poses, beside the interpolation mode it had.
 var _posed: Array[Node3D] = []
 var _saved_interpolation: Array[Node.PhysicsInterpolationMode] = []
+# Each skater's live ghost state; a clip repaints him as it recorded him.
+var _skaters: Array[Skater] = []
+var _saved_ghost: Array[bool] = []
 
 
 # The hold flag parks the analytic loose-puck sim; the goalies stop ticking so
@@ -39,6 +42,8 @@ func grab(puck: Puck, goalie_controllers: Array[GoalieController],
 		_draw_as_posed(gc.goalie)
 	for skater: Skater in skaters:
 		_draw_as_posed(skater)
+		_skaters.append(skater)
+		_saved_ghost.append(skater.is_ghost)
 
 
 # Dropping the puck hold is all the drive needs to resume — the game transitions
@@ -56,12 +61,17 @@ func release() -> void:
 			node.physics_interpolation_mode = _saved_interpolation[i]
 			# Its last tick pose predates the replay.
 			node.reset_physics_interpolation()
-			# The clip drew each skater in or out of the box as it was recorded.
-			var skater: Skater = node as Skater
-			if skater != null:
-				skater.visible = not skater.in_box
+	# The clip drew each skater in or out of the box, and ghosted or not, as it
+	# was recorded.
+	for i: int in _skaters.size():
+		var skater: Skater = _skaters[i]
+		if is_instance_valid(skater):
+			skater.visible = not skater.in_box
+			skater.set_ghost(_saved_ghost[i])
 	_posed.clear()
 	_saved_interpolation.clear()
+	_skaters.clear()
+	_saved_ghost.clear()
 	_puck = null
 	_goalie_controllers = []
 

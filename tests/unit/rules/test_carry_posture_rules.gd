@@ -68,3 +68,29 @@ func test_a_cursor_in_close_is_held_out_along_its_bearing_from_his_centre() -> v
 	assert_eq(CarryPostureRules.held_out(_at(30.0, 1.2), 0.8), _at(30.0, 1.2), "out past it, untouched")
 	assert_eq(CarryPostureRules.held_out(Vector2.ZERO, 0.8), Vector2(0.0, -0.8),
 			"on his centre, straight ahead")
+
+
+func test_a_cursor_ahead_or_beside_him_is_left_where_it_is() -> void:
+	for target: Vector2 in [Vector2(0.0, -0.3), Vector2(0.3, 0.0), Vector2(-0.4, -0.1)]:
+		assert_eq(CarryPostureRules.reached_out_behind(target, 1.0, 0.25), target)
+
+
+func test_a_cursor_behind_him_reaches_out_however_close_in() -> void:
+	for target: Vector2 in [Vector2(0.0, 0.3), Vector2(0.2, 0.3), Vector2(-0.5, 0.4)]:
+		var reached: Vector2 = CarryPostureRules.reached_out_behind(target, 1.0, 0.25)
+		assert_almost_eq(reached.length(), 1.0, 0.0001, str(target))
+		assert_almost_eq(reached.angle_to(target), 0.0, 0.0001, "on its bearing")
+	assert_eq(CarryPostureRules.reached_out_behind(Vector2(0.3, 1.4), 1.0, 0.25),
+			Vector2(0.3, 1.4), "out past it, untouched")
+
+
+func test_the_reach_behind_comes_on_with_no_step() -> void:
+	# A cursor walked back through his side line beside him, and one through
+	# his centre: no millimetre of cursor moves the target more than a few.
+	for x: float in [0.3, 0.02]:
+		var prev: Vector2 = CarryPostureRules.reached_out_behind(Vector2(x, -0.1), 1.0, 0.25)
+		for i: int in range(1, 501):
+			var reached: Vector2 = CarryPostureRules.reached_out_behind(
+					Vector2(x, -0.1 + 0.001 * float(i)), 1.0, 0.25)
+			assert_lt(reached.distance_to(prev), 0.012, "x %.2f step %d" % [x, i])
+			prev = reached

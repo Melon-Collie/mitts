@@ -10,11 +10,13 @@ extends SceneTree
 #   BODY_AUDIT_ZONE=33 ... --audit               # + list one zone's folded faces
 #   .claude/hooks/render-body.sh --head          # framed on the helmet
 #   .claude/hooks/render-body.sh --waist         # framed on the belt: the tuck
+#   .claude/hooks/render-body.sh --tuck          # the belt from round a half tuck's corner
 #   .claude/hooks/render-body.sh --shoulders     # the yoke square on: front, side, back
 #   .claude/hooks/render-body.sh --skate         # framed on the near skate
 #   .claude/hooks/render-body.sh --hands         # framed on the top hand: a glove or a bare fist
 #   .claude/hooks/render-body.sh --tile=900      # each view that many px square
 #   BODY_PREVIEW_KIT=1,1 ...                     # in slot 1's away kit
+#   BODY_PREVIEW_TONGUE=1 ...                    # the skate tongues worn that way
 #
 # Bootstrapped like pose_capture.gd, for the same reason: the runner names
 # classes that need the autoloads up before they compile.
@@ -46,4 +48,5 @@ func _on_frame() -> void:
 			only = a.trim_prefix("--only=")
 	runner.call("begin_preview", only, args.has("--pants"),
 			args.has("--audit"), args.has("--head"), args.has("--waist"),
-			args.has("--skate"), args.has("--shoulders"), args.has("--hands"))
+			args.has("--skate"), args.has("--shoulders"), args.has("--hands"),
+			args.has("--tuck"))

@@ -36,6 +36,7 @@ var _memo: Dictionary = {}
 var _claimed: Dictionary = {}
 var _world: Dictionary = {}
 var _skip: Dictionary = {}
+var _restoring: bool = false
 
 
 func _init() -> void:
@@ -84,12 +85,14 @@ func restore(state: Dictionary, dst: KeeperController) -> void:
 	_memo.clear()
 	_claimed.clear()
 	_skip = {}
+	_restoring = true
 	var fields: Dictionary = state["ctrl"]
 	for f: String in fields:
-		dst.set(f, _value(fields[f], dst.get(f), "KeeperController." + f))
+		dst.set(f, _value(fields[f], dst.get(f), ""))
 	var node: Dictionary = state["keeper"]
 	for f: String in node:
-		dst._keeper.set(f, _value(node[f], dst._keeper.get(f), "Keeper." + f))
+		dst._keeper.set(f, _value(node[f], dst._keeper.get(f), ""))
+	_restoring = false
 	dst.goalie.global_transform = state["at"]
 	for part: int in KeeperGear.PART_COUNT:
 		dst.goalie.seat_save_box(part, KeeperGear.box(dst._keeper.skeleton, part))
@@ -121,13 +124,25 @@ static func class_of(o: Object) -> String:
 
 
 func _copy_fields(src: Object, dst: Object, cls: String, except: Dictionary) -> void:
+	# A restore only puts back what a capture already walked, so it names no
+	# path: building one a field is most of what a shot's restore would cost.
+	var named: bool = not _restoring
 	for f: String in names_of(src):
-		if except.has(f) or _skip.has(cls + "." + f):
+		if except.has(f):
 			continue
-		dst.set(f, _value(src.get(f), dst.get(f), cls + "." + f))
+		var path: String = cls + "." + f if named else ""
+		if named and _skip.has(path):
+			continue
+		var v: Variant = src.get(f)
+		if typeof(v) < TYPE_OBJECT:
+			dst.set(f, v)
+		else:
+			dst.set(f, _value(v, dst.get(f), path))
 
 
 func _value(v: Variant, into: Variant, path: String) -> Variant:
+	if typeof(v) < TYPE_OBJECT:
+		return v
 	match typeof(v):
 		TYPE_OBJECT:
 			return _object(v as Object, into, path)
@@ -171,7 +186,7 @@ func _object(o: Object, into: Variant, path: String) -> Variant:
 		dst = _make(o.get_script())
 	_memo[id] = dst
 	_claimed[dst.get_instance_id()] = true
-	_copy_fields(o, dst, class_of(o), {})
+	_copy_fields(o, dst, "" if _restoring else class_of(o), {})
 	return dst
 
 
@@ -180,6 +195,9 @@ func _array(a: Array, into: Variant, path: String) -> Array:
 	if into is Array and (into as Array).get_typed_builtin() == a.get_typed_builtin() \
 			and (into as Array).get_typed_script() == a.get_typed_script() and not (into as Array).is_read_only():
 		out = into
+		if a.get_typed_builtin() != TYPE_NIL and a.get_typed_builtin() < TYPE_OBJECT:
+			out.assign(a)
+			return out
 		var was: Array = out.duplicate(false)
 		out.resize(a.size())
 		for i: int in a.size():

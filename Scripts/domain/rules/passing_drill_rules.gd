@@ -26,14 +26,14 @@ class_name PassingDrillRules
 # the lane a few strides ahead of the passer — a flat pass clanks off it, only a
 # LOW saucer gets through.
 class PassScenario:
-	var title: String
+	var name_key: String         # translation key of what it is called
 	var passer: Vector2          # player's staging spot (x, z)
 	var receiver: Vector2        # teammate's start (x, z)
 	var receiver_target: Vector2 # patrol endpoint; == receiver ⇒ stationary
 	var wall: bool               # a saucer board sits across the lane
 
-	func _init(t: String, p: Vector2, r: Vector2, rt: Vector2, w: bool = false) -> void:
-		title = t
+	func _init(key: String, p: Vector2, r: Vector2, rt: Vector2, w: bool = false) -> void:
+		name_key = key
 		passer = p
 		receiver = r
 		receiver_target = rt
@@ -48,37 +48,37 @@ class PassScenario:
 static func scenarios() -> Array[PassScenario]:
 	return [
 		# Depth shallow, dead straight, stationary — the baseline tape-to-tape rep.
-		PassScenario.new("SLOT — SHORT",
+		PassScenario.new("DRILL_PASS_SLOT",
 				Vector2(0.0, 8.0), Vector2(0.0, 0.0), Vector2(0.0, 0.0)),
 		# Width: a wide, stationary cross-ice target off to the wing.
-		PassScenario.new("CROSS-ICE",
+		PassScenario.new("DRILL_PASS_CROSS_ICE",
 				Vector2(0.0, 8.0), Vector2(-8.0, 2.0), Vector2(-8.0, 2.0)),
 		# Length + receiver speed: a teammate streaking away down-ice — lead the stretch.
-		PassScenario.new("STRETCH — LEAD IT",
+		PassScenario.new("DRILL_PASS_STRETCH",
 				Vector2(0.0, 9.0), Vector2(3.0, 0.0), Vector2(3.0, -12.0)),
 		# Receiver speed across the grain: he skates side to side, but DEEP down-ice
 		# — a shallow crossing route ran straight through the passer's give-and-go
 		# drive lane and set the player up to skate into the teammate (a real
 		# collision that strips the puck). Leading a deep crosser keeps the pass a
 		# lateral read without ever pointing the passer at the receiver.
-		PassScenario.new("GIVE & GO — ACROSS",
+		PassScenario.new("DRILL_PASS_GIVE_AND_GO",
 				Vector2(0.0, 7.0), Vector2(-7.0, -6.0), Vector2(7.0, -6.0)),
 		# Saucer: deep straight lane with a board in front of the passer.
-		PassScenario.new("SAUCER — OVER THE STICK",
+		PassScenario.new("DRILL_PASS_SAUCER",
 				Vector2(0.0, 8.0), Vector2(0.0, -8.0), Vector2(0.0, -8.0), true),
 		# Length + width: a long diagonal to a stationary man deep on the far wing.
-		PassScenario.new("WIDE & DEEP",
+		PassScenario.new("DRILL_PASS_WIDE",
 				Vector2(-4.0, 9.0), Vector2(9.0, -6.0), Vector2(9.0, -6.0)),
 		# Depth + receiver speed: a back-door drive to the far post, sliding across and deep.
-		PassScenario.new("BACKDOOR — SLIDING",
+		PassScenario.new("DRILL_PASS_BACKDOOR",
 				Vector2(-6.0, 2.0), Vector2(6.0, -2.0), Vector2(1.0, -10.0)),
 		# Touch pass to a closing man — he skates back toward the passer, so the
 		# lead is short and soft.
-		PassScenario.new("TOUCH — CLOSING",
+		PassScenario.new("DRILL_PASS_TOUCH",
 				Vector2(0.0, 8.0), Vector2(0.0, -2.0), Vector2(0.0, 4.0)),
 		# Second saucer, deep on the wing — a straight lane so the axis-aligned
 		# board squarely blocks a flat pass (see the wall note in the manager).
-		PassScenario.new("SAUCER — FAR LANE",
+		PassScenario.new("DRILL_PASS_SAUCER_FAR",
 				Vector2(5.0, 7.0), Vector2(5.0, -7.0), Vector2(5.0, -7.0), true),
 	]
 

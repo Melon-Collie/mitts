@@ -261,6 +261,36 @@ func test_a_covered_point_stays_covered_until_the_d_is_back_on_it() -> void:
 			"a forward already covering keeps a point; got %s" % str(held))
 
 
+func test_a_point_its_d_has_left_is_the_high_slot_of_the_forward_beside_it() -> void:
+	# The RD carried down off the strong point and has just lost the puck there,
+	# still skating in. The C was covering his point and is a few strides from
+	# it; the LW held the high slot from low on the far wall. The high slot's job
+	# is that point now, so it is the C's: raced to its post in the slot it went
+	# to the LW, who skated the length of the zone up past him (#942's four high).
+	var skaters: Array = [
+		[1, 0, Vector3(-1.7, 0, -13.2), Vector3(-3.5, 0, 3.0)],   # C, heading up to the point
+		[2, 0, Vector3(5.6, 0, -21.3), Vector3(-4.0, 0, 0.0)],    # LW, low on the far wall
+		[3, 0, Vector3(-0.9, 0, -23.2)],                           # RW, net front
+		[4, 0, Vector3(2.7, 0, -9.4)],                             # LD on the weak point
+		[5, 0, Vector3(-4.4, 0, -16.2), Vector3(-1.0, 0, -4.0)],  # RD, 8.6 m inside the line
+	]
+	var prev: Dictionary = {1: AIRoleSlots.Slot.POINT_STRONG, 2: AIRoleSlots.Slot.HIGH_SLOT,
+			3: AIRoleSlots.Slot.NET_FRONT, 4: AIRoleSlots.Slot.POINT_WEAK,
+			5: AIRoleSlots.Slot.CARRIER}
+	var a: Dictionary = _assign(skaters, AIPossessionState.State.OZONE, -1, -16.5, -3.9,
+			prev, -1.0)
+	assert_eq(a[5], AIRoleSlots.Slot.POINT_STRONG, "the D keeps his label; got %s" % str(a))
+	assert_eq(a[1], AIRoleSlots.Slot.HIGH_SLOT,
+			"the forward beside the point covers it; got %s" % str(a))
+	assert_eq(a[2], AIRoleSlots.Slot.FINISHER, "the low winger stays low; got %s" % str(a))
+	# Back on his point, the high slot is raced to its own post again.
+	skaters[4] = [5, 0, Vector3(-6.7, 0, -9.6)]
+	var home: Dictionary = _assign(skaters, AIPossessionState.State.OZONE, -1, -16.5, -3.9,
+			prev, -1.0)
+	assert_eq(home[2], AIRoleSlots.Slot.HIGH_SLOT,
+			"with both D home the slot's holder keeps it; got %s" % str(home))
+
+
 func _forward_on_a_point(a: Dictionary) -> bool:
 	for pid: int in [1, 2, 3]:
 		if a.get(pid, -1) in [AIRoleSlots.Slot.POINT_STRONG, AIRoleSlots.Slot.POINT_WEAK]:
@@ -413,6 +443,35 @@ func test_trans_od_a_lost_line_keeps_the_d_riding_the_strong_lane() -> void:
 		var a: Dictionary = _assign(skaters, AIPossessionState.State.TRANS_DEFENSE, 10)
 		assert_eq(a[rider], AIRoleSlots.Slot.BACK_STRONG,
 				"D %d riding him back in the strong lane keeps the carrier" % rider)
+
+
+# #1029: a winger carries down the wall at our line, lost to him already. The
+# strong-side D is riding him back half a second off his lane and not yet at the
+# line's depth; his partner holds the middle, deeper. The partner crossing the
+# post's depth changes nothing about who is on the carrier: read off the post's
+# depth alone, that crossing handed him the strong post and swapped the pair's
+# labels mid-rush. (Read off test_set_shape_rush_trace's v8.5/z24/c0, mirrored.)
+func test_trans_od_a_lost_line_s_pair_keep_their_posts_as_one_passes_its_depth() -> void:
+	for partner_z: float in [7.7, 7.9]:
+		var skaters: Array = [
+			[1, 0, Vector3(1.1, 0, -9.5), Vector3(0.9, 0, 8.5)],
+			[2, 0, Vector3(7.9, 0, -7.7), Vector3(1.4, 0, 8.4)],
+			[3, 0, Vector3(-5.6, 0, -11.5), Vector3(0.3, 0, 8.5)],
+			[4, 0, Vector3(3.7, 0, 4.9), Vector3(2.9, 0, 5.8)],        # riding him back
+			[5, 0, Vector3(-1.5, 0, partner_z), Vector3(0.0, 0, 5.2)],  # the middle
+			[10, 1, Vector3(10.8, 0, 3.3), Vector3(0.0, 0, 8.5)],
+		]
+		var prev: Dictionary = {1: AIRoleSlots.Slot.NZ_MID, 2: AIRoleSlots.Slot.NZ_F1,
+				3: AIRoleSlots.Slot.BACK_WEAK, 4: AIRoleSlots.Slot.BACK_STRONG,
+				5: AIRoleSlots.Slot.BACK_MID}
+		var a: Dictionary = _assign(skaters, AIPossessionState.State.TRANS_DEFENSE, 10, 0.0,
+				0.0, prev)
+		assert_gt(GameRules.BLUE_LINE_Z, 7.7, "the fixture: the first depth is short of the post")
+		assert_lt(GameRules.BLUE_LINE_Z, 7.9, "the fixture: the second is past it")
+		assert_eq(a[4], AIRoleSlots.Slot.BACK_STRONG,
+				"partner at z %.1f: the D on the carrier keeps the strong post" % partner_z)
+		assert_eq(a[5], AIRoleSlots.Slot.BACK_MID,
+				"partner at z %.1f: the middle stays the middle's" % partner_z)
 
 
 # ── NEUTRAL: global chase, D shape behind ────────────────────────────────────
@@ -798,3 +857,23 @@ func test_at_full_strength_the_set_shape_keeps_both_ones() -> void:
 	var a: Dictionary = _set_shape_short(["C", "LW", "RW", "LD", "RD"])
 	assert_ne(_slot_of(a, AIRoleSlots.Slot.NZ_F1), -1)
 	assert_ne(_slot_of(a, AIRoleSlots.Slot.NZ_MID), -1)
+
+
+# ── BREAKOUT_D2 is raced to where its role stands ────────────────────────────
+
+func test_the_d_on_the_weak_side_is_the_reverse_valve() -> void:
+	# A forward carries low in the strong corner with both D free: one beside
+	# our net on the strong side, one already low on the weak side, where the
+	# reverse valve stands (AIRoleBreakout, weak). Raced to the net front, the
+	# strong-side D won it and crossed the ice to where his partner stood.
+	var skaters: Array = [
+		[1, 0, Vector3(9.0, 0.0, OUR_NET_Z - 3.0)],
+		[2, 0, Vector3(-6.0, 0.0, 12.0)],
+		[3, 0, Vector3(10.0, 0.0, 14.0)],
+		[4, 0, Vector3(-8.0, 0.0, OUR_NET_Z - 4.0)],
+		[5, 0, Vector3(2.5, 0.0, OUR_NET_Z - 2.0)],
+	]
+	var a: Dictionary = _assign(skaters, AIPossessionState.State.BREAKOUT, 1)
+	assert_eq(_slot_of(a, AIRoleSlots.Slot.BREAKOUT_D2), 4,
+			"the weak-side D holds the valve; got %s" % str(a))
+

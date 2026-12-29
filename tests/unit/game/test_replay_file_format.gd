@@ -52,6 +52,27 @@ func test_round_trip_header_frames_footer() -> void:
 	assert_false(result.truncated)
 
 
+func test_a_highlight_event_round_trips() -> void:
+	var recorded_at: float = 61.5
+	var hit: Highlight = Highlight.hit(61.25, 1, 4, 9, 8.5, true)
+	var event: Dictionary = {"kind": Highlight.EVENT_KIND, "pos": [1.0, 0.0, 2.0], "speed": 0.0}
+	event.merge(hit.to_event(recorded_at))
+	var writer := ReplayFileWriter.new()
+	assert_true(writer.open(TEST_PATH, {}))
+	writer.enqueue_event(recorded_at, JSON.stringify(event).to_utf8_buffer())
+	writer.close_async({})
+
+	var record: Dictionary = ReplayFileReader.read(TEST_PATH).frames[0]
+	var payload: PackedByteArray = record.payload
+	var read: Highlight = Highlight.from_event(
+			JSON.parse_string(payload.get_string_from_utf8()) as Dictionary, float(record.host_ts))
+	assert_eq(read.type, Highlight.Type.HIT)
+	assert_almost_eq(read.ts, hit.ts, 0.001)
+	assert_eq([read.team_id, read.by_peer, read.on_peer], [1, 4, 9])
+	assert_almost_eq(read.force, 8.5, 0.001)
+	assert_true(read.flat)
+
+
 func test_empty_payload_round_trips() -> void:
 	var writer := ReplayFileWriter.new()
 	assert_true(writer.open(TEST_PATH, {}))

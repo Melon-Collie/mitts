@@ -2,11 +2,11 @@ class_name CrowdFlashbulbs
 extends Node3D
 
 # Camera flashes popping in the bowl while the crowd is at a roar — the
-# broadcast tell that something big just happened. Driven by the same
-# excitement scalar the crowd shader sways to (ArenaStands pushes it in), so
-# the bulbs need no signal wiring of their own: goals (excite 1.0) and
-# period/game ends (0.7) clear the threshold, the pre-game buzz (0.55) and
-# body-check rumbles (≤0.45) stay dark.
+# broadcast tell that something big just happened. Driven by how
+# excited the home team's fans are (ArenaCrowd.set_feeling pushes it in), so
+# the bulbs need no signal wiring of their own: a home goal or win
+# (1.0) and a fight (0.9) clear the threshold, the pre-game buzz (0.55) and a hit's
+# roar (≤0.6) stay dark.
 #
 # A handful of pooled billboard quads, not a particle system: each flash
 # must land on an actual seated spectator, and per-flash placement is a
@@ -69,11 +69,19 @@ func set_sources(head_mms: Array[MultiMesh]) -> void:
 		_total_heads += head_mms[k].instance_count
 
 
+var _clock_rate: float = 1.0
+
+
 func set_excitement(v: float) -> void:
 	_excitement = v
 
 
+func set_clock_rate(rate: float) -> void:
+	_clock_rate = rate
+
+
 func _process(delta: float) -> void:
+	delta *= _clock_rate
 	var any_alive: bool = false
 	for i: int in FLASH_POOL:
 		if _life[i] > 0.0:

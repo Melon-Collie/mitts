@@ -45,6 +45,10 @@ const _PUSH_MIN_STRENGTH: float = 0.05
 const _TOUCH_DOWN_M: float = 0.0005
 const _TOUCH_MIN_LIFT_M: float = 0.003
 
+# The crouch (× stance_hip_deg) either side of a layer's floor over which the
+# sit eases onto it (_sat_on_floor): ~2.6° of hip flex, three or four frames of
+# the ready crouch's fade against a start's stride.
+const _FLOOR_EASE: float = 0.15
 # NativeSkaterGait.locomote flag bits.
 const _NATIVE_BRAKE: int = 1
 const _NATIVE_STANCE: int = 2
@@ -138,6 +142,10 @@ var frame_drop: float = 0.0
 # apply() and trunk_texture_smooth_rate).
 var _trunk_pitch_s: float = 0.0
 var _trunk_roll_s: float = 0.0
+var _trunk_yaw_s: float = 0.0
+# How hard he is turning and which way, -1..1: the turning states' share of
+# the gait, signed by their side.
+var turn_lead: float = 0.0
 # The faceoff layer's engagement (GaitFaceoffLayer.blend).
 var faceoff_blend: float:
 	get:
@@ -164,6 +172,8 @@ var _psi_rate: float = 0.0
 var _pivot_engaged: bool = false
 var _pivot_sense: float = 1.0
 var _pivot_blend: float = 0.0
+var _sit_held: float = 0.0
+var _sit_held_rate: float = 0.0
 var _pivot_dwell: float = 0.0
 # The mohawk V's yaw per leg (the pivot block in _align_to_travel).
 var _pivot_yaw_l: float = 0.0
@@ -298,6 +308,7 @@ func reset_to_rest() -> void:
 	trunk_roll_add = 0.0
 	_trunk_pitch_s = 0.0
 	_trunk_roll_s = 0.0
+	_trunk_yaw_s = 0.0
 	stop_yaw_offset = 0.0
 	travel_align_yaw = 0.0
 	_hip_align_yaw = 0.0
@@ -308,11 +319,14 @@ func reset_to_rest() -> void:
 	_pivot_engaged = false
 	_pivot_sense = 1.0
 	_pivot_blend = 0.0
+	_sit_held = 0.0
+	_sit_held_rate = 0.0
 	_pivot_dwell = 0.0
 	pivot_hold = 0.0
 	_pivot_yaw_l = 0.0
 	_pivot_yaw_r = 0.0
 	if _skater != null:
+		_skater.hip_commit = 0.0
 		_skater.set_leg_swing(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 		_skater.set_leg_contact(1.0, 1.0, INF)
 		_skater.set_skating_crouch_drop(0.0)
@@ -379,6 +393,8 @@ func apply(delta: float) -> void:
 
 	var stance: float
 	var on_ice: float
+	# How far into a turn the skating is, by its side (−1..1, + to his right).
+	turn_lead = 0.0
 	if _native != null:
 		var demand: Vector2 = _native.locomote(delta, _skater.velocity, _skater.move_intent,
 				_skater.global_transform.basis, _native_flags(), hold)
@@ -397,6 +413,7 @@ func apply(delta: float) -> void:
 		stop_weight = heard.x
 		skid_weight = heard.y
 		turn_load = heard.z
+		turn_lead = heard.w
 	else:
 		# Which skating state the skater is in and the stroke it skates
 		# (SkaterLocomotion). Shooting sets the feet and the pivot glides through
@@ -413,6 +430,8 @@ func apply(delta: float) -> void:
 		stop_weight = _locomotion.mix.stop
 		skid_weight = _locomotion.mix.skid
 		turn_load = absf(_locomotion.turning)
+		var m: LocomotionRules.Mix = _locomotion.mix
+		turn_lead = (m.crossover + m.carve + m.tight) * m.side
 		# The pivot sits too: the open-hip glide and the step-around are both
 		# done on bent knees.
 		stance = maxf(_locomotion.stance, _controller.pivot_stance * _pivot_blend)
@@ -423,13 +442,23 @@ func apply(delta: float) -> void:
 					deg_to_rad(_controller.stride_sit_max_deg)) / deg_to_rad(_controller.stance_hip_deg)
 			stance = maxf(stance, lerpf(stance, reach_sit, authored))
 
+	_skater.hip_commit = stop_weight
+	# The turning side is the way the travel curves; skating backward that is
+	# his other side.
+	var going := Vector2(_skater.velocity.x, _skater.velocity.z).normalized()
+	var ahead: Vector3 = -_skater.global_transform.basis.z
+	turn_lead *= clampf(2.0 * going.dot(Vector2(ahead.x, ahead.z).normalized()), -1.0, 1.0)
+	stance = _let_up(stance, delta)
+
 	# ── Stance and pose ────────────────────────────────────────────────────────
 	var width: float = 0.0
 	if active:
+		var floor_sit: float = 0.0
 		for i: int in _floor_layers.size():
 			if active & _floor_bits[i]:
-				stance = maxf(stance, _floor_layers[i].stance_floor())
+				floor_sit = maxf(floor_sit, _floor_layers[i].stance_floor())
 				width = maxf(width, _floor_layers[i].stance_width())
+		stance = _sat_on_floor(stance, floor_sit)
 	if on_ice > 0.001:
 		tilt_hips(p)
 	else:
@@ -450,6 +479,10 @@ func apply(delta: float) -> void:
 		p.load_native_trunk(_native)
 	else:
 		p.seed_trunk(_locomotion)
+	# The shoulders lead a turn: the chest opens into it and the inside one drops.
+	# (Both angles are positive toward his left, the lead toward his right.)
+	p.trunk_roll -= deg_to_rad(_controller.turn_lead_roll_deg) * turn_lead
+	p.trunk_yaw = -deg_to_rad(_controller.turn_lead_yaw_deg) * turn_lead
 	if active:
 		for i: int in _trunk_layers.size():
 			if active & _trunk_bits[i]:
@@ -474,10 +507,41 @@ func apply(delta: float) -> void:
 		tex_ease = minf(_controller.trunk_texture_smooth_rate * delta, 1.0)
 	_trunk_pitch_s = lerpf(_trunk_pitch_s, p.trunk_pitch, tex_ease)
 	_trunk_roll_s = lerpf(_trunk_roll_s, p.trunk_roll, tex_ease)
+	_trunk_yaw_s = lerpf(_trunk_yaw_s, p.trunk_yaw, tex_ease)
 	trunk_pitch_add = _trunk_pitch_s + p.wobble_pitch + p.eased_pitch
 	trunk_roll_add = _trunk_roll_s + p.wobble_roll
 	if _skater.on_camera():
-		_skater.set_trunk_texture(trunk_pitch_add, trunk_roll_add)
+		_skater.set_trunk_texture(trunk_pitch_add, trunk_roll_add, _trunk_yaw_s)
+
+
+# `sit` held up to the layers' floor, the two joined over _FLOOR_EASE either
+# side of where they meet (a parabola, continuous in slope at both ends). A
+# bare max turns a corner the frame a floor fading with speed crosses a sit
+# deepening with the stroke, and the knees halt mid-extension there. The band
+# closes with the floor, so no floor moves nothing.
+# The locomotion's sit, gone down into at once and let up out of slowly: one
+# state's sit fades before the next one's has come on (backward into a stride
+# through a pivot), and followed exactly he bobs up between them.
+func _let_up(sit: float, delta: float) -> float:
+	if sit >= _sit_held:
+		_sit_held = sit
+		_sit_held_rate = 0.0
+		return sit
+	var omega: float = _controller.sit_let_up_omega
+	var was: float = _sit_held
+	_sit_held = EaseRules.critical_x(was, _sit_held_rate, sit, omega, delta)
+	_sit_held_rate = EaseRules.critical_v(was, _sit_held_rate, sit, omega, delta)
+	return _sit_held
+
+
+static func _sat_on_floor(sit: float, floor_sit: float) -> float:
+	var band: float = minf(_FLOOR_EASE, floor_sit)
+	var over: float = floor_sit - sit
+	if band <= 0.0 or over <= -band:
+		return sit
+	if over >= band:
+		return floor_sit
+	return sit + (over + band) * (over + band) / (4.0 * band)
 
 
 # Each push is heard once, on every peer, from the same replicated state the

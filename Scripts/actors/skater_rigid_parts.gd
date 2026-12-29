@@ -175,9 +175,9 @@ const SKATE_UPPER_FOOT_BIND: int = SkaterMeshBuilder.LEG_BONE_COUNT
 
 
 # One per GearModelRegistry TONGUE_* option (SkateUpperMesh.shared).
-static func leg_body_mesh(tongue: int = GearModelRegistry.TONGUE_TUCKED) -> ArrayMesh:
+static func leg_body_mesh(tongue: int = GearModelRegistry.TONGUE_STANDARD) -> ArrayMesh:
 	if not GearModelRegistry.is_valid_tongue(tongue):
-		tongue = GearModelRegistry.TONGUE_TUCKED
+		tongue = GearModelRegistry.TONGUE_STANDARD
 	return _shared("legs_%d" % tongue, func() -> ArrayMesh:
 		var b := BodyZoneMesh.new()
 		var upper: ArrayMesh = SkateUpperMesh.shared(tongue)

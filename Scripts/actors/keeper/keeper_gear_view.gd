@@ -123,7 +123,7 @@ func update(skel: KeeperSkeleton) -> void:
 # One frame of the jersey's tail swinging on him: `down` is gravity's way and
 # `acceleration` his own, both in his space; its bones are written if `write`.
 func step_tail(delta: float, down: Vector3, acceleration: Vector3, write: bool) -> void:
-	_tail.step(delta, down, acceleration, write)
+	_tail.step(delta * RenderClock.rate, down, acceleration, write)
 
 
 # A right-catcher's bones are the left-catcher's reflected, each box on its own

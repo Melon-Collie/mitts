@@ -62,11 +62,6 @@ const CARRY_MAN_TO_BEAT_CLEAR_M: float = AICarrySpace.EVADE_SAFE_CLEAR_MIN_M
 # doesn't flip the carry-aim forward direction every re-eval. Debounce.
 const CARRY_MAN_TO_BEAT_HYSTERESIS_M: float = 0.5 * GameRules.DEFAULT_BLADE_LENGTH_M
 
-# How far off the play line the protect aim may swing the body. Facing chases
-# the carry cursor, so aiming straight at a seam on the far hip spins the carrier
-# out of the play; capped at side-on, the body turns just enough to interpose and
-# the blade's ~157° reach cone extends to the seam from there. Feel tunable.
-const CARRY_PROTECT_MAX_TURN_DEG: float = 90.0
 # Rate (1/s) the shield blend eases toward the carrier mirror's raw protect_gain /
 # protect_offset (~125 ms time constant), so a defender crossing the screen filter
 # (a hard on/off) ramps the blade instead of snapping it. Feel tunable.
@@ -120,15 +115,16 @@ func holds_puck() -> bool:
 
 
 # The cursor's target while carrying (world): the live shot look's hold while
-# it is clearly past FIRE_AIM_THRESHOLD and leads the pass; else the leading
+# it is clearly past FIRE_AIM_THRESHOLD and leads the pass (a look from the puck
+# where it sits has no hold to carry it to); else the leading
 # pass's hold while it is worth loading (_should_load_pass); else the carry aim.
 func target(snapshot: WorldSnapshot, self_pos: Vector3, carrier: AIRoleCarrier,
 		attacking_goal: Vector3, own_goal_dir: float, blade_reach: float,
 		protects_the_puck: bool, delta: float) -> Vector3:
 	var band: float = FIRE_AIM_HYSTERESIS_BAND if mode == Mode.SHOT else -FIRE_AIM_HYSTERESIS_BAND
 	var shot: float = carrier.debug_shoot_score
-	if carrier.shoot_now_hold != Vector3.ZERO and shot >= FIRE_AIM_THRESHOLD - band \
-			and shot >= carrier.debug_pass_score - band:
+	if carrier.shoot_now_hold != Vector3.ZERO and not carrier.shoot_now_sits \
+			and shot >= FIRE_AIM_THRESHOLD - band and shot >= carrier.debug_pass_score - band:
 		mode = Mode.SHOT
 		return self_pos + carrier.shoot_now_hold
 	# The carry aim runs first: it advances the shield's low-pass the pass's
@@ -262,24 +258,26 @@ func carry_aim(snapshot: WorldSnapshot, self_pos: Vector3, carrier: AIRoleCarrie
 		protect_dir.y = 0.0
 		if protect_dir.length_squared() > 0.0025:
 			# Shield with REACH, not a spin: clamp how far the protect aim swings off
-			# the play line (CARRY_PROTECT_MAX_TURN_DEG). The body turns only to
+			# the play line (AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG). The body turns only to
 			# side-on to interpose; the blade ROM covers the rest of the seam.
 			var prot2 := Vector2(protect_dir.x, protect_dir.z).normalized()
 			var fwd2 := Vector2(forward_dir.x, forward_dir.z)
 			if fwd2.length_squared() > 0.0001:
 				fwd2 = fwd2.normalized()
 				var turn: float = fwd2.angle_to(prot2)
-				var max_turn: float = deg_to_rad(CARRY_PROTECT_MAX_TURN_DEG)
+				var max_turn: float = deg_to_rad(AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG)
 				if absf(turn) > max_turn:
 					prot2 = fwd2.rotated(signf(turn) * max_turn)
 			var protect_target: Vector3 = self_pos \
 					+ Vector3(prot2.x, 0.0, prot2.y) * reach
 			target_pos = target_pos.lerp(protect_target, minf(protect_w, 1.0))
 	# Keep the target on the rink side of the attacking goal line, or the blade
-	# punches through the net.
+	# punches through the net. A body already behind that line keeps its stick
+	# with it: held to the line, the puck is carried out in front of him.
 	var goal_line_z: float = attacking_goal.z
 	var max_forward_z: float = goal_line_z + AIStationSearch.GOAL_LINE_BUFFER_M * own_goal_dir
-	if (target_pos.z - max_forward_z) * own_goal_dir < 0.0:
+	if (target_pos.z - max_forward_z) * own_goal_dir < 0.0 \
+			and (self_pos.z - goal_line_z) * own_goal_dir >= 0.0:
 		target_pos.z = max_forward_z
 	# ...and inside the boards (CARRY_BLADE_WALL_MARGIN_M), clamped after every
 	# offset above, none of which is wall-aware.

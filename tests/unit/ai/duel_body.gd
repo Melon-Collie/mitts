@@ -21,6 +21,7 @@ var height_mult: float
 var getup_s: float
 var getup_stagger_s: float
 var knockdown_friction: float
+var getup_friction: float
 var strip_threshold: float
 var strip_ref: float
 var strip_trickle_m_s: float
@@ -44,6 +45,7 @@ static func capture(skater: Skater, ctrl: SkaterController, puck: Puck) -> RefCo
 	body.getup_s = ctrl.knockdown_getup_seconds
 	body.getup_stagger_s = ctrl.knockdown_getup_stagger_seconds
 	body.knockdown_friction = ctrl.knockdown_friction
+	body.getup_friction = ctrl.knockdown_getup_friction
 	body.strip_threshold = puck.body_check_strip_threshold
 	body.strip_ref = puck.body_check_strip_ref_impulse
 	body.strip_trickle_m_s = puck.body_check_puck_speed
@@ -70,11 +72,13 @@ func drive_kick(driving: bool, committed: bool, has_puck: bool, other_braced: bo
 
 # The Δv `impulse` landing on a body facing `facing`, `strength` its board-backed
 # hardness: returns his (stagger, knockdown) timers, each extended, never
-# shortened. `delivers` (committed without the puck) leans him into it, by how
-# fast he was skating into it (`velocity_after` is his after the kick).
+# shortened, and in z whether the down window this hit asks for is a stumble's
+# (1) or a flat knockdown's (0). `delivers` (committed without the puck) leans
+# him into it, by how fast he was skating into it (`velocity_after` is his after
+# the kick).
 func absorb(stagger: float, knockdown: float, impulse: Vector3, strength: float,
 		facing: Vector2, stance: bool, off_balance: bool, delivers: bool,
-		velocity_after: Vector3) -> Vector2:
+		velocity_after: Vector3) -> Vector3:
 	var felt: Vector3 = impulse
 	if delivers:
 		var dv := Vector2(impulse.x, impulse.z)
@@ -99,7 +103,15 @@ func absorb(stagger: float, knockdown: float, impulse: Vector3, strength: float,
 			check_cfg, knockdown_add > 0.0)
 	if knockdown_add > 0.0 and not flat:
 		stagger_add = minf(stagger_add, knockdown_add - KnockdownFallRules.STUMBLE_RISE_S)
-	return Vector2(maxf(stagger, stagger_add), maxf(knockdown, knockdown_add))
+	return Vector3(maxf(stagger, stagger_add), maxf(knockdown, knockdown_add),
+			0.0 if flat else 1.0)
+
+
+# What a body `knockdown` seconds from up sheds sliding this tick
+# (SkaterController._down_friction).
+func down_friction(knockdown: float, stumbling: bool) -> float:
+	return KnockdownFallRules.slide_friction(knockdown, getup_s, stumbling,
+			knockdown_friction, getup_friction)
 
 
 # The impulse a hit of `closing` m/s delivers to the carrier it lands on, the

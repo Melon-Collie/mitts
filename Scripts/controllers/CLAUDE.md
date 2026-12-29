@@ -12,7 +12,7 @@ These files hold him in the game:
 | File | Owns |
 |---|---|
 | `goalie_controller.gd` | his seat, which every caller, the puck, the wire and the replays address: his node, puck and net, the puck's signals routed to whoever plays him, the host's snapshots and a client's interpolation of them (the fallback), a client's newest blob of his sim state (`receive_wire_state`), the reads the shot log takes of him |
-| `keeper_controller.gd` | the keeper in that seat: KeeperPositioning at the planner's rate, KeeperMotor at the tick, the node placed on him and his gear's save boxes on its part bodies (`Goalie.set_stand_in` / `seat_save_box`), a shot read and saved (KeeperShotRead, KeeperSave), a glove catch held and covered, a loose puck he can reach covered (KeeperCover), a puck a carrier of theirs drives at him with jabbed off it (KeeperPoke), a pad reached out for a puck a carrier of theirs in tight has wide of him (KeeperReach), his hands set low for one he is down against (KeeperHandsLow), one at his feet an opponent beats his cover to swept to the corner (KeeperClear), a screened shot read late and a screen looked round (KeeperScreen); played on the host (`step_sim`, his tick), drawn on a client from its predictor and in a replay from the wire; his whole sim state written to an online snapshot, snapping him to it (`wire`, `append_wire_state`), and rebuilt from one (`apply_wire_state`) |
+| `keeper_controller.gd` | the keeper in that seat: KeeperPositioning at the planner's rate, KeeperMotor at the tick, the node placed on him and his gear's save boxes on its part bodies (`Goalie.set_stand_in` / `seat_save_box`), a shot read and saved (KeeperShotRead, KeeperSave), a glove catch held and covered, a loose puck he can reach covered (KeeperCover), a puck a carrier of theirs drives at him with jabbed off it (KeeperPoke), a pad reached out for a puck a carrier of theirs in tight has wide of him (KeeperReach), his hands set low for one he is down against (KeeperHandsLow), one at his feet an opponent beats his cover to swept to the corner (KeeperClear), a loose one in front only he can get to skated out for (KeeperFetch), a rim stopped behind his net (KeeperTrip), a screened shot read late and a screen looked round (KeeperScreen); played on the host (`step_sim`, his tick), drawn on a client from its predictor and in a replay from the wire; his whole sim state written to an online snapshot, snapping him to it (`wire`, `append_wire_state`), and rebuilt from one (`apply_wire_state`) |
 | `keeper_predictor.gd` | a client's own keeper for one goalie (`KeeperPredictor`): re-seeded from a snapshot's blob, stepped by `step_sim` to the render instant against a shadow world, its own blob and drawn state kept per broadcast tick and re-stepped only when a snapshot disagrees beyond a centimetre, the drawn state blended between its two stepped ticks; its rules are `Scripts/networking/CLAUDE.md`'s goalie invariant |
 | `keeper_restep_ease.gd` | what a client draws when that prediction jumps (`KeeperRestepEase`): eased from what was on screen onto it, a teleport snapped |
 | `keeper_world_source.gd`, `game_keeper_world.gd` | the shadow world the predictor steps against: the interface, and the game's (this client's predicted skaters and puck, read-only) |
@@ -175,6 +175,14 @@ Things the split alone would get wrong, handled where noted:
   carry it by travel's share of the hips' forward axis, never its sign: with
   the cursor ahead and the momentum swung behind, travel crosses the hips and
   a sign swaps the skates in a frame. `test_gait_turn_continuity.gd` holds both.
+- **Backward, the crossover is the same stroke run the other way.** Driving
+  backward through a turn is a crossover too, a coasted one stays in the
+  C-cuts. The turn's side is the travel's, so against hips that face the
+  other way the legs swap, and the pushes go ahead of the hips instead of
+  behind (`strokes`, by travel's share of the hips' forward axis, which is
+  zero side-on, so a pivot passes through no crossover at all). It sits to
+  `backward_stance`, and the shoulders' lead (`turn_lead`) turns over with it.
+  `test_backward_crossover.gd`.
 - **The cadence is the stroking states' own.** The stride phase advances at the
   stroking states' rate averaged over them alone, so a crossover sharing the
   mix with a carve fades in amplitude, never in tempo.
@@ -187,6 +195,11 @@ Things the split alone would get wrong, handled where noted:
   over while the skater is still gaining speed. `test_gait_step_events.gd`
   holds the shape.
 - **The glide is the remainder.**
+- **The sit goes down at once and comes up slowly**
+  (`SkaterSkatingCoordinator._let_up`, `sit_let_up_omega`). Each state brings
+  its own sit, and through a change of state one fades before the next has
+  come on. Followed exactly, a skater pivoting from backward to forward bobs
+  up mid-turn and sinks again.
 - **The weights ease on springs, not lags** (`EaseRules`, critically damped,
   ω = `OMEGA_PER_RATE` × the blend speed): the mix, effort, the loaded stance
   and the stroke's intensity, and the stance layer's blend. A lag answers a
@@ -202,15 +215,18 @@ The legs are solved from where the ankles go (`LegIK`): `GaitPose.seed_legs`
 places each ankle from the stroke's joints on the stance, lays on the states
 authored as where their skates go, and solves the leg to it; the layers lay
 their joint offsets on that. Every state but the glide is authored that way
-(`SkaterLocomotion.authored`): the stride (`_stride_path`, out and back from
-under the hips, toe turned out; from low speed, out of a V, since the blade lies
-along a track that the body's speed lays back), the crossover (`_crossover_path`, the stride's
+(`SkaterLocomotion.authored`): the stride (`_stride_path`, below), the crossover (`_crossover_path`, the stride's
 phase law with its own landings: the outside skate lands crossed over and
 pushes back out, the inside one pushes under the body, so they cross every
-step), the carve and the tight turn (both down, the inside skate leading), the
+step), the carve and the tight turn (both down, the inside skate leading; the
+tight turn sits to `tight_turn_stance` on a base `tight_turn_spread_m` wider), the
 hockey stop (`_stop_path`, both planted wide along travel with the hips sitting
-back of them, turned square across it), the skid (`_skid_path`, a snowplow),
-backward C-cuts (`_ccut_path`, out and ahead and back in) and the side-step
+back of them, turned square across it — the body holds its facing through it, so
+the cursor turns only the shoulders (`SkaterMovementRules.is_hockey_stop`); it sits to `hockey_stop_stance`, deeper
+than a stride's reach asks, and once dug in is held down to
+`hockey_stop_release_speed`, so he rises out of it as he comes to rest), the skid (`_skid_path`, a snowplow),
+backward C-cuts (`_ccut_path`, out and ahead and back in, sat to `backward_stance` at
+least, since a backward skater's hips stay low whatever he is pushing) and the side-step
 (`_shuffle_path`, step-together in any direction: a side-stepping blade cannot
 glide, so each skate holds its place on the ice while the hips pass over it,
 and the cycle is laid over the ground, one `shuffle_step_distance` a cycle;
@@ -218,6 +234,26 @@ and the cycle is laid over the ground, one `shuffle_step_distance` a cycle;
 `SkaterMovementRules.is_shuffle`) and, let go, holds the step through its
 settle to rest; an unbraked push from rest, any way, is a start and never a
 step, `test_shuffle_steps.gd`).
+
+**The stride pushes out and back from under the hips, and starts from a V.**
+Each push drives out and back, the toe turning out; the recovery lifts and
+swings the skate back in along the same line to land ahead of the hips, the
+skew making the push the fast half, and both skates shift under the body
+toward the support leg in phase (the rock). From low speed the skates push
+from a V: a skate's track over the ice is the leg driving it out at
+`vee_push_speed` while the body carries it forward at the ground speed, and its
+blade lies along that track, so the slower the body the further out it turns
+(up to `vee_toe_max_deg`), held through the stroke, with the push square to
+the blade; it hands back to the authored stroke by the speed its track comes
+down to the stride's own toe-out. Driven out of the V the steps are run: each
+push is at least `vee_drive_amplitude` of a full one, by the V's share and by
+the drive (`SkaterLocomotion._drive`, the measured acceleration eased, so a
+skater pushing on a man or the boards does not run in place), the recovery is
+picked up (`vee_lift_m`) and lands ahead on a driven knee (`vee_land_fwd_m`),
+and the tempo starts at `dig_in_cadence_rate`. The lift is as high as the
+body's smoothness bounds allow (`test_body_stays_smooth.gd`): the seat follows
+the lower runner, and a skate picked up higher jolts the trunk.
+`.claude/hooks/render-strip.sh startsteps` draws it.
 
 **The shuffle is a chord, and nothing about it is on the wire.** The movement
 model reads the brake and the stick it already has: at or below
@@ -270,7 +306,8 @@ stroke's path rather than rolling the solved legs off it.
 
 Everything the gait lays on the stroke — the faceoff stance, the loaded skating
 stance (Shift), the shot loads and kick, the check commit and drive, the fight
-stance, the press (a driver's lunge into the man, a dug-in man sat back into it),
+stance, the press (a driver's lunge into the man, a dug-in man sat back into it, a held
+man straining along his own skate),
 the stick lift, the celebration bounce, the stagger, the block and the
 knockdown — is a `GaitLayer`
 (`Scripts/controllers/gait/`). The coordinator runs them lowest priority first
@@ -279,7 +316,7 @@ over the locomotion pose in a `GaitPose`, one stage at a time:
 | Stage | Composition | Why it sits there |
 |---|---|---|
 | `HOLD` | max with the pivot's | how much the layer sets the feet |
-| `FLOOR` | max over the stance and the width | a floor, so order cannot matter |
+| `FLOOR` | max over the floors and the width; the sit eased onto the floor (`_sat_on_floor`) | a floor, so order cannot matter; a bare max against the sit turns a corner where a fading floor crosses it |
 | `LEGS` | additive on the joints | before the knee solve: the fore-aft compensation must see it |
 | `TRUNK` | additive texture; sinks; `wobble` | `wobble` skips the trunk inertia filter |
 | `OVERRIDE` | lerp owned channels to the layer's pose | last, so it takes everything beneath |
@@ -333,7 +370,14 @@ rather than zeroing them first.
 swings the top hand across the body (`SkaterIKCoordinator._stride_pump`), the
 stick pivoting about its blade. It is an offset on `Skater.drawn_top_hand()`,
 which the arm, the stick and the bottom hand are drawn to; the `TopHand` marker
-every claim reads never takes it.
+every claim reads never takes it. A start pumps harder than a stride: its
+first steps come before the stroke has any strength, so the same swing is also
+driven by the start's dig (`push_dig`, eased as `_start_pump`) at
+`start_hand_pump_m`, and a let-go bottom hand swings by it too. It fades with
+the dig as the stride's own pump comes on. Without the puck the start takes the
+bottom hand off the stick altogether (`_start_release`), so the free arm pumps
+and the top hand carries the stick alone; a carrier, a shot and a tied stick
+keep both hands on.
 
 ### Where the hands hold the stick
 
@@ -351,7 +395,7 @@ stick. The solve's hand is kept beside it (`reach_hand_local`) for the one
 thing that measures how far the arm is out, the reach lean.
 
 - **Without the puck the stick is the top hand's alone, and that is the
-  solve's own hand.** Off the puck a player carries his stick in one hand, on
+  solve's own hand, kept ahead of the trunk (below).** Off the puck a player carries his stick in one hand, on
   the line from its shoulder to the blade, out along it to reach: the reach
   the coaching asks of a defender, and exactly what `TopHandIK` solves. So the
   two-handed hold below is a carrier's, and how much of it is on is the
@@ -365,6 +409,65 @@ thing that measures how far the arm is out, the reach lean.
   pole. A pickup folds the chest in one tick (`chest_fold`), so until the grip
   has come on the hand is the one the empty stick had, through the solve's
   inverse off the unfolded shoulder (`_free_hand`). `test_empty_stick_hold.gd`.
+- **A blade inside the stick's span chokes the grip** (`Skater.grip_choke`,
+  `TopHandIK.close_choke`). The solve's own answer to a blade in close is to
+  raise the hand, which at 0.75 m stands the full stick up with the fist at
+  the shoulder and the arm folded shut on it. The top hand slides down the
+  shaft instead, by three quarters of what would leave it at its rest height, and the
+  shaft stands up for the rest; the butt comes out above the hand
+  (`SkaterStickRig`). **The choke seats the hand and never the blade**: the
+  blade is solved with the whole stick (`_solve_top_hand`) and the hand
+  re-seated on the choked one, so nothing a claim reads of the blade moves
+  and the long stick's inner bound stays its cost. Never place the blade by
+  the choked stick: a blade placed by it moves the choke that placed it, and
+  the two chase each other. It is read off the `Blade` marker as the last
+  tick left it, on the ice under it, the same on every peer, and stepped
+  before the tick places the stick (`Skater.step_close_choke`). It is the
+  tracked stick's, with the puck or without; whoever else poses the stick (a
+  shot, the block, the commit, the address, a celebration, a fight) takes
+  none. A blade a clamp moved (boards, net, goalie) is held to the whole
+  stick too (`_arm_for_clamped_blade`). `test_top_hand_ik.gd`.
+- **The hand stays ahead of the trunk** (`StickHoldRules.ahead_of_trunk`,
+  `_ahead_of_trunk`). The line from a shoulder to a blade off the far hip
+  runs through the belly, so the held hand, with the puck or without, is
+  turned about the blade until it and the shaft where the other hand takes it
+  are ahead of the trunk's front; it goes back only round its own hip. The
+  trunk is as wide as the shoulders, so a hand hanging under its own is clear
+  and an ordinary reach moves nothing. The butt a choked grip leaves past the
+  hand is kept ahead with it. Ahead of a body square to the boards is
+  through them, so the hand stops at their face. `test_stick_hold_rules.gd`.
+- **The blade stays out from between his skates** (`legs_footprint_m`,
+  `_out_of_the_legs`). A blade under the body has its shaft through a leg, so
+  the tracked blade, with the puck or without, is held out to the footprint
+  along its bearing from the body's centre, across the ice in the facing's
+  frame as the carrier's floor is. The check commit, which poses its own
+  blade in tight, fades it out. `test_empty_stick_hold.gd`.
+- **A cursor behind him does not bring the stick in**
+  (`CarryPostureRules.reached_out_behind`, `_held_out`, `behind_reach_m`). The
+  blade's range stops at his side line, so a cursor close in behind him parked
+  it at the legs' footprint beside his hip with the shaft stood on end. Behind
+  the side line the cursor's distance is raised to the stick's span along its
+  bearing, eased in over the first quarter metre back, with the puck or
+  without; ahead of and beside him it is as it was.
+  `test_carry_posture_rules.gd`.
+- **The drawn bottom hand lets go of a shaft inside the trunk**
+  (`update_bottom_hand`, `_behind_trunk`): where its grip point lies behind
+  the trunk's front it comes off the stick to its rest, as it does for reach.
+- **The drawn bottom hand holds where its wrist can**
+  (`BottomHandIK.wrist_grip`, `update_bottom_hand`). On the backhand the
+  shaft's butt points at the bottom shoulder, and a hand held at the far end
+  of its reach is on a straight arm lying along the stick, the shaft 10–20°
+  off the forearm. The grip slides up the shaft, to a fist's gap off the top
+  glove at the nearest, until a bent elbow can square the forearm to the
+  wrist's range; the slide is eased as a share of its room, so a grip the
+  reach draws up the shaft takes it along. The elbow's swivel cannot do this:
+  a straight arm has none. Where the slid grip still leaves the wrist far past
+  its range (a carry held out wide on the top hand's side through a turn) the
+  hand comes off the stick to its rest (`_wrist_lets_go`): latched between two
+  angles, so it settles on the shaft or off it, and ramped, since the
+  release's spring takes a step as a jolt. A shot keeps both hands on.
+  `test_bottom_hand_ik.gd`, `test_bottom_hand_lets_go_for_its_wrist.gd`, and
+  the audit's `bottom wrist past its range`.
 - **A defender's bottom hand is off the stick** (`_defends_one_handed`, drawn
   only): the other team has the puck on a stick, and nothing he is doing asks
   for both hands (a lift, a tie, the commit, the address). A loose puck, or his
@@ -384,6 +487,18 @@ thing that measures how far the arm is out, the reach lean.
   a few ticks). Never search for the hold and never filter it: a searched hand
   hops between answers, and a filtered one lags the blade it holds, so the
   drawn stick stops being the tick's.
+- **The hand never passes over the blade** (`StickHoldRules.crowded`). The
+  blade lies along the shaft from the hand, so a blade brought in under the
+  pocket (pushed back by the net with the body close on it) would face about.
+  As the blade's lead over the hand runs out the hand turns about the blade
+  toward the reach solve's own, which is behind it on the shoulder's line. The
+  net's push stops short for the same reason (`_net_push`): the least of it
+  that clears the blade as the pass will leave it, the arm rebuilt for the
+  pushed blade and the hand held on it (`_held_in_net`). A stick held from
+  beside the cage is never pushed out of its back
+  (`NetBladeCollision.reaches_from_beside`): by its hand, and by the body
+  once the hand has come in over the twine after a blade in the cage.
+  `test_blade_keeps_its_facing_at_the_net.gd`.
 - **A carrier's blade is laid along the held shaft.** The cursor names
   mid-blade, so the target steps half a blade back along the shaft
   (`_blade_target_along`): solved once along the shoulder's aim, then laid
@@ -418,8 +533,9 @@ thing that measures how far the arm is out, the reach lean.
   the puck, standing; `SkaterController.ready_sit`).
 - **A carrier gives up the tight range for it.** No two hands can be drawn
   holding a stick whose blade is at its skates, so a carrier's cursor is held
-  out to a floor (`carry_reach_min_m`, below). An empty stick keeps the range:
-  it is more restricted with the puck than without.
+  out to a floor (`carry_reach_min_m`, below). An empty stick keeps the range
+  down to the legs' footprint: it is more restricted with the puck than
+  without.
 - **A shot's stick hangs from the same shoulder.** The wrister's finish and
   the slapper's wind-up and finish place the hand themselves, off the shoulder
   the body is drawn with (`SkaterShotPoseCoordinator._drawn_shoulder`: the
@@ -486,10 +602,10 @@ Where the extension is built, `NativeBladePass` runs the whole of
 `SkaterIKCoordinator.apply_blade_toward`: everything from the cursor to the two
 markers, the clamps included. The GDScript is the reference and the fallback.
 Change `apply_blade_toward` or anything it calls (`_solve_top_hand` and its
-reach limits, `_board_reach_limit`, `_blade_target_along`, `_held_hand` (and
-`StickHoldRules` under it), `_carry_backhand_stop`, `_commit_hand_pose`, `resolve_blade_against_goalies` (and
+reach limits, `_board_reach_limit`, `_out_of_the_legs`, `_blade_target_along`, `_held_hand` and `_ahead_of_trunk` (and
+`StickHoldRules` under them), `_carry_backhand_stop`, `_commit_hand_pose`, `resolve_blade_against_goalies` (and
 `GoalieGearCollision` under it),
-`resolve_blade_against_net`, `Skater.clamp_blade_to_walls`, and the
+`_net_push`, `Skater.clamp_blade_to_walls`, and the
 `TopHandIK`, `NetGeometry`, `NetBladeCollision`, `ReachPurposeRules` and
 rink functions under them) and the port changes with it, or
 `test_native_blade_pass_parity.gd` fails. A tunable the pass newly reads goes
@@ -497,7 +613,7 @@ into `_sync_pass_config` too, and the hold's config and bands go over each
 time the config is rebuilt (`_sync_hold_config`). What the pass reads live from
 the controller and the skater mid-tick comes in as a scalar the GDScript
 computes (`chest_fold`, `_reach_floor`, `_hand_forward`, `_hold_share`,
-`_lay_fold`, `ready_fold`, the grip, `_reach_behind`), so the two paths share one definition; the one the GDScript re-reads after a release — the chest's
+`_lay_fold`, `ready_fold`, the grip, `_reach_behind`, `Skater.close_choke`), so the two paths share one definition; the one the GDScript re-reads after a release — the chest's
 fold, on `has_puck` — the port drops when it resumes without the puck.
 
 ### Pose the hand, not the blade
@@ -642,8 +758,8 @@ leaves it past the little finger — a dagger, not a sword. Never answer that
 with a lower hand ceiling on the carrier's target: a ceiling lands the target
 past the cursor along the shoulder's aim, the shoulder twists toward the blade,
 and the puck creeps on its own for seconds. An empty stick keeps the tight
-range; reaching for a loose puck at its skates it is the top hand's alone and
-nothing crosses the body. `test_carry_blade_rests_on_puck.gd` and `test_carry_posture_rules.gd`.
+range, down to the legs' footprint; reaching for a loose puck at its skates
+it is the top hand's alone and nothing crosses the body. `test_carry_blade_rests_on_puck.gd` and `test_carry_posture_rules.gd`.
 
 "Hold the shaft" means a glove's width below the top hand
 (`SkaterIKCoordinator._glove_spacing`, the drawn fist's width), never on it.

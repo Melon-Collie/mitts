@@ -44,10 +44,14 @@ signal local_player_landed_hit(magnitude: float)
 # delivered impulse), so intensity is normalized at each emit site; the camera
 # just consumes 0..1. Drives the directional impact kick.
 signal local_player_impact(direction: Vector3, intensity: float)
-# Host-authoritative body-check impact, re-emitted for cosmetic listeners
-# (crowd reaction in ArenaStands) after the burst/sound fire in
-# _on_body_check_landed. `force` is the same VFX-scale impact force.
-signal body_check_broadcast(force: float)
+# Host-authoritative body-check impact, live only, after its sound fires, with
+# the hitter's team: what the crowd takes sides on. `force` is the same VFX-scale
+# impact force.
+signal body_check_by_team(hitter_team_id: int, force: float)
+# A live puck met a goalie or the iron at `speed` (m/s), on every peer, once a
+# contact. Not emitted for a replayed one.
+signal goalie_stopped_puck(position: Vector3, speed: float)
+signal post_struck(position: Vector3, speed: float)
 # Fired (before faceoff_prep_announced) on the opening faceoff of a match —
 # game start and rematch, never mid-game stoppages. The opening prep window is
 # host-extended by `duration`, so listeners (camera sweep, HUD matchup card,
@@ -70,6 +74,9 @@ signal period_break_started(duration: float)
 signal period_intro_started(period: int, duration: float)
 signal replay_started
 signal replay_stopped
+# The goal replay's wipe covers the screen, before it reads which camera to hand
+# back to: whatever cut in for the goal lets go here.
+signal goal_replay_taking_over
 signal goal_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 # The same frame feed from every other airing of a stored goal — the
 # intermission and post-game reels and a goal re-aired for its GIF — and the
@@ -79,34 +86,34 @@ signal goal_replay_frame_changed(game_state: Dictionary, carrier_team: int)
 signal highlight_frame_changed(game_state: Dictionary, carrier_team: int)
 signal highlight_stopped
 # A body check re-fired by a goal replay (the cinematic, or a stored goal
-# re-aired for its GIF): body_check_broadcast's counterpart for the stands.
-signal replay_body_check(force: float)
-# Goal-clip GIF export (GoalClipExporter). state is a GoalClipExporter.State —
+# re-aired for its GIF): body_check_by_team's counterpart for the stands.
+signal replay_body_check(hitter_team_id: int, force: float)
+# A hard check that drove its victim into the boards, or a skater crashing into
+# them on his own, live or replayed, at the point on the glass he met
+# (BoardCheckRules): the boards' thud and rattle, the snow off them and the fans
+# behind them react to it.
+signal boards_checked(contact: Vector3, force: float)
+# Highlight GIF export (HighlightClipExporter). state is a HighlightClipExporter.State —
 # the HUD reads it to swap its prompt between "save", "saving", and gone.
 # finished carries the written path, or "" when the export failed.
-signal goal_clip_state_changed(state: GoalClipExporter.State)
+signal goal_clip_state_changed(state: HighlightClipExporter.State)
 signal goal_clip_available_changed(available: bool)
 signal goal_clip_export_finished(path: String, ok: bool)
-# Whether the post-game screen can start a goal save changed (can_save_goal_gif):
-# an export began or ended, or a stored goal finished airing.
-signal goal_gif_saving_changed
+# Whether the post-game screen can start a save changed (can_save_highlight_gif):
+# an export began or ended, or a stored play finished airing.
+signal highlight_gif_saving_changed
 # Between-period intermission presentation. started raises the band (score +
-# countdown) on every peer INTERMISSION_SETTLE into the break — with the
-# ended period's goals looping behind it when there are any; clip_started
-# fires as each goal clip begins so the band can caption it with the goal
-# credit; ended fires when a reel is torn down (a reel-less break's band is
-# dismissed by the next faceoff prep instead). `reel_seconds` is the
-# post-settle window (INTERMISSION_DURATION − INTERMISSION_SETTLE) for the
-# band's countdown — derived from shared constants, so clients match the
-# host's timer up to clock skew, which is fine for a cosmetic count.
-signal intermission_started(period: int, reel_seconds: float)
-signal intermission_clip_started(
-		scoring_team_id: int, scorer_name: String,
-		assist1_name: String, assist2_name: String)
+# countdown) on every peer INTERMISSION_SETTLE into the break, for `window_s`
+# (IntermissionReelRules.window_s), with the ended period's highlights looping
+# behind it when it has a reel. clip_started fires as each clip begins, with its
+# HighlightStore entry, for the band's caption. ended fires when a reel is torn
+# down (a reel-less break's band is dismissed by the next faceoff prep instead).
+signal intermission_started(period: int, window_s: float)
+signal intermission_clip_started(clip: Dictionary)
 signal intermission_ended
-# Fired alongside intermission_started when this peer has no goal clips to
+# Fired alongside intermission_started when this peer has no clips to
 # reel — the band will stand alone over the live rink for `window_seconds`.
-# The rink's resurfacer crew (IceResurfacer, wired in HockeyRink) fills the
+# The rink's ice crew (IceResurfacer, wired in HockeyRink) fills the
 # empty window. Local-only: a mid-game joiner with fewer clips than the host
 # may run the crew while others watch a reel, which is fine — it's cosmetic.
 signal intermission_idle_started(window_seconds: float)
@@ -123,6 +130,12 @@ signal local_spectator_state_changed(is_spectator: bool)
 # grace window). HUD listens to flash the "PUCK OUT OF PLAY" toast; the
 # FACEOFF_PREP phase change drives the countdown banner separately.
 signal puck_out_of_play()
+# The authoritative board hit on every peer — the host's own, a client's from the
+# host — never a client's predicted one, so a mark is left only where every peer
+# agrees the puck struck.
+# `speed` is the puck's as it met the boards, `impact` how much of it was square
+# into them.
+signal puck_marked_boards(position: Vector3, speed: float, impact: float)
 # Emitted on every peer when an NHL-rule stoppage fires. Same role as
 # puck_out_of_play but lets HUD differentiate the toast text. Hosts emit
 # inside _consume_pending_faceoff; clients emit from the RPC handler.
@@ -145,6 +158,8 @@ signal penalty_called(peer_id: int, foul: int)
 signal penalty_whistled(shot_missed: bool)
 # Who is called or boxed changed; read get_penalty_ledger().
 signal penalties_changed()
+# Every peer: a skater of `team_id` came out of the penalty box.
+signal skater_left_box(team_id: int)
 # A punch landed on `victim_peer_id` (FightPunchJudge), on every peer:
 # `intensity` 0..1 how hard (FightPunchRules.intensity).
 signal punch_landed(victim_peer_id: int, intensity: float)
@@ -155,8 +170,14 @@ signal icing_race_changed(icing_team_id: int, waved_off: bool)
 # The local player earned a Game Puck (a ladder tier when `target` > 0;
 # TrophyService). HUD toasts it.
 signal game_puck_earned(puck_id: String, target: int)
+signal match_pause_changed(paused: bool)
+# Still paused: play resumes when this count runs out.
+signal match_resume_countdown(seconds: float)
 
 # ── Domain state ──────────────────────────────────────────────────────────────
+# The goal close-up (ScorerCamera) has the screen: on-ice chrome drawn for the
+# play camera stands down, as it does for a replay.
+var is_close_up_on_air: bool = false
 var _state_machine: GameStateMachine = null
 var _last_emitted_clock_secs: int = -1
 # True once any faceoff prep has been announced this match. The first prep
@@ -174,6 +195,7 @@ var _tag_up_peers: Dictionary[int, bool] = {}
 # (WorldSnapshot.loose_puck_released_by). Set by a release from carry or a
 # one-timer; cleared by a pickup, a loose touch, a goalie touch or a stoppage.
 var _loose_puck_released_by: int = -1
+var _game_situation := AIGameSituation.new()
 # Reused peer_id -> position scratch for the per-tick ghost-state and icing
 # checks (host only). The domain calls read it synchronously and never retain
 # it; each call site clears + refills before use.
@@ -209,11 +231,6 @@ var _puck_oob_timer: float = 0.0
 var _puck_net_stuck_timer: float = 0.0
 # Swept goal detection (host): the puck path the goals test each tick.
 var _goal_tracker := GoalCrossingTracker.new()
-# The AI goalies' fixed identities, indexed by team_id — spawned onto the
-# jerseys and reused by the Three Stars podium when a goalie stars. Same on
-# every machine, so a goalie star candidate needs no wire traffic.
-const GOALIE_NAMES: Array[String] = ["WALL", "WARD"]
-const GOALIE_NUMBERS: Array[int] = [31, 35]
 
 # True while the local goal cinematic OR intermission reel is playing. Gates
 # the skip_replay action so we don't fire stray vote RPCs outside a skippable
@@ -316,12 +333,14 @@ var _tutorial_offsides_active: bool = false
 # ── Subsystems ────────────────────────────────────────────────────────────────
 var _registry: PlayerRegistry = null
 var _pings: SmartPingCoordinator = null
+var _defensive_guide: DefensiveGuide = null
 var _codec: WorldStateCodec = null
 var _shot_tracker: ShotOnGoalTracker = null
 # The xG stat's own scratch on the shot field: it reads at a release, on the main
 # thread, while the AI worker reads through the default one.
 var _xg_query := AIShotOdds.Query.new()
 var _hit_tracker: HitTracker = null
+var _highlight_spotter: HighlightSpotter = null
 var _stick_ties: StickTieTracker = null
 var _fights: FightTracker = null
 var _penalties: PenaltyTracker = null
@@ -347,9 +366,8 @@ const _PUNCH_VOL_MIN_DB: float = -16.0
 const _PUNCH_VOL_MAX_DB: float = -4.0
 const _PUNCH_PITCH_LIGHT: float = 1.5
 const _PUNCH_PITCH_HEAVY: float = 1.2
-# A punch's burst and knockback lead, as a share of a check's of the same
-# intensity.
-const _PUNCH_BURST_SHARE: float = 0.5
+# A punch's knockback lead, as a share of a check's of the same intensity.
+const _PUNCH_KNOCKBACK_SHARE: float = 0.5
 var _fighters_scratch: Array[Skater] = []
 var _stick_tie_draw := StickTieDraw.new()
 var _frozen_puck := FrozenPuckRules.State.new()
@@ -368,6 +386,14 @@ var _stick_lift_claim: StickLiftClaimResolver = null
 var _stick_tie_claim: StickTieClaimResolver = null
 var _hit_claim: HitClaimResolver = null
 var _phase_coord: PhaseCoordinator = null
+var _match_pause: MatchPause = null
+# Host: when the resume count runs out. Client: the host's pause as it stood
+# when it arrived ahead of this client's world ([state, deadline]), applied
+# once the world is up. Both in Time.get_ticks_msec().
+var _resume_deadline_ms: int = 0
+var _paused_at_ms: int = 0
+var _hitch_sampler: HostHitchSampler = null
+var _pending_remote_pause: Array = []
 var _swap_coord: SlotSwapCoordinator = null
 var _roster_announcer: RosterAnnouncer = null
 var _telemetry: NetworkTelemetry = null
@@ -400,11 +426,12 @@ var _recorder: ReplayRecorder = null
 var _goal_replay_driver: GoalReplayDriver = null
 # Every goal's trimmed clip, kept for the whole match so the post-game screen
 # can loop all of them (the recorder ring only holds the last few seconds).
-var _goal_replay_store: GoalReplayStore = null
+var _highlights: HighlightStore = null
+var _highlight_capture := HighlightCapture.new()
 # Saves the goal cinematic / post-game reel as a GIF on request. Persistent
 # (it owns a capture viewport and may be mid-encode across a teardown) while
 # the drivers it listens to are rebuilt per match — hence re-setup per spawn.
-var _goal_clip_exporter: GoalClipExporter = null
+var _highlight_clip_exporter: HighlightClipExporter = null
 var _post_game_replay_driver: PostGameReplayDriver = null
 # One-shot timer that starts the post-game highlight loop after the final-horn
 # beat plays on the ice, roughly when the HUD reveals the final-score card.
@@ -415,9 +442,16 @@ var _post_game_replay_timer: SceneTreeTimer = null
 # mirrored replay-mode edge.
 var _intermission_replay_driver: PostGameReplayDriver = null
 var _intermission_timer: SceneTreeTimer = null
-# Host-only: ends the fixed intermission window (stops the looping reel,
+# Host-only: ends the intermission's window (stops the looping reel,
 # which advances the period). Cleared alongside _intermission_timer.
 var _intermission_end_timer: SceneTreeTimer = null
+# This peer's clips of the break under way, and when its window is up on the
+# host's clock (host only; 0 outside one).
+var _intermission_clips: Array[Dictionary] = []
+var _intermission_until: float = 0.0
+# Client: a break announced before this peer saw the period end, as
+# [window_s, types, times]; dropped by any phase but the break's.
+var _early_intermission: Array = []
 # Host-only: the referee's beat between a goalie securing the puck and the
 # whistle (_on_goalie_covered_puck); one at a time.
 var _cover_whistle: SceneTreeTimer = null
@@ -429,12 +463,16 @@ var _net_session_reporter: NetworkSessionReporter = null
 # rematch reset (each game posts its own row).
 var _net_session_reported: bool = false
 var _trophies: TrophyService = null
-# The tournament this session is playing, if any, and its save. The lobby and
-# the menus read it; a tournament game is otherwise an ordinary match.
+# The tournament or season this session is playing, if any, and their saves. The
+# lobby and the menus read it; its games are otherwise ordinary matches.
 var tournament: TournamentCoordinator = TournamentCoordinator.new(
 		func() -> Variant: return PlayerPrefs.tournament_save,
 		func(save: Dictionary) -> void:
 			PlayerPrefs.tournament_save = save
+			PlayerPrefs.save(),
+		func() -> Variant: return PlayerPrefs.season_save,
+		func(save: Dictionary) -> void:
+			PlayerPrefs.season_save = save
 			PlayerPrefs.save())
 var _stat_recorder: SteamStatRecorder = null
 # Streams broadcast frames and events to user://replays/<game_id>.mreplay on a
@@ -466,6 +504,7 @@ var _spectator_peers: Dictionary[int, bool] = {}
 var _reserved_slots: Dictionary[int, Dictionary] = {}
 var _reservation_token: int = 0
 const RECONNECT_RESERVATION_S: float = 60.0
+const RESUME_COUNTDOWN_S: float = 3.0
 # Client-side: true when the local peer was assigned a spectator slot. Drives
 # the SpectatorCamera mount and HUD chrome hiding. Also gates the local-skater
 # spawn path in on_slot_assigned.
@@ -524,6 +563,17 @@ var _local_post_cue_at: float = -1000.0
 var _local_goalie_cue_at: float = -1000.0
 var _local_boards_cue_at: float = -1000.0
 var _local_net_cue_at: float = -1000.0
+# Past the round trip, how late the host's broadcast of the local player's touch may land
+# and still be the one this client cued: the lead's margin plus a jittered packet.
+const _OWN_TOUCH_ECHO_SLACK_S: float = 0.15
+var _local_touch_cue_at: float = -1000.0
+var _local_strip_cue_at: float = -1000.0
+var _local_block_cue_at: float = -1000.0
+var _local_lift_cue_at: float = -1000.0
+var _local_pickup_cue_at: float = -1000.0
+# The local player's own check, cued off its predicted contact: when, and on whom.
+var _local_check_cue_at: float = -1000.0
+var _local_check_victim: int = -1
 
 # Coalesces contact-path stat syncs to one flush per broadcast interval
 # (see StatsSyncGate); flushed in _capture_and_broadcast_post_physics.
@@ -549,6 +599,8 @@ var _replay_evt_ts := PackedFloat64Array()
 var _replay_evt_to_file := PackedByteArray()
 var _replay_evt_extra: Array[Dictionary] = []
 var _replay_evt_count: int = 0
+# Whether the last phase the replay file's phase events saw was a fight.
+var _replay_event_fighting: bool = false
 
 
 func _ready() -> void:
@@ -557,7 +609,8 @@ func _ready() -> void:
 	NativeCarryRolloutFactory.install()
 	NativeShotOddsFactory.install()
 	NativeCarrySpaceFactory.install()
-	AIShotOdds.prepare()
+	# The game boots into free play.
+	AIShotOdds.prepare(PlayerPrefs.freeplay_goalie_difficulty)
 	AIReboundField.prepare()
 	# Make Manrope the engine-wide fallback font so every Control that
 	# doesn't set its own font picks it up automatically — saves us from
@@ -571,6 +624,11 @@ func _ready() -> void:
 	_trophies = TrophyService.new(_stat_recorder.totals)
 	_trophies.puck_earned.connect(game_puck_earned.emit)
 	NetworkManager.session_reset.connect(tournament.end_session)
+	_match_pause = MatchPause.new(get_tree())
+	_match_pause.changed.connect(_on_match_pause_changed)
+	_match_pause.resuming.connect(_on_match_resuming)
+	NetworkManager.match_pause_received.connect(_on_remote_match_pause)
+	NetworkManager.session_reset.connect(_match_pause.resume)
 	tournament.changed.connect(_broadcast_tournament)
 	tournament.cup_won.connect(_on_cup_won)
 	# End-of-tick capture + broadcast (physics priority 2, after all actor
@@ -579,7 +637,8 @@ func _ready() -> void:
 	var net_hook := PostPhysicsNetHook.new()
 	net_hook.callback = _capture_and_broadcast_post_physics
 	add_child(net_hook)
-	add_child(HostHitchSampler.new())
+	_hitch_sampler = HostHitchSampler.new()
+	add_child(_hitch_sampler)
 	_replay_evt_kinds.resize(_REPLAY_EVENT_QUEUE_CAP)
 	_replay_evt_pos.resize(_REPLAY_EVENT_QUEUE_CAP)
 	_replay_evt_speed.resize(_REPLAY_EVENT_QUEUE_CAP)
@@ -604,6 +663,9 @@ func _wire_network_signals() -> void:
 	NetworkManager.peer_joined.connect(_send_tournament_to)
 	NetworkManager.tournament_synced.connect(_on_tournament_synced)
 	NetworkManager.peer_joined.connect(on_player_connected)
+	# After the roster, on the same ordered channel.
+	NetworkManager.peer_joined.connect(_send_pause_to_joiner)
+	NetworkManager.peer_joined.connect(_send_intermission_to_joiner)
 	NetworkManager.peer_disconnected.connect(on_player_disconnected)
 	NetworkManager.world_state_received.connect(_on_world_state_received)
 	NetworkManager.keeper_wire_received.connect(_on_keeper_wire_received)
@@ -642,6 +704,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.local_skin_changed.connect(_on_local_skin_changed)
 	NetworkManager.local_gear_style_changed.connect(_on_local_gear_style_changed)
 	NetworkManager.local_title_changed.connect(_on_local_title_changed)
+	NetworkManager.local_poses_changed.connect(_on_local_poses_changed)
 	NetworkManager.local_preferred_color_changed.connect(_on_local_preferred_color_changed)
 	NetworkManager.pickup_claim_received.connect(_on_pickup_claim_received)
 	NetworkManager.pickup_claim_rejected_received.connect(_on_pickup_claim_rejected)
@@ -658,6 +721,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.skip_replay_vote_updated.connect(_on_remote_skip_replay_vote)
 	NetworkManager.replay_event_received.connect(_on_replay_event_received)
 	NetworkManager.replay_mode_changed.connect(_on_remote_replay_mode_changed)
+	NetworkManager.intermission_received.connect(_on_remote_intermission)
 	replay_started.connect(_on_local_replay_started)
 	replay_stopped.connect(_on_local_replay_stopped)
 
@@ -671,6 +735,7 @@ func _process(delta: float) -> void:
 	# Before the state-machine tick below: a phase entry can start a cinematic
 	# that extracts the recorder's events, which must include this frame's.
 	_drain_replay_event_queue()
+	_highlight_capture.tick(_live_phase())
 	# Cosmetic, both roles: skaters "step off the ice" at their bench door
 	# during the period-break skate-off (see _update_period_break_hiding).
 	_update_period_break_hiding()
@@ -792,6 +857,7 @@ func _physics_process(delta: float) -> void:
 					_registry.ai_controllers(), team_brains, current_snapshot, delta)
 			HostCostProbe.record(HostCostProbe.Section.DISPATCH,
 					Time.get_ticks_usec() - t_section)
+			_defensive_guide.tick_host()
 	if _ai_coordinator.harvested_this_tick():
 		HostCostProbe.record(HostCostProbe.Section.WORKER, _ai_coordinator.last_worker_us)
 		HostCostProbe.record(HostCostProbe.Section.BRAINS, _ai_coordinator.last_brain_us)
@@ -804,6 +870,7 @@ func _physics_process(delta: float) -> void:
 	_apply_ghost_state(delta)
 	_shot_tracker.tick(delta)
 	_hit_tracker.tick(delta)
+	_highlight_spotter.tick()
 	_stick_ties.tick(not _state_machine.is_movement_locked())
 	_fights.tick(delta, _fights_allowed(), _state_machine.current_phase)
 	if _state_machine.current_phase == GamePhase.Phase.PLAYING:
@@ -954,6 +1021,11 @@ func _whistle_and_faceoff(dot: Vector2) -> void:
 	# puck drop they trigger must not arm hit grace off a dead-ball release.
 	_on_stoppage_flush_stat_trackers(GamePhase.Phase.FACEOFF_PREP)
 	_state_machine.begin_faceoff_prep(dot)
+	# A whistle can find the puck on a stick (an offside carry-in, a delayed
+	# penalty's touch), and the prep's puck reset sends only CARRIER_CHANGED(-1),
+	# which leaves the carrier's own client pinned. After the phase change, so
+	# the release arms no hit grace.
+	_drop_puck_if_carried()
 	_phase_coord.handle_phase_entered()
 
 
@@ -1149,8 +1221,8 @@ func _on_punch_landed(attacker: Skater, victim: Skater, hit: int, speed: float,
 
 
 # Every peer: the smack of a punch on `victim_peer_id`'s head or body, harder
-# and duller the harder it lands, with the check's burst and, on a client's
-# remote victim, the check's knockback lead.
+# and duller the harder it lands, with, on a client's remote victim, the
+# check's knockback lead.
 func _play_punch(victim_peer_id: int, intensity: float, dir_x: float, dir_z: float) -> void:
 	var rec: PlayerRecord = _registry.get_record(victim_peer_id) if _registry != null else null
 	if rec == null or rec.skater == null:
@@ -1159,12 +1231,9 @@ func _play_punch(victim_peer_id: int, intensity: float, dir_x: float, dir_z: flo
 	SoundManager.play_world(SoundManager.Sound.BODY_CHECK, FightPunchJudge.head_center(rec.skater),
 			lerpf(_PUNCH_VOL_MIN_DB, _PUNCH_VOL_MAX_DB, intensity), 0.06,
 			lerpf(_PUNCH_PITCH_LIGHT, _PUNCH_PITCH_HEAVY, intensity))
-	var vfx: SkaterVFX = rec.skater.get_node_or_null("VFX") as SkaterVFX
-	if vfx != null:
-		vfx.fire_impact_burst(rec.skater, intensity * _PUNCH_BURST_SHARE, dir)
 	var rc: RemoteController = rec.controller as RemoteController
 	if rc != null:
-		rc.start_knockback_lead(dir, intensity * _PUNCH_BURST_SHARE)
+		rc.start_knockback_lead(dir, intensity * _PUNCH_KNOCKBACK_SHARE)
 	punch_landed.emit(victim_peer_id, intensity)
 
 
@@ -1252,6 +1321,10 @@ func _on_penalty_foul_called(peer_id: int, foul: int) -> void:
 	NetworkManager.notify_penalty_called_to_all(peer_id, foul)
 
 
+func _holding_team() -> int:
+	return _possession_tracker.get_holding_team() if _possession_tracker != null else -1
+
+
 # Host: the team a call is pending against has the puck. The whistle itself is
 # the pending-faceoff path's (_consume_pending_faceoff), which the possession
 # hook runs next.
@@ -1321,6 +1394,8 @@ func _on_box_state_changed(peer_id: int, in_box: bool) -> void:
 		_ai_coordinator.queue_force_retick()
 	if record.is_local and record.team != null:
 		_set_local_box_camera(in_box, record.team.team_id)
+	if not in_box and record.team != null:
+		skater_left_box.emit(record.team.team_id)
 
 
 func _set_local_box_camera(in_box: bool, team_id: int) -> void:
@@ -1589,6 +1664,7 @@ func on_host_started() -> void:
 	# Sync the bots' shot model to the tier — otherwise they score their shots
 	# against a Hard goalie's reads and pass up looks that beat a weaker one.
 	AIGoalieModel.set_goalie_profile(goalie_skill_profile)
+	AIShotOdds.use_tier(goalie_skill_profile.tier)
 	# Arm the host AI timings for this match. Reset as well as enable: the probe
 	# is static and survives between matches, so a previous match's session
 	# maximum would otherwise be reported as this one's.
@@ -1642,6 +1718,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 	var peer_id: int = NetworkManager.local_peer_id()
 	if team_id == GameRules.SPECTATOR_TEAM_ID:
 		_become_local_spectator()
+		_apply_pending_remote_pause()
 		return
 	if _is_local_spectator:
 		_teardown_spectator_camera()
@@ -1654,6 +1731,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 			NetworkManager.local_is_left_handed, NetworkManager.local_player_name, true,
 			NetworkManager.local_jersey_number,
 			NetworkManager.get_peer_attributes(peer_id))
+	_apply_pending_remote_pause()
 
 
 # Drains every queue of player data that landed before _spawn_world ran: the
@@ -1790,7 +1868,8 @@ func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> void:
 		"token": token,
 	}
 	_state_machine.reserve_slot(team_id, team_slot)
-	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S)
+	# Off while paused: a pause is where a dropped player is waited for.
+	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S, false)
 	timer.timeout.connect(_expire_reservation.bind(steam_id, token))
 
 
@@ -1896,6 +1975,8 @@ func sync_existing_players(player_data: Array) -> void:
 		NetworkManager.set_peer_gear_style(peer_id, gear_style)
 		NetworkManager.set_peer_title(peer_id, String(entry[ROSTER_TITLE])
 				if entry.size() > ROSTER_TITLE and entry[ROSTER_TITLE] is String else "")
+		NetworkManager.set_peer_poses(peer_id, int(entry[ROSTER_POSES])
+				if entry.size() > ROSTER_POSES else FigurePoses.DEFAULT_CODE)
 		var colors: Dictionary = TeamColorRegistry.get_colors(teams[team_id].color_slot, team_id)
 		_state_machine.register_remote_assigned_player(peer_id, team_slot, team_id)
 		_registry.spawn(peer_id, team_slot, teams[team_id],
@@ -1998,6 +2079,8 @@ func _spawn_world() -> void:
 		]
 		for brain: TeamBrain in team_brains:
 			brain.rule_set = _state_machine.rule_set
+			brain.set_tactics(NetworkManager.team_options_of(
+					brain.team_id, teams[brain.team_id].color_slot).tactics)
 		_connect_goal_signals()
 
 
@@ -2077,9 +2160,22 @@ func _spawn_goalies() -> void:
 	teams[0].goalie_controller = result.bottom_controller
 	for team_id: int in [0, 1]:
 		var goalie: Goalie = result.bottom_goalie if team_id == 0 else result.top_goalie
-		var colors: Dictionary = TeamColorRegistry.get_colors(teams[team_id].color_slot, team_id)
-		goalie.apply_uniform(colors)
-		goalie.apply_jersey_info(GOALIE_NAMES[team_id], GOALIE_NUMBERS[team_id])
+		_dress_goalie(goalie, team_id)
+
+
+# In his club's kit, with his own name and number on it.
+func _dress_goalie(goalie: Goalie, team_id: int) -> void:
+	goalie.apply_uniform(TeamColorRegistry.get_colors(teams[team_id].color_slot, team_id))
+	var identity: Dictionary = _goalie_identity(team_id)
+	goalie.apply_jersey_info(identity.name, identity.number)
+
+
+func _goalie_identity(team_id: int) -> Dictionary:
+	return NetworkManager.goalie_of(team_id, teams[team_id].color_slot)
+
+
+func _calls_icing() -> bool:
+	return _state_machine != null and _state_machine.rule_set == GameRules.RuleSet.NHL
 
 
 func _wire_subsystems() -> void:
@@ -2100,6 +2196,8 @@ func _wire_subsystems() -> void:
 		return _registry.skaters() if _registry != null else []
 	for gc: GoalieController in goalie_controllers:
 		gc.set_skater_getter(goalie_skater_getter)
+		if gc is KeeperController:
+			(gc as KeeperController).icing_getter = _calls_icing
 		# Cover/freeze resolution is ruleset-split in _on_goalie_covered_puck:
 		# NHL and ARCADE whistle a defensive-zone faceoff; OFF lets the
 		# controller's own hold-and-release play it out.
@@ -2115,7 +2213,10 @@ func _wire_subsystems() -> void:
 			func() -> int: return puck_controller.get_carrier_peer_id() \
 					if puck_controller != null else -1,
 			func(peer_id: int) -> bool: return not _ai_coordinator.is_excluded(peer_id))
-	_pings.bot_ordered.connect(_on_ping_bot_ordered)
+	_pings.ordered.connect(_on_ping_ordered)
+	_defensive_guide = DefensiveGuide.new()
+	_defensive_guide.setup(get_tree(), _registry, _ai_coordinator.duties,
+			_ai_coordinator.duties_revision, get_puck, _is_local_player_defending)
 	_roster_announcer.announced.connect(roster_announced.emit)
 	_registry.player_added.connect(_on_registry_player_added)
 	# Replay file roster events — fire whenever the registry changes after
@@ -2139,19 +2240,20 @@ func _wire_subsystems() -> void:
 	_recorder.setup()
 	_goal_replay_driver = GoalReplayDriver.new()
 	add_child(_goal_replay_driver)
-	# Shadow each goal's clip as its live cinematic starts so the post-game
-	# highlight loop has all of them (the recorder ring only holds ~18 s).
-	_goal_replay_store = GoalReplayStore.new()
+	_highlights = HighlightStore.new()
+	_highlight_capture.setup(_recorder, _highlights)
 	_goal_replay_driver.replay_started.connect(_on_goal_replay_started_capture)
+	_goal_replay_driver.taking_over.connect(goal_replay_taking_over.emit)
 	_goal_replay_driver.replay_frame_changed.connect(goal_replay_frame_changed.emit)
 	_goal_replay_driver.body_check_replayed.connect(replay_body_check.emit)
+	_goal_replay_driver.boards_check_replayed.connect(play_boards_check)
 	_post_game_replay_driver = PostGameReplayDriver.new()
 	add_child(_post_game_replay_driver)
 	_post_game_replay_driver.replay_frame_changed.connect(highlight_frame_changed.emit)
 	_post_game_replay_driver.reel_stopped.connect(highlight_stopped.emit)
-	# Intermission reel: loops the ended period's clips for the fixed break
-	# window (the host's INTERMISSION_DURATION timer ends it), replay mode
-	# mirrored so every peer's reel brackets together. Its start/stop also
+	# Intermission reel: loops the ended period's clips for the break's window
+	# (the host's timer ends it), replay mode mirrored so every peer's reel
+	# brackets together. Its start/stop also
 	# flips _in_replay_locally (skip-vote gate), same as the goal cinematic.
 	_intermission_replay_driver = PostGameReplayDriver.new()
 	_intermission_replay_driver.use_shared_replay_mode = true
@@ -2163,27 +2265,28 @@ func _wire_subsystems() -> void:
 	_intermission_replay_driver.replay_frame_changed.connect(highlight_frame_changed.emit)
 	_intermission_replay_driver.reel_stopped.connect(highlight_stopped.emit)
 
-	# Goal-clip GIF export. Built once and re-pointed at each match's live
-	# cinematic; after the match the post-game screen saves stored goals through
-	# it (save_goal_gif). Neither reel is wired — the break is a fixed window
+	# Highlight GIF export. Built once and re-pointed at each match's live
+	# cinematic; after the match the post-game screen saves stored plays through
+	# it (save_highlight_gif). Neither reel is wired — the break is a fixed window
 	# nobody should be spending on file management.
-	if _goal_clip_exporter == null:
-		_goal_clip_exporter = GoalClipExporter.new()
-		add_child(_goal_clip_exporter)
-		_goal_clip_exporter.state_changed.connect(goal_clip_state_changed.emit)
-		_goal_clip_exporter.availability_changed.connect(goal_clip_available_changed.emit)
-		_goal_clip_exporter.export_finished.connect(goal_clip_export_finished.emit)
-		_goal_clip_exporter.stored_replay_taking_over.connect(_stop_post_game_reel)
-		_goal_clip_exporter.stored_replay_finished.connect(_start_post_game_replay)
-		_goal_clip_exporter.stored_replay_finished.connect(goal_gif_saving_changed.emit)
-		_goal_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
-		_goal_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
-		_goal_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
-		_goal_clip_exporter.state_changed.connect(
-				func(_state: GoalClipExporter.State) -> void: goal_gif_saving_changed.emit())
-		_goal_clip_exporter.set_goal_label_provider(
+	if _highlight_clip_exporter == null:
+		_highlight_clip_exporter = HighlightClipExporter.new()
+		add_child(_highlight_clip_exporter)
+		_highlight_clip_exporter.state_changed.connect(goal_clip_state_changed.emit)
+		_highlight_clip_exporter.availability_changed.connect(goal_clip_available_changed.emit)
+		_highlight_clip_exporter.export_finished.connect(goal_clip_export_finished.emit)
+		_highlight_clip_exporter.stored_replay_taking_over.connect(_stop_post_game_reel)
+		_highlight_clip_exporter.stored_replay_finished.connect(_start_post_game_replay)
+		_highlight_clip_exporter.stored_replay_finished.connect(highlight_gif_saving_changed.emit)
+		_highlight_clip_exporter.stored_replay_frame_changed.connect(highlight_frame_changed.emit)
+		_highlight_clip_exporter.stored_replay_stopped.connect(highlight_stopped.emit)
+		_highlight_clip_exporter.stored_replay_body_check.connect(replay_body_check.emit)
+		_highlight_clip_exporter.stored_replay_boards_check.connect(play_boards_check)
+		_highlight_clip_exporter.state_changed.connect(
+				func(_state: HighlightClipExporter.State) -> void: highlight_gif_saving_changed.emit())
+		_highlight_clip_exporter.set_goal_label_provider(
 				func() -> String: return String(_pending_clip_meta.get("scorer_name", "")))
-	_goal_clip_exporter.setup(_goal_replay_driver)
+	_highlight_clip_exporter.setup(_goal_replay_driver)
 
 	_codec = WorldStateCodec.new()
 	_codec.setup(_registry, _state_machine,
@@ -2225,8 +2328,14 @@ func _wire_subsystems() -> void:
 	_punches.punch_landed.connect(_on_punch_landed)
 	_hit_tracker.impact_landed.connect(_on_impact_landed)
 	_hit_tracker.hit_credited.connect(_on_hit_credited)
+	_highlight_spotter = HighlightSpotter.new()
+	_highlight_spotter.setup(_registry, NetworkManager.local_time,
+			func() -> Vector3: return puck.get_puck_position())
+	_shot_tracker.shot_resolved.connect(_highlight_spotter.on_shot_resolved)
+	_hit_tracker.impact_landed.connect(_highlight_spotter.on_check)
+	_highlight_spotter.spotted.connect(_on_highlight_spotted)
 	_penalties = PenaltyTracker.new()
-	_penalties.setup(_registry, _state_buffer_manager, get_puck)
+	_penalties.setup(_registry, _state_buffer_manager, get_puck, _holding_team)
 	_special_teams.setup(_registry)
 	_penalties.foul_called.connect(_on_penalty_foul_called)
 	_penalties.possession_whistle.connect(_on_penalty_possession_whistle)
@@ -2351,6 +2460,8 @@ func _wire_subsystems() -> void:
 	# _spawn_world — without the guard a second match double-connects.
 	if not phase_changed.is_connected(_on_phase_changed_for_replay_event):
 		phase_changed.connect(_on_phase_changed_for_replay_event)
+	if not penalties_changed.is_connected(_record_penalties_for_replay):
+		penalties_changed.connect(_record_penalties_for_replay)
 	_phase_coord.period_break_started.connect(_on_period_break_for_intermission)
 	_phase_coord.faceoff_prep_announced.connect(_on_faceoff_prep_announced_from_coord)
 	_phase_coord.period_break_started.connect(period_break_started.emit)
@@ -2391,32 +2502,44 @@ func _wire_subsystems() -> void:
 	_wire_sound_signals()
 
 
+# The net at the end of the rink `pos` is in shakes to a puck at `spd` into it.
+func _shake_net_at(pos: Vector3, spd: float) -> void:
+	for team: Team in teams:
+		var goal: HockeyGoal = team.defended_goal
+		if goal != null and goal.vfx != null and signf(goal.goal_line_z()) == signf(pos.z):
+			goal.vfx.puck_struck_net(spd)
+
+
 func _wire_sound_signals() -> void:
 	# Per-game connections: puck / puck_controller / _phase_coord are recreated
 	# each match by _spawn_world, so these always get freshly wired here.
 	_phase_coord.goal_scored.connect(
-		func(_t: Team, _s: String, _a1: String, _a2: String) -> void:
-			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
+		func(team: Team, _s: String, _a1: String, _a2: String) -> void:
+			if CrowdReactionRules.sounds_horn(team.team_id):
+				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	if NetworkManager.is_host:
 		puck.puck_hit_boards.connect(func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManagerScript.board_contact_sound(puck.get_puck_position()), puck.get_puck_position(), _puck_speed_volume(spd), 0.05)
 			puck.fire_board_impact_vfx(spd)
-			NetworkManager.send_board_hit_to_all(puck.get_puck_position(), spd)
+			puck_marked_boards.emit(puck.get_puck_position(), spd, puck.board_impact_speed)
+			NetworkManager.send_board_hit_to_all(puck.get_puck_position(), spd, puck.board_impact_speed)
 			_record_replay_audio_event("puck_boards", puck.get_puck_position(), spd))
 		puck.puck_hit_goal_body.connect(func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, puck.get_puck_position(), _puck_speed_volume(spd), 0.06)
+			_shake_net_at(puck.get_puck_position(), spd)
 			NetworkManager.send_goal_body_hit_to_all(puck.get_puck_position(), spd)
 			_record_replay_audio_event("puck_goal_body", puck.get_puck_position(), spd))
 		puck.puck_touched_loose.connect(func(s: Skater) -> void:
-			var spd: float = puck.linear_velocity.length()
-			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, puck.get_puck_position(), _puck_speed_volume(spd), 0.06, _deflection_pitch(spd))
-			NetworkManager.send_deflection_to_all(puck.get_puck_position(), spd)
+			var spd: float = puck.contact_speed
+			var left_at: float = puck.linear_velocity.length()
+			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, puck.get_puck_position(), _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at))
+			NetworkManager.send_deflection_to_all(puck.get_puck_position(), spd, left_at)
 			_record_replay_audio_event("puck_deflection", puck.get_puck_position(), spd,
 					{"team": s.get_team_id()}))
 		puck.puck_body_blocked.connect(func(s: Skater) -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, puck.get_puck_position(), _puck_speed_volume(spd), 0.07)
 			NetworkManager.send_body_block_to_all(puck.get_puck_position(), spd)
 			_record_replay_audio_event("puck_body_block", puck.get_puck_position(), spd,
@@ -2445,10 +2568,12 @@ func _wire_sound_signals() -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_POST, pos, _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
 				if puck != null:
 					puck.fire_post_ping_vfx(spd)
+				post_struck.emit(pos, spd)
 				_local_post_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_net_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, pos, _puck_speed_volume(spd), 0.06)
+				_shake_net_at(pos, spd)
 				_local_net_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_board_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
@@ -2459,20 +2584,45 @@ func _wire_sound_signals() -> void:
 		puck_controller.predicted_goalie_contact.connect(
 			func(pos: Vector3, spd: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
+				goalie_stopped_puck.emit(pos, spd)
 				_local_goalie_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_blade_touch.connect(
+			func(pos: Vector3, spd: float, left_at: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at))
+				_local_touch_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_pickup.connect(
+			func(carrier: Skater) -> void:
+				_play_pickup_sound(carrier)
+				_local_pickup_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_body_block.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07)
+				_local_block_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_lift.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.STICK_LIFT, pos, _puck_speed_volume(spd), 0.06)
+				if puck != null:
+					puck.fire_stick_lift_vfx()
+				_local_lift_cue_at = NetworkManager.local_time())
+		puck_controller.predicted_strip.connect(
+			func(pos: Vector3, spd: float) -> void:
+				SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06)
+				_local_strip_cue_at = NetworkManager.local_time())
 	puck.puck_touched_goalie.connect(
 		func(_g: Goalie) -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, puck.get_puck_position(), _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
+			goalie_stopped_puck.emit(puck.get_puck_position(), spd)
 			_local_goalie_cue_at = NetworkManager.local_time()
 			if NetworkManager.is_host:
 				NetworkManager.send_goalie_hit_to_all(puck.get_puck_position(), spd)
 				_record_replay_audio_event("puck_goalie", puck.get_puck_position(), spd))
 	puck.puck_touched_post.connect(
 		func() -> void:
-			var spd: float = puck.linear_velocity.length()
+			var spd: float = puck.contact_speed
 			SoundManager.play_world(SoundManager.Sound.PUCK_POST, puck.get_puck_position(), _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
 			puck.fire_post_ping_vfx(spd)
+			post_struck.emit(puck.get_puck_position(), spd)
 			_local_post_cue_at = NetworkManager.local_time()
 			if NetworkManager.is_host:
 				NetworkManager.send_post_hit_to_all(puck.get_puck_position(), spd)
@@ -2486,10 +2636,12 @@ func _wire_sound_signals() -> void:
 	NetworkManager.local_puck_pickup_confirmed.connect(_on_local_pickup_sound)
 	NetworkManager.remote_carrier_changed.connect(_on_remote_carrier_sound)
 	NetworkManager.goal_received.connect(
-		func(_tid: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
-			SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
+		func(team_id: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
+			if CrowdReactionRules.sounds_horn(team_id):
+				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	NetworkManager.board_hit_received.connect(
-		func(pos: Vector3, spd: float) -> void:
+		func(pos: Vector3, spd: float, impact: float) -> void:
+			puck_marked_boards.emit(pos, spd, impact)
 			if _cue_is_echo(_local_boards_cue_at):
 				return
 			SoundManager.play_world(SoundManagerScript.board_contact_sound(pos), pos, _puck_speed_volume(spd), 0.05)
@@ -2499,31 +2651,47 @@ func _wire_sound_signals() -> void:
 		func(pos: Vector3, spd: float) -> void:
 			if _cue_is_echo(_local_net_cue_at):
 				return
-			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, pos, _puck_speed_volume(spd), 0.06))
+			SoundManager.play_world(SoundManager.Sound.PUCK_GOAL_BODY, pos, _puck_speed_volume(spd), 0.06)
+			_shake_net_at(pos, spd))
 	NetworkManager.post_hit_received.connect(
 		func(pos: Vector3, spd: float) -> void:
 			if _cue_is_echo(_local_post_cue_at):
 				return
 			SoundManager.play_world(SoundManager.Sound.PUCK_POST, pos, _puck_speed_volume(spd) + _POST_SAVE_VOLUME_BUMP_DB, 0.04, _post_pitch(spd))
+			post_struck.emit(pos, spd)
 			if puck != null:
 				puck.fire_post_ping_vfx(spd))
 	NetworkManager.goalie_hit_received.connect(
 		func(pos: Vector3, spd: float) -> void:
 			if _cue_is_echo(_local_goalie_cue_at):
 				return
-			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05))
+			SoundManager.play_world(SoundManager.Sound.PUCK_GOALIE, pos, _puck_speed_volume(spd) + _PAD_SAVE_VOLUME_BUMP_DB, 0.05)
+			goalie_stopped_puck.emit(pos, spd))
 	NetworkManager.deflection_received.connect(
-		func(pos: Vector3, spd: float) -> void:
-			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(spd)))
+		func(pos: Vector3, spd: float, left_at: float) -> void:
+			if _own_touch_cue_is_echo(_local_touch_cue_at):
+				return
+			SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at)))
 	NetworkManager.body_block_received.connect(
-		func(pos: Vector3, spd: float) -> void: SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07))
+		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_block_cue_at):
+				return
+			SoundManager.play_world(SoundManager.Sound.PUCK_BODY_BLOCK, pos, _puck_speed_volume(spd), 0.07))
 	NetworkManager.puck_strip_received.connect(
-		func(pos: Vector3, spd: float) -> void: SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
+		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_strip_cue_at):
+				return
+			SoundManager.play_world(SoundManager.Sound.PUCK_STRIP, pos, _puck_speed_volume(spd), 0.06))
 	NetworkManager.body_check_landed.connect(_on_body_check_landed)
+	NetworkManager.board_slam_received.connect(_on_board_slam_received)
+	NetworkManager.smart_ping_requested.connect(_on_smart_ping_requested)
 	NetworkManager.smart_ping_received.connect(_on_smart_ping_received)
+	NetworkManager.defensive_duty_received.connect(_on_defensive_duty_received)
 	NetworkManager.smart_ping_acknowledged.connect(_on_smart_ping_acknowledged)
 	NetworkManager.stick_lift_received.connect(
 		func(pos: Vector3, spd: float) -> void:
+			if _own_touch_cue_is_echo(_local_lift_cue_at):
+				return
 			SoundManager.play_world(SoundManager.Sound.STICK_LIFT, pos, _puck_speed_volume(spd), 0.06)
 			if puck != null:
 				puck.fire_stick_lift_vfx())
@@ -2547,6 +2715,11 @@ func _on_phase_changed_period_buzzer(p: GamePhase.Phase) -> void:
 
 
 func _on_local_pickup_sound(_settle_until_ms: int, _feed_packed: int) -> void:
+	# The grant of a pin already heard: it lands inside the pin's own wait.
+	if puck_controller != null and NetworkManager.local_time() - _local_pickup_cue_at \
+			< puck_controller.provisional_window_s():
+		_local_pickup_cue_at = -1000.0
+		return
 	var record := _registry.get_local() if _registry != null else null
 	if record != null and record.skater != null:
 		_play_pickup_sound(record.skater)
@@ -2575,7 +2748,8 @@ func _play_pickup_sound(carrier: Skater) -> void:
 # offline file viewer) can re-fire the sound/VFX at the right virtual time.
 # Audio-only events use kind ∈ { puck_boards, puck_goal_body, puck_deflection,
 # puck_body_block, puck_strip, puck_goalie, puck_post, puck_pickup, shot };
-# body_check carries extra payload via _record_body_check_replay_event.
+# body_check carries extra payload via _record_body_check_replay_event, and
+# `highlight` (no sound) a save or hit worth showing again (_on_highlight_spotted).
 #
 # Reached from physics-tick paths, so this only stamps the raw fields into the
 # preallocated queue (allocation-free apart from any caller-built `extra`
@@ -2633,6 +2807,7 @@ func _drain_replay_event_queue() -> void:
 		var ts: float = _replay_evt_ts[i]
 		if _recorder != null:
 			_recorder.record_event(ts, event)
+			_watch_highlight(ts, event)
 		if _replay_evt_to_file[i] == 1:
 			_replay_file.record_event(ts, JSON.stringify(event).to_utf8_buffer())
 		# Mirror the event onto every client / spectator so their recorders see
@@ -2654,6 +2829,7 @@ func _on_replay_event_received(host_ts: float, event: Dictionary) -> void:
 	if NetworkManager.is_replay_mode() or _recorder_closed(host_ts):
 		return
 	_recorder.record_event(host_ts, event)
+	_watch_highlight(host_ts, event)
 	# Persist into the client's own .mreplay file too — the writer isn't
 	# host-gated, so a client recording needs these events as well as the frames
 	# or it plays back silent.
@@ -2682,7 +2858,7 @@ func _on_remote_replay_mode_changed(active: bool) -> void:
 		# cinematic.
 		if _state_machine != null \
 				and _state_machine.current_phase == GamePhase.Phase.END_OF_PERIOD:
-			_start_client_intermission_replay()
+			_start_intermission_reel()
 		elif _goal_replay_driver != null and not _goal_replay_driver.is_active():
 			_phase_coord.start_goal_replay()
 	else:
@@ -2693,10 +2869,6 @@ func _on_remote_replay_mode_changed(active: bool) -> void:
 
 
 # ── Post-game highlight reel ──────────────────────────────────────────────────
-# Delay from game-over to the highlight loop kicking in — matches the HUD's
-# final-horn beat so the reel is already rolling behind the score card as it
-# fades in (HUD._GAME_OVER_PRESENT_DELAY is 2.2 s).
-const _POST_GAME_REPLAY_DELAY: float = 2.0
 
 # Stamp the goal credit + period onto the clip that is about to be captured
 # for this goal (the cinematic starts a beat after the goal signal). Fires on
@@ -2713,49 +2885,73 @@ func _stash_goal_clip_meta(scoring_team: Team, scorer_name: String,
 	}
 
 
-# Copy the just-started goal cinematic's clip into the persistent store so the
-# post-game loop can replay every goal, not just the last few in the ring
-# buffer. Fires on every peer (each runs its own GoalReplayDriver).
-func _on_goal_replay_started_capture() -> void:
-	if _goal_replay_store == null or _goal_replay_driver == null:
+# Whether this match's highlights are ever shown again. Free play is an endless
+# sandbox with no breaks and no game-over screen, and drills run neither.
+func _keeps_highlights() -> bool:
+	return _highlights != null and not NetworkManager.is_free_play_mode \
+			and not NetworkManager.is_drill_mode()
+
+
+# A save or hit just put in the recorder, on every peer.
+func _watch_highlight(ts: float, event: Dictionary) -> void:
+	if not _keeps_highlights():
 		return
-	# Free play is an endless sandbox with no game-over screen — capturing its
-	# goals would just grow the store for a reel that never plays. Drills route
-	# around the cinematic entirely, but guard both for clarity.
-	if NetworkManager.is_free_play_mode or NetworkManager.is_drill_mode():
+	var highlight: Highlight = Highlight.from_event(event, ts)
+	if highlight == null:
+		return
+	var by: String = _goalie_identity(clampi(highlight.team_id, 0, 1)).name \
+			if highlight.type == Highlight.Type.SAVE else _name_of(highlight.by_peer)
+	var team: int = clampi(highlight.team_id, 0, 1)
+	var colors: Dictionary = TeamColorRegistry.get_colors(teams[team].color_slot, team)
+	_highlight_capture.watch(highlight, {
+		"stinger_primary": colors.primary,
+		"stinger_secondary": colors.secondary,
+		"period": _state_machine.current_period if _state_machine != null else 0,
+		"by_name": by,
+		"on_name": _name_of(highlight.on_peer),
+	})
+
+
+func _name_of(peer_id: int) -> String:
+	var record: PlayerRecord = _registry.get_record(peer_id) if _registry != null else null
+	return record.display_name() if record != null else ""
+
+
+# Copy the just-started goal cinematic's clip into the store. Fires on every peer
+# (each runs its own GoalReplayDriver).
+func _on_goal_replay_started_capture() -> void:
+	if _goal_replay_driver == null or not _keeps_highlights():
 		return
 	var clip: Dictionary = _goal_replay_driver.get_active_clip()
 	clip.merge(_pending_clip_meta)
-	_goal_replay_store.add(clip)
+	_highlights.add(clip, Highlight.goal(clip.goal_ts, int(clip.scoring_team_id)))
 
 
 func _schedule_post_game_replay() -> void:
-	if _post_game_replay_driver == null or _goal_replay_store == null:
+	if _post_game_replay_driver == null or _highlights == null:
 		return
-	# Nothing scored (0-0) — leave the frozen final frame behind the card.
-	if _goal_replay_store.is_empty():
-		return
-	_post_game_replay_timer = get_tree().create_timer(_POST_GAME_REPLAY_DELAY)
+	_post_game_replay_timer = get_tree().create_timer(GameRules.GAME_OVER_PRESENT_DELAY_S)
 	_post_game_replay_timer.timeout.connect(_start_post_game_replay)
 
 
 func _start_post_game_replay() -> void:
 	_post_game_replay_timer = null
-	# The game may have been reset (rematch / leave) during the delay.
-	if _post_game_replay_driver == null or _goal_replay_store == null \
-			or _goal_replay_store.is_empty():
+	# The game may have been reset (rematch / leave) during the delay. With nothing
+	# to show, the frozen final frame stays behind the card.
+	if _post_game_replay_driver == null or _highlights == null \
+			or _highlights.is_empty():
 		return
 	if _codec == null or puck == null or _registry == null:
 		return
 	_post_game_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
-	_post_game_replay_driver.start(_goal_replay_store.clips())
+	_post_game_replay_driver.start(_highlights.reel())
 
 
 func _stop_post_game_replay() -> void:
 	_stop_post_game_reel()
 	# A goal airing for its GIF holds the same actors the reel does.
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.cancel_stored()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.cancel_stored()
 
 
 func _stop_post_game_reel() -> void:
@@ -2767,114 +2963,132 @@ func _stop_post_game_reel() -> void:
 		_post_game_replay_driver.stop()
 
 
-# The goals the post-game screen offers to save, in scoring order. Read-only
-# GoalReplayStore entries (period, scoring_team_id, scorer_name, assists).
-func saved_goal_clips() -> Array[Dictionary]:
-	if _goal_replay_store == null:
+# The plays the post-game screen offers to save, in the order they happened.
+# Read-only HighlightStore entries.
+func saved_highlight_clips() -> Array[Dictionary]:
+	if _highlights == null:
 		return []
-	return _goal_replay_store.clips()
+	return _highlights.reel()
 
 
-func can_save_goal_gif() -> bool:
-	return _goal_clip_exporter != null and _goal_clip_exporter.can_save_stored() \
-			and _goal_replay_store != null and not _goal_replay_store.is_empty()
+func can_save_highlight_gif() -> bool:
+	return _highlight_clip_exporter != null and _highlight_clip_exporter.can_save_stored() \
+			and not saved_highlight_clips().is_empty()
 
 
-# Post-game "save this goal": the goal airs again as its cinematic and is
-# captured. The highlight reel plays on under the incoming wipe, steps aside at
-# full cover (GoalClipExporter.stored_replay_taking_over), and resumes when the
-# goal has aired (stored_replay_finished).
-func save_goal_gif(index: int) -> void:
-	if not can_save_goal_gif() or _codec == null or puck == null or _registry == null:
+# Post-game "save this play": it airs again as its cinematic and is captured. The
+# highlight reel plays on under the incoming wipe, steps aside at full cover
+# (HighlightClipExporter.stored_replay_taking_over), and resumes when the play has
+# aired (stored_replay_finished).
+func save_highlight_gif(index: int) -> void:
+	if not can_save_highlight_gif() or _codec == null or puck == null or _registry == null:
 		return
-	var clips: Array[Dictionary] = _goal_replay_store.clips()
+	var clips: Array[Dictionary] = saved_highlight_clips()
 	if index < 0 or index >= clips.size():
 		return
-	_goal_clip_exporter.save_stored_goal(
-			clips[index], _codec, _registry, puck, goalie_controllers)
+	_highlight_clip_exporter.save_stored(
+			clips[index], _codec, _registry.all(), puck, goalie_controllers)
 
 
 # ── Intermission (between-period break presentation) ─────────────────────────
-# Every break is a fixed INTERMISSION_DURATION. INTERMISSION_SETTLE after the
-# horn (the chyron + skate-off beat, and the window that guarantees clients
-# have the END_OF_PERIOD phase byte before the replay-mode RPC lands) every
-# peer raises the intermission band + countdown; when the ended period has
-# goals the host also starts the looping reel behind it — replay mode then
-# freezes the SM timer and the host's end timer (or a unanimous skip vote)
-# stops the reel, whose reel_stopped rolls the next period via
-# GameStateMachine.finish_period_break. A scoreless period holds just the
-# band over the wide rink and rides the SM's INTERMISSION_DURATION timer.
+# INTERMISSION_SETTLE after the horn (the chyron + skate-off beat, and the window
+# that lets clients see the END_OF_PERIOD phase byte first) the host picks the
+# break's reel and its length, tells every peer, and each raises the band and
+# its countdown. With a reel, the host then starts it: replay mode freezes the SM
+# timer, and the host's end timer (or a unanimous skip vote) stops the reel, whose
+# reel_stopped rolls the next period via GameStateMachine.finish_period_break.
+# Without one, the band stands over the wide rink and the ice crew, and rides the
+# SM's INTERMISSION_DURATION timer.
 
 func _on_period_break_for_intermission(_duration: float) -> void:
 	if _state_machine == null:
 		return
 	_skip_votes.clear()  # the break is a fresh skippable window
-	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE)
+	if not NetworkManager.is_host:
+		if not _early_intermission.is_empty():
+			_on_remote_intermission.callv(_early_intermission)
+		return
+	_intermission_timer = get_tree().create_timer(GameRules.INTERMISSION_SETTLE, false)
 	_intermission_timer.timeout.connect(_on_intermission_settle_elapsed)
 
 
-# The settle beat is over: raise the band everywhere; host starts the reel
-# (no-op for a scoreless period) and re-baselines the skip tally clients see.
+# Host: the settle beat is over.
 func _on_intermission_settle_elapsed() -> void:
 	_intermission_timer = null
 	# The break may have been cut short (reset / return-to-lobby) during the
 	# settle beat.
-	if _state_machine == null \
-			or _state_machine.current_phase != GamePhase.Phase.END_OF_PERIOD:
+	if not is_period_break() or _highlights == null:
 		return
-	intermission_started.emit(_state_machine.current_period,
-			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
-	if _goal_replay_store == null or _goal_replay_store.clips_for_period(
-			_state_machine.current_period).is_empty():
-		intermission_idle_started.emit(
-				GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
+	var clips: Array[Dictionary] = _highlights.intermission_reel(_state_machine.current_period)
+	var reel: Array[Highlight] = _plays_of(clips)
+	var window_s: float = IntermissionReelRules.window_s(reel)
+	_intermission_until = NetworkManager.local_time() + window_s
+	NetworkManager.notify_intermission_to_all(window_s, reel)
+	_present_intermission(window_s, clips)
+	# Re-baseline the skip tally every peer's band shows.
+	var total: int = _total_skip_voters()
+	NetworkManager.notify_skip_replay_vote_to_all(0, total)
+	skip_replay_vote_updated.emit(0, total)
+	if _start_intermission_reel():
+		_intermission_end_timer = get_tree().create_timer(window_s, false)
+		_intermission_end_timer.timeout.connect(_end_intermission_replay)
+
+
+static func _plays_of(clips: Array[Dictionary]) -> Array[Highlight]:
+	var plays: Array[Highlight] = []
+	for clip: Dictionary in clips:
+		plays.append(clip.highlight)
+	return plays
+
+
+# Client: the host's break. A mid-game joiner may hold fewer of its clips, and
+# loops those, or none, and watches the ice crew.
+func _on_remote_intermission(window_s: float, types: PackedByteArray,
+		times: PackedFloat64Array) -> void:
 	if NetworkManager.is_host:
-		var total: int = _total_skip_voters()
-		NetworkManager.notify_skip_replay_vote_to_all(0, total)
-		skip_replay_vote_updated.emit(0, total)
-		_start_intermission_replay()
-
-
-func _start_intermission_replay() -> void:
-	if _intermission_replay_driver == null or _goal_replay_store == null \
-			or _codec == null or puck == null or _registry == null:
 		return
-	var clips: Array[Dictionary] = _goal_replay_store.clips_for_period(
-			_state_machine.current_period)
+	if not is_period_break() or _highlights == null:
+		_early_intermission = [window_s, types, times]
+		return
+	_early_intermission = []
+	_present_intermission(window_s, _highlights.matching(types, times))
+
+
+# A peer that joins during a break takes what is left of it. Its reel, if any,
+# is not started: it has none of the clips.
+func _send_intermission_to_joiner(peer_id: int) -> void:
+	var left_s: float = _intermission_until - NetworkManager.local_time()
+	if NetworkManager.is_host and is_period_break() and left_s > 0.0:
+		NetworkManager.notify_intermission_to(peer_id, left_s, _plays_of(_intermission_clips))
+
+
+func _present_intermission(window_s: float, clips: Array[Dictionary]) -> void:
+	_intermission_clips = clips
+	intermission_started.emit(_state_machine.current_period, window_s)
 	if clips.is_empty():
-		return  # scoreless break — the band stands alone over the live rink
+		intermission_idle_started.emit(window_s)
+		_set_ice_cleared_for_crew(true)
+
+
+# Loops this peer's clips of the break, until the host ends it: the host's end
+# timer or a skip stops its own, and the mirrored replay mode every client's.
+# False when there are none.
+func _start_intermission_reel() -> bool:
+	if _intermission_replay_driver == null or _intermission_clips.is_empty() \
+			or _codec == null or puck == null or _registry == null:
+		return false
 	_show_all_skaters()
 	_intermission_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
-	_intermission_replay_driver.start(clips)
-	_intermission_end_timer = get_tree().create_timer(
-			GameRules.INTERMISSION_DURATION - GameRules.INTERMISSION_SETTLE)
-	_intermission_end_timer.timeout.connect(_end_intermission_replay)
+	_intermission_replay_driver.start(_intermission_clips)
+	return true
 
 
-# Host: the fixed intermission window is up — stop the looping reel, whose
-# reel_stopped handler advances to the next period's prep.
+# Host: the window is up — stop the looping reel, whose reel_stopped handler
+# advances to the next period's prep.
 func _end_intermission_replay() -> void:
 	_intermission_end_timer = null
 	if _intermission_replay_driver != null and _intermission_replay_driver.is_active():
 		_intermission_replay_driver.stop()
-
-
-# Client-side reel: loop OUR captured copies of this period's goals while the
-# host's sim is frozen; the host's mirror-false (break over / skip) tears it
-# down. A mid-game joiner may hold fewer clips (or none) — its shorter
-# playlist just wraps sooner.
-func _start_client_intermission_replay() -> void:
-	if _intermission_replay_driver == null or _goal_replay_store == null \
-			or _codec == null or puck == null or _registry == null \
-			or _state_machine == null:
-		return
-	var clips: Array[Dictionary] = _goal_replay_store.clips_for_period(
-			_state_machine.current_period)
-	if clips.is_empty():
-		return
-	_show_all_skaters()
-	_intermission_replay_driver.setup(_codec, _registry, puck, goalie_controllers)
-	_intermission_replay_driver.start(clips)
 
 
 # External teardown (scene exit / reset / return-to-lobby). Suppresses the
@@ -2884,6 +3098,8 @@ func _start_client_intermission_replay() -> void:
 var _suppress_intermission_advance: bool = false
 
 func _stop_intermission_replay() -> void:
+	_intermission_clips = []
+	_intermission_until = 0.0
 	if _intermission_timer != null:
 		if _intermission_timer.timeout.is_connected(_on_intermission_settle_elapsed):
 			_intermission_timer.timeout.disconnect(_on_intermission_settle_elapsed)
@@ -2899,11 +3115,7 @@ func _stop_intermission_replay() -> void:
 
 
 func _on_intermission_clip_started(clip: Dictionary) -> void:
-	intermission_clip_started.emit(
-			int(clip.get("scoring_team_id", -1)),
-			String(clip.get("scorer_name", "")),
-			String(clip.get("assist1_name", "")),
-			String(clip.get("assist2_name", "")))
+	intermission_clip_started.emit(clip)
 
 
 # ── Period-break bench hiding ────────────────────────────────────────────────
@@ -2921,6 +3133,20 @@ func _on_intermission_clip_started(clip: Dictionary) -> void:
 # residue on remote skaters).
 const _BENCH_HIDE_DIST_SQ: float = 0.75 * 0.75
 var _any_bench_hidden: bool = false
+
+# The ice crew drives the whole sheet through a scoreless break, the creases
+# included, so the nets, the goalies and the puck come off for it and are back
+# for the next faceoff's prep. Drawing only, on this peer: all go on simulating.
+func _set_ice_cleared_for_crew(cleared: bool) -> void:
+	for goal: HockeyGoal in goals:
+		if is_instance_valid(goal):
+			goal.visible = not cleared
+	for keeper: GoalieController in goalie_controllers:
+		if keeper != null and is_instance_valid(keeper.goalie):
+			keeper.goalie.visible = not cleared
+	if is_instance_valid(puck):
+		puck.visible = not cleared
+
 
 func _update_period_break_hiding() -> void:
 	if _registry == null or _state_machine == null:
@@ -2991,11 +3217,23 @@ func _record_body_check_replay_event(checker_peer_id: int, victim: Skater,
 		var rec: PlayerRecord = _registry.get_record(checker_peer_id)
 		if rec != null and rec.skater != null:
 			checker_pos = rec.skater.global_position
-	_record_replay_audio_event("body_check", checker_pos, force, {
+	var extra: Dictionary = {
 		"checker_peer_id": checker_peer_id,
 		"victim_peer_id": victim_peer_id,
 		"hit_dir": [hit_dir.x, hit_dir.y, hit_dir.z],
-	})
+	}
+	# Where it drove him into the boards, if it did: a viewer that seeks into
+	# the reaction has no posed victim to read it off.
+	if victim != null:
+		var contact: Vector3 = BoardCheckRules.contact(victim.global_position, hit_dir)
+		if contact != BoardCheckRules.NONE:
+			extra[ReplayCrowdTrack.BOARD_CONTACT] = [contact.x, contact.y, contact.z]
+	_record_replay_audio_event("body_check", checker_pos, force, extra)
+
+
+func _on_highlight_spotted(highlight: Highlight, pos: Vector3) -> void:
+	_record_replay_audio_event(Highlight.EVENT_KIND, pos, 0.0,
+			highlight.to_event(NetworkManager.local_time()))
 
 
 # Local peer is a spectator. Set the flag so HUD chrome can hide local-only
@@ -3179,12 +3417,12 @@ func request_local_skip_vote() -> void:
 # — every peer captures its own view and writes its own file, so unlike the
 # skip vote there is nothing here to agree on.
 func request_goal_clip_export() -> void:
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.request_export()
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.request_export()
 
 
 func can_export_goal_clip() -> bool:
-	return _goal_clip_exporter != null and _goal_clip_exporter.can_export()
+	return _highlight_clip_exporter != null and _highlight_clip_exporter.can_export()
 
 
 func _on_remote_skip_replay_request(peer_id: int) -> void:
@@ -3267,7 +3505,7 @@ func _open_replay_file_writer() -> void:
 	# A server's disk goes when its match does.
 	if NetworkManager.is_dedicated_server:
 		return
-	_replay_file.open(_game_id, _build_replay_header())
+	_replay_file.open(_game_id, _build_replay_header(), tournament.kept_game_ids())
 
 
 func _close_replay_file_writer() -> void:
@@ -3328,6 +3566,7 @@ func _build_replay_header() -> Dictionary:
 		"team_size": _state_machine.team_size if _state_machine != null else GameRules.DEFAULT_TEAM_SIZE,
 		"home_color_slot": NetworkManager.pending_home_color_slot,
 		"away_color_slot": NetworkManager.pending_away_color_slot,
+		"goalies": [_goalie_identity(0), _goalie_identity(1)] if teams.size() == 2 else [],
 		"recorded_by_peer_id": NetworkManager.local_peer_id(),
 		"roster": roster,
 	}
@@ -3409,22 +3648,39 @@ func _on_goal_for_replay_event(scoring_team: Team, scorer: String,
 	_replay_file.record_event(ts, payload)
 
 
-# Record a period-end marker for the .mreplay viewer's timeline. END_OF_PERIOD
-# marks a regulation period boundary (the buzzer point); GAME_OVER is the end of
-# the bar and needs no tick. current_period at this edge is the period that just
-# ended. Recorded on every peer, like goals.
+# Record the phase edges the .mreplay viewer cannot read off a frame it has
+# seeked past (ReplayCrowdTrack.phase_kinds): a period's end, which is also the
+# timeline's tick, the game's end, and a fight's start and end. current_period
+# at a period's end is the period that just ended. Recorded on every peer, like
+# goals.
 func _on_phase_changed_for_replay_event(new_phase: GamePhase.Phase) -> void:
-	if new_phase != GamePhase.Phase.END_OF_PERIOD:
-		return
+	# ReplayPenaltyTrack runs a snapshot's clocks down by the game clock, which
+	# only holds within one stretch of play.
+	if new_phase == GamePhase.Phase.PLAYING:
+		_record_penalties_for_replay()
+	var was_fighting: bool = _replay_event_fighting
+	_replay_event_fighting = new_phase == GamePhase.Phase.FIGHT
 	if not _replay_file.is_open() or _state_machine == null:
 		return
 	var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
 			else NetworkManager.estimated_host_time()
-	var payload: PackedByteArray = JSON.stringify({
-		"kind": "period_end",
-		"period": _state_machine.current_period,
-	}).to_utf8_buffer()
-	_replay_file.record_event(ts, payload)
+	for kind: String in ReplayCrowdTrack.phase_kinds(new_phase, was_fighting):
+		_replay_file.record_event(ts, JSON.stringify({
+			"kind": kind,
+			"period": _state_machine.current_period,
+		}).to_utf8_buffer())
+
+
+# The penalty ledger rides a reliable channel of its own, not the world state,
+# so the viewer only has what is written here. Recorded on every peer.
+func _record_penalties_for_replay() -> void:
+	if not _replay_file.is_open() or _state_machine == null or _penalties == null:
+		return
+	var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
+			else NetworkManager.estimated_host_time()
+	_replay_file.record_event(ts, JSON.stringify(ReplayPenaltyTrack.event(
+			_penalties.ledger, _state_machine.current_period,
+			_state_machine.time_remaining)).to_utf8_buffer())
 
 
 # Roster events for the .mreplay viewer. Header captures the initial roster;
@@ -3574,7 +3830,9 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 	record.skater.body_checked_player.connect(
 		func(v: Skater, f: float, d: Vector3) -> void: _on_hit_landed(pid, v, f, d)
 	)
-	# Impact burst + sound + replay recording are NOT driven here — they fire from
+	record.controller.crashed_into_boards.connect(
+			_on_skater_crashed_into_boards.bind(pid, record.skater, record.is_local))
+	# Impact sound + replay recording are NOT driven here — they fire from
 	# the host-authoritative body_check_landed broadcast (_on_body_check_landed)
 	# once the contact validates (HitTracker.impact_landed), so they read
 	# identically on every client AND the replay captures only the credited,
@@ -3606,6 +3864,24 @@ func _on_registry_player_added(record: PlayerRecord) -> void:
 	_refresh_ranked_match()
 
 
+# The clock and the score as the bots read them: the period's seconds left, and
+# each side's AIGameSituation.concede_weight over regulation's remaining play
+# (overtime and an unclocked match read level).
+func _fill_game_situation(snap: WorldSnapshot) -> void:
+	var sm: GameStateMachine = _state_machine
+	var clocked: bool = sm != null and not sm.infinite_time
+	snap.period_left_s = sm.time_remaining if clocked else INF
+	var periods_after: int = sm.num_periods - sm.current_period if clocked else -1
+	if periods_after < 0:
+		_game_situation.update(0, 0, INF, 0.0)
+	else:
+		var game_left_s: float = sm.time_remaining + periods_after * sm.period_duration
+		_game_situation.update(sm.scores[0], sm.scores[1], game_left_s,
+				sm.num_periods * sm.period_duration - game_left_s)
+	snap.concede_weight_by_team[0] = _game_situation.concede_weight_by_team[0]
+	snap.concede_weight_by_team[1] = _game_situation.concede_weight_by_team[1]
+
+
 # Populates per-frame AI caches on the live snapshot — a per-team peer-id
 # roster + closest-teammate-to-puck. Bots and brains read these instead of
 # re-partitioning `snapshot.skater_states` and re-scanning for the closest
@@ -3626,6 +3902,11 @@ func _enrich_snapshot_for_ai(snap: WorldSnapshot) -> void:
 			or PhaseRules.is_puck_live_phase(_state_machine.current_phase)
 	snap.short_handed_team_id = _state_machine.short_handed_team_id \
 			if _state_machine != null else -1
+	if _state_machine != null:
+		snap.draw_on = _state_machine.current_phase == GamePhase.Phase.FACEOFF_PREP \
+				or _state_machine.current_phase == GamePhase.Phase.FACEOFF
+		snap.draw_dot = _state_machine.active_faceoff_dot
+	_fill_game_situation(snap)
 	for pid: int in _tag_up_peers:
 		snap.tag_up_peers[pid] = true
 	if _registry == null:
@@ -3841,7 +4122,8 @@ func _on_pickup_claim_received(peer_id: int, host_timestamp: float, interp_delay
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_pickup_claim.receive_claim,
-			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, blade_curr, blade_prev])
+			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, blade_curr, blade_prev],
+			is_match_paused())
 
 
 func _on_poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float,
@@ -3853,7 +4135,8 @@ func _on_poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_m
 			_state_buffer_manager.newest_host_timestamp(),
 			_poke_claim.receive_claim,
 			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id,
-			blade_curr, blade_prev])
+			blade_curr, blade_prev],
+			is_match_paused())
 
 
 func _on_stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float,
@@ -3864,7 +4147,8 @@ func _on_stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_d
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_stick_lift_claim.receive_claim,
-			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr])
+			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr],
+			is_match_paused())
 
 
 func _on_stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float,
@@ -3875,7 +4159,8 @@ func _on_stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_de
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_stick_tie_claim.receive_claim,
-			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, target_peer_id, blade_curr])
+			[peer_id, host_timestamp, interp_delay_ms, input_lead_ms, target_peer_id, blade_curr],
+			is_match_paused())
 
 
 func _on_server_puck_released_by_carrier(peer_id: int) -> void:
@@ -4121,7 +4406,8 @@ func _on_puck_release_requested(direction: Vector3, power: float, is_slapper: bo
 		# exclude — the host already played it locally above.
 		NetworkManager.send_shot_to_all(puck.get_puck_position(), is_slapper, power)
 		var releaser_peer_id: int = _registry.resolve_peer_id(puck.get_carrier())
-		_start_pending_shot_from_carrier()
+		if not _start_pending_shot_from_carrier():
+			return
 		puck.release(direction, power)
 		_note_shot_trajectory()
 		_note_release_for_turnovers(releaser_peer_id)
@@ -4354,7 +4640,8 @@ func _fire_remote_shot(direction: Vector3, power: float, is_slapper: bool, shoot
 		# locally the instant they released).
 		NetworkManager.send_shot_to_all(shot_pos, is_slapper, power, shooter_peer_id)
 	if NetworkManager.is_host:
-		_start_pending_shot_from_carrier()
+		if not _start_pending_shot_from_carrier():
+			return
 		puck.release(direction, power)
 		_note_shot_trajectory()
 		_note_release_for_turnovers(shooter_peer_id)
@@ -4380,9 +4667,12 @@ func _on_remote_derived_release(direction: Vector3, power: float, is_slapper: bo
 	_fire_remote_shot(direction, power, is_slapper, shooter_peer_id)
 
 
-func _start_pending_shot_from_carrier() -> void:
+# Arms the shot trackers for the carrier's release. False when there is none to
+# fire: a release establishes possession, and with a penalty pending against his
+# team that is the whistle, which takes the puck off his stick in here.
+func _start_pending_shot_from_carrier() -> bool:
 	if puck == null or puck.carrier == null:
-		return
+		return false
 	var shooter_peer_id: int = _registry.resolve_peer_id(puck.carrier)
 	_loose_puck_released_by = shooter_peer_id
 	# A pass/shot from carry is a deliberate play — instant possession
@@ -4390,6 +4680,8 @@ func _start_pending_shot_from_carrier() -> void:
 	# carrier is still set, before release() fires the generic release signal.
 	if _possession_tracker != null:
 		_possession_tracker.on_deliberate_release(shooter_peer_id)
+		if puck.carrier == null:
+			return false
 	_shot_tracker.on_shot_started(shooter_peer_id)
 	# Release INTENT, which the trajectory read can't recover: a pass is a paced
 	# wrister in Mitts, so an errant one aimed up the middle projects at the far
@@ -4400,6 +4692,7 @@ func _start_pending_shot_from_carrier() -> void:
 		_shot_tracker.note_release_intent(shooter.controller.last_release_was_shot)
 		_shot_tracker.note_release_style(puck.carrier.elevation_level,
 				shooter.controller.last_release_hand == "BH")
+	return true
 
 
 # Re-reads the pending shot's on-net flag from the puck's live ballistic
@@ -4693,6 +4986,8 @@ func _on_stats_received(data: Array) -> void:
 
 func _on_remote_phase_changed(new_phase: GamePhase.Phase) -> void:
 	_last_emitted_clock_secs = -1
+	if new_phase != GamePhase.Phase.END_OF_PERIOD:
+		_early_intermission = []
 	# Clients mirror the host's period-break skate-off off the WS phase byte —
 	# there's no reliable RPC for END_OF_PERIOD, and the multi-second break makes
 	# the unreliable channel safe (idempotence guarded inside the coordinator).
@@ -4788,7 +5083,8 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 		return
 	# Player → spectator: any peer requesting a spectator slot.
 	if new_team_id == GameRules.SPECTATOR_TEAM_ID:
-		_demote_player_to_spectator(peer_id)
+		if _may_change_seats(peer_id, false):
+			_demote_player_to_spectator(peer_id)
 		return
 	# Spectator → player: peer is in the spectator set, requesting a player slot.
 	# `try_swap_slot` won't validate this because the peer isn't in
@@ -4847,7 +5143,8 @@ func _on_slot_swap_confirmed(peer_id: int, old_team_id: int, old_slot: int,
 
 func _on_hit_landed(hitter_peer_id: int, victim: Skater, impulse_magnitude: float,
 		hit_dir: Vector3) -> void:
-	_hit_claim.notify_local_hit(hitter_peer_id, victim, impulse_magnitude)
+	if _hit_claim.notify_local_hit(hitter_peer_id, victim, impulse_magnitude):
+		_cue_predicted_check(hitter_peer_id, victim, impulse_magnitude, hit_dir)
 	# Only the local player's own deliveries drive the "you landed a hit" feedback,
 	# and this signal fires on the deliverer's machine, so gate on local peer.
 	if hitter_peer_id == NetworkManager.local_peer_id():
@@ -4867,7 +5164,7 @@ func _on_hit_landed(hitter_peer_id: int, victim: Skater, impulse_magnitude: floa
 
 
 # Host-only (impact_landed fires only on the host, from the deduped contact
-# path). Broadcast the authoritative impact at CONTACT time — the burst/thud
+# path). Broadcast the authoritative impact at CONTACT time — the thud
 # can't wait on the possession-loss verdict that gates the stat — and self-fire
 # locally since the RPC reaches only remote peers (and so offline/free-play
 # still gets the impact).
@@ -4886,9 +5183,8 @@ func _on_hit_credited(_victim_peer_id: int, _force: float, _hit_dir: Vector3) ->
 	_stats_sync_gate.mark_dirty()
 
 
-# Drives the body-check VFX + sound on every machine (clients via the RPC signal,
-# host via the self-fire above). The burst self-positions at the victim, so the
-# victim's VFX node is the right owner. `force` is VFX-scale impact force, fed
+# Drives the body-check feedback on every machine (clients via the RPC signal,
+# host via the self-fire above). `force` is VFX-scale impact force, fed
 # straight into SkaterVFX.check_* — the same path the replay system uses. Local
 # victim camera shake is NOT driven here: it already fires immediately off the
 # predicted body_check_impulse_applied → local_player_hit path.
@@ -4896,28 +5192,54 @@ func _on_body_check_landed(hitter_peer_id: int, victim_peer_id: int,
 		force: float, hit_dir: Vector3) -> void:
 	if _registry == null:
 		return
+	# The host calls a pair once a cooldown, so its next call on this victim
+	# inside one is the check already cued.
+	if victim_peer_id == _local_check_victim and hitter_peer_id == NetworkManager.local_peer_id() \
+			and NetworkManager.local_time() - _local_check_cue_at < HitTracker.HIT_COOLDOWN_S:
+		_local_check_victim = -1
+		return
+	_play_body_check(hitter_peer_id, victim_peer_id, force, hit_dir)
+
+
+# Client: the local player's own check, cued as its predicted contact lands
+# rather than on the host's call. Only the case the host calls without anything
+# this client cannot see: a committed check, claimed, on the man it draws with
+# the puck. The grace after a release is the host's to judge, and cues on its call.
+func _cue_predicted_check(hitter_peer_id: int, victim: Skater, force: float,
+		hit_dir: Vector3) -> void:
+	if hitter_peer_id != NetworkManager.local_peer_id():
+		return
+	var victim_peer_id: int = _registry.resolve_peer_id(victim)
+	if puck_controller == null or puck_controller.drawn_carrier() != victim:
+		return
+	if _registry.resolve_team_id(victim) == _registry.resolve_team_id_for_peer(hitter_peer_id):
+		return
+	_local_check_cue_at = NetworkManager.local_time()
+	_local_check_victim = victim_peer_id
+	_play_body_check(hitter_peer_id, victim_peer_id, force, hit_dir)
+
+
+func _play_body_check(hitter_peer_id: int, victim_peer_id: int,
+		force: float, hit_dir: Vector3) -> void:
 	var victim_rec: PlayerRecord = _registry.get_record(victim_peer_id)
 	if victim_rec == null or victim_rec.skater == null:
 		return
-	var vfx: SkaterVFX = victim_rec.skater.get_node_or_null("VFX") as SkaterVFX
-	if vfx != null:
-		vfx.fire_body_check_burst(victim_rec.skater, force, hit_dir)
-	# Record the replay audio/burst event from THIS authoritative funnel — the
+	# Record the replay event from THIS authoritative funnel — the
 	# same credited-and-deduped contact that plays live — rather than the raw
 	# body_checked_player signal, which fires on every closing contact (bumps,
 	# uncommitted collisions, per-tick re-fires). Self-gates to host + not-replaying;
 	# the replayer's own check_sound_audible gate then matches the live silence
-	# floor for soft hits, while the burst still fires for every credited check.
+	# floor for soft hits.
 	_record_body_check_replay_event(hitter_peer_id, victim_rec.skater, force, hit_dir)
-	# The burst fires for every credited check, but the thud is reserved for
-	# stagger-class-or-harder hits — a committed bump / board rub bursts faintly
-	# and stays silent (see SkaterVFX.check_sound_audible).
+	# The thud is reserved for stagger-class-or-harder hits — a committed bump /
+	# board rub stays silent (see SkaterVFX.check_sound_audible).
 	if SkaterVFX.check_sound_audible(force):
 		SoundManager.play_world(SoundManager.Sound.BODY_CHECK, victim_rec.skater.global_position,
 				SkaterVFX.check_sound_volume_db(force), 0.08, SkaterVFX.check_sound_pitch_scale(force))
-	body_check_broadcast.emit(force)
+	body_check_by_team.emit(_registry.resolve_team_id_for_peer(hitter_peer_id), force)
+	play_boards_check(BoardCheckRules.contact(victim_rec.skater.global_position, hit_dir), force)
 	# The hitter's check-delivery body pose (shoulder drive through the contact)
-	# rides the same broadcast as the burst/thud so all three land the identical
+	# rides the same broadcast as the thud so both land the identical
 	# frame on every machine. Intensity shares the VFX hardness curve.
 	var hitter_rec: PlayerRecord = _registry.get_record(hitter_peer_id)
 	if hitter_rec != null and hitter_rec.controller != null:
@@ -4930,6 +5252,41 @@ func _on_body_check_landed(hitter_peer_id: int, victim_peer_id: int,
 		rc.start_knockback_lead(hit_dir, SkaterVFX.check_intensity(force))
 
 
+# A body into the boards (`contact`, NONE when a check did not drive him
+# there): a heavy thud and the glass's rattle under it, then the cosmetic
+# listeners. Only contact hard enough to be heard reaches the boards.
+func play_boards_check(contact: Vector3, force: float) -> void:
+	if contact == BoardCheckRules.NONE or not SkaterVFX.check_sound_audible(force):
+		return
+	var level: float = SkaterVFX.check_sound_volume_db(force)
+	SoundManager.play_world(SoundManager.Sound.BOARD_CHECK, contact, level, 0.06)
+	SoundManager.play_world(SoundManager.Sound.GLASS_RATTLE, contact, level, 0.1)
+	boards_checked.emit(contact, force)
+
+
+# A skater crashed into the boards on his own (SkaterController.crashed_into_boards):
+# raised on the host for every skater, and on a client for its own player, who
+# plays it at once from his prediction and skips the host's echo of it
+# (_on_board_slam_received).
+func _on_skater_crashed_into_boards(contact: Vector3, force: float, wall_out: Vector2,
+		peer_id: int, skater: Skater, is_local: bool) -> void:
+	if NetworkManager.is_host:
+		NetworkManager.send_board_slam_to_all(peer_id, contact, force)
+		_record_replay_audio_event("board_slam", contact, force, {"peer_id": peer_id})
+	play_boards_check(contact, force)
+	if is_local:
+		# The wall shoves him back off it, from nothing at his brace to full at a
+		# full crash.
+		local_player_impact.emit(Vector3(-wall_out.x, 0.0, -wall_out.y),
+				BoardWallRules.slam_share(force / maxf(skater.weight, 0.001)))
+
+
+func _on_board_slam_received(peer_id: int, contact: Vector3, force: float) -> void:
+	if peer_id == NetworkManager.local_peer_id():
+		return
+	play_boards_check(contact, force)
+
+
 func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float,
 		interp_delay_ms: float, input_lead_ms: float) -> void:
 	if not NetworkManager.is_host:
@@ -4938,7 +5295,8 @@ func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_times
 			LagCompRewind.self_view_time(host_timestamp, input_lead_ms),
 			_state_buffer_manager.newest_host_timestamp(),
 			_hit_claim.receive_claim,
-			[hitter_peer_id, victim_peer_id, host_timestamp, interp_delay_ms, input_lead_ms])
+			[hitter_peer_id, victim_peer_id, host_timestamp, interp_delay_ms, input_lead_ms],
+			is_match_paused())
 
 
 # Relay for PhaseCoordinator.faceoff_prep_announced that recognizes the
@@ -4947,6 +5305,7 @@ func _on_hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_times
 # before the countdown wiring reacts. Runs on host and clients alike —
 # both sides' prep announcement funnels through here.
 func _on_faceoff_prep_announced_from_coord() -> void:
+	_set_ice_cleared_for_crew(false)
 	var opening: bool = not _seen_first_prep
 	_seen_first_prep = true
 	if opening and _pregame_intro_eligible():
@@ -5045,12 +5404,13 @@ func get_stars_of_game() -> Array[PlayerRecord]:
 
 
 # A starred goalie has no roster record, so the podium gets a synthesized
-# one carrying just what the HUD reads (name, number, team, is_goalie). The
-# negative peer id is a sentinel — this record never enters the registry.
+# one carrying just what the HUD reads (name, number, team, is_goalie). It
+# never enters the registry.
 func _goalie_star_record(team_id: int) -> PlayerRecord:
-	var rec := PlayerRecord.new(-(team_id + 1), 0, false, teams[team_id])
-	rec.player_name = GOALIE_NAMES[team_id]
-	rec.jersey_number = GOALIE_NUMBERS[team_id]
+	var rec := PlayerRecord.new(BotIdentityRegistry.goalie_peer_id(team_id), 0, false, teams[team_id])
+	var identity: Dictionary = _goalie_identity(team_id)
+	rec.player_name = identity.name
+	rec.jersey_number = identity.number
 	rec.is_bot = true
 	rec.is_goalie = true
 	return rec
@@ -5077,6 +5437,7 @@ func _on_game_over() -> void:
 	# Highlight reel runs for every game-over (online + Play vs Bots), so it's
 	# scheduled ahead of the stat sweep and its gates.
 	_schedule_post_game_replay()
+	_start_winners_celebration()
 	# Ship the game's shot log to clients (analytics B1) — same reasoning: the
 	# post-game analytics views are a LOCAL view of the match everyone just
 	# played, so this rides ahead of the Supabase upload gates below (those gate
@@ -5086,9 +5447,11 @@ func _on_game_over() -> void:
 		NetworkManager.send_shot_events_to_all(
 				ShotEvent.encode_list(_advanced_stats_tracker.get_shot_events()))
 	if NetworkManager.is_host:
-		# Side 0 is the bracket's home club. A no-op outside a tournament game.
+		if _penalties != null:
+			_penalties.end_game(_state_machine.period_duration, _state_machine.team_size)
+		# Side 0 is the game's home club. A no-op outside a tournament or season.
 		tournament.record_result(_state_machine.scores[0], _state_machine.scores[1],
-				_state_machine.is_overtime())
+				_state_machine.is_overtime(), _season_lines(), _game_id)
 		# The host's own counters ARE the authority — nothing is in flight, so its
 		# sweep runs now. Clients get those same counters as one reliable packet
 		# that doubles as their cue to run theirs.
@@ -5100,6 +5463,16 @@ func _on_game_over() -> void:
 	# the game may still be in flight. Wait for the host's final stats rather than
 	# sweeping stale ones; the timer is only the safety net for never getting them.
 	_arm_final_stats_fallback()
+
+
+# What the season keeps of the match; empty outside one.
+func _season_lines() -> Array[SeasonStatLine]:
+	if tournament.season == null or _registry == null or teams.size() != 2:
+		return []
+	var records: Array[PlayerRecord] = []
+	records.assign(_registry.all().values())
+	return SeasonBox.lines(records, teams, [_goalie_identity(0), _goalie_identity(1)],
+			_state_machine.scores, _state_machine.team_shots, _state_machine.is_overtime())
 
 
 # Host: push the settled counters to every client, superseding any pending
@@ -5210,11 +5583,13 @@ func _finalize_game_stats() -> void:
 	# Shot-event log (B1) — host-only: it holds the authoritative per-game buffer,
 	# so a single batch from the host avoids per-peer duplication. Offline the
 	# local player IS the host, so bot games log their shots too (which is what
-	# fills the career heatmap). Same share gate as the career row, applied above.
+	# fills the career heatmap). The share gate above is the host's own; each
+	# other player's shots go only if that player shares too.
 	if NetworkManager.is_host and _advanced_stats_tracker != null:
 		_career_reporter.report_shot_events(
 				_advanced_stats_tracker.get_shot_events(), _game_id,
-				NetworkManager.get_peer_steam_id, _state_machine.team_size)
+				NetworkManager.get_peer_steam_id, _state_machine.team_size,
+				NetworkManager.peer_shares_stats)
 
 
 # One network-quality row per game, guarded so the game-over and scene-exit
@@ -5304,6 +5679,8 @@ func _notification(what: int) -> void:
 
 func on_scene_exit() -> void:
 	set_input_blocked(false)
+	_match_pause.resume()
+	_pending_remote_pause = []
 	# Drain + flush the replay file before tearing down state — close_async
 	# blocks until the worker exits, so we must call this while the registry
 	# (used to build the footer) is still intact.
@@ -5335,6 +5712,7 @@ func on_scene_exit() -> void:
 	puck_controller = null
 	_registry = null
 	_pings = null
+	_defensive_guide = null
 	_codec = null
 	_state_buffer_manager = null
 	current_snapshot = null
@@ -5366,9 +5744,9 @@ func on_scene_exit() -> void:
 	# Runs after the drivers stop, so a clip the player armed mid-cinematic has
 	# already been handed to the encoder by the stop()'s replay_stopped edge;
 	# this only drops whatever was still speculative.
-	if _goal_clip_exporter != null:
-		_goal_clip_exporter.abort()
-	_goal_replay_store = null
+	if _highlight_clip_exporter != null:
+		_highlight_clip_exporter.abort()
+	_highlights = null
 	_recorder = null
 	_shot_tracker = null
 	_pickup_claim = null
@@ -5421,6 +5799,7 @@ func reset_game() -> void:
 	# for symmetry with return_to_lobby.
 	if not NetworkManager.is_host:
 		return
+	_match_pause.resume()
 	_drop_puck_if_carried()
 	_apply_reset()
 	# Each rematch gets its own .mreplay so the viewer doesn't render two
@@ -5467,8 +5846,9 @@ func _apply_reset() -> void:
 	# screens only reel their own goals.
 	_stop_post_game_replay()
 	_stop_intermission_replay()
-	if _goal_replay_store != null:
-		_goal_replay_store.clear()
+	if _highlights != null:
+		_highlights.clear()
+	_highlight_capture.clear()
 	_pending_clip_meta = {}
 	_state_machine.reset_all()  # also clears the domain-side reserved_slots mirror
 	# Clear the host-side reservation store in lockstep with the domain mirror.
@@ -5519,6 +5899,7 @@ func _apply_reset() -> void:
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
 		return
+	_match_pause.resume()
 	_drop_puck_if_carried()
 	# Rebuild pending_bot_slots from registry's bot records so the lobby
 	# reloads with the same bot configuration the host took into the game.
@@ -5546,6 +5927,7 @@ func return_to_lobby() -> void:
 			bot_identity["skin"] = r.skin_tone
 			bot_identity["tape_code"] = r.tape_code
 			bot_identity["gear_style_code"] = r.gear_style_code
+			bot_identity["pose_code"] = r.pose_code
 			bot_identities[slot_key] = bot_identity
 	NetworkManager.pending_bot_slots = bot_slots
 	NetworkManager.pending_bot_identities = bot_identities
@@ -5605,14 +5987,20 @@ func _on_local_skin_changed(skin_tone: int) -> void:
 		record.skater.set_skin_tone(skin_tone)
 
 
-# Repaints the local skater's gear (skate/glove color) live. Same
-# cosmetic-and-local-only contract as the tape and skin handlers above.
 func _on_local_title_changed(title_id: String) -> void:
 	var record: PlayerRecord = _registry.get_local() if _registry != null else null
 	if record != null:
 		record.title_id = title_id
 
 
+func _on_local_poses_changed(pose_code: int) -> void:
+	var record: PlayerRecord = _registry.get_local() if _registry != null else null
+	if record != null:
+		record.pose_code = pose_code
+
+
+# Repaints the local skater's gear (skate/glove color) live. Same
+# cosmetic-and-local-only contract as the tape and skin handlers above.
 func _on_local_gear_style_changed(gear_style_code: int) -> void:
 	if _registry == null:
 		return
@@ -5680,7 +6068,7 @@ func _apply_team_colors_to_actors(team_id: int) -> void:
 	# set up in _spawn_goalies.
 	var gc: GoalieController = teams[team_id].goalie_controller
 	if gc != null and gc.goalie != null:
-		gc.goalie.apply_uniform(colors)
+		_dress_goalie(gc.goalie, team_id)
 	if _registry == null:
 		return
 	for peer_id: int in _registry.all():
@@ -5742,20 +6130,21 @@ func refresh_freeplay_goalie_difficulty() -> void:
 		return
 	goalie_skill_profile = GoalieSkillProfile.for_difficulty(PlayerPrefs.freeplay_goalie_difficulty)
 	AIGoalieModel.set_goalie_profile(goalie_skill_profile)
+	AIShotOdds.use_tier(goalie_skill_profile.tier)
 	for gc: GoalieController in goalie_controllers:
 		gc.apply_skill_profile(goalie_skill_profile)
 
 
-# Host: the bracket, or the empty dictionary outside a tournament, to every
+# Host: the tournament or season, or the empty dictionary outside one, to every
 # client. Runs on every change, a session ending included.
 func _broadcast_tournament() -> void:
 	if NetworkManager.is_host:
-		NetworkManager.send_tournament_to_all(_tournament_wire())
+		NetworkManager.send_tournament_to_all(tournament.to_wire())
 
 
 func _send_tournament_to(peer_id: int) -> void:
 	if NetworkManager.is_host:
-		NetworkManager.send_tournament_to(peer_id, _tournament_wire())
+		NetworkManager.send_tournament_to(peer_id, tournament.to_wire())
 
 
 # The Game Puck for a cup goes to whoever skated in the final: a spectator has
@@ -5764,10 +6153,6 @@ func _on_cup_won() -> void:
 	if _trophies != null and _achievements_active() \
 			and _registry != null and _registry.get_local() != null:
 		_trophies.on_cup_won()
-
-
-func _tournament_wire() -> Dictionary:
-	return tournament.active.to_dict() if tournament.is_active() else {}
 
 
 func _on_tournament_synced(data: Dictionary) -> void:
@@ -5786,6 +6171,18 @@ func return_to_free_play() -> void:
 	NetworkManager.reset()
 	NetworkManager.start_free_play()
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
+
+
+# From the replay viewer back to where `watched` was opened from: the lobby of
+# the season still being played, or else the career screen's games.
+func return_to_replays(watched: String) -> void:
+	NetworkManager.pending_watched_replay = watched
+	if tournament.season != null:
+		on_scene_exit()
+		NetworkSimManager.clear_pending()
+		get_tree().change_scene_to_file(Constants.SCENE_LOBBY)
+		return
+	return_to_free_play()
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -5821,6 +6218,14 @@ func _post_pitch(speed: float) -> float:
 func _cue_is_echo(local_cue_at: float) -> bool:
 	var window: float = clampf(NetworkManager.get_latest_rtt_ms() / 1000.0 + 0.05, 0.08, 0.5)
 	return NetworkManager.local_time() - local_cue_at < window
+
+
+# The echo of the local player's own touch, strip or block. The broadcast names no
+# player, so the window is wide enough to take a late one of the touch already
+# cued, and another player's touch inside it goes unheard with it.
+func _own_touch_cue_is_echo(local_cue_at: float) -> bool:
+	return NetworkManager.local_time() - local_cue_at \
+			< NetworkManager.get_latest_rtt_ms() / 1000.0 + _OWN_TOUCH_ECHO_SLACK_S
 
 
 # Pitch for a blade deflection cue. A low-speed result is a bobble (the blade
@@ -5909,8 +6314,9 @@ func _spawn_bots_from_lobby() -> void:
 		return
 	if NetworkManager.pending_bot_slots.is_empty():
 		return
-	# Identities were chosen at lobby-toggle time and synced to clients so
-	# the lobby UI could preview them — just read them back here.
+	# The lobby cast these seats as it was drawn, so this changes nobody there;
+	# a match started without a lobby is cast here.
+	NetworkManager.cast_bots(teams[0].color_slot, teams[1].color_slot, _state_machine.team_size)
 	var bot_id: int = 0
 	for slot_key: int in NetworkManager.pending_bot_slots:
 		if not NetworkManager.pending_bot_slots[slot_key]:
@@ -5939,12 +6345,13 @@ func _spawn_bots_from_lobby() -> void:
 		# This broadcast is the bot's *sole* delivery channel — bots spawn after
 		# _push_lobby_assignments_to_clients runs, so they're never in any
 		# sync_existing_players payload. Don't "consolidate" it away.
-		# The bot's host-resolved cosmetics (skin, tape, gear) must be in the
+		# The bot's host-resolved cosmetics (skin, tape, gear, poses) must be in the
 		# peer maps BEFORE the broadcast reads them (send_spawn_remote_skater
 		# passes the get_peer_* values).
 		NetworkManager.set_peer_skin_tone(record.peer_id, record.skin_tone)
 		NetworkManager.set_peer_tape_code(record.peer_id, record.tape_code)
 		NetworkManager.set_peer_gear_style(record.peer_id, record.gear_style_code)
+		NetworkManager.set_peer_poses(record.peer_id, record.pose_code)
 		NetworkManager.send_spawn_remote_skater(record.peer_id, team_slot, team_id,
 				colors.jersey, colors.helmet, colors.pants,
 				record.is_left_handed, record.player_name, record.jersey_number, record.attributes)
@@ -6080,16 +6487,18 @@ func _collect_existing_player_data() -> Array[Array]:
 				attrs.height, attrs.weight, attrs.profile,
 				attrs.curve, attrs.flex, attrs.length,
 				r.tape_code, r.skin_tone, r.gear_style_code, r.title_id,
-				carrier != null and r.skater == carrier])
+				r.pose_code, carrier != null and r.skater == carrier])
 	return existing
 
 
 # The roster entry's carrier flag: a joiner's only word of who holds the puck,
 # since carrier events outlive the snapshot block by a second at most and the
 # carrier view is never read off world state. -1 when nobody carries.
-const ROSTER_CARRIES_PUCK: int = 19
+const ROSTER_CARRIES_PUCK: int = 20
 # The roster entry's Titles id, "" for none.
 const ROSTER_TITLE: int = 18
+# The roster entry's packed FigurePoses picks.
+const ROSTER_POSES: int = 19
 
 static func roster_carrier_peer_id(player_data: Array) -> int:
 	for entry: Array in player_data:
@@ -6162,35 +6571,11 @@ func is_in_fight() -> bool:
 	return _state_machine != null and _state_machine.current_phase == GamePhase.Phase.FIGHT
 
 
-# Every peer: the middle of the fight nearest `near` (each fighter and the
-# nearest fighter of the other team, from the replicated roles), on the ice;
-# Vector3.INF with no one fighting. The fight camera centres on it.
+# Every peer: FightFocus.nearest over the roster. The fight camera centres on it.
 func fight_focus(near: Vector3) -> Vector3:
 	if _registry == null:
 		return Vector3.INF
-	var best := Vector3.INF
-	var best_d2: float = INF
-	for a: Skater in _registry.skaters():
-		if a.fight_role != FightRules.Role.FIGHTING:
-			continue
-		var partner: Skater = null
-		var partner_d2: float = INF
-		for b: Skater in _registry.skaters():
-			if b == a or b.fight_role != FightRules.Role.FIGHTING or b.get_team_id() == a.get_team_id():
-				continue
-			var d2: float = a.global_position.distance_squared_to(b.global_position)
-			if d2 < partner_d2:
-				partner_d2 = d2
-				partner = b
-		if partner == null:
-			continue
-		var mid: Vector3 = (a.global_position + partner.global_position) * 0.5
-		mid.y = 0.0
-		var d: float = mid.distance_squared_to(Vector3(near.x, 0.0, near.z))
-		if d < best_d2:
-			best_d2 = d
-			best = mid
-	return best
+	return FightFocus.nearest(_registry.skaters(), near)
 
 
 # True during the FACEOFF_PREP countdown. Read by SkaterController's gait
@@ -6242,6 +6627,20 @@ func _trigger_scorer_celebration(_team: Team, scorer_name: String,
 		return
 
 
+# Cosmetic, on every machine as the scorer's is: the winning team raises its
+# sticks through the organ's final riff. A tie has no winners.
+func _start_winners_celebration() -> void:
+	var scores: Array[int] = _state_machine.scores
+	if scores[0] == scores[1]:
+		return
+	var winners: int = 0 if scores[0] > scores[1] else 1
+	for record: PlayerRecord in _registry.all().values():
+		if record.controller != null and record.team != null \
+				and record.team.team_id == winners:
+			record.controller.start_celebration(
+					GameRules.FINAL_CELEBRATION_S, GameRules.FINAL_CELEBRATION_LEAD_S)
+
+
 func allows_blade_aim_during_lock() -> bool:
 	if _state_machine == null:
 		return false
@@ -6254,6 +6653,101 @@ func is_input_blocked() -> bool:
 
 func set_input_blocked(blocked: bool) -> void:
 	_input_blocked = blocked
+
+
+func can_pause_match() -> bool:
+	return MatchPause.allowed(NetworkManager.is_host, _state_machine != null
+			and _state_machine.current_phase == GamePhase.Phase.GAME_OVER)
+
+
+func is_match_paused() -> bool:
+	return _match_pause.is_paused()
+
+
+func is_match_resuming() -> bool:
+	return _match_pause.state() == MatchPause.State.RESUMING
+
+
+# The host's alone: a client's pause is the host's, taken and lifted by its
+# notices. With anyone else in the match a resume is counted down first.
+func set_match_paused(paused: bool) -> void:
+	if not NetworkManager.is_host:
+		return
+	if paused:
+		if can_pause_match():
+			_match_pause.pause()
+	elif NetworkManager.connected_peer_ids().is_empty():
+		_match_pause.resume()
+	elif _match_pause.state() == MatchPause.State.PAUSED:
+		_resume_deadline_ms = Time.get_ticks_msec() + roundi(RESUME_COUNTDOWN_S * 1000.0)
+		_match_pause.begin_countdown(RESUME_COUNTDOWN_S)
+		var timer: SceneTreeTimer = get_tree().create_timer(RESUME_COUNTDOWN_S, true, false, true)
+		timer.timeout.connect(_on_resume_countdown_elapsed)
+
+
+# A pause lifted another way while the count ran (a session reset) and taken
+# again must not be cut short by the old count.
+func _on_resume_countdown_elapsed() -> void:
+	if _match_pause.state() == MatchPause.State.RESUMING:
+		_match_pause.resume()
+
+
+func _on_match_pause_changed(paused: bool) -> void:
+	# The pause is not a stall: restart the host-tick gap telemetry across it.
+	_last_phys_tick_us = 0
+	_hitch_sampler.skip_frame()
+	if paused:
+		_paused_at_ms = Time.get_ticks_msec()
+	elif _telemetry != null:
+		_telemetry.session.record_pause((Time.get_ticks_msec() - _paused_at_ms) / 1000.0)
+	NetworkManager.send_match_pause_to_all(
+			MatchPause.State.PAUSED if paused else MatchPause.State.RUNNING, 0.0)
+	match_pause_changed.emit(paused)
+
+
+func _on_match_resuming(seconds: float) -> void:
+	NetworkManager.send_match_pause_to_all(MatchPause.State.RESUMING, seconds)
+	match_resume_countdown.emit(seconds)
+
+
+# A peer that joins a paused match takes the pause as it stands.
+func _send_pause_to_joiner(peer_id: int) -> void:
+	if not NetworkManager.is_host or not _match_pause.is_paused():
+		return
+	var left_s: float = maxf(_resume_deadline_ms - Time.get_ticks_msec(), 0.0) / 1000.0
+	NetworkManager.send_match_pause_to(peer_id, _match_pause.state(),
+			left_s if is_match_resuming() else 0.0)
+
+
+func _on_remote_match_pause(state: int, countdown_s: float) -> void:
+	# A joiner still loading has no world to freeze, and a frozen tree would
+	# stall the load.
+	if _state_machine == null or NetworkManager.scene_swap_pending:
+		_pending_remote_pause = [] if state == MatchPause.State.RUNNING else \
+				[state, Time.get_ticks_msec() + roundi(countdown_s * 1000.0)]
+		return
+	_apply_remote_match_pause(state, countdown_s)
+
+
+func _apply_pending_remote_pause() -> void:
+	if _pending_remote_pause.is_empty():
+		return
+	var state: int = _pending_remote_pause[0]
+	var left_s: float = maxf((_pending_remote_pause[1] as int) - Time.get_ticks_msec(), 0.0) / 1000.0
+	_pending_remote_pause = []
+	_apply_remote_match_pause(state, left_s)
+
+
+func _apply_remote_match_pause(state: int, countdown_s: float) -> void:
+	match state:
+		MatchPause.State.PAUSED:
+			_match_pause.pause()
+		MatchPause.State.RESUMING:
+			_match_pause.pause()
+			_match_pause.begin_countdown(countdown_s)
+		_:
+			_match_pause.resume()
+			NetworkManager.resync_clock_quickly()
 
 
 func get_scorer_skater(scorer_name: String) -> Skater:
@@ -6375,9 +6869,7 @@ func spawn_tutorial_goalie(live: bool = false) -> void:
 		# drill asks the player to shoot at open between his pads.
 		_tutorial_goalie_controller.snap_to_standing_pose(true)
 	if teams.size() > 1:
-		var colors: Dictionary = TeamColorRegistry.get_colors(teams[1].color_slot, 1)
-		_tutorial_goalie.apply_uniform(colors)
-		_tutorial_goalie.apply_jersey_info("WARD", 35)
+		_dress_goalie(_tutorial_goalie, 1)
 
 
 func despawn_tutorial_goalie() -> void:
@@ -6406,9 +6898,7 @@ func spawn_penalty_goalie() -> void:
 	# wiring so the AI's threat/facing logic reads the breakaway correctly.
 	_penalty_goalie_controller.team_id = 1
 	if teams.size() > 1:
-		var colors: Dictionary = TeamColorRegistry.get_colors(teams[1].color_slot, 1)
-		_penalty_goalie.apply_uniform(colors)
-		_penalty_goalie.apply_jersey_info("WARD", 35)
+		_dress_goalie(_penalty_goalie, 1)
 
 
 func despawn_penalty_goalie() -> void:
@@ -6463,7 +6953,10 @@ func _refresh_goalie_boxes() -> void:
 
 
 func get_slot_roster() -> Array[Dictionary]:
-	return _registry.get_slot_roster() if _registry != null else []
+	if _registry == null:
+		var empty: Array[Dictionary] = []
+		return empty
+	return _registry.get_slot_roster()
 
 
 func get_local_player() -> PlayerRecord:
@@ -6479,20 +6972,61 @@ func get_players() -> Dictionary[int, PlayerRecord]:
 
 # ── Smart ping (SmartPingCoordinator) ────────────────────────────────────────
 
-func begin_smart_ping() -> void:
-	if _pings != null:
-		_pings.begin()
+# `slice` throughout is SmartPingCoordinator.TAP / CALLED_OFF or a PingRules.Wheel.
+
+func begin_smart_ping() -> bool:
+	return _pings != null and _pings.begin()
 
 
-func end_smart_ping(send: bool) -> void:
+func end_smart_ping(slice: int) -> void:
 	if _pings != null:
-		_pings.end(send)
+		_pings.end(slice)
+
+
+func is_smart_ping_held() -> bool:
+	return _pings != null and _pings.is_held()
+
+
+func smart_ping_call(slice: int) -> PingRules.Resolution:
+	return _pings.call_on(slice) if _pings != null else null
+
+
+func preview_smart_ping(slice: int) -> void:
+	if _pings != null:
+		_pings.preview(slice)
+
+
+func smart_ping_press_point() -> Vector3:
+	return _pings.press_point() if _pings != null else Vector3.INF
+
+
+# Holds the local player's aim where it is while the ping wheel takes the hand
+# that moves it (LocalInputGatherer.hold_cursor).
+func hold_local_aim(held: bool) -> void:
+	var lc: LocalController = _local_controller()
+	if lc != null:
+		lc.hold_aim(held)
+
+
+func held_aim_offset() -> Vector2:
+	var lc: LocalController = _local_controller()
+	return lc.held_aim_offset() if lc != null else Vector2.ZERO
+
+
+func _local_controller() -> LocalController:
+	var rec: PlayerRecord = get_local_player()
+	return rec.controller as LocalController if rec != null else null
+
+
+func _on_smart_ping_requested(sender_peer_id: int, ping_type: int, target_peer_id: int) -> void:
+	if _pings != null:
+		_pings.on_requested(sender_peer_id, ping_type, target_peer_id)
 
 
 func _on_smart_ping_received(sender_peer_id: int, ping_type: int,
-		target_peer_id: int, world_pos: Vector3) -> void:
+		target_peer_id: int, addressee_peer_id: int) -> void:
 	if _pings != null:
-		_pings.on_received(sender_peer_id, ping_type, target_peer_id, world_pos)
+		_pings.on_received(sender_peer_id, ping_type, target_peer_id, addressee_peer_id)
 
 
 func _on_smart_ping_acknowledged(obeyer_peer_id: int, pinger_peer_id: int) -> void:
@@ -6500,11 +7034,28 @@ func _on_smart_ping_acknowledged(obeyer_peer_id: int, pinger_peer_id: int) -> vo
 		_pings.on_acknowledged(obeyer_peer_id, pinger_peer_id)
 
 
-func _on_ping_bot_ordered(team_id: int, ping_type: int, pinger_peer_id: int,
-		target_peer_id: int, obeyer_peer_id: int, world_pos: Vector3) -> void:
+func _on_ping_ordered(team_id: int, ping_type: int, pinger_peer_id: int,
+		target_peer_id: int, addressee_peer_id: int) -> void:
 	if team_id >= 0 and team_id < team_brains.size():
 		_ai_coordinator.queue_ping(team_id, ping_type, pinger_peer_id,
-				target_peer_id, obeyer_peer_id, world_pos)
+				target_peer_id, addressee_peer_id)
+
+
+func _on_defensive_duty_received(duty: AIDefensiveDuty) -> void:
+	if _defensive_guide != null:
+		_defensive_guide.on_received(duty)
+
+
+# Whether the arrow to the local player's job may show: live play in a match,
+# and nobody on his team on the puck as he sees it.
+func _is_local_player_defending() -> bool:
+	if _state_machine == null or _state_machine.current_phase != GamePhase.Phase.PLAYING \
+			or NetworkManager.is_replay_mode() or NetworkManager.is_tutorial_mode \
+			or NetworkManager.is_drill_mode():
+		return false
+	var carrier_team: int = _get_puck_carrier_team_id()
+	return carrier_team == -1 \
+			or carrier_team != _registry.team_id_by_peer.get(NetworkManager.local_peer_id(), -1)
 
 
 # Where the local player's cursor lies on the ice, Vector3.INF when he has none
@@ -6512,8 +7063,7 @@ func _on_ping_bot_ordered(team_id: int, ping_type: int, pinger_peer_id: int,
 func _local_cursor_on_ice() -> Vector3:
 	if NetworkManager.is_replay_mode() or is_local_spectator():
 		return Vector3.INF
-	var rec: PlayerRecord = get_local_player()
-	var lc: LocalController = rec.controller as LocalController if rec != null else null
+	var lc: LocalController = _local_controller()
 	var input: InputState = lc.get_current_input() if lc != null else null
 	return input.mouse_world_pos if input != null else Vector3.INF
 

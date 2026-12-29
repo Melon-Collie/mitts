@@ -104,6 +104,7 @@ class _Peer:
 	var sim_ticks: int = 0
 	var sim_offset: float = 0.0
 	var sim_started: bool = false
+	var sim_resync_pending: bool = false
 	# Wall clock as the engine actually exposes it: 1 ms resolution.
 	var wall_offset: float = 0.0
 
@@ -139,7 +140,12 @@ class _Peer:
 			sim_offset = w
 			return
 		sim_ticks += 1
-		sim_offset = NetworkManagerScript.next_sim_offset(sim_offset, sim_ticks, w)
+		# One step a frame: the harness models no catch-up burst.
+		var resync: bool = NetworkManagerScript.sim_resync_now(
+				sim_offset, sim_ticks, w, true, sim_resync_pending)
+		sim_resync_pending = NetworkManagerScript.sim_resync_carried(
+				sim_offset, sim_ticks, w, true, sim_resync_pending)
+		sim_offset = NetworkManagerScript.next_sim_offset(sim_offset, sim_ticks, w, resync)
 
 	func sim_now() -> float:
 		if not sim_started:

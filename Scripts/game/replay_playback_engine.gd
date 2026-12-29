@@ -121,8 +121,10 @@ static func apply_interpolated_snapshot(
 # skater it should be stuck to. Runs AFTER the skater loop, so the carrier's
 # replay pose is already applied for this frame.
 #
-# On the blade, it pins to the blade, as a live remote carrier's does
-# (PuckController._pin_puck_to_carrier). Held on the ice (slapshot_pinned: a
+# On the blade, it holds the recorded spot off the carrier's body: the puck as
+# the host had it, beside the face that pushed it and trailing a quick blade
+# (PuckController._pin_puck_to_carrier), which the blade's own middle is not.
+# Held on the ice (slapshot_pinned: a
 # wind-up, or the recovery after one is called off, while the blade is up or
 # coming down to it) it holds the recorded spot off the carrier instead
 # (slapshot_pin_offset), carried along with him, as a live remote's pin does
@@ -155,9 +157,11 @@ static func _place_carried_puck(
 				record.skater.global_position.z + off.y)
 		puck.set_puck_position(held)
 		return true
-	var contact: Vector3 = record.skater.get_blade_contact_global()
-	contact.y = puck.ice_height
-	puck.set_puck_position(contact)
+	var fp: PuckNetworkState = from_snap.puck
+	var tp: PuckNetworkState = to_snap.puck
+	var from_body: Vector3 = (fp.position - fs.position).lerp(tp.position - ts.position, t)
+	puck.set_puck_position(Vector3(record.skater.global_position.x + from_body.x,
+			puck.ice_height, record.skater.global_position.z + from_body.z))
 	return true
 
 

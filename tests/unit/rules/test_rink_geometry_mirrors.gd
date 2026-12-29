@@ -105,7 +105,6 @@ func test_every_gate_opens_onto_the_furniture_it_serves() -> void:
 	# (nearest centre ice) so a team steps on beside its own bench; the box's is
 	# at the OUTER end so a released player leaves behind the play.
 	var rink: HockeyRink = autofree(HockeyRink.new())
-	var half_w: float = float(_RINK.get_property_default_value("rink_width")) / 2.0
 	var half_gate: float = HockeyRink.GATE_WIDTH * 0.5
 	var spans: Dictionary = {
 		# side sign → [furniture centre, half-length, +1 if the door is flush
@@ -117,8 +116,6 @@ func test_every_gate_opens_onto_the_furniture_it_serves() -> void:
 	}
 	var checked: int = 0
 	for gate: Vector2 in rink._gate_targets():
-		if not is_equal_approx(absf(gate.x), half_w):
-			continue  # an end-board resurfacer door serves no rinkside furniture
 		var span: Array = spans[signf(gate.x)]
 		var centre: float = absf(float(span[0]))
 		var half_len: float = float(span[1])

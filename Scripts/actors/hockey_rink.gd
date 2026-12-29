@@ -72,7 +72,7 @@ extends Node3D
 	set(v):
 		glass_height = v
 		_rebuild()
-@export var glass_end_height: float = 2.438:
+@export var glass_end_height: float = GameRules.END_GLASS_HEIGHT:
 	set(v):
 		glass_end_height = v
 		_rebuild()
@@ -80,7 +80,7 @@ extends Node3D
 	set(v):
 		glass_thickness = v
 		_rebuild()
-@export var glass_color: Color = Color(0.85, 0.93, 1.0, 0.12):
+@export var glass_color: Color = Color(1.0, 1.0, 1.0, 0.03):
 	set(v):
 		glass_color = v
 		_rebuild()
@@ -157,6 +157,9 @@ const CAP_RAIL_HEIGHT: float = 0.05
 # (renders both sides), and coplanar opaque-vs-double-sided-transparent
 # z-fights along the seam.
 const GLASS_LIFT: float = 0.001
+# The width a pane of glass is cut to: tempered rink shielding comes in 4 to 6 ft
+# panels. Each run's panes are the nearest width that divides it whole.
+const GLASS_PANE_WIDTH: float = 1.5
 # Recess the kickplate's bottom this far below the ice plane. The merged
 # perimeter band uses cull_disabled (renders both sides of every face), so
 # the bottom cap would z-fight the ice plane at y=0 if they were coplanar.
@@ -193,9 +196,9 @@ const AD_GOAL_STRIPE_HALF: float = 0.075
 const AD_RESERVE_STEP: float = 0.1
 
 # ── Gates ────────────────────────────────────────────────────────────────────
-# Doors cut into the boards: one at the inner end of each player bench, one at
-# the outer end of each penalty box, and one per end board for the resurfacer
-# crew.
+# Doors in the boards: one at the inner end of each player bench and one at
+# the outer end of each penalty box. (The ice crew's double door in the end
+# boards is geometry rather than paint: ResurfacerDoor.)
 #
 # Drawn as an outline with a transparent interior, so the door is the board's
 # own white with a frame around it rather than a differently-coloured patch that
@@ -204,10 +207,6 @@ const AD_RESERVE_STEP: float = 0.1
 const GATE_INSET: float = 0.0012
 const GATE_WIDTH: float = 1.2
 const GATE_CLEARANCE: float = 0.2   # bare board an ad keeps off a gate
-# Where the resurfacers appear from. IceResurfacer runs its two machines on
-# point-mirrored lanes at x ≈ ±1.6–3.8, so a door at ±3.4 on each end board sits
-# where each one enters instead of somewhere arbitrary along the wall.
-const GATE_RESURFACER_X: float = 3.4
 
 # ── End-zone netting ─────────────────────────────────────────────────────────
 # The mesh that hangs above the end glass to catch pucks leaving the rink.
@@ -253,6 +252,13 @@ var _board_ads: MeshInstance3D = null
 var _ads_shown: bool = true
 var _render_targets_freed: bool = false
 var _ring_field: IceRingField = null
+var _puck_marks: BoardPuckMarks = null
+var _board_check_vfx: BoardCheckVFX = null
+var _resurfacer_door: ResurfacerDoor = null
+var _resurfacer: IceResurfacer = null
+# The glass band's loop and each station's place among its panes (glass_pane_uvs).
+var _glass_positions := PackedVector2Array()
+var _glass_pane_uvs := PackedVector2Array()
 
 func _ready() -> void:
 	_rebuild()
@@ -261,6 +267,13 @@ func _ready() -> void:
 		# unbind the int — without this, Godot errors silently each emit
 		# ("Expected 0 arguments, got 1") and the ice never resets.
 		GameManager.period_synced.connect(_scratch_map.clear.unbind(1))
+	if not Engine.is_editor_hint():
+		# Through methods rather than bound to the marks node: a rebuild replaces it.
+		# These outlive a trip out of the tree, and _ready runs again after one.
+		if not GameManager.puck_marked_boards.is_connected(_on_puck_marked_boards):
+			GameManager.puck_marked_boards.connect(_on_puck_marked_boards)
+			GameManager.boards_checked.connect(_on_boards_checked)
+			GameManager.game_reset.connect(_on_game_reset)
 	if not Engine.is_editor_hint() and _ring_field != null:
 		GameManager.phase_changed.connect(_ring_field.on_phase_changed)
 		# Resurfacer crew for scoreless intermissions. Both teardown signals are
@@ -268,8 +281,9 @@ func _ready() -> void:
 		# never emits it — the next faceoff prep is its exit (same dismissal the
 		# HUD band uses), and it also covers a skip vote cutting the break short.
 		var resurfacer := IceResurfacer.new()
+		_resurfacer = resurfacer
 		resurfacer.name = "IceResurfacer"
-		resurfacer.setup(rink_width, rink_length, _scratch_map)
+		resurfacer.setup(_scratch_map, _set_resurfacer_door_open)
 		add_child(resurfacer)
 		GameManager.intermission_idle_started.connect(resurfacer.start_lap)
 		GameManager.intermission_ended.connect(resurfacer.abort)
@@ -290,6 +304,8 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	_teardown_render_targets()
+	# Back in the tree (a reparent), _ready builds what the teardown freed.
+	request_ready()
 
 func _teardown_render_targets() -> void:
 	if _render_targets_freed:
@@ -303,6 +319,10 @@ func _teardown_render_targets() -> void:
 	if _board_ad_material != null:
 		_board_ad_material.albedo_texture = null
 	_board_ad_material = null
+	# Ahead of the scratch map it scrapes.
+	if is_instance_valid(_resurfacer):
+		_resurfacer.free()
+	_resurfacer = null
 	if is_instance_valid(_scratch_map):
 		_scratch_map.free()
 	_scratch_map = null
@@ -315,6 +335,9 @@ func _teardown_render_targets() -> void:
 	if is_instance_valid(_ice_ad_vp):
 		_ice_ad_vp.free()
 	_ice_ad_vp = null
+	if is_instance_valid(_puck_marks):
+		_puck_marks.teardown()
+	_puck_marks = null
 
 
 # Drop the process-lifetime build cache. The cached products include the ice
@@ -373,7 +396,12 @@ func _rebuild() -> void:
 	_add_band_instance(products.band_kickplate, kp_mat)
 	_add_band_instance(products.band_board, board_mat)
 	_add_band_instance(products.band_cap, cap_mat)
-	_add_band_instance(products.band_glass, _make_glass_material())
+	var glass: ShaderMaterial = _make_glass_material()
+	_add_band_instance(products.glass.mesh, glass)
+	_glass_positions = products.glass.positions
+	_glass_pane_uvs = products.glass.pane_uvs
+	_add_board_check_vfx(glass)
+	_add_resurfacer_door(kp_mat, board_mat, cap_mat, glass)
 
 	# --- Painted stripes ---
 	# Goal-line stripes on each corner's white-board zone, drawn where the line
@@ -402,6 +430,8 @@ func _rebuild() -> void:
 	if board_ads_enabled:
 		_add_board_ads(products.band_ads)
 
+	_add_puck_marks(products.band_marks)
+
 
 # ── Build cache ──────────────────────────────────────────────────────────────
 
@@ -426,6 +456,9 @@ func _get_or_build_products() -> Dictionary:
 	# One continuous loop per band, straights and corners together — never a
 	# per-section mesh (see _build_perimeter_stations for why the seam matters).
 	var stations: Array = _build_perimeter_stations(corner_segments)
+	# The four bands that are the wall itself stop either side of the ice
+	# crew's doorway; everything laid ON the wall keeps the unbroken loop.
+	var wall_stations: Array = _stations_with_door(stations)
 	var board_top: float = wall_height - CAP_RAIL_HEIGHT
 	var rail_top: float = wall_height
 	var glass_y_bot: float = rail_top + GLASS_LIFT
@@ -446,19 +479,19 @@ func _get_or_build_products() -> Dictionary:
 		# Kickplate (yellow lip with full caps — top cap forms the inward and
 		# outward shelves, bottom cap closes the volume). Bottom recessed below
 		# the ice plane to avoid coplanar z-fight (see KICKPLATE_ICE_OFFSET).
-		"band_kickplate": _perimeter_band_mesh(stations, kick_half_thick, kick_half_thick,
+		"band_kickplate": _perimeter_band_mesh(wall_stations, kick_half_thick, kick_half_thick,
 				-KICKPLATE_ICE_OFFSET, kickplate_height),
 		# White board — top and bottom faces are covered by the kickplate's top
 		# cap and the cap rail's bottom cap, so skip its caps to avoid coplanar
 		# z-fight with those lips.
-		"band_board": _perimeter_band_mesh(stations, board_half_thick, board_half_thick,
+		"band_board": _perimeter_band_mesh(wall_stations, board_half_thick, board_half_thick,
 				kickplate_height, board_top, false, false),
 		# Cap rail (blue lip).
-		"band_cap": _perimeter_band_mesh(stations, cap_half_thick, cap_half_thick,
+		"band_cap": _perimeter_band_mesh(wall_stations, cap_half_thick, cap_half_thick,
 				board_top, rail_top),
 		# Glass — transparent, narrower than the boards, lifted by GLASS_LIFT so
 		# its bottom cap doesn't z-fight the cap rail's top.
-		"band_glass": _glass_band_mesh(stations, glass_half_thick, glass_y_bot),
+		"glass": _glass_band_mesh(wall_stations, glass_half_thick, glass_y_bot),
 		# Sponsor panels: one merged ribbon hugging the white board's inner face.
 		# Built regardless of board_ads_enabled — it is a handful of quads, and
 		# keeping it out of the cache key means toggling the ads in the editor
@@ -466,6 +499,8 @@ func _get_or_build_products() -> Dictionary:
 		"band_ads": _build_ad_band(stations, board_half_thick),
 		"band_gates": _build_gate_band(stations, board_half_thick),
 		"band_netting": _build_net_band(stations, glass_half_thick),
+		"band_marks": BoardPuckMarks.build_ribbon(stations, board_half_thick, kick_half_thick,
+				kickplate_height, board_top),
 	}
 	_build_cache[key] = products
 	return products
@@ -901,30 +936,113 @@ func _ad_arc_is_reserved(point: Vector2) -> bool:
 	if abs_z < furniture_span + AD_STRIPE_CLEARANCE:
 		return true
 	# Every gate is reserved explicitly rather than left to the furniture spans
-	# to happen to cover — the resurfacer doors on the end boards are nowhere
-	# near either span. All gates sit on straight wall, so a plain world-space
+	# to happen to cover. All gates sit on straight wall, so a plain world-space
 	# distance is a faithful stand-in for distance along the boards.
 	for target: Vector2 in _gate_targets():
 		if point.distance_to(target) < GATE_WIDTH * 0.5 + GATE_CLEARANCE:
 			return true
-	return false
+	return point.distance_to(_resurfacer_door_center()) \
+			< GameRules.RESURFACER_DOOR_WIDTH * 0.5 + GATE_CLEARANCE
 
 
 # Gate centres on the perimeter centerline, as (x, z) in metres, each pushed
 # half a gate in from the end of the furniture it serves so the opening lands ON
 # it: bench doors at the inner end of each bench, penalty doors at the outer end
-# of each box, and one resurfacer door per end board on the side its machine
-# drives in from.
+# of each box.
 func _gate_targets() -> Array[Vector2]:
 	var half_w: float = rink_width / 2.0
-	var half_l: float = rink_length / 2.0
 	var bench_end: float = ArenaRinksideLayout.BENCH_CENTER_Z - ArenaRinksideLayout.BENCH_HALF_LEN + GATE_WIDTH * 0.5
 	var penalty_end: float = ArenaRinksideLayout.PENALTY_BOX_CENTER_Z + ArenaRinksideLayout.PENALTY_BOX_HALF_LEN - GATE_WIDTH * 0.5
 	return [
 		Vector2( half_w,  bench_end), Vector2( half_w, -bench_end),
 		Vector2(-half_w,  penalty_end), Vector2(-half_w, -penalty_end),
-		Vector2(-GATE_RESURFACER_X,  half_l), Vector2(GATE_RESURFACER_X, -half_l),
 	] as Array[Vector2]
+
+
+# Middle of the ice crew's doorway on the -Z end boards' centreline, as (x, z).
+func _resurfacer_door_center() -> Vector2:
+	return Vector2(GameRules.RESURFACER_DOOR_X, -rink_length / 2.0)
+
+
+# `stations` with the doorway's two edges added and the stretch between them
+# marked as a gap, which the band emitter leaves open.
+func _stations_with_door(stations: Array) -> Array:
+	var door: Vector2 = _resurfacer_door_center()
+	var half_door: float = GameRules.RESURFACER_DOOR_WIDTH * 0.5
+	var out: Array = []
+	var n: int = stations.size()
+	for i: int in n:
+		var a: Dictionary = stations[i]
+		var b: Dictionary = stations[(i + 1) % n]
+		out.append(a)
+		var from: Vector2 = a.pos
+		var to: Vector2 = b.pos
+		if not (is_equal_approx(from.y, door.y) and is_equal_approx(to.y, door.y)):
+			continue
+		if minf(from.x, to.x) > door.x - half_door or maxf(from.x, to.x) < door.x + half_door:
+			continue
+		var first: float = -half_door * signf(to.x - from.x)
+		out.append({"pos": Vector2(door.x + first, door.y), "inward": a.inward, "gap": true})
+		out.append({"pos": Vector2(door.x - first, door.y), "inward": a.inward})
+	return out
+
+
+func _add_resurfacer_door(kick_mat: Material, board_mat: Material, cap_mat: Material,
+		glass_mat: Material) -> void:
+	var door: Vector2 = _resurfacer_door_center()
+	_resurfacer_door = ResurfacerDoor.new()
+	_resurfacer_door.name = "ResurfacerDoor"
+	add_child(_resurfacer_door)
+	var board_top: float = wall_height - CAP_RAIL_HEIGHT
+	var leaf_w: float = GameRules.RESURFACER_DOOR_WIDTH * 0.5
+	var outward := Vector3(0.0, 0.0, signf(door.y))
+	# The door's own +X along the boards, as (x, z): its -Z looks into the rink.
+	var door_x := Vector2(outward.z, -outward.x)
+	_resurfacer_door.build(Vector3(door.x, 0.0, door.y), outward,
+			GameRules.RESURFACER_DOOR_WIDTH,
+			_door_leaf_bands(leaf_w, -1.0, door - door_x * leaf_w * 0.5),
+			_door_leaf_bands(leaf_w, 1.0, door + door_x * leaf_w * 0.5),
+			[kick_mat, board_mat, cap_mat, glass_mat] as Array[Material],
+			PackedFloat32Array([wall_thickness + KICKPLATE_PROTRUSION * 2.0, wall_thickness,
+					wall_thickness + CAP_RAIL_PROTRUSION * 2.0]),
+			PackedFloat32Array([kickplate_height, board_top, wall_height]))
+
+
+# One leaf of the ice crew's door as the wall's own bands: kickplate, white
+# board, cap rail and a single pane of glass, along +X from the hinge at the
+# origin, with the rink on the leaf's `rink_z` (+1 or -1) side. `shut_at` is
+# the leaf's middle when shut, as (x, z): the pane of the band's count it is,
+# and the end wall whose glass height it takes.
+func _door_leaf_bands(leaf_w: float, rink_z: float, shut_at: Vector2) -> Array[ArrayMesh]:
+	var inward := Vector2(0.0, rink_z)
+	# The perimeter is walked with the rink on one hand, and a band's faces are
+	# wound for that walk: a leaf walked the other way is lit from behind.
+	var from_x: float = 0.0 if rink_z > 0.0 else leaf_w
+	var stations: Array = [
+		{"pos": Vector2(from_x, 0.0), "inward": inward},
+		{"pos": Vector2(leaf_w - from_x, 0.0), "inward": inward, "gap": true},
+	]
+	var board_top: float = wall_height - CAP_RAIL_HEIGHT
+	var board_half: float = wall_thickness / 2.0
+	var kick_half: float = board_half + KICKPLATE_PROTRUSION
+	var cap_half: float = board_half + CAP_RAIL_PROTRUSION
+	var glass_half: float = glass_thickness / 2.0
+	var glass_bottom: float = wall_height + GLASS_LIFT
+	var pane: float = glass_pane_at(_glass_positions, _glass_pane_uvs, shut_at)
+	var pane_uvs := PackedVector2Array([Vector2(pane, leaf_w), Vector2(pane + 1.0, leaf_w)])
+	return [
+		_perimeter_band_mesh(stations, kick_half, kick_half, -KICKPLATE_ICE_OFFSET, kickplate_height),
+		_perimeter_band_mesh(stations, board_half, board_half, kickplate_height, board_top,
+				false, false),
+		_perimeter_band_mesh(stations, cap_half, cap_half, board_top, wall_height),
+		_perimeter_band_mesh(stations, glass_half, glass_half, glass_bottom,
+				_glass_top(shut_at.y, glass_bottom), true, true, PackedFloat32Array(), pane_uvs),
+	] as Array[ArrayMesh]
+
+
+func _set_resurfacer_door_open(share: float) -> void:
+	if is_instance_valid(_resurfacer_door):
+		_resurfacer_door.set_open(share)
 
 
 func _build_ad_band(stations: Array, board_half_thick: float) -> ArrayMesh:
@@ -989,6 +1107,47 @@ func _add_board_ads(band: ArrayMesh) -> void:
 	_board_ad_material = mat
 	_board_ads = mi
 	add_child(mi)
+
+
+# Runtime only, like the scratch map: the canvas is a render target.
+func _add_puck_marks(ribbon: ArrayMesh) -> void:
+	if Engine.is_editor_hint():
+		return
+	_puck_marks = BoardPuckMarks.new()
+	_puck_marks.name = "BoardPuckMarks"
+	add_child(_puck_marks)
+	_puck_marks.setup(ribbon, rink_width / 2.0, rink_length / 2.0, corner_radius,
+			wall_height - CAP_RAIL_HEIGHT)
+
+
+# Runtime only, like the puck marks.
+func _add_board_check_vfx(glass: ShaderMaterial) -> void:
+	if Engine.is_editor_hint():
+		return
+	_board_check_vfx = BoardCheckVFX.new()
+	_board_check_vfx.name = "BoardCheckVFX"
+	add_child(_board_check_vfx)
+	_board_check_vfx.setup(glass)
+
+
+func _on_boards_checked(contact: Vector3, force: float) -> void:
+	if is_instance_valid(_board_check_vfx):
+		_board_check_vfx.fire(to_local(contact), SkaterVFX.check_intensity(force))
+
+
+func _on_puck_marked_boards(world_pos: Vector3, speed: float, impact: float) -> void:
+	var at: Vector3 = to_local(world_pos)
+	if is_instance_valid(_puck_marks):
+		_puck_marks.add_mark(at, speed)
+	if at.y > wall_height and is_instance_valid(_board_check_vfx):
+		_board_check_vfx.puck_struck_glass(at, glass_pane_at(
+				_glass_positions, _glass_pane_uvs, Vector2(at.x, at.z)), impact)
+
+
+# A rematch starts from the worn boards again; a new match loads a new rink.
+func _on_game_reset() -> void:
+	if is_instance_valid(_puck_marks):
+		_puck_marks.reset()
 
 
 # The player's Arena Ads option. Hides what was built rather than flipping the
@@ -1326,12 +1485,14 @@ func _build_perimeter_stations(n: int) -> Array:
 # (both equal half-thickness for symmetric bands). Quads connect each
 # station to the next, with the last station wrapping back to stations[0]
 # so the band closes cleanly.
-# `tops`, when given, is each station's own y_top.
+# `tops`, when given, is each station's own y_top; `station_uvs` its own UV,
+# carried by every vertex the station emits.
 func _emit_perimeter_band_arrays(stations: Array,
 		inner_offset: float, outer_offset: float,
 		y_bot: float, y_top: float,
 		with_top_cap: bool, with_bottom_cap: bool,
-		tops: PackedFloat32Array = PackedFloat32Array()) -> Dictionary:
+		tops: PackedFloat32Array = PackedFloat32Array(),
+		station_uvs: PackedVector2Array = PackedVector2Array()) -> Dictionary:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -1345,8 +1506,11 @@ func _emit_perimeter_band_arrays(stations: Array,
 	var outer_bot := PackedVector3Array(); outer_bot.resize(n)
 	var inward_n := PackedVector3Array(); inward_n.resize(n)
 	var outward_n := PackedVector3Array(); outward_n.resize(n)
+	# A station marked "gap" starts a stretch with no wall in it: a doorway.
+	var gaps := PackedByteArray(); gaps.resize(n)
 	for i in range(n):
 		var s = stations[i]
+		gaps[i] = 1 if s.get("gap", false) else 0
 		var sp: Vector2 = s.pos
 		var sn: Vector2 = s.inward
 		var ip := sp + sn * inner_offset
@@ -1371,9 +1535,11 @@ func _emit_perimeter_band_arrays(stations: Array,
 		normals.append(inward_n[i])
 		normals.append(inward_n[i])
 		var u: float = float(i) / float(n)
-		uvs.append(Vector2(u, 1.0))
-		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+		uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 	for i in range(n):
+		if gaps[i] == 1:
+			continue
 		var i_next: int = (i + 1) % n
 		var a: int = base + i * 2
 		var b: int = base + i_next * 2
@@ -1388,9 +1554,11 @@ func _emit_perimeter_band_arrays(stations: Array,
 		normals.append(outward_n[i])
 		normals.append(outward_n[i])
 		var u: float = float(i) / float(n)
-		uvs.append(Vector2(u, 1.0))
-		uvs.append(Vector2(u, 0.0))
+		uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+		uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 	for i in range(n):
+		if gaps[i] == 1:
+			continue
 		var i_next: int = (i + 1) % n
 		var a: int = base + i * 2
 		var b: int = base + i_next * 2
@@ -1406,9 +1574,11 @@ func _emit_perimeter_band_arrays(stations: Array,
 			normals.append(Vector3.UP)
 			normals.append(Vector3.UP)
 			var u: float = float(i) / float(n)
-			uvs.append(Vector2(u, 1.0))
-			uvs.append(Vector2(u, 0.0))
+			uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+			uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 		for i in range(n):
+			if gaps[i] == 1:
+				continue
 			var i_next: int = (i + 1) % n
 			var a: int = base + i * 2
 			var b: int = base + i_next * 2
@@ -1424,9 +1594,11 @@ func _emit_perimeter_band_arrays(stations: Array,
 			normals.append(Vector3.DOWN)
 			normals.append(Vector3.DOWN)
 			var u: float = float(i) / float(n)
-			uvs.append(Vector2(u, 1.0))
-			uvs.append(Vector2(u, 0.0))
+			uvs.append(Vector2(u, 1.0) if station_uvs.is_empty() else station_uvs[i])
+			uvs.append(Vector2(u, 0.0) if station_uvs.is_empty() else station_uvs[i])
 		for i in range(n):
+			if gaps[i] == 1:
+				continue
 			var i_next: int = (i + 1) % n
 			var a: int = base + i * 2
 			var b: int = base + i_next * 2
@@ -1442,10 +1614,11 @@ func _perimeter_band_mesh(stations: Array,
 		inner_offset: float, outer_offset: float,
 		y_bot: float, y_top: float,
 		with_top_cap: bool = true, with_bottom_cap: bool = true,
-		tops: PackedFloat32Array = PackedFloat32Array()) -> ArrayMesh:
+		tops: PackedFloat32Array = PackedFloat32Array(),
+		station_uvs: PackedVector2Array = PackedVector2Array()) -> ArrayMesh:
 	var data: Dictionary = _emit_perimeter_band_arrays(
 			stations, inner_offset, outer_offset, y_bot, y_top,
-			with_top_cap, with_bottom_cap, tops)
+			with_top_cap, with_bottom_cap, tops, station_uvs)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data.verts
@@ -1460,15 +1633,33 @@ func _perimeter_band_mesh(stations: Array,
 # The glass band: the end height wherever |z| is past NET_EDGE_Z, the side
 # height between. Each step is a station doubled on the side wall, one copy per
 # height, so the band steps straight up there.
-func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> ArrayMesh:
+#
+# Returns the mesh with the loop it was built round ("positions", "pane_uvs"),
+# which is how a hit on the glass finds its pane.
+#
+# The band is cut into panes (glass_pane_uvs), a seam on every step and at each
+# edge of a doorway. The loop
+# starts on a step, so the quad that closes it is the zero-length one between a
+# step's two copies and no pane coordinate is interpolated across the wrap.
+func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Dictionary:
 	var glass_stations: Array = []
 	var tops := PackedFloat32Array()
+	var run_starts := PackedInt32Array()
 	var n: int = stations.size()
 	for i: int in n:
 		var a: Dictionary = stations[i]
 		var b: Dictionary = stations[(i + 1) % n]
 		var az: float = (a.pos as Vector2).y
 		var bz: float = (b.pos as Vector2).y
+		# A doorway is a run of its own, so its leaves are panes in the band's
+		# count: each of its edges is two stations, the end of one run and the
+		# start of the next, as a step is.
+		var opens_door: bool = a.get("gap", false)
+		var closes_door: bool = stations[(i - 1 + n) % n].get("gap", false)
+		if opens_door or closes_door:
+			glass_stations.append({"pos": a.pos, "inward": a.inward})
+			tops.append(_glass_top(az, y_bot))
+			run_starts.append(glass_stations.size())
 		glass_stations.append(a)
 		tops.append(_glass_top(az, y_bot))
 		# The steps this side crosses, in the order the walk meets them.
@@ -1482,8 +1673,78 @@ func _glass_band_mesh(stations: Array, half_thick: float, y_bot: float) -> Array
 			for side_z: float in [z - step, z + step]:
 				glass_stations.append({"pos": at, "inward": a.inward})
 				tops.append(_glass_top(side_z, y_bot))
-	return _perimeter_band_mesh(glass_stations, half_thick, half_thick,
-			y_bot, y_bot + glass_height, true, true, tops)
+			run_starts.append(glass_stations.size() - 1)
+	if run_starts.is_empty():
+		# No step to start on: close the loop on a copy of its first station.
+		glass_stations.append(glass_stations[0])
+		tops.append(tops[0])
+		run_starts.append(0)
+	var shift: int = run_starts[0]
+	var count: int = glass_stations.size()
+	var loop: Array = []
+	var loop_tops := PackedFloat32Array()
+	var loop_pos := PackedVector2Array()
+	for i: int in count:
+		var from: int = (i + shift) % count
+		loop.append(glass_stations[from])
+		loop_tops.append(tops[from])
+		loop_pos.append(glass_stations[from].pos as Vector2)
+	for i: int in run_starts.size():
+		run_starts[i] -= shift
+	var pane_uvs: PackedVector2Array = glass_pane_uvs(loop_pos, run_starts)
+	return {
+		"mesh": _perimeter_band_mesh(loop, half_thick, half_thick,
+				y_bot, y_bot + glass_height, true, true, loop_tops, pane_uvs),
+		"positions": loop_pos,
+		"pane_uvs": pane_uvs,
+	}
+
+
+# Which pane stands nearest `at` (the rink's x, z): its number along the band,
+# the whole part of glass_pane_uvs' x across it.
+static func glass_pane_at(positions: PackedVector2Array, pane_uvs: PackedVector2Array,
+		at: Vector2) -> int:
+	var best_sq: float = INF
+	var best: float = 0.0
+	for i: int in positions.size() - 1:
+		var a: Vector2 = positions[i]
+		var b: Vector2 = positions[i + 1]
+		var span_sq: float = a.distance_squared_to(b)
+		if span_sq < 1e-8:
+			continue
+		var t: float = clampf((at - a).dot(b - a) / span_sq, 0.0, 1.0)
+		var d_sq: float = at.distance_squared_to(a.lerp(b, t))
+		if d_sq < best_sq:
+			best_sq = d_sq
+			best = lerpf(pane_uvs[i].x, pane_uvs[i + 1].x, t)
+	return floori(best)
+
+
+# Each station's place among the panes: x counts panes along the band, a seam
+# at every whole number, and y is the width in metres of the panes in its run.
+# A run is the stretch from one entry of `run_starts` (ascending station
+# indices, the first 0) to the station before the next; it is cut into equal
+# panes as near GLASS_PANE_WIDTH as divide it whole.
+static func glass_pane_uvs(positions: PackedVector2Array,
+		run_starts: PackedInt32Array) -> PackedVector2Array:
+	var uvs := PackedVector2Array()
+	uvs.resize(positions.size())
+	var panes_before: int = 0
+	for r: int in run_starts.size():
+		var start: int = run_starts[r]
+		var end: int = (run_starts[r + 1] if r + 1 < run_starts.size() else positions.size()) - 1
+		var length: float = 0.0
+		for i: int in range(start, end):
+			length += positions[i].distance_to(positions[i + 1])
+		var panes: int = maxi(1, roundi(length / GLASS_PANE_WIDTH))
+		var along: float = 0.0
+		for i: int in range(start, end + 1):
+			if i > start:
+				along += positions[i].distance_to(positions[i - 1])
+			var share: float = along / length if length > 0.0 else 0.0
+			uvs[i] = Vector2(panes_before + share * panes, length / panes)
+		panes_before += panes
+	return uvs
 
 
 func _glass_top(z: float, y_bot: float) -> float:

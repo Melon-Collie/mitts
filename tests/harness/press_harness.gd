@@ -6,7 +6,7 @@ extends RefCounted
 # drives into the man in front of him. The man faces +z (up ice); "behind" puts
 # the attacker between him and the net, pushing along his blades, "beside" off
 # his side, pushing across them — into the +x boards, with `at_boards`. Read by test_press.gd, test_press_reads_one_
-# instant.gd and the net-front press instrument.
+# instant.gd and the press instruments.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
@@ -30,22 +30,28 @@ class HostStub:
 class Spec:
 	var man_lbs: int = 201
 	var attacker_lbs: int = 201
+	var man_profile: int = PlayerAttributes.PROFILE_STABILITY
+	var attacker_profile: int = PlayerAttributes.PROFILE_STABILITY
 	var side: String = "behind"
 	var man_stance: bool = false
 	var man_commit: bool = false    # engaged: the check button held
 	var man_back: bool = false      # skates back into the attacker
 	var man_faces_him: bool = false # turned to face the attacker, not up ice
 	var man_along: bool = false     # skates across the push (along the boards, at them)
+	var man_away: bool = false      # skates off along the push, away from the attacker
+	var man_turns: bool = false     # looks where he skates, not up ice
 	var man_shove: bool = false     # his check button goes down as the press starts
 	var at_boards: bool = false     # the man against the +x boards ("beside" pushes into them)
 	var man_brake: bool = false
 	var man_stagger_s: float = 0.0  # a stagger he starts the press under
 	# Words: "skate", "commit" (engaged), "stance", "shove" (a fresh press),
-	# "side-on" (facing across the push instead of into it).
+	# "side-on" (facing across the push instead of into it), "chase" (skates at
+	# the man and looks at him, wherever he has gone), "brake", "still" (no
+	# stride).
 	var attacker: String = "skate commit"
 
 	# What the man does, as words: "commit", "brake", "back", "stance", "facing",
-	# "along", "shove" (with "commit": a fresh press).
+	# "along", "away", "turns", "shove" (with "commit": a fresh press).
 	func man_does(words: String) -> void:
 		man_stance = words.contains("stance")
 		man_commit = words.contains("commit")
@@ -53,6 +59,8 @@ class Spec:
 		man_back = words.contains("back")
 		man_faces_him = words.contains("facing")
 		man_along = words.contains("along")
+		man_away = words.contains("away")
+		man_turns = words.contains("turns")
 		man_shove = words.contains("shove")
 
 
@@ -85,7 +93,7 @@ func _init(test: GutTest) -> void:
 	_test = test
 
 
-func _make(lbs: int) -> SkaterController:
+func _make(lbs: int, profile: int) -> SkaterController:
 	var skater: Skater = SKATER_SCENE.instantiate() as Skater
 	_test.add_child_autofree(skater)
 	skater.set_physics_process(false)
@@ -99,14 +107,14 @@ func _make(lbs: int) -> SkaterController:
 	var c := SkaterController.new()
 	_test.add_child_autofree(c)
 	c.setup(skater, puck, host)
-	c.apply_attributes(PlayerAttributes.new(PlayerAttributes.HEIGHT_MEDIUM, lbs))
+	c.apply_attributes(PlayerAttributes.new(PlayerAttributes.HEIGHT_MEDIUM, lbs, profile))
 	skater.is_host_machine = true
 	return c
 
 
 func _rig(spec: Spec) -> void:
-	man = _make(spec.man_lbs)
-	attacker = _make(spec.attacker_lbs)
+	man = _make(spec.man_lbs, spec.man_profile)
+	attacker = _make(spec.attacker_lbs, spec.attacker_profile)
 	var both: Array = [man.skater, attacker.skater]
 	man.skater.set_skater_collision_provider(func() -> Array: return both)
 	attacker.skater.set_skater_collision_provider(func() -> Array: return both)
@@ -175,13 +183,24 @@ func run(spec: Spec, seconds: float) -> Result:
 		mi.hit_held = spec.man_commit
 		mi.brake = spec.man_brake
 		mi.move_vector = Vector2(-push.x, -push.z) if spec.man_back else Vector2.ZERO
+		if spec.man_away:
+			mi.move_vector += Vector2(push.x, push.z)
 		if spec.man_along:
 			mi.move_vector += Vector2(-push.z, push.x)
 			mi.move_vector = mi.move_vector.normalized()
+		if spec.man_turns and mi.move_vector != Vector2.ZERO:
+			_man_look = Vector3(mi.move_vector.x, 0.0, mi.move_vector.y)
+		var drive: Vector3 = push
+		if spec.attacker.contains("chase"):
+			drive = man.skater.global_position - attacker.skater.global_position
+			drive = Vector3(drive.x, 0.0, drive.z).normalized()
+			look = drive
 		ai.mouse_world_pos = attacker.skater.global_position + look * 3.0
 		ai.stance_held = spec.attacker.contains("stance")
 		ai.hit_held = spec.attacker.contains("commit")
-		ai.move_vector = Vector2(push.x, push.z)
+		ai.brake = spec.attacker.contains("brake")
+		ai.move_vector = Vector2.ZERO if spec.attacker.contains("still") \
+				else Vector2(drive.x, drive.z)
 		_tick(mi, ai)
 		r.man_at.append(man.skater.global_position)
 		r.man_vel.append(man.skater.velocity)

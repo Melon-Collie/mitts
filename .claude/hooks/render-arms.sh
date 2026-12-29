@@ -37,7 +37,7 @@ fi
 ARGS=()
 for arg in "$@"; do
   case "$arg" in
-    --list|--tile=*) ARGS+=("$arg") ;;
+    --list|--audit|--tile=*) ARGS+=("$arg") ;;
     *) ARGS+=(--only="$arg") ;;
   esac
 done

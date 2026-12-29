@@ -65,6 +65,11 @@ signal hit_received(impulse: Vector3)
 
 @onready var camera: GameCamera = null
 var _gatherer: LocalInputGatherer = null
+# A script's input in place of the devices': called once a tick for that tick's
+# InputState, in the gatherer's own conventions. It must return a NEW InputState
+# each call: the tick stamps it and keeps it in the input history. The loopback
+# harness's way to drive a real client.
+var input_source: Callable = Callable()
 var _shuffle_steps := ShuffleStepShaper.new()
 var _current_input: InputState = InputState.new()
 var _input_history: Array[InputState] = []
@@ -101,6 +106,8 @@ var _poke_claim_floor: float = 0.0
 # Provider: func(exclude_skater: Skater, host_ts: float) -> Array of
 # {skater, position, velocity, hit, puck, ghost}. Set by GameManager (_sample_historical_others).
 var _historical_others_provider: Callable = Callable()
+# Inputs a running replay has still to step after the current one.
+var _replay_ticks_left: int = 0
 # The live tick's reads of the puck and goalie (_process_input), and the entry
 # the replay plays them back from while it runs.
 var _tick_puck_view := SkaterController.PuckView.new()
@@ -234,6 +241,23 @@ func _physics_process(delta: float) -> void:
 	HostCostProbe.record(HostCostProbe.Section.HUMAN_STEP, Time.get_ticks_usec() - t0)
 
 
+func _gather() -> InputState:
+	if input_source.is_valid():
+		return input_source.call() as InputState
+	return _gatherer.gather()
+
+# Freezes the aim where it is (LocalInputGatherer.hold_cursor), and how far the
+# hand has pushed since.
+func hold_aim(held: bool) -> void:
+	if _gatherer != null:
+		_gatherer.hold_cursor(held)
+
+
+func held_aim_offset() -> Vector2:
+	return _gatherer.held_offset() if _gatherer != null else Vector2.ZERO
+
+
+
 func _step_tick(delta: float) -> void:
 	if skater == null or puck == null or _gatherer == null:
 		return
@@ -258,6 +282,7 @@ func _step_tick(delta: float) -> void:
 		if tick_faceoff_approach(delta):
 			return
 		skater.velocity = Vector3.ZERO
+		tick_locked_celebration(delta)
 		if _blade_aim_allowed_in_lock() and _gatherer != null:
 			# FACEOFF_PREP: keep the stick alive so centers can pre-angle the draw
 			# during the countdown. We neutralize move_vector and the shot flags
@@ -265,7 +290,7 @@ func _step_tick(delta: float) -> void:
 			# reconcile history) can't smuggle locomotion or a shot trigger into
 			# the live phase the instant the freeze lifts. Blade IK is the only
 			# side effect — _process_input and the state machine stay skipped.
-			var prep_input: InputState = _gatherer.gather()
+			var prep_input: InputState = _gather()
 			prep_input.delta = delta
 			if NetworkManager.is_clock_ready():
 				prep_input.host_timestamp = NetworkManager.estimated_input_stamp_time()
@@ -306,7 +331,7 @@ func _step_tick(delta: float) -> void:
 
 	# Predict offsides locally for instant ghost feedback
 	_predict_offside()
-	var gathered: InputState = _gatherer.gather()
+	var gathered: InputState = _gather()
 	gathered.delta = delta
 	if NetworkManager.is_clock_ready():
 		gathered.host_timestamp = NetworkManager.estimated_input_stamp_time()
@@ -327,6 +352,9 @@ func _step_tick(delta: float) -> void:
 	_poke_cooldown = maxf(_poke_cooldown - delta, 0.0)
 	_poke_claim_floor = maxf(_poke_claim_floor - delta, 0.0)
 	# Down, only a laid-out diver's stick plays (and only to poke: see the pickup gate).
+	if not _is_host and NetworkManager.is_clock_ready() and not skater.is_ghost \
+			and GameManager.puck_controller != null:
+		GameManager.puck_controller.own_body_skater = skater
 	if not _is_host and NetworkManager.is_clock_ready() and not skater.is_ghost and not puck.pickup_locked and _sm.get_state() != State.SHOT_BLOCKING \
 			and (not skater.is_knocked_down or skater.dive_laid_out):
 		var blade_pos_for_claim: Vector3 = skater.get_blade_contact_global()
@@ -339,6 +367,10 @@ func _step_tick(delta: float) -> void:
 		var view_carrier_pid: int = pctrl.get_client_carrier_peer_id() if pctrl != null else -1
 		var view_carrier: Skater = pctrl.get_client_carrier_skater() if pctrl != null else null
 		if view_carrier_pid == -1:
+			# A puckless one-timer wind-up takes the feed as a catch into the
+			# shot; the host's pickup brings it.
+			if pctrl != null and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK:
+				pctrl.own_blade_skater = skater
 			# Loose puck — speculative pickup claim. Host validates with rewind.
 			# Edge-triggered: fire the instant the puck enters blade range so a fast
 			# or contested puck brushing the blade claims at the contact moment (the
@@ -349,18 +381,21 @@ func _step_tick(delta: float) -> void:
 			# jitter can't spam claims.
 			var dist: float = puck.global_position.distance_to(blade_pos_for_claim)
 			var in_range: bool = dist <= PuckController.PICKUP_RADIUS \
+					and (pctrl == null or pctrl.loose_puck_within(
+							blade_pos_for_claim, PuckController.PICKUP_RADIUS)) \
 					and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_edge: bool = in_range and not _was_in_pickup_range
-			# A deliberate deflect (holding LMB without the puck) is NOT a pickup —
-			# suppress the speculative claim + optimistic pin so we don't predict a
-			# catch the host will resolve as a deflect (which would roll back). The
-			# deflect itself comes back authoritatively through the puck sync. A puckless
+			# A deliberate deflect or a hit (the deflect or the shoot button held
+			# without the puck) is NOT a pickup — suppress the speculative claim +
+			# optimistic pin so we don't predict a catch the host will resolve as a
+			# deflect or a hit (which would roll back). Either comes back
+			# authoritatively through the puck sync. A puckless
 			# one-timer wind-up (SLAPPER_CHARGE_WITHOUT_PUCK) is suppressed for the same
 			# reason: it's a redirect, not a corral. Front-running it would pin the puck
 			# to the raised wind-up blade (snapping it overhead for a frame) until the
 			# host confirm re-pinned it to the ice zone — the host catches the feed and
 			# it arrives through the puck sync.
-			if in_range and not skater.deflect_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
+			if in_range and not skater.deflect_intent and not skater.hit_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
 					and not skater.stick_tied \
 					and not skater.is_knocked_down \
 					and not StickCheckRules.is_stick_busy(skater.stick_check_phase) \
@@ -418,6 +453,9 @@ func _step_tick(delta: float) -> void:
 							PuckController.STICK_LIFT_RADIUS, PuckController.STICK_LIFT_UNDER_MARGIN)
 				elif not skater.blade_up and not skater.stick_tied \
 						and not StickCheckRules.is_stick_busy(skater.stick_check_phase):
+					if not skater.is_ghost and _sm.get_state() != State.SHOT_BLOCKING \
+							and (not skater.is_knocked_down or skater.dive_laid_out):
+						pctrl.own_poke_skater = skater
 					in_poke_range = puck.global_position.distance_to(blade_pos_for_claim) <= PuckController.POKE_RADIUS \
 							and not PuckInteractionRules.net_between(blade_pos_for_claim, puck.global_position)
 			var rising_poke_edge: bool = in_poke_range and not _was_in_poke_range
@@ -431,6 +469,7 @@ func _step_tick(delta: float) -> void:
 						NetworkManager.estimated_host_time(),
 						NetworkManager.get_interpolation_delay() * 1000.0,
 						carrier_pid, blade_pos_for_claim)
+					pctrl.predict_own_lift()
 				else:
 					# Poke is a swept test — curr + one-tick-prior blade (client aim).
 					NetworkManager.send_poke_claim(
@@ -661,9 +700,9 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	_settle.save()
 	skater.global_position = server_state.position
 	skater.velocity = server_state.velocity
-	# Body-check stagger is deterministic from the host baseline + tick decay,
-	# exactly like velocity: snap to the server value, then the replay loop's
-	# per-tick decay (in _apply_movement) re-derives it forward (do NOT
+	# Body-check stagger is deterministic from the host baseline, the tick decay
+	# (in _apply_movement) and the replayed contacts, exactly like velocity: snap
+	# to the server value, then the replay loop re-derives it forward (do NOT
 	# save/restore it — that's for fields replay must not advance, like the
 	# charge timers).
 	stagger_timer = server_state.stagger_timer
@@ -678,7 +717,7 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	skater.set_balance_tilt(server_state.balance_tilt, server_state.balance_tilt_vel)
 	_pose.adopt_wire_lean(server_state)
 	# Knockdown rides the same rail — snap to the host value, replay re-derives the
-	# per-tick decay + lock. is_knocked_down follows so the replay's _apply_movement
+	# per-tick decay, the lock and any hit since the ack. is_knocked_down follows so the replay's _apply_movement
 	# gates correctly from the first replayed tick. The meta sync covers the
 	# unpredicted case (host knocked us down, prediction didn't): the rising edge
 	# seeds the fall off the snapped slide velocity; a predicted knockdown keeps
@@ -733,7 +772,9 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# the replayed inputs so each entry can be RE-RECORDED from the corrected
 	# trajectory below — see the re-record comment inside the loop.
 	var replay_hist_i: int = 0
+	_replay_ticks_left = _input_history.size()
 	for input in _input_history:
+		_replay_ticks_left -= 1
 		# This input's live entry, matched by timestamp (epsilon-tolerant) rather
 		# than assumed 1:1: the live capture is deferred to post_move_integrated
 		# and can skip a tick. Its reads of the puck and goalie are played back
@@ -769,6 +810,8 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 		# differed by even one frame between client and host compounds into a
 		# divergence feedback loop that triggers repeated reconciles.
 		skater.clamp_body_to_rink()
+		if BoardWallRules.is_slam(skater.board_into_speed()):
+			_absorb_board_slam(skater.board_into_speed(), skater.board_out())
 		# Same for the goal net — keep the replay in lockstep with the live tick so a
 		# net brush can't compound into a reconcile loop.
 		skater.clamp_body_to_net()
@@ -980,6 +1023,8 @@ func _replay_resolve_body_checks(host_ts: float, local_hit_committed: bool) -> v
 					kick_on_other, kick_on_local)
 			skater.velocity += _replay_collision_result.dvel_a
 			skater.global_position += _replay_collision_result.sep_a
+			_replay_absorb_contact(other, _replay_collision_result.dvel_a, n, transfer,
+					_replay_collision_result.kick_on_a)
 		else:
 			SkaterCollisionRules.resolve(_replay_collision_result,
 					opos, ovel, other.weight, other_radius,
@@ -987,6 +1032,21 @@ func _replay_resolve_body_checks(host_ts: float, local_hit_committed: bool) -> v
 					transfer, kick_on_local, kick_on_other)
 			skater.velocity += _replay_collision_result.dvel_b
 			skater.global_position += _replay_collision_result.sep_b
+			_replay_absorb_contact(other, _replay_collision_result.dvel_b, n, transfer,
+					_replay_collision_result.kick_on_b)
+
+
+# The stagger and fall of a replayed contact, by the live resolver's own gate
+# (Skater._resolve_player_collisions). `n` points from him to `other`.
+func _replay_absorb_contact(other: Skater, delta_v: Vector3, n: Vector3, transfer: float,
+		drive_kick: float) -> void:
+	if delta_v.length_squared() > 0.0001:
+		_absorb_hit(delta_v, Skater.backstopped(skater, other, delta_v, -n, transfer,
+				drive_kick, _replay_collision_result.closing_speed))
+
+
+func _tick_frame() -> int:
+	return Engine.get_physics_frames() - (_replay_ticks_left if is_replaying else 0)
 
 
 # How far from the host's instant a client's read of a press partner can land:
@@ -1033,9 +1093,12 @@ func _find_press_partner(host_ts: float, out: PressPartner) -> bool:
 	var best: Dictionary = others[best_i]
 	var partner: Skater = best["skater"]
 	out.position = best["position"]
+	out.velocity = best["velocity"]
+	out.radius = partner.collision_radius()
 	out.weight = partner.weight
 	out.cfg = partner.press_cfg
 	out.thrust = partner.press_thrust
+	out.hold_decel = partner.press_hold_decel
 	out.facing = best["facing"]
 	out.intent = best["intent"]
 	out.braking = best["brake"]

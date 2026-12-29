@@ -28,6 +28,10 @@ const OUTLET_DEVELOP_WINDOW_S: float = 1.2
 # Below this speed the outlet isn't going anywhere — the spot it offers
 # is the spot it's at, and the live pass scoring already prices that.
 const OUTLET_DEVELOP_MIN_SPEED_M_S: float = 1.0
+# How long a caught feed sits on its receiver's blade once settled, before his
+# first play with it is away: the clock the forecheck prices a pickup on.
+const FIRST_PLAY_S: float = AIForecheckRead.CARRIER_READ_S \
+		+ AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S
 
 var _field: AICarrierField
 # The rim launches' ranking per receiver (AICarrierRimSearch).
@@ -305,7 +309,8 @@ func search(ctx: RoleContext, self_facing_xz: Vector2,
 			if rim_count < 0:
 				rim_count = AIRimPass.build(pass_origin, ctx.self_wrister_shot_speed,
 						ctx.defending_goal_pos.z, _field.opponents,
-						_field.opponent_vels, _field.opponent_caps)
+						_field.opponent_vels, _field.opponent_caps,
+						AICarrierField.goalie_now(ctx), ctx.attacking_goal_pos, _field.rushers)
 			var rank: float = _rim.launch_for(ctx, receiver_state, receiver_omega,
 					receiver_caps, carrier_in_oz) \
 					* _field.receiver_value_at(receiver_state.position)
@@ -666,16 +671,18 @@ func _pass_ev(ctx: RoleContext, receiver_spot: Vector3, pass_speed: float,
 			release_clean * clean_lane * (1.0 - reception_kept))
 	cost += _field.turnover_cost(mate_spot, release_clean * met * (1.0 - mate_reception.y))
 	# Transition exposure (5v5): each loss mode also prices the COUNTER-RUSH
-	# it hands over — the carrier stays at self_pos through a pass, so his
-	# own recovery race starts from here (plan §6).
+	# it hands over, at that mode's own share — the carrier stays at self_pos
+	# through a pass, so his own recovery race starts from here (plan §6).
+	cost += _field.counter_exposure_cost(ctx, origin, 1.0 - release_clean,
+			self_pos, our_goalie)
 	if not rim_iced:
-		cost += _field.counter_exposure_cost(ctx, loss_point, 1.0 - lane,
-				self_pos, our_goalie)
+		cost += _field.counter_exposure_cost(ctx, loss_point,
+				release_clean * (1.0 - lane), self_pos, our_goalie)
 	cost += _field.counter_exposure_cost(ctx, receiver_spot,
-			clean_lane * (1.0 - reception_kept), self_pos, our_goalie)
+			release_clean * clean_lane * (1.0 - reception_kept), self_pos, our_goalie)
 	if met > 0.0:
 		cost += _field.counter_exposure_cost(ctx, mate_spot,
-				met * (1.0 - mate_reception.y), self_pos, our_goalie)
+				release_clean * met * (1.0 - mate_reception.y), self_pos, our_goalie)
 	if benefit - cost > _debug_best_ev:
 		_debug_best_ev = benefit - cost
 		debug_completion = Vector4(release_clean, reached, miss_prob, reception_kept)
@@ -707,17 +714,20 @@ func _taker_value(ctx: RoleContext, origin: Vector3, spot: Vector3, pass_speed: 
 # waiting `delay_s`: (the share of his value it keeps, discounted for his settle
 # or his regather; the odds he keeps it). A
 # catch is kept against the sticks that reach him from their release-time spots
-# over the flight and his settle — a man draped on his back, off the lane and off
-# his shot cone; a bobble is a loose puck he must win back, him at his regather
-# against their first body there (AIFeedReception).
+# over the flight and for as long as the puck then sits on his blade: his settle
+# and the look up before his first play is away (FIRST_PLAY_S), a one-timer
+# (`closing` 0) holding it for neither. So the man on the passer is on a
+# receiver a stride from him. A bobble is a loose puck he must win back, him at
+# his regather against their first body there (AIFeedReception).
 func _reception(spot: Vector3, arrive_t: float, delay_s: float, closing: float,
 		ceiling_mult: float) -> Vector2:
 	var settle_s: float = AIFeedReception.receiver_settle_s(closing, ceiling_mult)
 	var p_bobble: float = AIFeedReception.receiver_bobble_prob(closing, ceiling_mult)
+	var held_s: float = settle_s + FIRST_PLAY_S if closing > 0.0 else settle_s
 	var catch_safety: float = AICarrySpace.clearance_to_safety(
-			AICarrySpace.reach_clearance(spot, arrive_t + settle_s,
+			AICarrySpace.reach_clearance(spot, arrive_t + held_s,
 					_field.opponents_release, _field.opponent_vels,
-					_field.opponent_caps, AICarrySpace.EVADE_HORIZON_S + settle_s))
+					_field.opponent_caps, AICarrySpace.EVADE_HORIZON_S + held_s))
 	var bobble_won: float = 0.0
 	var bobble_decay: float = 0.0
 	if p_bobble > 0.0:
@@ -806,10 +816,10 @@ func _facing_rotation_time(self_facing_xz: Vector2, self_pos: Vector3,
 #   - FINISHER (or the 5v5 NET_FRONT, who runs the finisher's role), not yet
 #     one-timer-ready: the feed to the spot he is DRIVING TO
 #     (projected OUTLET_DEVELOP_WINDOW_S along his velocity, inside the zone by
-#     the reception band), priced on the seam (score_pass_value) with the keeper
-#     given the flight plus the finisher's wrister charge to re-square. So a
-#     fresh zone entry holds for the mates still arriving instead of settling
-#     for the weak from-the-top shot.
+#     the reception band), priced as the live pass to it (_pass_ev) with the
+#     keeper given the flight plus the finisher's wrister charge to re-square.
+#     So a fresh zone entry holds for the mates still arriving instead of
+#     settling for the weak from-the-top shot.
 #
 #   - Breakout OUTLET (BREAKOUT_STRONG / OUTLET / BREAKOUT_D2): an outlet
 #     skating its route toward open ice — see _developing_outlet_feed.
@@ -850,12 +860,14 @@ func developing_feed_value(ctx: RoleContext) -> float:
 			var pass_speed: float = AIPuckLane.pass_launch_speed(
 					dist, ctx.self_wrister_shot_speed, ctx.pass_speed_scale)
 			var flight_t: float = clampf(dist / pass_speed, 0.0, PASS_LEAD_MAX_S)
-			_field.project_opponents(flight_t, _proj_buf)
-			# On the seam, because this value is compared directly against
-			# fire_score (see score_pass_value).
-			feed = AIActionScoring.score_pass_value(
-					self_pos, spot, ctx.attacking_goal_pos, AICarrierField.goalie_now(ctx),
-					_proj_buf, pass_speed, _field.opponent_caps)
+			# As the live pass to that spot is priced, turnovers and all: the hold
+			# competes with it, and it is what the hold becomes when he arrives.
+			feed = _pass_ev(ctx, spot, pass_speed, flight_t,
+					flight_t + AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S, flight_t, our_goalie,
+					ctx.caps_by_peer.get(pid), -1.0, AIPuckLane.PASS_MISS_BASE_PROB,
+					Vector3.ZERO, best, Vector3.ZERO, Vector3.INF,
+					AIFeedReception.arrival_closing_speed(self_pos, spot, pass_speed, fin_vel),
+					false, Vector3.INF, 1.0, tm.position)
 		elif slot == AIRoleSlots.Slot.BREAKOUT_STRONG \
 				or slot == AIRoleSlots.Slot.OUTLET \
 				or slot == AIRoleSlots.Slot.BREAKOUT_D2:

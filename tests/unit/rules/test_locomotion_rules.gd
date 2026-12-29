@@ -118,9 +118,19 @@ func test_travel_behind_the_facing_is_backward_skating() -> void:
 	var facing_back := -UP_ICE
 	assert_almost_eq(_classify(UP_ICE * 6.0, UP_ICE, 0.0, false, facing_back).backward,
 			1.0, 1e-5)
-	# A backward turn stays in the C-cuts.
 	assert_almost_eq(_classify(UP_ICE * 6.0, RIGHT, 1.0, false, facing_back).backward,
-			1.0, 1e-5)
+			1.0, 1e-5, "a backward turn coasted round stays in the C-cuts")
+
+
+func test_driving_backward_through_a_turn_is_a_crossover() -> void:
+	var facing_back := -UP_ICE
+	var m := _classify(UP_ICE * 6.0, DIAGONAL, 1.0, false, facing_back)
+	assert_almost_eq(m.crossover, 1.0, 1e-5)
+	assert_eq(m.side, 1.0, "the inside is the way the travel curves")
+	assert_eq(_classify(UP_ICE * 6.0, DIAGONAL, -1.0, false, facing_back).side, -1.0)
+	m = _classify(UP_ICE * 6.0, DIAGONAL, 0.4, false, facing_back)
+	assert_almost_eq(m.crossover, 0.4, 1e-5, "by the grip the curve uses")
+	assert_almost_eq(m.backward, 0.6, 1e-5, "the rest in C-cuts")
 
 
 func test_from_a_standstill_the_stick_against_the_body_decides() -> void:

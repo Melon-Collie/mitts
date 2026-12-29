@@ -157,6 +157,14 @@ var _rebound := SweptDiscOBB.Result.new()
 var _wait: float = 0.0
 var _fall: float = 1.0
 var _best: int = -1
+# His place and turn at the choice; the flight moved in his space for where a
+# post leaves the candidate tried (`_stand_off`), and the one taken.
+var _at := Vector2.ZERO
+var _yaw: float = 0.0
+var _mirrored: bool = false
+var _shift := Vector3.ZERO
+var _taken_shift := Vector3.ZERO
+var _landing := KeeperSaveLanding.new()
 
 
 func _init() -> void:
@@ -198,11 +206,13 @@ func choose(read: KeeperShotRead, motor: KeeperMotor, mirrored: bool) -> void:
 	var kept: int = hand if _hand_out and not _returning else -1
 	_park()
 	_choose(read, motor, mirrored, kept)
+	_shift_to(_taken_shift)
 	_resume()
 
 
 func _choose(read: KeeperShotRead, motor: KeeperMotor, mirrored: bool, kept: int) -> void:
 	_watched = false
+	_taken_shift = Vector3.ZERO
 	_believe(read, motor, mirrored)
 	motor.pose(_base)
 	var side: float = _side_of_flight()
@@ -267,6 +277,7 @@ func _choose(read: KeeperShotRead, motor: KeeperMotor, mirrored: bool, kept: int
 # meets and holds it.
 func _take(l: int, side: float, h: int) -> bool:
 	_trial_turn = 0.0
+	_stand_off(l, side)
 	var target: Vector3 = _pose_candidate(l, side, h)
 	var hit_s: float = _hit_s(_path)
 	var kind: int = 0
@@ -283,6 +294,7 @@ func _take(l: int, side: float, h: int) -> bool:
 		_holds()
 		_trial_turn = 0.0
 	face_turn = turn
+	_taken_shift = _shift
 	_best = kind
 	covers = hit_s < INF
 	low = l
@@ -293,6 +305,27 @@ func _take(l: int, side: float, h: int) -> bool:
 		ready_s = maxf(ready_s, _wait + drop_s * (_fall if l != Low.KICK else 1.0))
 	impact_s = hit_s if covers else _time_at_depth(_hand_point(h).z if h != Hand.NONE else 0.0)
 	return _best == 2
+
+
+# The flight as it passes him where the low save `l` leaves him, moved off a
+# post his gear comes down onto: tested, and its hand aimed, from there.
+func _stand_off(l: int, side: float) -> void:
+	var off := Vector3.ZERO
+	if l != Low.NONE:
+		var fall_s: float = drop_s * (_fall if l != Low.KICK else 1.0)
+		var push: Vector2 = _landing.off(_base, l, side, _at, _yaw, _mirrored, fall_s)
+		off = Basis(Vector3.UP, _yaw).inverse() * Vector3(-push.x, 0.0, -push.y)
+		if _mirrored:
+			off.x = -off.x
+	_shift_to(off)
+
+
+func _shift_to(shift: Vector3) -> void:
+	var by: Vector3 = shift - _shift
+	_shift = shift
+	for i: int in PIECES + 1:
+		_path[i] += by
+	_line_at += by
 
 
 # Of the face turns `h` tries, the one whose gear still meets the flight and
@@ -520,6 +553,10 @@ func _believe(read: KeeperShotRead, motor: KeeperMotor, mirrored: bool) -> void:
 		_into_net.x = -_into_net.x
 		_across.x = -_across.x
 	_palm = -(_path[PIECES] - _path[0]).normalized()
+	_at = Vector2(at.x, at.z)
+	_yaw = motor.yaw
+	_mirrored = mirrored
+	_shift = Vector3.ZERO
 
 
 # The way the flight goes past him: −1 his glove side.

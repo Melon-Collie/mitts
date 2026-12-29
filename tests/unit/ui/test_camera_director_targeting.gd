@@ -45,7 +45,7 @@ func test_no_preference_tracks_the_first_skater() -> void:
 	# Live spectator mode's contract — unchanged by the replay wiring.
 	_director.cycle_mode()  # BROADCAST → CHASE, which builds the cycle list
 	assert_eq(_director.current_target(), _skaters[0])
-	assert_eq(_director.get_mode_label(), "CHASE 1/4")
+	assert_eq(_director.mode(), CameraDirector.Mode.CHASE)
 
 
 func test_preferred_target_is_what_the_tracking_modes_open_on() -> void:
@@ -53,10 +53,10 @@ func test_preferred_target_is_what_the_tracking_modes_open_on() -> void:
 	assert_eq(_director.current_target(), _skaters[2],
 			"the recording peer should be tracked before any mode switch")
 	_director.cycle_mode()
-	assert_eq(_director.get_mode_label(), "CHASE 3/4")
+	assert_eq(_director.mode(), CameraDirector.Mode.CHASE)
 	# POV shares the tracked skater with chase, so switching between them holds.
 	_director.cycle_mode()
-	assert_eq(_director.get_mode_label(), "POV 3/4")
+	assert_eq(_director.mode(), CameraDirector.Mode.POV)
 	assert_eq(_director.current_target(), _skaters[2])
 
 
@@ -95,4 +95,16 @@ func test_preferred_target_absent_from_the_roster_falls_back() -> void:
 	_director.set_preferred_target(stranger)
 	_director.cycle_mode()
 	assert_eq(_director.current_target(), _skaters[0])
-	assert_eq(_director.get_mode_label(), "CHASE 1/4")
+	assert_eq(_director.mode(), CameraDirector.Mode.CHASE)
+
+
+func test_a_mode_picked_directly_needs_somebody_to_follow() -> void:
+	_director.show_mode(CameraDirector.Mode.POV)
+	assert_eq(_director.mode(), CameraDirector.Mode.POV)
+	assert_true(_director.is_following())
+	_director.show_mode(CameraDirector.Mode.BROADCAST)
+	for s: Skater in _skaters:
+		s.free()
+	_skaters = []
+	_director.show_mode(CameraDirector.Mode.CHASE)
+	assert_eq(_director.mode(), CameraDirector.Mode.BROADCAST)

@@ -40,11 +40,11 @@ reach for each other. The table in the seam test is the enforced copy of this.
 |---|---|---|
 | 0 | `ArenaBowlSpec` | the numbers, as a record |
 | 0 | `ArenaMeshEmit` | SurfaceTool primitives — treads, risers, boxes, quads, faceted solids |
-| 0 | `ArenaRinksideLayout` | where the benches and boxes are, and what they clear |
+| 0 | `ArenaRinksideLayout` | where the benches, the boxes and the ice crew's bay are, and what they clear |
 | 1 | `ArenaBowlPath` | the perimeter in plan: ring sampling, arc-length, aisles, cull slices |
 | 1 | `ArenaFigureMesh` | the human figure: geometry, anthropometry, sitting↔standing |
 | 2 | `ArenaBowlRake` | the bowl in section: row offsets and heights, deck levels, wells, portals |
-| 3 | `ArenaDeckMesh` | the poured concrete: terraces, shell wall, vomitory tunnels |
+| 3 | `ArenaDeckMesh` | the poured concrete: terraces, shell wall, vomitory tunnels, the ice crew's tunnel |
 | 3 | `ArenaCrowd` | spectator layout, paint, excitement sink |
 | 3 | `ArenaSeating` | the seats |
 | 3 | `ArenaRinkside` | benches, penalty boxes, officials' table, staff |
@@ -79,14 +79,76 @@ is in the *geometry* key because it is rolled into per-instance colours baked
 into the cached MultiMeshes; `seat_color` is in neither, because it lives on the
 seat material and multiplies through at draw time.
 
+## The ice crew's bay
+
+Behind the double door in the -Z end boards (`ResurfacerDoor`, stood in the
+gap `HockeyRink` leaves in its wall) the lower bowl's first rows are cut away
+to ice level, and the crew's tunnel runs on from the back of the cut under the
+rows above. The door's place and width are `GameRules`'; the bay's width, depth
+in rows and tunnel are `ArenaRinksideLayout`'s, beside the benches' wells.
+
+- **The cut is the terraces' own.** `ArenaBowlRake.row_floor_y` puts the bay's
+  rows on its floor and `riser_bottom_y` stops the row behind at the tunnel's
+  head, so the treads, the side walls and the lintel all come out of
+  `_emit_terrace_row` as a well's do. Only the tunnel past the mouth and the
+  sill under the doors are extra mesh (`ArenaDeckMesh.add_resurfacer_tunnel`).
+- **The bay's edges are samples.** A well's edge lands on whichever ring sample
+  is nearest, which on the end straight is a metre apart, and the door's leaves
+  swing open against the bay's walls. `ArenaDeckMesh._with_bay_edges` adds the
+  two edges to every lower ring.
+- **Seats and fans keep out of it** with a margin (`in_resurfacer_bay`), as
+  they keep out of the benches' wells.
+
+`test_ice_resurfacer.gd` holds the door, the bay, the tunnel and the parked
+machines against each other; the `crew_*` shots of `render-arena.sh` draw them
+(`ARENA_PREVIEW_RINK=1`, with `ARENA_PREVIEW_CREW=<seconds>` for the doors open
+and the machines that far into their lap).
+
+## The front row and the glass
+
+The front row sits 35 cm behind the glass, and an arm is half a metre long.
+`crowd.gdshader` is told where the rink's wall stands (`ArenaCrowd._write_wall`,
+from `ArenaBowlSpec`'s `GLASS_OUTER` / `BOARD_OUTER`, held against `HockeyRink`
+by `test_crowd_at_the_glass.gd`) and works out each fan's distance from it. A
+fan within reach of it does not throw the arms up: the hands are reached for
+the pane and pound on it (a two-bone solve in the fan's own frame), for a goal
+as for a body into the boards, and a body landing on the glass leans the
+nearest back from it first (`bang_startle`). Whatever would still pass the wall
+(the turn to a fight, the sway) is laid flat on it, last. The pose is the
+shader's, so only the wall audit below can say an arm stays out of the rink.
+
+## Whose fan is whose
+
+Every fan sides with a team: the visitors' colors with the visitors, everyone
+else (plain clothes included) with the home team. `ArenaCrowd.roll_fan` decides
+it with the colors, and `paint` writes it to `INSTANCE_CUSTOM.w`, so it moves
+with the fan ratios like the paint does. `ArenaCrowdReactions` keeps what each
+side feels (`ArenaCrowd.feeling`) and takes it from `CrowdReactionRules`, the
+rules the crowd's sound plays by: the home fans show the reaction the building
+sounds, and the visitors' the same rule with the other team's id. So a moment
+that sounds one way and looks another is a rule asked the wrong way round, and a
+new reaction needs its pose there and in `crowd.gdshader`. A fight and the
+pregame move both sides together. A replay reads whose goal it was off its
+frames' score.
+
+A dejected fan holds the head, buries the face in the hands, or hangs the head
+and shakes it; one booing cups the hands to the
+mouth or swats an arm at the ice; at a near thing half grab the head and half
+rock back: rolled per fan in `crowd.gdshader`. At the glass there is no room
+to slump. A far figure's arm has no elbow (`PART_FAR_ARM`), so it shortens onto
+the head: left at its length it reads as a cheer.
+`ARENA_PREVIEW_REACTION=GROAN,CHEER .claude/hooks/render-arena.sh fans,fans_above`
+draws an away goal.
+
 ## Verifying a change
 
 A geometry bug is a proportion or a placement, and a display-less test passes a
-figure at twice its width. Three checks, in the order they catch things:
+figure at twice its width. Four checks, in the order they catch things:
 
 ```
 .claude/hooks/render-arena.sh                       # before/after PNGs, diff them
 ARENA_PREVIEW_AABB_AUDIT=1 .claude/hooks/render-arena.sh   # every declared custom_aabb vs. its instances
+ARENA_PREVIEW_WALL_AUDIT=1 .claude/hooks/render-arena.sh   # the front row's arms vs. the glass
 bash .claude/hooks/run-gut.sh -gdir=res://tests/unit/actors
 ```
 

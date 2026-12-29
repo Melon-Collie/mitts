@@ -69,6 +69,7 @@ const SCENARIOS: Array = [
 	["save_tight_low", Vector2(0.2, 0.0), SAVE_TIGHT],
 	["pad_out", 0.0, PAD_OUT],
 	["knee_shuffle", 0.0, KNEE_SHUFFLE],
+	["rim", 1.7, RIM],
 ]
 # Not a footwork move: KeeperDrop down into the butterfly, held, and back up,
 # a frame every DROP_FRAME_EVERY ticks since the whole drop is 24.
@@ -128,6 +129,13 @@ const PAD_OUT: int = -19
 # off the ice.
 const KNEE_SHUFFLE: int = -20
 const KNEE_SHUFFLE_FRAME_EVERY: int = 3
+# Out behind his net for a rim and back (KeeperTrip): striding round the cage,
+# his stick laid on the boards, the puck stopped and left; drawn as SEQUENCE is.
+# The bar green out, red with it stopped, blue on his way home.
+const RIM: int = -21
+const RIM_FROM := Vector3(12.5, KeeperShotRead.ON_ICE_Y, -16.0)
+const RIM_GOING := Vector3(0.5, 0.0, 20.0)
+const RIM_FRAME_EVERY: int = 9
 # The ready stance with its blade swept out past the blocker arm's reach (out
 # in front, round to his blocker side and behind him), so the stick is seen
 # brought to the hand: pivoting on its heel, sliding through the grip.
@@ -287,6 +295,8 @@ func _record(spot: Vector2, kind: int) -> Array:
 		return _record_pad_out()
 	if kind == KNEE_SHUFFLE:
 		return _record_knee_shuffle()
+	if kind == RIM:
+		return _record_rim()
 
 	if kind == STICK_REACH:
 		return _record_stick_reach()
@@ -616,6 +626,56 @@ func _record_cover(lying: Vector2) -> Array:
 	return out
 
 
+func _record_rim() -> Array:
+	var motor := KeeperMotor.new()
+	motor.z = -0.9
+	var trip := KeeperTrip.new()
+	var poke := KeeperPoke.new()
+	var save := KeeperSave.new()
+	var nobody := KeeperTrip.Bodies.new()
+	var to_rink := Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z)
+	var puck: Vector3 = RIM_FROM
+	var v: Vector3 = RIM_GOING
+	var p := KeeperPose.new()
+	var out: Array = []
+	var tick: int = 0
+	while tick * DT < 3.2:
+		if tick % PLANNER_EVERY == 0:
+			trip.decide(PLANNER_EVERY * DT, puck, v, true, trip.active() or tick == 0, motor, nobody, nobody, 0.13)
+			if trip.active():
+				motor.go_to(trip.spot, trip.facing, KeeperRoute.Rest.FEET, Vector2.ZERO, true, true)
+			else:
+				motor.go_to(Vector2(0.0, -0.9), 0.0)
+			if trip.phase == KeeperTrip.Phase.BACK:
+				save.release()
+			elif trip.arriving and Vector2(motor.x, motor.z).distance_to(trip.spot) <= KeeperTrip.AT_SPOT_M:
+				var want: Vector3 = KeeperPoke.in_his_space(trip.blade_at(), motor, false)
+				for turn: float in KeeperClear.TURNS_RAD:
+					poke.pose_from(motor)
+					if poke.aim(want, poke.rest_yaw() + turn):
+						save.poke(poke.target, poke.rest_yaw())
+						break
+		motor.step(DT)
+		motor.pose(p)
+		save.step(DT, false, p)
+		var stepped: Transform3D = AITrajectory.step_puck_3d(puck + to_rink, v, DT)
+		puck = stepped.origin - to_rink
+		v = stepped.basis.x
+		if trip.phase == KeeperTrip.Phase.OUT and Vector2(puck.x, puck.z).distance_to(trip.blade_at()) < 0.25:
+			v = Vector3.ZERO
+			trip.stopped()
+		if tick % RIM_FRAME_EVERY == 0:
+			var framed := KeeperPose.new()
+			framed.copy_from(p)
+			save.overlay(framed)
+			var phase: int = [KeeperFootwork.Phase.SET, KeeperFootwork.Phase.PUSH, KeeperFootwork.Phase.STOP,
+					KeeperFootwork.Phase.GLIDE][trip.phase]
+			out.append([framed, Vector3(motor.x, 0.0, motor.z + GOAL_LINE_Z), phase, motor.moving().length(),
+					tick * DT, motor.yaw, Vector3(puck.x, puck.y - KeeperShotRead.ON_ICE_Y, puck.z + GOAL_LINE_Z)])
+		tick += 1
+	return out
+
+
 func _record_stick_reach() -> Array:
 	var out: Array = []
 	for leg: int in STICK_SWEEP.size() - 1:
@@ -796,11 +856,11 @@ func _process(_delta: float) -> bool:
 		for post: Node3D in _posts:
 			post.visible = kind == SLIDE_TO_POST or kind == RVH_DROP_IN or kind == RVH_FROM_SLIDE \
 					or kind == RVH_PUSH_OFF or kind == SEQUENCE or kind == GOALS or kind == PAD_OUT or kind == KNEE_SHUFFLE or kind == TRACK or kind == SAVE or kind == SAVE_TIGHT \
-					or kind == SAVE_FAR or kind == COVER
+					or kind == SAVE_FAR or kind == COVER or kind == RIM
 		_frames = _record(spot, kind)
 		_views = _views_for(absf(target), kind == KeeperFootwork.Move.C_CUT or kind == DROP_AND_RISE)
 		if kind == SEQUENCE or kind == GOALS or kind == PAD_OUT or kind == KNEE_SHUFFLE or kind == TRACK or kind == SAVE or kind == SAVE_TIGHT or kind == SAVE_FAR \
-				or kind == COVER:
+				or kind == COVER or kind == RIM:
 			_views = [_views[0], _views[2]]
 		_shots = []
 		_shot_i = 0

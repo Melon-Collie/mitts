@@ -1,6 +1,6 @@
 extends GutTest
 
-# A LockerMannequin seated for the lobby bench: thighs flat on the seat, which
+# A LockerMannequin seated on a bench: thighs flat on the seat, which
 # is the figure's origin, feet and stick blade down on one floor, and both
 # hands still on the shaft inside their arms' reach.
 

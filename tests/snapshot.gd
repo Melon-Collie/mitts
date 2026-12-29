@@ -6,19 +6,23 @@ extends RefCounted
 # test with MITTS_UPDATE_SNAPSHOTS=1 to rewrite the file instead, and review the
 # diff in the commit — re-pinning is that one run, not hand edits.
 #
-# Floats compare within FLOAT_TOLERANCE (they are written to 4 decimals);
-# anything else compares as its string.
+# Floats compare within a tolerance (FLOAT_TOLERANCE unless the table names its
+# own; they are written to 4 decimals); anything else compares as its string.
 
 const UPDATE_ENV := "MITTS_UPDATE_SNAPSHOTS"
 const FLOAT_TOLERANCE: float = 5e-4
 
 var _path: String
+var _tolerance: float
 var _keys: Array[String] = []
 var _values: Dictionary = {}
 
 
-func _init(path: String) -> void:
+# `float_tolerance` is for rows read off seconds of simulation, which two
+# machines do not reproduce to the last digit.
+func _init(path: String, float_tolerance: float = FLOAT_TOLERANCE) -> void:
 	_path = path
+	_tolerance = float_tolerance
 
 
 func record(key: String, value: Variant) -> void:
@@ -58,9 +62,9 @@ static func _format(value: Variant) -> String:
 	return str(value)
 
 
-static func _same(was: String, now: String) -> bool:
+func _same(was: String, now: String) -> bool:
 	if was.is_valid_float() and now.is_valid_float() and "." in was:
-		return absf(was.to_float() - now.to_float()) <= FLOAT_TOLERANCE
+		return absf(was.to_float() - now.to_float()) <= _tolerance
 	return was == now
 
 

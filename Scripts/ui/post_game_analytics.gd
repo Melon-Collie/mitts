@@ -20,13 +20,8 @@ extends CanvasLayer
 
 signal closed
 
-const _CREAM := MenuStyle.BROADCAST_CREAM
-const _DIM := MenuStyle.BROADCAST_DIM
-const _SEP := MenuStyle.BROADCAST_SEP
-# Labels and notes, not TEXT_MUTED: that tier is under 4.5:1 on the panel, and
-# these are the screen's 11–13 px reading text.
-const _LABEL := MenuStyle.TEXT_DIM
-const _GOLD := MenuStyle.GOLD
+const _SURFACE := Color(0.024, 0.039, 0.071, 0.97)
+const _GAP: int = 14
 
 # Rink geometry (GameRules mirrors) for the map's coordinate transform.
 const _HALF_LEN: float = GameRules.RINK_HALF_LENGTH
@@ -38,13 +33,14 @@ var _root: Control = null
 var _map: RinkMap = null
 var _tape: GridContainer = null
 var _advanced: VBoxContainer = null
-var _subtitle: Label = null
-var _close_btn: Button = null
+var _banner: PlayerBanner = null
+var _sides: Array[AnalyticsSide] = []
+var _done_btn: Button = null
 # Controller focus scope: the screen underneath (game-over popup / career
 # screen), walled off while this is up. Set by the opener via set_focus_scope.
 var _focus_background: Control = null
 var _focus_restore: Control = null
-var _team_colors: Array[Color] = [Color(0.85, 0.35, 0.15), Color(0.22, 0.53, 0.90)]
+var _team_colors: Array[Color] = CareerGame.NEUTRAL
 
 
 func _ready() -> void:
@@ -62,94 +58,97 @@ func _ready() -> void:
 func _build_ui() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.theme = MenuStyle.controller_focus_theme()
 	add_child(_root)
+	var surface := ColorRect.new()
+	surface.color = _SURFACE
+	surface.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(surface)
 
-	var scrim := ColorRect.new()
-	scrim.color = Color(0.024, 0.039, 0.071, 0.93)  # near-opaque: this is a reading screen
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(scrim)
+	var page := VBoxContainer.new()
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 0)
+	_root.add_child(page)
+	_banner = PlayerBanner.new()
+	_banner.close_pressed.connect(close)
+	page.add_child(_banner)
 
 	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 48)
-	margin.add_theme_constant_override("margin_right", 48)
-	margin.add_theme_constant_override("margin_top", 28)
-	margin.add_theme_constant_override("margin_bottom", 24)
-	_root.add_child(margin)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	margin.add_child(col)
-
-	col.add_child(_build_header())
-	col.add_child(_build_map_panel())
-	col.add_child(_build_lower_row())
-	col.add_child(_build_footer())
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side: String in ["margin_left", "margin_right"]:
+		margin.add_theme_constant_override(side, PlayerBanner.SIDE_PX)
+	for side: String in ["margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 18)
+	page.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", _GAP)
+	margin.add_child(column)
+	column.add_child(_build_map_row())
+	column.add_child(_build_lower_row())
+	page.add_child(_build_footer())
 
 
-func _build_header() -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
+# The map between the two clubs, each at the end it shoots at.
+func _build_map_row() -> Control:
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", _GAP)
+	_sides = [AnalyticsSide.new(&"TEAM_HOME"), AnalyticsSide.new(&"TEAM_AWAY")]
+	row.add_child(_sides[0])
 
-	var title := _lbl("GAME ANALYTICS", 26, _CREAM)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-
-	_subtitle = _lbl("", 13, _LABEL)
-	_subtitle.add_theme_font_override("font", MenuStyle.UI_FONT)
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_subtitle)
-	return box
-
-
-func _build_map_panel() -> Control:
 	var panel := _panel()
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
-	col.add_child(_section_title("SHOT MAP", "dot size = expected goals"))
-
+	var head: HBoxContainer = _section_title(tr(&"ANALYTICS_SHOT_MAP"))
+	head.add_child(_build_map_legend())
+	col.add_child(head)
 	_map = RinkMap.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map.custom_minimum_size = Vector2(0, 240)
 	col.add_child(_map)
-
-	col.add_child(_build_map_legend())
-	return panel
+	row.add_child(_sides[1])
+	return row
 
 
 # Outcome is carried by dot STYLE (filled / hollow / faded / ringed), team by
 # colour — so neither channel has to do both jobs.
 func _build_map_legend() -> Control:
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 18)
-	for spec: Array in [
-			["Goal", RinkMap.LEGEND_GOAL], ["On goal", RinkMap.LEGEND_ON_NET],
-			["Missed", RinkMap.LEGEND_MISSED], ["Blocked", RinkMap.LEGEND_BLOCKED]]:
+	row.add_theme_constant_override("separation", 22)
+	var kinds: Dictionary[int, StringName] = {
+		RinkMap.LEGEND_GOAL: &"ANALYTICS_GOAL", RinkMap.LEGEND_ON_NET: &"ANALYTICS_ON_GOAL",
+		RinkMap.LEGEND_MISSED: &"ANALYTICS_MISSED", RinkMap.LEGEND_BLOCKED: &"ANALYTICS_BLOCKED",
+	}
+	for kind: int in kinds:
 		var item := HBoxContainer.new()
-		item.add_theme_constant_override("separation", 5)
+		item.add_theme_constant_override("separation", 7)
 		var swatch := LegendDot.new()
-		swatch.kind = int(spec[1])
-		swatch.custom_minimum_size = Vector2(14, 14)
+		swatch.kind = kind
+		swatch.custom_minimum_size = Vector2(16, 16)
 		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		item.add_child(swatch)
-		var text := _lbl(String(spec[0]), 12, _DIM)
-		text.add_theme_font_override("font", MenuStyle.UI_FONT)
-		item.add_child(text)
+		item.add_child(_note(tr(kinds[kind])))
 		row.add_child(item)
+	row.add_child(_note(tr(&"ANALYTICS_DOT_SIZE")))
 	return row
+
+
+func _note(text: String) -> Label:
+	var label: Label = LobbyRosterRow.label(16, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
+	label.text = text
+	return label
 
 
 # The broadcast box two rows abreast, the advanced rows beside it in a panel of
 # their own.
 func _build_lower_row() -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", _GAP)
 
-	var tape_col := _lower_panel(row, tr(&"TAPE_TITLE"), _CREAM, 2.0)
+	var tape_col := _lower_panel(row, tr(&"TAPE_TITLE"), MenuStyle.TEXT_BODY, 2.0)
 	_tape = GridContainer.new()
 	_tape.columns = 2
 	_tape.add_theme_constant_override("h_separation", 28)
@@ -157,7 +156,7 @@ func _build_lower_row() -> Control:
 	tape_col.add_child(_tape)
 
 	# Gold: these are the rows no broadcast carries.
-	var adv_col := _lower_panel(row, tr(&"TAPE_ADVANCED"), _GOLD, 1.0)
+	var adv_col := _lower_panel(row, tr(&"TAPE_ADVANCED"), MenuStyle.GOLD, 1.0)
 	_advanced = VBoxContainer.new()
 	_advanced.add_theme_constant_override("separation", 10)
 	adv_col.add_child(_advanced)
@@ -172,26 +171,20 @@ func _lower_panel(row: HBoxContainer, title: String, title_color: Color,
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
-	col.add_child(_section_title(title.to_upper(), "", title_color))
+	col.add_child(_section_title(title, title_color))
 	row.add_child(panel)
 	return col
 
 
 func _build_footer() -> Control:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	var close_btn := Button.new()
-	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(150, 38)
-	close_btn.add_theme_font_size_override("font_size", 16)
-	MenuStyle.wire_hover_scale(close_btn)
-	SoundManager.wire_button(close_btn)
-	MenuStyle.apply_focus_ring(close_btn)
-	close_btn.pressed.connect(close)
-	row.add_child(close_btn)
-	_close_btn = close_btn  # the screen's only control — the pad's focus target
-	return row
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel", MenuStyle.broadcast_panel(PlayerBanner.SIDE_PX, 12))
+	_done_btn = MenuStyle.popup_button(tr(&"ANALYTICS_DONE"))
+	MenuStyle.apply_primary_cta(_done_btn)
+	_done_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_done_btn.pressed.connect(close)
+	strip.add_child(_done_btn)
+	return strip
 
 
 # ── Presentation ─────────────────────────────────────────────────────────────
@@ -214,10 +207,8 @@ func _show() -> void:
 	visible = true
 	_root.modulate.a = 0.0
 	create_tween().tween_property(_root, "modulate:a", 1.0, 0.18)
-	# Close is the only control here, so without this the pad has nothing focused
-	# on a near-opaque full-screen reader.
 	_focus_restore = ControllerNav.focus_owner(self)
-	ControllerNav.open_modal(_focus_background, self, _close_btn)
+	ControllerNav.open_modal(_focus_background, self, _done_btn)
 
 
 func close() -> void:
@@ -234,7 +225,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # Live match just played: everything comes from GameManager.
 func _refresh() -> void:
-	_render(GameManager.get_shot_events(), _team_totals(), _resolve_team_colors(), "")
+	var clubs: Array[int] = [HudChrome.team_club(0), HudChrome.team_club(1)]
+	_render(GameManager.get_shot_events(), _team_totals(), clubs, "")
 
 
 # A PAST game, from stored shot events (Supabase rows or a .mreplay footer).
@@ -245,30 +237,33 @@ func _refresh() -> void:
 # counted from the events too. `box_score` is the .mreplay footer's per-player
 # list; without one the rows only a box score can fill are left off.
 func present_history(events: Array[ShotEvent], home_goals: int, away_goals: int,
-		label: String, colors: Array[Color] = [], box_score: Array = []) -> void:
+		label: String, clubs: Array[int], box_score: Array = []) -> void:
 	var totals: Array[Dictionary] = history_totals(events, box_score)
 	if home_goals >= 0:
 		totals[0]["goals"] = home_goals
 	if away_goals >= 0:
 		totals[1]["goals"] = away_goals
-	# `colors` are the match's team inks when the caller could recover them (the
-	# .mreplay header records both colour slots); the neutral defaults otherwise —
-	# never the CURRENT session's colours, which would paint an old game in a
-	# palette it was never played in.
-	_render(events, totals, colors if colors.size() == 2 else _team_colors, label)
+	_render(events, totals, clubs, label)
 	_show()
 
 
+# `clubs` are the two sides' at the time, -1 for one nothing recorded.
 func _render(events: Array[ShotEvent], totals: Array[Dictionary],
-		colors: Array[Color], label: String) -> void:
-	_team_colors = colors
+		clubs: Array[int], label: String) -> void:
+	_team_colors = CareerGame.NEUTRAL
+	if clubs[0] >= 0 and clubs[1] >= 0:
+		var inks: Dictionary = TeamColorRegistry.get_score_ink_pair(clubs[0], clubs[1],
+				MenuStyle.BROADCAST_BG)
+		_team_colors = [inks["home"], inks["away"]]
 	_map.configure(events, _team_colors)
+	for side: int in 2:
+		_sides[side].show_side(clubs[side], int(totals[side]["goals"]), _team_colors[side])
 	_build_tape_rows(totals)
 
 	var attempts: int = int(totals[0]["corsi"]) + int(totals[1]["corsi"])
-	var suffix: String = label if not label.is_empty() \
-			else "every coordinate recorded by the sim"
-	_subtitle.text = "%d shot attempts · %s" % [attempts, suffix]
+	_banner.show_title(PlayerDraft.from_prefs().color_slot, tr(&"GAME_OVER_ANALYTICS"),
+			tr(&"ANALYTICS_SUMMARY") % attempts if label.is_empty()
+			else tr(&"ANALYTICS_SUMMARY_LABEL") % [attempts, label])
 
 
 # One team's tape aggregates, zeroed. `box` marks the counters only a box score
@@ -332,7 +327,6 @@ func _team_totals() -> Array[Dictionary]:
 		if t < 0 or t > 1:
 			continue
 		var s: PlayerStats = rec.stats
-		out[t]["goals"] = int(out[t]["goals"]) + s.goals
 		out[t]["corsi"] = int(out[t]["corsi"]) + s.shot_attempts
 		out[t]["fenwick"] = int(out[t]["fenwick"]) \
 				+ (s.shot_attempts - s.shot_attempts_blocked)
@@ -344,8 +338,12 @@ func _team_totals() -> Array[Dictionary]:
 		out[t]["giveaways"] = int(out[t]["giveaways"]) + s.giveaways
 		out[t]["icings"] = int(out[t]["icings"]) + s.icings
 		out[t]["pim_seconds"] = int(out[t]["pim_seconds"]) + s.pim_seconds
+	var periods: Array = GameManager.get_period_scores()
 	for t: int in 2:
 		out[t]["sog"] = GameManager.get_team_shots(t)
+		# The score itself: a goal nobody is credited with is on no player's line.
+		for goals: int in periods[t]:
+			out[t]["goals"] = int(out[t]["goals"]) + goals
 	return out
 
 
@@ -403,29 +401,26 @@ func _add_tape_row(into: Container, label_text: String, home: float, away: float
 		home_text: String, away_text: String, higher_is_better: bool = true) -> void:
 	var row := VBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 2)
+	row.add_theme_constant_override("separation", 0)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	var home_leads: bool = home >= away if higher_is_better else home <= away
-	var home_lbl := _lbl(home_text, 16, _team_colors[0] if home_leads else _DIM)
-	home_lbl.custom_minimum_size = Vector2(56, 0)
+	var home_lbl: Label = _tape_value(home_text, _team_colors[0], home_leads)
 	head.add_child(home_lbl)
-	var lbl := _lbl(label_text.to_upper(), 11, _LABEL)
-	lbl.add_theme_font_override("font", MenuStyle.UI_FONT)
+	var lbl: Label = _note(label_text)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(lbl)
-	var away_lbl := _lbl(away_text, 16, _team_colors[1] if not home_leads else _DIM)
-	away_lbl.custom_minimum_size = Vector2(56, 0)
+	var away_lbl: Label = _tape_value(away_text, _team_colors[1], not home_leads)
 	away_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(away_lbl)
 	row.add_child(head)
 
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 2)
-	bar.custom_minimum_size = Vector2(0, 5)
+	bar.custom_minimum_size = Vector2(0, 8)
 	var total: float = maxf(home + away, 0.0001)
 	bar.add_child(_bar_segment(_team_colors[0], maxf(home / total, 0.02), home_leads))
 	bar.add_child(_bar_segment(_team_colors[1], maxf(away / total, 0.02), not home_leads))
@@ -434,69 +429,41 @@ func _add_tape_row(into: Container, label_text: String, home: float, away: float
 	into.add_child(row)
 
 
+func _tape_value(text: String, ink: Color, leading: bool) -> Label:
+	var value: Label = LobbyRosterRow.label(24, ink if leading else MenuStyle.TEXT_DIM,
+			MenuStyle.DISPLAY_FONT)
+	value.text = text
+	value.custom_minimum_size.x = 72.0
+	return value
+
+
 func _bar_segment(color: Color, ratio: float, leading: bool) -> Control:
 	var seg := Panel.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = color if leading else Color(color.r, color.g, color.b, 0.42)
-	style.set_corner_radius_all(3)
 	seg.add_theme_stylebox_override("panel", style)
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seg.size_flags_stretch_ratio = ratio
 	return seg
 
 
-# Every team colour here is ink — values, bars and shot dots drawn straight on
-# the panel — so each team wears its primary lifted until it reads on it
-# (TeamColorRegistry.get_score_ink_pair), the hue the scorebug's stripe carries.
-func _resolve_team_colors() -> Array[Color]:
-	var out: Array[Color] = [_team_colors[0], _team_colors[1]]
-	if GameManager.teams.size() > 1 and GameManager.teams[0] != null \
-			and GameManager.teams[1] != null:
-		var pair: Dictionary = TeamColorRegistry.get_score_ink_pair(
-				GameManager.teams[0].color_slot, GameManager.teams[1].color_slot,
-				MenuStyle.BROADCAST_BG)
-		out[0] = pair.home
-		out[1] = pair.away
-	return out
-
-
 # ── Shared builders ──────────────────────────────────────────────────────────
 
 func _panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.BROADCAST_BG
-	style.set_corner_radius_all(8)
-	style.set_border_width_all(1)
-	style.border_color = _SEP
-	style.set_content_margin_all(12)
-	p.add_theme_stylebox_override("panel", style)
-	return p
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", MenuStyle.broadcast_panel(20, 12))
+	return panel
 
 
-func _section_title(title: String, note: String, color: Color = _CREAM) -> Control:
+# A heading, with room at its right end.
+func _section_title(title: String, color: Color = MenuStyle.TEXT_BODY) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	var t := _lbl(title, 13, color)
-	t.add_theme_font_override("font", MenuStyle.UI_FONT)
-	row.add_child(t)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	if not note.is_empty():
-		var n := _lbl(note, 11, _LABEL)
-		n.add_theme_font_override("font", MenuStyle.UI_FONT)
-		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(n)
+	var heading: Label = LobbyRosterRow.label(24, color, MenuStyle.display_font_spaced())
+	heading.text = title
+	heading.uppercase = true
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(heading)
 	return row
-
-
-func _lbl(text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_override("font", MenuStyle.DISPLAY_FONT)
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	return l
 
 
 # ── Rink shot map ────────────────────────────────────────────────────────────
@@ -545,13 +512,26 @@ class RinkMap extends Control:
 	func _draw_ice() -> void:
 		var tl: Vector2 = _p(-_HALF_LEN, -_HALF_WID)
 		var br: Vector2 = _p(_HALF_LEN, _HALF_WID)
-		draw_rect(Rect2(tl, br - tl), _ICE, true)
-		draw_rect(Rect2(tl, br - tl), _BOARDS, false, 1.5)
+		var sheet := StyleBoxFlat.new()
+		sheet.bg_color = _ICE
+		sheet.border_color = _BOARDS
+		sheet.set_border_width_all(2)
+		sheet.set_corner_radius_all(roundi(GameRules.CORNER_RADIUS * _scale))
+		sheet.corner_detail = 16
+		draw_style_box(sheet, Rect2(tl, br - tl))
+
+	# Half the ice's width at `z`, less where the corners round it off.
+	func _half_width(z: float) -> float:
+		var into_corner: float = absf(z) - (_HALF_LEN - GameRules.CORNER_RADIUS)
+		if into_corner <= 0.0:
+			return _HALF_WID
+		return _HALF_WID - GameRules.CORNER_RADIUS \
+				+ sqrt(GameRules.CORNER_RADIUS ** 2 - into_corner ** 2)
 
 	func _draw_markings() -> void:
 		# Goal lines, blue lines, centre line — vertical in this orientation.
 		for z: float in [-_GOAL_LINE, _GOAL_LINE]:
-			draw_line(_p(z, -_HALF_WID), _p(z, _HALF_WID), _RED, 1.0)
+			draw_line(_p(z, -_half_width(z)), _p(z, _half_width(z)), _RED, 1.0)
 		for z: float in [-_BLUE_LINE, _BLUE_LINE]:
 			draw_line(_p(z, -_HALF_WID), _p(z, _HALF_WID), _BLUE, 2.0)
 		draw_line(_p(0.0, -_HALF_WID), _p(0.0, _HALF_WID), _RED, 2.0)
@@ -569,8 +549,8 @@ class RinkMap extends Control:
 			var mouth_b: Vector2 = _p(z, GameRules.NET_HALF_WIDTH)
 			draw_rect(Rect2(mouth_a, mouth_b - mouth_a), _BOARDS, false, 1.0)
 		# Faceoff dots (4 end-zone + centre).
-		for z: float in [-20.0, 20.0]:
-			for x: float in [-6.5, 6.5]:
+		for z: float in [-GameRules.ICING_FACEOFF_DOT_Z, GameRules.ICING_FACEOFF_DOT_Z]:
+			for x: float in [-GameRules.END_ZONE_FACEOFF_DOT_X, GameRules.END_ZONE_FACEOFF_DOT_X]:
 				draw_arc(_p(z, x), 4.5 * _scale, 0.0, TAU, 32, _RED, 0.8)
 				draw_circle(_p(z, x), maxf(1.5, 0.18 * _scale), _RED)
 		draw_arc(_p(0.0, 0.0), 4.5 * _scale, 0.0, TAU, 32, _BLUE, 0.8)

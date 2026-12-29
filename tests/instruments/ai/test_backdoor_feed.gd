@@ -102,8 +102,7 @@ func _why(c: AIRoleCarrier, origin: Vector3, to: Vector3) -> String:
 				AIPuckLane.LANE_REACTION_DELAY_S)
 		var b: Vector3 = f.opponent_blades_release[i]
 		var blade: Vector2 = AIPuckLane._blade_block(origin.x, origin.z, d.x, d.z, rl, eff,
-				b.x, b.z, p.x, p.z, v.x, v.z, caps.max_blade_reach,
-				AIPuckLane.LANE_LATERAL_FRACTION * caps.max_speed, caps.blade_speed)
+				b.x, b.z, p.x, p.z, v.x, v.z, caps)
 		var off: float = absf((p.x - origin.x) * d.z - (p.z - origin.z) * d.x)
 		var boff: float = absf((b.x - origin.x) * d.z - (b.z - origin.z) * d.x)
 		out += ("\n      defender at release (%.1f, %.1f out) vel (%.1f, %.1f) %.2f m off the line,"
@@ -248,8 +247,7 @@ func _model_reads(duel: Object, origin: Vector3, to: Vector3, speed: float) -> S
 				caps.max_accel, delay).x
 		var blade: float = AIPuckLane._blade_block(origin.x, origin.z, d.x, d.z, rl, eff,
 				sk.blade.x, sk.blade.z, sk.pos.x, sk.pos.z, sk.vel.x, sk.vel.z,
-				caps.max_blade_reach, AIPuckLane.LANE_LATERAL_FRACTION * caps.max_speed,
-				caps.blade_speed, delay).x
+				caps, delay).x
 		out += " %s: lane %.2f (body %.2f blade %.2f)" % ["windup" if delay < 0.0 else "release",
 				(1.0 - body) * (1.0 - blade), body, blade]
 	return out

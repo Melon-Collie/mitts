@@ -15,16 +15,18 @@ func _init(registry: PlayerRegistry) -> void:
 	_registry = registry
 
 
-# Each team's FaceoffFormation.cast over the seats `peer_ids` hold, indexed by
-# team id. A boxed skater holds no seat.
-func casts(peer_ids: Array[int]) -> Array[PackedInt32Array]:
+# Each team's FaceoffFormation.cast at the state machine's dot over the seats
+# `peer_ids` hold, indexed by team id. A boxed skater holds no seat. A client is
+# never told the dot, so on one only the draw-taker, the same at any, is good.
+func casts(peer_ids: Array[int], sm: GameStateMachine) -> Array[PackedInt32Array]:
 	var on_ice: Array[int] = [0, 0]
 	for peer_id: int in peer_ids:
 		var record: PlayerRecord = _registry.get_record(peer_id) \
 				if _registry.has(peer_id) else null
 		if record != null and record.team != null and not is_boxed(record):
 			on_ice[record.team.team_id] |= FaceoffFormation.seat_bit(record.team_slot)
-	return [FaceoffFormation.cast(on_ice[0]), FaceoffFormation.cast(on_ice[1])]
+	return [FaceoffFormation.cast(on_ice[0], 0, sm.active_faceoff_dot, sm.team_size),
+			FaceoffFormation.cast(on_ice[1], 1, sm.active_faceoff_dot, sm.team_size)]
 
 
 func spot(team_casts: Array[PackedInt32Array], record: PlayerRecord) -> int:

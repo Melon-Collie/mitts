@@ -73,8 +73,9 @@ func test_pad_button_returns_minus_one_for_a_non_pad_action() -> void:
 
 func test_options_pad_rows_mirror_the_rebindable_actions() -> void:
 	var rows: Array[String] = []
-	for row: Dictionary in ControlsTabScript._PAD_REBINDABLE:
-		rows.append(String(row["action"]))
+	for row: Dictionary in ControlsTabScript._ACTIONS:
+		if not row.has("pad"):  # one of the pad's fixed controls
+			rows.append(String(row["action"]))
 	var expected: Array[String] = []
 	for action: String in PlayerPrefsScript.PAD_REBINDABLE_ACTIONS:
 		expected.append(action)

@@ -52,7 +52,9 @@ data-driven draft: no external data, no generator, no generated file.
 - **A read that goes stale decays toward the continuation, not toward zero**
   (§2.4). This is the counter to the stand-still trap.
 - **3v3 and 5v5 share the same values.**
-- **Numbers-up stays out of scope.** The floor is even-strength. The live read
+- **Numbers-up stays out of scope.** The floor is even-strength; a side with
+  more skaters on the ice pays one cost more for a puck lost in their zone
+  (`man_up_zone_loss`, `docs/penalties-plan.md` §7). The live read
   pricing the pass option on a rush is separate work, and the `numbers_up`
   no-dump rule stays until it lands. This plan is the fix for #892 (a won
   corner priced at ~0) and the possession half of #785.

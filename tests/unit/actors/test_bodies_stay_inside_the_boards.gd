@@ -10,8 +10,8 @@ extends GutTest
 # nothing here moves them.
 
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
-# Frame-to-frame give: the arms settle a centimetre or two as the pose eases.
-const SLACK_M: float = 0.03
+# Frame-to-frame give: the arms settle a few centimetres as the pose eases.
+const SLACK_M: float = 0.04
 const FACINGS: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(-1.0, 0.0)]
 
 

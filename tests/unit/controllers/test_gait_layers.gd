@@ -75,7 +75,9 @@ func test_the_stance_widens_lowers_and_folds_without_moving_the_blade() -> void:
 	assert_gt(widened, _controller.stance_width_m * 1.5,
 			"both skates go out into the wide base (%.3f m wider)" % widened)
 	assert_gt(_coord.crouch_drop, upright_drop + 0.02, "the stance sits the hips down")
-	assert_lt(_coord.trunk_pitch_add, upright_pitch - 0.2, "the chest folds over the knees")
+	assert_lt(_coord.trunk_pitch_add,
+			upright_pitch - deg_to_rad(_controller.stance_chest_deg) * 0.8,
+			"the chest folds over the knees")
 	assert_true(_skater.upper_body.transform.is_equal_approx(frame),
 			"the stance poses the body, never the frame the blade hangs from")
 	_controller.stance_active = false

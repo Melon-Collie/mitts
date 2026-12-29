@@ -57,7 +57,7 @@ func _ready() -> void:
 	_target_node = TutorialTargets.new()
 	add_child(_target_node)
 
-	mount_hud(ShotAccuracyHUD.new())
+	mount_hud(DrillRegistry.SHOT_ACCURACY_ID)
 
 	# Any release (quick pass, wrister, slapper) arms the in-flight watch —
 	# picking the right tool for the called spot is the whole drill.
@@ -88,7 +88,7 @@ func _begin_attempt() -> void:
 	_lit[0] = AccuracyDrillRules.TARGET_POSITIONS[_target_index]
 	_target_node.show_targets(_lit, _GOAL_PLANE_Z, _TARGET_FRONT_OFFSET)
 	show_attempt_progress()
-	(_hud as ShotAccuracyHUD).set_target(AccuracyDrillRules.TARGET_NAMES[_target_index])
+	_hud.show_called(tr(AccuracyDrillRules.TARGET_NAME_KEYS[_target_index]))
 
 
 func _resolve_attempt(hit: bool) -> void:

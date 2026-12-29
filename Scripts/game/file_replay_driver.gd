@@ -13,10 +13,9 @@ extends Node
 # "player_joined", "player_left", …) replay through event_emitted at their
 # host_ts so the viewer can update HUD banners and roster on the fly.
 #
-# Testing: integration-only. This drives LIVE scene actors through the
-# actor-driven ReplayPlaybackEngine, so there is no headless unit test; the
-# pieces it composes are covered instead (test_replay_file_format,
-# test_replay_file_index, test_world_state_codec).
+# Testing: the clock, seek and event contract run actor-less in
+# test_file_replay_driver_seeks; posing LIVE scene actors through
+# ReplayPlaybackEngine is integration-only.
 
 @export var playback_speed: float = 1.0
 
@@ -28,23 +27,38 @@ extends Node
 # Normal-play brackets are well under this (45 Hz = ~22 ms, throttled to
 # REPLAY_FILE_RATE on disk, ~44 ms; jitter adds tens of ms on top). Dead-puck
 # phases record only their first frame, so their brackets ARE gaps by design.
-const _GAP_THRESHOLD_S: float = 0.5
+const GAP_THRESHOLD_S: float = 0.5
 # Dwell scales with playback_speed (uses virtual clock, not wall time) so
 # at 4× the dwell flies by — consistent with the rest of playback where
 # speed multiplies everything.
 const _GAP_DWELL_S: float = 0.5
+# Playing stretches, the last frame of one is held this long before the wipe to
+# the next, which then takes COVER_TIME to hide it: the reels' beat in all.
+const _STRETCH_HOLD_S: float = IntermissionReelRules.CLIP_GAP_S - ReplayStinger.COVER_TIME
+# A stretch this close ahead is played into rather than wiped to.
+const _PLAY_INTO_S: float = 1.5
 
+# Events the clock crosses while PLAYING. A seek emits none of the events it
+# jumps over, in either direction: their sounds and bursts belong to moments
+# the viewer never showed.
 signal event_emitted(event: Dictionary)
-# Fires after a backward seek so the viewer can rebuild the roster snapshot
-# at the new clock. Forward play / forward seek don't need this — the
-# event_emitted stream catches up by re-firing events between old and new
-# clock. Backward goes the other way: events whose side effects already
-# applied (a despawn, say) need to be undone. Cleanest fix is "tear down,
-# rebuild from header, replay events ≤ t," and the viewer owns the spawn
-# logic so the driver hands it the events list and lets it run the rebuild.
+# Fires after a seek that jumped over a player_joined / player_left, either
+# way, so the viewer can rebuild the roster as of the new clock: tear down,
+# respawn the header roster, apply the roster events ≤ t (the list handed
+# over, which carries every event kind up to the clock). A seek that crosses
+# none leaves the actors standing, which is what keeps a short step from
+# respawning them.
 signal roster_rebuild_requested(events_through_t: Array)
+# Fires after every seek (each step of a slider drag included), once the frame
+# at the new clock is posed when paused. Whatever was still sounding or drifting
+# from the old clock is the listener's to cut.
+signal seeked
+signal paused_changed(paused: bool)
 signal game_state_changed(game_state: Dictionary)
 signal playback_ended
+# Playing stretches, the clock is stopped short of `next`, for the listener to
+# cover the screen and call go_to_next_stretch.
+signal stretch_awaited(next: Highlight)
 # Fires right after a frame is applied whose world state jumped discontinuously
 # from the previously shown one: a seek, a recording-gap skip, or a faceoff
 # reset (dead-puck teleport to the dot). Tracking cameras should CUT to the new
@@ -79,10 +93,11 @@ var _last_emitted_game_state: Dictionary = {}
 # the forward-scan hint, so a normally-advancing clock costs O(1) per lookup.
 var _cursor := ReplayFrameCursor.new()
 
-# Set by any backward seek; cleared by commit_drag (or by a same-call seek
-# when allow_rebuild=true). The viewer's roster rebuild queue_frees and
-# respawns every actor, so doing it per-pixel during a slider drag produces
-# a visible strobe. seek_drag() defers the rebuild until drag_ended.
+# Set by a seek that crosses a roster event; cleared by commit_drag (or by a
+# same-call seek when allow_rebuild=true). The viewer's roster rebuild
+# queue_frees and respawns every actor, so doing it per-pixel during a slider
+# drag produces a visible strobe. seek_drag() defers the rebuild until
+# drag_ended.
 var _has_pending_rebuild: bool = false
 
 # Armed by seeks, gap skips, and the faceoff-reset bracket advance; consumed
@@ -93,6 +108,15 @@ var _pending_discontinuity: bool = false
 # onto a faceoff-reset keyframe (see _apply_current_frame). -1 until the
 # first bracket decodes.
 var _last_from_phase: int = -1
+
+# The only parts of the recording to play, in order and apart (play_only); empty
+# to play all of it.
+var _stretches: Array[Highlight] = []
+# Wall seconds until the next stretch is awaited, and whether it is already;
+# negative while the clock is running.
+var _stretch_hold_s: float = -1.0
+var _is_awaiting_stretch: bool = false
+var _is_dragging: bool = false
 
 
 func setup(codec: WorldStateCodec,
@@ -110,16 +134,23 @@ func setup(codec: WorldStateCodec,
 	_frames.clear()
 	_timestamps.clear()
 	_events.clear()
+	# Each stream is read as sorted (the cursor's scan, the event index), and a
+	# file may hold records a fraction of a millisecond out of order: a late
+	# stamp is raised to the one before it.
+	var frame_ts: float = -INF
+	var event_ts: float = -INF
 	for entry: Dictionary in decoded_frames:
 		var kind: int = entry.kind
 		if kind == ReplayFileWriter.KIND_WORLD_STATE:
+			frame_ts = maxf(entry.host_ts, frame_ts)
 			_frames.append(entry.payload)
-			_timestamps.append(entry.host_ts)
+			_timestamps.append(frame_ts)
 		elif kind == ReplayFileWriter.KIND_EVENT:
 			var parsed: Variant = JSON.parse_string(
 					(entry.payload as PackedByteArray).get_string_from_utf8())
 			if parsed is Dictionary:
-				_events.append({"host_ts": entry.host_ts, "data": parsed as Dictionary})
+				event_ts = maxf(entry.host_ts, event_ts)
+				_events.append({"host_ts": event_ts, "data": parsed as Dictionary})
 	if _frames.is_empty():
 		return
 	_start_ts = _timestamps[0]
@@ -138,14 +169,23 @@ func setup(codec: WorldStateCodec,
 func play() -> void:
 	if _frames.is_empty():
 		return
-	if _virtual_clock >= _end_ts:
+	if not _stretches.is_empty() and _next_stretch() == null:
+		_seek_internal(_stretches[0].from_ts, true)
+	elif _virtual_clock >= _end_ts:
 		# End-of-replay restart — full backward seek with immediate rebuild.
 		_seek_internal(_start_ts, true)
-	_paused = false
+	_set_paused(false)
 
 
 func pause() -> void:
-	_paused = true
+	_set_paused(true)
+
+
+func _set_paused(paused: bool) -> void:
+	if _paused == paused:
+		return
+	_paused = paused
+	paused_changed.emit(paused)
 
 
 func toggle_pause() -> void:
@@ -161,6 +201,13 @@ func is_paused() -> bool:
 
 func seek(t: float) -> void:
 	_seek_internal(clampf(t, _start_ts, _end_ts), true)
+
+
+# Seconds of recorded time, signed. Unlike step_frame this is a fixed delta, so
+# it lands inside a recording gap as readily as on a frame; playback's own gap
+# skip carries the clock out of it.
+func step_seconds(seconds: float) -> void:
+	seek(_virtual_clock + seconds)
 
 
 # Frame-step while paused. direction>0 jumps to the next recorded world-state
@@ -190,6 +237,7 @@ func step_frame(direction: int) -> void:
 # granularity). drag_ended must call commit_drag() to flush the pending
 # rebuild once at the final drag position.
 func seek_drag(t: float) -> void:
+	_is_dragging = true
 	_seek_internal(clampf(t, _start_ts, _end_ts), false)
 
 
@@ -197,26 +245,40 @@ func seek_drag(t: float) -> void:
 # nothing is pending (e.g. the drag never went backward, or commit was
 # already called).
 func commit_drag() -> void:
+	_is_dragging = false
 	_maybe_emit_pending_rebuild()
 
 
 func _seek_internal(t: float, allow_rebuild: bool) -> void:
-	var was_backward: bool = t < _virtual_clock
-	if was_backward:
-		_cursor.reset()  # backward seek invalidates the cached bracket and scan hint
+	if roster_changes_between(_events, _virtual_clock, t):
 		_has_pending_rebuild = true
 	_pending_discontinuity = true
+	_stop_waiting()
 	_virtual_clock = t
 	_cursor.reset()
 	_next_event_idx = _find_next_event_idx(_virtual_clock)
-	# Refresh the visible frame immediately when paused so the world snaps
-	# to the new clock instead of waiting for the next play. _process is
-	# early-returning while paused, so the apply has to be inline here.
-	if _paused:
-		_apply_current_frame(0.0)
-		_emit_due_events()
+	# Posed inline, playing or paused: a paused _process never would, and a
+	# frame drawn before the next one must not show the old clock's world.
+	_apply_current_frame(0.0)
 	if allow_rebuild:
 		_maybe_emit_pending_rebuild()
+	seeked.emit()
+
+
+# Whether a player joined or left between two clocks, in either order: the
+# roster standing at one is then not the roster at the other.
+static func roster_changes_between(events: Array[Dictionary], a: float, b: float) -> bool:
+	var lo: float = minf(a, b)
+	var hi: float = maxf(a, b)
+	for event: Dictionary in events:
+		if event.host_ts <= lo:
+			continue
+		if event.host_ts > hi:
+			break
+		var kind: String = (event.data as Dictionary).get("kind", "")
+		if kind == "player_joined" or kind == "player_left":
+			return true
+	return false
 
 
 func _maybe_emit_pending_rebuild() -> void:
@@ -227,6 +289,68 @@ func _maybe_emit_pending_rebuild() -> void:
 	for i: int in _next_event_idx:
 		snapshot.append(_events[i].data)
 	roster_rebuild_requested.emit(snapshot)
+	# The rebuild spawns every skater on his faceoff spot; pose them before a
+	# frame can draw them there.
+	_apply_current_frame(0.0)
+
+
+# ── Playing only parts of it ─────────────────────────────────────────────────
+
+# From here on only `stretches` play: the clock, wherever it stands or is put,
+# goes on to the next of them. Empty plays the whole recording again.
+func play_only(stretches: Array[Highlight]) -> void:
+	_stretches = stretches
+	_stop_waiting()
+
+
+# Answers stretch_awaited. A seek, or play_only, in between has called it off.
+func go_to_next_stretch() -> void:
+	if not _is_awaiting_stretch:
+		return
+	var next: Highlight = _next_stretch()
+	if next != null:
+		seek(next.from_ts)
+
+
+# The stretch the clock is in or before; null after the last.
+func _next_stretch() -> Highlight:
+	for stretch: Highlight in _stretches:
+		if stretch.to_ts > _virtual_clock:
+			return stretch
+	return null
+
+
+func _stop_waiting() -> void:
+	_stretch_hold_s = -1.0
+	_is_awaiting_stretch = false
+
+
+# Steps the wait between two stretches. False when there is none, and the clock
+# runs.
+func _wait_for_stretch(delta: float) -> bool:
+	if _stretches.is_empty() or _is_dragging or _is_awaiting_stretch:
+		return _is_awaiting_stretch
+	var next: Highlight = _next_stretch()
+	if next == null:
+		_set_paused(true)
+		playback_ended.emit()
+		return true
+	if _stretch_hold_s < 0.0:
+		if _virtual_clock >= next.from_ts - _PLAY_INTO_S:
+			return false
+		_stretch_hold_s = _STRETCH_HOLD_S if _is_on_a_stretchs_end() else 0.0
+	_stretch_hold_s -= delta
+	if _stretch_hold_s <= 0.0:
+		_is_awaiting_stretch = true
+		stretch_awaited.emit(next)
+	return true
+
+
+func _is_on_a_stretchs_end() -> bool:
+	for stretch: Highlight in _stretches:
+		if stretch.to_ts == _virtual_clock:
+			return true
+	return false
 
 
 # ── Read accessors for the viewer HUD ────────────────────────────────────────
@@ -243,14 +367,25 @@ func get_duration() -> float:
 	return _end_ts - _start_ts
 
 
-func get_progress() -> float:
-	var dur: float = get_duration()
-	return (_virtual_clock - _start_ts) / dur if dur > 0.0 else 0.0
-
-
-# Goal events sorted by host_ts. Caller can build jump-to-goal buttons.
+# Every recorded event as { host_ts, data }, sorted by host_ts. The driver's
+# own list, handed out uncopied because the HUD reads it every frame: read it,
+# never write it.
 func get_events() -> Array[Dictionary]:
-	return _events.duplicate()
+	return _events
+
+
+# One of find_highlights as a clip GoalReplayDriver can air, less its credit and
+# the wipe's colors.
+func cut_clip(highlight: Highlight) -> Dictionary:
+	if highlight.type != Highlight.Type.GOAL:
+		return ReplayFileClips.play(_frames, _timestamps, _events, highlight)
+	return ReplayFileClips.goal(_frames, _timestamps, _events,
+			ReplayFileClips.goal_of(_events, highlight))
+
+
+# `roster` is the file header's.
+func find_highlights(roster: Array) -> Array[Highlight]:
+	return ReplayHighlightTrack.find(_frames, _timestamps, _events, roster)
 
 
 # ── Driving ──────────────────────────────────────────────────────────────────
@@ -258,17 +393,22 @@ func get_events() -> Array[Dictionary]:
 func _process(delta: float) -> void:
 	if _paused or _frames.is_empty():
 		return
+	if _wait_for_stretch(delta):
+		return
+	var stretch: Highlight = _next_stretch() if not _is_dragging else null
 	_virtual_clock += delta * playback_speed
 	_skip_recording_gaps()
+	if stretch != null:
+		_virtual_clock = minf(_virtual_clock, stretch.to_ts)
 	# Pass the virtual-time advance (playback-speed-scaled), not the wall-frame
 	# delta, so the skater leg gait strides in cadence with on-screen motion at
 	# any playback speed. Seeks call _apply_current_frame(0.0) — no advance.
 	var sim_delta: float = delta * playback_speed
 	if _virtual_clock >= _end_ts:
 		_virtual_clock = _end_ts
-		_paused = true
 		_apply_current_frame(sim_delta)
 		_emit_due_events()
+		_set_paused(true)
 		playback_ended.emit()
 		return
 	_apply_current_frame(sim_delta)
@@ -286,7 +426,7 @@ func _skip_recording_gaps() -> void:
 	if idx < 0 or idx >= _frames.size() - 1:
 		return
 	var bracket_dt: float = _timestamps[idx + 1] - _timestamps[idx]
-	if bracket_dt <= _GAP_THRESHOLD_S:
+	if bracket_dt <= GAP_THRESHOLD_S:
 		return
 	# Hold the FROM frame for _GAP_DWELL_S of virtual time so the moment
 	# that triggered the gap (goal, period end) registers visually before
@@ -322,7 +462,7 @@ func _apply_current_frame(sim_delta: float) -> void:
 	# the rink in one bracket.
 	var bracket_dt: float = _cursor.bracket_dt()
 	var t: float = 0.0
-	if bracket_dt > 0.0 and bracket_dt <= _GAP_THRESHOLD_S and not _is_faceoff_reset_bracket():
+	if bracket_dt > 0.0 and bracket_dt <= GAP_THRESHOLD_S and not _is_faceoff_reset_bracket():
 		t = _cursor.alpha()
 	ReplayPlaybackEngine.apply_interpolated_snapshot(
 			_cursor.from_snap(), _cursor.to_snap(), t, bracket_dt, sim_delta,
@@ -361,6 +501,8 @@ func _emit_due_events() -> void:
 	while _next_event_idx < _events.size() and _events[_next_event_idx].host_ts <= _virtual_clock:
 		event_emitted.emit(_events[_next_event_idx].data)
 		_next_event_idx += 1
+
+
 func _find_next_event_idx(t: float) -> int:
 	for i: int in _events.size():
 		if _events[i].host_ts > t:

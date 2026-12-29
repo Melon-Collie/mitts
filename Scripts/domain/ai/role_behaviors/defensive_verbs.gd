@@ -13,11 +13,12 @@ class_name AIDefensiveVerbs
 # Goal-side is measured along the man→our-net LINE, never the Z axis: for a man
 # wide of the net, "behind him in Z" admits a spot BESIDE him, off the lane.
 const COVER_GOAL_SIDE_TOLERANCE_M: float = 0.5
+const COVER_ROUNDS: Array[bool] = [true, false]
 
 
 # The spot that most deflates the threat of the carrier's feed to the man at
 # `man_pos`, moving at `man_vel` (AIPossessionValue.threat_of_feed: the lane ×
-# his one-timer or his possession of the spot), searched around the threat
+# his one-timer or his possession of the spot) from on him, searched round the threat
 # partition's cover anchor (AIThreatAssignment.cover_anchor).
 #
 # The search center must track the man 1:1: one that moves slower than he does (a
@@ -35,52 +36,48 @@ static func cover_man_target(ctx: RoleContext, man_pos: Vector3, man_vel: Vector
 	var self_caps: AISkaterCaps = ctx.caps_by_peer.get(ctx.peer_id)
 
 	var search_center: Vector3 = AIThreatAssignment.cover_anchor(man_pos, our_net)
-	var candidates: Array[Vector3] = AIStationSearch.generate_candidates_around(ctx.self_pos, search_center)
+	var candidates: Array[Vector3] = AIStationSearch.generate_candidates_around(
+			ctx.self_pos, search_center, true)
 	# Switch-hysteresis: hold the covering spot unless a fresh one deflates the
 	# feed clearly more (see AIStationSearch.TARGET_SWITCH_MARGIN).
 	AIStationSearch.append_incumbent(ctx, candidates)
 
-	# Goal-side axis: the man→our-net direction (see COVER_GOAL_SIDE_TOLERANCE_M).
-	var to_net_x: float = our_net.x - man_pos.x
-	var to_net_z: float = our_net.z - man_pos.z
-	var to_net_len: float = sqrt(to_net_x * to_net_x + to_net_z * to_net_z)
-	var has_lane: bool = to_net_len > 0.001
-	if has_lane:
-		to_net_x /= to_net_len
-		to_net_z /= to_net_len
-
-	var best_pos: Vector3 = ctx.self_pos
-	var best_score: float = -INF
-	# Best of the candidates that failed ONLY the goal-side filter — for a man on
-	# our goal line, where the buffer and crease leave no legal goal-side spot.
-	var fallback_pos: Vector3 = ctx.self_pos
-	var fallback_score: float = -INF
 	# The man's possession with nobody of ours at a candidate: no candidate raises
 	# it, so a candidate whose lane times it cannot beat the one-timer skips it.
 	var possession_bound: float = poss.feed_possession(carrier_pos, man_pos, man_vel)
-	for c: Vector3 in candidates:
-		if not AIStationSearch.is_legal_position(c):
-			continue
-		if AIStationSearch.too_close_to_teammate(c, teammates):
-			continue
-		poss.push_defender(c, Vector3.ZERO, self_caps)
-		var threat: float = poss.threat_of_feed(carrier_pos, man_pos, man_vel,
-				our_goalie_pos, possession_bound)
-		poss.pop_defender()
-		var score: float = -threat + AIStationSearch.incumbent_bonus(ctx, c)
-		# A man on the net (no lane) disables the goal-side filter.
-		var proj: float = (c.x - man_pos.x) * to_net_x + (c.z - man_pos.z) * to_net_z \
-				if has_lane else 0.0
-		if not has_lane or proj >= -COVER_GOAL_SIDE_TOLERANCE_M:
+	# A man on our goal line has no legal stand on him, the buffer and the crease
+	# taking them all: the second round then takes the best of the rest.
+	for on_him: bool in COVER_ROUNDS:
+		var best_pos: Vector3 = ctx.self_pos
+		var best_score: float = -INF
+		for c: Vector3 in candidates:
+			if stands_on(c, man_pos, our_net) != on_him \
+					or not AIStationSearch.is_legal_position(c) \
+					or AIStationSearch.too_close_to_teammate(c, teammates):
+				continue
+			poss.push_defender(c, Vector3.ZERO, self_caps)
+			var threat: float = poss.threat_of_feed(carrier_pos, man_pos, man_vel,
+					our_goalie_pos, possession_bound)
+			poss.pop_defender()
+			var score: float = -threat + AIStationSearch.incumbent_bonus(ctx, c)
 			if score > best_score:
 				best_score = score
 				best_pos = c
-		elif score > fallback_score:
-			fallback_score = score
-			fallback_pos = c
-	if best_score == -INF and fallback_score > -INF:
-		return fallback_pos
-	return best_pos
+		if best_score > -INF:
+			return best_pos
+	return ctx.self_pos
+
+
+# Whether a body at `c` covers a man at `man_pos`: goal-side of him, with the
+# cover anchor on his line to our net under its stick. Further off, he can be
+# fed or go to the net round it, whatever the spot does to the feed.
+static func stands_on(c: Vector3, man_pos: Vector3, our_net: Vector3) -> bool:
+	if c.distance_to(AIThreatAssignment.cover_anchor(man_pos, our_net)) \
+			> AIBotMechanics.BLADE_REACH_M:
+		return false
+	var to_net := Vector2(our_net.x - man_pos.x, our_net.z - man_pos.z)
+	return to_net.length() < 0.001 or Vector2(c.x - man_pos.x, c.z - man_pos.z).dot(
+			to_net.normalized()) >= -COVER_GOAL_SIDE_TOLERANCE_M
 
 
 # The stand for a defender given somebody to cover: on the man, in the feed
@@ -97,9 +94,40 @@ static func cover_threat(ctx: RoleContext, d: RoleDecision, man_pid: int,
 	if not play_ref.is_finite():
 		return false
 	var man: SkaterNetworkState = ctx.snapshot.skater_states[man_pid]
-	d.target_position = cover_man_target(ctx, man.position, man.velocity, play_ref)
+	d.target_position = _depth_before_width(ctx, man, man_pid,
+			cover_man_target(ctx, man.position, man.velocity, play_ref))
 	d.target_velocity = man.velocity
 	return true
+
+
+# `stand`, brought no further across the man's line to our net than the depth
+# this body holds on him past what building to his pace gives up
+# (AIRoleRushD.head_start_on_me). The stride a coverer spends crossing in front
+# of a man who gains on him is the stride his retreat needs, and the man is past
+# him as he gets there. A body with that line out of his stick's reach is not in
+# front of the man: he holds no depth on him, and goes to the stand.
+static func _depth_before_width(ctx: RoleContext, man: SkaterNetworkState, man_pid: int,
+		stand: Vector3) -> Vector3:
+	var to_net := Vector3(ctx.defending_goal_pos.x - man.position.x, 0.0,
+			ctx.defending_goal_pos.z - man.position.z)
+	var net_dist: float = to_net.length()
+	if net_dist < 0.001:
+		return stand
+	var dir_net: Vector3 = to_net / net_dist
+	var side := Vector3(-dir_net.z, 0.0, dir_net.x)
+	var from_man: Vector3 = ctx.self_pos - man.position
+	var off_line: float = from_man.dot(side)
+	if absf(off_line) > AIBotMechanics.BLADE_REACH_M:
+		return stand
+	var depth: float = from_man.dot(dir_net)
+	var cushion: float = AIRoleRushD.head_start_on_me(ctx, dir_net, man.velocity, net_dist,
+			man_pid, AIRoleRushD.RETREAT_FINISH_M)
+	if depth <= 0.0 or cushion <= 0.0:
+		return stand
+	var to_stand := Vector3(stand.x - ctx.self_pos.x, 0.0, stand.z - ctx.self_pos.z)
+	var along: float = to_stand.dot(dir_net)
+	return ctx.self_pos + dir_net * along \
+			+ (to_stand - dir_net * along).limit_length(maxf(depth - cushion, 0.0))
 
 
 # How far to the INSIDE of the carrier→our-net line a defender who owns the
@@ -150,10 +178,12 @@ static func carrier_stand(ap: AICarrierApproach, gap: float, shade_share: float 
 const CUT_OFF_STEP_M: float = 1.0
 # Bisections of the exact cut-off's last step: 1/64 of a metre.
 const CUT_OFF_BISECTIONS: int = 6
-# The carrier's first carve on his route (AIArrival.first_carve) and the point
-# cut_off_m last took on it: the AI worker's scratch, read before the next call.
+# The carrier's first carve on his route (AIArrival.first_carve), the point
+# cut_off_m last took on it and whether it won one: the AI worker's scratch,
+# read before the next call.
 static var _route := AIArrival.Carve.new()
 static var _cut_at: Vector3 = Vector3.ZERO
+static var _cut_won: bool = false
 
 
 # Whether the middle is open on me: I do not stand between the carrier's line to
@@ -195,6 +225,23 @@ static func cut_off(ctx: RoleContext, ap: AICarrierApproach, d: RoleDecision) ->
 	return at
 
 
+# The first ice on the carrier's route to our net, from `down_m` along it and
+# for `walk_m` on, that my stick is on before he is (cut_off_m's race); INF when
+# he is first over all of it.
+static func cut_off_past(ctx: RoleContext, ap: AICarrierApproach, down_m: float,
+		walk_m: float) -> Vector3:
+	var finish: float = ap.net_dist - AIRoleRushD.RETREAT_FINISH_M
+	if finish <= 0.0:
+		return Vector3.INF
+	var peer: int = ctx.snapshot.puck_state.carrier_peer_id \
+			if ctx.snapshot != null and ctx.snapshot.puck_state != null else -1
+	var caps: AISkaterCaps = ctx.caps_by_peer.get(peer) if peer != -1 else null
+	cut_off_m(ctx.self_pos, ctx.self_velocity, ctx.self_max_speed, ctx.self_max_accel,
+			AIRoleRushD.stick_m(ctx), ap.carrier_pos, ap.carrier_vel, ap.dir_net, finish, caps,
+			false, down_m, walk_m)
+	return _cut_at if _cut_won else Vector3.INF
+
+
 # How far along the carrier's route to our net the first ice is that a body at
 # `self_pos` gets his stick to before the carrier, the point in _cut_at. The
 # route is the clock's own: his first carve (AIArrival.first_carve, along its
@@ -207,13 +254,13 @@ static func cut_off(ctx: RoleContext, ap: AICarrierApproach, d: RoleDecision) ->
 # race him to the points of the straight line from where he stands: off it at
 # speed he skates wide of its first strides, and timed as the loop back onto
 # them the race handed them to a defender stepping onto him. The route's length
-# when he beats him nowhere short of the finish. Walked in CUT_OFF_STEP_M steps;
-# `exact` bisects the last one, for a race between bodies, where the step would
-# tie men a step's width apart.
+# when he beats him nowhere short of the finish. Walked in CUT_OFF_STEP_M steps
+# from `from_m` along it, for `walk_m` at most; `exact` bisects the last one,
+# for a race between bodies, where the step would tie men a step's width apart.
 static func cut_off_m(self_pos: Vector3, self_vel: Vector3, self_vmax: float,
 		self_accel: float, reach_m: float, carrier_pos: Vector3, carrier_vel: Vector3,
 		dir_net: Vector3, finish_m: float, his_caps: AISkaterCaps,
-		exact: bool = false) -> float:
+		exact: bool = false, from_m: float = 0.0, walk_m: float = INF) -> float:
 	var his_speed: float = his_caps.max_speed if his_caps != null \
 			else GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 	var his_accel: float = his_caps.max_accel if his_caps != null \
@@ -227,13 +274,16 @@ static func cut_off_m(self_pos: Vector3, self_vel: Vector3, self_vmax: float,
 	var total: float = carve_m + Vector2(finish.x - _route.exit_pos.x,
 			finish.z - _route.exit_pos.z).length()
 	var stick_s: float = reach_m / maxf(self_vmax, 0.1)
-	var s: float = 0.0
+	var s: float = minf(from_m, total)
 	while s < total:
 		if _cuts_off_at(s, carve_m, total, carrier_pos, finish, self_pos, self_vel, self_vmax,
 				self_accel, stick_s, his_speed, his_accel, his_grip):
 			break
 		s += CUT_OFF_STEP_M
-	if s >= total:
+		if s > from_m + walk_m:
+			s = total
+	_cut_won = s < total
+	if not _cut_won:
 		_cut_at = finish
 		return total
 	if exact and s > 0.0:
@@ -398,8 +448,11 @@ static func carrier_best_option(poss: AIPossessionValue, candidate: Vector3,
 
 # Whether to commit to a body check on the live OPPONENT carrier this tick
 # (AIBodyCheck). No-commit when the puck is loose, ours, or absent. Called by
-# PRESSURE (and F1) and by NZ_F1 once goal-side; BACK_STRONG never calls it.
-static func evaluate_body_check(ctx: RoleContext) -> AIBodyCheck.Result:
+# PRESSURE (and F1), NZ_F1 once goal-side and the wall squeeze. A hit that
+# rocks the checker himself is thrown only for a puck our support wins, or
+# when he is `beaten_without_it`.
+static func evaluate_body_check(ctx: RoleContext,
+		beaten_without_it: bool = false) -> AIBodyCheck.Result:
 	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
 		return AIBodyCheck.Result.new()
 	var carrier_pid: int = ctx.snapshot.puck_state.carrier_peer_id
@@ -421,7 +474,13 @@ static func evaluate_body_check(ctx: RoleContext) -> AIBodyCheck.Result:
 	var self_caps: AISkaterCaps = ctx.caps_by_peer.get(ctx.peer_id)
 	var contact_m: float = (self_caps.body_radius if self_caps != null else AISkaterCaps.LEAGUE_BODY_RADIUS_M) \
 			+ (victim_caps.body_radius if victim_caps != null else AISkaterCaps.LEAGUE_BODY_RADIUS_M)
-	return AIBodyCheck.evaluate(
+	var check: AIBodyCheck.Result = AIBodyCheck.evaluate(
 			ctx.self_pos, ctx.self_velocity, ctx.self_max_speed, ctx.self_max_accel,
 			ctx.self_weight, ctx.self_body_check_transfer, ctx.self_stagger_timer,
 			carrier.position, carrier.velocity, contact_m, commit_threshold, victim_weight)
+	if check.commit and check.rocked_s > 0.0 and not beaten_without_it \
+			and not AIBodyCheck.support_wins_the_puck(ctx.snapshot.skater_states,
+					ctx.team_id_by_peer, ctx.caps_by_peer, ctx.peer_id, carrier_pid, check.target):
+		check.commit = false
+	return check
+

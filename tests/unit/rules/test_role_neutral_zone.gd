@@ -57,6 +57,39 @@ func test_f1_steers_from_in_front_of_a_carrier_in_their_half() -> void:
 	assert_true(d.has_aim_override, "stick on the puck")
 
 
+# F1 a stride inside a carrier coming up the wall, skating out at him.
+func _wall_ctx(carrier: Vector3) -> RoleContext:
+	var ctx: RoleContext = _ctx(Vector3(carrier.x - 3.5, 0.0, carrier.z + 6.0),
+			[[10, 1, carrier, Vector3(0.0, 0.0, 6.0)]], 10)
+	ctx.self_velocity = Vector3(4.0, 0.0, 3.0)
+	return ctx
+
+
+func test_f1_meets_a_carrier_on_the_boards_at_the_wall() -> void:
+	var carrier := Vector3(12.0, 0.0, -14.0)
+	var ctx: RoleContext = _wall_ctx(carrier)
+	assert_true(AIWallSqueeze.is_on_high(ctx, ctx.scratch_carrier_approach))
+	var d: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.NZ_F1)
+	assert_gt(d.target_position.x, carrier.x - AIRoleRushD.stick_m(ctx),
+			"in his lane, not a steer's shade inside it")
+	assert_gt(d.target_position.z, carrier.z, "ahead of him")
+	assert_lt(d.target_position.z, 0.0, "in their half")
+
+
+func test_f1_still_steers_a_carrier_with_room_outside_him() -> void:
+	var carrier := Vector3(9.0, 0.0, -14.0)
+	var ctx: RoleContext = _wall_ctx(carrier)
+	assert_false(AIWallSqueeze.is_on_high(ctx, ctx.scratch_carrier_approach))
+	var d: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.NZ_F1)
+	assert_lt(d.target_position.x, carrier.x - AIRoleRushD.stick_m(ctx), "the angled stand")
+
+
+func test_f1_leaves_a_wall_carrier_at_the_red_line_to_the_back_line() -> void:
+	var ctx: RoleContext = _wall_ctx(Vector3(12.0, 0.0, -1.0))
+	assert_false(AIWallSqueeze.is_on_high(ctx, ctx.scratch_carrier_approach),
+			"no meeting him short of the red line")
+
+
 func test_f1_does_not_dive_into_a_forecheck_we_declined() -> void:
 	# Carrier behind his own net: F1 waits at their circle tops, not on him.
 	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, -12.0),
@@ -152,7 +185,37 @@ func test_back_weak_picks_up_a_man_arriving_in_his_lane() -> void:
 		[10, 1, Vector3(6.0, 0.0, 6.0), Vector3(0.0, 0.0, 6.0)],
 		[11, 1, man, Vector3(0.0, 0.0, 6.0)],
 	], 10)
+	ctx.assigned_threat_peer = 11
 	var d: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.BACK_WEAK)
 	assert_lt(d.target_position.distance_to(man), 4.0,
 			"covers the man in his lane; got %s" % d.target_position)
 	assert_gt(d.target_position.z, man.z, "goal-side of him")
+
+
+func test_mid_takes_the_man_he_is_given_before_the_carrier_is_past_him() -> void:
+	# A trailer nobody on the back line has, coming into the zone ahead of a body
+	# already back in it: covered from there, not left for the post up the ice.
+	var trailer := Vector3(2.0, 0.0, 12.0)
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, 17.0), [
+		[10, 1, Vector3(9.0, 0.0, 9.0), Vector3(0.0, 0.0, 6.5)],
+		[11, 1, trailer, Vector3(0.0, 0.0, 5.0)],
+	], 10)
+	var idle: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.NZ_MID)
+	assert_lt(idle.target_position.z, trailer.z, "precondition: his post is up the ice")
+	ctx.assigned_threat_peer = 11
+	var d: RoleDecision = AIRoleNeutralZone.decide(ctx, AIRoleSlots.Slot.NZ_MID)
+	assert_gt(d.target_position.z, trailer.z, "goal-side of him; got %s" % d.target_position)
+	assert_eq(d.target_velocity, Vector3(0.0, 0.0, 5.0), "riding him")
+
+
+func test_nobody_leaves_our_line_for_a_man_picked_up_early() -> void:
+	# A driver still in the neutral zone, his by pace alone.
+	var ctx: RoleContext = _ctx(Vector3(-1.5, 0.0, 9.0), [
+		[10, 1, Vector3(9.0, 0.0, 2.0), Vector3(0.0, 0.0, 7.0)],
+		[11, 1, Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, 8.5)],
+	], 10)
+	ctx.assigned_threat_peer = 11
+	var d: RoleDecision = AIRoleRushD.decide(ctx, AIRoleSlots.Slot.BACK_MID)
+	assert_eq(d.target_velocity, Vector3(0.0, 0.0, 8.5), "precondition: he has him already")
+	assert_lte(_depth(d.target_position), AIRoleNeutralZone.line_depth_m() + 0.01,
+			"met from our line; got %s" % d.target_position)

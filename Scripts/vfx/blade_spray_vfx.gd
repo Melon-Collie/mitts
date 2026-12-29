@@ -1,9 +1,9 @@
 class_name BladeSprayVFX
 extends Node3D
 
-# Snow off a carrier's blade: a puff where it lands on the puck (the catch), a
-# flick off it as it lets the puck go (the release), and a scrape from the toe
-# through a toe drag. Thrown along the way the hands move the puck, harder the
+# Snow off a stick's blade: a puff where it lands on the puck (the catch), a
+# flick off it as it lets the puck go (the release), a scrape from the toe
+# through a toe drag, and the chips a slapshot's swing cuts out of the ice. Thrown along the way the hands move the puck, harder the
 # harder the stroke. Cosmetic, per machine, off the carry events every peer
 # raises for every carrier.
 
@@ -18,11 +18,20 @@ const SCRAPE_MIN_DRAG: float = 0.5
 const SCRAPE_MIN_SPEED: float = 0.8
 # Where along the blade the toe scrapes, heel 0 to toe 1.
 const TOE_U: float = 0.9
+# A slapshot's strike throws this many chips at no charge and at full.
+const STRIKE_AMOUNT_SOFT: int = 14
+const STRIKE_AMOUNT_HARD: int = 40
+const STRIKE_SPEED_SOFT: float = 2.5
+const STRIKE_SPEED_HARD: float = 7.0
 
 var _skater: Skater = null
 var _bursts: Array[CPUParticles3D] = []
 var _next_burst: int = 0
 var _scrape: CPUParticles3D = null
+var _strike: CPUParticles3D = null
+var _last_shot_state: int = -1
+# The charge as last seen in a wind-up: it is spent by the frame the swing shows.
+var _wound_charge: float = 0.0
 
 
 func _ready() -> void:
@@ -32,6 +41,11 @@ func _ready() -> void:
 		_bursts.append(b)
 	_scrape = _make_emitter(false)
 	add_child(_scrape)
+	_strike = _make_emitter(true)
+	_strike.spread = 30.0
+	_strike.lifetime = 0.35
+	_strike.scale_amount_max = 0.045
+	add_child(_strike)
 
 
 func watch(skater: Skater) -> void:
@@ -50,7 +64,7 @@ func _on_face_changed(cause: int, speed: float, _travel_m: float) -> void:
 
 
 func _burst(u: float, stroke_speed: float, share: float) -> void:
-	if CosmeticFreeze.vfx or _skater == null:
+	if CosmeticFreeze.vfx or _skater == null or _skater.is_ghost:
 		return
 	var strength: float = clampf(stroke_speed / FULL_STROKE_M_S, 0.0, 1.0) * share
 	if strength < 0.15:
@@ -66,13 +80,49 @@ func _burst(u: float, stroke_speed: float, share: float) -> void:
 func _process(_delta: float) -> void:
 	if _skater == null:
 		return
-	var scraping: bool = not CosmeticFreeze.vfx \
+	_watch_for_strike()
+	var scraping: bool = not CosmeticFreeze.vfx and not _skater.is_ghost \
 			and _skater.current_shot_state == SkaterStateMachine.State.SKATING_WITH_PUCK \
 			and _skater.get_toe_drag_factor() >= SCRAPE_MIN_DRAG \
 			and _skater.carry_hands_velocity.length() >= SCRAPE_MIN_SPEED
 	if scraping:
 		_aim(_scrape, TOE_U)
 	_scrape.emitting = scraping
+
+
+# A slapshot is struck on the frame a wind-up gives way to the follow-through,
+# on every peer: the shot state is replicated.
+func _watch_for_strike() -> void:
+	var state: int = _skater.current_shot_state
+	var winding: bool = state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
+			or state == SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK
+	if winding:
+		_wound_charge = _skater.shot_charge
+	var was_winding: bool = \
+			_last_shot_state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
+			or _last_shot_state == SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK
+	_last_shot_state = state
+	if was_winding and state == SkaterStateMachine.State.FOLLOW_THROUGH:
+		_strike_ice(clampf(_wound_charge, 0.0, 1.0))
+
+
+# Chips off the ice under the blade, thrown the way the blade is swinging.
+func _strike_ice(charge: float) -> void:
+	if CosmeticFreeze.vfx or _skater.is_ghost:
+		return
+	var at: Vector3 = _skater.drawn_blade_point(0.5)
+	_strike.global_position = Vector3(at.x, IceVFX.ICE_Y, at.z)
+	var swing: Vector3 = _skater.blade_world_velocity
+	swing.y = 0.0
+	if swing.length_squared() < 0.0001:
+		swing = -_skater.global_transform.basis.z
+	var world_dir: Vector3 = (swing.normalized() + Vector3(0.0, 0.45, 0.0)).normalized()
+	_strike.direction = _strike.global_transform.basis.inverse() * world_dir
+	_strike.amount = int(lerpf(STRIKE_AMOUNT_SOFT, STRIKE_AMOUNT_HARD, charge))
+	var speed: float = lerpf(STRIKE_SPEED_SOFT, STRIKE_SPEED_HARD, charge)
+	_strike.initial_velocity_min = speed * 0.4
+	_strike.initial_velocity_max = speed
+	_strike.restart()
 
 
 # At the drawn blade's sole, thrown up and along the puck's motion off the body.

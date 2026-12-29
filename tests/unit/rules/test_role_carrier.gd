@@ -659,12 +659,15 @@ func test_carrier_whose_puck_has_entered_never_drops_it_back_out() -> void:
 		assert_false(AIActionScoring.in_offensive_zone(self_pos, ctx.attacking_goal_pos),
 				"precondition: the body has not crossed the line")
 		var c := AIRoleCarrier.new()
+		c._pass.trace = AICarrierPassTrace.new()
 		c.decide(ctx)
 		c.decide(ctx)
 		assert_ne(c.intended_action, AIRoleCarrier.INTENT_PASS,
 				"puck at z %.1f: no drop pass back across the line" % puck_z)
 		assert_eq(c.debug_pass_score, 0.0,
 				"puck at z %.1f: the neutral-zone trailer is not a legal receiver" % puck_z)
+		assert_eq(c._pass.trace.gate, [AICarrierPassTrace.Gate.LEAD_OUT_OF_ZONE] as Array[int],
+				"puck at z %.1f: the valve is what stops the feed to him" % puck_z)
 
 	# Control: further back the puck cannot reach the line before release, so the
 	# zone is not yet taken and the same trailer is a live drop.
@@ -679,9 +682,11 @@ func test_carrier_whose_puck_has_entered_never_drops_it_back_out() -> void:
 	back_ctx.self_velocity = v
 	back_ctx.snapshot.puck_state.position = back_pos + Vector3(0, 0, -1.1)
 	var c_back := AIRoleCarrier.new()
+	c_back._pass.trace = AICarrierPassTrace.new()
 	c_back.decide(back_ctx)
 	c_back.decide(back_ctx)
-	assert_gt(c_back.debug_pass_score, 0.0,
+	# Legal is priced: what the drop is worth beside the carry is the compete's.
+	assert_eq(c_back._pass.trace.gate, [AICarrierPassTrace.Gate.PRICED] as Array[int],
 			"before the zone is taken the trailer is a legal receiver")
 
 
@@ -840,7 +845,7 @@ func test_in_the_zone_the_keep_discounts_the_shot() -> void:
 func _fresh_entry_keeper_ctx() -> RoleContext:
 	var ctx := _make_ctx(Vector3(0, 0, -9))
 	var g := GoalieNetworkState.new()
-	g.position_z = -GameRules.GOAL_LINE_Z - 2.0
+	g.position_z = -GameRules.GOAL_LINE_Z + 2.0
 	_place_keeper(ctx, g)
 	return ctx
 
@@ -1459,6 +1464,32 @@ func test_the_net_front_man_is_waited_for_like_the_finisher() -> void:
 			fin._pass.developing_feed_value(_ctx_with_finisher(spot, false)), 1e-6)
 
 
+func test_a_finishers_developing_feed_is_priced_as_the_live_pass_to_his_spot() -> void:
+	# A defender leaning on the lane: the live pass pays for the turnover he
+	# threatens, and so must the hold that waits on it, or the hold out-prices
+	# the play it turns into.
+	var fin := Vector3(-2.5, 0, -21.5)
+	var ctx := _ctx_with_finisher(fin, false)
+	var leaner := SkaterNetworkState.new()
+	leaner.position = Vector3(1.5, 0, -15.6)
+	ctx.snapshot.skater_states[9] = leaner
+	ctx.team_id_by_peer[9] = 1 - TEAM_ID
+	var c := AIRoleCarrier.new()
+	c._field.fill(ctx)
+	c._field.teammate_ids = [2]
+	var pass_speed: float = AIPuckLane.pass_launch_speed(ctx.self_pos.distance_to(fin),
+			ctx.self_wrister_shot_speed, ctx.pass_speed_scale)
+	var flight_t: float = ctx.self_pos.distance_to(fin) / pass_speed
+	var live: float = c._pass._pass_ev(ctx, fin, pass_speed, flight_t,
+			flight_t + AIBotMechanics.BOT_WRISTER_LOOKAHEAD_S, flight_t,
+			AIRoleReads.resolve_our_goalie_pos(ctx), null, -1.0,
+			AIPuckLane.PASS_MISS_BASE_PROB, Vector3.ZERO, -INF, Vector3.ZERO, Vector3.INF,
+			AIFeedReception.arrival_closing_speed(ctx.self_pos, fin, pass_speed, Vector3.ZERO),
+			false, Vector3.INF, 1.0, fin)
+	assert_gt(live, 0.0, "fixture sanity: the feed is worth making")
+	assert_almost_eq(c._pass.developing_feed_value(ctx), live, 1e-6)
+
+
 func test_developing_feed_invisible_without_the_cognition_gate() -> void:
 	# Same staging finisher the test above values positively — but a tier that
 	# doesn't hold for developing plays (Easy) sees nothing: it plays only what
@@ -1654,6 +1685,31 @@ func test_developing_outlet_beats_the_spot_it_left_behind() -> void:
 
 	assert_gt(developing, stay_put,
 			"the projected up-ice spot out-values the spot the outlet is leaving")
+
+
+func test_a_pass_never_released_costs_the_same_whatever_its_lane() -> void:
+	# 5v5, a feed up the wall from our end with their men placed to counter.
+	# With no odds of keeping the puck to the release (`keep` 0) every loss is
+	# the one at the blade, so the lane the pass would have flown is nothing to
+	# its price: each loss mode's counter exposure is weighed by its own share.
+	var self_pos := Vector3(2, 0, 20)
+	var spot := Vector3(9, 0, 12)
+	var ctx := _make_ctx(self_pos, [
+			[1, TEAM_ID, self_pos],
+			[2, TEAM_ID, spot],
+			[3, 1, Vector3(6, 0, 15)],
+			[4, 1, Vector3(-3, 0, 14)]])
+	ctx.team_size = 5
+	var c := AIRoleCarrier.new()
+	c._field.fill(ctx)
+	assert_gt(c._field.counter_exposure_cost(ctx, spot, 1.0, self_pos,
+			ctx.defending_goal_pos), 0.0, "fixture sanity: a loss there is a counter")
+	var ev: Array[float] = []
+	for lane: float in [0.2, 0.9]:
+		ev.append(c._pass._pass_ev(ctx, spot, 14.0, 0.6, 0.735, 0.6,
+				ctx.defending_goal_pos, null, lane, AIPuckLane.PASS_MISS_BASE_PROB,
+				Vector3.ZERO, -INF, Vector3.ZERO, Vector3.INF, 0.0, false, Vector3.INF, 0.0))
+	assert_almost_eq(ev[0], ev[1], 0.0001)
 
 
 # Pressured deep in our zone by a charging forechecker: the strong-side outlet
@@ -1865,11 +1921,11 @@ func test_post_seal_x_sign_decodes_the_wire_convention() -> void:
 func test_sharp_angle_shot_along_the_ice_into_an_rvh_seal_is_never_worth_firing() -> void:
 	# In tight at a sharp angle with the keeper sealed in the RVH on the near
 	# post (the field's WRAP cells measure him there), a shot along the ice into
-	# the seal from where the carrier stands is no chance. x = 4 is a measured
-	# column of the field. (Pulling the puck off the line first is a different
+	# the seal from where the carrier stands is no chance, x = 4.5 being between two of the
+	# field's columns. (Pulling the puck off the line first is a different
 	# shot, priced from the field's decoy cells.) The high far side over the
 	# seal is open in the field (#870), so only the flat and low lofts are held.
-	var self_pos := Vector3(4.0, 0, -26.0)
+	var self_pos := Vector3(4.5, 0, -26.0)
 	var goal := Vector3(0.0, 0.0, OPP_NET_Z)
 	# His net frame is the world's turned half round for a net at −z: his
 	# −x post is the world's +x one.
@@ -2722,11 +2778,23 @@ func test_a_rim_from_our_half_that_runs_past_their_goal_line_untouched_ices() ->
 
 
 func test_a_man_of_theirs_up_the_wall_plays_the_rim_before_it_can_ice() -> void:
-	# Deep enough on the wall to get a stick on even the hardest rim: one nearer
-	# the red line is beaten by it and only catches it behind his net.
+	# On the wall beside it, he gets a stick on even the hardest rim.
 	var ctx: RoleContext = _wall_rim_ctx(12.0, [[6, 1, Vector3(-12.0, 0, -16.0)]])
 	assert_false(_rim_icings(ctx, AIRoleCarrier.new()).has(true),
 			"his touch comes first: a turnover where he meets it, not an icing")
+
+
+func test_a_man_on_the_wall_plays_the_rim_at_every_depth() -> void:
+	# The read is of the path's legs, not its samples: where along the wall he
+	# stands must not decide whether he is seen.
+	var missed: Array[float] = []
+	var z: float = 0.0
+	while z >= -22.0:
+		var ctx: RoleContext = _wall_rim_ctx(12.0, [[6, 1, Vector3(-12.0, 0, z)]])
+		if _rim_icings(ctx, AIRoleCarrier.new()).has(true):
+			missed.append(z)
+		z -= 0.5
+	assert_eq(missed, [] as Array[float], "depths the rim got by him at")
 
 
 func test_a_rim_released_past_centre_never_ices() -> void:
@@ -2810,8 +2878,8 @@ func test_carrier_calibration_snapshot() -> void:
 	var pinch: AIRoleCarrier = _pinch(_TIGHT_WALL_HALF_GAP)
 	snap.record("tight-wall pinch, open man wide: intent", _intent_name(pinch.intended_action))
 	snap.record("tight-wall pinch, open man wide: pass target", pinch.pass_target_peer_id)
-	snap.record("dead slot over the 8.5 m band, set keeper: shoot-now ratio",
-			_shoot_now(_DEAD_SLOT, _DEAD_SLOT) / _shoot_now(_MID_BAND, _MID_BAND))
+	snap.record("dead slot, set keeper: shoot-now value", _shoot_now(_DEAD_SLOT, _DEAD_SLOT))
+	snap.record("8.5 m band, set keeper: shoot-now value", _shoot_now(_MID_BAND, _MID_BAND))
 	var spun_ctx: RoleContext = _spun_off_ctx()
 	var spun: AIRoleCarrier = _decided(spun_ctx)
 	snap.record("spun-off carrier, cut-in over standing still: move-score margin",
@@ -3024,8 +3092,16 @@ func test_the_keeper_read_names_the_play_he_saw() -> void:
 	var slot := Vector3(-2.0, 0.0, OPP_NET_Z + 6.0)
 	var c := AIRoleCarrier.new()
 	c.decide(_make_ctx(slot))
-	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED,
-			"a puck he started with: the keeper watched him have it")
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT,
+			"a puck he started with and has not cut with: the keeper watched him have it")
+	var cutting: RoleContext = _make_ctx(slot)
+	cutting.self_velocity = Vector3(AIRoleCarrier.CUT_ACROSS_M_S + 0.5, 0.0, 0.0)
+	c.decide(cutting)
+	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED, "a cut the keeper is answering")
+	var settled: RoleContext = _make_ctx(slot)
+	settled.dispatch_period_ticks = reset_ticks
+	c.decide(settled)
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT, "the cut long over")
 	c.reset()
 	var across: RoleContext = _make_ctx(slot)
 	across.fed_from = Vector3(4.0, 0.0, OPP_NET_Z + 7.0)
@@ -3036,7 +3112,7 @@ func test_the_keeper_read_names_the_play_he_saw() -> void:
 	later.fed_from = across.fed_from
 	later.dispatch_period_ticks = reset_ticks
 	c.decide(later)
-	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED, "held: he tracked the carry")
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT, "held: he tracked the carry")
 	c.reset()
 	var same: RoleContext = _make_ctx(slot)
 	same.fed_from = Vector3(-7.0, 0.0, OPP_NET_Z + 8.0)
@@ -3048,7 +3124,7 @@ func test_the_keeper_read_names_the_play_he_saw() -> void:
 	var out: RoleContext = _make_ctx(Vector3(-2.0, 0.0, OPP_NET_Z + 2.5))
 	out.dispatch_period_ticks = reset_ticks
 	c.decide(out)
-	assert_eq(c._shot_history(), AIShotOdds.History.CARRIED, "the wrap long over")
+	assert_eq(c._shot_history(), AIShotOdds.History.STRAIGHT, "the wrap long over")
 
 
 func test_a_shot_released_outside_the_zone_or_behind_the_line_is_none() -> void:

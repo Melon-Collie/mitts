@@ -96,6 +96,28 @@ func test_commits_exactly_when_the_hit_would_separate() -> void:
 	assert_between(committed, 1, 19, "the sweep spans both sides of the bar")
 
 
+# The head-on check at full transfer, which rocks its checker, with a man of
+# theirs standing `their_support` and ours home behind.
+func _self_rocking_check(their_support: Vector3) -> RoleDecision:
+	var self_pos := Vector3(0, 0, 16)
+	var ctx: RoleContext = _make_ctx(self_pos, 200, [
+			[1, TEAM_ID, self_pos, Vector3(0, 0, 7)],
+			[200, 1 - TEAM_ID, Vector3(0, 0, 20)],
+			[201, 1 - TEAM_ID, their_support],
+			[2, TEAM_ID, Vector3(0, 0, OUR_NET_Z - 2.0)]])
+	ctx.self_velocity = Vector3(0, 0, 7)
+	ctx.self_max_speed = 9.0
+	ctx.self_body_check_transfer = 1.0
+	return AIRolePressure.decide(ctx)
+
+
+func test_a_hit_that_rocks_him_is_thrown_only_for_a_puck_our_support_wins() -> void:
+	assert_true(_self_rocking_check(Vector3(0, 0, -10)).commit_check,
+			"our man is first to the puck it knocks loose")
+	assert_false(_self_rocking_check(Vector3(2, 0, 20)).commit_check,
+			"their man is beside the carrier: the hit takes two out and leaves it to him")
+
+
 func test_the_last_man_back_never_commits() -> void:
 	# A hit that separates with a layer home is a breakaway without one.
 	assert_true(_head_on_check(1.0).commit_check, "the fixture's hit separates")
@@ -275,7 +297,8 @@ func test_wrong_side_candidates_are_filtered() -> void:
 func test_a_pinch_with_no_hit_to_throw_still_closes_on_the_carrier() -> void:
 	# Their winger collects a puck on their wall and skates it out, our point
 	# a stride goal-side of him with no hit that lands. Pinching (the cover
-	# priced), he goes onto the man; pressuring without it, he holds a gap.
+	# priced), he goes onto the man; pressuring without it, he plays the puck
+	# with a teammate home behind him, and as the last man holds a gap.
 	var carrier := Vector3(10.0, 0.0, -12.0)
 	var self_pos := Vector3(9.0, 0.0, -9.0)
 	var ctx: RoleContext = _make_ctx(self_pos, 200, [
@@ -290,8 +313,13 @@ func test_a_pinch_with_no_hit_to_throw_still_closes_on_the_carrier() -> void:
 	assert_false(pinch.commit_check, "no hit is thrown")
 	assert_lt(pinch.target_position.distance_to(carrier), 0.5 * stick,
 			"the pinch goes onto the man, inside his stick")
+	assert_gte(AIRolePressure.decide(ctx).target_position.distance_to(carrier),
+			AIRolePressure.CONTACT_STAND_M - 0.001,
+			"without the cover priced, he stops at contact")
+	ctx.snapshot.skater_states.erase(2)
+	ctx.team_id_by_peer.erase(2)
 	assert_gte(AIRolePressure.decide(ctx).target_position.distance_to(carrier), stick,
-			"without the cover priced, he holds at least a stick off")
+			"and the last man back holds at least a stick off")
 
 
 func _stand_depth(d: RoleDecision, carrier: Vector3) -> float:
@@ -419,19 +447,22 @@ func test_a_body_in_his_lane_takes_the_drive_standing_or_riding() -> void:
 
 func test_a_loose_puck_keeps_the_last_man_bound() -> void:
 	# No man to ride means the route is a point seek again, and the trip to the
-	# stand genuinely needs bounding.
-	var alone: Dictionary = _rush_ctx(false, 7.0)
-	alone["ctx"].snapshot.puck_state.carrier_peer_id = -1
-	alone["ctx"].snapshot.puck_state.position = alone["carrier"]
-	alone["ctx"].snapshot.puck_state.velocity = Vector3(0.0, 0.0, 7.0)
-	var layered: Dictionary = _rush_ctx(true, 7.0)
-	layered["ctx"].snapshot.puck_state.carrier_peer_id = -1
-	layered["ctx"].snapshot.puck_state.position = layered["carrier"]
-	layered["ctx"].snapshot.puck_state.velocity = Vector3(0.0, 0.0, 7.0)
+	# stand genuinely needs bounding. The puck is far enough out that the stand
+	# the ladder and its ramp cushion name is a step up from where he is.
+	var puck_from := Vector3(0.0, 0.0, -6.0)
+	var puck_vel := Vector3(0.0, 0.0, 7.0)
+	var alone: Dictionary = _rush_ctx_at(puck_from, puck_vel.z, false)
+	var layered: Dictionary = _rush_ctx_at(puck_from, puck_vel.z, true)
+	for staged: Dictionary in [alone, layered]:
+		staged["ctx"].snapshot.puck_state.carrier_peer_id = -1
+		staged["ctx"].snapshot.puck_state.position = puck_from
+		staged["ctx"].snapshot.puck_state.velocity = puck_vel
 	var bounded: float = _stand_depth(
 			AIRolePressure.decide(alone["ctx"]), alone["carrier"])
 	var free: float = _stand_depth(
 			AIRolePressure.decide(layered["ctx"]), layered["carrier"])
+	assert_lt(free, alone["ctx"].self_pos.z - puck_from.z,
+			"precondition: the unbounded stand is a step up; %.2f" % free)
 	assert_gt(bounded, free,
 			"the last man still holds ice he cannot cover set; %.2f vs %.2f"
 			% [bounded, free])
@@ -701,8 +732,10 @@ func test_the_stand_never_closes_past_contact() -> void:
 	assert_between(onto_him, AIRolePressure.CONTACT_STAND_M - 0.001,
 			AIRolePressure.CONTACT_STAND_M + 0.3,
 			"a puck far past him: onto him, body to body; got %.2f" % onto_him)
-	assert_gte(_stand_off(away * 3.0, 0.75), AIRolePressure.CONTACT_STAND_M + 0.75 - 0.001,
-			"and a tier's standoff is still conceded")
+	assert_almost_eq(_stand_off(away * 3.0, 0.75), onto_him, 0.001,
+			"covered, a tier's standoff is not conceded: it holds the blade off a still puck")
+	assert_gte(_stand_off(away * 3.0, 0.75, true), _stand_off(away * 3.0, 0.0, true) + 0.75 - 0.001,
+			"the last man back still concedes it")
 
 
 func test_outside_our_zone_the_gap_stays_the_ladders() -> void:
@@ -747,3 +780,35 @@ func test_with_a_man_home_behind_him_he_steps_up_at_full_stride_in_our_zone() ->
 	var up_ice: RoleDecision = AIRolePressure.decide(
 			_skating_away_ctx(Vector3(-8.0, 0.0, 0.0), false))
 	assert_lt(up_ice.advance_cap_m_s, INF, "and up the ice it is everyone's")
+
+
+# ── The forecheck ────────────────────────────────────────────────────────────
+
+# A carrier at `carrier` moving at `vel`, the pressurer `off` from him and a
+# teammate home behind.
+func _forecheck_ctx(carrier: Vector3, vel: Vector3, off: Vector3) -> RoleContext:
+	var self_pos: Vector3 = carrier + off
+	var ctx: RoleContext = _make_ctx(self_pos, 200, [
+			[1, TEAM_ID, self_pos],
+			[200, 1 - TEAM_ID, carrier, vel],
+			[2, TEAM_ID, Vector3(0.0, 0.0, 10.0)],
+	])
+	ctx.self_max_speed = 9.0
+	ctx.check_aggression = 0.0
+	return ctx
+
+
+func test_a_carrier_in_his_own_zone_is_closed_on_whatever_his_pace() -> void:
+	# The ladder and its ramp cushion size a retreat to our line. Read on a
+	# carrier wheeling in his own end, they stand F1 ten metres off him.
+	var deep := Vector3(-6.0, 0.0, -22.0)
+	for vel: Vector3 in [Vector3(4.0, 0.0, 0.0), Vector3(0.0, 0.0, 8.0), Vector3(3.0, 0.0, 6.0)]:
+		for off: Vector3 in [Vector3(0.0, 0.0, 8.0), Vector3(0.0, 0.0, 14.0)]:
+			var ctx: RoleContext = _forecheck_ctx(deep, vel, off)
+			var stand: Vector3 = AIRolePressure.decide(ctx).target_position
+			assert_lte(Vector2(stand.x - deep.x, stand.z - deep.z).length(),
+					ctx.pursuit_standoff_m
+							+ AIRoleRushD.GAP_MIN_STICKS * AIRoleRushD.stick_m(ctx)
+							+ AIDefensiveVerbs.ANGLE_INSIDE_M,
+					"carrier at %s, F1 %s off: his stand is a stick and its shade away at most"
+							% [vel, off])

@@ -91,6 +91,26 @@ const REGIME_BAND_M: float = 0.08
 # ~0.63 at the defaults, so twelve steps take the error under a millimetre.
 const _FLOOR_ITERATIONS: int = 12
 
+# The share of the choke that would leave the hand at its rest height that the
+# close choke takes: the shaft stands up for the rest, as a stick drawn in does.
+const CLOSE_CHOKE_SHARE: float = 0.75
+# Half-width of the corner the close choke's onset and its cap are rounded
+# over (m).
+const CLOSE_CHOKE_BAND_M: float = 0.03
+
+
+# How far down the shaft the top hand slides (m) for a blade `d` across the ice
+# from its shoulder, inside the stick's span: CLOSE_CHOKE_SHARE of the choke
+# that leaves the hand at its resting height, `rest_drop` over the blade, where
+# the full stick would stand on end with the hand at the chest. At most `most`,
+# past which the hand rises.
+static func close_choke(d: float, rest_drop: float, stick_length: float, most: float) -> float:
+	var at_rest: float = stick_length - sqrt(d * d + rest_drop * rest_drop)
+	return StickHoldRules.soft_cap(
+			StickHoldRules.eased_in(at_rest, CLOSE_CHOKE_BAND_M) * CLOSE_CHOKE_SHARE,
+			most, CLOSE_CHOKE_BAND_M)
+
+
 # Projects a desired blade target onto the reachable blade region (the ROM
 # envelope), in upper-body-local space. This is the closed-form clamp — no
 # iteration, no hand work — that decides WHERE the blade ends up. solve() builds
@@ -184,12 +204,14 @@ static func solve(
 	# Reconstruct the hand from the blade. Hand and blade are colinear from the
 	# shoulder with a rigid stick, so the blade's distance from the shoulder
 	# fully determines the hand — no need to re-derive the clamped angle/regime:
-	#   FAR  (d ≥ stick_horiz_at_rest): hand at rest Y, stick_horiz_at_rest
-	#         closer to the shoulder along the same direction.
-	#   CLOSE (d < stick_horiz_at_rest): hand at the shoulder XZ; its Y is fixed
-	#         by the rigid stick (drop = sqrt(stick_length² − d²)). This inverts
-	#         exactly even when the close-regime hand_y was clamped, since the
-	#         blade distance already reflects the clamped stick_horiz.
+	#   FAR:   hand at rest Y, stick_horiz_at_rest closer to the shoulder along
+	#          the same direction.
+	#   CLOSE: hand its floor out along that direction (forward_floor; at the
+	#          shoulder XZ where there is none); its Y is what the rigid stick
+	#          leaves over the span from there to the blade. This inverts exactly
+	#          even when the close-regime hand_y was clamped, since the blade
+	#          distance already reflects the clamped stick_horiz.
+	# floored_reach joins the two across REGIME_BAND_M.
 	var shoulder_xz := Vector2(shoulder.x, shoulder.z)
 	var from_shoulder: Vector2 = Vector2(blade.x, blade.z) - shoulder_xz
 	var d: float = from_shoulder.length()

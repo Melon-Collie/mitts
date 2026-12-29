@@ -23,25 +23,23 @@ const _PANTS: Array[Vector4] = [
 	Vector4(-0.150, 0.268, 0.176, 0.012),   # the crotch
 ]
 const _PANTS_ROUND: int = 4
-# Where the jersey is tucked in, the pants' padded top stands up as a rim: the
-# lip rises this far and out to just inside the jersey going in over it (no
-# well between them), the waistband under it this far and out this far,
-# rolling back in to the belt, so the rim is a padded band proud of the jersey
-# going in behind it. Above it the jersey blouses out by TUCK_BLOUSE_M, wider than the
-# rim, so it overhangs the rim before it goes in (test_connected_body.gd).
-const _RIM_LIP_RISE_M: float = 0.045
-const _RIM_LIP_FLARE_M: float = 0.026
-const _RIM_RISE_M: float = 0.022
-const _RIM_FLARE_M: float = 0.035
-const TUCK_BLOUSE_M: float = 0.030
-# How far tucked a column is before the rim under it starts to flare.
-const _RIM_FLARE_FROM: float = 0.6
-# Drawn in under a loose jersey (_stand_rim): the centre's fold over the dot
+# Where the jersey is tucked in, the pants' padded top stands out as a wall
+# for it to go in behind: each ring from the lip down this far out, easing
+# back onto the hips. The jersey blouses out over it by TUCK_BLOUSE_M past the
+# lip (test_connected_body.gd).
+const _WALL_FLARE_M: Array[float] = [0.030, 0.030, 0.024, 0.012]
+const TUCK_BLOUSE_M: float = 0.014
+# How far each ring goes with the jersey tucked into it rather than the pelvis
+# (_rim_follow): the waistband and belt all the way, easing onto the pelvis by
+# the hip joints.
+const _RIM_FOLLOW: Array[float] = [1.0, 1.0, 1.0, 0.6, 0.25, 0.0, 0.0, 0.0, 0.0]
+# Drawn in under a loose jersey (_top_shift): the centre's fold over the dot
 # swings the jersey's back forward onto it by ~5 cm.
 const _LOOSE_TOP_INSET_M: float = 0.025
+const _LOOSE_INSET_RINGS: int = 2
 # The kidney pads, each side of the spine under the belt: how far each ring
 # stands out at their middles, 45° off the back, easing to none at the spine
-# and the hips. They stand only where the jersey is tucked, as the rim does:
+# and the hips. They stand only where the jersey is tucked, as the wall does:
 # under a loose jersey they would show only where they poked through it.
 const _KIDNEY_M: Array[float] = [0.0, 0.0, 0.006, 0.016, 0.020, 0.010, 0.0, 0.0, 0.0]
 # How far each ring rides its side's thigh rather than the pelvis: (at the
@@ -69,7 +67,8 @@ const _INSEAM: Array[Vector3] = [
 ]
 
 # Each leg below the crotch, bind space: (y, radius, its swell to the outside,
-# its swell to the back), with the knee guard's cap through the sock, the calf,
+# its swell to the back), with the knee guard's cap through the sock, its shell
+# down the shin, the calf,
 # and the ring's blend over (thigh, knee, sock). The breezers flare a little to
 # their hem, which turns in under itself to the sock; the sock runs over the
 # shin guard's cap, down the calf and into the skate's collar. The knee folds
@@ -94,9 +93,13 @@ const _LEG_RINGS: Array[Vector4] = [
 	Vector4(-0.780, 0.076, 0.0, 0.0),
 ]
 const _KNEE_CAP: Array[float] = [
-	0.0, 0.0, 0.0, 0.0, 0.0, 0.006, 0.016, 0.024, 0.020, 0.012, 0.004, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.010, 0.028, 0.042, 0.036, 0.022, 0.008, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+# The guard's shell down the front of the shin, wider round the leg than the
+# cap and stopping short of the skate's tongue.
+const _SHIN: Array[float] = [
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.004, 0.010, 0.014, 0.014, 0.012, 0.008, 0.003, 0.0]
 const _CALF: Array[float] = [
-	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.004, 0.008, 0.007, 0.004, 0.0, 0.0, 0.0]
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.004, 0.010, 0.016, 0.015, 0.009, 0.003, 0.0, 0.0]
 const _LEG_BLEND: Array[Vector3] = [
 	Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0),
 	Vector3(0.7, 0.3, 0.0), Vector3(0.35, 0.65, 0.0), Vector3(0, 1, 0),
@@ -104,6 +107,17 @@ const _LEG_BLEND: Array[Vector3] = [
 	Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1),
 	Vector3(0, 0, 1), Vector3(0, 0, 1),
 ]
+# The radius the sock's lower rings stand out to round the front where it is worn
+# down over a tucked tongue (0: as they are): over the tongue's top, then clear
+# of the cuff's corners, its hem over the top laces.
+const _SOCK_OVER_M: Array[float] = [
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.101, 0.112, 0.122, 0.122]
+# At the leg's sides it stands out to this share of that, close round the cuff,
+# which is squarest at its front corners; and each ring rises this far there, so
+# the hem climbs from the laces to the rim before it goes inside at the back.
+const _SOCK_OVER_SIDE: float = 0.86
+const _SOCK_OVER_RISE_M: Array[float] = [
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.022, 0.040]
 # The first sock ring: the hem's underside above it is the pants'.
 const _FIRST_SOCK_RING: int = 5
 const _KNEE_ZONE_CAP_M: float = 0.012
@@ -115,7 +129,8 @@ const _SOCK_SIDE_M: float = 0.30
 const _LegSurface = SkaterMeshBuilder.LegSurface
 
 
-static func build(b: ConnectedSkinBuilder, tuck: int) -> void:
+# `sock_over`: the socks come down over the skates' tucked tongues.
+static func build(b: ConnectedSkinBuilder, tuck: int, sock_over: bool = false) -> void:
 	var bind_pelvis: int = SkaterConnectedMesh.Bind.PELVIS
 	var bind_thigh := PackedInt32Array([SkaterConnectedMesh.Bind.THIGH_L,
 			SkaterConnectedMesh.Bind.THIGH_R])
@@ -123,26 +138,23 @@ static func build(b: ConnectedSkinBuilder, tuck: int) -> void:
 	var rings: Array[PackedInt32Array] = []
 	for i: int in _PANTS.size():
 		var s: Vector4 = _PANTS[i]
-		var half_w: float = s.y * xz.x if i < _PANTS_ROUND else s.y
-		var half_d: float = s.y * xz.y if i < _PANTS_ROUND else s.z
 		var pts := PackedVector3Array()
 		for k: int in _SIDES + 1:
 			var theta: float = TAU * float(k) / float(_SIDES)
-			var kidney: float = 0.0
+			var stood: float = _stood(tuck, theta)
+			var half := Vector2(s.y, s.z)
+			if i < _PANTS_ROUND:
+				half = xz * (s.y + _top_shift(i, tuck, stood))
 			if cos(theta) > 0.0:
-				kidney = _KIDNEY_M[i] * sin(2.0 * theta) ** 2 * smoothstep(_RIM_FLARE_FROM, 1.0,
-						SkaterJerseyHem.tuck_share(tuck, theta))
-			pts.append(Vector3(sin(theta) * (half_w + kidney), s.x,
-					s.w + cos(theta) * (half_d + kidney)))
-		if i < 2:
-			_stand_rim(pts, s, tuck, _RIM_LIP_RISE_M if i == 0 else _RIM_RISE_M,
-					_RIM_LIP_FLARE_M if i == 0 else _RIM_FLARE_M)
+				half += Vector2.ONE * _KIDNEY_M[i] * sin(2.0 * theta) ** 2 * stood
+			pts.append(Vector3(sin(theta) * half.x, s.x, s.w + cos(theta) * half.y))
 		var ids := PackedInt32Array()
 		for k: int in _SIDES:
 			var across: float = absf(sin(TAU * float(k) / float(_SIDES)))
 			var share: float = _THIGH_SHARE[i].x + _THIGH_SHARE[i].y * across
 			if share <= 0.0:
-				ids.append(b.vertex(pts[k], [bind_pelvis], [1.0]))
+				ids.append(_top_vertex(b, pts[k],
+						_rim_follow(i, tuck, TAU * float(k) / float(_SIDES))))
 			elif across < 1e-4:
 				ids.append(b.vertex(pts[k], [bind_pelvis, bind_thigh[0], bind_thigh[1]],
 						[1.0 - share, share * 0.5, share * 0.5]))
@@ -160,7 +172,10 @@ static func build(b: ConnectedSkinBuilder, tuck: int) -> void:
 			b.quad(ids[0], ids[1], ids[2], ids[3], _pants_uv(side, b.position(ids[0])),
 					_pants_uv(side, b.position(ids[1])), _pants_uv(side, b.position(ids[2])),
 					_pants_uv(side, b.position(ids[3])), zone, inside, true)
-	var waist: int = b.vertex(Vector3(0.0, _PANTS[0].x, _PANTS[0].w), [bind_pelvis], [1.0])
+	var lid := Vector2.ZERO
+	for k: int in _SIDES:
+		lid += _rim_follow(0, tuck, TAU * float(k) / float(_SIDES)) / float(_SIDES)
+	var waist: int = _top_vertex(b, Vector3(0.0, _PANTS[0].x, _PANTS[0].w), lid)
 	b.fan(rings[0], waist, Vector2(0.25, 0.75),
 			SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.PELVIS),
 			Vector3(0.0, _PANTS[0].x - 0.1, 0.0))
@@ -177,7 +192,7 @@ static func build(b: ConnectedSkinBuilder, tuck: int) -> void:
 			top.append(crotch[j] if side > 0.0 else crotch[_SIDES - j])
 		top.append(crotch[_FRONT])
 		top.append_array(inseam)
-		_build_leg(b, side, top)
+		_build_leg(b, side, top, sock_over)
 
 
 # The pants as the jersey's tail collides with them (SkaterHemColliders):
@@ -195,21 +210,41 @@ static func collider_stations() -> PackedFloat64Array:
 	return out
 
 
-# A rim ring (`s`, as _PANTS) stood up where `tuck` takes the jersey in: risen
-# as far in as the jersey is, so the rim eases up toward a tucked corner rather
-# than standing in a spike at it, and flared only where the jersey is all but
-# tucked — a loose hem lifted toward the belt still hangs outside the flare.
-# Where the jersey is loose it is drawn in instead: no one sees it there, and a
-# fold that pulls the jersey's back taut over the seat would push it through.
-static func _stand_rim(pts: PackedVector3Array, s: Vector4, tuck: int, rise: float,
-		flare: float) -> void:
-	var xz: Vector2 = SkaterMeshBuilder.PELVIS_XZ_SCALE
-	for k: int in pts.size():
-		var theta: float = TAU * float(k) / float(_SIDES)
-		var t: float = SkaterJerseyHem.tuck_share(tuck, theta)
-		var stood: float = smoothstep(_RIM_FLARE_FROM, 1.0, t)
-		var r: float = s.y + flare * stood - _LOOSE_TOP_INSET_M * (1.0 - stood)
-		pts[k] = Vector3(sin(theta) * r * xz.x, s.x + rise * t, s.w + cos(theta) * r * xz.y)
+# A vertex of the pants' top at `p`, riding the chest and the jersey's front
+# bone by `follow` (_rim_follow) and the pelvis for the rest.
+static func _top_vertex(b: ConnectedSkinBuilder, p: Vector3, follow: Vector2) -> int:
+	if follow == Vector2.ZERO:
+		return b.vertex(p, [SkaterConnectedMesh.Bind.PELVIS], [1.0])
+	return b.vertex(p, [SkaterConnectedMesh.Bind.PELVIS, SkaterConnectedMesh.Bind.TORSO,
+			SkaterConnectedMesh.Bind.FRONT], [1.0 - follow.x - follow.y, follow.x, follow.y])
+
+
+# How much of pants ring `ring` at `theta` rides the chest (x) and the jersey's
+# front bone (y) rather than the pelvis under `tuck`: pants a jersey is tucked
+# into are cinched round it, so their top goes where the jersey's belt ring
+# goes (SkaterJerseyHem.carry), all the way round.
+static func _rim_follow(ring: int, tuck: int, theta: float) -> Vector2:
+	if tuck == GearModelRegistry.TUCK_NONE or _RIM_FOLLOW[ring] <= 0.0:
+		return Vector2.ZERO
+	var hips: float = SkaterJerseyHem.carry(theta)
+	return Vector2(1.0 - hips, hips * SkaterJerseyHem.front_share(theta)) * _RIM_FOLLOW[ring]
+
+
+# How far the pants' top at `theta` stands out as the wall a tucked jersey goes
+# in behind: all of it where the jersey is tucked in, easing down beside a
+# tucked corner as its hem comes back down over the pants.
+static func _stood(tuck: int, theta: float) -> float:
+	return smoothstep(0.0, 1.0, SkaterJerseyHem.tuck_share(tuck, theta))
+
+
+# How far round ring `ring` of the pants' top stands off its authored radius
+# under `tuck`, where it stands `stood` (_stood): out as the wall. A loose
+# jersey's pants are drawn in instead: no one sees them there, and a fold that
+# pulls the jersey's back taut over the seat would push them through.
+static func _top_shift(ring: int, tuck: int, stood: float) -> float:
+	if tuck == GearModelRegistry.TUCK_NONE:
+		return -_LOOSE_TOP_INSET_M if ring < _LOOSE_INSET_RINGS else 0.0
+	return _WALL_FLARE_M[ring] * stood
 
 
 # A leg's rings as (y, radius, its sock texture's V): the pants' from the
@@ -236,7 +271,8 @@ static func _pants_uv(side: float, p: Vector3) -> Vector2:
 
 # One leg below the crotch, from its top loop (`top`, a leg ring's count of
 # vertices round the leg: the crotch ring's half and the inseam).
-static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Array) -> void:
+static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Array,
+		sock_over: bool) -> void:
 	var left: bool = side < 0.0
 	var binds := PackedInt32Array([
 		SkaterConnectedMesh.Bind.THIGH_L if left else SkaterConnectedMesh.Bind.THIGH_R,
@@ -276,8 +312,17 @@ static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Arr
 		for j: int in sides:
 			var phi: float = lerpf(top_phi[j], offset + step * float(j), even)
 			var r: float = s.y + s.z * sin(phi) + s.w * cos(phi) \
-					+ _KNEE_CAP[i] * maxf(-cos(phi), 0.0) ** 3 + _CALF[i] * maxf(cos(phi), 0.0) ** 2
-			ids.append(b.vertex(Vector3(axis.x + side * sin(phi) * r, s.x, cos(phi) * r),
+					+ _KNEE_CAP[i] * maxf(-cos(phi), 0.0) ** 3 + _SHIN[i] * maxf(-cos(phi), 0.0) ** 2 \
+					+ _CALF[i] * maxf(cos(phi), 0.0) ** 2
+			var y: float = s.x
+			if sock_over and _SOCK_OVER_M[i] > 0.0:
+				var ahead: float = -cos(phi)
+				var out: float = smoothstep(-0.5, 0.0, ahead)
+				var over: float = _SOCK_OVER_M[i] \
+						* lerpf(_SOCK_OVER_SIDE, 1.0, smoothstep(0.0, 0.5, ahead))
+				r = lerpf(r, maxf(r, over), out)
+				y += _SOCK_OVER_RISE_M[i] * out * (1.0 - smoothstep(0.0, 0.9, ahead))
+			ids.append(b.vertex(Vector3(axis.x + side * sin(phi) * r, y, cos(phi) * r),
 					ring_binds, ring_weights))
 		rings.append(ids)
 	for i: int in rings.size() - 1:

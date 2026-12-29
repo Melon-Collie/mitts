@@ -16,6 +16,7 @@ func test_cosmetics_round_trip_through_a_roster_entry() -> void:
 	sent.tape_code = StickTapeConfig.from_code(12345).to_code()
 	sent.gear_style_code = GearStyleConfig.from_code(98765).to_code()
 	sent.title_id = "power_forward"
+	sent.pose_code = FigurePoses.pack(FigurePoses.Pose.ANTHEM, FigurePoses.Pose.OVERHEAD)
 	var got := PlayerLook.new()
 	got.cosmetics_from_wire(_entry_with(sent), 7)
 	assert_true(got.attributes.equals(sent.attributes))
@@ -23,6 +24,7 @@ func test_cosmetics_round_trip_through_a_roster_entry() -> void:
 	assert_eq(got.tape_code, sent.tape_code)
 	assert_eq(got.gear_style_code, sent.gear_style_code)
 	assert_eq(got.title_id, "power_forward")
+	assert_eq(got.pose_code, sent.pose_code)
 
 
 # A v92 entry stops at the gear code: the peer wears no title.
@@ -30,6 +32,7 @@ func test_an_entry_without_a_title_wears_none() -> void:
 	var got := PlayerLook.new()
 	got.cosmetics_from_wire([7, 0, 1, "Name", false, 12, true, {}, 0, 0, 0], 7)
 	assert_eq(got.title_id, "")
+	assert_eq(got.pose_code, FigurePoses.DEFAULT_CODE)
 
 
 # A v76 entry stops at is_ready: everyone seats in the default look.
@@ -87,9 +90,11 @@ func test_a_record_reports_its_look() -> void:
 	record.skin_tone = 3
 	record.gear_style_code = GearStyleConfig.from_code(777).to_code()
 	record.title_id = "iron_man"
+	record.pose_code = FigurePoses.pack(FigurePoses.Pose.HAND_ON_HIP, FigurePoses.Pose.READY)
 	var look: PlayerLook = record.look()
 	assert_eq(look.player_name, "Ada")
 	assert_eq(look.jersey_number, 9)
 	assert_eq(look.skin_tone, 3)
 	assert_eq(look.gear_style_code, record.gear_style_code)
 	assert_eq(look.title_id, "iron_man")
+	assert_eq(look.pose_code, record.pose_code)

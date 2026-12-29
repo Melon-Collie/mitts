@@ -121,6 +121,8 @@ func interior_bounds(floor_margin: float) -> AABB:
 # above the bench they are leaning on.
 # `p` is (x, z) packed as Vector2(x, y), matching ArenaRinksideLayout.
 func row_floor_y(row: int, p: Vector2) -> float:
+	if ArenaRinksideLayout.in_resurfacer_bay(row, p):
+		return ArenaRinksideLayout.RESURFACER_BAY_FLOOR_Y
 	if ArenaRinksideLayout.in_bench_zone(row, p):
 		return _spec.stands_base_y
 	return _spec.stands_base_y + float(row) * _spec.riser_height
@@ -128,10 +130,15 @@ func row_floor_y(row: int, p: Vector2) -> float:
 
 # Bottom of row `row`'s riser at `p`: the floor of the row in front of it, which
 # is what makes the row behind a well carry the whole rise out of it in one step.
-# Row 0 has no row in front — its riser is the bowl's own front face.
+# Row 0 has no row in front — its riser is the bowl's own front face. The row
+# behind the ice crew's bay stops at the head of the tunnel that runs under it.
 func riser_bottom_y(row: int, p: Vector2) -> float:
 	if row == 0:
 		return _spec.stands_base_y - _spec.riser_height
+	if row == ArenaRinksideLayout.RESURFACER_BAY_ROWS \
+			and ArenaRinksideLayout.in_resurfacer_bay(row - 1, p):
+		return ArenaRinksideLayout.RESURFACER_BAY_FLOOR_Y \
+				+ ArenaRinksideLayout.RESURFACER_TUNNEL_HEIGHT
 	return row_floor_y(row - 1, p)
 
 

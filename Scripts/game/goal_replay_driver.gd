@@ -1,7 +1,9 @@
 class_name GoalReplayDriver
 extends Node
 
-# Drives the in-game goal replay, on every peer from its own recorder, by:
+# Drives the in-game goal replay, on every peer from its own recorder, and any
+# stored highlight aired again for its GIF (a save or a hit by
+# HighlightCinematicRules), by:
 #   1. Extracting the last CLIP_DURATION seconds from ReplayRecorder on goal.
 #   2. Parking the live sim (ReplayLiveSimHold: the puck sim, goalie AI, and
 #      interpolation on every posed actor) so it doesn't fight the replay.
@@ -30,7 +32,7 @@ extends Node
 # Goalie nodes) via the actor-driven ReplayPlaybackEngine, so there is no
 # headless unit test; the pieces it composes are covered instead
 # (test_goal_replay_rules, test_world_state_codec, test_replay_recorder,
-# test_goal_replay_store).
+# test_highlight_store).
 
 # Seconds of history extracted: the longest play GoalReplayRules keeps
 # (MAX_PRE_TOUCH), room for the scoring touch to sit before the goal, and the
@@ -50,18 +52,22 @@ signal replay_stopped
 # at that instant (clock, score, phase) and the team carrying the puck (-1 loose),
 # so the board and the crowd can play the moment as it was.
 signal replay_frame_changed(game_state: Dictionary, carrier_team: int)
-# A recorded body check the replay re-fires, with the live broadcast's force, so
-# the crowd rises to it as it did live.
-signal body_check_replayed(force: float)
+# A recorded body check the replay re-fires, with the live one's hitter and force,
+# so the crowd takes it as it did live.
+signal body_check_replayed(hitter_team_id: int, force: float)
+# A replayed body into the boards, a check's or his own crash, at its contact.
+signal boards_check_replayed(contact: Vector3, force: float)
 
 var _codec: WorldStateCodec = null
-var _registry: PlayerRegistry = null
+# peer_id → PlayerRecord: PlayerRegistry.all() in a match, the replay viewer's own
+# roster in a recording.
+var _records: Dictionary = {}
 var _puck: Puck = null
 var _goalies: Array[Goalie] = []
 var _goalie_controllers: Array[GoalieController] = []
 
 # The live cinematic mirrors replay mode to clients; a stored goal replayed for
-# one peer's GIF export (GoalClipExporter) stays local.
+# one peer's GIF export (HighlightClipExporter) stays local.
 var use_shared_replay_mode: bool = true
 
 var _frames: Array[PackedByteArray] = []
@@ -69,8 +75,12 @@ var _timestamps: Array[float] = []
 var _scoring_team: int = -1
 var _clip_start_ts: float = 0.0
 var _clip_end_ts: float = 0.0
+# The goal, or the moment of the save or hit.
 var _goal_ts: float = 0.0
 var _slowmo_start_ts: float = 0.0
+var _slowmo_end_ts: float = INF
+# The save or hit airing; null for a goal.
+var _play: Highlight = null
 var _virtual_clock: float = 0.0
 var _stage: Stage = Stage.IDLE
 var _outro_elapsed: float = 0.0
@@ -90,6 +100,7 @@ var _stinger_secondary: Color = Color.WHITE
 # within GoalReplayRules.NET_CAM_CUT_RANGE. The driver owns make_current() for
 # both and restores _saved_prev_camera itself.
 var _hard_cam: SpectatorCamera = null
+var _shot: HighlightShot = null
 var _net_cam: SpectatorCamera = null
 var _saved_prev_camera: Camera3D = null
 var _has_cut_to_net_cam: bool = false
@@ -97,7 +108,11 @@ var _net_cam_position: Vector3 = Vector3.ZERO
 # The replay parked the world and entered replay mode (at full cover); before
 # that, live play is still running under the incoming wipe.
 var _took_over: bool = false
-# Goal-line z of the defending goal; 0 means no goal was supplied and no net cam.
+# Whether replay mode was on already as a local replay took over (the replay
+# viewer lives in it), for its stop to leave as it was.
+var _was_replay_mode: bool = false
+# Goal-line z of the defending goal; 0 means there is none in the play, or none was
+# supplied, and no net cam.
 var _defending_goal_z: float = 0.0
 var _goal_center: Vector3 = Vector3.ZERO
 
@@ -117,7 +132,7 @@ func _ready() -> void:
 
 func start(recorder: ReplayRecorder,
 		codec: WorldStateCodec,
-		registry: PlayerRegistry,
+		records: Dictionary,
 		puck: Puck,
 		goalie_controllers: Array,
 		defending_goal_z: float = 0.0,
@@ -133,15 +148,16 @@ func start(recorder: ReplayRecorder,
 	clip.scoring_team_id = scoring_team
 	clip.stinger_primary = stinger_primary
 	clip.stinger_secondary = stinger_secondary
-	replay_clip(clip, codec, registry, puck, goalie_controllers)
+	replay_clip(clip, codec, records, puck, goalie_controllers)
 
 
 # Plays a clip as the goal cinematic: one start() just extracted, or one
-# GoalReplayStore kept from get_active_clip(). The trim and the slow motion are
-# re-derived from its events, so a stored goal replays exactly as it aired.
+# HighlightStore kept from get_active_clip(). The trim and the slow motion are
+# re-derived from its events, so a stored goal replays exactly as it aired. A clip
+# whose `highlight` is a save or a hit airs whole, with that play's own.
 func replay_clip(clip: Dictionary,
 		codec: WorldStateCodec,
-		registry: PlayerRegistry,
+		records: Dictionary,
 		puck: Puck,
 		goalie_controllers: Array) -> void:
 	if _stage != Stage.IDLE:
@@ -151,11 +167,8 @@ func replay_clip(clip: Dictionary,
 	var timestamps: Array[float] = clip.timestamps
 	if frames.size() < 2:
 		return
-	var defending_goal_z: float = float(clip.get("defending_goal_z", 0.0))
-	_scoring_team = int(clip.get("scoring_team_id", -1))
-
 	_codec = codec
-	_registry = registry
+	_records = records
 	_puck = puck
 	_goalie_controllers = []
 	_goalies = []
@@ -175,30 +188,17 @@ func replay_clip(clip: Dictionary,
 	events.assign(clip.get("events", []))
 	_events = events
 
-	# The clip runs a short tail past the goal frame; the scoring touch is the
-	# scoring team's last contact before it. The trim and the slow motion hang
-	# off those two.
-	_goal_ts = float(clip.get("goal_ts", -1.0))
-	if _goal_ts < _clip_start_ts or _goal_ts > _clip_end_ts:
-		_goal_ts = _clip_end_ts
-	var touch_idx: int = GoalReplayRules.scoring_touch_index(_events, _goal_ts, _scoring_team)
-	var touch_ts: float = float(_events[touch_idx].host_ts) if touch_idx >= 0 else -1.0
-	var touch_pos := Vector3(0.0, 0.0, defending_goal_z)
-	if touch_idx >= 0:
-		var pos: Array = _events[touch_idx].event.pos
-		touch_pos = Vector3(pos[0], pos[1], pos[2])
-	_net_cam_position = GoalReplayRules.net_cam_position(defending_goal_z, touch_pos.x)
-	var anchor_ts: float = touch_ts if touch_ts >= 0.0 else _goal_ts
-	_clip_start_ts = maxf(_clip_start_ts, GoalReplayRules.clip_start_ts(
-			_events, anchor_ts, touch_pos.z, signf(defending_goal_z), _scoring_team))
-	_slowmo_start_ts = GoalReplayRules.slowmo_start_ts(touch_ts, _goal_ts)
+	var play: Highlight = clip.get("highlight") as Highlight
+	if play == null or play.type == Highlight.Type.GOAL:
+		_frame_goal(clip)
+	else:
+		_frame_play(play)
 	_virtual_clock = _clip_start_ts
 	_next_event_idx = 0
 	while _next_event_idx < _events.size() and _events[_next_event_idx].host_ts < _clip_start_ts:
 		_next_event_idx += 1
 
-	_defending_goal_z = defending_goal_z
-	_goal_center = Vector3(0.0, 0.0, defending_goal_z)
+	_goal_center = Vector3(0.0, 0.0, _defending_goal_z)
 	_has_cut_to_net_cam = false
 	_took_over = false
 
@@ -209,25 +209,64 @@ func replay_clip(clip: Dictionary,
 	replay_started.emit()
 
 
+# The clip runs a short tail past the goal frame; the scoring touch is the scoring
+# team's last contact before it. The trim and the slow motion hang off those two.
+func _frame_goal(clip: Dictionary) -> void:
+	_defending_goal_z = float(clip.get("defending_goal_z", 0.0))
+	_scoring_team = int(clip.get("scoring_team_id", -1))
+	_goal_ts = float(clip.get("goal_ts", -1.0))
+	if _goal_ts < _clip_start_ts or _goal_ts > _clip_end_ts:
+		_goal_ts = _clip_end_ts
+	var touch_ts: float = _aim_net_cam(_goal_ts, _scoring_team)
+	_clip_start_ts = maxf(_clip_start_ts, GoalReplayRules.play_start_ts(
+			_events, _goal_ts, _scoring_team, _defending_goal_z))
+	_slowmo_start_ts = GoalReplayRules.slowmo_start_ts(touch_ts, _goal_ts)
+	_slowmo_end_ts = INF
+	_play = null
+
+
+func _frame_play(play: Highlight) -> void:
+	_defending_goal_z = HighlightCinematicRules.net_z(play)
+	_scoring_team = -1
+	_goal_ts = play.ts
+	_aim_net_cam(play.ts, 1 - play.team_id)
+	var slowmo: Array[float] = HighlightCinematicRules.slowmo_span(play)
+	_slowmo_start_ts = slowmo[0]
+	_slowmo_end_ts = slowmo[1]
+	_play = play
+
+
+# Stands the net cam across from the shot: the last touch of `shooting_team` by
+# `ts`, whose stamp it returns, or -1.0 with none.
+func _aim_net_cam(ts: float, shooting_team: int) -> float:
+	var touch: int = GoalReplayRules.scoring_touch_index(_events, ts, shooting_team)
+	var touch_x: float = 0.0
+	if touch >= 0:
+		touch_x = float((_events[touch].event.pos as Array)[0])
+	_net_cam_position = GoalReplayRules.net_cam_position(_defending_goal_z, touch_x)
+	return float(_events[touch].host_ts) if touch >= 0 else -1.0
+
+
 # At full cover: park the live world, enter replay mode and stand up the
 # cameras. Live play ran on under the band until now.
 func _take_over() -> void:
 	taking_over.emit()
 	_took_over = true
-	_sim_hold.grab(_puck, _goalie_controllers, _registry.skaters())
+	_sim_hold.grab(_puck, _goalie_controllers, _skaters())
+	_was_replay_mode = NetworkManager.is_replay_mode()
 	if use_shared_replay_mode:
 		NetworkManager.start_replay_mode(_clip_start_ts)
 	else:
 		NetworkManager.set_replay_mode_local(true, _clip_start_ts)
 	_saved_prev_camera = get_viewport().get_camera_3d()
 
-	# The cameras follow the puck by a local, not through `_puck`: stop() clears
-	# the field a frame before the freed cameras stop asking, and one of them is
-	# still current then when there was no camera to hand back to.
-	var puck: Puck = _puck
 	_hard_cam = SpectatorCamera.new()
 	add_child(_hard_cam)
-	_hard_cam.setup(func() -> Vector3: return puck.global_position)
+	# Not _puck: stop() clears it, and a freed camera still draws out its frame.
+	var puck: Puck = _puck
+	_shot = HighlightShot.new(_records, puck,
+			func() -> Highlight: return _play, func() -> float: return _virtual_clock)
+	_shot.aim(_hard_cam)
 
 	if _defending_goal_z != 0.0:
 		_net_cam = SpectatorCamera.new()
@@ -274,7 +313,7 @@ func stop() -> void:
 	if use_shared_replay_mode:
 		NetworkManager.stop_replay_mode()
 	elif _took_over:
-		NetworkManager.set_replay_mode_local(false)
+		NetworkManager.set_replay_mode_local(_was_replay_mode)
 	if _took_over:
 		_sim_hold.release()
 	_took_over = false
@@ -285,7 +324,7 @@ func stop() -> void:
 	_events = []
 	_next_event_idx = 0
 	_codec = null
-	_registry = null
+	_records = {}
 	_puck = null
 	_goalies = []
 	_goalie_controllers = []
@@ -296,7 +335,7 @@ func is_active() -> bool:
 	return _stage != Stage.IDLE
 
 
-# Snapshot of the clip currently being replayed, for GoalReplayStore to keep a
+# Snapshot of the clip currently being replayed, for HighlightStore to keep a
 # copy that outlives the ~18 s recorder ring. start_ts is the TRIMMED start (the
 # play that scored) so the post-game loop begins where the live cinematic did,
 # not at the raw clip head; the rest is what replay_clip() reads to air it
@@ -344,7 +383,8 @@ func _process(delta: float) -> void:
 
 
 func _advance(delta: float) -> void:
-	var speed: float = GoalReplayRules.playback_speed(_virtual_clock, _slowmo_start_ts)
+	var speed: float = GoalReplayRules.playback_speed(
+			_virtual_clock, _slowmo_start_ts, _slowmo_end_ts)
 	var prev_clock: float = _virtual_clock
 	_virtual_clock += delta * speed
 	if _virtual_clock >= _clip_end_ts:
@@ -367,7 +407,7 @@ func _pose(sim_delta: float) -> void:
 	# skater leg gait — keeps cadence with the on-screen motion during slow-mo.
 	ReplayPlaybackEngine.apply_interpolated_snapshot(
 			_cursor.from_snap(), _cursor.to_snap(), _cursor.alpha(), _cursor.bracket_dt(),
-			sim_delta, _registry.all(), _puck, _goalie_controllers)
+			sim_delta, _records, _puck, _goalie_controllers)
 	_dispatch_due_events()
 	var snap: Dictionary = _cursor.to_snap()
 	if not is_same(snap, _last_fed_snap):
@@ -375,7 +415,7 @@ func _pose(sim_delta: float) -> void:
 		var gs: Variant = snap.get("game_state")
 		if gs is Dictionary:
 			replay_frame_changed.emit(gs,
-					_registry.resolve_team_id_for_peer(int(snap.get("carrier_peer_id", -1))))
+					_team_of(int(snap.get("carrier_peer_id", -1))))
 
 	# One-way cut to the net cam for the finish; it holds through the outro.
 	if not _has_cut_to_net_cam and _net_cam != null \
@@ -393,7 +433,25 @@ func _dispatch_due_events() -> void:
 	while _next_event_idx < _events.size() \
 			and _events[_next_event_idx].host_ts <= _virtual_clock:
 		var event: Dictionary = _events[_next_event_idx].event
-		ReplayEventReplayer.dispatch(event, _registry)
+		ReplayEventReplayer.dispatch(event, _records)
 		if event.get("kind", "") == "body_check":
-			body_check_replayed.emit(float(event.get("speed", 0.0)))
+			body_check_replayed.emit(
+					_team_of(int(event.get("checker_peer_id", -1))),
+					float(event.get("speed", 0.0)))
+		var contact: Vector3 = ReplayEventReplayer.board_contact(event, _records)
+		if contact != BoardCheckRules.NONE:
+			boards_check_replayed.emit(contact, float(event.get("speed", 0.0)))
 		_next_event_idx += 1
+
+
+func _team_of(peer_id: int) -> int:
+	var record: PlayerRecord = _records.get(peer_id)
+	return record.team.team_id if record != null and record.team != null else -1
+
+
+func _skaters() -> Array[Skater]:
+	var found: Array[Skater] = []
+	for record: PlayerRecord in _records.values():
+		if record.skater != null and is_instance_valid(record.skater):
+			found.append(record.skater)
+	return found

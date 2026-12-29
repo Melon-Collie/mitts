@@ -51,8 +51,11 @@ func _init(phase: float = 0.0) -> void:
 
 # Whether this frame's mesh pass is due. `full` skips the throttle (the local
 # player); so does a negative distance (no camera to measure from).
-func due(delta: float, distance_m: float, full: bool) -> bool:
-	_since += delta
+# `delta` is the figures' time (RenderClock), which the span is charged in;
+# `frame_delta` the frame's own where the two differ, which the throttle counts,
+# so a held replay frame still re-poses a far skater a seek has moved.
+func due(delta: float, distance_m: float, full: bool, frame_delta: float = -1.0) -> bool:
+	_since += frame_delta if frame_delta >= 0.0 else delta
 	span += delta
 	var interval: float = 0.0 if full or distance_m < 0.0 else interval_for(detail, distance_m)
 	if _since + _SLACK_S < interval:

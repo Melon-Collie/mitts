@@ -85,6 +85,9 @@ const RELEASE_GRACE_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 2
 const POKE_STRIP_MIN_M_S: float = 3.0
 const POKE_STRIP_MAX_M_S: float = 9.0
 const POKE_CARRIER_VEL_BLEND: float = 0.5
+# Skater.block_body_radius and Puck.block_strip_speed.
+const BLOCK_BODY_RADIUS_M: float = 0.9
+const BLOCK_STRIP_M_S: float = 1.5
 const STRIP_REATTACH_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 2
 const STRIP_CHECKER_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 10
 # A puck too fast to hold comes off the face (Puck.apply_blade_deflect) keeping
@@ -192,6 +195,8 @@ class SimSkater:
 	# whether it is committed to a check or in the stance this tick.
 	var stagger: float = 0.0
 	var knockdown: float = 0.0
+	# The down window is a stumble's, on a knee (Skater.is_stumbling).
+	var stumbling: bool = false
 	var hit_active: bool = false
 	var drive_phase: int = CheckDriveRules.Phase.IDLE
 	var drive_elapsed: float = 0.0
@@ -243,6 +248,10 @@ class SimSkater:
 	var arm: DuelRig.Arm = DuelRig.Arm.new()
 	var blade_reach: float = INF
 	var input_override: Callable = Callable()
+	# True: down in a shot block (SHOT_BLOCKING on the wire). His stick plays no
+	# puck and an opponent's puck carried into his body comes off the stick
+	# (PuckController's block strip). The fixture plants him.
+	var blocking: bool = false
 
 
 var skaters: Array[SimSkater] = []
@@ -325,6 +334,8 @@ const BOARD_RESTITUTION: float = 0.5
 
 # ── Outcome telemetry (scenario assertions read these) ──────────────────────
 var strips: int = 0
+# Pucks carried into a blocker's body (SimSkater.blocking), counted apart.
+var block_strips: int = 0
 # One entry per fired release: { "tick": int, "peer": int, ... } — pass/shot
 # events (the carrier's compete at the moment of firing rides along).
 var releases: Array[Dictionary] = []
@@ -537,6 +548,7 @@ func step() -> void:
 		s.agent.apply_board_play(s.input, snapshot)
 		s.agent.apply_shot_block(s.input, snapshot)
 		s.agent.apply_press(s.input, snapshot)
+		s.agent.apply_board_brake(s.input, snapshot)
 		s.agent.apply_offside_guard(s.input, snapshot)
 		s.input.move_vector = AIBotMechanics.braked_stick(s.input.move_vector, s.input.brake,
 				s.vel, s.input.bot_shuffle)
@@ -601,7 +613,7 @@ func step() -> void:
 			if s.script_path.is_empty():
 				_puppet_step(s)
 			elif s.script_strippable and _down(s):
-				s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.knockdown_friction * DT)
+				s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.down_friction(s.knockdown, s.stumbling) * DT)
 				s.pos += s.vel * DT
 			else:
 				_script_step(s)
@@ -609,7 +621,7 @@ func step() -> void:
 		# The controller's order: the move on last tick's facing, then the hips'
 		# turn, then the blade in the frame the turn left.
 		if _down(s):
-			s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.knockdown_friction * DT)
+			s.vel = s.vel.move_toward(Vector3.ZERO, _match_body.down_friction(s.knockdown, s.stumbling) * DT)
 			s.pos += s.vel * DT
 			s.turn_rate = 0.0
 			s.facing_ang_vel = 0.0
@@ -640,6 +652,18 @@ func step() -> void:
 			if not c2.script_path.is_empty() and not c2.script_strippable:
 				break
 			if s.team_id == c2.team_id or not s.puppet_can_strip:
+				continue
+			if s.blocking:
+				if PuckInteractionRules.check_body_block(prev_puck, puck_pos,
+						Vector2(s.pos.x, s.pos.z),
+						BLOCK_BODY_RADIUS_M + GameRules.PUCK_COLLISION_RADIUS,
+						0.0, INF):
+					block_strips += 1
+					carrier_id = -1
+					puck_vel = PuckInteractionRules.body_block_contact_normal(
+							prev_puck, puck_pos, Vector2(s.pos.x, s.pos.z)) * BLOCK_STRIP_M_S
+					_release_grace[c2.peer_id] = ticks + STRIP_REATTACH_TICKS
+					break
 				continue
 			# Down, or committed to a check, the stick is off the ice
 			# (PuckController's poke gates).
@@ -815,6 +839,7 @@ func _down(s: SimSkater) -> bool:
 	if was_down and s.knockdown <= 0.0:
 		s.stagger = maxf(s.stagger, _match_body.getup_stagger_s)
 	if s.knockdown <= 0.0:
+		s.stumbling = false
 		return false
 	s.hit_active = false
 	s.stance_active = false
@@ -869,8 +894,9 @@ func _latch(s: SimSkater) -> void:
 # SkaterController._apply_press: pressed against the nearest body he touches,
 # his motion along the contact normal is the pair's (PressRules), laid over the
 # move's from the velocity the tick started with, against the partner as he
-# stood at its start, and carried into this tick's step. Not modelled: the
-# squeeze against the boards (BoardWallRules), as the board pins are not.
+# stood at its start, and carried into this tick's step; and the lean's grip on
+# his velocity against the partner's. Not modelled: the squeeze against the
+# boards (BoardWallRules), as the board pins are not.
 func _press(s: SimSkater) -> void:
 	if s.knockdown > 0.0:
 		return
@@ -904,18 +930,38 @@ func _press(s: SimSkater) -> void:
 	var drive_other: float = PressRules.drive(move_cfg, _match_body.thrust, p.start_posture,
 			p.start_brake, false, BodyCheckRules.thrust_mult(p.start_stagger, bc), p.start_facing,
 			WorldStateCodec.quantize_move_intent(p.start_intent), -n, -u)
-	if not PressRules.pressing(drive_self, drive_other):
-		return
-	var hold_self: float = PressRules.hold(move_cfg, posture, s.input.brake, false,
-			BodyCheckRules.grip_mult(s.stagger, bc), s.facing, n, u)
-	var hold_other: float = PressRules.hold(move_cfg, p.start_posture, p.start_brake, false,
-			BodyCheckRules.grip_mult(p.start_stagger, bc), p.start_facing, n, u)
 	var w: float = _match_body.weight
-	var u_new: float = u + DT * PressRules.pair_accel(w, drive_self, hold_self,
-			w, drive_other, hold_other, u, DT)
-	if absf(u_new) > absf(u):
-		u_new = clampf(u_new, -maxf(move_cfg.max_speed, absf(u)), maxf(move_cfg.max_speed, absf(u)))
-	var dv: Vector3 = n3 * (u_new - s.vel.dot(n3))
+	var pressed: bool = PressRules.pressing(drive_self, drive_other)
+	var dv := Vector3.ZERO
+	if pressed:
+		var hold_self: float = PressRules.hold(move_cfg, move_cfg.stop_decel, posture, s.input.brake,
+				false,
+				BodyCheckRules.grip_mult(s.stagger, bc), s.facing, n, u)
+		var hold_other: float = PressRules.hold(move_cfg, move_cfg.stop_decel, p.start_posture,
+				p.start_brake, false,
+				BodyCheckRules.grip_mult(p.start_stagger, bc), p.start_facing, n, u)
+		var u_new: float = u + DT * PressRules.pair_accel(w, drive_self, hold_self,
+				w, drive_other, hold_other, u, DT)
+		if absf(u_new) > absf(u):
+			u_new = clampf(u_new, -maxf(move_cfg.max_speed, absf(u)),
+					maxf(move_cfg.max_speed, absf(u)))
+		dv = n3 * (u_new - s.vel.dot(n3))
+	var lean_self: float = PressRules.drive(move_cfg, _match_body.thrust, posture, s.input.brake,
+			false, BodyCheckRules.thrust_mult(s.stagger, bc), s.facing,
+			WorldStateCodec.quantize_move_intent(intent), n, 0.0)
+	var lean_other: float = PressRules.drive(move_cfg, _match_body.thrust, p.start_posture,
+			p.start_brake, false, BodyCheckRules.thrust_mult(p.start_stagger, bc), p.start_facing,
+			WorldStateCodec.quantize_move_intent(p.start_intent), -n, 0.0)
+	var grip: float = PressRules.grip_force(w, lean_self,
+			posture == SkaterMovementRules.Posture.COMMIT, w, lean_other,
+			p.start_posture == SkaterMovementRules.Posture.COMMIT,
+			s.stagger > 0.0 or p.start_stagger > 0.0)
+	if grip > 0.0:
+		var slide := Vector2(s.vel.x + dv.x - p.start_vel.x, s.vel.z + dv.z - p.start_vel.z)
+		var held: Vector2 = PressRules.grip_on(w, w, slide, n, pressed, grip, DT)
+		dv += Vector3(held.x, 0.0, held.y)
+	if dv == Vector3.ZERO:
+		return
 	s.vel += dv
 	s.pos += dv * DT
 	_hold_on_ice(s)
@@ -1003,10 +1049,14 @@ func _take_hit(s: SimSkater, dv: Vector3, n: Vector3, contact: float, kick: floa
 			_collision.closing_speed, contact, Vector2(n.x, n.z),
 			BoardWallRules.wall_normal(s.pos, _match_body.radius, BoardWallRules.BACKSTOP_MARGIN_M),
 			_match_body.weight, _match_body.weight, kick)
-	var timers: Vector2 = _match_body.absorb(s.stagger, s.knockdown, dv, strength, s.facing,
+	var timers: Vector3 = _match_body.absorb(s.stagger, s.knockdown, dv, strength, s.facing,
 			s.stance_active, SkaterStateMachine.state_off_balance(_shot_state(s)), _delivers(s),
 			s.vel)
 	s.stagger = timers.x
+	# A fresh fall is what this hit made it, and a stumbling man hit flat is
+	# floored (SkaterController._set_knockdown_from_impulse).
+	if timers.y > s.knockdown and (s.knockdown <= 0.0 or (s.stumbling and timers.z == 0.0)):
+		s.stumbling = timers.z > 0.0
 	s.knockdown = timers.y
 
 
@@ -1094,11 +1144,16 @@ func _turn(s: SimSkater) -> void:
 	var lefty: bool = s.agent._is_left_handed
 	var to_mouse := Vector2(s.input.mouse_world_pos.x - s.pos.x,
 			s.input.mouse_world_pos.z - s.pos.z)
+	var hockey_stop: bool = SkaterMovementRules.is_hockey_stop(Vector2(s.vel.x, s.vel.z).length(),
+			s.input.brake, s.input.move_vector.length() > move_cfg.move_deadzone)
 	if (s.input.slap_held or s.swing_at >= ticks) and slap_line != Vector2.ZERO:
 		var stance: Vector2 = SlapperRules.stance_facing(slap_line.normalized(),
 				-1.0 if lefty else 1.0, _caps.slapper_stance_open_rad)
 		var step_rad: float = _caps.slapper_stance_turn_rad_s * DT
 		turned = s.facing.rotated(clampf(s.facing.angle_to(stance), -step_rad, step_rad))
+	elif hockey_stop:
+		s.turn_rate = 0.0
+		return
 	elif to_mouse.length() > move_cfg.move_deadzone:
 		var carrying: bool = carrier_id == s.peer_id
 		var cursor_dir: Vector2 = to_mouse.normalized()
@@ -1485,6 +1540,8 @@ func skater_facing(peer_id: int) -> Vector2:
 # what the harness plays of it.
 func _shot_state(s: SimSkater) -> int:
 	var carrying: bool = carrier_id == s.peer_id
+	if s.blocking:
+		return SkaterStateMachine.State.SHOT_BLOCKING
 	if s.wrister_active:
 		return SkaterStateMachine.State.WRISTER_AIM
 	if s.input.slap_held:
@@ -1530,6 +1587,7 @@ func _build_snapshot() -> WorldSnapshot:
 		st.check_drive_elapsed = s.drive_elapsed
 		st.stagger_timer = s.stagger
 		st.knockdown_timer = s.knockdown
+		st.stumbling = s.stumbling
 		st.stick_check_phase = s.check_phase
 		st.stick_check_elapsed = s.check_elapsed
 		st.stick_tied = s.tied_with != -1

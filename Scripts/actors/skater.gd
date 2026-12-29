@@ -331,6 +331,9 @@ var forearm_twist_max_deg: float = 80.0
 # Natural frequency of the lean's spring: a held lean arrives in ~1 s, and
 # side-to-side steering shows as a few degrees. Eased softly into the cap.
 var balance_omega: float = 4.0
+# The spring's rate while he brakes into a stop: a stop is thrown, the weight
+# set back against it ahead of the edges, where a turn's lean is fallen into.
+var balance_stop_omega: float = 6.5
 var balance_lean_cap_deg: float = 20.0
 # Share of the lean the trunk keeps, the rest taken back above the hips: the
 # legs carry the edge angle and the shoulders stay nearer the stick.
@@ -497,6 +500,10 @@ var stick_knob_mesh: MeshInstance3D = null
 
 signal body_checked_player(victim: Skater, impact_force: float, hit_direction: Vector3)
 signal body_check_impulse_applied(impulse: Vector3)
+# Fired on a remote body a client's own skater has just resolved a contact
+# against: the push-out (m) and velocity step (m/s, world space) the host gives
+# him for it, which this machine does not apply.
+signal contact_predicted(sep: Vector3, dvel: Vector3)
 # Fired on each body of a contact, where this machine owns it, with the Δv
 # (m/s, world space) it just absorbed — its magnitude and direction for the
 # knockdown, its direction for the recoil lean — and how hard it landed for the
@@ -507,6 +514,12 @@ signal body_check_impulse_applied(impulse: Vector3)
 # is the other body's Δv for its reconcile buffer. See
 # SkaterController._on_body_check_received.
 signal body_check_received(impulse: Vector3, stagger_strength: float)
+# Fired at the end of a live tick on which the rink clamp stopped him going into
+# the boards faster than he braces for (BoardWallRules.is_slam): `into_speed`
+# (m/s) square into them, `wall_out` their outward normal (XZ), `travel` his
+# velocity before the wall stopped it. Never from a reconcile replay, which
+# clamps through clamp_body_to_rink alone.
+signal boards_slammed(into_speed: float, wall_out: Vector2, travel: Vector3)
 # Fired at the END of _physics_process, AFTER integration + collision resolution
 # + the containment clamps have settled this tick's position and velocity. The
 # local player's controller uses it to capture its reconcile prediction snapshot
@@ -556,11 +569,12 @@ var current_shot_state: int = 0:
 var move_intent: Vector2 = Vector2.ZERO
 var brake_intent: bool = false
 # What a press partner reads of this body that its controller owns: the
-# movement config and base thrust of its build (published when the config is
-# built), and its stance and stagger, mirrored every tick by whichever controller
+# movement config, base thrust and press hold of its build (published when the
+# config is built), and its stance and stagger, mirrored every tick by whichever controller
 # simulates it or decodes it (PressRules).
 var press_cfg: SkaterMovementRules.MovementConfig = null
 var press_thrust: float = 0.0
+var press_hold_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 var in_stance: bool = false
 var stagger_left: float = 0.0
 # The same body as it stood at the end of its last physics tick, which is what a
@@ -569,6 +583,7 @@ var stagger_left: float = 0.0
 # instant the host's snapshot of that tick carries.
 var latched_facing: Vector2 = Vector2(0.0, -1.0)
 var latched_intent: Vector2 = Vector2.ZERO
+var latched_velocity: Vector3 = Vector3.ZERO
 var latched_braking: bool = false
 var latched_stance: bool = false
 var latched_committed: bool = false
@@ -713,6 +728,12 @@ func set_goalie_boxes_provider(provider: Callable) -> void:
 # tick. LocalController reads it to suppress reconcile jitter there. Reset at the
 # start of each _physics_process integration.
 var _touched_boundary: bool = false
+# The fastest the rink clamp stopped him going into the boards this tick (m/s),
+# the boards' outward normal there and his velocity before it did. Reset with
+# _touched_boundary.
+var _board_into_speed: float = 0.0
+var _board_out: Vector2 = Vector2.ZERO
+var _board_travel: Vector3 = Vector3.ZERO
 
 
 func is_touching_boundary() -> bool:
@@ -791,6 +812,10 @@ var dive_layout: Vector2 = Vector2(0.0, -1.0)
 # (SkaterController._wants_deflect) and read host-side by PuckController's
 # loose-puck gate. Recomputed from replayed inputs, so never replicated.
 var deflect_intent: bool = false
+# Hit intent: holding the shoot button WITHOUT the puck. The blade strikes a
+# loose puck it meets instead of catching it (Puck.apply_blade_hit). Set and
+# read as deflect_intent is, and never replicated for the same reason.
+var hit_intent: bool = false
 # Share of blade_lift_height a deflect's press read the puck at (DeflectReachRules).
 var deflect_lift_share: float = 0.0
 # Eased toward the lift share; drives SkaterIKCoordinator.blade_y_local's lift.
@@ -820,6 +845,21 @@ var commit_grip_choke_m: float = 0.0
 # folded this far, which is not an address, it is a man being pulled over by his
 # own stick.
 var faceoff_choke_m: float = 0.0
+# The most a blade drawn in close slides the top hand down the shaft, and what
+# sizes that choke (TopHandIK.close_choke): the stick, and the hand's resting
+# height in UpperBody's frame. SkaterController.apply_attributes.
+var close_choke_max_m: float = 0.0
+var close_choke_stick_m: float = 0.0
+var close_choke_rest_y: float = 0.0
+# The blade's height on the ice (m, world), and how far off it (m) the close
+# choke fades out over.
+var close_choke_blade_height: float = 0.0
+const _CLOSE_CHOKE_LIFT_M := Vector2(0.1, 0.3)
+# How much of that choke is on (0..1): off while something other than the reach
+# solve poses the stick, eased so a change of owner does not jump the hand.
+var _close_choke_share: float = 1.0
+const _CLOSE_CHOKE_EASE_S: float = 0.15
+var _close_choke_m: float = 0.0
 var _faceoff_address: float = 0.0
 # Counts down while an opponent's stick-lift has forcibly popped this skater's
 # blade up. Set host-side by the stick-lift claim path; decremented every tick.
@@ -847,6 +887,11 @@ var is_braced: bool = false
 var shot_charge: float = 0.0
 var slapper_aim_dir: Vector3 = Vector3.ZERO
 var blade_world_velocity: Vector3 = Vector3.ZERO
+# The blade's horizontal world velocity over the last SWING_SMOOTH_S or so: the
+# swing a hit strikes with. One tick's blade_world_velocity is the cursor's
+# noise; a swing is what the blade has been doing.
+var swing_velocity: Vector3 = Vector3.ZERO
+const SWING_SMOOTH_S: float = 0.05
 var _prev_blade_world_pos: Vector3 = Vector3.ZERO
 # Last known-finite body position, cached each tick before the integration step so
 # the non-finite guard (_sanitize_physics_state) can restore a sane position if
@@ -1080,7 +1125,8 @@ func _ready() -> void:
 	_connected.setup(self)
 	_connected.build(body, _paint.material,
 			gear_style.jersey_tuck if gear_style != null else GearModelRegistry.TUCK_NONE,
-			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_TUCKED)
+			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_STANDARD,
+			is_left_handed)
 	_shadow.build(body, stick_mesh, blade.get_node_or_null("MeshInstance3D") as MeshInstance3D)
 
 	_uniform = SkaterUniformCoordinator.new()
@@ -1097,7 +1143,8 @@ func _ready() -> void:
 	add_child(vfx)
 
 
-func _process(delta: float) -> void:
+func _process(frame_delta: float) -> void:
+	var delta: float = frame_delta * RenderClock.rate
 	_frame_dt = delta
 	# Cosmetic mesh pass at render rate. The stick and arm meshes are pure
 	# write-only functions of the marker positions (top_hand, blade, shoulder,
@@ -1121,13 +1168,15 @@ func _process(delta: float) -> void:
 		# due; any other frame is off camera to the rig, which still runs the
 		# gait for the part of it that is not mesh.
 		var seen: bool = SkaterCameraCull.sees(self)
-		_on_camera = seen and _anim_lod.due(delta, SkaterCameraCull.distance(self), is_local_skater)
+		_on_camera = seen and _anim_lod.due(delta, SkaterCameraCull.distance(self),
+				is_local_skater, frame_delta)
 		if render_pose_update.is_valid():
 			render_pose_update.call(delta)
 		# Neither the spine, the trunk texture nor the blade's elevation moves a
 		# marker; each flags its own move until the next rebuild, off camera too.
 		if _on_camera:
 			_spine.update()
+		_connected.pose_front()
 		_arms.update_hem(delta, _on_camera)
 		if _on_camera and (_rig_pose_changed() or _spine.take_moved() or _arms.take_retextured() \
 				or _arms.take_steering() or _blade_tilt_dirty or flexed):
@@ -1183,6 +1232,9 @@ func _physics_process(delta: float) -> void:
 	var blade_world_pos: Vector3 = upper_body.to_global(blade.position)
 	blade_world_velocity = (blade_world_pos - _prev_blade_world_pos) / delta
 	_prev_blade_world_pos = blade_world_pos
+	swing_velocity = swing_velocity.lerp(
+			Vector3(blade_world_velocity.x, 0.0, blade_world_velocity.z),
+			1.0 - exp(-delta / SWING_SMOOTH_S))
 	if _draw.is_tracking():
 		_draw.update(delta, blade_world_velocity)
 	if tick_pose_update.is_valid():
@@ -1213,9 +1265,14 @@ func _physics_process(delta: float) -> void:
 	clamp_body_to_rink()
 	clamp_body_to_net()
 	clamp_body_to_goalies()
-	_update_blade_elevation(delta)
-	step_tick_state(delta)
-	_update_carry_contact(delta)
+	if BoardWallRules.is_slam(_board_into_speed):
+		boards_slammed.emit(_board_into_speed, _board_out, _board_travel)
+	if _posed_by_replay():
+		_step_check_timers(delta)
+	else:
+		_update_blade_elevation(delta)
+		step_tick_state(delta)
+		_update_carry_contact(delta)
 	_latch_press_read()
 	# Position + velocity are now fully settled for this tick (integration,
 	# body-check resolution, and the containment clamps above have all run).
@@ -1231,6 +1288,7 @@ func _physics_process(delta: float) -> void:
 func _latch_press_read() -> void:
 	latched_facing = get_facing()
 	latched_intent = move_intent
+	latched_velocity = velocity
 	latched_braking = brake_intent
 	latched_stance = in_stance
 	latched_committed = hit_committed
@@ -1324,8 +1382,8 @@ func _resolve_player_collisions() -> void:
 		# skater.
 		if (is_host_machine or is_local_skater) and self_delta.length_squared() > 0.0001:
 			body_check_received.emit(self_delta,
-					_backstopped(self, other, self_delta, -n, transfer,
-							_collision_result.kick_on_a))
+					backstopped(self, other, self_delta, -n, transfer,
+							_collision_result.kick_on_a, _collision_result.closing_speed))
 		if is_host_machine or other.is_local_skater:
 			other.global_position += _collision_result.sep_b
 			var other_vel_before: Vector3 = other.velocity
@@ -1334,8 +1392,10 @@ func _resolve_player_collisions() -> void:
 			if other_delta.length_squared() > 0.0001:
 				other.body_check_impulse_applied.emit(other_delta)
 				other.body_check_received.emit(other_delta,
-						_backstopped(other, self, other_delta, n, transfer,
-								_collision_result.kick_on_b))
+						backstopped(other, self, other_delta, n, transfer,
+								_collision_result.kick_on_b, _collision_result.closing_speed))
+		elif is_local_skater:
+			other.contact_predicted.emit(_collision_result.sep_b, _collision_result.dvel_b)
 		# Credit / claim / strip — only on a real (closing) hit, NOT gated by
 		# authority (it must fire on the checker's own machine and the host for
 		# lag-comp validation, Lever A). It is the CHECKER's: the committed body
@@ -1383,12 +1443,12 @@ func drive_kick_on(other: Skater) -> float:
 # the boards are behind him (BoardWallRules) — `from` is the body that drove him,
 # along `n` (unit, toward the victim), `drive_kick` what his leg drive added.
 # The knockback itself is untouched.
-func _backstopped(victim: Skater, from: Skater, delta_v: Vector3, n: Vector3,
-		transfer: float, drive_kick: float) -> float:
+static func backstopped(victim: Skater, from: Skater, delta_v: Vector3, n: Vector3,
+		transfer: float, drive_kick: float, closing_speed: float) -> float:
 	var wall_out: Vector2 = BoardWallRules.wall_normal(victim.global_position,
 			victim.collision_radius(), BoardWallRules.BACKSTOP_MARGIN_M)
 	return BoardWallRules.backstop_hit_strength(delta_v.length(),
-			_collision_result.closing_speed, transfer, Vector2(n.x, n.z), wall_out,
+			closing_speed, transfer, Vector2(n.x, n.z), wall_out,
 			from.weight, victim.weight, drive_kick)
 
 
@@ -1400,6 +1460,7 @@ func _backstopped(victim: Skater, from: Skater, delta_v: Vector3, n: Vector3,
 # integration step and re-used by LocalController's reconcile replay so both paths
 # agree.
 func clamp_body_to_rink() -> void:
+	_board_into_speed = 0.0
 	# Inset the boundary by the body's reach so its EDGE stops at the boards —
 	# otherwise the center reaches the surface and the body clips in by its radius
 	# (worse for bigger players).
@@ -1412,6 +1473,9 @@ func clamp_body_to_rink() -> void:
 	var vel_xz := Vector2(velocity.x, velocity.z)
 	var into_boards: float = vel_xz.dot(inward)
 	if into_boards < 0.0:
+		_board_into_speed = -into_boards
+		_board_out = -inward
+		_board_travel = velocity
 		# Velocity points outward into the boards — strip that component, keep the
 		# tangential slide.
 		vel_xz -= into_boards * inward
@@ -1420,6 +1484,16 @@ func clamp_body_to_rink() -> void:
 	global_position.x = clamped.x
 	global_position.z = clamped.y
 	_touched_boundary = true
+
+
+# The speed (m/s) the last clamp_body_to_rink stopped against the boards, and
+# the way out through them.
+func board_into_speed() -> float:
+	return _board_into_speed
+
+
+func board_out() -> Vector2:
+	return _board_out
 
 
 # How far (m) from his centre the boards hold his body off: his disc upright,
@@ -1931,8 +2005,7 @@ func set_gear_style(config: GearStyleConfig) -> void:
 		return
 	gear_style = config
 	_arms.apply_gear_meshes()
-	_connected.set_tuck(config.jersey_tuck)
-	_connected.set_tongue(config.skate_tongue)
+	_connected.set_gear(config.jersey_tuck, config.skate_tongue)
 	if _uniform != null:
 		_uniform.refresh_gear_style()
 
@@ -2056,6 +2129,8 @@ func _update_commit_stance(delta: float) -> void:
 				Vector2(body.x.x, body.x.z),
 				-1.0 if is_left_handed else 1.0)
 	_check_lead = move_toward(_check_lead, lead, _CHECK_LEAD_SPEED * delta)
+	_close_choke_share = move_toward(_close_choke_share,
+			1.0 if _tracks_its_stick() else 0.0, delta / _CLOSE_CHOKE_EASE_S)
 
 
 # Eased 0→1 commit-stance stick-raise factor consumed by
@@ -2068,8 +2143,8 @@ func get_check_lead() -> float:
 	return _check_lead
 
 
-# How far down the shaft the top hand has slid, in metres — a real choke-up, and
-# zero outside a check commit.
+# How far down the shaft the top hand has slid, in metres — a real choke-up:
+# a check commit's, the centre's address, and a tracked blade drawn in close.
 #
 # The commit stance poses the hand and derives the blade one stick along the
 # loaded bearing (SkaterIKCoordinator._commit_hand_pose), so this is what decides
@@ -2078,7 +2153,56 @@ func get_check_lead() -> float:
 # rigid — SkaterStickRig gives back out of the butt whatever the grip takes.
 func grip_choke() -> float:
 	return _commit_lift_blend * commit_grip_choke_m \
-			+ _faceoff_address * faceoff_choke_m
+			+ _faceoff_address * faceoff_choke_m + _close_choke_m
+
+
+# The choke of a tracked stick whose blade is inside the stick's span of its
+# shoulder (TopHandIK.close_choke), read off the Blade marker as the last tick
+# left it, so it is the same on every peer. `lone_hand` is how much of the
+# stick is the top hand's alone to track with (1 less the carrier's grip, and
+# less a celebration's raised stick): a carrier's hold places its own hand.
+# The commit and the address pose their own hands and take none, and it is
+# the choke of a blade on the ice: a raised stick is held by its end. Stepped once a tick before the stick is placed
+# (the blade pass; a remote's wire pose), so the stick the tick solves and the
+# shaft drawn from it are one length.
+func close_choke() -> float:
+	return _close_choke_m
+
+
+func step_close_choke(lone_hand: float) -> void:
+	_close_choke_m = lone_hand * _close_choke_now()
+
+
+func _close_choke_now() -> float:
+	var share: float = _close_choke_share * (1.0 - _commit_lift_blend) * (1.0 - _faceoff_address)
+	if share <= 0.0 or close_choke_max_m <= 0.0:
+		return 0.0
+	var lift: float = blade.global_position.y - close_choke_blade_height
+	share *= 1.0 - smoothstep(_CLOSE_CHOKE_LIFT_M.x, _CLOSE_CHOKE_LIFT_M.y, lift)
+	if share <= 0.0:
+		return 0.0
+	var at: Vector3 = blade.position
+	var from: Vector3 = shoulder.position
+	# The hand's drop to the blade on the ice: a blade hopping over a carried
+	# puck is no nearer the hand across it, and a choke that read the hop
+	# would pump the grip with every stroke.
+	return share * TopHandIK.close_choke(
+			Vector2(at.x - from.x, at.z - from.z).length(),
+			close_choke_rest_y - (at.y - maxf(lift, 0.0)),
+			close_choke_stick_m, close_choke_max_m)
+
+
+# The reach solve places the hand and blade: skating or aiming a wrister,
+# gloves on. A shot's swing, the block and a fighter's fists pose their own.
+func _tracks_its_stick() -> bool:
+	if fight_role != FightRules.Role.NONE:
+		return false
+	match current_shot_state:
+		SkaterStateMachine.State.SKATING_WITHOUT_PUCK, \
+				SkaterStateMachine.State.SKATING_WITH_PUCK, \
+				SkaterStateMachine.State.WRISTER_AIM:
+			return true
+	return false
 
 
 # Forcibly pop this skater's blade up for `duration` seconds (opponent stick
@@ -2090,10 +2214,39 @@ func grip_choke() -> float:
 # the twist follows it). LocalController's reconcile replay steps it too, from
 # the values its prediction history recorded at the ack (adopt_tick_state).
 func step_tick_state(delta: float) -> void:
-	_forced_lift_timer = maxf(_forced_lift_timer - delta, 0.0)
-	_stick_check_cooldown = maxf(_stick_check_cooldown - delta, 0.0)
+	_step_check_timers(delta)
 	_update_blade_lift(delta)
 	_update_commit_stance(delta)
+
+
+func _step_check_timers(delta: float) -> void:
+	_forced_lift_timer = maxf(_forced_lift_timer - delta, 0.0)
+	_stick_check_cooldown = maxf(_stick_check_cooldown - delta, 0.0)
+
+
+# The process frame a replay last stepped the drawn eases on (step_posed_state).
+var _replay_stepped_frame: int = -2
+
+
+# The eases this tick draws from the replicated pose (the blade's scoop and
+# lift, the commit stance, the carry's contact: which face pushes the puck, the
+# hop over it, the cup), stepped by a replay as it poses the skater, by the
+# clip's own time: `delta` is slowed with a slow motion and 0 on a held frame.
+# The physics tick leaves them alone on any frame a replay stepped them.
+func step_posed_state(delta: float) -> void:
+	_replay_stepped_frame = Engine.get_process_frames()
+	if delta <= 0.0:
+		# The next frame may be a seek's: its pin is not this one's moved on.
+		_pin_prev_valid = false
+		return
+	_update_blade_elevation(delta)
+	_update_blade_lift(delta)
+	_update_commit_stance(delta)
+	_update_carry_contact(delta)
+
+
+func _posed_by_replay() -> bool:
+	return Engine.get_process_frames() - _replay_stepped_frame <= 1
 
 
 func forced_lift_remaining() -> float:
@@ -2266,6 +2419,12 @@ func set_skating_crouch_drop(drop: float, frame_drop: float = 0.0, plant: float 
 # the contact seat (SkaterSpineRig).
 func body_drop_below_frame() -> float:
 	return _skating_crouch_drop - _frame_drop
+
+
+# How far the hips are committed to a hockey stop, 0..1: the shoulders turn on
+# them past the spine's usual limit rather than bring them round
+# (SkaterSpineRig.STOP_TWIST_LIMIT).
+var hip_commit: float = 0.0
 
 
 func ground_plant() -> float:
@@ -2888,8 +3047,17 @@ func get_carry_target_raw() -> Vector3:
 	return _carry_target_raw()
 
 
+# Where the corrected pin lay off the body (world axes) on the tick the net
+# resolved it. The carry's seat on the blade moves after that, in this tick's
+# own _update_carry_contact, and a correction laid on a pin that has since
+# moved puts the puck in the twine.
+var carry_pin_from_body: Vector3 = Vector3.ZERO
+
+
 func get_carry_target_global() -> Vector3:
-	return _carry_target_raw() + carry_pin_correction
+	if carry_pin_correction != Vector3.ZERO:
+		return global_position + carry_pin_from_body
+	return _carry_target_raw()
 
 
 # Where the puck pins while carrying: contact − face_normal × forehand_factor ×
@@ -2960,6 +3128,10 @@ func set_draw_input_time(host_time: float) -> void:
 	_draw.set_input_time(host_time)
 
 
+func ignore_draw_swipe_this_tick() -> void:
+	_draw.ignore_tick()
+
+
 func mark_draw_drop(host_time: float) -> void:
 	_draw.mark_drop(host_time)
 
@@ -3008,6 +3180,7 @@ func reseed_blade_history() -> void:
 	_prev_blade_contact = get_blade_contact_global()
 	_prev_blade_world_pos = upper_body.to_global(blade.position)
 	blade_world_velocity = Vector3.ZERO
+	swing_velocity = Vector3.ZERO
 	_pin_prev_valid = false
 
 
@@ -3376,8 +3549,12 @@ func update_bottom_arm_mesh(delta: float = -1.0) -> void:
 	_arms.update_bottom_arm(delta)
 
 
-func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
-	_arms.set_trunk_texture(pitch_add, roll_add)
+func collar() -> Vector3:
+	return _arms.collar()
+
+
+func set_trunk_texture(pitch_add: float, roll_add: float, yaw_add: float = 0.0) -> void:
+	_arms.set_trunk_texture(pitch_add, roll_add, yaw_add)
 
 
 # An upper surface's paint record, to read.

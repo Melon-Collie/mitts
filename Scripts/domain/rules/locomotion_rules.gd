@@ -97,11 +97,16 @@ static func classify(velocity: Vector2, intent: Vector2, brake: bool, stance: bo
 	var along: float = cos(turn)
 	var across_t: float = sin(turn)
 	out.side = signf(across_t) if across_t != 0.0 else 1.0
-	# Travel behind the facing is backward skating; a backward turn stays in the
-	# C-cuts, which is how it is skated.
+	# Travel behind the facing is backward skating: C-cuts, and driven through a
+	# turn, crossovers. A turn he coasts round stays in the C-cuts.
 	if travel.dot(facing) < 0.0:
 		out.skid = maxf(-along, 0.0) ** 2
 		out.backward = 1.0 - out.skid
+		if turning != 0.0:
+			out.side = signf(turning)
+		out.crossover = out.backward * clampf(absf(turning), 0.0, 1.0) \
+				* smoothstep(0.0, 1.0, maxf(along, 0.0) * minf(intent.length(), 1.0) / DRIVE_FULL)
+		out.backward -= out.crossover
 		return
 	var stick: float = minf(intent.length(), 1.0)
 	out.skid = maxf(-along, 0.0) * stick

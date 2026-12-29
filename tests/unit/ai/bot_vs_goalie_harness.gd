@@ -23,9 +23,9 @@ extends RefCounted
 # This joins them. The bot picks the shot; the real keeper tries to stop it.
 #
 # ── WHAT IS REAL ────────────────────────────────────────────────────────────
-#   * the bot's decision to shoot, and WHICH shot — the carrier's
-#     `shot_aim_point` / `shot_loft_level` / release speed, read off the live
-#     carrier role at the moment it fires
+#   * the bot's decision to shoot, and WHICH shot — the aim, loft and hands'
+#     error the agent has latched, and the carrier's release speed, read at the
+#     moment it fires
 #   * its steering and pace into the release (duel_harness movement)
 #   * the goalie: the real keeper (KeeperController) on the real Goalie.tscn, ticked once per
 #     frame against the bot's actual puck position, so his depth, tracking,
@@ -38,6 +38,9 @@ extends RefCounted
 #     through GoalieSaveRules, with the rebound marched afterwards
 #
 # ── APPROXIMATION SCOPE, and it matters ─────────────────────────────────────
+#   * `carrier_peer` seeds the hands' draws (the release hold and the aim
+#     error). An instrument that averages over shots varies it from shot to
+#     shot, or every one of them draws the same hold and the same error.
 #   * ONE shot per run. The bot rushes, fires, the puck resolves, done. Nothing
 #     here models the next possession.
 #   * The release is RECONSTRUCTED, not executed: the shot's launch velocity is
@@ -154,6 +157,8 @@ func run_rush(start: Vector3, vel: Vector3, profile: BotSkillProfile,
 	var l_intent: int = -1
 	var l_aim: Vector3 = Vector3.INF
 	var l_loft: int = -1
+	# The hands' error on this release (BotSkillProfile.shot_aim_error_rad).
+	var l_err: float = 0.0
 	var l_speed: float = 0.0
 	var l_pos: Vector3 = start
 	var l_stance: int = -1
@@ -196,8 +201,11 @@ func run_rush(start: Vector3, vel: Vector3, profile: BotSkillProfile,
 			var c0: Object = s0.agent._carrier if s0 != null and s0.agent != null else null
 			if duel.carrier_id == carrier_peer and c0 != null:
 				l_intent = c0.intended_action
-				l_aim = c0.shot_aim_point
-				l_loft = c0.shot_loft_level
+				# The latched shot is what fires; the carrier's own pick moves on
+				# under it with every re-eval.
+				l_aim = _latched_aim(s0.agent, c0)
+				l_loft = s0.agent._shot_loft_level
+				l_err = s0.agent._committed_aim_error_rad
 				l_speed = _committed_pace(s0.agent, c0)
 				l_pos = s0.pos
 				l_stance = _ctrl.stance()
@@ -248,11 +256,11 @@ func run_rush(start: Vector3, vel: Vector3, profile: BotSkillProfile,
 		# off the true shot, then march it against his posed collision.
 		var o: int
 		if track_rebound:
-			o = _h.fire_tracking_rebound(l_blade, l_aim, l_loft, l_speed, 0.0)
+			o = _h.fire_tracking_rebound(l_blade, l_aim, l_loft, l_speed, l_err)
 			rec["rebound_goal"] = _h.rebound_goal
 			rec["rebound_held"] = _h.rebound_held or _h.rebound_caught
 		else:
-			o = _h.fire_release_at(l_blade, l_aim, l_loft, l_speed, 0.0)
+			o = _h.fire_release_at(l_blade, l_aim, l_loft, l_speed, l_err)
 		rec["outcome"] = o
 		rec["part"] = _h.last_part
 		return rec
@@ -271,15 +279,21 @@ func _publish_windup(duel: RefCounted) -> void:
 	var car: Object = sk.agent._carrier
 	var holding: bool = sk.input.shoot_held or sk.input.slap_held
 	if not holding or car == null or sk.agent.debug_last_decision != "SHOOT" \
-			or car.shot_aim_point == Vector3.INF:
+			or not _latched_aim(sk.agent, car).is_finite():
 		_shooter.current_shot_state = SkaterStateMachine.State.SKATING_WITH_PUCK
 		_shooter.predicted_shot_velocity = Vector3.ZERO
 		return
 	_shooter.current_shot_state = SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
 			if sk.input.slap_held else SkaterStateMachine.State.WRISTER_AIM
 	_shooter.predicted_shot_velocity = _h.shot_velocity_at(
-			sk.blade, car.shot_aim_point, car.shot_loft_level,
+			sk.blade, _latched_aim(sk.agent, car), sk.agent._shot_loft_level,
 			_committed_pace(sk.agent, car), 0.0)
+
+
+# Where the shot the agent has latched is aimed; the carrier's pick before then.
+func _latched_aim(agent: Object, car: Object) -> Vector3:
+	return agent._shot_aim_locked if agent._shot_aim_locked.is_finite() \
+			else car.shot_aim_point
 
 
 # The pace the winning shot leaves at: the shooter's wrister top end times the

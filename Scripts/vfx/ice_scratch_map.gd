@@ -40,7 +40,7 @@ var _viewport: SubViewport
 var _painter: Node2D
 # Eraser canvas item, drawn after the painter with a multiply blend: a black
 # stroke drives the accumulated framebuffer's RGB to zero, and the ice shader
-# reads only scratch_tex.r — so the resurfacer's squeegee genuinely cleans.
+# reads only scratch_tex.r — so the resurfacer's towel genuinely cleans.
 var _eraser: Node2D
 # Pending line segments flattened as [from0, to0, from1, to1, ...], with one
 # alpha per segment alongside.
@@ -107,7 +107,7 @@ func clear() -> void:
 
 
 # Queue an eraser stroke (world-space endpoints, width in meters) — the
-# resurfacer's squeegee. Dropped while the map is disabled: the viewport
+# resurfacer's towel. Dropped while the map is disabled: the viewport
 # isn't repainting, so pendings would only pile up.
 func queue_wipe_segment(from_world: Vector3, to_world: Vector3, width_m: float) -> void:
 	if _viewport == null \
@@ -274,7 +274,7 @@ func _on_painter_draw() -> void:
 
 # Multiply-blend black: RGB × 0 = clean ice. Hard-edged (no AA) — a fresh
 # resurfacer lane has a crisp boundary anyway — with round end caps so
-# successive segments join seamlessly through the U-turn.
+# successive segments join seamlessly round a turn.
 func _on_eraser_draw() -> void:
 	const BLACK := Color(0.0, 0.0, 0.0, 1.0)
 	var i: int = 0

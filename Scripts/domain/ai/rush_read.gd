@@ -77,6 +77,8 @@ var rush_eta_s: float = INF
 var attackers: Array[int] = []
 # Velocity-led positions, index-aligned with `attackers`.
 var attacker_leads: Array[Vector3] = []
+# Each one's time to our net, index-aligned with `attackers`.
+var attacker_eta_s: Array[float] = []
 
 var recovery_by_peer: Dictionary[int, int] = {}
 # Fill-time working state, never published: where the rush comes FROM (the
@@ -96,6 +98,11 @@ var numbers: int = Numbers.EVEN_OR_UP
 # Our bodies counted back against `attackers`: the ones not BEATEN, plus, with the
 # rush in our zone, beaten ones goal-side of a man (_goal_side_of_a_man).
 var back_count: int = 0
+# The attackers who are going: the carrier, a man ahead of the puck, and a man
+# behind it skating at our net. `attackers` also holds every man who could
+# arrive in time, which is the count to defend against and not the count they
+# have (is_outnumbered).
+var going_count: int = 0
 # ETA of the nearest tracking peer onto the carrier's hip: a backchecker within
 # ~1-2 s lets the D tighten the gap and stand up (docs/5v5-ai-plan.md). INF = no
 # backpressure, the conservative default.
@@ -143,7 +150,8 @@ func fill(snapshot: WorldSnapshot, team_id: int, own_goal_z: float,
 	# about defending a live rush — recovery, numbers, backpressure, coverage —
 	# does not apply and is left at its inert default.
 	var we_carry: bool = pid_carrier != -1 \
-			and team_id_by_peer.get(pid_carrier, -1) == team_id
+			and team_id_by_peer.get(pid_carrier, -1) == team_id \
+			and snapshot.skater_states.has(pid_carrier)
 	# A pass in flight is still ours: AIPossessionState's sticky rule
 	# (`possession_team`, its carrier team), a fast loose puck outside our zone
 	# keeping the last carrier's team. Read as a loose puck, our own feed to the
@@ -229,6 +237,8 @@ func _fill_attackers(snapshot: WorldSnapshot, team_id: int,
 		if pid == carrier_peer:
 			attackers.append(pid)
 			attacker_leads.append(_lead(s.position, s.velocity))
+			attacker_eta_s.append(rush_eta_s)
+			going_count += 1
 			continue
 		var caps: AISkaterCaps = caps_by_peer.get(pid)
 		var accel: float = caps.max_accel if caps != null \
@@ -239,6 +249,12 @@ func _fill_attackers(snapshot: WorldSnapshot, team_id: int,
 		if t <= bar:
 			attackers.append(pid)
 			attacker_leads.append(_lead(s.position, s.velocity))
+			attacker_eta_s.append(t)
+			var ahead_m: float = (s.position.x - _rush_origin.x) * threat_axis.x \
+					+ (s.position.z - _rush_origin.z) * threat_axis.z
+			var coming_m_s: float = s.velocity.x * threat_axis.x + s.velocity.z * threat_axis.z
+			if ahead_m > 0.0 or coming_m_s > REGROUP_CLOSING_M_S:
+				going_count += 1
 
 
 # ── Recovery classification ──────────────────────────────────────────────────
@@ -446,6 +462,13 @@ func _lead(pos: Vector3, vel: Vector3) -> Vector3:
 	return Vector3(pos.x + dx, 0.0, pos.z + dz)
 
 
+# Whether the attack has more men going than we have back: the numbers its own
+# side plays a break on. A man of theirs standing behind the puck could join,
+# and is defended as if he will, but he is not in a break until he goes.
+func is_outnumbered() -> bool:
+	return is_live and numbers != Numbers.EVEN_OR_UP and going_count > back_count
+
+
 # The man down on a rush who is its only defender back, goal-side of it: the
 # one who plays the pass rather than the carrier, our goalie taking the shooter.
 func is_lone_defender(peer_id: int) -> bool:
@@ -462,12 +485,15 @@ func copy_from(other: AIRushRead) -> void:
 	rush_eta_s = other.rush_eta_s
 	numbers = other.numbers
 	back_count = other.back_count
+	going_count = other.going_count
 	backpressure_s = other.backpressure_s
 	coverage_ready = other.coverage_ready
 	attackers.clear()
 	attackers.append_array(other.attackers)
 	attacker_leads.clear()
 	attacker_leads.append_array(other.attacker_leads)
+	attacker_eta_s.clear()
+	attacker_eta_s.append_array(other.attacker_eta_s)
 	recovery_by_peer.clear()
 	for pid: int in other.recovery_by_peer:
 		recovery_by_peer[pid] = other.recovery_by_peer[pid]
@@ -508,10 +534,12 @@ func _reset() -> void:
 	rush_eta_s = INF
 	attackers.clear()
 	attacker_leads.clear()
+	attacker_eta_s.clear()
 	recovery_by_peer.clear()
 	_rush_origin = Vector3.ZERO
 	_tracking.clear()
 	numbers = Numbers.EVEN_OR_UP
 	back_count = 0
+	going_count = 0
 	backpressure_s = INF
 	coverage_ready = false

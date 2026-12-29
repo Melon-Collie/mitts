@@ -112,11 +112,21 @@ func fetch_totals(callback: Callable, team_size: int = 0) -> void:
 # NetworkManager.get_peer_steam_id so this stays transport-agnostic. One bulk
 # INSERT (PostgREST accepts a JSON array), fire-and-forget like the career row.
 func report_shot_events(events: Array[ShotEvent], game_id: String,
-		peer_steam: Callable, team_size: int) -> void:
-	if events.is_empty():
+		peer_steam: Callable, team_size: int, peer_shares: Callable) -> void:
+	var rows: Array = shot_event_rows(events, game_id, peer_steam, team_size, peer_shares)
+	if rows.is_empty():
 		return
+	_fire(SupabaseConfig.URL + "/rest/v1/shot_events", HTTPClient.METHOD_POST, rows)
+
+# The rows of a game's shot log. `peer_shares` says whether a shooter's peer
+# shares its stats: the host's own setting gates the upload, but each player's
+# shots are theirs to withhold, and a withheld shot is left out, not anonymized.
+static func shot_event_rows(events: Array[ShotEvent], game_id: String,
+		peer_steam: Callable, team_size: int, peer_shares: Callable) -> Array:
 	var rows: Array = []
 	for e: ShotEvent in events:
+		if not peer_shares.call(e.shooter_peer):
+			continue
 		var row: Dictionary = e.to_dict()
 		row["game_id"] = game_id
 		row["steam_id"] = int(peer_steam.call(e.shooter_peer))
@@ -127,7 +137,7 @@ func report_shot_events(events: Array[ShotEvent], game_id: String,
 		# without joining back to career_stats.
 		row["team_size"] = team_size
 		rows.append(row)
-	_fire(SupabaseConfig.URL + "/rest/v1/shot_events", HTTPClient.METHOD_POST, rows)
+	return rows
 
 
 func _post(url: String, body: Dictionary) -> void:
@@ -137,6 +147,7 @@ func _post(url: String, body: Dictionary) -> void:
 func _fire(url: String, method: HTTPClient.Method, body: Variant) -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _headers: PackedStringArray, resp: PackedByteArray) -> void:
 		if code < 200 or code >= 300:
@@ -155,6 +166,7 @@ func _call_rpc(name: String, body: Dictionary, callback: Callable) -> void:
 	var url: String = "%s/rest/v1/rpc/%s" % [SupabaseConfig.URL, name]
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _headers: PackedStringArray, body_bytes: PackedByteArray) -> void:
 		if code == 200:
@@ -180,6 +192,7 @@ func _call_rpc(name: String, body: Dictionary, callback: Callable) -> void:
 func _fetch_array(url: String, callback: Callable) -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var req := HTTPRequest.new()
+	req.timeout = SupabaseConfig.REQUEST_TIMEOUT_S
 	root.add_child(req)
 	req.request_completed.connect(func(_result: int, code: int, _headers: PackedStringArray, body_bytes: PackedByteArray) -> void:
 		if code == 200:

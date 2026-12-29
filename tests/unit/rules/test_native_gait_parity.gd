@@ -55,7 +55,7 @@ class CaptureSkater extends Skater:
 		cap[18] = plant_l
 		cap[19] = plant_r
 
-	func set_trunk_texture(pitch_add: float, roll_add: float) -> void:
+	func set_trunk_texture(pitch_add: float, roll_add: float, _yaw_add: float = 0.0) -> void:
 		cap[13] = pitch_add
 		cap[14] = roll_add
 

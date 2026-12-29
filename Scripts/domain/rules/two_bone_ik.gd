@@ -20,6 +20,10 @@ class_name TwoBoneIK
 # pre-project. If the pole happens to be parallel to the axis, a stable
 # fallback (Vector3.DOWN, or Vector3.FORWARD if the axis is vertical) is
 # substituted so the elbow still has a defined direction.
+# Half the span of reach (m) over which the shoulder girdle's give comes on and
+# tops out (reach_root).
+const REACH_KNEE_M: float = 0.015
+
 static func solve_elbow(
 		shoulder: Vector3,
 		hand: Vector3,
@@ -63,15 +67,28 @@ static func bend_direction(shoulder: Vector3, hand: Vector3, pole_world: Vector3
 # (the arm's working length) draws the shoulder toward it — the shoulder blade
 # protracting and dropping — by up to `slack`. Past that the arm straightens,
 # and past its full length solve_elbow stretches the forearm, so callers keep
-# their hands within (arm_len + slack).
+# their hands within (arm_len + slack). The give comes on and tops out through
+# a knee (REACH_KNEE_M): a hand crossing the working length otherwise starts
+# and stops the shoulder at the hand's own speed inside one frame.
 static func reach_root(shoulder: Vector3, hand: Vector3, arm_len: float,
 		slack: float) -> Vector3:
 	var d_vec: Vector3 = hand - shoulder
 	var d: float = d_vec.length()
+	var knee: float = minf(REACH_KNEE_M, slack * 0.5)
 	var over: float = d - arm_len
-	if over <= 0.0 or d < 0.0001:
+	if over <= -knee or d < 0.0001 or slack <= 0.0:
 		return shoulder
-	return shoulder + d_vec / d * minf(over, slack)
+	var give: float = slack - _kneed(slack - _kneed(over, knee), knee)
+	return shoulder + d_vec / d * give
+
+
+# max(x, 0) with its corner rounded over ±`half` (a parabola, slope continuous).
+static func _kneed(x: float, half: float) -> float:
+	if x >= half:
+		return x
+	if x <= -half:
+		return 0.0
+	return (x + half) * (x + half) / (4.0 * half)
 
 
 # The elbow of an arm that HANGS: of every elbow the two bone lengths allow — a

@@ -20,6 +20,11 @@ const RING_INNER_R: float        = RING_OUTER_R - MenuStyle.HUD_LINE_THIN * RING
 const _NAME_RADIUS: float   = RING_OUTER_R + 0.10
 const _NAME_FONT_SIZE: int  = 40
 const _NAME_PIXEL_SIZE: float = 0.005
+# Solid and darker than the rest of the on-ice HUD, whose slate a halo greys out.
+const _NAME_COLOR: Color = Color(0.05, 0.09, 0.17)
+# The halo vanishes into the ice: it is for a plate over a jersey or a line.
+const _NAME_OUTLINE_SIZE: int = 10
+const _NAME_OUTLINE_COLOR: Color = Color(1.0, 1.0, 1.0, 0.8)
 const _NAME_ICE_Y: float    = 0.05
 const _CHEVRON_RADIUS: float = RING_OUTER_R + 0.10
 const _CHEVRON_OFFSET_DEG: float = 60.0
@@ -179,9 +184,9 @@ func setup(skater: Skater) -> void:
 	_name_label.no_depth_test = true
 	_name_label.fixed_size = false
 	_name_label.font_size = _NAME_FONT_SIZE
-	_name_label.outline_size = 0
-	_name_label.modulate = Color(MenuStyle.HUD_ICE.r, MenuStyle.HUD_ICE.g,
-			MenuStyle.HUD_ICE.b, MenuStyle.HUD_OPACITY)
+	_name_label.outline_size = _NAME_OUTLINE_SIZE
+	_name_label.outline_modulate = _NAME_OUTLINE_COLOR
+	_name_label.modulate = _NAME_COLOR
 	_name_label.pixel_size = _NAME_PIXEL_SIZE
 	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_skater.add_child(_name_label)
@@ -192,7 +197,8 @@ func setup(skater: Skater) -> void:
 # global_position. Mixing the two clocks is what makes a plate or a marker crawl
 # against the body it belongs to on a high-refresh display.
 func update(delta: float) -> void:
-	if _force_world_hud_hidden or NetworkManager.is_replay_mode() or GameManager.is_local_spectator():
+	if _force_world_hud_hidden or NetworkManager.is_replay_mode() \
+			or GameManager.is_close_up_on_air or GameManager.is_local_spectator():
 		if not _hidden_for_replay:
 			_hidden_for_replay = true
 			_ring_visible = false
@@ -281,8 +287,7 @@ func set_player_name(p_name: String) -> void:
 func _apply_name_plate() -> void:
 	var offside: bool = _offside_marked and _ring_relation_cached == RingRelation.TEAMMATE
 	_name_label.text = tr(&"INFRACTION_OFFSIDE") if offside else _player_name
-	var col: Color = MenuStyle.DANGER if offside else MenuStyle.HUD_ICE
-	_name_label.modulate = Color(col.r, col.g, col.b, MenuStyle.HUD_OPACITY)
+	_name_label.modulate = MenuStyle.DANGER if offside else _NAME_COLOR
 
 
 # A call in a speech bubble pointing at this skater: a smart ping's words, the

@@ -138,6 +138,25 @@ func test_the_incumbent_owner_keeps_a_tie_he_holds() -> void:
 	assert_eq(_two_back_owner(100, 110, 110), 110)
 
 
+func test_a_lead_between_two_back_men_splits_them() -> void:
+	var skaters: Array = [
+			[100, 0, Vector3(-4.0, 0.0, 9.0)],
+			[110, 0, Vector3(3.0, 0.0, 12.0)],
+			[200, 1, Vector3(0.0, 0.0, 2.0)],
+	]
+	var snap := _make_snapshot(skaters, 200)
+	var carrier := Vector3(0.0, 0.0, 2.0)
+	for x: float in [-3.9, 0.0, 2.9]:
+		assert_true(AIRoleSlots.lead_splits(snap, OUR_NET_Z, [100, 110], carrier,
+				Vector3(x, 0.0, 6.0)), "a lead at x %.1f runs between them" % x)
+	for x: float in [-9.0, -4.1, 3.1, 9.0]:
+		assert_false(AIRoleSlots.lead_splits(snap, OUR_NET_Z, [100, 110], carrier,
+				Vector3(x, 0.0, 6.0)), "a lead at x %.1f is outside them both" % x)
+	assert_false(AIRoleSlots.lead_splits(snap, OUR_NET_Z, [100, 110],
+			Vector3(0.0, 0.0, 10.0), Vector3(0.0, 0.0, 12.0)),
+			"a man he is already past is not one of the two")
+
+
 func test_assign_dzone_distributes_slots() -> void:
 	# PRESSURE = closest to the puck; the other two MARK a man each. Which
 	# marker ends up net-front vs. weak-side is decided downstream by the threat
@@ -271,6 +290,41 @@ func test_assign_forecheck_f1_pressures_puck_f3_is_high() -> void:
 	assert_eq(assignments[100], AIRoleSlots.Slot.F3_HIGH, "highest bot is the safety")
 	assert_eq(assignments[110], AIRoleSlots.Slot.F1_PRESSURE, "bot nearest the puck pressures")
 	assert_eq(assignments[120], AIRoleSlots.Slot.F2_NET, "leftover bot reads in front of the net")
+
+
+func test_the_last_man_skating_home_stays_the_safety() -> void:
+	# Beaten: the carrier is through two of us and the safety is backing off up
+	# the middle. The forechecker trailing in is sooner to the blue line itself.
+	var skaters: Array = [
+			[100, 0, Vector3(-7.0, 0.0, -2.8), Vector3(0.0, 0.0, 3.0)],
+			[110, 0, Vector3(-4.7, 0.0, -10.0), Vector3(0.0, 0.0, 5.3)],
+			[120, 0, Vector3(-3.7, 0.0, -19.0), Vector3(0.0, 0.0, 4.0)],
+			[200, 1, Vector3(-3.1, 0.0, -11.3), Vector3(1.0, 0.0, 5.3)],
+	]
+	var snap := _make_snapshot(skaters, 200)
+	for held: int in [AIRoleSlots.Slot.F3_HIGH, AIRoleSlots.Slot.F2_NET]:
+		var prev: Dictionary = {100: held, 110: AIRoleSlots.Slot.F1_PRESSURE,
+				120: AIRoleSlots.Slot.F2_NET}
+		var assignments: Dictionary[int, int] = AIRoleSlots.assign(
+				snap, TEAM_ID, OUR_NET_Z, AIPossessionState.State.FORECHECK,
+				_resolver(skaters), prev)
+		assert_eq(assignments[100], AIRoleSlots.Slot.F3_HIGH, "was slot %d" % held)
+		assert_eq(assignments[110], AIRoleSlots.Slot.F1_PRESSURE, "the nearest man chases")
+
+
+func test_a_carrier_of_ours_on_a_live_draw_is_the_chaser() -> void:
+	var skaters: Array = [
+			[100, 0, Vector3(0.0, 0.0, 0.5)],
+			[110, 0, Vector3(-4.0, 0.0, 1.0)],
+			[120, 0, Vector3(4.0, 0.0, 1.0)],
+			[200, 1, Vector3(0.0, 0.0, -1.5)],
+	]
+	var assignments: Dictionary[int, int] = AIRoleSlots.assign(
+			_make_snapshot(skaters, 100), TEAM_ID, OUR_NET_Z,
+			AIPossessionState.State.NEUTRAL, _resolver(skaters), {})
+	assert_eq(assignments[100], AIRoleSlots.Slot.CARRIER)
+	assert_eq(assignments[110], AIRoleSlots.Slot.FLANK_L)
+	assert_eq(assignments[120], AIRoleSlots.Slot.FLANK_R)
 
 
 func test_assign_trans_def_fills_our_line_first() -> void:
@@ -424,16 +478,24 @@ func test_assign_speed_cap_feeds_election() -> void:
 	# arrives sooner and takes the slot. Distances long enough for top
 	# speed to engage — the calibrated ETA charges both builds the same
 	# power-limited stride, so the cap only pays once the reference build
-	# is cruising (~9 m in) and the faster one is still building.
+	# has topped out and the faster one is still building.
+	var carrier := Vector3(5.0, 0.0, 22.0)
+	var ref_from := Vector3(5.0, 0.0, -16.0)
+	var fast_from := Vector3(5.0, 0.0, -17.0)
+	var fast_cap_m_s: float = 20.0
+	assert_lt(AIArrival.time_to_arrive(fast_from, carrier, Vector3.ZERO, fast_cap_m_s,
+					GameRules.DEFAULT_SKATER_THRUST_M_S2),
+			AIArrival.time_to_arrive(ref_from, carrier, Vector3.ZERO),
+			"precondition: the faster build's cap buys back its extra metre")
 	var skaters: Array = [
-			[100, 0, Vector3(5.0, 0.0, -8.0)],   # 30 m from puck at ref 9
-			[110, 0, Vector3(5.0, 0.0, -10.0)],  # 32 m from puck at cap 20
+			[100, 0, ref_from],
+			[110, 0, fast_from],
 			[120, 0, Vector3(-10.0, 0.0, -18.0)],  # far — out of the race
-			[200, 1, Vector3(5.0, 0.0, 22.0)],
+			[200, 1, carrier],
 	]
 	var snap := _make_snapshot(skaters, 200)
 	var fast_caps := AISkaterCaps.new()
-	fast_caps.max_speed = 20.0
+	fast_caps.max_speed = fast_cap_m_s
 	var assignments: Dictionary[int, int] = AIRoleSlots.assign(
 			snap, TEAM_ID, OUR_NET_Z, AIPossessionState.State.DZONE,
 			_resolver(skaters), {}, 1.0, {110: fast_caps})

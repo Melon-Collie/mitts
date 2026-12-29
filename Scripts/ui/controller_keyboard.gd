@@ -1,132 +1,159 @@
 class_name ControllerKeyboard
-extends CanvasLayer
+extends MenuModal
 
-# Minimal on-screen keyboard for controller text entry that works on EVERY
-# platform — Steam's gamepad keyboard only appears in Big Picture / on Deck, so a
-# desktop pad user would otherwise have no way to type. Navigate the key grid with
-# the stick / D-pad, A types a key, DEL / DONE finish; B cancels. The field owner
-# opens it and listens on `submitted`.
+# An on-screen keyboard for the pad. Steam's own only comes up in Big Picture and
+# on a Deck, so a desktop pad player would have no other way to type. Closing it
+# drops what was typed; the field that opened it gets the text from `submitted`.
 
 signal submitted(text: String)
-signal cancelled
 
-# Uppercase letters + digits (the player name allows letters and numbers only).
-const _ROWS: Array[String] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
+const _ROWS: Array[StringName] = [&"1234567890", &"QWERTYUIOP", &"ASDFGHJKL", &"ZXCVBNM"]
+# On the end of the last row, for a field that takes more than letters and digits.
+const _PUNCTUATION: String = ".,?"
+const _KEY := Vector2(58.0, 54.0)
+const _KEY_GAP_PX: int = 6
+const _WIDE_KEY := Vector2(150.0, 54.0)
+const _SPACE_KEY := Vector2(300.0, 54.0)
+const _LIT_STRIPE_PX: int = 4
+const _FIELD_PAD_PX: float = 14.0
+const _LINE_HEIGHT: float = 44.0
+const _PARAGRAPH_HEIGHT: float = 128.0
+const _LINE_FONT_PX: int = 36
+const _PARAGRAPH_FONT_PX: int = 22
+const _CARET: String = "_"
 
 var _text: String = ""
-var _max_len: int = 12
+var _max_len: int = 0
+var _window: Control = null
 var _preview: Label = null
-var _first_key: Button = null
-# The form behind this overlay, walled off while the key grid is up.
-var _focus_background: Control = null
+var _count: Label = null
+var _keys: Array[Button] = []
+# Space and the punctuation.
+var _sentence_keys: Array[Button] = []
+var _lit := StyleBoxFlat.new()
 
 
 func _ready() -> void:
-	layer = 40  # above every menu
-	visible = false
-	_build()
+	layer = 40  # over every menu
+	_lit.set_corner_radius_all(4)
+	_lit.border_width_bottom = _LIT_STRIPE_PX
+	_body.add_child(_build_field())
+	_count = LobbyRosterRow.label(15, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_body.add_child(_count)
+
+	var grid := VBoxContainer.new()
+	grid.add_theme_constant_override(&"separation", _KEY_GAP_PX)
+	_body.add_child(grid)
+	var row: HBoxContainer = null
+	for chars: StringName in _ROWS:
+		row = _add_line(grid)
+		for ch: String in String(chars):
+			_add_key(row, ch, _KEY, _type.bind(ch))
+	for ch: String in _PUNCTUATION:
+		_sentence_keys.append(_add_key(row, ch, _KEY, _type.bind(ch)))
+
+	var last: HBoxContainer = _add_line(grid)
+	_add_key(last, tr(&"KEYBOARD_DELETE"), _WIDE_KEY, _backspace)
+	_sentence_keys.append(_add_key(last, tr(&"KEYBOARD_SPACE"), _SPACE_KEY, _type.bind(" ")))
+	_add_key(last, tr(&"KEYBOARD_DONE"), _WIDE_KEY, _done)
 
 
-func _build() -> void:
-	var scrim := ColorRect.new()
-	scrim.color = MenuStyle.SCRIM
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(scrim)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel(6, 24))
-	center.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	panel.add_child(vbox)
-
-	_preview = Label.new()
-	_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	MenuStyle.apply_heading(_preview, 28)
-	vbox.add_child(_preview)
-
-	for row_i: int in _ROWS.size():
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 6)
-		vbox.add_child(row)
-		var chars: String = _ROWS[row_i]
-		for i: int in chars.length():
-			var ch: String = chars[i]
-			var key := _key_button(ch)
-			key.pressed.connect(_on_key.bind(ch))
-			row.add_child(key)
-			if _first_key == null:
-				_first_key = key
-
-	var actions := HBoxContainer.new()
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", 12)
-	vbox.add_child(actions)
-	var del := _key_button("DEL", Vector2(96, 44))
-	del.pressed.connect(_backspace)
-	actions.add_child(del)
-	var done := MenuStyle.popup_button("DONE")
-	done.custom_minimum_size = Vector2(140, 44)
-	done.pressed.connect(_done)
-	actions.add_child(done)
-
-
-func _key_button(label: String, min_size: Vector2 = Vector2(44, 44)) -> Button:
-	var btn := Button.new()
-	btn.text = label
-	btn.custom_minimum_size = min_size
-	btn.add_theme_font_size_override("font_size", 18)
-	SoundManager.wire_button(btn)
-	MenuStyle.apply_focus_ring(btn)
-	return btn
-
-
-# `background` is the popup this covers (the name field and its neighbours), so
-# the D-pad can't fall off the key grid and into the form behind it.
-func open(initial: String, max_len: int, background: Control = null) -> void:
+# `takes_sentences` adds a space bar and punctuation, and room for a paragraph.
+# `background` is the form this covers.
+func open(title: String, initial: String, max_len: int, background: Control,
+		takes_sentences: bool = false) -> void:
+	_title.text = title
 	_text = initial
 	_max_len = max_len
-	_focus_background = background
-	_update_preview()
-	visible = true
-	ControllerNav.open_modal(_focus_background, self, _first_key)
+	for key: Button in _sentence_keys:
+		key.visible = takes_sentences
+	_window.custom_minimum_size.y = _PARAGRAPH_HEIGHT if takes_sentences else _LINE_HEIGHT
+	var font: Font = MenuStyle.display_font_spaced()
+	if takes_sentences:
+		font = MenuStyle.UI_FONT
+	_preview.add_theme_font_override(&"font", font)
+	_preview.add_theme_font_size_override(&"font_size",
+			_PARAGRAPH_FONT_PX if takes_sentences else _LINE_FONT_PX)
+	_refresh()
+	_show_over(background, _keys[0])
+	_wear()
 
 
-func _on_key(ch: String) -> void:
+# The text hangs from the bottom of its window, so a long one shows its end.
+func _build_field() -> PanelContainer:
+	var field := PanelContainer.new()
+	var well := StyleBoxFlat.new()
+	well.bg_color = MenuStyle.SURFACE_INPUT
+	well.set_corner_radius_all(4)
+	well.set_content_margin_all(_FIELD_PAD_PX)
+	field.add_theme_stylebox_override(&"panel", well)
+	_window = Control.new()
+	_window.clip_contents = true
+	field.add_child(_window)
+	_preview = LobbyRosterRow.label(_LINE_FONT_PX, MenuStyle.TEXT_TITLE, MenuStyle.UI_FONT)
+	_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_preview.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_preview.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_window.add_child(_preview)
+	return field
+
+
+func _add_line(grid: VBoxContainer) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override(&"separation", _KEY_GAP_PX)
+	grid.add_child(line)
+	return line
+
+
+func _add_key(line: HBoxContainer, lettering: String, key_size: Vector2,
+		handler: Callable) -> Button:
+	var key := Button.new()
+	key.text = lettering
+	key.custom_minimum_size = key_size
+	key.add_theme_font_override(&"font", MenuStyle.display_font_spaced())
+	key.add_theme_font_size_override(&"font_size", 26)
+	var rest := StyleBoxFlat.new()
+	rest.bg_color = MenuStyle.SURFACE_ELEV
+	rest.set_corner_radius_all(4)
+	for state: StringName in [&"normal", &"pressed"]:
+		key.add_theme_stylebox_override(state, rest)
+	for state: StringName in [&"hover", &"focus"]:
+		key.add_theme_stylebox_override(state, _lit)
+	SoundManager.wire_button(key)
+	key.pressed.connect(handler)
+	line.add_child(key)
+	_keys.append(key)
+	return key
+
+
+# The key the pad is on is lit in the club's colors, like a row of the side menu.
+func _wear() -> void:
+	var colors: Dictionary = TeamColorRegistry.get_ui_colors(PlayerDraft.from_prefs().color_slot, 0)
+	_lit.bg_color = colors["base"]
+	_lit.border_color = TeamColorRegistry.readable_on(colors["stripe"], MenuStyle.BROADCAST_BG)
+	for key: Button in _keys:
+		for state: StringName in [&"font_focus_color", &"font_hover_color", &"font_pressed_color"]:
+			key.add_theme_color_override(state, _band.ink())
+
+
+func _type(ch: String) -> void:
 	if _text.length() < _max_len:
 		_text += ch
-		_update_preview()
+		_refresh()
 
 
 func _backspace() -> void:
-	if not _text.is_empty():
-		_text = _text.substr(0, _text.length() - 1)
-		_update_preview()
+	_text = _text.left(maxi(_text.length() - 1, 0))
+	_refresh()
 
 
 func _done() -> void:
-	_close()
+	close()
 	submitted.emit(_text)
 
 
-func _close() -> void:
-	visible = false
-	ControllerNav.close_modal(_focus_background)
-
-
-func _update_preview() -> void:
-	_preview.text = _text if not _text.is_empty() else "…"
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed(&"ui_cancel"):
-		_close()
-		cancelled.emit()
-		get_viewport().set_input_as_handled()
+func _refresh() -> void:
+	_preview.text = _text + _CARET
+	_count.text = tr(&"TEXT_COUNT") % [_text.length(), _max_len]

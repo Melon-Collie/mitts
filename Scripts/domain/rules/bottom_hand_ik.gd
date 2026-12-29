@@ -95,3 +95,66 @@ static func soft_reachable_grip(shoulder: Vector3, top: Vector3, blade: Vector3,
 	var h: float = clampf(0.5 + 0.5 * (hi - grip) / band, 0.0, 1.0)
 	var soft_min: float = lerpf(hi, grip, h) - band * h * (1.0 - h)
 	return Vector2(maxf(soft_min, lo), 0.0)
+
+
+# wrist_grip's bisection, which a line across its last bracket finishes.
+const _WRIST_GRIP_BISECTIONS: int = 6
+
+
+# The drawn grip a wrist can hold: `grip` (a fraction from `top` to `blade`),
+# slid up the shaft toward the top hand, no nearer it than `spacing` and no
+# further than abreast of the shoulder, as far as brings the forearm's opening
+# to the shaft up to `open_min` (radians, wrist_opening). Held at the far end
+# of its reach the arm is straight, and a shaft whose butt points at the
+# shoulder leaves a straight arm lying along it. Eased onto the slide over
+# `band` (shaft fraction) before it binds.
+static func wrist_grip(shoulder: Vector3, top: Vector3, blade: Vector3, grip: float,
+		upper_len: float, forearm_len: float, open_min: float, spacing: float,
+		band: float) -> float:
+	var u: Vector3 = blade - top
+	var a: float = u.length_squared()
+	if a < 0.000001:
+		return grip
+	# Abreast of the shoulder the opening is square, and it only closes from
+	# there down the shaft: one crossing to find.
+	var floor_g: float = minf(spacing / sqrt(a), 1.0)
+	var lo: float = clampf(-u.dot(top - shoulder) / a, floor_g, 1.0)
+	var hi: float = 1.0
+	var open_lo: float = wrist_opening(shoulder, top, u, lo, upper_len, forearm_len)
+	var open_hi: float = wrist_opening(shoulder, top, u, hi, upper_len, forearm_len)
+	if open_hi >= open_min:
+		return grip
+	if open_lo <= open_min:
+		hi = lo
+	else:
+		for _i: int in _WRIST_GRIP_BISECTIONS:
+			var mid: float = (lo + hi) * 0.5
+			var open_mid: float = wrist_opening(shoulder, top, u, mid, upper_len, forearm_len)
+			if open_mid >= open_min:
+				lo = mid
+				open_lo = open_mid
+			else:
+				hi = mid
+				open_hi = open_mid
+		hi = lerpf(lo, hi, (open_lo - open_min) / maxf(open_lo - open_hi, 0.000001))
+	if band <= 0.0:
+		return minf(grip, hi)
+	var h: float = clampf(0.5 + 0.5 * (hi - grip) / band, 0.0, 1.0)
+	var slide: float = maxf(grip - (lerpf(hi, grip, h) - band * h * (1.0 - h)), 0.0)
+	# And off it again as the glove's spacing stops it.
+	return grip - StickHoldRules.soft_cap(slide, maxf(grip - floor_g, 0.0), band * 0.5)
+
+
+# The widest opening to the shaft (radians) a forearm can make holding it `g`
+# of the way from `top` along `u`: the angle its shoulder's line stands off the
+# shaft there, plus what a bent elbow turns the forearm off that line (the
+# triangle of `upper_len` and `forearm_len`).
+static func wrist_opening(shoulder: Vector3, top: Vector3, u: Vector3, g: float,
+		upper_len: float, forearm_len: float) -> float:
+	var line: Vector3 = top + u * g - shoulder
+	var d: float = line.length()
+	if d < 0.0001:
+		return PI
+	var bent: float = acos(clampf((forearm_len * forearm_len + d * d - upper_len * upper_len)
+			/ (2.0 * forearm_len * d), -1.0, 1.0))
+	return line.angle_to(u) + bent

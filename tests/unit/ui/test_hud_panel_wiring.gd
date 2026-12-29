@@ -21,7 +21,8 @@ func _panel(field: StringName) -> Object:
 
 func test_ready_builds_every_panel() -> void:
 	for field: StringName in [&"_scorebug", &"_chyron", &"_prompts", &"_ghost_banner",
-			&"_icing_race", &"_penalties", &"_stat_feed", &"_votes"]:
+			&"_icing_race", &"_penalties", &"_stat_feed", &"_votes", &"_pause_card",
+			&"_ping_wheel"]:
 		assert_not_null(_panel(field), "HUD._ready must build %s" % field)
 
 
@@ -62,7 +63,7 @@ func test_replay_prompts_follow_the_replay() -> void:
 
 func test_clip_prompt_state_reaches_the_prompts() -> void:
 	GameManager.goal_clip_available_changed.emit(true)
-	GameManager.goal_clip_state_changed.emit(GoalClipExporter.State.IDLE)
+	GameManager.goal_clip_state_changed.emit(HighlightClipExporter.State.IDLE)
 	assert_true(true, "clip prompt signal signatures accept their emits")
 
 
@@ -91,15 +92,42 @@ func test_the_penalty_panel_shows_the_call_then_the_manpower() -> void:
 	var panel: HudPenalties = _panel(&"_penalties") as HudPenalties
 	var ledger := PenaltyLedger.new()
 	ledger.call_foul(7, 1, PenaltyRules.Foul.BOARDING)
-	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	var names: Callable = func(_peer_id: int) -> String: return "JENKINS"
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0), "", names)
 	assert_eq(panel.banner_title(), tr(&"PENALTY_DELAYED_TITLE"), "the referee's arm is up")
-	assert_eq(panel.strip_text(), "", "nobody is short until it is assessed")
+	var call_line: String = tr(&"PENALTY_CALL_LINE") % ["JENKINS", tr(&"PENALTY_BOARDING")]
+	assert_eq(panel._detail_label.text, call_line)
+	assert_eq(panel.strip_text(), tr(&"PENALTY_DELAYED_TITLE"),
+			"nobody is short until it is assessed; the strip holds the call")
 	ledger.assess(24.0, 2)
-	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
-	assert_eq(panel.banner_title(), "", "the call is in; the local player is not the one sitting")
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0), "", names)
+	assert_eq(panel.banner_title(), tr(&"PENALTY_MINOR_SECONDS") % 24, "the call is in")
+	assert_eq(panel._detail_label.text, call_line)
+	panel._process(0.0)
+	assert_ne(panel.banner_title(), "", "the clock's own refresh leaves the announcement up")
 	assert_eq(panel.strip_text(), "%s   0:24" % (tr(&"PENALTY_STRENGTH") % [5, 4]))
 	panel.show_ledger(ledger, 5, 7, 1, Vector2(8.0, 80.0))
 	assert_eq(panel.banner_title(), tr(&"PENALTY_BOX_TITLE"), "the boxed player sees his own clock")
+
+
+# A delayed call stands for as long as the fouled team keeps the puck, and its
+# banner sits over the play.
+func test_the_delayed_call_banner_gives_way_to_the_strip() -> void:
+	var panel: HudPenalties = _panel(&"_penalties") as HudPenalties
+	var ledger := PenaltyLedger.new()
+	ledger.call_foul(7, 1, PenaltyRules.Foul.BOARDING)
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	assert_not_null(panel._banner_fade, "the banner is on its way out from the start")
+	panel._banner_fade.custom_step(HudPenalties._ANNOUNCE_HOLD_S + HudPenalties._ANNOUNCE_FADE_S + 0.1)
+	assert_eq(panel.banner_title(), "")
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	assert_eq(panel.banner_title(), "", "the same call is not announced twice")
+	assert_eq(panel.strip_text(), tr(&"PENALTY_DELAYED_TITLE"))
+	ledger.clear()
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	ledger.call_foul(3, 0, PenaltyRules.Foul.BOARDING)
+	panel.show_ledger(ledger, 5, 3, 0, Vector2(8.0, 80.0))
+	assert_eq(panel.banner_title(), tr(&"PENALTY_DELAYED_TITLE"), "a new call is")
 
 
 # From the box the camera looks across the ice, so the play crosses the band
@@ -185,3 +213,23 @@ func test_the_hud_never_writes_a_panel_field() -> void:
 					"on %s instead, or the panel's lifecycle for that field is now split " +
 					"across two files and its own updater rots.")
 					% [holder, m.get_string(1), holders[holder]])
+
+
+func test_a_pause_raises_the_card_and_a_resume_count_fills_it() -> void:
+	var card: HudPauseCard = _panel(&"_pause_card") as HudPauseCard
+	GameManager.match_pause_changed.emit(true)
+	assert_true(card.is_showing())
+	GameManager.match_resume_countdown.emit(3.0)
+	assert_eq(card.detail_text(), tr(&"PAUSE_CARD_RESUMING") % 3)
+	GameManager.match_pause_changed.emit(false)
+	assert_false(card.is_showing())
+
+
+func test_the_pause_card_opens_the_menu_the_frozen_hud_cannot() -> void:
+	var card: HudPauseCard = _panel(&"_pause_card") as HudPauseCard
+	var menu: PauseMenu = _panel(&"_pause_menu") as PauseMenu
+	GameManager.match_pause_changed.emit(true)
+	card.menu_requested.emit()
+	assert_true(menu.visible)
+	menu.close()
+	GameManager.match_pause_changed.emit(false)

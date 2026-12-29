@@ -49,8 +49,17 @@ func apply(input: InputState, snapshot: WorldSnapshot, check_aggression: float) 
 		input.hit_held = false
 	var caps: AISkaterCaps = _caps_by_peer.get(_peer_id)
 	var man_caps: AISkaterCaps = _caps_by_peer.get(carrier_pid)
-	if AIStandUpRead.meets(me.position, me.velocity, caps.weight if caps != null else 1.0,
-			man.position, man.velocity, man_caps.weight if man_caps != null else 1.0,
-			caps.body_check_transfer if caps != null else 0.65, _check_cfg.ref_impulse,
+	var my_weight: float = caps.weight if caps != null else 1.0
+	var man_weight: float = man_caps.weight if man_caps != null else 1.0
+	var transfer: float = caps.body_check_transfer if caps != null else 0.65
+	if not AIStandUpRead.meets(me.position, me.velocity, my_weight,
+			man.position, man.velocity, man_weight, transfer, _check_cfg.ref_impulse,
 			caps.max_accel if caps != null else GameRules.DEFAULT_SKATER_THRUST_M_S2):
-		input.hit_held = true
+		return
+	# A shoulder that rocks him too is thrown only for a puck our support wins.
+	if AIStandUpRead.rocks_me(me.position, me.velocity, me.facing, my_weight,
+			man.position, man.velocity, man_weight, transfer) > 0.0 \
+			and not AIBodyCheck.support_wins_the_puck(snapshot.skater_states,
+					_team_id_by_peer, _caps_by_peer, _peer_id, carrier_pid, man.position):
+		return
+	input.hit_held = true

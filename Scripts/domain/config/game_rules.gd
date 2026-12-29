@@ -7,6 +7,12 @@ class_name GameRules
 const GOAL_PAUSE_DURATION: float        = 2.0  # fallback for GOAL_SCORED auto-advance if replay never starts
 const GOAL_CELEBRATION_DURATION: float  = 2.5  # post-goal beat: movement allowed, puck pickup-locked,
 												# banner + VFX + crowd roar play; auto-advances to GOAL_SCORED (replay)
+# The end of the game on the ice before the end-of-game screen takes it: the
+# buzzer and the cheer have the first beat to themselves, then the organ's
+# final riff plays out under the winners' celebration.
+const FINAL_CELEBRATION_LEAD_S: float = 1.5
+const FINAL_CELEBRATION_S: float = 7.2
+const GAME_OVER_PRESENT_DELAY_S: float = FINAL_CELEBRATION_LEAD_S + FINAL_CELEBRATION_S
 const FACEOFF_PREP_DURATION: float = 2.0   # visible "2 → 1 → DROP!" countdown before puck unlocks
 # Extra hold on the OPENING faceoff of a match (game start + rematch): camera
 # sweep, full-screen matchup rosters, crowd buzz. Longer than the period-start
@@ -61,11 +67,14 @@ const PERIOD_BREAK_SETTLE: float   = 0.5   # s every skater should be set at the
 # every client has received the END_OF_PERIOD phase byte (unreliable WS)
 # before the reliable replay-mode RPC branches on it.
 const INTERMISSION_SETTLE: float   = 2.0
-# Total between-period break length (settle beat + band/reel window). The
-# on-screen countdown counts the post-settle window down. Comfortably covers the
+# Shortest between-period break (settle beat + band/reel window), and a reel-less
+# one's length. Comfortably covers the
 # worst skate-off trip (far corner → bench ≈ 44 m at FACEOFF_SKATE_IN_SPEED ≈
 # 4.9 s).
 const INTERMISSION_DURATION: float = 20.0
+# Longest break saves and hits are added to the reel for. The period's goals are
+# all in, and can run past it (IntermissionReelRules).
+const INTERMISSION_MAX: float      = 60.0
 const OT_ENABLED: bool             = true
 const OT_DURATION: float           = 4.0 * 60.0   # 240 s per OT period
 # The lobby's Fighting toggle, as a new lobby opens (FightRules.allowed).
@@ -130,6 +139,10 @@ const KICKPLATE_INWARD_LIP: float = 0.01
 # HUD's puck-behind-boards check — a camera sightline crossing the boundary
 # below this height is blocked by opaque boards; above it, only glass.
 const BOARD_TOP_HEIGHT: float = 1.07
+# The glass above the end boards (NHL: 8 ft), measured from the top of the
+# boards. Single-sourced: HockeyRink.glass_end_height reads this as its export
+# default (don't override it in the scene), and the goal lamp sits on its edge.
+const END_GLASS_HEIGHT: float = 2.438
 # Inner wall boundary — the innermost visible wall surface (kickplate lip).
 # This is also the puck's COLLISION surface (HockeyRink builds the perimeter
 # collision at the kickplate lip), so physics, blade clamp, AI trajectory
@@ -475,8 +488,8 @@ const DEFAULT_SKATER_MAX_SPEED_M_S: float = 10.0
 # League-default skating physics — SkaterController's defaults, and what the
 # AI's travel and reach models price against so they use the accelerations the
 # bodies actually have. Field meanings in SkaterMovementRules.MovementConfig.
-const DEFAULT_SKATER_THRUST_M_S2: float = 10.5
-const DEFAULT_SKATER_POWER_KNEE_M_S: float = 2.6
+const DEFAULT_SKATER_THRUST_M_S2: float = 8.0
+const DEFAULT_SKATER_POWER_KNEE_M_S: float = 2.2
 const DEFAULT_SKATER_STOP_DECEL_M_S2: float = 9.0
 const DEFAULT_SKATER_REVERSE_SKID_FRACTION: float = 0.75
 const DEFAULT_SKATER_TURN_ACCEL_M_S2: float = 9.0
@@ -686,6 +699,16 @@ const PENALTY_BOX_HALF_LEN: float = 1.7
 # boards leave at the outer end of the box (HockeyRink), which
 # test_rink_geometry_mirrors.gd holds this against.
 const PENALTY_BOX_DOOR_Z: float = 4.0
+
+# ── Resurfacer door ──────────────────────────────────────────────────────────
+# The double door in the -Z end boards the ice crew drives through, as its
+# centre's x and its clear width. The boards cut it (HockeyRink), the bowl
+# clears a bay and a tunnel behind it (ArenaRinksideLayout) and the crew's
+# route starts and ends on it (ResurfacerRoute). On the penalty boxes' half:
+# the crew's first run up the ice is then away from the bench doors, where the
+# last skaters are still stepping off.
+const RESURFACER_DOOR_X: float = -2.5
+const RESURFACER_DOOR_WIDTH: float = 3.0
 
 # ── Bench start points (pre-game intro skate-in) ──────────────────────────────
 # Where each skater begins the opening/rematch intro before skating out to its

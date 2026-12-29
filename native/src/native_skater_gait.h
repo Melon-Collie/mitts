@@ -31,7 +31,7 @@ namespace mitts {
 
 // Every SkaterController tunable the core reads, by its exact property name.
 #define MITTS_GAIT_TUNABLES(X) \
-	X(accel_cadence_rate) X(backpedal_chest_deg) X(cadence_cruise_falloff) X(cadence_glide_stance_gain) \
+	X(accel_cadence_rate) X(backpedal_chest_deg) X(backward_stance) X(cadence_cruise_falloff) X(cadence_glide_stance_gain) \
 	X(carve_engage_speed) X(carve_lead_m) X(carve_min_speed) X(carve_ref_turn_rate) \
 	X(carve_stance) X(ccut_front_m) X(ccut_out_m) X(ccut_return_share) X(ccut_toe_deg) \
 	X(crossover_back_m) X(crossover_commit_speed) X(crossover_cross_m) \
@@ -41,6 +41,7 @@ namespace mitts {
 	X(dig_in_stance) X(gait_full_speed) X(glide_hold_skew) X(glide_inside_tuck_deg) X(glide_stance) \
 	X(glide_sway_deg) X(glide_sway_hz) X(hip_align_max_deg) X(hip_align_speed) \
 	X(hockey_stop_lead_m) X(hockey_stop_max_yaw_deg) X(hockey_stop_min_speed) \
+	X(hockey_stop_release_speed) \
 	X(hockey_stop_spread_m) X(hockey_stop_stagger_m) X(hockey_stop_stance) \
 	X(locomotion_blend_speed) X(pivot_band_hi_deg) \
 	X(pivot_band_lo_deg) X(pivot_blend_speed) X(pivot_commit_time) \
@@ -55,8 +56,9 @@ namespace mitts {
 	X(stride_glide_floor) X(stride_intensity_speed) X(stride_land_fwd_m) \
 	X(stride_lift_m) X(stride_push_back_m) X(stride_push_ceiling) X(stride_push_gain) \
 	X(stride_push_out_m) X(stride_rock_m) X(stride_sit_max_deg) X(stride_skew) \
-	X(stride_sway_deg) X(stride_toe_out_deg) X(tight_turn_lead_m) X(tight_turn_stance) \
-	X(turn_accel) X(vee_push_speed) X(vee_toe_max_deg) X(weight_shift_deg) X(weight_spring_damping) \
+	X(stride_sway_deg) X(stride_toe_out_deg) X(tight_turn_lead_m) X(tight_turn_spread_m) X(tight_turn_stance) \
+	X(turn_accel) X(vee_drive_amplitude) X(vee_drive_effort) X(vee_drive_speed) X(vee_land_fwd_m) X(vee_lift_m) X(vee_push_speed) \
+	X(vee_toe_max_deg) X(weight_shift_deg) X(weight_spring_damping) \
 	X(weight_spring_stiffness) X(move_deadzone)
 
 class NativeSkaterGait : public godot::RefCounted {
@@ -155,13 +157,14 @@ private:
 	double tight_signed = 0.0;
 	// SkaterLocomotion._rates, by its Eased.
 	enum Eased { E_STRIDE, E_CROSS, E_CARVE, E_BACK, E_SHUFFLE, E_SKID, E_TIGHT, E_STOP,
-		E_EFFORT, E_LOADED, E_INTENSITY, E_COUNT };
+		E_EFFORT, E_LOADED, E_INTENSITY, E_DRIVE, E_COUNT };
 	double rates[E_COUNT] = {};
 	double ease(double x, int eased, double target, double rate, double dt);
 	godot::Vector3 prev_velocity;
 	bool have_prev_velocity = false;
 	double fd_time = 0.0;
 	double fd_effort_target = 0.0;
+	double drive = 0.0;
 	double fd_turn = 0.0;
 	double glide_phase = 0.0;
 	double weight_shift = 0.0;
@@ -212,7 +215,7 @@ private:
 	void shuffle_path(double w, const godot::Vector2 &dir, double side);
 	void sense_step(const godot::Vector2 &facing, const godot::Vector2 &intent, bool brake);
 	double engaged() const;
-	void stance_of(double s);
+	void stance_of(double s, double along);
 	void ease_mix(double delta);
 	void sample_velocity(double delta, const godot::Vector3 &vel);
 	void clear_strokes();

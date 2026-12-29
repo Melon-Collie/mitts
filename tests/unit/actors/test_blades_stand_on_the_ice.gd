@@ -44,6 +44,8 @@ var _joint_step: float = 0.0
 # Over the last _skate's measured ticks, the highest a skate's runner rode while
 # that skate was pushing: moving back and out from under the body.
 var _push_float: float = 0.0
+# How many skate-ticks of the last _skate's measured ticks were a push.
+var _push_ticks: int = 0
 # The largest knee correction the seat made over the last _skate's measured
 # ticks, radians.
 var _plant_max: float = 0.0
@@ -105,6 +107,7 @@ func _skate(steer: Callable, measure_from: int = WARMUP_TICKS) -> Vector4:
 	last.resize(pivots.size())
 	_joint_step = 0.0
 	_push_float = 0.0
+	_push_ticks = 0
 	_plant_max = 0.0
 	var skate_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	for i: int in WARMUP_TICKS + MEASURE_TICKS:
@@ -135,6 +138,7 @@ func _skate(steer: Callable, measure_from: int = WARMUP_TICKS) -> Vector4:
 			var moved: Vector3 = at - skate_at[side]
 			if i > measure_from and moved.z > PUSH_BACK_MIN_M and moved.x * at.x > 0.0:
 				_push_float = maxf(_push_float, left if side == 0 else right)
+				_push_ticks += 1
 			skate_at[side] = at
 	return Vector4(lo, hi, up_lo, up_hi)
 
@@ -169,6 +173,9 @@ func test_rest_stance_stands_on_the_ice() -> void:
 
 # The stroke puts the second foot: the recovery lifts its skate.
 func test_forward_stride_stands_on_the_ice() -> void:
+	# Entered at top speed, so the warmup settles the cruising stride rather than
+	# skating the build to it.
+	_skater.velocity = Vector3(0.0, 0.0, -_controller.max_speed)
 	var contact: Vector4 = _skate(func(inp: InputState, _i: int, _v: Vector3) -> void:
 		inp.move_vector = Vector2(0.0, -1.0)
 		inp.mouse_world_pos = Vector3(0.0, 0.0, -6.0))
@@ -177,6 +184,7 @@ func test_forward_stride_stands_on_the_ice() -> void:
 	# The push drives along the ice: the stroke puts the pushing skate's runner
 	# on it, edge and lean and all, rather than swinging it through the air.
 	gut.p("stride: a pushing skate rode at most %.4f m off the ice" % [_push_float])
+	assert_gt(_push_ticks, 0, "the stride pushes while it is measured")
 	assert_lt(_push_float, CONTACT_TOL_M, "the push is on the ice")
 
 

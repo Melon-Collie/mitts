@@ -151,8 +151,10 @@ func test_cognition_gates_close_down_the_tiers() -> void:
 	assert_eq(normal.lifts_sticks, hard.lifts_sticks)
 	assert_eq(normal.ties_sticks, hard.ties_sticks)
 	assert_eq(normal.blocks_shots, hard.blocks_shots)
+	assert_eq(normal.one_touches, hard.one_touches)
 	assert_eq(normal.reads_puck_path, hard.reads_puck_path)
 	assert_true(hard.blocks_shots, "the shared ceiling blocks shots and dives")
+	assert_true(hard.one_touches, "the shared ceiling strikes a puck it has no time to catch")
 	assert_true(hard.reads_puck_path, "the shared ceiling plays the puck's path")
 	assert_true(hard.reads_goalie_motion, "the shared ceiling is the full hockey IQ")
 	assert_true(hard.reads_receiver_commitment,
@@ -167,6 +169,17 @@ func test_cognition_gates_close_down_the_tiers() -> void:
 	assert_false(easy.reads_puck_path, "Easy's stick reads only where the puck is")
 	assert_false(easy.ties_sticks, "Easy has no stick battle")
 	assert_false(easy.blocks_shots, "Easy never takes a shot or a feed away")
+	assert_false(easy.one_touches, "Easy always goes to catch it")
+
+
+func test_the_strike_is_rougher_than_a_set_shot_and_rougher_down_the_tiers() -> void:
+	var hard: BotSkillProfile = BotSkillProfile.hard()
+	var normal: BotSkillProfile = BotSkillProfile.normal()
+	assert_gt(hard.strike_aim_error_rad, hard.shot_aim_error_rad)
+	assert_gt(normal.strike_aim_error_rad, normal.shot_aim_error_rad)
+	assert_gt(normal.strike_aim_error_rad, hard.strike_aim_error_rad)
+	assert_gt(hard.strike_timing_error_s, 0.0)
+	assert_gt(normal.strike_timing_error_s, hard.strike_timing_error_s)
 
 
 func test_pass_error_never_exceeds_shot_error() -> void:

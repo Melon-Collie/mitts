@@ -28,3 +28,7 @@ native/src/*.obj
 
 # Offscreen renders (.claude/hooks/render-arena.sh, render-ui.sh) — output, not source.
 .preview/
+native/.scons-sdk/
+
+# Python bytecode from the tools/ scripts
+__pycache__/

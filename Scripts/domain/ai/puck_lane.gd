@@ -430,9 +430,9 @@ static func friction_traverse_time(dist: float, v0: float) -> float:
 
 # One defender's blade on an `accurate` lane, as AILaneReach reads his body:
 # (block, lane arc-coord of the pick) for the blade (bx, bz), where his body could
-# hold the stick there — within `hold_reach` (AISkaterCaps.max_blade_reach) of
-# the blade as it closes, so within that and the catch of the puck's path (see
-# LANE_BLADE_CATCH_M). `blade_delay` and `body_delay` are when
+# hold the stick there — skated to within his held-out stick
+# (AISkaterCaps.max_blade_reach) and the catch of the puck's path (see
+# LANE_BLADE_CATCH_M, AILaneReach.holds). `blade_delay` and `body_delay` are when
 # his hands and his body start closing, from the moment the puck is at (fx, fz).
 #
 # A stick already on the lane — inside the catch of the puck's line, at a point
@@ -442,9 +442,17 @@ static func friction_traverse_time(dist: float, v0: float) -> float:
 # when the puck arrives, that is a certain block.
 static func _blade_block(fx: float, fz: float, dirx: float, dirz: float,
 		line_len: float, eff_speed: float, bx: float, bz: float, px: float, pz: float,
-		vx: float, vz: float, hold_reach: float, close_speed: float,
-		blade_speed: float, blade_delay: float = LANE_REACTION_DELAY_S,
+		vx: float, vz: float, caps: AISkaterCaps,
+		blade_delay: float = LANE_REACTION_DELAY_S,
 		body_delay: float = LANE_REACTION_DELAY_S) -> Vector2:
+	var hold: float = LANE_BLADE_CATCH_M + (caps.max_blade_reach if caps != null
+			else AISkaterCaps.LEAGUE_MAX_BLADE_REACH_M)
+	var max_speed: float = caps.max_speed if caps != null \
+			else GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
+	var max_accel: float = caps.max_accel if caps != null \
+			else GameRules.DEFAULT_SKATER_THRUST_M_S2
+	var blade_speed: float = caps.blade_speed if caps != null \
+			else AISkaterCaps.LEAGUE_BLADE_SPEED_M_S
 	var pvx: float = dirx * eff_speed
 	var pvz: float = dirz * eff_speed
 	var u_held: float = (bx - fx) * dirx + (bz - fz) * dirz
@@ -452,8 +460,8 @@ static func _blade_block(fx: float, fz: float, dirx: float, dirz: float,
 		var ox: float = bx - (fx + dirx * u_held)
 		var oz: float = bz - (fz + dirz * u_held)
 		if ox * ox + oz * oz <= LANE_BLADE_CATCH_M * LANE_BLADE_CATCH_M \
-				and lane_block_at(fx, fz, pvx, pvz, u_held / eff_speed, px, pz, vx, vz,
-						hold_reach + LANE_BLADE_CATCH_M, close_speed, body_delay) > 0.0:
+				and AILaneReach.holds(fx + dirx * u_held, fz + dirz * u_held, u_held / eff_speed,
+						px, pz, vx, vz, hold, max_speed, max_accel, body_delay):
 			return Vector2(1.0, u_held)
 	var best := Vector2.ZERO
 	var t_raw: float = _lane_closest_approach_t(fx, fz, pvx, pvz, bx, bz, vx, vz)
@@ -461,13 +469,13 @@ static func _blade_block(fx: float, fz: float, dirx: float, dirz: float,
 		var t: float = maxf(t_raw, 0.0)
 		var block: float = lane_block_at(fx, fz, pvx, pvz, t, bx, bz, vx, vz,
 				LANE_BLADE_CATCH_M, blade_speed, blade_delay)
-		if block > 0.0 and lane_block_at(fx, fz, pvx, pvz, t, px, pz, vx, vz,
-				hold_reach + LANE_BLADE_CATCH_M, close_speed, body_delay) > 0.0:
+		if block > 0.0 and AILaneReach.holds(fx + pvx * t, fz + pvz * t, t, px, pz, vx, vz,
+				hold, max_speed, max_accel, body_delay):
 			best = Vector2(block, eff_speed * t)
 	var guided: Vector2 = _lane_brake_block(fx, fz, dirx, dirz, line_len, eff_speed,
 			bx, bz, LANE_BLADE_CATCH_M, blade_speed, blade_delay)
-	if guided.x > best.x and lane_block_at(fx, fz, pvx, pvz, guided.y / eff_speed,
-			px, pz, vx, vz, hold_reach + LANE_BLADE_CATCH_M, close_speed, body_delay) > 0.0:
+	if guided.x > best.x and AILaneReach.holds(fx + dirx * guided.y, fz + dirz * guided.y,
+			guided.y / eff_speed, px, pz, vx, vz, hold, max_speed, max_accel, body_delay):
 		best = guided
 	return best
 
@@ -528,14 +536,12 @@ static func lane_clear(from: Vector3, to: Vector3, opponents: Array[Vector3],
 		# This defender's real stick reach, lateral close speed and hands.
 		var stick_reach: float = LANE_DEFENDER_REACH_M
 		var close_speed: float = LANE_DEFENDER_CLOSE_SPEED_M_S
-		var blade_speed: float = AISkaterCaps.LEAGUE_BLADE_SPEED_M_S
 		var hold_reach: float = AISkaterCaps.LEAGUE_MAX_BLADE_REACH_M
 		if has_caps:
 			var caps: AISkaterCaps = opponent_caps[i]
 			if caps != null:
 				stick_reach = caps.stick_reach
 				close_speed = LANE_LATERAL_FRACTION * caps.max_speed
-				blade_speed = caps.blade_speed
 				hold_reach = caps.max_blade_reach
 		if accurate:
 			# Survival: the puck must beat this defender too.
@@ -549,8 +555,7 @@ static func lane_clear(from: Vector3, to: Vector3, opponents: Array[Vector3],
 			if has_blades:
 				var b: Vector3 = opponent_blades[i]
 				lane_block = maxf(lane_block, _blade_block(from.x, from.z, dirx, dirz, read_len,
-						eff_speed, b.x, b.z, p.x, p.z, vx, vz, hold_reach, close_speed,
-						blade_speed, delay, delay).x)
+						eff_speed, b.x, b.z, p.x, p.z, vx, vz, caps_i, delay, delay).x)
 			survival *= 1.0 - lane_block
 			if survival <= 0.0:
 				break
@@ -651,11 +656,7 @@ static func lane_clear_saucer(from: Vector3, to: Vector3, opponents: Array[Vecto
 				block = maxf(block, _blade_block(from.x + dirx * flown, from.z + dirz * flown,
 						dirx, dirz, landed_read, landed_speed, b.x + v.x * t_down,
 						b.z + v.z * t_down, p.x + v.x * t_down, p.z + v.z * t_down, v.x, v.z,
-						caps_i.max_blade_reach if caps_i != null
-								else AISkaterCaps.LEAGUE_MAX_BLADE_REACH_M,
-						close_speed,
-						caps_i.blade_speed if caps_i != null else AISkaterCaps.LEAGUE_BLADE_SPEED_M_S,
-						delay - t_down, delay - t_down).x)
+						caps_i, delay - t_down, delay - t_down).x)
 		survival *= 1.0 - block
 		if survival <= 0.0:
 			return 0.0
@@ -696,14 +697,10 @@ static func lane_loss_point(from: Vector3, to: Vector3,
 		if i < vel_count:
 			vx = opponent_vels[i].x
 			vz = opponent_vels[i].z
-		var close_speed: float = LANE_DEFENDER_CLOSE_SPEED_M_S
-		var blade_speed: float = AISkaterCaps.LEAGUE_BLADE_SPEED_M_S
 		var hold_reach: float = AISkaterCaps.LEAGUE_MAX_BLADE_REACH_M
 		if has_caps:
 			var caps: AISkaterCaps = opponent_caps[i]
 			if caps != null:
-				close_speed = LANE_LATERAL_FRACTION * caps.max_speed
-				blade_speed = caps.blade_speed
 				hold_reach = caps.max_blade_reach
 		var caps_i: AISkaterCaps = opponent_caps[i] if has_caps else null
 		var delay: float = lane_read_delay(from, p, hold_reach)
@@ -715,8 +712,7 @@ static func lane_loss_point(from: Vector3, to: Vector3,
 		if has_blades:
 			var b: Vector3 = opponent_blades[i]
 			var blade_read: Vector2 = _blade_block(from.x, from.z, dirx, dirz, read_len,
-					eff_speed, b.x, b.z, p.x, p.z, vx, vz, hold_reach, close_speed,
-					blade_speed, delay, delay)
+					eff_speed, b.x, b.z, p.x, p.z, vx, vz, caps_i, delay, delay)
 			if blade_read.x > read.x:
 				read = blade_read
 		if read.x > max_block:

@@ -308,6 +308,48 @@ func test_5v5_dzone_fills_the_five_zone_slots() -> void:
 		assert_true(seen.has(slot), "5v5 DZONE left slot %d unfilled" % slot)
 
 
+# ── Ping orders and the partition ────────────────────────────────────────────
+
+func test_a_marker_ordered_onto_the_carrier_gives_up_his_man() -> void:
+	var brain: TeamBrain = _make_brain_3v3()
+	brain.force_retick()
+	brain.tick(0.001, _make_dzone_3v3())
+	assert_eq(brain.assigned_threat(110), 210, "fixture sanity: 110 has a man")
+	brain.apply_ping(PingRules.Type.PRESSURE_CARRIER, 120, 200, 110)
+	brain.tick(0.001, _make_dzone_3v3())
+	assert_eq(brain.get_slot(110), AIRoleSlots.Slot.PRESSURE)
+	assert_false(brain.threat_assignments.has(110),
+			"he covers nobody; got %s" % str(brain.threat_assignments))
+
+
+func test_cover_him_sends_one_defender_to_that_man() -> void:
+	# 110 is ordered onto the man 120 has: 120 is matched to the one left, not
+	# left on the same man.
+	var brain: TeamBrain = _make_brain_3v3()
+	brain.force_retick()
+	brain.tick(0.001, _make_dzone_3v3())
+	assert_eq(brain.assigned_threat(120), 220, "fixture sanity: 120 has him")
+	brain.apply_ping(PingRules.Type.COVER_HIM, 100, 220, 110)
+	brain.tick(0.001, _make_dzone_3v3())
+	assert_eq(brain.assigned_threat(110), 220, "the order holds")
+	assert_eq(brain.assigned_threat(120), 210,
+			"and his partner takes the man he left; got %s" % str(brain.threat_assignments))
+
+
+func test_a_bot_ordered_to_defend_is_handed_a_man() -> void:
+	# The man on the puck is ordered off it to DEFEND, with one marker a long
+	# skate from either receiver: he is a marker in the matching, and nearer
+	# the second man than that marker is.
+	var brain: TeamBrain = _make_brain_3v3()
+	var snap: WorldSnapshot = _make_dzone_3v3()
+	snap.skater_states[120].position = Vector3(-10.0, 0.0, 9.0)
+	brain.apply_ping(PingRules.Type.DEFEND, 110, 100, 100)
+	brain.tick(0.001, snap)
+	assert_eq(brain.get_slot(100), AIRoleSlots.Slot.MARK)
+	assert_eq(brain.assigned_threat(100), 220,
+			"he has the man nearest him; got %s" % str(brain.threat_assignments))
+
+
 # ── 5v5 zone partition (the matching that replaced five per-role argmaxes) ───
 
 func _make_5v5_zone_snapshot() -> WorldSnapshot:
@@ -364,7 +406,8 @@ func test_a_zone_defender_is_only_given_a_man_in_his_own_area() -> void:
 	# Areas enter the matcher as ELIGIBILITY. Whatever the reward says, a
 	# defender may not be handed a body standing outside the ice he owns —
 	# chasing out of the structure is the thing the zone exists to prevent. The
-	# puck owner's area is everyone's while he is on the puck.
+	# puck owner's area is everyone's while he is on the puck, and so is a man
+	# who is behind the holder of every area he stands in.
 	var brain: TeamBrain = _zone_brain()
 	brain.force_retick()
 	var snap: WorldSnapshot = _make_5v5_zone_snapshot()
@@ -382,9 +425,128 @@ func test_a_zone_defender_is_only_given_a_man_in_his_own_area() -> void:
 				GameRules.GOAL_LINE_Z, man_pos, AIZoneCoverage.AREA_RELEASE_MARGIN_M)
 		var in_owners: bool = AIZoneCoverage.in_area(owner_slot, brain.strong_x(),
 				GameRules.GOAL_LINE_Z, man_pos)
-		assert_true(in_own or in_owners,
+		assert_true(in_own or in_owners or _behind_every_holder(brain, snap, man_pos),
 				"peer %d (slot %d) was given a man outside its area at %s"
 				% [def_pid, slot, str(man_pos)])
+
+
+func _behind_every_holder(brain: TeamBrain, snap: WorldSnapshot, man_pos: Vector3) -> bool:
+	return AIZoneCoverage.behind_every_holder(snap, brain.slot_assignments,
+			brain.strong_x(), OUR_NET_Z, man_pos, false, false)
+
+
+# ── A man behind the bodies whose ice he is in ───────────────────────────────
+# An odd-man rush just turned into zone coverage: their carrier (200) low on
+# the strong wall with our strong D (130) on him, a man (210) driving the high
+# slot with our weak D (140) beside him, a third (220) low on the weak side.
+# Our centre (100) is at `centre`; our wingers are still outside the line.
+func _net_drive_snapshot(centre: Vector3) -> WorldSnapshot:
+	var snap := WorldSnapshot.new()
+	for entry: Array in [
+			[100, 0, centre, Vector3(0.0, 0.0, 6.0)],
+			[110, 0, Vector3(-6.0, 0.0, 4.0), Vector3(0.0, 0.0, 6.0)],
+			[120, 0, Vector3(6.0, 0.0, 3.0), Vector3(0.0, 0.0, 6.0)],
+			[130, 0, Vector3(6.8, 0.0, 22.4), Vector3.ZERO],
+			[140, 0, Vector3(1.6, 0.0, 18.6), Vector3(0.0, 0.0, 5.5)],
+			[200, 1, Vector3(9.0, 0.0, 21.5), Vector3.ZERO],
+			[210, 1, Vector3(0.5, 0.0, 18.3), Vector3(0.0, 0.0, 6.5)],
+			[220, 1, Vector3(-6.0, 0.0, 21.0), Vector3.ZERO]]:
+		var s := SkaterNetworkState.new()
+		s.position = entry[2]
+		s.velocity = entry[3]
+		snap.skater_states[entry[0]] = s
+	var p := PuckNetworkState.new()
+	p.carrier_peer_id = 200
+	p.position = Vector3(9.0, 0.0, 21.5)
+	snap.puck_state = p
+	return snap
+
+
+func _net_drive_brain() -> TeamBrain:
+	var brain: TeamBrain = _entry_brain()
+	brain.slot_assignments = {100: AIRoleSlots.Slot.ZONE_C,
+			110: AIRoleSlots.Slot.ZONE_W_WEAK, 120: AIRoleSlots.Slot.ZONE_W_STRONG,
+			130: AIRoleSlots.Slot.ZONE_D_STRONG, 140: AIRoleSlots.Slot.ZONE_D_WEAK}
+	return brain
+
+
+func test_a_man_behind_his_areas_holders_is_the_d_beside_hims() -> void:
+	# The high slot is the centre's ice and the strong winger's, and neither is
+	# back: held to the areas, the D beside the driver is handed the wide man
+	# and leaves him.
+	var brain: TeamBrain = _net_drive_brain()
+	var snap: WorldSnapshot = _net_drive_snapshot(Vector3(0.0, 0.0, 9.0))
+	brain.force_retick()
+	brain.tick(0.001, snap)
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.get_slot(140), AIRoleSlots.Slot.ZONE_D_WEAK, "fixture sanity: labels")
+	assert_false(AIZoneCoverage.in_area(AIRoleSlots.Slot.ZONE_D_WEAK, brain.strong_x(),
+			OUR_NET_Z, snap.skater_states[210].position),
+			"fixture sanity: the driver is outside the weak D's own box")
+	assert_eq(brain.assigned_threat(140), 210,
+			"the D beside the driver has him; got %s" % str(brain.threat_assignments))
+
+
+func test_a_man_whose_areas_holder_is_goal_side_of_him_stays_that_holders() -> void:
+	var brain: TeamBrain = _net_drive_brain()
+	brain.force_retick()
+	brain.tick(0.001, _net_drive_snapshot(Vector3(0.3, 0.0, 20.2)))
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.assigned_threat(100), 210,
+			"the centre, home below him, has the slot man; got %s"
+			% str(brain.threat_assignments))
+	assert_ne(brain.assigned_threat(140), 210)
+
+
+# ── A man past the edge of a free defender's ice ─────────────────────────────
+# Their carrier (200) low on the strong wall with our strong D (130) on him, and
+# two men in our weak winger's ice, him goal-side of both: 210 high, 220 at
+# `second`. Our centre (100) and weak D (140) have nobody.
+func _overloaded_weak_side(second: Vector3) -> WorldSnapshot:
+	var snap := WorldSnapshot.new()
+	for entry: Array in [
+			[100, 0, Vector3(-0.5, 0.0, 19.5)],
+			[110, 0, second + Vector3(0.0, 0.0, 1.0)],
+			[120, 0, Vector3(6.0, 0.0, 13.0)],
+			[130, 0, Vector3(7.5, 0.0, 22.5)],
+			[140, 0, Vector3(-1.0, 0.0, 24.0)],
+			[200, 1, Vector3(9.0, 0.0, 21.5)],
+			[210, 1, Vector3(-10.5, 0.0, 17.2)],
+			[220, 1, second]]:
+		var s := SkaterNetworkState.new()
+		s.position = entry[2]
+		snap.skater_states[entry[0]] = s
+	var p := PuckNetworkState.new()
+	p.carrier_peer_id = 200
+	p.position = Vector3(9.0, 0.0, 21.5)
+	snap.puck_state = p
+	return snap
+
+
+func _ticked_net_drive_brain(snap: WorldSnapshot) -> TeamBrain:
+	var brain: TeamBrain = _net_drive_brain()
+	brain.force_retick()
+	brain.tick(0.001, snap)
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.get_slot(100), AIRoleSlots.Slot.ZONE_C, "fixture sanity: labels")
+	return brain
+
+
+func test_a_free_defender_takes_an_open_man_at_the_edge_of_his_ice() -> void:
+	var second := Vector3(-6.0, 0.0, 18.0)
+	var brain: TeamBrain = _ticked_net_drive_brain(_overloaded_weak_side(second))
+	assert_false(AIZoneCoverage.in_area(AIRoleSlots.Slot.ZONE_C, brain.strong_x(),
+			OUR_NET_Z, second), "fixture sanity: he is outside the centre's corridor")
+	assert_eq(brain.assigned_threat(100), 220, "the centre has the man by the slot")
+	assert_eq(brain.assigned_threat(110), 210,
+			"which frees the winger for the high man; got %s" % str(brain.threat_assignments))
+
+
+func test_a_free_defender_does_not_leave_his_ice_for_a_far_man() -> void:
+	var brain: TeamBrain = _ticked_net_drive_brain(
+			_overloaded_weak_side(Vector3(-11.5, 0.0, 16.0)))
+	assert_eq(brain.assigned_threat(100), -1, "the centre keeps the slot")
+	assert_eq(brain.assigned_threat(140), -1, "the weak D keeps the net front")
 
 
 func test_the_area_owning_the_puck_covers_nobody() -> void:
@@ -491,12 +653,24 @@ func test_a_puck_in_the_low_battle_is_raced_whatever_man_the_d_had() -> void:
 	# The puck comes down to the strong corner: its owner's area is everyone's,
 	# so no man pins a label, and the D nearer the battle takes it.
 	var snap: WorldSnapshot = _label_swap_snapshot(Vector3(9.0, 0.0, 26.1))
+	snap.skater_states[140].velocity = Vector3.ZERO
 	var brain: TeamBrain = _label_swap_brain()
 	brain.force_retick()
 	brain.tick(0.001, snap)
 	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
 	assert_eq(brain.get_slot(130), AIRoleSlots.Slot.ZONE_D_STRONG)
 	assert_eq(brain.get_slot(140), AIRoleSlots.Slot.ZONE_D_WEAK)
+
+
+func test_the_net_front_d_waits_for_his_partner_before_he_goes_to_the_corner() -> void:
+	# The same puck, his partner still skating the other way: the carrier can be
+	# at the net first, so the D there stays.
+	var brain: TeamBrain = _label_swap_brain()
+	brain.force_retick()
+	brain.tick(0.001, _label_swap_snapshot(Vector3(9.0, 0.0, 26.1)))
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.get_slot(130), AIRoleSlots.Slot.ZONE_D_WEAK)
+	assert_eq(brain.get_slot(140), AIRoleSlots.Slot.ZONE_D_STRONG)
 
 
 # Their point man (200) walking the strong point toward the middle, our strong
@@ -630,6 +804,47 @@ func test_a_stalled_carrier_leaves_the_puck_to_its_area() -> void:
 	assert_eq(brain.pressure_slot_override(), AIRoleSlots.Slot.NONE)
 
 
+# 5v5, a draw lost at our left dot (team 0 defends +z): their centre (200) has it
+# on the dot, ours (100) a stride goal-side of him, our wingers inside, one D on
+# the boards and one in front of the net.
+func _lost_draw_snapshot() -> WorldSnapshot:
+	var snap := WorldSnapshot.new()
+	for entry: Array in [
+			[100, Vector3(-6.7, 0.0, 22.5)], [110, Vector3(-2.0, 0.0, 21.9)],
+			[120, Vector3(-0.8, 0.0, 21.9)], [130, Vector3(-11.4, 0.0, 21.9)],
+			[140, Vector3(-2.0, 0.0, 23.9)],
+			[200, Vector3(-6.7, 0.0, 19.6)], [210, Vector3(-2.0, 0.0, 20.1)],
+			[220, Vector3(-11.4, 0.0, 20.1)], [230, Vector3(1.2, 0.0, 8.8)],
+			[240, Vector3(-6.7, 0.0, 8.8)]]:
+		var s := SkaterNetworkState.new()
+		s.position = entry[1]
+		snap.skater_states[entry[0]] = s
+	var puck := PuckNetworkState.new()
+	puck.carrier_peer_id = 200
+	puck.position = Vector3(-6.2, 0.0, 20.2)
+	snap.puck_state = puck
+	return snap
+
+
+func test_a_lost_draw_is_the_centres_who_is_already_on_their_centre() -> void:
+	var team_map: Dictionary = {100: 0, 110: 0, 120: 0, 130: 0, 140: 0,
+			200: 1, 210: 1, 220: 1, 230: 1, 240: 1}
+	var brain := TeamBrain.new(TEAM_ID, team_map, {}, 5,
+			{100: 0, 110: 1, 120: 2, 130: 3, 140: 4})
+	brain.force_retick()
+	brain.tick(0.001, _lost_draw_snapshot())
+	assert_eq(brain.state, AIPossessionState.State.DZONE, "fixture sanity: DZONE")
+	assert_eq(brain.pressure_slot_override(), brain.slot_assignments[100],
+			"the man on the carrier owns him, whatever area the dot is in")
+	assert_false(brain.threat_assignments.has(100), "and he covers no one else")
+	var covered: Array = brain.threat_assignments.values()
+	covered.sort()
+	# Their weak point (230) is given up with the puck this low.
+	assert_eq(covered, [210, 220, 240], "the rest take a man each: %s" % [brain.threat_assignments])
+	for i: int in covered.size() - 1:
+		assert_ne(covered[i], covered[i + 1], "no man is covered twice")
+
+
 # 5v5 neutral zone: their carrier up the middle at the red line at pace, two
 # wingers wide of him; our D pair back, one (140) in front of him, one (130)
 # wide on the strong side; our forwards caught up the ice behind the play.
@@ -710,6 +925,36 @@ func test_a_carrier_cutting_across_is_switched_to_the_d_on_that_side() -> void:
 					AIRoleSlots.label(brain.pressure_slot_override())])
 
 
+func test_a_carrier_down_the_wall_is_the_d_on_that_side_not_the_higher_one() -> void:
+	# Their winger carries down 130's wall at pace. 140, in the middle, is the
+	# higher of the pair, so his stick gets onto the winger's line farther out;
+	# crossing to him leaves the middle to the man driving it.
+	var brain: TeamBrain = _entry_brain()
+	var wall: WorldSnapshot = _middle_rush_snapshot()
+	wall.skater_states[200].position = Vector3(1.0, 0.0, -1.5)
+	wall.skater_states[220].position = Vector3(8.5, 0.0, 0.0)
+	wall.skater_states[220].velocity = Vector3(-1.5, 0.0, 6.0)
+	wall.skater_states[140].position = Vector3(0.0, 0.0, 4.0)
+	wall.skater_states[130].position = Vector3(5.0, 0.0, 10.0)
+	wall.puck_state.carrier_peer_id = 220
+	wall.puck_state.position = wall.skater_states[220].position
+	brain.force_retick()
+	brain.tick(0.001, wall)
+	assert_eq(brain.state, AIPossessionState.State.TRANS_DEFENSE, "fixture sanity")
+	var dir: Vector3 = (Vector3(0.0, 0.0, GameRules.GOAL_LINE_Z)
+			- wall.skater_states[220].position).normalized()
+	assert_gt(wall.skater_states[220].velocity.dot(dir), AIRoleRushD.GAP_UP_CLOSING_M_S,
+			"fixture sanity: he comes at our net at pace")
+	assert_eq(AIRoleSlots.carrier_owner(wall, 0, GameRules.GOAL_LINE_Z, brain._team_id_by_peer,
+			[130, 140], brain._caps_by_peer, -1), 140,
+			"fixture sanity: the cut-off alone names the higher D")
+	assert_true(AIRoleSlots.owns_back_line_carrier(brain, brain.slot_assignments[130]),
+			"the D on his side has him; slots %s, owner %s" % [str(brain.slot_assignments),
+					AIRoleSlots.label(brain.pressure_slot_override())])
+	assert_false(AIRoleSlots.owns_back_line_carrier(brain, brain.slot_assignments[140]),
+			"and the D in the middle stays there")
+
+
 func test_zone_coverage_takes_no_man_still_up_the_ice() -> void:
 	# His trailers are in the neutral zone: escorting them walks the coverage
 	# away from the puck. A third man already in front of our net gives the
@@ -777,4 +1022,25 @@ func test_a_backchecker_on_the_hip_is_a_man_back() -> void:
 
 func test_never_numbers_up_on_their_puck() -> void:
 	assert_false(_numbers_up(_three_on_one(0, 200)))
+
+
+# Our carrier a stride short of their line with two of ours behind him, moving
+# at `mates_vel`; their lone D ahead.
+func _carrier_and_two_behind(mates_vel: Vector3) -> WorldSnapshot:
+	var snap: WorldSnapshot = _three_on_one(0)
+	for pid: int in [110, 120]:
+		var s: SkaterNetworkState = snap.skater_states[pid]
+		s.position.z = 6.0
+		s.velocity = mates_vel
+	return snap
+
+
+func test_men_standing_behind_the_puck_are_not_in_the_break() -> void:
+	# They could arrive in time, so their side defends them (attackers), but a
+	# carrier with two men standing behind him has no 3-on-1 to play.
+	assert_false(_numbers_up(_carrier_and_two_behind(Vector3.ZERO)))
+
+
+func test_trailers_skating_up_behind_the_puck_are_in_the_break() -> void:
+	assert_true(_numbers_up(_carrier_and_two_behind(Vector3(0.0, 0.0, -7.0))))
 

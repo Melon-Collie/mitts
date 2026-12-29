@@ -13,7 +13,9 @@ class_name AICarrySpace
 # reachable set), with the stick reaching further. The carrier evades by placing
 # the puck in his handling envelope outside every defender's disk — the SEAM.
 # The boards bound the seam search, not the clearance (Scripts/domain/ai/CLAUDE.md).
-const MANEUVER_ACCEL_M_S2: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
+# The hardest a body leaves its momentum line: the greater of its push and its stop.
+const MANEUVER_ACCEL_M_S2: float = maxf(GameRules.DEFAULT_SKATER_THRUST_M_S2,
+		GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2)
 const EVADE_HORIZON_S: float = 0.40    # a cut's length — the evasion look-ahead
 const EVADE_REACTION_S: float = 0.15   # a defender reads a cut before he can redirect to it
 const EVADE_STICK_REACH_M: float = (   # how far a defender's stick touches from his body
@@ -159,6 +161,17 @@ static func reach_clearance(
 	return worst
 
 
+# How far short of `point` a defender's body at `pos` moving at `vel` is `time`
+# from now, skating to it the whole time on reach_clearance's kinematics: 0 when
+# he makes it.
+static func body_gap(point: Vector3, time: float, pos: Vector3, vel: Vector3,
+		caps: AISkaterCaps) -> float:
+	return maxf(0.0, _reach_clearance_one(point.x, point.z, time, time, pos.x, pos.z,
+			vel.x, vel.z, caps.max_accel if caps != null else MANEUVER_ACCEL_M_S2, 0.0,
+			caps.max_speed if caps != null else AIArrival.SKATER_REF_SPEED_M_S,
+			caps.lateral_grip if caps != null else 1.0))
+
+
 # Whether a man at `pos` moving at `vel` is chasing a carry from `from` to `to`:
 # behind where it starts along it and skating its way, so where it ends is where
 # he is going and he is on it the whole window, never coasting past it. One
@@ -183,8 +196,14 @@ static func _reach_clearance_one(point_x: float, point_z: float, time: float,
 		lateral_grip: float = 1.0) -> float:
 	var tau: float = maxf(0.0, minf(time, w) - EVADE_REACTION_S)
 	var coast: float = time - tau
-	return _committed_clearance(point_x, point_z, tau, ox + vx * coast, oz + vz * coast,
-			vx, vz, accel, stick, vmax, lateral_grip)
+	var committed: float = _committed_clearance(point_x, point_z, tau, ox + vx * coast,
+			oz + vz * coast, vx, vz, accel, stick, vmax, lateral_grip)
+	# Never further off than where his momentum alone has him: the shed is priced
+	# as time standing still, and a man going by the point at speed sheds nothing
+	# to be near it.
+	var gx: float = point_x - (ox + vx * time)
+	var gz: float = point_z - (oz + vz * time)
+	return minf(committed, sqrt(gx * gx + gz * gz) - stick)
 
 
 # _reach_clearance_one for a defender who brakes his run from his read instead of

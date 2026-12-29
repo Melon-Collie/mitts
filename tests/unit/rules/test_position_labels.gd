@@ -1,10 +1,9 @@
 extends GutTest
 
-# PositionLabels is the single home for the badge and column-header keys the
-# box score, the matchup card and the lobby slot grid all draw.
+# PositionLabels is the single home for the badge keys the box score, the matchup
+# card and the rosters all draw.
 
 const _CATALOGUE: String = "res://locale/translations.csv"
-const _FORWARD_SLOTS: int = 3
 
 
 func test_a_slot_wears_its_own_position_on_both_teams() -> void:
@@ -16,8 +15,7 @@ func test_a_slot_wears_its_own_position_on_both_teams() -> void:
 	assert_eq(PositionLabels.badge_key(2, true), &"POS_BADGE_RW")
 	assert_eq(PositionLabels.badge_key(3, true), &"POS_BADGE_LD")
 	assert_eq(PositionLabels.badge_key(4, true), &"POS_BADGE_RD")
-	assert_eq(PositionLabels.column_header_key(1), &"POSITION_LW")
-	assert_eq(PositionLabels.column_header_key(2), &"POSITION_RW")
+
 
 
 func test_only_the_wingers_change_between_modes() -> void:
@@ -37,8 +35,7 @@ func test_out_of_range_indices_fall_back_rather_than_crash() -> void:
 		"a negative slot falls back to the centre badge")
 	assert_eq(PositionLabels.badge_key(99, true), PositionLabels.badge_key(0, false),
 		"a slot past the roster falls back to the centre badge")
-	assert_eq(PositionLabels.column_header_key(7), PositionLabels.column_header_key(0),
-		"a slot past the forward row falls back to the centre header")
+
 
 
 func test_every_key_has_a_catalogue_row() -> void:
@@ -55,10 +52,6 @@ func test_every_key_has_a_catalogue_row() -> void:
 			var badge: String = String(PositionLabels.badge_key(slot, is_5v5))
 			if not known.has(badge):
 				missing.append(badge)
-	for slot: int in _FORWARD_SLOTS:
-		var header: String = String(PositionLabels.column_header_key(slot))
-		if not known.has(header):
-			missing.append(header)
 	assert_true(missing.is_empty(),
 		"keys with no locale/translations.csv row (they would render raw): "
 		+ ", ".join(missing))

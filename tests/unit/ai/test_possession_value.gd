@@ -440,3 +440,33 @@ func test_a_body_never_raises_a_feeds_possession_and_its_bound_changes_nothing()
 					v.threat_of_feed(from, to, to_vel, OUR_KEEPER),
 					"trial %d: the bound changed the read" % trial)
 			v.pop_defender()
+
+
+# ── A man up ────────────────────────────────────────────────────────────────
+
+func test_a_man_up_keeps_a_pressured_puck_in_their_zone_for_less() -> void:
+	var spot := Vector3(6.0, 0.0, -18.0)
+	var on_him: Array[Vector3] = [spot + Vector3(1.2, 0.0, 0.0)]
+	var vels: Array[Vector3] = [Vector3.ZERO]
+	var even := AIPossessionValue.new()
+	even.fill(GOAL, on_him, vels, [])
+	var up := AIPossessionValue.new()
+	up.fill(GOAL, on_him, vels, [], false, true)
+	assert_lt(up.base_at(spot), even.base_at(spot), "a stick on him: the loss costs more")
+	assert_lte(up.base_at(spot), up.base_ceiling(spot), "the ceiling still bounds it")
+
+
+func test_a_man_up_reads_a_free_puck_and_the_ice_outside_their_zone_as_even() -> void:
+	var far: Array[Vector3] = [Vector3(-11.0, 0.0, 25.0)]
+	var vels: Array[Vector3] = [Vector3.ZERO]
+	var even := AIPossessionValue.new()
+	even.fill(GOAL, far, vels, [])
+	var up := AIPossessionValue.new()
+	up.fill(GOAL, far, vels, [], false, true)
+	assert_almost_eq(up.base_at(Vector3(6.0, 0.0, -18.0)),
+			even.base_at(Vector3(6.0, 0.0, -18.0)), 1e-9, "nobody near: nothing to lose")
+	var on_him: Array[Vector3] = [Vector3(1.2, 0.0, 0.0)]
+	even.fill(GOAL, on_him, vels, [])
+	up.fill(GOAL, on_him, vels, [], false, true)
+	assert_almost_eq(up.base_at(Vector3.ZERO), even.base_at(Vector3.ZERO), 1e-9,
+			"centre ice")

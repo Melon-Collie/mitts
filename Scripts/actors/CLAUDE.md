@@ -41,6 +41,14 @@ figures share, and the whole body is ONE surface (`SkaterBodyMesh`): a draw a
 pass, which matters because eight shadowed spots each redraw every skater in
 them every frame. `.claude/hooks/render-body.sh` draws it.
 
+- **Its ambient occlusion is baked** (`BodyAmbientOcclusion`, as each body mesh
+  is assembled): short rays from every vertex in the bind pose, into the vertex
+  colour's alpha, which the shader multiplies into the albedo. Only what holds
+  in every pose is taken: under the hem, the crotch, under the pants' legs, the
+  fingers' grooves. The arms and the rest of the body never shade each other,
+  and the face and the runners are left open so they read.
+  `test_body_ambient_occlusion.gd`.
+
 - **Its density is spent where it bends.** The jersey has twice the torso
   stations' sides (`SkaterMeshBuilder.TORSO_SIDES`) all the way down, and `SkaterHemFlaps` drapes its tail in as many
   columns (`TAIL_COLUMNS`), on column bones of its own past the deform bones
@@ -66,14 +74,22 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   straight down (`bind_arm`). Each bind's inverse rest is its bone's global pose there
   (`bind_rests`), so it rides the rigs' bones untouched; the torso's rings are
   built round `SkaterMeshBuilder`'s rest stations (`torso_ring`), and its tail
-  hangs from the belt on `SkaterHemFlaps`' column bones. Its pants stand their
-  rim up under a tuck: a padded band eased up
-  as far as each column is tucked (no spike at a half tuck's corner), with the
-  jersey bloused wider above it and kidney pads behind. Beside a half tuck's
-  corner its tail is drawn in taut (`tail_ring`): the belt ring toward the
-  tucked girth and the hem lifted all but up to it, and the flaps hold those
-  columns to that drape as far, so the hem runs up into the waistband rather
-  than flaring out beside it.
+  hangs from the belt on `SkaterHemFlaps`' column bones. Under a tuck the
+  pants' padded top stands out as a wall where the jersey goes in
+  (`SkaterConnectedPants._top_shift`), at the pants' own height (risen, it
+  hides the back number), with kidney pads behind, and the cloth crosses the
+  lip going in (`SkaterJerseyHem.LIP_OVER_*`). A jersey tucked all round has
+  slack: it blouses out and droops over the lip, and its print runs down the
+  blouse by the cloth's own length, so the number is not squeezed into the
+  height the blouse lost. A half tuck is a back corner pushed in behind the
+  hip, pulled taut, with no blouse: the front hangs loose. Beside the corner
+  the hem is lifted toward it in a diagonal (`tail_ring`) that reaches past
+  the spine and round to the front of the thigh (short reaches stand it up as
+  a notch), each lifted ring lying where the loose tail hangs at that height
+  (drawn in to the tucked girth, a lifted hem is pushed out of the pants into
+  a fin), and part of the length it loses folded out of sight
+  (`_TAIL_FOLD_SHARE`), so its stripes follow the hem up without all crushing
+  into the corner. The flaps hold those columns to that drape as far.
 - **The arms get deform bones of their own** (`SkaterConnectedRig`, after the
   TAIL bone on the skeleton): the arm bones roll from world up, and a blended
   elbow needs both halves turning about one hinge. Per side the upper arm, the
@@ -137,6 +153,12 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   bends the neck over the collar; rigid to the helmet, its column swings out
   through the back of the collar and hides it. The foot turns about its own
   axis as far as the head is turned, or the column is wrung between them.
+  The head only ever TIPS off the trunk, and about the collar: the share of
+  the trunk texture it holds back (`SkaterArmRig.repose_bone`), the lean the
+  neck takes back (`SkaterSpineRig`, about `Skater.collar()`) and the nod.
+  Never turn the head about the hips by less than the torso: the difference
+  times the trunk's height slides it off the collar (6 cm in a skating fold)
+  and the neck is drawn out long and slanted to follow.
   `test_neck_stands_in_the_collar.gd`.
 - **The gloves are a right and a left.** The back of the hand is padded and
   the fingers are four chunky rolls with grooves between them, each bent over
@@ -148,6 +170,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   top hand is his right. `SkaterConnectedRig.pose` changes the pair when the top arm changes
   side, so a figure's shot picks its gloves with no call of its own.
   `test_glove_thumb_wraps_the_palm.gd`.
+- **A tucked skate tongue is drawn by the sock.** The flap stays in the boot and
+  the sock's lower rings stand out over the cuff's front
+  (`SkaterConnectedPants`, `sock_over`); `BODY_PREVIEW_TONGUE=2
+  render-body.sh --skate` shows it. `test_skate_upper.gd`.
 - **The display figures wear the same body.** `FigureKit` (the player screen's
   case, the lobby's bench) builds the body skeleton, the skin, the rigid parts,
   the kit paint and the jersey's cloth; `LockerMannequin` poses the skeleton's
@@ -221,8 +247,9 @@ HIPS     on LowerBody (which carries the lean's shift): its yaw and pitch, and
       NECK   takes back part of the trunk's lean; the helmet
     TAIL   the torso's placement hung from the waist: the share of the
            jersey's tail the hips carry
-deform   the skin's sleeves (roots) and knees (on the LEG bones) and the
-         neck's foot (a root), posed off the bones above (SkaterConnectedRig)
+deform   the skin's sleeves (roots) and knees (on the LEG bones), the
+         neck's foot and the jersey's front (roots), posed off the bones
+         above (SkaterConnectedRig)
 tail     roots, one pair per tail column: the jersey's tail below the belt,
          draped by SkaterHemFlaps (with the jersey's carry above, SkaterJerseyHem)
 arms     roots, solved from the spine's shoulders to the gameplay hands
@@ -240,7 +267,9 @@ under `UpperBody`, a leg skeleton under `LowerBody`) could not:
   on top of that, by design.
 - **The twist has a joint limit** (`SkaterSpineRig.TWIST_LIMIT`, 55°). The
   shoulders always point where gameplay put them, so the arms reach their
-  hands; past the limit the hips come round instead.
+  hands; past the limit the hips come round instead. A hockey stop's hips are
+  committed (`Skater.hip_commit`), so through one the limit opens to
+  `STOP_TWIST_LIMIT` and they stay put.
 
 The order has a price: a trunk both folded and twisted — a skating fold and a
 backhand reach — carries its shoulders off `UpperBody`'s markers, 5 cm at full
@@ -273,9 +302,13 @@ shoulders meet the glass (`BalanceRules.wall_held_tilt`), and a body that goes
 down at them is held off by the figure lying on the ice, not its standing disc
 (`Skater.board_clearance_radius`); `test_bodies_stay_inside_the_boards.gd`. Both the gameplay frame's shift and the spine read that
 one tilt, so the visible shoulders stay on the frame the hands hang from. The
-neck takes back `head_level_share` of the trunk's lean. The spring is what
+neck takes back `head_level_share` of the trunk's lean, about the collar. The spring is what
 tells a steering correction from a turn, and gives the lean its weight: a held
-arc arrives in ~1 s, side-to-side steering shows as a few degrees.
+arc arrives in ~1 s, side-to-side steering shows as a few degrees. A braked stop
+is the exception (`balance_stop_omega`): its lean is thrown, not fallen into,
+so the spring runs quicker while the brake is held (short of a shuffle), and
+the weight is back over the edges inside the stop and upright again soon
+after it, rather than arriving once he has stopped.
 `test_lean_pivots_at_the_skates.gd`, `test_balance_rules.gd`.
 
 The pants ride the waist, so the twist between them and the chest shows
@@ -284,16 +317,36 @@ tail takes the rest as cloth would: it hangs
 over the pants and blends from the chest onto the hips — wholly at the front,
 where the thighs push it, and only `CARRY_BACK` of it at the back, which rides
 up with the chest over the seat — so a fold or a twist bends the sweater
-rather than driving its hem through the pants. A tuck (the gear style's
+rather than driving its hem through the pants. The blend runs from the chest's
+last ring, under the armholes, down to the belt: no higher, or the armhole's
+rings leave the chest the sleeves hang from, and no shorter, or the fold's
+whole pull lands in one band, which thickens a kit's stripe there
+(`test_jersey_handover.gd`). The front, the inside of the fold, is held by a
+bone of its own (`Deform.FRONT`): TAIL while the trunk is up, pitched toward
+the chest as it folds over (`SkaterJerseyHem.front_follow`, the pitch only,
+never the twist). The fold pivots at the hip joints, well behind the front, so
+a front the hips hold sweeps down with the chest past the cloth below it and
+turns inside out in the crease; hung from the chest it drapes over the thighs.
+The tail's flaps anchor their front columns on the same bone
+(`HemFlaps.front_share`), which is why `Skater` poses it before the flaps step
+(`SkaterConnectedRig.pose_front`): read at identity, it throws their anchors
+off and the drape flies. A tuck (the gear style's
 `jersey_tuck`) is which shared skin the skater wears
 (`SkaterConnectedMesh.shared_mesh`): the tucked tail is pulled inside the
-waistband, and the flaps hold it there. The waistband holds the jersey just
-above it too (`SkaterJerseyHem.tucked_hang`): the fold pivots at the hip
-joints, well under the rim, so chest-borne cloth there swings through the rim
-at a deep fold (the centre's address), where the loose back meets the rim's
-drawn-in top instead. `test_tuck_holds_through_the_address.gd` holds both.
+waistband, and the flaps hold it there. A tuck changes where the cloth lies
+and nothing about what carries it: the jersey above the belt keeps the loose
+weights, so its print bends as a loose jersey's does, and the pants' top rides
+the jersey's own blend at the belt instead of the pelvis
+(`SkaterConnectedPants._rim_follow`), easing onto the pelvis by the hip
+joints. The fold pivots at the hip joints, well under the waistband, so
+pelvis-borne pants there are swung through by the chest-borne back at a deep
+fold (the centre's address); and a jersey held to the waistband instead
+stretches with every fold, across the number.
+`test_tuck_holds_through_the_address.gd` holds the waistband and
+`test_jersey_tuck.gd` that the print's carry is the loose jersey's.
 `tests/unit/actors/test_body_chain.gd` holds the chain,
-`test_pelvis_fills_the_seat.gd` the seat and `test_jersey_tuck.gd` the tucks.
+`test_pelvis_fills_the_seat.gd` the seat and `test_jersey_tuck.gd` the tucks'
+shape.
 
 **The tail below the belt is cloth** (`SkaterHemFlaps`): a ring of
 two-segment flaps, one per tail column, hung from the belt ring where the
@@ -301,7 +354,22 @@ weights above put it, swung by gravity less the skater's own acceleration,
 held to its drape and its neighbours, and pushed out of the thighs and pants
 (`SkaterHemColliders`, from the leg bones' live poses and the pants' collider
 stations, `SkaterConnectedPants`). A rigid tail cannot do this: a thigh lifted
-in a stride or a crouch pokes straight through one. It steps every frame and
+in a stride or a crouch pokes straight through one. Four things keep it one
+surface over a crouch, each of which showed as faces turned over or lit from
+behind without it. A thigh pushes the cloth sideways off itself as much as
+up, so each bend is held to its drape round the ring as each hem is to its
+bend, or the whole ring turns round the belt. The bend folds no further than
+square, or the hem tucks up under the upper half and never swings back down.
+Neither half rises past level with the belt: the ring is widest there and
+narrower again above, so its spacing holds a tail thrown up over the trunk (a
+hit, a press, a fall) as it holds one hanging, harder a frame than the
+fabric's spring pulls the higher the frame rate, and it stays up.
+And each column's bone is rolled to lie across its neighbours: the body is
+lit by the facing its bones carry, and a bone that only points down its own
+segment keeps facing where it did at rest. The pants' lathe is closed by a
+dome at each end (`SkaterHemColliders.CAP_HEIGHT_M`): open, a point is pushed
+out by its whole depth just inside an end and not at all past it, and a tail
+lying across the waistband snaps back and forth. It steps every frame and
 writes its 40 bones when drawn;
 it runs in C++ where the extension is built (`NativeHemFlaps`), and
 `test_native_hem_flaps_parity.gd` holds the two together. The solver itself is
@@ -311,6 +379,10 @@ figure brings its own drape, its own bones and its own colliders
 takes the same three.
 `test_hem_flaps.gd` holds the drape and `tests/slow/actors/test_hem_stays_out_of_the_legs.gd` the
 tail against the legs across a skated run.
+`tests/instruments/actors/test_hem_cloth.gd` skins the tail on the CPU through
+every scenario the jerk harness skates and reports the faces turned over, lit
+off their facing, clipped and popping, per tuck: the measure for a change to
+the cloth. It does not model the ice, so a figure lying on it still reads badly.
 
 ## The blades stand on the ice
 
@@ -379,7 +451,7 @@ Everything in the four rigs is cosmetic and derived. Nothing gameplay reads
 comes out of them, and that is what makes them safe to move: the blade contact
 point is the `Blade` marker's, and the rigs only read it.
 
-Twelve rules the rigs sit inside, all easy to break from in here:
+Thirteen rules the rigs sit inside, all easy to break from in here:
 
 - **The top hand is drawn from `Skater.drawn_top_hand()`**, not the `TopHand`
   marker: the marker, which is where the hands hold the stick
@@ -446,6 +518,8 @@ Twelve rules the rigs sit inside, all easy to break from in here:
   (`SkaterArmRig._raised_pole`): a raised arm's elbow points out, and on the
   hanging arm's pole a fist rising in front of the chest passes the line
   straight away from it, where the elbow turns half round in a few frames.
+  It swings back as the arm folds shut for the pole's other end: a fist drawn
+  up into its armpit hangs along the hanging pole.
 - **The top fist rolls round the shaft.** A glove holds the stick like a sword
   (`SkaterArmPoses.glove_basis`), the wrist deviating in the plane of the
   forearm and the shaft; for the top hand, a shaft running down and away from a
@@ -489,6 +563,15 @@ Twelve rules the rigs sit inside, all easy to break from in here:
   turned by the shortest arc from the starting hosel line, in UpperBody's frame.
   Anchored, not carried frame to frame — a carry drifts by the solid angle its
   loop encloses. `test_slapper_stance.gd` measures the roll.
+- **The shoulders lead a turn, as texture.** Through a crossover, a carve or a
+  tight turn the chest opens toward the inside and the inside shoulder drops
+  (`turn_lead_yaw_deg`, `turn_lead_roll_deg`, by the turning states' signed
+  weight), laid on the trunk texture, which carries a yaw beside its pitch
+  and roll. The arms root on the textured shoulders and the hands stay where
+  gameplay put them, so nothing a claim reads moves. The head looks into the
+  turn by the same weight (`head_turn_look_deg`, `HeadLookRules.turn_look`),
+  laid on what it tracks (the puck, or the net for a carrier) inside the same
+  limit, and not at all going backward.
 - **The pelvis must not take the fold.** It hangs from the waist, not the
   spine: folding with the torso is what opens the seat in the first place, and
   hanging it off a leg pivot would swing the whole seat with that leg.

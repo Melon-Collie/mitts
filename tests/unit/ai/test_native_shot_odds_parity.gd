@@ -74,8 +74,8 @@ func _check(r: Array, what: String) -> void:
 func test_every_query_weighs_as_the_gdscript_does() -> void:
 	if _native_missing():
 		return
-	AIShotOdds.shot_set(Vector3(0.0, 0.0, -20.0), Vector3(0.0, 0.0, -GameRules.GOAL_LINE_Z),
-			_ported)
+	AIShotOdds.shot_now(Vector3(0.0, 0.0, -20.0), Vector3(0.0, 0.0, -GameRules.GOAL_LINE_Z),
+			Vector3(0.0, 0.0, -25.0), 0.0, AIShotOdds.Stance.UPRIGHT, NAN, _ported)
 	assert_not_null(_ported.native, "the field loaded into the kernel")
 	var stances: Array[int] = [AIShotOdds.Stance.UPRIGHT, AIShotOdds.Stance.DOWN,
 			AIShotOdds.Stance.POST_SEAL]
@@ -87,15 +87,14 @@ func test_every_query_weighs_as_the_gdscript_does() -> void:
 		var vel_x: float = _rng.randf_range(-3.0, 3.0)
 		var stance: int = stances[_rng.randi_range(0, 2)]
 		var yaw: float = NAN if _rng.randf() < 0.3 else _rng.randf_range(-PI, PI)
+		var pace: float = _rng.randf_range(12.0, 40.0)
 		var history: int = _rng.randi_range(0, AIShotOdds.History.size() - 1)
 		var now: Array = _both(func(q: AIShotOdds.Query) -> float:
-			return AIShotOdds.shot_now(release, goal, keeper, vel_x, stance, yaw, q, history))
+			return AIShotOdds.shot_now(release, goal, keeper, vel_x, stance, yaw, q, history,
+					pace))
 		_check(now, "shot_now %d" % i)
 		if not (now[2] as PackedInt32Array).is_empty():
 			matched += 1
-		_check(_both(func(q: AIShotOdds.Query) -> float:
-			return AIShotOdds.shot_set(release, goal, q)),
-				"shot_set %d" % i)
 		var passer: Vector3 = release + Vector3(_rng.randf_range(-12.0, 12.0), 0.0,
 				_rng.randf_range(-8.0, 8.0))
 		var speed: float = _rng.randf_range(8.0, 24.0)
@@ -114,7 +113,7 @@ func test_every_query_weighs_as_the_gdscript_does() -> void:
 		var pick := AIShotOdds.Pick.new()
 		var picks: Array = _both(func(q: AIShotOdds.Query) -> Array:
 			AIShotOdds.pick_shot_now(release, goal, keeper, vel_x, stance, pick, yaw, q,
-					history)
+					history, pace)
 			return [pick.odds, pick.aim, pick.loft])
 		_check(picks, "pick_shot_now %d" % i)
 	assert_gt(matched, FUZZ_ITERATIONS / 4, "a good share of the queries land on measured cells")

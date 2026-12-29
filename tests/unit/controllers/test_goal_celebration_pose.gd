@@ -73,17 +73,23 @@ func _span() -> float:
 	return _skater.get_top_hand_position().distance_to(_skater.get_blade_position())
 
 
+# The shaft as drawn, from the blade to what a choked grip gives back out of the
+# butt (SkaterStickRig).
+func _drawn_length() -> float:
+	return _span() + _skater.grip_choke()
+
+
 func test_raised_stick_keeps_its_length_through_the_window() -> void:
 	_spawn(SkaterController.new())
 	for _i: int in 30:
 		_tick()
-	var stick: float = _controller._ik.solve_stick_length()
-	var resting_span: float = _span()
+	var stick: float = _controller.stick_length
+	var resting_span: float = _drawn_length()
 	_controller.start_celebration(WINDOW_S)
 	var shortest: float = INF
 	for i: int in int(WINDOW_S / DT):
 		_tick()
-		shortest = minf(shortest, _span())
+		shortest = minf(shortest, _drawn_length())
 		if i == int(WINDOW_S / DT) / 2:
 			assert_almost_eq(_span(), stick, 0.01,
 					"held up, the stick is drawn at its own length")
@@ -187,12 +193,57 @@ func test_a_bot_scorer_celebrates_on_the_host() -> void:
 			"the bot's stick goes up, where the wire carries it to clients")
 
 
-func test_a_bot_that_did_not_score_is_left_alone() -> void:
+# A bot that did not score lets its keys go: friction coasts it down, and it is
+# not posed through the beat.
+func test_a_bot_that_did_not_score_coasts_and_is_not_posed() -> void:
 	var bot := AIController.new()
 	_spawn(bot)
 	_state.celebrating = true
-	var hand_before: Vector3 = _skater.get_top_hand_position()
-	for _i: int in 30:
-		bot.begin_tick(DT)
-	assert_eq(_skater.get_top_hand_position(), hand_before,
+	_skater.velocity = Vector3(0.0, 0.0, -6.0)
+	var shoulder_y: float = _skater.shoulder.position.y
+	for _i: int in int(0.75 / DT):
+		assert_false(bot.begin_tick(DT), "a celebrating bot makes no decision")
+		_skater._physics_process(DT)
+		_skater._process(DT)
+	assert_lt(_skater.velocity.length(), 6.0 - 0.1, "friction coasts him down")
+	assert_false(_controller.is_celebrating())
+	assert_lt(_skater.get_top_hand_position().y, shoulder_y + 0.5 * _arm(),
 			"a bot without a window is not posed through the beat")
+
+
+# Coasting at the boards, his board brake stops him short of a crash, as the
+# agent's would.
+func test_a_celebrating_bot_coasting_at_the_boards_stops_short_of_them() -> void:
+	var bot := AIController.new()
+	_spawn(bot)
+	_state.celebrating = true
+	_skater.global_position.x = GameRules.INNER_HALF_WIDTH - 6.0
+	_skater.velocity = Vector3(8.5, 0.0, 0.0)
+	var fastest_in: float = 0.0
+	for _i: int in int(1.5 / DT):
+		bot.begin_tick(DT)
+		_skater._physics_process(DT)
+		fastest_in = maxf(fastest_in, _skater._board_into_speed)
+	assert_gt(fastest_in, 0.0, "he reaches the boards")
+	assert_false(BoardWallRules.is_slam(fastest_in),
+			"no faster than his brace: %.2f m/s" % fastest_in)
+
+
+# The winners' celebration at the final horn runs under the movement lock, where
+# the live tick that ages the window and raises the stick never runs.
+func test_a_locked_tick_raises_the_stick_and_ages_the_window() -> void:
+	_spawn(SkaterController.new())
+	for _i: int in 30:
+		_tick()
+	var resting_blade: Vector3 = _skater.get_blade_position()
+	_controller.start_celebration(WINDOW_S, 0.5)
+	for _i: int in int(0.4 / DT):
+		_controller.tick_locked_celebration(DT)
+	assert_almost_eq(_skater.get_blade_position().y, resting_blade.y, 0.01,
+			"nothing is posed through the lead")
+	for _i: int in int((0.1 + WINDOW_S * 0.5) / DT):
+		_controller.tick_locked_celebration(DT)
+	assert_gt(_skater.get_blade_position().y, resting_blade.y + 0.5, "the stick is up")
+	for _i: int in int((WINDOW_S * 0.5 + 0.1) / DT):
+		_controller.tick_locked_celebration(DT)
+	assert_false(_controller.has_celebration_window(), "and the window closes on its own")

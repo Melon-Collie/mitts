@@ -202,36 +202,21 @@ func test_a_defender_with_a_trip_to_make_still_arrives_in_shape() -> void:
 # ── Standing him up: the defender must not be walked to his own net ──────────
 #
 # The other half of the shadow, and the one the in-shape read above deliberately
-# stops measuring. A cut-off point defined relative to the carrier — his led
-# position, one stick goal-side — is correct CLOSING geometry, and tracking it
-# perfectly is therefore an instruction to retreat at the carrier's own speed for
-# as long as he keeps coming. Nothing said when to stop. Measured on the real
-# stack against a carrier who simply drives the middle, the pressurer rode a
-# constant ~6 m cushion from the tops of the circles to his own GOAL LINE and
-# never contested anything: you could walk him into his own net by skating at
-# him. The route's RETREAT FLOOR (AIRoleRushD.set_retreat_floor) is what stops
-# that: while he is still in front of the carrier with a gap, the ride may not
-# carry him inside the house gate; draped on the carrier, he rides him in.
+# stops measuring. A stand defined relative to the carrier is an instruction to
+# retreat at the carrier's own speed for as long as he keeps coming: a defender
+# who holds a gap the whole way in is on his own goal line having contested
+# nothing, walked there by a man skating at him. The ladder's cushion ends that
+# by racing to where the retreat has to have him on the carrier
+# (AIRoleRushD.MEET_CARRIER_M), so the stand closes to a stick by the net-front
+# box, and the route's floor (set_retreat_floor) holds a man with a gap there.
 #
-#   Over the 9-start sweep below:              ladder only  →  retreat floor
-#     defender's closest approach to his own net, mean   7.3 m        8.0 m
-#     worst single start                                 4.1 m        4.8 m
-#
-# The floor's readings sit under the gate because a draped defender rides the
-# carrier in, which is the read rather than a walk-in.
-#
-# The ladder alone settles a defender who starts up-ice at the gate, but one
-# already inside it (the z=-14 and z=-20 rows) rode the carrier further in from
-# wherever he stood; a more patient carrier who drives deeper before shooting
-# walked him under the bar.
+# The sweep starts him up the ice, at the tops of the circles and inside them,
+# standing, against a carrier driving each lane. A defender on the carrier rides
+# him in below that floor, which is the read and not a walk-in.
 #
 # The bar BOUNDS THE PATHOLOGY, not the tuning (this file's assertion philosophy).
 # What it has to catch is a defender standing in his own crease, so it sits well
-# above that and below what the floor delivers. Pinning it at the house gate
-# would be pinning the floor's exact depth, which is a more brittle claim: the
-# floor lifts once the carrier is level with him (a beaten defender chases), and
-# a defender who starts inside the gate holds where he stands rather than
-# stepping out to it, so this reading is legitimately below the gate.
+# above that and below what the floor delivers.
 const MIN_CONCEDED_DEPTH_M: float = 4.0
 
 

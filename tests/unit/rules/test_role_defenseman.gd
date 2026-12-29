@@ -228,6 +228,38 @@ func test_dp_releases_the_pinch_as_the_breakout_forms() -> void:
 			% d.target_position)
 
 
+func _line_d_against(carrier_pos: Vector3, carrier_vel: Vector3) -> RoleDecision:
+	var ctx: RoleContext = _make_ctx(
+			Vector3(6.7, 0.0, -(GameRules.BLUE_LINE_Z + AIRoleDefenseman.DP_LINE_INSET_M)),
+			[[10, 1, carrier_pos, carrier_vel]], 10)
+	return AIRoleDefenseman.decide(ctx, AIRoleSlots.Slot.DP_STRONG)
+
+
+func test_dp_holds_the_line_while_the_carrier_skates_out_of_his_corner() -> void:
+	# Moving our way, but the length of the zone off: outside the gap the D has
+	# to keep on him, holding the line gives up nothing.
+	var d: RoleDecision = _line_d_against(Vector3(10.0, 0.0, -25.0), Vector3(0.0, 0.0, 3.0))
+	assert_almost_eq(d.target_position.z,
+			-(GameRules.BLUE_LINE_Z + AIRoleDefenseman.DP_LINE_INSET_M), 0.1,
+			"a carrier leaving his corner does not move the line; got %s" % d.target_position)
+
+
+func test_dp_backs_off_a_carrier_in_step_with_him() -> void:
+	# Inside the gap he gives ice down his own lane, as much as the gap asks:
+	# more for a carrier nearer, and short of his post while the carrier is still
+	# in their zone.
+	var line_z: float = -(GameRules.BLUE_LINE_Z + AIRoleDefenseman.DP_LINE_INSET_M)
+	var far: RoleDecision = _line_d_against(Vector3(4.0, 0.0, -19.0), Vector3(0.0, 0.0, 6.0))
+	var near: RoleDecision = _line_d_against(Vector3(4.0, 0.0, -16.0), Vector3(0.0, 0.0, 6.0))
+	assert_gt(far.target_position.z, line_z + 0.5, "he gives ice to a carrier coming at pace")
+	assert_gt(near.target_position.z, far.target_position.z + 0.5,
+			"and more of it the nearer the carrier is")
+	assert_lt(near.target_position.z, GameRules.BLUE_LINE_Z - 0.5,
+			"but he is not sent home for a carrier still in their zone; got %s"
+			% near.target_position)
+	assert_almost_eq(near.target_position.x, 6.7, 0.01, "down his own lane")
+
+
 func test_dp_sags_off_a_stretch_threat() -> void:
 	# A stretch man lurking at center ice: the race home shrinks — the line
 	# stand slides down the NZ toward our end.
@@ -436,9 +468,12 @@ func test_dp_keeps_their_wall_clear_in_at_the_line() -> void:
 
 func test_weak_dp_keeps_a_clear_in_on_his_own_wall() -> void:
 	# A clear up the weak wall is the weak D's to keep in — it is still the line.
-	var ctx: RoleContext = _make_ctx(Vector3(-5.0, 0.0, -8.29),
+	# His lane is further off the boards than his partner's, so the rim starts
+	# deep enough in the corner for him to win the race to the crossing.
+	var ctx: RoleContext = _make_ctx(
+			Vector3(-AIRoleDefenseman.DP_WEAK_LANE_X_M, 0.0, -8.29),
 			[[10, 1, Vector3(-8.0, 0.0, -24.0)]], -1,
-			Vector3(-11.8, 0.0, -22.0))
+			Vector3(-11.8, 0.0, -25.0))
 	ctx.snapshot.puck_state.velocity = Vector3(0.0, 0.0, 10.0)
 	var d: RoleDecision = AIRoleDefenseman.decide(ctx, AIRoleSlots.Slot.DP_WEAK)
 	assert_lt(d.target_position.x, -9.0, "the weak D kills it on his wall")
@@ -777,3 +812,114 @@ func test_no_point_pinch_he_cannot_get_on_before_the_play() -> void:
 	var d: RoleDecision = AIRoleDefenseman.decide(_point_pinch_ctx(Vector3(1.0, 0.0, -9.6)),
 			AIRoleSlots.Slot.POINT_STRONG)
 	assert_false(d.pressures_puck, "too far to pressure the pickup")
+
+
+# ── The set shape's D on their line ──────────────────────────────────────────
+
+class ManDown extends TeamStrategyView:
+	func man_down() -> bool:
+		return true
+
+
+# Our D at `self_pos`, their carrier behind his net moving at `carrier_vel`, and
+# `others` of theirs.
+func _set_shape_ctx(self_pos: Vector3, others: Array = [],
+		carrier_pos: Vector3 = Vector3(3.0, 0.0, -28.0),
+		carrier_vel: Vector3 = Vector3.ZERO) -> RoleContext:
+	var ctx: RoleContext = _make_ctx(self_pos,
+			[[10, 1, carrier_pos, carrier_vel]] + others, 10)
+	ctx.team_brain = TeamStrategyView.new()
+	return ctx
+
+
+const ON_THE_LINE := Vector3(6.0, 0.0, -(GameRules.BLUE_LINE_Z + 1.0))
+
+
+func test_the_set_shapes_d_keep_the_line_while_nothing_takes_it_off_them() -> void:
+	for slot: int in [AIRoleSlots.Slot.BACK_STRONG, AIRoleSlots.Slot.BACK_MID]:
+		var d: RoleDecision = AIRoleRushD.decide(_set_shape_ctx(ON_THE_LINE), slot)
+		assert_almost_eq(d.target_position.z, ON_THE_LINE.z, 0.01)
+		assert_eq(signf(d.target_position.x),
+				1.0 if slot == AIRoleSlots.Slot.BACK_STRONG else -1.0, "his own side of it")
+
+
+func test_a_carrier_inside_their_gap_or_a_man_behind_takes_it_off_them() -> void:
+	var slot: int = AIRoleSlots.Slot.BACK_STRONG
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE, [],
+			Vector3(5.0, 0.0, -13.0), Vector3(0.0, 0.0, 8.0)), slot))
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE,
+			[[11, 1, Vector3(-9.0, 0.0, 2.0)]]), slot))
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE,
+			[[11, 1, Vector3(-9.0, 0.0, 2.0)],
+			[2, TEAM_ID, Vector3(0.0, 0.0, 20.0)]]), slot),
+			"a stretch man too, whoever of ours is home")
+
+
+func test_the_line_is_kept_not_retaken_and_never_a_man_down() -> void:
+	var slot: int = AIRoleSlots.Slot.BACK_STRONG
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(
+			_set_shape_ctx(Vector3(6.0, 0.0, 0.0)), slot), "already backed off it")
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(_set_shape_ctx(ON_THE_LINE, [],
+			Vector3(3.0, 0.0, -5.0)), slot), "the puck is out")
+	var down: RoleContext = _set_shape_ctx(ON_THE_LINE)
+	down.team_brain = ManDown.new()
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(down, slot))
+	var forward: RoleContext = _set_shape_ctx(ON_THE_LINE)
+	forward.self_is_defense = false
+	assert_null(AIRoleDefenseman.hold_line_in_set_shape(forward, slot))
+
+
+# ── A live draw ──────────────────────────────────────────────────────────────
+
+class LiveDraw extends TeamStrategyView:
+	var dot: Vector2 = Vector2.INF
+
+	func live_draw_dot() -> Vector2:
+		return dot
+
+
+func _faceoff_ctx(dot: Vector2, seat: int) -> RoleContext:
+	var spot: Vector3 = PlayerRules.faceoff_position(
+			TEAM_ID, seat, dot, -1.0, PlayerRules.MAX_PER_TEAM)
+	var ctx: RoleContext = _make_ctx(Vector3(spot.x, 0.0, spot.z), [], -1,
+			Vector3(dot.x, 0.0, dot.y))
+	var view := LiveDraw.new()
+	view.dot = dot
+	ctx.team_brain = view
+	return ctx
+
+
+func test_the_back_pair_is_never_up_ice_of_its_faceoff_depth_or_our_line() -> void:
+	for dot: Vector2 in GameRules.NEUTRAL_ZONE_FACEOFF_DOTS + [GameRules.CENTER_ICE_DOT]:
+		# Team 0 faces -Z: its left defenseman is on -X, DBACK_L.
+		for pairing: Array in [[3, AIRoleSlots.Slot.DBACK_L], [4, AIRoleSlots.Slot.DBACK_R]]:
+			var ctx: RoleContext = _faceoff_ctx(dot, pairing[0])
+			var d: RoleDecision = AIRoleDefenseman.decide(ctx, pairing[1])
+			var who: String = "seat %d at %s" % [pairing[0], dot]
+			assert_almost_eq(d.target_position.x, ctx.self_pos.x, 0.01, who)
+			assert_almost_eq(d.target_position.z,
+					maxf(ctx.self_pos.z, GameRules.BLUE_LINE_Z), 0.01, who)
+
+
+func test_the_points_keep_their_faceoff_spots_until_the_draw_is_won() -> void:
+	for dot_x: float in [-1.0, 1.0]:
+		var dot := Vector2(dot_x * GameRules.END_ZONE_FACEOFF_DOT_X,
+				-GameRules.ICING_FACEOFF_DOT_Z)
+		var strong_seat: int = 4 if dot_x > 0.0 else 3
+		for pairing: Array in [
+				[strong_seat, AIRoleSlots.Slot.POINT_STRONG],
+				[7 - strong_seat, AIRoleSlots.Slot.POINT_WEAK],
+				[strong_seat, AIRoleSlots.Slot.DP_STRONG],
+				[7 - strong_seat, AIRoleSlots.Slot.DP_WEAK]]:
+			var ctx: RoleContext = _faceoff_ctx(dot, pairing[0])
+			var d: RoleDecision = AIRoleDefenseman.decide(ctx, pairing[1])
+			assert_almost_eq(AIRoleReads.xz_distance(d.target_position, ctx.self_pos),
+					0.0, 0.01, "seat %d at %s" % [pairing[0], dot])
+
+
+func test_a_settled_draw_frees_the_pair() -> void:
+	var dot: Vector2 = GameRules.NEUTRAL_ZONE_FACEOFF_DOTS[0]
+	var ctx: RoleContext = _faceoff_ctx(dot, 3)
+	(ctx.team_brain as LiveDraw).dot = Vector2.INF
+	var d: RoleDecision = AIRoleDefenseman.decide(ctx, AIRoleSlots.Slot.DBACK_L)
+	assert_almost_eq(d.target_position.z, GameRules.BLUE_LINE_Z, 0.01)

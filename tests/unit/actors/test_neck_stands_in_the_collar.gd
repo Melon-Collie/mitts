@@ -119,3 +119,28 @@ func test_a_turned_head_turns_the_neck_whole() -> void:
 			"and its place")
 	var turned: float = atan2(-foot.basis.x.z, foot.basis.x.x)
 	assert_almost_eq(turned, _TURN_RAD, 0.05, "turned as far as the head is")
+
+
+# The gait's trunk texture sways and folds the torso about the hips, and the
+# head takes only a share of it. That share is taken about the collar: taken
+# about the hips, what the head holds back slides it off the collar by the
+# held-back angle times the trunk's height, and the neck is drawn out to it.
+func test_a_head_held_steady_over_a_swaying_trunk_stays_on_the_collar() -> void:
+	var skater: Skater = (load(_SCENE) as PackedScene).instantiate() as Skater
+	add_child_autofree(skater)
+	skater.set_physics_process(false)
+	skater.set_process(false)
+	var rig: Skeleton3D = skater.mesh_root.get_node("BodyRig") as Skeleton3D
+	var torso_rest: Transform3D = rig.get_bone_pose(_UpperBone.TORSO)
+	var head_rest: Transform3D = rig.get_bone_pose(_UpperBone.HELMET)
+	var collar: Vector3 = skater.collar()
+
+	skater.set_trunk_texture(-deg_to_rad(30.0), deg_to_rad(20.0))
+
+	var torso: Transform3D = rig.get_bone_pose(_UpperBone.TORSO)
+	var head: Transform3D = rig.get_bone_pose(_UpperBone.HELMET)
+	assert_gt(torso.basis.orthonormalized().y.angle_to(head.basis.orthonormalized().y),
+			deg_to_rad(5.0), "the head holds part of the sway back")
+	assert_almost_eq(head * (head_rest.affine_inverse() * collar),
+			torso * (torso_rest.affine_inverse() * collar), Vector3.ONE * 1e-4,
+			"and the collar the head tips from is the one the torso carries")

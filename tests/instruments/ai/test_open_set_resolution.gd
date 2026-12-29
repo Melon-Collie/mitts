@@ -128,8 +128,8 @@ static func _unseen_width(ref: PackedFloat32Array, seen: PackedFloat32Array) -> 
 func _row(index: int, cell: Array) -> String:
 	var stage: Callable = _stage_for(cell)
 	var release: Vector3 = stage.call()
-	var sigma: float = AIShotOdds.REFERENCE_SPREAD_RAD \
-			* maxf(Vector2(release.x, release.z - GOAL_Z).length(), 0.5)
+	var sigma: float = AIShotOdds.crossing_sigma_m(release, Vector3(0.0, 0.0, GOAL_Z),
+			AIShotOdds.REFERENCE_SPREAD_RAD)
 	var odds: Array[float] = [0.0, 0.0, 0.0]
 	var hidden: float = 0.0
 	var shots: int = 0

@@ -21,6 +21,14 @@ const HEIGHTS_M: Array[float] = [GameRules.PUCK_COLLISION_HALF_HEIGHT, KeeperAna
 # reaches: a puck's width of the mouth at every height. Out, he holds it while
 # it shuts no fewer.
 const WORTH_LINES: int = 3
+# A pad out this far into a post lies in it: less is the float of one laid on it.
+const IN_POST_M: float = 0.005
+const _LEG_G: Array[int] = [
+	KeeperGear.Part.PAD_G, KeeperGear.Part.RISE_G, KeeperGear.Part.BOOT_G, KeeperGear.Part.SKATE_G,
+]
+const _LEG_B: Array[int] = [
+	KeeperGear.Part.PAD_B, KeeperGear.Part.RISE_B, KeeperGear.Part.BOOT_B, KeeperGear.Part.SKATE_B,
+]
 
 # The gear, in the order a low line is tried against it: the pieces that lie
 # along the ice first, since the first one met ends the line.
@@ -42,8 +50,12 @@ class Shape extends RefCounted:
 	# Everything a puck's edge could meet of it: a line clear of this is clear
 	# of every piece.
 	var bounds := AABB()
+	# Every piece's box by its part (KeeperGear.boxes), for the posts.
+	var by_part: Array[Transform3D] = []
 
 	func take(skel: KeeperSkeleton) -> void:
+		by_part.resize(KeeperGear.PART_COUNT)
+		KeeperGear.boxes(skel, by_part)
 		boxes.clear()
 		halves.clear()
 		for part: int in TRIED:
@@ -83,10 +95,21 @@ func plan(puck: Vector2, motor: KeeperMotor, mirrored: bool, reaching: float) ->
 	var stays: int = _open(_down, from, here, into_his, puck)
 	if stays == 0:
 		return 0.0
-	var reaches: int = _open(_out[1 if side > 0.0 else 0], from, here, into_his, puck)
+	var out: Shape = _out[1 if side > 0.0 else 0]
+	if _lies_in_a_post(out, side, motor):
+		return 0.0
+	var reaches: int = _open(out, from, here, into_his, puck)
 	if reaching == side:
 		return side if reaches <= stays else 0.0
 	return side if reaches + WORTH_LINES <= stays else 0.0
+
+
+# Whether the leg `shape` reaches out to `side` would lie in a post where he
+# is: a pad cannot go out through the iron. Only that leg: the other is where
+# the butterfly has it, and the posts move him off that.
+func _lies_in_a_post(shape: Shape, side: float, motor: KeeperMotor) -> bool:
+	var leg: Array[int] = _LEG_B if side > 0.0 else _LEG_G
+	return KeeperIron.out(shape.by_part, Vector2(motor.x, motor.z), motor.yaw, false, leg).length() > IN_POST_M
 
 
 # Whether the lines from the puck (`from`, in his frame) to both posts cross

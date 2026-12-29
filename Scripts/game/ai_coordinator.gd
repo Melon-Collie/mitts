@@ -106,7 +106,6 @@ class PendingPing:
 	var pinger_peer: int = 0
 	var target_peer: int = 0
 	var obeyer_peer: int = 0
-	var world_pos: Vector3 = Vector3.ZERO
 
 var _pending_pings: Array[PendingPing] = []
 # Idempotent: n force_retick requests inside one window are one re-tick, which
@@ -131,6 +130,9 @@ var _excluded_peers: Dictionary[int, bool] = {}
 var _ping_chase_by_team: PackedInt32Array = PackedInt32Array()
 var _state_by_team: PackedInt32Array = PackedInt32Array()
 var _coverage_downgraded_by_team: Array[bool] = []
+# Each brain's own Dictionary, which it replaces rather than refills.
+var _duties_by_team: Array[Dictionary] = []
+var _duties_revision: PackedInt32Array = PackedInt32Array()
 
 
 # Host per-frame entry: `bots` is the live AIController list, `brains` the live
@@ -266,14 +268,13 @@ func await_idle() -> void:
 # declarations for why that is sound.
 
 func queue_ping(team_id: int, type: int, pinger_peer: int, target_peer: int,
-		obeyer_peer: int, world_pos: Vector3) -> void:
+		obeyer_peer: int) -> void:
 	var p := PendingPing.new()
 	p.team = team_id
 	p.type = type
 	p.pinger_peer = pinger_peer
 	p.target_peer = target_peer
 	p.obeyer_peer = obeyer_peer
-	p.world_pos = world_pos
 	_pending_pings.append(p)
 
 
@@ -319,6 +320,16 @@ func brain_coverage_downgraded(team_id: int) -> bool:
 	return _coverage_downgraded_by_team[team_id]
 
 
+# Each human's defensive job on a team, peer → AIDefensiveDuty, and a count that
+# moves whenever the brain has read it again.
+func duties(team_id: int) -> Dictionary:
+	return _duties_by_team[team_id] if team_id < _duties_by_team.size() else {}
+
+
+func duties_revision(team_id: int) -> int:
+	return _duties_revision[team_id] if team_id < _duties_revision.size() else 0
+
+
 func _drain_brain_commands(brains: Array[TeamBrain]) -> void:
 	for pair: Vector2i in _pending_exclude:
 		if pair.x >= 0 and pair.x < brains.size():
@@ -332,7 +343,7 @@ func _drain_brain_commands(brains: Array[TeamBrain]) -> void:
 		if p.team >= 0 and p.team < brains.size():
 			# apply_ping force_reticks the pinged team's brain itself.
 			brains[p.team].apply_ping(p.type, p.pinger_peer, p.target_peer,
-					p.obeyer_peer, p.world_pos)
+					p.obeyer_peer)
 	_pending_pings.clear()
 	if _pending_force_retick:
 		_pending_force_retick = false
@@ -346,11 +357,15 @@ func _publish_brain_mirrors(brains: Array[TeamBrain]) -> void:
 		_ping_chase_by_team.resize(n)
 		_state_by_team.resize(n)
 		_coverage_downgraded_by_team.resize(n)
+		_duties_by_team.resize(n)
+		_duties_revision.resize(n)
 	for i: int in n:
 		var brain: TeamBrain = brains[i]
 		_ping_chase_by_team[i] = brain.ping_chase_peer()
 		_state_by_team[i] = brain.state
 		_coverage_downgraded_by_team[i] = brain.coverage_downgraded
+		_duties_by_team[i] = brain.orders.duties
+		_duties_revision[i] = brain.orders.duties_revision
 
 
 # Fill _worker_snapshot with a race-safe view of this frame's snapshot. Two
@@ -384,6 +399,11 @@ func _stabilize_snapshot(src: WorldSnapshot) -> void:
 	ws.fouls_called = src.fouls_called
 	ws.puck_in_play = src.puck_in_play
 	ws.short_handed_team_id = src.short_handed_team_id
+	ws.period_left_s = src.period_left_s
+	ws.draw_on = src.draw_on
+	ws.draw_dot = src.draw_dot
+	ws.concede_weight_by_team[0] = src.concede_weight_by_team[0]
+	ws.concede_weight_by_team[1] = src.concede_weight_by_team[1]
 	ws.host_timestamp = src.host_timestamp
 	if src.puck_state != null:
 		_worker_puck.copy_from(src.puck_state)

@@ -108,7 +108,9 @@ func _append_row(transforms: Array[Transform3D], shades: PackedFloat32Array,
 			_path.sample_offset_path(seat_off), _spec.spectator_spacing)
 	for i: int in resampled.size():
 		var p: Vector2 = resampled[i]
-		if bench_row >= 0 and ArenaRinksideLayout.in_bench_zone(bench_row, p):
+		if bench_row >= 0 and (ArenaRinksideLayout.in_bench_zone(bench_row, p)
+				or ArenaRinksideLayout.in_resurfacer_bay(bench_row, p,
+						ArenaRinksideLayout.RESURFACER_BAY_SEAT_MARGIN)):
 			continue
 		if _path.in_aisle(_path.base_path_s(p)):
 			continue
@@ -168,7 +170,7 @@ func attach(root: Node3D, layout: Dictionary) -> void:
 # so the per-instance shade roll multiplies into the albedo.
 func _material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = _spec.seat_color
+	mat.albedo_color = ArenaBowlSpec.in_house_light(_spec.seat_color)
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.85
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED

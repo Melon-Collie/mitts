@@ -41,4 +41,4 @@ func _on_frame() -> void:
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
 	runner.set("tile", _tile())
-	runner.call("begin", only, args.has("--list"))
+	runner.call("begin", only, args.has("--list"), args.has("--audit"))

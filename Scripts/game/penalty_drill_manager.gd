@@ -37,7 +37,7 @@ func _ready() -> void:
 		return
 	_attempt.max_live_s = _MAX_ATTEMPT_TIME
 	GameManager.spawn_penalty_goalie()
-	mount_hud(PenaltyDrillHUD.new())
+	mount_hud(DrillRegistry.PENALTY_SHOTS_ID)
 	_begin_attempt()
 
 

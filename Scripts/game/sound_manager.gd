@@ -54,6 +54,8 @@ enum Sound {
 	SKATE_TOUCH,
 	STICK_RELEASE,
 	STICK_DRAG,
+	BOARD_CHECK,
+	GLASS_RATTLE,
 }
 
 const _SOUND_PATHS: Dictionary = {
@@ -87,6 +89,8 @@ const _SOUND_PATHS: Dictionary = {
 	Sound.SKATE_TOUCH:      "res://Sounds/skate_touch_%02d.wav",
 	Sound.STICK_RELEASE:    "res://Sounds/stick_release.wav",
 	Sound.STICK_DRAG:       "res://Sounds/stick_drag.wav",
+	Sound.BOARD_CHECK:      "res://Sounds/puck_boards.wav",
+	Sound.GLASS_RATTLE:     "res://Sounds/puck_glass.wav",
 }
 
 # Cues recorded as several takes: the path above is a pattern numbered from 1,
@@ -120,6 +124,8 @@ const _MIX_DB: Dictionary = {
 	Sound.PUCK_STRIP:       0.0,
 	Sound.STICK_LIFT:       0.0,
 	Sound.BODY_CHECK:       0.0,
+	Sound.BOARD_CHECK:      1.0,
+	Sound.GLASS_RATTLE:    -2.0,
 	Sound.PUCK_PICKUP:     -6.0,
 	Sound.SKATE_BRAKE:     -4.0,
 	Sound.SKATE_DIG:       -4.0,
@@ -150,6 +156,7 @@ const _UNDER_REFERENCE_DB: Dictionary = {
 	Sound.PUCK_GOAL_BODY:  1.3,
 	Sound.PUCK_BODY_BLOCK: 4.1,
 	Sound.PUCK_GLASS:      7.1,
+	Sound.GLASS_RATTLE:    7.1,
 	Sound.STICK_TAP:      10.0,
 	Sound.GOALIE_PAD_DROP: 11.0,
 	Sound.SKATE_PUSH:      4.9,
@@ -163,6 +170,10 @@ const _UNDER_REFERENCE_DB: Dictionary = {
 # a body is a softer, heavier stop than a goalie pad.
 const _BASE_PITCH: Dictionary = {
 	Sound.PUCK_BODY_BLOCK: 0.85,
+	# A body into the boards: the puck's rap, deep and heavy, with the glass's
+	# shiver under it.
+	Sound.BOARD_CHECK:     0.55,
+	Sound.GLASS_RATTLE:    0.7,
 }
 
 const _UI_POOL_SIZE: int = 4
@@ -212,6 +223,20 @@ const RECEPTION_FULL_SPEED_M_S: float = 22.0
 var _streams: Dictionary = {}
 var _takes: Dictionary = {}       # Sound -> Array[AudioStream], multi-take cues only
 var _last_take: Dictionary = {}   # Sound -> index played last
+const CROWD_BUS: StringName = &"Crowd"
+const CROWD_LEFT_BUS: StringName = &"CrowdLeft"
+const CROWD_RIGHT_BUS: StringName = &"CrowdRight"
+# How far to its side each half of a reaction sits: wide, with some of it
+# still in the other ear.
+const CROWD_SIDE_PAN: float = 0.75
+# A bowl of eighteen thousand: a late first reflection off the far stands and
+# a long tail with the top rolled off it.
+const CROWD_ROOM_SIZE: float = 0.85
+const CROWD_ROOM_DAMPING: float = 0.6
+const CROWD_ROOM_PREDELAY_MS: float = 90.0
+const CROWD_ROOM_HIPASS: float = 0.15
+const CROWD_ROOM_WET: float = 0.3
+
 var _pool_ui: Array[AudioStreamPlayer] = []      # UI bus — hover, click
 var _pool_sfx_2d: Array[AudioStreamPlayer] = []  # SFX bus — non-spatial gameplay cues
 var _pool_3d: Array[AudioStreamPlayer3D] = []    # SFX bus — all world sounds
@@ -229,13 +254,43 @@ func _ready() -> void:
 
 
 func _ensure_buses() -> void:
-	for bus_name: String in ["SFX", "UI", "Arena"]:
+	for bus_name: String in ["SFX", "UI", "Arena", "Organ"]:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			var idx: int = AudioServer.bus_count
 			AudioServer.add_bus(idx)
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
+	_ensure_crowd_buses()
 	_ensure_master_limiter()
+
+
+# The crowd's own corner of the Arena bus: the room it is heard in, and a side
+# of the building each for a reaction's two halves (CrowdAudioController).
+func _ensure_crowd_buses() -> void:
+	if AudioServer.get_bus_index(CROWD_BUS) != -1:
+		return
+	var room := AudioEffectReverb.new()
+	room.room_size = CROWD_ROOM_SIZE
+	room.damping = CROWD_ROOM_DAMPING
+	room.spread = 1.0
+	room.predelay_msec = CROWD_ROOM_PREDELAY_MS
+	room.predelay_feedback = 0.0
+	room.hipass = CROWD_ROOM_HIPASS
+	room.dry = 1.0
+	room.wet = CROWD_ROOM_WET
+	_add_bus(CROWD_BUS, &"Arena", room)
+	for side: Array in [[CROWD_LEFT_BUS, -CROWD_SIDE_PAN], [CROWD_RIGHT_BUS, CROWD_SIDE_PAN]]:
+		var panner := AudioEffectPanner.new()
+		panner.pan = side[1]
+		_add_bus(side[0], CROWD_BUS, panner)
+
+
+func _add_bus(bus_name: StringName, send: StringName, effect: AudioEffect) -> void:
+	var idx: int = AudioServer.bus_count
+	AudioServer.add_bus(idx)
+	AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, send)
+	AudioServer.add_bus_effect(idx, effect)
 
 
 # Short transients mastered under the reference get make-up gain, and a world cue
@@ -285,6 +340,7 @@ func _build_pools() -> void:
 	for i: int in _UI_POOL_SIZE:
 		var p := AudioStreamPlayer.new()
 		p.bus = "UI"
+		p.process_mode = Node.PROCESS_MODE_ALWAYS  # the menus over a paused match still click
 		add_child(p)
 		_pool_ui.append(p)
 	for i: int in _SFX_2D_POOL_SIZE:
@@ -341,6 +397,28 @@ func fade_out_crowd(seconds: float) -> void:
 			var fade: Tween = create_tween()
 			fade.tween_property(p, "volume_db", -60.0, seconds)
 			fade.tween_callback(p.stop)
+
+
+# Holds every gameplay and arena voice mid-clip, or lets them run on. UI cues
+# are not held: the menus over a paused replay still click.
+func set_playback_paused(paused: bool) -> void:
+	for p: AudioStreamPlayer in _pool_sfx_2d:
+		p.stream_paused = paused
+	for p: AudioStreamPlayer3D in _pool_3d:
+		p.stream_paused = paused
+	for p: AudioStreamPlayer in _pool_crowd:
+		p.stream_paused = paused
+
+
+# Cuts every gameplay and arena voice where it is. For a jump in time: a fade
+# would carry the horn into a moment it was never part of.
+func stop_playback() -> void:
+	for p: AudioStreamPlayer in _pool_sfx_2d:
+		p.stop()
+	for p: AudioStreamPlayer3D in _pool_3d:
+		p.stop()
+	for p: AudioStreamPlayer in _pool_crowd:
+		p.stop()
 
 
 # A full pool steals the voice furthest into its clip rather than dropping the

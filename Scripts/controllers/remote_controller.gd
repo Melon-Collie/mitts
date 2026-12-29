@@ -97,13 +97,36 @@ func apply_ghost_rpc(is_ghost: bool) -> void:
 # hit's 0..1 hardness. No-op on the host (host drives remotes from input, not
 # interpolation) and for a zero/degenerate hit direction.
 func start_knockback_lead(hit_dir: Vector3, intensity: float) -> void:
-	if _is_host:
+	# A hit the local skater made is already drawn, by its own contact.
+	if _is_host or not _knock.is_empty():
 		return
 	var flat := Vector3(hit_dir.x, 0.0, hit_dir.z)
 	if flat.length_squared() < 0.0001:
 		return
 	_knockback_lead_offset = flat.normalized() * (_KNOCKBACK_LEAD_MAX_M * clampf(intensity, 0.0, 1.0))
 	_knockback_lead_elapsed = 0.0
+
+# The local skater's contacts on this body that its snapshots do not carry yet.
+var _knock: PredictedKnock = PredictedKnock.new()
+
+
+func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> void:
+	super(assigned_skater, assigned_puck, game_state)
+	if not _is_host:
+		skater.contact_predicted.connect(_on_contact_predicted)
+
+
+# Stamped half a tick past the local tick that resolved it, so that tick's
+# replay samples the body it met and the next one the body it left.
+func _on_contact_predicted(sep: Vector3, dvel: Vector3) -> void:
+	_knock.add(_shared_render_time() + 0.5 * Constants.TICK_DURATION, sep, dvel)
+
+
+# The instant the local player's own body occupies: where every remote is drawn.
+func _shared_render_time() -> float:
+	return NetworkManager.estimated_host_time() \
+			+ LagCompRewind.clamped_lead_s(NetworkManager.get_input_lead_ms())
+
 
 func _physics_process(delta: float) -> void:
 	if skater == null:
@@ -339,6 +362,7 @@ func _drive_from_input(delta: float) -> void:
 			# broadcasts to clients like any other motion). On arrival it returns
 			# false and we fall back to the frozen aim-only sync below.
 			skater.velocity = Vector3.ZERO
+			tick_locked_celebration(delta)
 			# FACEOFF_PREP: keep the host's view of this remote peer's stick in
 			# sync with their mouse so world state broadcasts the right blade
 			# position for everyone else to see. _process_input still doesn't
@@ -354,6 +378,7 @@ func _drive_from_input(delta: float) -> void:
 		if _movement_locked():
 			if not tick_faceoff_approach(delta):
 				skater.velocity = Vector3.ZERO
+				tick_locked_celebration(delta)
 				if _blade_aim_allowed_in_lock():
 					# Keep the stick on the most recent mouse aim we have — stale
 					# but better than freezing mid-swing while the input queue gaps.
@@ -466,16 +491,39 @@ func sample_state_at(host_time: float) -> SkaterNetworkState:
 		_sample_scratch.move_intent = to.move_intent
 		_sample_scratch.stance_active = to.stance_active
 		_sample_scratch.stagger_timer = to.stagger_timer
+	if not _knock.is_empty():
+		_add_knock(_sample_scratch, bracket, host_time, host_time)
 	return _sample_scratch
 
 
+# Lays on `state`, built from `bracket` at `base_time` and carried to `at`,
+# the local skater's contacts its snapshots do not carry.
+func _add_knock(state: SkaterNetworkState, bracket: BufferedStateInterpolator.BracketResult,
+		base_time: float, at: float) -> void:
+	var from_ts: float = base_time - bracket.extrapolation_dt
+	var to_ts: float = from_ts
+	var t: float = 0.0
+	if not bracket.is_extrapolating:
+		t = bracket.t
+		from_ts = base_time - t * bracket.bracket_dt
+		to_ts = from_ts + bracket.bracket_dt
+	# The newest snapshot is the first word of a fall: it lands a one-way trip
+	# after the hit, well before the drawn base reaches it.
+	var newest: SkaterNetworkState = _state_buffer[_state_buffer.size() - 1].state
+	_knock.sum(from_ts, to_ts, t, at,
+			knockdown_friction if newest.knockdown_timer > 0.0 else 0.0)
+	state.position += _knock.position
+	state.velocity += _knock.velocity
+
+
 # Beyond this the buffer is too stale to project honestly and the sample freezes
-# at the newest snapshot instead — the deep-loss fallback.
-# Steady state is well inside it: the gap is `input lead + one_way +
-# broadcast_interval/2` — ~115 ms even on a poor link — so the cap only engages
-# when snapshots have genuinely stopped arriving, where inventing a third of a
-# second of skating would fabricate contacts rather than reconstruct them.
-const _SAMPLE_PREDICT_MAX_S: float = 0.15
+# at the newest snapshot instead — the deep-loss fallback. The steady gap is the
+# input lead plus the snapshot's one-way trip plus up to a broadcast interval, so
+# the cap is that on the slowest link the lead covers, with one more broadcast
+# for a lost packet: under it a slow link's every replay would freeze.
+const _ClockSyncScript: GDScript = preload("res://Scripts/networking/clock_sync.gd")
+const _SAMPLE_PREDICT_MAX_S: float = _ClockSyncScript.MAX_INPUT_LEAD_SEC \
+		+ _ClockSyncScript.MAX_ONE_WAY_S + 2.0 / Constants.STATE_RATE
 
 
 # The last projection `_predict_sample_forward` made: the snapshot and config it
@@ -547,8 +595,7 @@ func _predict_sample_forward(newest: SkaterNetworkState, dt: float) -> void:
 # correction LagCompRewind makes host-side too (render == rewind).
 func _correct_forward(snap: SkaterNetworkState, window_s: float) -> void:
 	if snap.knockdown_timer > 0.0:
-		SkaterMovementRules.slide_forward(_fp_result, snap.position, snap.velocity,
-				knockdown_friction, snap.knockdown_timer, window_s)
+		slide_down_forward(_fp_result, snap, window_s)
 
 
 func _interpolate(delta: float) -> void:
@@ -704,6 +751,10 @@ func _interpolate(delta: float) -> void:
 		_correct_forward(interpolated, float(fp_ticks) / float(Constants.PHYSICS_TICK))
 		interpolated.position = _fp_result.position
 		interpolated.velocity = _fp_result.velocity
+	if not _knock.is_empty():
+		_add_knock(interpolated, bracket, render_time, _shared_render_time())
+		_knock.prune(render_time - bracket.extrapolation_dt - bracket.t * bracket.bracket_dt,
+				render_time)
 	# Forward-prediction quality: the pre-damp error the smoother is about to
 	# absorb on this body (fp error + correction pressure). Teleport-scale
 	# distances (faceoff/goal resets — anything the snap guard hard-snaps) are
@@ -726,6 +777,7 @@ func _interpolate(delta: float) -> void:
 		_smooth_pos = target_pos
 		_smooth_vel = Vector3.ZERO
 		_smooth_initialized = true
+		_knock.clear()
 	else:
 		_smooth_pos += interpolated.velocity * delta
 		_smooth_pos = _smooth_damp(_smooth_pos, target_pos, position_smooth_time, delta)
@@ -790,6 +842,7 @@ func _apply_state_to_skater(state: SkaterNetworkState) -> void:
 	# lands before the blade.
 	_pose.apply_wire_lean(state)
 	skater.set_blade_position(state.blade_position)
+	skater.step_close_choke(lone_hand())
 	skater.set_ghost(state.is_ghost)
 	# Replicated from the host so the loft-level blade scoop (Skater
 	# ._update_blade_elevation) shows on spectated remotes, not just locally.

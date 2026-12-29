@@ -1,9 +1,11 @@
 # Net-front battles — the press, and retiring the cross-check
 
-Status: **all five phases built** (the press, the bots' press and dig-in, the
+Status: **phases 1 to 5 built** (the press, the bots' press and dig-in, the
 press's poses and scrape, the cross-check retired, Phase 4's rework of who
 pushes and who holds, which supersedes Phase 1's controls and table, and
-Phase 5's hold on the boards, which retires the pin), playtest pending. Amends the physicality
+Phase 5's hold on the boards, which retires the pin), playtest pending.
+**Phase 6, the lean's grip, has its rules, bots, the held man's pose and
+tests; the holder's hand on the man is not drawn.** Amends the physicality
 paragraph of `docs/gameplay-design.md` and Phase B of
 `docs/physicality-plan.md` (the cross-check). The stick half of the battle is
 `docs/defensive-play-plan.md`'s tie; the crease itself (jams, stuffs, wraps)
@@ -484,6 +486,120 @@ skater block (v101).
 - `test_bot_board_play.gd`: the hold and when it is worth it, the push back,
   the repeat shove, the carrier's answer.
 
+## Phase 6 — the lean grips (rules, bots and the held pose built)
+
+### Why
+
+A press acts along the line between the bodies, so a man leaned on in open ice
+left it for nothing by skating across it: bodies apart in 0.23 s, at 100% of a
+free start, whatever the defender did, and a defender chasing him with the
+button down fell 4.3 m behind in 2 s (`test_press_escape.gd`, before). Skating
+straight away from a push was the opposite: the pair was held to the press's
+walking pace and he could not leave at all (28% of a free start).
+
+### Decided with the user
+
+- **The lean grips.** One friction model for both directions: neither free,
+  neither absolute.
+- **The hold leaks, both ways.** A lean holds a man sliding across it or
+  skating straight off it for a beat, not for good: the battle is timing, staying close and then tying or
+  lifting him when the puck comes, and the lean is what buys the beat.
+- **Only leaning in grips** (Ctrl and skating into him). Being set
+  (Ctrl + Space) holds ground, not a man.
+
+### Rules (`PressRules`)
+
+- **The grip** (`grip_force`, `LEAN_GRIP`): friction between a touching pair,
+  as much as the net of their pushes through the contact, measured from rest so
+  a pair the push has got moving is leaned on as hard as a still one. It acts
+  on one body's velocity against the other's: across the contact always, less a
+  slide it lets through (`across_part`, `SLIDE_LEAK_M_S`, 0.75 m/s: round an
+  equal man pushing straight on and off his side in 0.6 s, round one who turns
+  with him in 1.8), and as
+  they part when the pair is not pressed, less a
+  parting speed it lets through (`parting_part`, `PART_LEAK_M_S`: the contact
+  slack opened in `PART_HOLD_S`, 1 s). A share of the force was tried for the
+  leak and is a cliff, off in under half a second or never. Equal and
+  opposite on the two (`grip_dv`), so a held man who skates drags the holder
+  with him, the heavier moving less.
+- **Only an engaged body grips, and only a man who is not.** Ctrl is the
+  battle: a body out of it is held as well as moved. Holding Ctrl gets him out
+  of the hold and into the press, at the commit's stride and without his
+  stick, where an engaged defender who reads him keeps up.
+- **A stagger breaks it**, either body's, so a shove's kick parts them.
+- **Skating away from a man is a body's own stride, whole** (`drive`, a
+  negative `along`): none of it goes through the contact, so it is no part of
+  the pair's push and the walking pace does not cap it.
+- **The boards' squeeze is the hold on a pair it has.** Its grip already
+  counts the man leaning on him, so the lean's is left off there.
+
+### What it does (live rig, 201 lb each, from a standstill, `test_press_escape.gd`)
+
+| the forward | the defender | bodies part | forward in 1 s, of a free start |
+|---|---|---|---|
+| skates off across him | stands, or is set | 0.27 s | 100% |
+| skates off across him | leans, pushing straight on | 0.63 s, 1.33 m off at 1 s | 70% |
+| skates off across him | leans and turns with him | 1.78 s | 60% |
+| skates straight away | leans on him | 1.00 s, 0.05 m off at 1 s | 59% |
+| engages, skates off across him | leans, pushing straight on | 0.47 s | his commit stride (57% of his free one) |
+| engages, skates off across him | leans and follows him | 0.66 s, 0.2 m off at 1 s | the same |
+| skates off across him | follows, not engaged | 0.40 s | 100% |
+
+### Networking
+
+Nothing on the wire. The grip reads what the press reads, and the partner's
+velocity: latched at the end of his tick on the host (`Skater.latched_velocity`),
+the sampled snapshot's on a client. Each body lays its half against the
+partner as the tick found him, so a held pair's velocities trail each other by
+half a tick of stride: a creep of centimetres a second. Not modelled, as for
+the press: the forward prediction of a held remote, which skates his intent.
+
+### Bots (`SkaterAgentPress`)
+
+- **Hold:** the man our role covers, in our end, off the puck and not engaged,
+  leaned on and skating off us toward our net (`AIPressRead.leaving_toward`)
+  while they carry the puck: Ctrl and into him, when the grip our lean lays
+  reaches what his stride off us needs (`grip_m_s2` against `leaving_m_s2`).
+  The hold is a beat and costs the stick, so it is spent on a man getting
+  inside the coverer; one leaving any other way is followed, stick down, which
+  keeps a body within a metre of him (`test_press_escape.gd`). Never with a
+  tie or a lift under way, or the puck loose. A bot's first press from a re-armed drive is a
+  shove, as anyone's is.
+- **Held:** skating somewhere with an engaged opponent's lean gripping it, and
+  the stick with no work (off the puck, not set for a feed or a tip): Ctrl,
+  his own skate kept.
+- Easy bots do neither.
+
+### Pose
+
+`GaitPressLayer` has a third role, HELD: a man skating, not engaged, touching
+an engaged body whose intent is into him (within 60°, not braking). He leans
+along his own skate (`press_held_lean_deg`) and sits lower
+(`press_held_stance`), and his legs keep striding, since the stride is what he
+is straining with. The holder is the DRIVE pose already. Engaging to get out
+turns him into a driver or leaves him unposed, by where he skates. Tiles:
+`press_hold`, `press_held`, `press_held_front`.
+
+### Not built
+
+- **The holder's hand on the man.** Both of the holder's hands stay on his
+  stick; nothing reaches for the held man's body.
+
+### Tests
+
+- `test_press_rules.gd`: who grips whom, the stagger, the push back, the same
+  force on both bodies, what of the slide is gripped and the parting let through, the shared velocity and
+  its momentum, friction that never reverses; skating away as a whole stride.
+- `test_press.gd` (live rig): a man leaned on is held a beat sliding off or
+  pulling away and no longer, and drags his holder; an unengaged or a set body holds nobody; engaging
+  gets him out; skating away from a push is not held to a walk.
+- `test_duel_press_mirrors.gd`: the duel harness lays the same grip.
+- `test_bot_press.gd`: the hold and when it is worth the stick; the held bot's
+  way out and when he keeps his stick instead.
+- `test_gait_press_layer.gd`: who reads as held, which way he leans, and that
+  his stride is left running; `test_body_stays_smooth.gd` bounds the blend in
+  and out of it.
+
 ## Docs that change when each phase lands
 
 - `docs/gameplay-design.md` — the physicality paragraph (1, 3).
@@ -499,7 +615,7 @@ skater block (v101).
 | the pair's motion | `SkaterController._apply_press`, `_find_press_partner` (`LocalController`'s on a client), `Skater._latch_press_read` |
 | bot press and dig-in | `Scripts/ai/skater_agent_press.gd`, `Scripts/domain/ai/press_read.gd`, `Scripts/domain/ai/screen_read.gd` |
 | live-rig tests | `tests/harness/press_harness.gd`, `tests/unit/controllers/test_press.gd`, *slow* `tests/slow/controllers/test_press_table.gd` |
-| measurement | `tests/instruments/controllers/test_net_front_press.gd` |
+| measurement | `tests/instruments/controllers/test_net_front_press.gd`, `test_press_escape.gd` |
 
 ## Open questions (decided for Phase 1)
 

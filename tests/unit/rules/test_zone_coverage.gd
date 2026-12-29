@@ -184,7 +184,7 @@ const WEDGE: Array[int] = [BASE_STRONG, BASE_WEAK, TIP]
 
 
 func _wedge_owner(x: float, depth: float) -> int:
-	return AIZoneCoverage.pressure_owner(1.0, NET_Z, _pt(x, depth), true)
+	return AIZoneCoverage.pressure_owner(1.0, NET_Z, _pt(x, depth), AIZoneCoverage.Shape.WEDGE)
 
 
 func _in_the_house(p: Vector3) -> bool:
@@ -212,8 +212,8 @@ func test_every_puck_has_one_owner_and_sits_in_his_area() -> void:
 	for xi: int in range(-12, 13):
 		for di: int in range(-3, 19):
 			var p: Vector3 = _pt(float(xi), float(di))
-			var owner_id: int = AIZoneCoverage.pressure_owner(1.0, NET_Z, p, true)
-			assert_true(AIZoneCoverage.in_area(owner_id, 1.0, NET_Z, p, 0.0, true),
+			var owner_id: int = AIZoneCoverage.pressure_owner(1.0, NET_Z, p, AIZoneCoverage.Shape.WEDGE)
+			assert_true(AIZoneCoverage.in_area(owner_id, 1.0, NET_Z, p, 0.0, AIZoneCoverage.Shape.WEDGE),
 					"x=%d depth=%d is not in its owner's area" % [xi, di])
 
 
@@ -224,7 +224,7 @@ func test_no_wedge_man_is_handed_a_man_outside_the_house() -> void:
 			if _in_the_house(p):
 				continue
 			for role: int in WEDGE:
-				assert_false(AIZoneCoverage.in_area(role, 1.0, NET_Z, p, 0.0, true),
+				assert_false(AIZoneCoverage.in_area(role, 1.0, NET_Z, p, 0.0, AIZoneCoverage.Shape.WEDGE),
 						"wedge role %d would leave the house for x=%d depth=%d"
 						% [role, xi, di])
 
@@ -233,15 +233,15 @@ func test_the_wedge_stands_inside_the_house_wherever_the_puck_is() -> void:
 	for puck: Vector3 in [_pt(9.0, 3.0), _pt(0.0, -1.5), _pt(10.0, 9.0), _pt(6.0, 16.0),
 			_pt(-6.0, 16.0)]:
 		for role: int in WEDGE:
-			assert_true(_in_the_house(AIZoneCoverage.anchor_of(role, 1.0, NET_Z, puck, true)),
+			assert_true(_in_the_house(AIZoneCoverage.anchor_of(role, 1.0, NET_Z, puck, AIZoneCoverage.Shape.WEDGE)),
 					"wedge role %d with the puck at %v" % [role, puck])
 
 
 func test_the_wedge_is_a_triangle_with_its_base_across_the_crease() -> void:
 	var puck: Vector3 = _pt(6.0, 16.0)
-	var strong: Vector3 = AIZoneCoverage.anchor_of(BASE_STRONG, 1.0, NET_Z, puck, true)
-	var weak: Vector3 = AIZoneCoverage.anchor_of(BASE_WEAK, 1.0, NET_Z, puck, true)
-	var tip: Vector3 = AIZoneCoverage.anchor_of(TIP, 1.0, NET_Z, puck, true)
+	var strong: Vector3 = AIZoneCoverage.anchor_of(BASE_STRONG, 1.0, NET_Z, puck, AIZoneCoverage.Shape.WEDGE)
+	var weak: Vector3 = AIZoneCoverage.anchor_of(BASE_WEAK, 1.0, NET_Z, puck, AIZoneCoverage.Shape.WEDGE)
+	var tip: Vector3 = AIZoneCoverage.anchor_of(TIP, 1.0, NET_Z, puck, AIZoneCoverage.Shape.WEDGE)
 	assert_almost_eq(strong.x, -weak.x, 0.001, "the base is centred on the net")
 	assert_gt(strong.x, 0.0, "its strong man is on the puck's side")
 	assert_almost_eq(strong.z, weak.z, 0.001, "and level")
@@ -251,18 +251,145 @@ func test_the_wedge_is_a_triangle_with_its_base_across_the_crease() -> void:
 
 
 func test_the_tip_rises_as_the_puck_goes_to_the_point() -> void:
-	var low: Vector3 = AIZoneCoverage.anchor_of(TIP, 1.0, NET_Z, _pt(9.0, -1.0), true)
-	var high: Vector3 = AIZoneCoverage.anchor_of(TIP, 1.0, NET_Z, _pt(6.0, 16.0), true)
+	var low: Vector3 = AIZoneCoverage.anchor_of(TIP, 1.0, NET_Z, _pt(9.0, -1.0), AIZoneCoverage.Shape.WEDGE)
+	var high: Vector3 = AIZoneCoverage.anchor_of(TIP, 1.0, NET_Z, _pt(6.0, 16.0), AIZoneCoverage.Shape.WEDGE)
 	assert_gt(AIZoneCoverage.depth_of(NET_Z, high), AIZoneCoverage.depth_of(NET_Z, low))
 
 
 func test_the_wedge_mirrors_with_the_strong_side() -> void:
 	var puck: Vector3 = _pt(-6.0, 16.0)
-	var strong: Vector3 = AIZoneCoverage.anchor_of(BASE_STRONG, -1.0, NET_Z, puck, true)
+	var strong: Vector3 = AIZoneCoverage.anchor_of(BASE_STRONG, -1.0, NET_Z, puck, AIZoneCoverage.Shape.WEDGE)
 	assert_lt(strong.x, 0.0, "the strong base man follows the puck across")
-	assert_eq(AIZoneCoverage.pressure_owner(-1.0, NET_Z, _pt(-1.5, 2.0), true), BASE_STRONG)
+	assert_eq(AIZoneCoverage.pressure_owner(-1.0, NET_Z, _pt(-1.5, 2.0), AIZoneCoverage.Shape.WEDGE), BASE_STRONG)
 
 
 func test_at_even_strength_the_coverage_is_unchanged() -> void:
 	assert_eq(AIZoneCoverage.pressure_owner(1.0, NET_Z, _pt(9.0, 3.0)),
 			AIRoleSlots.Slot.ZONE_D_STRONG, "the corner is still the battle D's")
+
+
+# ── A man behind the holders of the ice he stands in ─────────────────────────
+
+const C_PID: int = 1
+const W_STRONG_PID: int = 2
+const D_WEAK_PID: int = 3
+const FULL_SLOTS: Dictionary = {C_PID: AIRoleSlots.Slot.ZONE_C,
+		W_STRONG_PID: AIRoleSlots.Slot.ZONE_W_STRONG,
+		D_WEAK_PID: AIRoleSlots.Slot.ZONE_D_WEAK}
+
+
+# Our centre and strong winger at these depths, in the middle of the ice, and
+# the weak D on the crease.
+func _holders_at(centre_depth: float, winger_depth: float) -> WorldSnapshot:
+	var snap := WorldSnapshot.new()
+	var at: Dictionary = {C_PID: _pt(0.0, centre_depth),
+			W_STRONG_PID: _pt(3.0, winger_depth), D_WEAK_PID: _pt(0.0, 1.5)}
+	for pid: int in at:
+		var s := SkaterNetworkState.new()
+		s.position = at[pid]
+		snap.skater_states[pid] = s
+	return snap
+
+
+func _behind(snap: WorldSnapshot, slots: Dictionary, man: Vector3,
+		incumbent: bool = false, shape: int = AIZoneCoverage.Shape.HYBRID) -> bool:
+	return AIZoneCoverage.behind_every_holder(snap, slots, 1.0, NET_Z, man, incumbent,
+			shape)
+
+
+func test_a_man_in_the_ice_of_holders_still_up_the_ice_is_behind_them() -> void:
+	# The high slot, strong side of centre: the centre's corridor and the
+	# strong winger's half, and no D's.
+	var man: Vector3 = _pt(0.5, 8.8)
+	assert_true(_behind(_holders_at(18.0, 20.0), FULL_SLOTS, man))
+	assert_false(_behind(_holders_at(7.0, 20.0), FULL_SLOTS, man),
+			"one holder goal-side of him has him")
+	assert_false(_behind(_holders_at(18.0, 6.0), FULL_SLOTS, man),
+			"whichever of them it is")
+
+
+func test_a_holder_within_a_cover_envelope_of_him_still_has_him() -> void:
+	# The centre a stride above his man in settled coverage steps down to him:
+	# the man is not the D's for that.
+	var man: Vector3 = _pt(0.5, 6.0)
+	var near: float = 6.0 + AIRushRead.cover_envelope_m() - 0.5
+	assert_false(_behind(_holders_at(near, 20.0), FULL_SLOTS, man))
+	assert_true(_behind(_holders_at(near + 1.0, 20.0), FULL_SLOTS, man))
+
+
+func test_the_incumbent_keeps_him_until_a_holder_is_clear_goal_side() -> void:
+	# A backchecker on the man's hip is near him and still behind him.
+	var man: Vector3 = _pt(0.5, 8.8)
+	assert_true(_behind(_holders_at(10.0, 20.0), FULL_SLOTS, man, true))
+	assert_true(_behind(_holders_at(8.3, 20.0), FULL_SLOTS, man, true),
+			"goal-side by less than the release margin")
+	assert_false(_behind(_holders_at(8.3, 20.0), FULL_SLOTS, man))
+	assert_false(_behind(_holders_at(7.0, 20.0), FULL_SLOTS, man, true))
+
+
+func test_a_man_in_no_held_area_is_behind_nobody() -> void:
+	# The strong point with only the weak D's label held: an empty set of
+	# holders is not a set he is behind.
+	assert_false(_behind(_holders_at(18.0, 20.0),
+			{D_WEAK_PID: AIRoleSlots.Slot.ZONE_D_WEAK}, _pt(6.0, 16.0)))
+
+
+func test_a_man_down_the_perimeter_stays_given_up() -> void:
+	var slots: Dictionary = {C_PID: TIP, W_STRONG_PID: THE_ONE, D_WEAK_PID: BASE_WEAK}
+	var snap: WorldSnapshot = _holders_at(18.0, 20.0)
+	assert_false(_behind(snap, slots, _pt(6.0, 16.0), false, AIZoneCoverage.Shape.WEDGE),
+			"the one up the ice does not hand his point man to the wedge")
+	assert_true(_behind(snap, slots, _pt(0.5, 7.0), false, AIZoneCoverage.Shape.WEDGE),
+			"a man in the tip's third with the tip not back is the base's")
+
+
+# ── on_carrier: the body already on him keeps him ────────────────────────────
+
+# Bodies by peer: 200 is their carrier, `area_holder` ours who holds the area
+# his puck is in.
+func _on_carrier(bodies: Dictionary, area_holder: int, prev_owner: int = -1) -> int:
+	var snap := WorldSnapshot.new()
+	var team_map: Dictionary = {}
+	var slots: Dictionary = {}
+	for pid: int in bodies:
+		var s := SkaterNetworkState.new()
+		s.position = bodies[pid]
+		snap.skater_states[pid] = s
+		team_map[pid] = 1 if pid == 200 else 0
+	var puck := PuckNetworkState.new()
+	puck.carrier_peer_id = 200
+	puck.position = bodies[200]
+	snap.puck_state = puck
+	var peers: Array = bodies.keys()
+	peers.erase(200)
+	slots[area_holder] = AIZoneCoverage.pressure_owner(1.0, NET_Z, puck.position)
+	return AIZoneCoverage.on_carrier(snap, 0, team_map, 1.0, NET_Z, slots, peers, prev_owner)
+
+
+func test_the_body_goal_side_of_the_carrier_and_on_him_owns_him() -> void:
+	# A lost draw: their centre on the dot, ours a stride goal-side of him, the
+	# D whose area the dot is in out on the boards.
+	var bodies: Dictionary = {200: _pt(-6.7, 7.5), 1: _pt(-6.7, 4.7), 4: _pt(-11.4, 5.2)}
+	assert_eq(_on_carrier(bodies, 4), 1, "the man on him has him")
+
+
+func test_the_areas_holder_on_the_carrier_keeps_the_area_rule() -> void:
+	var bodies: Dictionary = {200: _pt(-6.7, 7.5), 1: _pt(-6.7, 4.7), 4: _pt(-8.0, 6.0)}
+	assert_eq(_on_carrier(bodies, 4), -1, "his area's holder is on him: nothing to override")
+
+
+func test_a_body_behind_the_carrier_or_out_of_reach_does_not_own_him() -> void:
+	var up_ice: Dictionary = {200: _pt(-6.7, 7.5), 1: _pt(-6.7, 9.5), 4: _pt(-11.4, 0.5)}
+	assert_eq(_on_carrier(up_ice, 4), -1, "up the ice of him is not on him")
+	var far: float = AIRushRead.cover_envelope_m() + 0.5
+	var off: Dictionary = {200: _pt(0.0, 12.0), 1: _pt(0.0, 12.0 - far), 4: _pt(9.0, 2.0)}
+	assert_eq(_on_carrier(off, 4), -1, "outside a cover envelope is not on him")
+	assert_eq(_on_carrier(off, 4, 1), 1, "but the man who had him keeps him to the release margin")
+
+
+func test_two_bodies_on_the_carrier_the_one_who_had_him_keeps_him() -> void:
+	var bodies: Dictionary = {200: _pt(0.0, 12.0), 1: _pt(0.5, 10.5), 2: _pt(-0.5, 10.0),
+			4: _pt(9.0, 2.0)}
+	assert_eq(_on_carrier(bodies, 4), 1, "the nearer takes him")
+	assert_eq(_on_carrier(bodies, 4, 2), 2, "and the incumbent is not swapped off him")
+

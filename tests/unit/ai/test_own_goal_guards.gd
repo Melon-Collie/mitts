@@ -139,6 +139,48 @@ func test_a_body_driving_at_our_crease_brakes_and_one_leaving_it_does_not() -> v
 			"their crease is not ours to brake for")
 
 
+# A lone chaser's move after a few ticks toward a loose puck.
+func _chase_move(me: Vector3, vel: Vector3, puck: Vector3, puck_vel: Vector3,
+		team: int = 0) -> Vector2:
+	var teams := {SELF_ID: team, OPP_ID: 1 - team}
+	var s := WorldSnapshot.new()
+	s.skater_states[SELF_ID] = _skater(me, vel, Vector2(0.0, OWN))
+	s.skater_states[OPP_ID] = _skater(Vector3(4.0, 0.0, -20.0), Vector3.ZERO, Vector2(0.0, OWN))
+	s.puck_state = PuckNetworkState.new()
+	s.puck_state.position = puck
+	s.puck_state.velocity = puck_vel
+	s.puck_state.carrier_peer_id = -1
+	s.real_puck_carrier_peer_id = -1
+	s.teammate_ids_by_team[team] = [SELF_ID]
+	s.teammate_ids_by_team[1 - team] = [OPP_ID]
+	s.closest_to_puck_by_team[team] = SELF_ID
+	s.closest_to_puck_by_team[1 - team] = OPP_ID
+	var agent := SkaterAgent.new()
+	agent.setup(SELF_ID, team, TeamBrain.new(team, teams), teams, false)
+	var input: InputState = null
+	for i: int in 3:
+		input = agent.tick(s, 1.0 / 90.0, float(i) / 90.0)
+	assert_eq(agent.get_state(), SkaterAgentStateMachine.State.CHASE_PUCK)
+	return input.move_vector
+
+
+func test_a_rim_behind_our_net_is_come_to_past_the_post_it_is_met_at() -> void:
+	# Still on the far side of our cage, running along the end boards to ours.
+	var puck := Vector3(6.0, 0.0, _line_z() + OWN * 2.6)
+	var me := Vector3(-0.5, 0.0, _line_z() - OWN * 8.0)
+	var move: Vector2 = _chase_move(me, Vector3(0.0, 0.0, OWN * 5.0), puck,
+			Vector3(-9.0, 0.0, 0.0))
+	assert_lt(move.x, -0.2, "to the side the puck is met on, not the one it is on: %s" % move)
+
+
+func test_a_puck_behind_their_net_is_gone_round_the_cage_to() -> void:
+	# Team 1 attacks our (+Z) net: the same ice, with no mouth of his own to mind.
+	var puck := Vector3(0.0, 0.0, _line_z() + OWN * 1.8)
+	var me := Vector3(0.6, 0.0, _line_z() - OWN * 6.0)
+	var move: Vector2 = _chase_move(me, Vector3(0.0, 0.0, OWN * 5.0), puck, Vector3.ZERO, 1)
+	assert_gt(move.x, 0.1, "round the post on his side, not into the crease: %s" % move)
+
+
 func _skater(pos: Vector3, vel: Vector3, facing: Vector2) -> SkaterNetworkState:
 	var s := SkaterNetworkState.new()
 	s.position = pos

@@ -10,7 +10,7 @@ extends GutTest
 #    _original) and its Apply write only work if every tab's read_controls()
 #    contributes a disjoint slice whose union exactly equals _snapshot()'s keys.
 #    _defaults() is deliberately _snapshot() minus "locale" (the language dropdown
-#    is never reverted by Cancel/Defaults). This test pins all of that.
+#    Defaults leaves alone). This test pins all of that.
 
 const _TAB_SCRIPTS: Array[String] = [
 	"res://Scripts/ui/options/options_tab.gd",
@@ -20,6 +20,9 @@ const _TAB_SCRIPTS: Array[String] = [
 	"res://Scripts/ui/options/audio_tab.gd",
 	"res://Scripts/ui/options/controls_tab.gd",
 	"res://Scripts/ui/options/accessibility_tab.gd",
+	"res://Scripts/ui/options/options_row.gd",
+	"res://Scripts/ui/options/options_info_panel.gd",
+	"res://Scripts/ui/on_off_switch.gd",
 ]
 
 
@@ -73,9 +76,47 @@ func test_defaults_is_snapshot_minus_locale() -> void:
 		"_defaults() should omit exactly 'locale' relative to _snapshot()")
 
 
+# The Defaults button restores exactly what a first launch starts with: each
+# value in _defaults() is a second copy of a PlayerPrefs field initializer.
+# Bindings are the exception — their defaults are the InputMap as the project
+# ships it, snapshotted at first load, which a fresh unloaded instance lacks.
+func test_defaults_match_a_fresh_prefs() -> void:
+	const FROM_INPUT_MAP: Array[String] = ["bindings", "pad_bindings"]
+	var fresh: Node = (load("res://Scripts/game/player_prefs.gd") as GDScript).new()
+	var defaults: Dictionary = _panel._defaults()
+	for k: String in defaults:
+		if k in FROM_INPUT_MAP:
+			continue
+		assert_eq(defaults[k], fresh.get(k),
+			"Defaults button sets '%s' to something a first launch doesn't" % k)
+	fresh.free()
+
+
 func test_opens_clean_no_pending_apply() -> void:
 	# Freshly opened with no edits, read state matches the snapshot baseline, so
 	# Apply is disabled.
 	assert_eq(_panel._read_controls(), _panel._original,
 		"read state should match baseline on open")
 	assert_true(_panel._apply_btn.disabled, "Apply should be disabled on open")
+
+
+func test_an_unapplied_change_is_dropped_on_close() -> void:
+	_panel.open()
+	var minimap: OnOffSwitch = (_panel._tabs[1] as OptionsCameraTab)._minimap_check
+	minimap.button_pressed = not PlayerPrefs.minimap_enabled
+	assert_false(_panel._apply_btn.disabled, "a change can be applied")
+	_panel.close()
+	_panel.open()
+	assert_eq(minimap.button_pressed, PlayerPrefs.minimap_enabled)
+	assert_true(_panel._apply_btn.disabled, "reopening starts clean")
+	_panel.close()
+
+
+func test_two_actions_on_one_key_block_apply() -> void:
+	_panel.open()
+	var controls := _panel._tabs[4] as OptionsControlsTab
+	controls._pending_bindings["block"] = controls._pending_bindings["quick_pass"]
+	controls.changed.emit()
+	assert_true(_panel._apply_btn.disabled)
+	assert_eq(_panel._status.text, tr("OPTIONS_BIND_CONFLICT"))
+	_panel.close()

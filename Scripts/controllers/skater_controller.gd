@@ -11,13 +11,17 @@ var _sm: SkaterStateMachine = SkaterStateMachine.new()
 var thrust: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
 # Push power runs out above this speed — 0→5 m/s in ~0.6 s, top speed in ~2 s.
 var power_knee_speed: float = GameRules.DEFAULT_SKATER_POWER_KNEE_M_S
-# Glide: ~12 s to coast down from top speed. Real ice glides several times
-# longer; this keeps momentum a thing to manage without making the rink skid.
-var friction: float = 0.35
-var friction_drag: float = 0.09
+# Glide: ~26 s to coast down from top speed, 10 to 7 m/s over ~44 m. Real ice
+# glides further still; speed built is speed kept until a cut or a stop spends
+# it.
+var friction: float = 0.20
+var friction_drag: float = 0.045
 var max_speed: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
 var move_deadzone: float = 0.1
 var stop_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
+# m/s² the edges hold a press at (PressRules.hold); per build,
+# PlayerAttributes.press_hold_mult.
+var press_hold_decel: float = GameRules.DEFAULT_SKATER_STOP_DECEL_M_S2
 var reverse_skid_fraction: float = GameRules.DEFAULT_SKATER_REVERSE_SKID_FRACTION
 # The shuffle (Space + stick, SkaterMovementRules.is_shuffle): its pace, m/s,
 # and the ground one step-together covers, m.
@@ -186,6 +190,7 @@ var knockdown_ref_overshoot: float = 2.2   # past his balance by this, the longe
 var knockdown_lie_min_seconds: float = 0.15  # on the ice before the get-up, just past his balance
 var knockdown_lie_max_seconds: float = 0.7   # ... at knockdown_ref_overshoot: ~1.9 s down in all
 var knockdown_friction: float = 2.0  # m/s² a downed body sheds sliding on its gear: μ ≈ 0.2, padded nylon on ice
+var knockdown_getup_friction: float = 5.0  # m/s² through the get-up: knees, then an edge, braking him
 # Knockdown pose (cosmetic): a downed player FALLS — the knees buckle into the
 # collapse crouch that matches the gait's drop, the whole cosmetic rig tips
 # about the skates in the hit direction under a tipping-body model
@@ -299,6 +304,9 @@ var hand_y_max: float = 0.40
 # The least the top hand reaches off its shoulder toward a blade held round the
 # forehand, gone as the blade comes in tight (TopHandIK.Config.hand_forward):
 # the stick runs from in front of the belly, not the far hip.
+# The most of the stick the top hand slides down for a blade drawn inside the
+# stick's span (TopHandIK.close_choke): past it the hand rises instead.
+var close_choke_frac: float = 0.3
 var top_hand_forward_m: float = 0.22
 var top_hand_forward_none_m: float = 0.3
 var top_hand_forward_full_m: float = 0.9
@@ -354,21 +362,16 @@ var max_blade_accel: float = 250.0
 var blade_inertia_exponent: float = 1.6
 
 # ── Nudge (self-tap, nutmeg setup) ────────────────────────────────────────────
-# Tap the deflect button (Q) while carrying in plain SKATING_WITH_PUCK to push the puck a
-# tiny amount off the blade — a self-pass for threading the puck between a
-# defender's legs (the body block only covers the torso now, so a grounded puck
-# slips under). The released puck inherits the skater's horizontal velocity plus
-# a small nudge along the blade's current motion direction, so RELATIVE to the
-# carrier it's just a soft tap in the stick's sweep direction — keep skating and
-# you re-collect it. nudge_speed is that relative tap speed (m/s).
-var nudge_speed: float = 2.2
-
-# Fraction of the carrier's horizontal momentum the nudged puck inherits. Below
-# 1.0 the puck drifts back RELATIVE to the carrier while skating (faster skating
-# → bigger drift), opening the nutmeg gap instead of the puck keeping perfect
-# pace. Stationary it's a no-op (skater velocity ~ 0). Keep close to 1.0 so the
-# carrier can still re-collect after the gap opens.
-var nudge_velocity_retain: float = 0.85
+# Speed (m/s) the tapped puck leaves at in the carrier's own frame, at any
+# skating speed. A grounded puck passes under the body block's torso band, so
+# it threads a defender's legs or the carrier's own.
+var nudge_speed: float = 3.2
+# Blade sweep speeds (m/s, carrier's frame) the tap ramps over: nothing at the
+# first, all of nudge_speed from the second. A cursor held still under a
+# skater speeding up leaves the blade drifting ~0.02 m/s; a swing runs at up to
+# 10 and passes 2 in its first tick.
+const _NUDGE_SWEEP_DEAD_M_S: float = 0.25
+const _NUDGE_SWEEP_FULL_M_S: float = 0.75
 
 # ── Bottom-Hand IK Tuning ─────────────────────────────────────────────────────
 # The bottom hand is purely reactive: each tick it targets a point a short way
@@ -407,6 +410,16 @@ var bh_free_hand_swing_arm: Vector3 = Vector3(-0.12, 0.06, -0.28)
 # Both hands on, the drawn top hand's pump across the body at full stride
 # (SkaterIKCoordinator._stride_pump), metres in the upper body's frame.
 var stride_hand_pump_m: Vector3 = Vector3(0.035, 0.01, 0.0)
+# The same pump at a start's full dig (SkaterLocomotion.dig_strength), laid on
+# the stride's: the hands drive across the body with each of the first steps.
+var start_hand_pump_m: Vector3 = Vector3(0.16, 0.025, 0.0)
+# A let-go hand's swing at a start's full dig, as a share of its full-stride swing.
+var start_free_hand_swing_gain: float = 1.0
+# The eased dig (0..1) over which a start without the puck takes the bottom
+# hand off the stick: on at x, fully off at y.
+var start_release_dig: Vector2 = Vector2(0.15, 0.4)
+var start_release_omega: float = 10.0      # rad/s that hand comes off and goes back on
+var start_pump_omega: float = 25.0        # rad/s the start's pump eases on and off
 # How quickly the bottom hand lets go and takes hold (rad/s, critically damped):
 # about a third of a second either way.
 var bh_release_omega: float = 15.0
@@ -457,11 +470,15 @@ var reach_intent_far_m: float = 1.5
 # machine (SkaterPoseCoordinator.compute_velocity_lean_target) and replicated
 # as SkaterNetworkState.posture_lean. Forward
 # skating folds the torso forward into the attack posture that makes skating
-# read as skating; backward skating sits slightly back. The lower body follows
+# read as skating; backward skating folds it forward too, less deeply. The lower body follows
 # the pitch only fractionally — the legs stay under the hips while the trunk
 # folds.
 var velocity_lean_forward_max_deg: float = 20.0
-var velocity_lean_back_max_deg: float = 6.0
+var velocity_lean_backward_max_deg: float = 16.0
+# A push into backward travel leans him back by this share of its balancing
+# angle, from this backward speed (m/s) up (BalanceRules.backpedal_accel).
+var backpedal_lean_share: float = 0.25
+var backpedal_lean_speed: float = 1.5
 var velocity_lean_speed: float = 6.0
 # How far a carrier's chest folds over a stick held in front of him (CarryPostureRules),
 # standing or skating — its shoulders, and with them his hands, out in front of
@@ -480,6 +497,15 @@ var ready_fold_deg: float = 24.0
 # to the chest: at this floor the shaft is ~12° past its lie, and closer the
 # stick cannot be held as a stick is.
 var carry_reach_min_m: float = 0.97
+# How near his centre the blade's heel comes across the ice (m): his skates
+# stand inside it, and a blade between them has its shaft through a leg.
+var legs_footprint_m: float = 0.36
+# How far out the stick reaches for a cursor behind him however close in it is
+# (m off his centre; CarryPostureRules.reached_out_behind): the stick's span of
+# the ice at its lie, as the carry's floor is. And how far behind his side
+# line the cursor is before that is all of it (m).
+var behind_reach_m: float = 0.97
+var behind_reach_band_m: float = 0.25
 # And this much further out with his chest folded over his skating by
 # velocity_lean_forward_max_deg: the fold brings his shoulder down to the
 # hands, and held as close as standing, the top hand rises level with it, the
@@ -510,8 +536,8 @@ var carve_engage_speed: float = 5.0    # turn-rate smoothing rate
 # under each skate's own hip at full stroke intensity: lateral toward the turn's
 # inside, so the outside skate lands crossed over and the inside one pushes
 # under the body.
-var crossover_cross_m: float = 0.30    # outside skate lands this far inside its hip
-var crossover_out_m: float = 0.12      # outside skate pushes back out this far past its hip
+var crossover_cross_m: float = 0.36    # outside skate lands this far inside its hip
+var crossover_out_m: float = 0.17      # outside skate pushes back out this far past its hip
 var crossover_side_m: float = 0.05     # inside skate lands this far inside its hip
 var crossover_under_m: float = 0.25    # inside skate pushes under the body this far
 var crossover_back_m: float = 0.12     # both pushes end this far behind the hips
@@ -522,6 +548,10 @@ var crossover_pass_m: float = 0.08     # the over-step passes in front, the insi
 # cycle (two-beat), and the feet step per radian of heading change rather than
 # by straight-line speed.
 var crossover_phase_per_turn: float = 7.0  # stride-phase rad per rad of heading change
+# The shoulders' lead into a full turn (texture only): the chest opened toward
+# the inside, and the inside shoulder dropped.
+var turn_lead_yaw_deg: float = 14.0
+var turn_lead_roll_deg: float = 6.0
 var carve_stance: float = 0.75         # stance floor at full carve — sit low to hold the edges
 var carve_lead_m: float = 0.20         # the carve's inside skate leads the outside one
 # Gliding — releasing all movement keys settles the legs to rest (the stride
@@ -540,6 +570,11 @@ var stride_land_fwd_m: float = 0.05       # where the recovery lands, ahead of t
 var stride_lift_m: float = 0.05           # recovery lift off the ice
 var vee_push_speed: float = 2.5           # m/s the leg drives a skate out: with the ground speed, how far a start's V turns out
 var vee_toe_max_deg: float = 50.0         # the V's toe-out at a standstill
+var vee_drive_amplitude: float = 0.9      # a V step's least push, as a share of the full stroke
+var vee_drive_effort: float = 0.5         # the effort (accel over stride_effort_ref_accel) that runs a V's steps in full
+var vee_drive_speed: float = 12.0         # how fast that drive eases on and off
+var vee_lift_m: float = 0.12              # a V step's recovery lift: the skate is picked up and run forward
+var vee_land_fwd_m: float = 0.14          # where a V step lands, ahead of the hip, on a driven knee
 var stride_rock_m: float = 0.04           # both skates shift under the body toward the support leg
 var stride_toe_out_deg: float = 25.0      # push skate turned out at full extension
 var stride_sit_max_deg: float = 35.0      # deepest hip flex the stride sits to for its push's reach
@@ -625,16 +660,18 @@ var faceoff_draw_window: float = 1.0
 # of two planted, edged skates; the side latches as it comes on
 # (HockeyStopRules.latch_side).
 var hockey_stop_min_speed: float = 3.0   # m/s floor — no stop pose from a shuffle
-var hockey_stop_max_yaw_deg: float = 70.0  # lower-body turn cap across travel
+var hockey_stop_release_speed: float = SkaterMovementRules.STOP_RELEASE_SPEED  # m/s a stop already dug in is held down to
+var hockey_stop_max_yaw_deg: float = 55.0  # hips' turn cap across travel; the legs turn the rest
 # The stop as where its skates go (SkaterLocomotion._stop_path), metres.
-var hockey_stop_spread_m: float = 0.10   # each skate out past its hip: a wide base along travel
+var hockey_stop_spread_m: float = 0.11   # each skate out past its hip: a wide base along travel
 var hockey_stop_lead_m: float = 0.28     # both skates set toward travel: the hips sit back of them
 var hockey_stop_stagger_m: float = 0.05  # the skate on the travel side a little ahead
-var hockey_stop_stance: float = 0.9      # stance floor while stopping (deep knees)
+var hockey_stop_stance: float = 2.5      # the stop's sit (× stance_hip_deg): low over the edges
 # Tight turn (the stance with the travel curving): two blades dug in under a
 # deep sit, inside skate leading, no crossovers — the bank does the leaning.
-var tight_turn_stance: float = 0.9       # stance floor while digging the turn
+var tight_turn_stance: float = 2.3       # the turn's sit (× stance_hip_deg): low over both edges
 var tight_turn_lead_m: float = 0.30      # inside skate leads the outside one
+var tight_turn_spread_m: float = 0.08    # each skate out past its hip
 # Hip-to-travel alignment — the lower body yaws toward the direction of
 # MOTION (torso keeps facing the cursor) so the legs stride along travel
 # instead of flailing through the crossover/backward blends whenever cursor
@@ -663,6 +700,7 @@ var pivot_stride_fade: float = 0.85   # stride suppression while engaged — piv
 var pivot_stance: float = 0.8         # stance floor — the step-around needs bent knees
 var pivot_mohawk_deg: float = 50.0    # lead-skate external rotation at the transit's middle (heel-to-heel V); negative mirrors the lead choice
 var pivot_blend_speed: float = 8.0    # engage/release ease of the whole read
+var sit_let_up_omega: float = 4.0     # rad/s the skating sit is let up at; it goes down at once
 # Locomotion states (LocomotionRules, SkaterLocomotion): the physics' own split
 # of the stick against travel, crossfaded.
 var locomotion_blend_speed: float = 8.0  # ease rate of the state weights
@@ -672,7 +710,7 @@ var crossover_commit_speed: float = 3.0
 # The start: first strides from a standstill are quick, short chops.
 var dig_in_fade_speed: float = 4.0       # m/s where the start hands off to the speed gait
 var dig_in_intensity: float = 0.85       # stride intensity floor while digging in
-var dig_in_cadence_rate: float = 4.5     # rad/s stride-phase floor — quick chop from a standstill
+var dig_in_cadence_rate: float = 12.0    # rad/s stride-phase floor — quick chop from a standstill
 var dig_in_chop: float = 0.35            # push-amplitude cut at full dig (short strides)
 var dig_in_stance: float = 0.7           # stance floor — power comes from bent knees
 # Skid: the stick against travel — fighting momentum to go the other way, a
@@ -690,10 +728,11 @@ var shuffle_stance: float = 1.6          # stance floor — skated low, for the 
 # Backward skating: C-cuts (SkaterLocomotion._ccut_path), metres per unit of
 # stroke amplitude. The blades stay on the ice: each push sweeps out and ahead
 # and curls back in, drawing the C.
-var ccut_out_m: float = 0.20             # how far out the C bulges
-var ccut_front_m: float = 0.20           # how far ahead of the hips it ends
+var backward_stance: float = 1.6         # the least a backward skater sits (× stance_hip_deg): hips low, chest up
+var ccut_out_m: float = 0.36             # how far out the C bulges
+var ccut_front_m: float = 0.26           # how far ahead of the hips it ends
 var ccut_return_share: float = 0.25      # how much of the bulge the return keeps, close to centre
-var ccut_toe_deg: float = 25.0           # toe out as the C starts, in as it ends
+var ccut_toe_deg: float = 35.0           # toe out as the C starts, in as it ends
 var backpedal_chest_deg: float = 4.0     # chest-up trunk pitch over the C-cuts
 # Glide enrichment: coasting (no keys) sways weight edge-to-edge, and a carve
 # released into a glide exits the turn weighted on its outside leg.
@@ -706,7 +745,7 @@ var stance_stride_gain: float = -0.3     # stride amplitude change at full stanc
 var stance_sit_gain: float = 0.35        # extra stroke crouch in the stance
 var stance_crouch: float = 1.7           # crouch floor in the stance (× stance_hip_deg)
 var stance_width_m: float = 0.125        # each skate set out from under its hip
-var stance_chest_deg: float = 26.0       # chest folded over the knees (trunk texture)
+var stance_chest_deg: float = 10.0       # chest folded over the knees (trunk texture)
 var carry_crouch: float = 2.3            # crouch floor carrying, standing (× stance_hip_deg): the hips ~0.12 m under rest
 var ready_crouch: float = 1.2            # and off the puck with the stick on the ice, short of the loaded stance's
 # Cadence "gears" — grounded in on-ice biomechanics: from acceleration to
@@ -775,6 +814,8 @@ var loft_vertical_speed_high: float = GameRules.DEFAULT_LOFT_VY_HIGH_M_S
 # ── Head Tracking Tuning ─────────────────────────────────────────────────────
 var head_track_speed: float = 12.0
 var head_track_max_deg: float = 60.0
+# How far the head looks into a turn at the gait's full turn.
+var head_turn_look_deg: float = 25.0
 # A carrier glances down at the puck (degrees of nod) as the hands work it
 # (the puck's speed off the body over the band, m/s) and as it comes in tight
 # (its distance over the band, m; carry_reach_min_m is as close as it comes),
@@ -989,13 +1030,16 @@ var fight_stance_crouch: float = 1.2
 var fight_stance_width_m: float = 0.09
 var fight_chest_deg: float = 12.0
 # Press pose (GaitPressLayer): the driver sits into a lunge and leans into the
-# man; the man dug in sits deep and wide and leans back into the push.
+# man; the man dug in sits deep and wide and leans back into the push; the man
+# held by a lean sits lower and leans along his own skate.
 var press_drive_stance: float = 0.7
 var press_drive_lean_deg: float = 20.0
 var press_drive_split_deg: float = 18.0
 var press_anchor_stance: float = 2.0
 var press_anchor_lean_deg: float = 22.0
 var press_anchor_width_m: float = 0.06
+var press_held_stance: float = 0.8
+var press_held_lean_deg: float = 16.0
 var press_pose_speed: float = 6.0
 var celebration_leg_stance: float = 0.6   # knee-pump depth of the celebration bounce, below standing
 
@@ -1049,6 +1093,12 @@ var net_blade_half_thickness: float = 0.012
 # wedge, where there is no rebound to inherit but the puck must still come off
 # rather than ride along with a stick the post is holding back.
 var post_catch_release_speed: float = 1.5
+# A carried puck held this far off the goalie's gear is pressed into it, and
+# comes off the blade at goalie_press_release_speed, out from his gear and never
+# toward the goal line behind him: about half the puck's radius, past what a
+# blade brushing along a pad holds it off by.
+var goalie_press_strip_depth: float = 0.02
+var goalie_press_release_speed: float = 1.5
 
 # ── References ────────────────────────────────────────────────────────────────
 var skater: Skater = null
@@ -1169,8 +1219,8 @@ var _game_state_has_period_break: bool = false
 var _celebration_timer: float = 0.0
 var _celebration_total: float = 1.0
 var _celebration_lead: float = 0.0
-# Hops across the window: the knee bounce and the fist pump share them.
-const CELEBRATION_PUMPS: float = 3.0
+# Hops a second through the window: the knee bounce and the fist pump share them.
+const CELEBRATION_PUMPS_PER_S: float = 1.5
 
 # ── Faceoff / intro skate-in approach ─────────────────────────────────────────
 # During FACEOFF_PREP the skater glides from a start point (its bench for the
@@ -1240,6 +1290,19 @@ func end_celebration() -> void:
 	_ik.hold_free_hand(Vector3.ZERO, 0.0)
 
 
+# A movement-locked tick's share of a celebration (the winners' at the final
+# horn): the tick that ages the window and poses the stick never runs there.
+func tick_locked_celebration(delta: float) -> void:
+	if not has_celebration_window():
+		return
+	tick_celebration(delta)
+	if is_celebrating():
+		_shot_pose.apply_celebration_pose(_celebration_total - _celebration_timer,
+				_celebration_timer)
+	else:
+		_ik.hold_free_hand(Vector3.ZERO, 0.0)
+
+
 # The window is open: the pose is live.
 func is_celebrating() -> bool:
 	return _celebration_timer > 0.0 and _celebration_lead <= 0.0
@@ -1258,6 +1321,11 @@ func celebration_share() -> float:
 			_celebration_total - _celebration_timer, _celebration_timer)
 
 
+# How much of the tracked stick is the top hand's alone (Skater.step_close_choke).
+func lone_hand() -> float:
+	return 1.0 - celebration_share()
+
+
 # 0..1 progress through the celebration window (0 when idle).
 func celebration_progress() -> float:
 	if not is_celebrating():
@@ -1265,13 +1333,13 @@ func celebration_progress() -> float:
 	return 1.0 - _celebration_timer / _celebration_total
 
 
-# 0 standing to 1 at the bottom of a hop, CELEBRATION_PUMPS times across the
+# 0 standing to 1 at the bottom of a hop, a whole number of times across the
 # window: the gait's knee bounce and the pose's fist pump both ride it.
 func celebration_pump() -> float:
 	var progress: float = celebration_progress()
 	if progress <= 0.0:
 		return 0.0
-	return 0.5 - 0.5 * cos(progress * TAU * CELEBRATION_PUMPS)
+	return 0.5 - 0.5 * cos(progress * TAU * roundf(_celebration_total * CELEBRATION_PUMPS_PER_S))
 
 
 # Ages the celebration window, at physics rate on real ticks from both the
@@ -1311,6 +1379,7 @@ func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> vo
 	carry_facing_rules.forehand_yield_rad = deg_to_rad(carry_forehand_yield_deg)
 	skater.body_checked_player.connect(_on_body_checked_player)
 	skater.body_check_received.connect(_on_body_check_received)
+	skater.boards_slammed.connect(_on_boards_slammed)
 	if game_state.has_method("is_contact_suspended"):
 		skater.contact_suspended_provider = game_state.is_contact_suspended
 	elif game_state.has_method("is_movement_locked"):
@@ -1373,11 +1442,13 @@ var _base_crossover_thrust_multiplier:  float = 0.0
 var _base_backward_thrust_multiplier:   float = 0.0
 var _base_backward_max_speed_multiplier: float = 0.0
 var _base_stance_grip_mult:             float = 0.0
+var _base_stance_scrape:                float = 0.0
 var _base_shuffle_speed:                float = 0.0
 var _base_max_speed:                    float = 0.0
 var _base_facing_drag_speed:            float = 0.0
 var _base_facing_drag_speed_braking:    float = 0.0
 var _base_stop_decel:                   float = 0.0
+var _base_press_hold_decel:             float = 0.0
 var _base_friction_drag:                float = 0.0
 var _base_lateral_grip:                 float = 0.0
 var _base_max_wrister_power:            float = 0.0
@@ -1421,6 +1492,7 @@ func build_ai_caps() -> AISkaterCaps:
 	var caps := AISkaterCaps.new()
 	caps.max_speed = max_speed
 	caps.max_accel = thrust
+	caps.press_hold_decel = press_hold_decel
 	caps.blade_span = stick_length + GameRules.DEFAULT_BLADE_LENGTH_M
 	caps.stick_reach = stick_length
 	# This build's real full reach (AISkaterCaps.max_blade_reach, the claim clamp).
@@ -1501,10 +1573,12 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	backward_thrust_multiplier = _base_backward_thrust_multiplier * attrs.backward_mult()
 	backward_max_speed_multiplier = _base_backward_max_speed_multiplier * attrs.backward_mult()
 	stance_grip_mult = _base_stance_grip_mult * attrs.stance_grip_mult()
+	stance_scrape = _base_stance_scrape * attrs.stance_scrape_mult()
 	shuffle_speed = _base_shuffle_speed * attrs.sidestep_mult()
 	facing_drag_speed           = _base_facing_drag_speed           * m_agility
 	facing_drag_speed_braking   = _base_facing_drag_speed_braking   * m_agility
 	stop_decel                  = _base_stop_decel                  * m_agility
+	press_hold_decel            = _base_press_hold_decel            * attrs.press_hold_mult()
 	# Lateral grip is where agility's turn promise physically lands: it scales the
 	# turn authority in the movement core, so the emergent turn radius
 	# v²/(turn_accel·grip) genuinely widens for a heavy/tall build and tightens for a
@@ -1560,6 +1634,9 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	# metres here rather than being re-derived at the two sites that read it.
 	skater.commit_grip_choke_m = stick_length * hit_commit_choke_frac
 	skater.faceoff_choke_m = stick_length * faceoff_center_choke_frac
+	skater.close_choke_max_m = stick_length * close_choke_frac
+	skater.close_choke_stick_m = stick_length
+	skater.close_choke_blade_height = blade_height
 	# The CURVE gear's visual half — regenerates the blade mesh to the picked
 	# pattern (gameplay half is PlayerAttributes' loft/backhand leans).
 	skater.apply_blade_pattern(attrs.curve)
@@ -1583,6 +1660,7 @@ func apply_attributes(attrs: PlayerAttributes) -> void:
 	# almost exactly 1:1, so blade rim reach barely moves.
 	hand_rest_y = _base_hand_rest_y * m_height
 	hand_y_max  = _base_hand_y_max  * m_height
+	skater.close_choke_rest_y = hand_rest_y
 	carry_reach_min_m = _base_carry_reach_min_m * m_height
 	carry_reach_fold_m = _base_carry_reach_fold_m * m_height
 	# The gait's crouch drop rides the same leg scale the appearance pass
@@ -1646,11 +1724,13 @@ func _capture_attribute_bases() -> void:
 	_base_backward_thrust_multiplier   = backward_thrust_multiplier
 	_base_backward_max_speed_multiplier = backward_max_speed_multiplier
 	_base_stance_grip_mult             = stance_grip_mult
+	_base_stance_scrape                = stance_scrape
 	_base_shuffle_speed                = shuffle_speed
 	_base_max_speed                    = max_speed
 	_base_facing_drag_speed            = facing_drag_speed
 	_base_facing_drag_speed_braking    = facing_drag_speed_braking
 	_base_stop_decel                   = stop_decel
+	_base_press_hold_decel             = press_hold_decel
 	_base_friction_drag                = friction_drag
 	_base_lateral_grip                 = lateral_grip
 	_base_max_wrister_power            = max_wrister_power
@@ -1700,15 +1780,67 @@ func _on_body_check_received(impulse: Vector3, stagger_strength: float = -1.0) -
 	_absorb_hit(impulse, stagger_strength)
 
 
+# A hit that staggers him drives him on toward the boards for this long (a
+# stride of knockback at the speeds that stagger): the check already played the
+# boards' reaction (BoardCheckRules), so the wall meeting him then is not a
+# crash of his own.
+const _SLAM_AFTER_HIT_TICKS: int = 32
+
+# The physics frame he last took a hit that staggered him, on the machines that
+# stagger him. None yet: far enough back that no replayed frame falls after it.
+var _staggering_hit_frame: int = -1_000_000
+
+
+# He skated into the boards past his brace (Skater.boards_slammed). Like a
+# check's, the stagger is set on the host and predicted by the local player, and
+# rides stagger_timer to everyone else; never the rocked band or a knockdown,
+# whatever the speed. A full crash jars the puck off his stick (host). The
+# boards' reaction goes up as crashed_into_boards, from the same two machines.
+func _on_boards_slammed(into_speed: float, wall_out: Vector2, travel: Vector3) -> void:
+	if not _is_host and not skater.is_local_skater:
+		return
+	if not _absorb_board_slam(into_speed, wall_out):
+		return
+	if _is_host and puck != null and into_speed >= BoardWallRules.SLAM_FULL_M_S:
+		puck.on_board_slam(skater, travel, BoardWallRules.slam_strip_intensity(into_speed))
+	var at: Vector2 = BoardCheckRules.nearest_board(Vector2(skater.global_position.x,
+			skater.global_position.z))
+	crashed_into_boards.emit(Vector3(at.x, BoardCheckRules.CONTACT_HEIGHT_M, at.y),
+			skater.weight * into_speed, wall_out)
+
+
+# The stagger of a crash into the boards; false when it is no crash of his own.
+func _absorb_board_slam(into_speed: float, wall_out: Vector2) -> bool:
+	if _movement_locked() or skater.is_knocked_down:
+		return false
+	# Behind the hit's frame, a replayed crash came before it.
+	var since_hit: int = _tick_frame() - _staggering_hit_frame
+	if since_hit >= 0 and since_hit < _SLAM_AFTER_HIT_TICKS:
+		return false
+	stagger_timer = maxf(stagger_timer,
+			BoardWallRules.slam_stagger_seconds(into_speed, stagger_max_seconds))
+	# The wall shoves him straight back off it, in his own frame.
+	var local_shove: Vector3 = skater.global_transform.basis.inverse() \
+			* Vector3(-wall_out.x, 0.0, -wall_out.y)
+	var recoil_xz := Vector2(local_shove.x, local_shove.z)
+	if recoil_xz.length() > 0.001:
+		stagger_recoil_dir = recoil_xz.normalized()
+	return true
+
+
+# The physics frame of the tick being simulated. LocalController's replay runs
+# many past ticks inside one frame and overrides it.
+func _tick_frame() -> int:
+	return Engine.get_physics_frames()
+
+
 # The outcome of a Δv `impulse` landing on him: the stagger from how hard it
 # landed (`stagger_strength`, or the impulse's own magnitude), the rocked band
 # and the knockdown — which reads his balance (BodyBalanceRules) against how far
 # his body was driven, so the boards behind him add to the stagger and not to
 # the fall. Committed to a check, he leans into it
 # (BodyBalanceRules.leaned_into), whichever body's resolver landed it.
-# `balance_scale` grows the Δv his balance reads (a rattled fighter's,
-# FightPunchRules.balance_scale) without moving him or reeling him more.
-func _absorb_hit(impulse: Vector3, stagger_strength: float, balance_scale: float = 1.0) -> void:
+func _absorb_hit(impulse: Vector3, stagger_strength: float) -> void:
 	var felt: Vector3 = impulse
 	if skater.delivers_checks():
 		var dv := Vector2(impulse.x, impulse.z)
@@ -1719,6 +1851,8 @@ func _absorb_hit(impulse: Vector3, stagger_strength: float, balance_scale: float
 	var impulse_magnitude: float = felt.length()
 	var felt_share: float = impulse_magnitude / maxf(impulse.length(), 1e-6)
 	var stagger_from: float = maxf(impulse_magnitude, stagger_strength * felt_share)
+	if stagger_from >= stagger_min_impulse:
+		_staggering_hit_frame = _tick_frame()
 	# Capture the recoil direction (body frame) so the torso reels the way the
 	# hit shoved it — see SkaterPoseCoordinator._apply_lean. Set on every
 	# machine that resolves the hit; a client-rendered remote's is overwritten by
@@ -1733,7 +1867,7 @@ func _absorb_hit(impulse: Vector3, stagger_strength: float, balance_scale: float
 		return
 	var cfg: BodyCheckRules.Config = _body_check_config()
 	var knockdown_add: float = 0.0
-	var overshoot: float = BodyBalanceRules.overshoot(Vector2(felt.x, felt.z) * balance_scale,
+	var overshoot: float = BodyBalanceRules.overshoot(Vector2(felt.x, felt.z),
 			skater.get_facing(), _balance_posture(), _build_height_mult, _balance_config())
 	var flat: bool = BodyCheckRules.is_flat(overshoot, cfg)
 	if flat:
@@ -1811,6 +1945,14 @@ func _wants_deflect(input: InputState) -> bool:
 	return input.stick_lift_held and not has_puck
 
 
+# Whether this skater's stick strikes the loose puck it meets rather than
+# catching it: the shoot button held without the puck (the puckless
+# WRISTER_AIM). The deflect button, held too, takes the touch.
+func _wants_hit(input: InputState) -> bool:
+	return input.shoot_held and not has_puck and _sm.get_state() == State.WRISTER_AIM \
+			and not _wants_deflect(input)
+
+
 # The deflect blade's target: on the ice for a puck met on the ice, at most a full lift.
 func _deflect_lift_share() -> float:
 	if puck == null:
@@ -1865,14 +2007,23 @@ func is_fighting() -> bool:
 
 # Host: a punch landed on this fighter (FightPunchJudge). It moves him by its
 # Δv, rattles him (FightPunchRules), reels him as a check of its reel's strength
-# would, and puts him down where his balance, shrunk by the rattle, cannot ride
-# it — which ends the fight.
+# would, and puts him down flat when it is more than he can take
+# (FightPunchRules.puts_down) — which decides the fight.
 func absorb_punch(dv: Vector3, hit: int, speed: float) -> void:
+	var out: bool = FightPunchRules.puts_down(hit, skater.fight_rattle, speed)
 	skater.velocity += dv
 	skater.fight_rattle = minf(skater.fight_rattle + FightPunchRules.rattle_added(hit, speed),
 			FightPunchRules.RATTLE_MAX_S)
-	_absorb_hit(dv, FightPunchRules.reel(hit, speed),
-			FightPunchRules.balance_scale(skater.fight_rattle))
+	_absorb_hit(dv, FightPunchRules.reel(hit, speed))
+	if out:
+		_set_knockdown_from_impulse(punch_knockdown_seconds(dv.length()), dv)
+
+
+# How long a punch that puts him down has him down: the fall its Δv starts, the
+# lie, and the get-up.
+func punch_knockdown_seconds(dv_m_s: float) -> float:
+	return KnockdownFallRules.first_impact_time(dv_m_s, _fall_config()) \
+			+ FightPunchRules.OUT_LIE_S + knockdown_getup_seconds
 
 
 # The fists as the last live tick left them (SkaterFightHands), for a reconcile
@@ -1985,6 +2136,7 @@ func _process_input(input: InputState, delta: float) -> void:
 	if not is_replaying and (not deflecting or not skater.deflect_intent):
 		skater.deflect_lift_share = _deflect_lift_share() if deflecting else 0.0
 	skater.deflect_intent = deflecting
+	skater.hit_intent = _wants_hit(input)
 
 	# The deflecting blade rises to the puck it is about to meet. A forced lift (an
 	# opponent hooked under your stick, or a check that rocked you) overrides
@@ -2122,8 +2274,11 @@ func _apply_knockdown_fall() -> void:
 	# legs read to rest their skates on the ice.
 	if _sprawl_scratch == null:
 		_sprawl_scratch = KnockdownFallRules.SprawlPose.new()
-	var legs: Vector3 = _skating.leg_segment_lengths()
 	var share: float = knockdown_pose_weight()
+	if _diving():
+		_stack_dive_legs(share * KnockdownFallRules.lie_share(kd_t))
+		return
+	var legs: Vector3 = _skating.leg_segment_lengths()
 	# The buckle is solved from the lying drop the gait is applying at this
 	# instant: the drop is 1 − cos of the angle, so scaling a solved pose instead
 	# leaves the boots under the ice part-way. It hands the legs to the get-up's
@@ -2133,6 +2288,20 @@ func _apply_knockdown_fall() -> void:
 			_fall_entry_speed(), stagger_recoil_dir, knockdown_drop_m() * share * lie,
 			legs, _fall_config(), lie)
 	skater.apply_knockdown_leg_overlay(_sprawl_scratch, share * lie)
+
+
+# A diver's legs: long, the top one stacked on the bottom and drawn a little up
+# (DiveRules.TOP_LEG_*), coming on as he goes over.
+func _stack_dive_legs(weight: float) -> void:
+	var down: float = knockdown_fall_tilt() / deg_to_rad(DiveRules.LIE_DEG)
+	var right_on_top: bool = _dive_side() < 0.0
+	_sprawl_scratch.l_pitch = 0.0 if right_on_top else DiveRules.TOP_LEG_HIP_RAD * down
+	_sprawl_scratch.l_knee = 0.0 if right_on_top else -DiveRules.TOP_LEG_KNEE_RAD * down
+	_sprawl_scratch.l_roll = 0.0
+	_sprawl_scratch.r_pitch = DiveRules.TOP_LEG_HIP_RAD * down if right_on_top else 0.0
+	_sprawl_scratch.r_knee = -DiveRules.TOP_LEG_KNEE_RAD * down if right_on_top else 0.0
+	_sprawl_scratch.r_roll = 0.0
+	skater.apply_knockdown_leg_overlay(_sprawl_scratch, weight)
 
 
 # The whole-rig tilt alone; false once upright and level. A pure function of
@@ -2168,15 +2337,39 @@ func _apply_fall_tilt(kd_t: float) -> bool:
 			Vector2(dir_world.x, dir_world.z), obstacle)
 	var d: Vector3 = skater.global_transform.basis.inverse() \
 			* Vector3(safe_dir.x, 0.0, safe_dir.y)
-	var carry: Vector3
 	if _diving():
-		carry = -d * DiveRules.com_carry_m(tilt)
-	else:
-		var fall_cfg: KnockdownFallRules.Config = _fall_config()
-		var roll: Vector2 = KnockdownFallRules.bulk_roll(tilt, fall_cfg)
-		carry = d * (roll.x - KnockdownFallRules.feet_out(tilt, fall_cfg)) + Vector3.UP * roll.y
+		var fall: Basis = DiveRules.fall_basis(Vector2(d.x, d.z).normalized(), _dive_side(),
+				tilt / deg_to_rad(DiveRules.LIE_DEG))
+		var turn: Quaternion = fall.get_rotation_quaternion()
+		skater.set_knockdown_fall(turn.get_axis(), turn.get_angle(), DiveRules.fall_carry(fall))
+		return true
+	var fall_cfg: KnockdownFallRules.Config = _fall_config()
+	var roll: Vector2 = KnockdownFallRules.bulk_roll(tilt, fall_cfg)
+	var carry: Vector3 = d * (roll.x - KnockdownFallRules.feet_out(tilt, fall_cfg)) \
+			+ Vector3.UP * roll.y
 	skater.set_knockdown_fall(Vector3.UP.cross(d), tilt, carry)
 	return true
+
+
+# The side a diver lies on (DiveRules.lie_side), off the RAW fall direction as
+# the sprawl's is: the wall's deflection re-resolves per frame.
+func _dive_side() -> float:
+	return DiveRules.lie_side(stagger_recoil_dir, 1.0 if skater.is_left_handed else -1.0)
+
+
+# A snapshot's downed slide over a forward window, on `result`: what the tick
+# sheds (_down_friction), which the render and the rewind both predict with. A
+# diver lying on with block held is taken as getting up; his snapshots correct it.
+func slide_down_forward(result: SkaterMovementRules.ForwardResult,
+		snap: SkaterNetworkState, window_s: float) -> void:
+	SkaterMovementRules.slide_forward(result, snap.position, snap.velocity,
+			knockdown_friction, snap.knockdown_timer, window_s, knockdown_getup_friction,
+			0.0 if snap.stumbling else knockdown_getup_seconds)
+
+
+func _down_friction() -> float:
+	return KnockdownFallRules.slide_friction(knockdown_timer, knockdown_getup_seconds,
+			skater.is_stumbling, knockdown_friction, knockdown_getup_friction)
 
 
 # Elapsed down-time of the current knockdown (0 when upright) — the fall clock
@@ -2485,10 +2678,18 @@ func _advance_balance(tick_start_velocity: Vector3, delta: float) -> void:
 	var dv: Vector3 = skater.velocity - tick_start_velocity
 	var target := Vector2.ZERO
 	if knockdown_timer <= 0.0:
-		target = BalanceRules.balance_tilt(Vector2(dv.x, dv.z) / delta,
-				deg_to_rad(skater.balance_lean_cap_deg))
+		var back: Vector2 = -_pose.facing
+		var accel: Vector2 = BalanceRules.backpedal_accel(Vector2(dv.x, dv.z) / delta, back,
+				Vector2(skater.velocity.x, skater.velocity.z).dot(back),
+				backpedal_lean_speed, backpedal_lean_share)
+		target = BalanceRules.balance_tilt(accel, deg_to_rad(skater.balance_lean_cap_deg))
+	# Through the stop and the standing up out of it, never the shuffle's steps.
+	var stopping: bool = skater.brake_intent and knockdown_timer <= 0.0 \
+			and not SkaterMovementRules.is_shuffle(
+			Vector2(tick_start_velocity.x, tick_start_velocity.z).length(), true,
+			skater.move_intent.length_squared() > 0.0001)
 	var s: Vector4 = BalanceRules.spring_step(skater.balance_tilt(), balance_tilt_vel,
-			target, skater.balance_omega, delta)
+			target, skater.balance_stop_omega if stopping else skater.balance_omega, delta)
 	var tilt := Vector2(s.x, s.y)
 	balance_tilt_vel = Vector2(s.z, s.w)
 	var held: Vector2 = _held_by_the_boards(tilt)
@@ -2569,6 +2770,12 @@ func reach_hand() -> Vector3:
 func skate_sound() -> Vector3:
 	return Vector3(_skating.scrape_stop_weight(), _skating.skid_weight, _skating.turn_load)
 
+
+# How hard the gait is turning this render pass, -1..1, + toward his right.
+func gait_turn() -> float:
+	return _skating.turn_lead
+
+
 func apply_network_state(_net_state: SkaterNetworkState, _host_ts: float) -> void:
 	pass  # overridden by RemoteController on client
 
@@ -2588,6 +2795,9 @@ func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	# fist pump are read off this controller, and its timer is frozen here.
 	end_celebration()
 	skater.visible = not state.boxed
+	# A live actor arrives ghosted as the game left him (a man in the box is),
+	# which is not how a clip from before it has him.
+	skater.set_ghost(state.is_ghost)
 	skater.global_position = state.position
 	skater.visual_offset = Vector3.ZERO
 	skater.velocity = state.velocity
@@ -2639,6 +2849,7 @@ func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	skater.set_top_hand_position(state.top_hand_position)
 	_pose.apply_wire_lean(state)
 	skater.set_blade_position(state.blade_position)
+	skater.step_posed_state(delta)
 	_ik.update_bottom_hand(delta)
 	# Procedural leg gait — derived from the velocity just applied, exactly as in
 	# live play, so replayed skaters stride instead of gliding rigidly. `delta` is
@@ -2730,8 +2941,8 @@ func _collide_pinned_puck_with_net(delta: float) -> void:
 		_has_prev_carry_pin = false
 		skater.carry_pin_correction = Vector3.ZERO
 		return
-	var raw: Vector3 = skater.get_carry_target_raw() \
-			+ Vector3(skater.velocity.x, 0.0, skater.velocity.z) * delta
+	var step: Vector3 = Vector3(skater.velocity.x, 0.0, skater.velocity.z) * delta
+	var raw: Vector3 = skater.get_carry_target_raw() + step
 	# On the first carry tick the sweep starts at the spot the puck was picked up
 	# from. Starting from the pin itself would classify the twine from the blade's
 	# side, so a puck picked up across the mesh would be held on the far side of
@@ -2781,15 +2992,30 @@ func _collide_pinned_puck_with_net(delta: float) -> void:
 	if PuckGeometryCollision.resolve_net_panels(
 			prev, raw, skater.velocity, GameRules.PUCK_COLLISION_RADIUS, _net_pin_result):
 		resolved = _net_pin_result.position
-	resolved += _pinned_puck_off_goalies(prev, resolved)
+	var off_him: Vector3 = _pinned_puck_off_goalies(prev, resolved)
+	# THE GOALIE'S GEAR — solid, and a puck PRESSED into it comes off the blade:
+	# jammed at his pads it is squeezed off the stick and left at his feet, his
+	# to cover, rather than held there and worked along him into a seam. A brush
+	# along his gear, held off it by less than goalie_press_strip_depth, is still
+	# a carry.
+	if off_him.length() >= goalie_press_strip_depth:
+		_has_prev_carry_pin = false
+		skater.carry_pin_correction = Vector3.ZERO
+		# Squeezed out between him and his goal line it dies at his feet: his
+		# gear puts no puck in his own net.
+		var out: Vector3 = NetGeometry.held_off_the_goal_line(resolved, off_him.normalized())
+		_do_release(out, goalie_press_release_speed * out.length(), true)
+		return
+	resolved += off_him
 	skater.carry_pin_correction = resolved - raw
+	skater.carry_pin_from_body = resolved - step - skater.global_position
 	_prev_carry_pin = resolved
 	_has_prev_carry_pin = true
 
 
-# THE GOALIE — his gear is solid to a carried puck and, like the twine, does not
-# strip: pressed into him it is held at his gear, swept from where it was
-# (GoalieGearCollision, the stick's own wall, with the puck's radius).
+# How far across the ice the carried puck at `at` (at `prev` a tick ago) is held
+# off the goalies' gear, swept from where it was (GoalieGearCollision, the
+# stick's own wall, with the puck's radius).
 func _pinned_puck_off_goalies(prev: Vector3, at: Vector3) -> Vector3:
 	if not _game_state.has_method("get_goalie_boxes"):
 		return Vector3.ZERO
@@ -2799,32 +3025,27 @@ func _pinned_puck_off_goalies(prev: Vector3, at: Vector3) -> Vector3:
 	return GoalieGearCollision.resolve(prev, at, at, GameRules.PUCK_COLLISION_RADIUS, boxes)
 
 
-# Nudge: the carrier taps the puck off the blade as a soft self-pass. The
-# released velocity is the skater's horizontal momentum plus a small push along
-# the blade's current sweep direction — so the puck keeps pace with the carrier
-# and only drifts a touch in the direction the stick was moving. Host-derived
-# from the carrier's authoritative velocity exactly like a shot (the signal
-# carries the host-computed velocity during remote-input replay, the
-# client-predicted velocity locally). Skips during reconcile replay.
+# Nudge: the carrier taps the puck off the blade as a soft self-pass. Emits the
+# release velocity; the host re-derives a remote player's from replayed input.
 signal nudge_requested(velocity: Vector3)
+# He crashed into the boards (_on_boards_slammed) at `contact` on the glass,
+# `force` on the body-check impact scale (his weight × his speed into them, as a
+# checker's weight × closing speed), the boards' outward normal `wall_out` (XZ).
+# On the host for every skater it simulates, and on the local player's machine
+# for his own crash.
+signal crashed_into_boards(contact: Vector3, force: float, wall_out: Vector2)
 
 func _nudge() -> void:
 	if is_replaying:
 		return
-	var skater_vel := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
-	# Blade sweep RELATIVE to the carrier: the absolute blade world velocity minus
-	# the skater's own translation. Using the absolute velocity made the push
-	# collapse to the skating direction while moving (own velocity drowns out the
-	# sweep); subtracting it recovers the true stick-sweep direction so the cursor
-	# steers the nudge at speed exactly as it does standing still.
-	var blade_dir := skater.blade_world_velocity - Vector3(skater.velocity.x, 0.0, skater.velocity.z)
-	blade_dir.y = 0.0
-	var push := Vector3.ZERO
-	if blade_dir.length() > 0.01:
-		push = blade_dir.normalized() * nudge_speed
-	# Inherit slightly less than full momentum so the puck drifts back relative to
-	# the carrier while skating — that drift plus the sweep push is the nutmeg gap.
-	nudge_requested.emit(skater_vel * nudge_velocity_retain + push)
+	var carry := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
+	# The sweep in the carrier's frame: the blade's world velocity is mostly his
+	# own skating at speed, which would aim every tap down his heading.
+	var sweep: Vector3 = skater.blade_world_velocity - carry
+	sweep.y = 0.0
+	var share: float = clampf(inverse_lerp(
+			_NUDGE_SWEEP_DEAD_M_S, _NUDGE_SWEEP_FULL_M_S, sweep.length()), 0.0, 1.0)
+	nudge_requested.emit(carry + sweep.normalized() * nudge_speed * share)
 
 # ── Puck Signals ──────────────────────────────────────────────────────────────
 # `settle_until_ms`: the catch's settle deadline (settle_deadline_ms), 0 = clean.
@@ -3013,6 +3234,8 @@ func tick_faceoff_approach(delta: float) -> bool:
 # exactly onto the dot, clears the approach, and returns false so the caller
 # hands back to the normal prep freeze (letting humans pre-aim the draw).
 func apply_approach(delta: float) -> bool:
+	# The glide and its arrival place the stick; none of it is the centre's draw.
+	skater.ignore_draw_swipe_this_tick()
 	_approach_elapsed += delta
 	var t: float = clampf(_approach_elapsed / _approach_duration, 0.0, 1.0)
 	if t >= 1.0:
@@ -3391,7 +3614,12 @@ func _wrister_aim_dir(input: InputState) -> Vector3:
 # Blade update for the WRISTER_AIM state: HOLD the blade at the shot origin — the
 # puck sits still where the shot fires from while the torso coils toward the
 # cursor. Routed through the state machine's apply_wrister_aim_blade callback.
+# Without the puck there is nothing to hold it on: the blade stays on the
+# cursor, which is the swing a hit strikes with.
 func _apply_wrister_aim_blade(input: InputState, delta: float) -> void:
+	if not has_puck:
+		_ik.apply_blade_from_mouse(input, delta)
+		return
 	# Feed the live aim line so the frozen blade visibly addresses the side of
 	# the puck the shot will push from (Skater.set_wrister_address). Re-read
 	# per tick: an aim swung across the stick line re-addresses on the spot.
@@ -3421,6 +3649,9 @@ func _wrister_load_cap(is_backhand: bool) -> float:
 			wrister_load.arm_share, is_backhand, wrister_unloaded_share, backhand_power_coefficient)
 
 func _release_wrister(input: InputState) -> void:
+	if not has_puck:
+		_transition_to_skating()
+		return
 	_solve_wrister_load(input)
 	if has_puck:
 		var blade_world: Vector3 = _ik.last_target_blade_world
@@ -3634,7 +3865,10 @@ func _update_wrister_charge(input: InputState) -> void:
 	# camera-immune frame — pixel motion captures the player's mouse drag intent
 	# independent of camera lag, body rotation, or skater locomotion.
 	var intent_pos := Vector3(input.mouse_screen_pos.x, 0.0, input.mouse_screen_pos.y)
-	_aiming.tick_wrister_charge(intent_pos, input.delta, wrister_mouse_speed_smoothing)
+	# The tick's own length, never input.delta: on the host that is a float off
+	# the wire, and a tiny one turns the speed average into a sum.
+	_aiming.tick_wrister_charge(intent_pos, Constants.TICK_DURATION,
+			wrister_mouse_speed_smoothing)
 	# The ROM-clamped blade TARGET (closed-form project_blade, computed in
 	# apply_blade_from_mouse this tick) — deterministic, so host and client agree.
 	var blade_world: Vector3 = _ik.last_target_blade_world
@@ -3910,7 +4144,7 @@ func _apply_movement(input: InputState, delta: float) -> void:
 	# The dive goes down on the knockdown's rail ahead of the decay, so its first
 	# tick already slides; the get-up clears it.
 	if DiveRules.starts(input.stance_held, input.block_held,
-			_sm.get_state() == State.SKATING_WITHOUT_PUCK and not has_puck,
+			_sm.get_state() == State.SKATING_WITHOUT_PUCK and not has_puck and not is_fighting(),
 			knockdown_timer > 0.0):
 		_start_dive(input)
 	# A diver holding block stays lying there: the timer holds where the get-up
@@ -3930,7 +4164,7 @@ func _apply_movement(input: InputState, delta: float) -> void:
 		skater.hit_committed = false
 		_advance_check_drive(input.hit_held, false, delta)
 		stagger_timer = maxf(stagger_timer - delta, 0.0)
-		skater.velocity = skater.velocity.move_toward(Vector3.ZERO, knockdown_friction * delta)
+		skater.velocity = skater.velocity.move_toward(Vector3.ZERO, _down_friction() * delta)
 		return
 
 	var move_state: SkaterStateMachine.State = _sm.get_state()
@@ -3995,7 +4229,9 @@ static func plants_feet(state: int) -> bool:
 # velocity the tick started with, against the partner as he stood at the tick's
 # start (Scripts/networking/CLAUDE.md). Both bodies of a pair lay the same
 # acceleration once their inputs hold, so the pair moves as one; the contact
-# resolver still separates the overlap and lands any check. Not modelled: a
+# resolver still separates the overlap and lands any check. And the lean grips:
+# friction on this body's velocity against the partner's, across the contact and
+# as they part. Not modelled: a
 # third body on the pair (the nearest partner presses), and the forward
 # prediction of a pressed remote (it integrates his own movement).
 
@@ -4003,9 +4239,12 @@ static func plants_feet(state: int) -> bool:
 # the last tick, or on a client from where the host had him (LocalController).
 class PressPartner:
 	var position: Vector3 = Vector3.ZERO
+	var velocity: Vector3 = Vector3.ZERO
+	var radius: float = 0.0
 	var weight: float = 1.0
 	var cfg: SkaterMovementRules.MovementConfig = null
 	var thrust: float = 0.0
+	var hold_decel: float = 0.0
 	var facing: Vector2 = Vector2(0.0, -1.0)
 	var intent: Vector2 = Vector2.ZERO
 	var braking: bool = false
@@ -4043,11 +4282,46 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 	var drive_other: float = PressRules.drive(p.cfg, p.thrust, p.posture, p.braking, p.planted,
 			BodyCheckRules.thrust_mult(p.stagger, bc), p.facing,
 			WorldStateCodec.quantize_move_intent(p.intent), -n, -u)
-	if not PressRules.pressing(drive_self, drive_other):
+	var pressed: bool = PressRules.pressing(drive_self, drive_other)
+	# The boards' squeeze is the hold on a pair it has: its grip counts the man
+	# leaning on him already (BoardWallRules.SQUEEZE_GRIP).
+	if pressed and _lay_pair_motion(p, n3, u, drive_self, drive_other, delta):
 		return
-	var hold_self: float = PressRules.hold(cfg, posture, skater.brake_intent, false,
+	# The lean is the drive from rest: a pair the push has got moving is leaned
+	# on as hard as a still one.
+	var lean_self: float = PressRules.drive(cfg, thrust, posture, skater.brake_intent, false,
+			BodyCheckRules.thrust_mult(stagger_timer, bc), facing,
+			WorldStateCodec.quantize_move_intent(skater.move_intent), n, 0.0)
+	var lean_other: float = PressRules.drive(p.cfg, p.thrust, p.posture, p.braking, p.planted,
+			BodyCheckRules.thrust_mult(p.stagger, bc), p.facing,
+			WorldStateCodec.quantize_move_intent(p.intent), -n, 0.0)
+	var grip: float = PressRules.grip_force(skater.weight, lean_self,
+			posture == SkaterMovementRules.Posture.COMMIT, p.weight, lean_other,
+			p.posture == SkaterMovementRules.Posture.COMMIT,
+			stagger_timer > 0.0 or p.stagger > 0.0)
+	if grip <= 0.0:
+		return
+	# Against the partner as the tick found him: a held pair's velocities then
+	# trail each other by half a tick of stride, which is a creep of centimetres
+	# a second and never a phantom push from a stride something else stopped.
+	var w := Vector2(skater.velocity.x - p.velocity.x, skater.velocity.z - p.velocity.z)
+	var dv: Vector2 = PressRules.grip_on(skater.weight, p.weight, w, n, pressed, grip, delta)
+	skater.velocity += Vector3(dv.x, 0.0, dv.y)
+
+
+# The pair's motion along the contact normal `n3` laid over this body's own, and
+# the boards' squeeze on it. True when the boards squeeze either body of the
+# pair.
+func _lay_pair_motion(p: PressPartner, n3: Vector3, u: float, drive_self: float,
+		drive_other: float, delta: float) -> bool:
+	var n := Vector2(n3.x, n3.z)
+	var cfg: SkaterMovementRules.MovementConfig = _movement_config()
+	var bc: BodyCheckRules.Config = _body_check_config()
+	var posture: int = SkaterMovementRules.posture_of(stance_active, hit_active)
+	var facing: Vector2 = skater.get_facing()
+	var hold_self: float = PressRules.hold(cfg, press_hold_decel, posture, skater.brake_intent, false,
 			BodyCheckRules.grip_mult(stagger_timer, bc), facing, n, u)
-	var hold_other: float = PressRules.hold(p.cfg, p.posture, p.braking, p.planted,
+	var hold_other: float = PressRules.hold(p.cfg, p.hold_decel, p.posture, p.braking, p.planted,
 			BodyCheckRules.grip_mult(p.stagger, bc), p.facing, n, u)
 	var u_new: float = u + delta * PressRules.pair_accel(skater.weight, drive_self, hold_self,
 			p.weight, drive_other, hold_other, u, delta)
@@ -4063,8 +4337,14 @@ func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3)
 			/ maxf(skater.weight, 0.001)
 	var wall_out: Vector2 = BoardWallRules.wall_normal(skater.global_position,
 			skater.collision_radius(), BoardWallRules.SQUEEZE_MARGIN_M)
-	skater.velocity = BoardWallRules.gripped(skater.velocity, wall_out,
-			BoardWallRules.squeeze_grip(pressed_in, -n, wall_out) * delta)
+	var squeeze: float = BoardWallRules.squeeze_grip(pressed_in, -n, wall_out)
+	skater.velocity = BoardWallRules.gripped(skater.velocity, wall_out, squeeze * delta)
+	if squeeze > 0.0:
+		return true
+	var his_wall: Vector2 = BoardWallRules.wall_normal(p.position, p.radius,
+			BoardWallRules.SQUEEZE_MARGIN_M)
+	return BoardWallRules.squeeze_grip(-pressed_in * skater.weight / maxf(p.weight, 0.001),
+			n, his_wall) > 0.0
 
 
 # The nearest body this one is pressed against (PressRules.touching, exact),
@@ -4088,9 +4368,12 @@ func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
 	if best == null:
 		return false
 	out.position = best.global_position
+	out.velocity = best.latched_velocity
+	out.radius = best.collision_radius()
 	out.weight = best.weight
 	out.cfg = best.press_cfg
 	out.thrust = best.press_thrust
+	out.hold_decel = best.press_hold_decel
 	out.facing = best.latched_facing
 	out.intent = best.latched_intent
 	out.braking = best.latched_braking
@@ -4133,6 +4416,7 @@ func _movement_config() -> SkaterMovementRules.MovementConfig:
 		if skater != null:
 			skater.press_cfg = _cached_move_cfg
 			skater.press_thrust = thrust
+			skater.press_hold_decel = press_hold_decel
 		if ClassDB.class_exists(&"NativeSkaterMovement"):
 			_native_move = ClassDB.instantiate(&"NativeSkaterMovement")
 			var missing: String = _native_move.configure(_cached_move_cfg)

@@ -45,6 +45,7 @@ holds only what cannot be derived:
 | `clubs_by_seed` | Eight club slots, index 0 = first seed. |
 | `player_club` | The club slot the player picked. |
 | `team_size`, `num_periods`, `period_duration`, `rule_set`, `fighting`, `bot_difficulty`, `goalie_difficulty` | Match settings, latched when the tournament is created. |
+| `tactics` | The systems the player's club was given for this cup, empty while it plays its own. Changed between games from the lobby's Team Options. |
 | results | Seven entries in bracket order, each a home score, an away score and an overtime flag, or empty for a game not yet played. |
 
 Who advanced, which round is current, the player's next opponent and whether
@@ -80,9 +81,12 @@ version and shape.
   the player's club played, which is how a finished tournament says which round
   it went out in.
 
-A simulated score is sized from the match length by
-`TournamentRules.SIM_GOALS_PER_MINUTE`, which is a guess. It only shapes scores
-nobody watched, and wants setting from real box scores once there are some.
+A simulated score is two independent Poisson draws, one a side, at
+`TournamentRules.SIM_GOALS_PER_MINUTE_3V3` or `_5V5` over the match length; a
+level one is settled in overtime by a goal. Who wins is drawn separately. The
+rates, and the draw's shape, come from all-bot matches
+(`.claude/hooks/rate-clubs.sh`, Normal, Arcade): 0.32 goals a side a minute at
+5v5 over 132 matches (0.29 to 0.34), 0.48 at 3v3 over 22 (0.40 to 0.57).
 
 Tests: `tests/unit/rules/test_tournament_rules.gd` (the draw always contains
 the player's club and eight distinct clubs; the pairing table; a result
@@ -171,15 +175,15 @@ closes on `ui_cancel`.
 - **Play popup.** A **Tournament** button beside Start Game. With a tournament
   in progress it reads as a continue ("Continue: Semifinal vs Plum") with a
   smaller New Tournament beside it.
-- **Setup popup** (`TournamentSetupPopup`, new). Pick a club from the twelve
-  crests; set Mode, Periods, Period Length, Rules, Fighting, Bot Difficulty and
+- **Setup screen** (`TournamentSetupPopup`, new). Pick a club from the twelve
+  tiles, which dresses the whole screen in its colors; set Mode, Periods, Period Length, Rules, Fighting, Bot Difficulty and
   Goalie. Overtime is not offered. Confirming draws the bracket, saves it and
   opens the lobby.
 - **Bracket panel** (`BracketPanel`, new). One control that draws the eight
-  clubs, their seeds, the scores so far and the path still to play, with the
-  player's club marked. Used by the lobby, the game-over screen and the Play
-  popup's continue row. Club colors on the dark panel go through
-  `TeamColorRegistry.get_score_ink_pair`, never a raw primary.
+  clubs on their own colors, their seeds, the scores so far and the path still
+  to play, the two halves meeting at the cup, with the player's club marked.
+  Lines on the dark ground go through `TeamColorRegistry.readable_on`, never a
+  raw primary.
 - **Lobby in tournament mode.** A `LobbyTournamentMode` collaborator, so the
   rules below are one object and not conditions spread through `LobbyManager`:
   - The header names the round and the matchup; a Bracket button opens the
@@ -333,16 +337,11 @@ playtest before the next begins.
 
 - **Human opponents.** Two human sides in one bracket need the bracket to span
   sessions, which is a different feature.
-- **A season** (a schedule, standings, then playoffs). `TournamentState` is the
-  playoff half of one; a season would add a schedule and a table in front of it.
-- **Clubs that play differently.** Decided against for now (seeding is
-  cosmetic). The route, if it is wanted later, is a skill profile per side in
+- **Clubs of different strength.** Decided against for now (seeding is
+  cosmetic); the systems a club plays can differ (`docs/team-tactics-plan.md`),
+  its bots' skill does not. The route, if it is wanted later, is a skill profile per side in
   place of the single `GameManager.bot_skill_profile` and
   `goalie_skill_profile`, and a shot model (`AIGoalieModel`) that knows which
   goalie it is shooting at.
-- **Fixed rosters per club.** Opposing bots are drawn from
-  `data/bot_identities.json` as lobby bots are today, so a club's players can
-  change between rounds. Thirty identities cannot give eight clubs five skaters
-  each without repeats.
 - **A tournament column in `career_stats`.** Each game still posts its usual
   row; nothing marks it as a cup game.

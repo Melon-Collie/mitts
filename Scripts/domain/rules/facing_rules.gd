@@ -10,8 +10,9 @@ class_name FacingRules
 # pivot to the other line, turning toward the cursor, when the cursor passes the
 # edge of what the blade can reach off the line on its side (forehand_edge_rad /
 # backhand_edge_rad): the blade passes in front of the body and the cursor comes
-# out on the other hand. Braking squares to the cursor. The stance squares to it
-# too, but only below stance_square_max_speed — opening up to a man or a pass is
+# out on the other hand. A slow brake (the shuffle, or a stop let go) squares to
+# the cursor; a hockey stop holds the facing it dug in with and never asks
+# (SkaterMovementRules.is_hockey_stop). The stance squares to the cursor too, but only below stance_square_max_speed — opening up to a man or a pass is
 # a low-speed move, and at speed squaring would swing the hips off the line and
 # turn the stride into a shuffle. Standing or moving, a skater turns round to a
 # target behind the body (turn_round_angle), at the widest turn a tick makes

@@ -89,6 +89,9 @@ static var _loose := AIForecheckRead.LoosePlay.new()
 
 
 static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
+	var held: RoleDecision = _hold_faceoff_spot(ctx, slot)
+	if held != null:
+		return held
 	match slot:
 		AIRoleSlots.Slot.POINT_STRONG:
 			return _decide_point(ctx, true)
@@ -109,6 +112,51 @@ static func decide(ctx: RoleContext, slot: int) -> RoleDecision:
 			var d := RoleDecision.new()
 			d.target_position = ctx.self_pos
 			return d
+
+
+# The spot this slot's defenseman lined up on, held while the draw is still
+# being fought over: off a dot between the lines his depth behind it, or our
+# line when that is deeper; in their end his point on the line, unwalked and
+# unpinched. Both teams are level round the dot, so the ground the alignment
+# gives him is all the gap there is. Null once somebody has it, and for a slot
+# whose stand is not at that dot.
+static func _hold_faceoff_spot(ctx: RoleContext, slot: int) -> RoleDecision:
+	if ctx.team_brain == null:
+		return null
+	var dot: Vector2 = ctx.team_brain.live_draw_dot()
+	if not dot.is_finite():
+		return null
+	var own_dir: float = ctx.own_goal_dir
+	var between_lines: bool = absf(dot.y) <= GameRules.BLUE_LINE_Z
+	var side: float
+	match slot:
+		AIRoleSlots.Slot.DBACK_L, AIRoleSlots.Slot.DBACK_R:
+			if not between_lines:
+				return null
+			side = -1.0 if slot == AIRoleSlots.Slot.DBACK_L else 1.0
+		AIRoleSlots.Slot.POINT_STRONG, AIRoleSlots.Slot.DP_STRONG:
+			side = signf(dot.x)
+		AIRoleSlots.Slot.POINT_WEAK, AIRoleSlots.Slot.DP_WEAK:
+			side = -signf(dot.x)
+		_:
+			return null
+	if not between_lines and signf(dot.y) == own_dir:
+		return null
+	var seat: int = PlayerRules.FIRST_DEFENSE_SLOT
+	if PlayerRules.home_side_x(seat, own_dir) != side:
+		seat += 1
+	var spot: Vector3 = PlayerRules.faceoff_position(
+			ctx.team_id, seat, dot, -1.0, PlayerRules.MAX_PER_TEAM)
+	var stand := Vector3(spot.x, 0.0, spot.z)
+	if between_lines:
+		stand.z = own_dir * maxf(own_dir * spot.z, GameRules.BLUE_LINE_Z)
+	var d := RoleDecision.new()
+	d.target_position = AILastManDiscipline.neutral_station_target(
+			ctx, stand, ctx.prev_held_forward_stand) if between_lines \
+			else AILastManDiscipline.offensive_station_target(
+					ctx, stand, ctx.prev_held_forward_stand)
+	d.held_forward_stand = d.target_position.distance_to(stand) < 0.5
+	return d
 
 
 # ── OZONE point play: hold the line, walk it for a lane ─────────────────────
@@ -317,7 +365,7 @@ static func _decide_line_hold(ctx: RoleContext, lane_x: float,
 	if is_strong:
 		var pinch: RoleDecision = _wall_pinch(ctx, signf(lane_x), line_stand,
 				DP_LINE_INSET_M, AIRoleSlots.Slot.DP_WEAK, DP_LINE_INSET_M,
-				AIRoleSlots.Slot.F3_WALL)
+				AIRoleForecheck.pinch_filler_slot(ctx))
 		if pinch != null:
 			return pinch
 	elif _partner_vacated(ctx, AIRoleSlots.Slot.DP_STRONG):
@@ -327,6 +375,29 @@ static func _decide_line_hold(ctx: RoleContext, lane_x: float,
 			ctx, line_stand, ctx.prev_held_forward_stand)
 	d.held_forward_stand = d.target_position.distance_to(line_stand) < 0.5
 	return d
+
+
+# The set shape's D (`slot` BACK_STRONG / BACK_MID) keeps the line he is on while
+# their puck is still in their zone: until its carrier is inside the gap he has to
+# keep on it (AILastManDiscipline.may_hold_forward_stand) or a man of theirs is
+# behind him. Null when it is not his to hold; never a trip back up to it.
+static func hold_line_in_set_shape(ctx: RoleContext, slot: int) -> RoleDecision:
+	if ctx.team_size < 5 or not ctx.self_is_defense or ctx.team_brain == null \
+			or ctx.team_brain.man_down() \
+			or ctx.snapshot == null or ctx.snapshot.puck_state == null \
+			or _depth_inside_attacked_zone(ctx, ctx.snapshot.puck_state.position) <= 0.0 \
+			or _depth_inside_attacked_zone(ctx, ctx.self_pos) \
+					< DP_LINE_INSET_M - POINT_VACATED_SLACK_M:
+		return null
+	var lane_x: float = ctx.strong_x * (DP_STRONG_LANE_X_M \
+			if slot == AIRoleSlots.Slot.BACK_STRONG else -DP_WEAK_LANE_X_M)
+	var stand := Vector3(lane_x, 0.0,
+			-ctx.own_goal_dir * (GameRules.BLUE_LINE_Z + DP_LINE_INSET_M))
+	var was_holding: bool = ctx.prev_held_forward_stand
+	if not AILastManDiscipline.may_hold_forward_stand(ctx, was_holding, stand) \
+			or AILastManDiscipline.attackers_behind(ctx, stand, was_holding) > 0:
+		return null
+	return _decide_line_hold(ctx, lane_x, false)
 
 
 # The situational pinch: step down my wall onto their man as he plays a puck
@@ -494,7 +565,7 @@ static func point_vacated(ctx: RoleContext, slot: int, covering: bool) -> bool:
 	to_stand.y = 0.0
 	if holder.velocity.dot(to_stand) <= 0.0:
 		return true
-	var filler_slot: int = AIRoleSlots.Slot.F3_WALL \
+	var filler_slot: int = AIRoleForecheck.pinch_filler_slot(ctx) \
 			if slot == AIRoleSlots.Slot.DP_STRONG or slot == AIRoleSlots.Slot.DP_WEAK \
 			else AIRoleSlots.Slot.HIGH_SLOT
 	var filler_pos: Vector3
@@ -542,10 +613,16 @@ static func carrier_off_the_point(depth_inside_m: float, covering: bool) -> bool
 static func _stand_depth_m(ctx: RoleContext, slot: int) -> float:
 	if slot == AIRoleSlots.Slot.DP_STRONG or slot == AIRoleSlots.Slot.DP_WEAK:
 		return DP_LINE_INSET_M
-	if slot == AIRoleSlots.Slot.POINT_STRONG and ctx.snapshot != null \
-			and ctx.snapshot.puck_state != null \
-			and AIZoneCoverage.depth_of(ctx.attacking_goal_pos.z,
-					ctx.snapshot.puck_state.position) < POINT_SINK_PUCK_DEPTH_M:
+	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
+		return POINT_INSET_M
+	return point_stand_depth_m(slot, AIZoneCoverage.depth_of(ctx.attacking_goal_pos.z,
+			ctx.snapshot.puck_state.position))
+
+
+# The deepest stand an O-zone point takes with the puck `puck_depth_m` off the
+# goal line we attack, metres inside their line.
+static func point_stand_depth_m(slot: int, puck_depth_m: float) -> float:
+	if slot == AIRoleSlots.Slot.POINT_STRONG and puck_depth_m < POINT_SINK_PUCK_DEPTH_M:
 		return POINT_INSET_M + POINT_SINK_M * float(POINT_SINK_ROWS)
 	return POINT_INSET_M
 

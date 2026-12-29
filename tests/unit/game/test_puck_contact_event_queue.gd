@@ -109,3 +109,50 @@ func test_on_body_block_defers_its_signal_to_the_drain() -> void:
 	assert_eq(blocked.size(), 0, "on_body_block must not emit synchronously")
 	scene_puck.drain_contact_events()
 	assert_eq(blocked, [blocker] as Array[Skater])
+
+
+func test_each_contact_is_heard_with_the_speed_it_was_queued_at() -> void:
+	# Two contacts drained together, as after a frame of two ticks: each
+	# listener must read its own contact's pace, not the later one's.
+	var heard: Array[float] = []
+	puck.puck_touched_post.connect(func() -> void: heard.append(puck.contact_speed))
+	puck.puck_hit_boards.connect(func() -> void: heard.append(puck.contact_speed))
+	puck._queue_contact_event(Puck.ContactEvent.POST, null, null, 31.0)
+	puck._queue_contact_event(Puck.ContactEvent.BOARDS, null, null, 12.0)
+	puck.drain_contact_events()
+	assert_eq(heard, [31.0, 12.0] as Array[float])
+
+
+func test_a_blocked_shot_is_heard_at_the_pace_it_arrived_at() -> void:
+	var scene_puck: Puck = PUCK_SCENE.instantiate() as Puck
+	add_child_autofree(scene_puck)
+	var blocker: Skater = SKATER_SCENE.instantiate() as Skater
+	add_child_autofree(blocker)
+	var heard: Array[float] = []
+	scene_puck.puck_body_blocked.connect(
+			func(_s: Skater) -> void: heard.append(scene_puck.contact_speed))
+	scene_puck.set_server_mode(true)
+	scene_puck.set_puck_velocity(Vector3(0.0, 0.0, -30.0))
+	scene_puck.on_body_block(blocker, Vector3(0.0, 0.0, 1.0))
+	scene_puck.drain_contact_events()
+	assert_eq(heard.size(), 1)
+	assert_almost_eq(heard[0], 30.0, 1e-3)
+	assert_lt(scene_puck.get_puck_velocity().length(), 30.0, "the control: it died on him")
+
+
+func test_a_blade_touch_is_heard_by_how_far_it_changed_the_pucks_velocity() -> void:
+	var scene_puck: Puck = PUCK_SCENE.instantiate() as Puck
+	add_child_autofree(scene_puck)
+	var skater: Skater = SKATER_SCENE.instantiate() as Skater
+	add_child_autofree(skater)
+	var heard: Array[float] = []
+	scene_puck.puck_touched_loose.connect(
+			func(_s: Skater) -> void: heard.append(scene_puck.contact_speed))
+	scene_puck.set_server_mode(true)
+	var before := Vector3(0.0, 0.0, -25.0)
+	scene_puck.set_puck_velocity(before)
+	scene_puck.apply_blade_deflect(skater)
+	scene_puck.drain_contact_events()
+	assert_eq(heard.size(), 1)
+	assert_almost_eq(heard[0], (scene_puck.get_puck_velocity() - before).length(), 1e-3)
+	assert_gt(heard[0], 0.0, "the control: the blade turned it")

@@ -23,6 +23,13 @@ const PUMP_HANDOFF_S: float = 0.15
 # Times the goalie is resolved again against the arm rebuilt for a clamped
 # blade: each rebuild turns the toe, so the hold settles over a few.
 const GOALIE_SETTLE_PASSES: int = 4
+# How much thinner (m) the blade each of those passes tests is than the one
+# the resolve before it held off him: a resolve leaves the blade on a face of
+# his gear, where rounding alone would say which side of the face it is on.
+const GOALIE_SETTLE_SKIN_M: float = 0.0001
+# Halvings of the net's push (_net_push): the last is under a centimetre of
+# the deepest push a blade takes.
+const NET_PUSH_STEPS: int = 6
 
 # ── References ────────────────────────────────────────────────────────────────
 var _skater: Skater = null
@@ -67,6 +74,10 @@ var _purpose_rim: float = -1.0
 # The bottom hand's eased release off the shaft, 0 held to 1 at rest, and its rate.
 var _bh_release: float = 0.0
 var _bh_release_vel: float = 0.0
+var _bh_wrist_slide: float = 0.0
+var _bh_wrist_off: bool = false
+var _bh_wrist_off_share: float = 0.0
+var _bh_wrist_slide_vel: float = 0.0
 # A pose that takes the free hand off the stick (the celebration's fist pump):
 # where, and by how much.
 var _held_free_hand := Vector3.ZERO
@@ -75,6 +86,12 @@ var _held_free_weight: float = 0.0
 # eased at render rate off the replicated fight role.
 var _guard: float = 0.0
 var _pump_hold: float = 1.0
+# How hard a start is digging in (SkaterSkatingCoordinator.push_dig), eased:
+# what the arms pump by before the stroke has any strength.
+var _start_pump: float = 0.0
+var _start_pump_vel: float = 0.0
+var _start_let_go: float = 0.0
+var _start_let_go_vel: float = 0.0
 # The drawn top hand's swing round the blade that holds the drawn shaft out of
 # the body (_shaft_clearance; UpperBody's frame), its rate, and the legs' joints
 # it reads.
@@ -102,6 +119,8 @@ var _cached_bottom_cfg: BottomHandIK.Config = null
 var _two_hand_scratch := TopHandIK.Result.new()
 var _ik_result := TopHandIK.Result.new()
 var _net_result := NetBladeCollision.Result.new()
+# Scratch for _net_push's trials.
+var _net_probe := NetBladeCollision.Result.new()
 # See resolve_blade_against_net.
 var _net_side_anchor: Vector3 = Vector3.ZERO
 var _has_net_side_anchor: bool = false
@@ -136,7 +155,7 @@ enum PassS {
 	CHECK_LEAD, HAS_PUCK_NODE, PURPOSE_RIM, BLADE_LENGTH, CARRY_BLADE_OFFSET,
 	CARRY_TRANSIT_LIFT, WALL_SQUEEZE_THRESHOLD, WALL_PIN_INWARD_BIAS, BOTTOM_REACH,
 	GLOVE_SPACING, HAS_NET_ANCHOR, REACH_PURPOSE, CHEST_FOLD, REACH_FLOOR, HAND_FORWARD,
-	HOLD_SHARE, LAY_FOLD, READY_FOLD, GRIP, REACH_BEHIND, COUNT,
+	HOLD_SHARE, LAY_FOLD, READY_FOLD, GRIP, REACH_BEHIND, CLOSE_CHOKE, COUNT,
 }
 enum PassV {
 	TARGET, SHOULDER, BOTTOM_SHOULDER, BLADE_MARKER, BLADE_FORWARD, PREV_CONTACT,
@@ -214,6 +233,8 @@ func _sync_pass_config() -> void:
 		"blade_height": c.blade_height, "blade_lift_height": c.blade_lift_height,
 		"hit_commit_blade_lift_m": c.hit_commit_blade_lift_m,
 		"bh_release_angle_deg": c.bh_release_angle_deg,
+		"legs_footprint_m": c.legs_footprint_m,
+		"behind_reach_m": c.behind_reach_m, "behind_reach_band_m": c.behind_reach_band_m,
 		"reach_purpose_lookahead_s": c.reach_purpose_lookahead_s,
 		"reach_purpose_near_m": c.reach_purpose_near_m,
 		"reach_purpose_far_m": c.reach_purpose_far_m,
@@ -247,7 +268,14 @@ func _sync_hold_config() -> void:
 		"edge_band": StickHoldRules.EDGE_BAND_M, "rest_band": StickHoldRules.REST_BAND_M,
 		"draw_from_lo": StickHoldRules.DRAW_FROM.x, "draw_from_hi": StickHoldRules.DRAW_FROM.y,
 		"reaching_from": _HOLD_REACHING_OF_ARM.x, "reaching_to": _HOLD_REACHING_OF_ARM.y,
+		"crowded_from": _HOLD_CROWDED_M.x, "crowded_to": _HOLD_CROWDED_M.y,
 		"reach_band": _HOLD_REACH_BAND,
+		"trunk_half_x": _trunk_half().x, "trunk_half_y": _trunk_half().y,
+		"trunk_band": StickHoldRules.TRUNK_BAND_M,
+		"trunk_own_slope": StickHoldRules.TRUNK_OWN_SLOPE,
+		"trunk_own_side": StickHoldRules.TRUNK_OWN_SIDE,
+		"trunk_grip_share": StickHoldRules.TRUNK_GRIP_SHARE,
+		"trunk_passes": StickHoldRules.TRUNK_PASSES,
 	})
 
 
@@ -264,6 +292,13 @@ func _sync_dangle_config() -> void:
 
 
 # Two tied sticks push against each other: both blades chase at the tie's speed.
+# A wrister's wind-up, whose blade is uncapped along the shot's axis. The
+# puckless WRISTER_AIM is a hit's swing and keeps the dangle's cap: the blade's
+# pace is the hit's.
+func _winding_wrister() -> bool:
+	return _controller.get_shot_state() == State.WRISTER_AIM and _controller.has_puck
+
+
 func _blade_speed_cap() -> float:
 	if _skater != null and _skater.stick_tied:
 		return minf(_controller.max_blade_speed, StickCheckRules.TIE_BLADE_SPEED_M_S)
@@ -319,6 +354,7 @@ func apply_blade_from_mouse(input: InputState, delta: float, hold_blade: bool = 
 # (a slapshot's set-up taking the puck to the strike spot).
 func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = false,
 		hold_seat: bool = false) -> void:
+	_skater.step_close_choke(_controller.lone_hand())
 	# The pass drives the two kernels it was bound to; with either taken away it
 	# would keep driving the stale one.
 	if _native_pass != null and native_pass_enabled and _native_top != null \
@@ -431,8 +467,7 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 		# It owns the smoothing state; the returned smoothed blade is mirrored
 		# because the hand solve below reads _smoothed_blade_world.
 		_smoothed_blade_world = _native_dangle.advance(
-				target_blade_world, skater_pos, delta,
-				_controller.get_shot_state() == State.WRISTER_AIM)
+				target_blade_world, skater_pos, delta, _winding_wrister())
 		_smoothed_blade_initialized = true
 	else:
 		if not _smoothed_blade_initialized:
@@ -461,7 +496,7 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 			# the off-axis dangle stays capped at the build's max_blade_speed.
 			var axis_vec: Vector3 = _smoothed_blade_world - skater_pos
 			axis_vec.y = 0.0
-			if _controller.get_shot_state() == State.WRISTER_AIM and axis_vec.length_squared() > 0.0001:
+			if _winding_wrister() and axis_vec.length_squared() > 0.0001:
 				var axis: Vector3 = axis_vec.normalized()
 				var on_axis: Vector3 = axis * step.dot(axis)
 				var off_axis: Vector3 = step - on_axis
@@ -604,18 +639,21 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 					back = -_skater.global_transform.basis.z
 				_controller._do_release(back.normalized(), 3.0, true)
 
+	wall_clamped = _out_of_the_legs(wall_clamped, commit_t)
+
 	# The goalie, then the net, both pure collision: neither strips.
 	# All work in world space; convert back once at the end.
 	var heel_world: Vector3 = _skater.upper_body_to_global(wall_clamped)
-	var clamped_heel: Vector3 = heel_world + resolve_blade_against_goalies(heel_world,
-			_skater.upper_body_to_global(hand_local))
+	var hand_world: Vector3 = _skater.upper_body_to_global(hand_local)
+	var clamped_heel: Vector3 = heel_world + resolve_blade_against_goalies(heel_world, hand_world)
 	# The net is pure collision here — no strip, no legality. The blade stops on
 	# iron and sinks into twine; whether the PUCK survives that is the puck's own
 	# collision to resolve (SkaterController._collide_pinned_puck_with_net), which
 	# is the only place that can answer it correctly since the puck rides a pin
 	# OFF the blade. The blade is a segment here, so heel and toe are tested
 	# directly rather than through a mid-blade contact-point proxy.
-	clamped_heel += resolve_blade_against_net(clamped_heel).offset
+	_advance_net_anchor()
+	clamped_heel += _net_push(clamped_heel, hand_world, blade_side_sign)
 	if clamped_heel != heel_world:
 		wall_clamped = _skater.upper_body_to_local(clamped_heel)
 
@@ -632,10 +670,11 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 		hand_local = _held_hand(arm.hand, arm.blade, ready_fold(), hold.grip())
 		# The rebuilt hand turns the blade along its new shaft, and the toe with it,
 		# which can swing it into the goalie the first resolve held it off.
-		for _settle: int in GOALIE_SETTLE_PASSES:
+		for settle: int in GOALIE_SETTLE_PASSES:
 			var settled_heel: Vector3 = _skater.upper_body_to_global(arm.blade)
-			var more: Vector3 = resolve_blade_against_goalies(settled_heel,
-					_skater.upper_body_to_global(hand_local))
+			var settled_hand: Vector3 = _skater.upper_body_to_global(hand_local)
+			var more: Vector3 = resolve_blade_against_goalies(settled_heel, settled_hand,
+					GOALIE_SETTLE_SKIN_M * float(settle + 1))
 			if more == Vector3.ZERO:
 				break
 			arm = _arm_for_clamped_blade(_skater.upper_body_to_local(settled_heel + more),
@@ -680,7 +719,7 @@ func _native_blade_toward(target_world: Vector3, delta: float, hold_blade: bool,
 	s[PassS.HOLD_SEAT] = 1.0 if hold_seat else 0.0
 	s[PassS.HAS_PUCK] = 1.0 if has_puck else 0.0
 	s[PassS.LEFT_HANDED] = 1.0 if _skater.is_left_handed else 0.0
-	s[PassS.WRISTER_AIM] = 1.0 if _controller.get_shot_state() == State.WRISTER_AIM else 0.0
+	s[PassS.WRISTER_AIM] = 1.0 if _winding_wrister() else 0.0
 	s[PassS.TRUNK_FOLD] = _skater.trunk_fold()
 	s[PassS.ADDRESS] = _address_blend()
 	s[PassS.FOREHAND_FACTOR] = _skater.get_carry_forehand_factor() if has_puck else 0.0
@@ -710,6 +749,7 @@ func _native_blade_toward(target_world: Vector3, delta: float, hold_blade: bool,
 	s[PassS.READY_FOLD] = ready_fold()
 	s[PassS.GRIP] = hold.grip()
 	s[PassS.REACH_BEHIND] = _reach_behind
+	s[PassS.CLOSE_CHOKE] = _skater.close_choke()
 	if _native_hold_cfg != _hold_config():
 		_sync_hold_config()
 	var v: PackedVector3Array = _pass_vectors
@@ -789,15 +829,35 @@ func _board_reach_limit(target_blade_xz: Vector2, shoulder_world: Vector3) -> fl
 					_controller.net_blade_half_thickness))
 
 # The cursor (on the ice) no closer in than a carried puck is held
-# (_reach_floor), measured across the ice in the facing's frame: the chest's
+# (_reach_floor), and behind him no closer than the stick's span
+# (behind_reach_m), measured across the ice in the facing's frame: the chest's
 # pitches with a lean, and reads a cursor at his skates as one well out.
 func _held_out(cursor_world: Vector3) -> Vector3:
 	var facing: Transform3D = _skater.global_transform
 	var local: Vector3 = facing.affine_inverse() * cursor_world
-	var held: Vector2 = CarryPostureRules.held_out(Vector2(local.x, local.z), _reach_floor())
+	var held: Vector2 = CarryPostureRules.reached_out_behind(
+			CarryPostureRules.held_out(Vector2(local.x, local.z), _reach_floor()),
+			_controller.behind_reach_m, _controller.behind_reach_band_m)
 	var world: Vector3 = facing * Vector3(held.x, local.y, held.y)
 	world.y = 0.0
 	return world
+
+
+# The blade (UpperBody's frame) out of the footprint his skates stand in
+# (legs_footprint_m), along its bearing from his centre across the ice in the
+# facing's frame. The check commit poses its own blade in tight.
+func _out_of_the_legs(blade_local: Vector3, commit_t: float) -> Vector3:
+	var footprint: float = _controller.legs_footprint_m * (1.0 - commit_t)
+	if footprint <= 0.0:
+		return blade_local
+	var facing: Transform3D = _skater.global_transform
+	var world: Vector3 = _skater.upper_body_to_global(blade_local)
+	var local: Vector3 = facing.affine_inverse() * world
+	var across := Vector2(local.x, local.z)
+	if across.length() >= footprint:
+		return blade_local
+	var held: Vector2 = CarryPostureRules.held_out(across, footprint)
+	return _skater.upper_body_to_local(facing * Vector3(held.x, local.y, held.y))
 
 
 # An empty stick, the top hand's alone, comes in as close as its solve lets it.
@@ -849,6 +909,11 @@ func _solve_top_hand(desired_blade_xz: Vector2, blade_side_sign: float,
 	var target: Vector3 = tilt * Vector3(desired_blade_xz.x,
 			blade_y_lean_corrected(desired_blade_xz.x, desired_blade_xz.y), desired_blade_xz.y)
 	var cfg: TopHandIK.Config = _level_config(hang_y, blade_y_local(), max_blade_reach)
+	# Where the blade goes is the whole stick's to say: the close choke moves
+	# the hand on the shaft and never the blade. A blade placed by the choked
+	# stick moves the choke that placed it, and the two chase each other.
+	var choke: float = _skater.close_choke()
+	cfg.stick_length += choke
 	if limits and _controller.has_puck:
 		max_blade_reach = minf(max_blade_reach, _two_hand_reach(
 				tilt, shoulder, Vector2(target.x, target.z), blade_side_sign, cfg))
@@ -866,6 +931,10 @@ func _solve_top_hand(desired_blade_xz: Vector2, blade_side_sign: float,
 		ik.blade = _native_top.get_blade()
 	else:
 		TopHandIK.solve(shoulder, Vector2(target.x, target.z), blade_side_sign, cfg, ik)
+	if choke > 0.0 and not limits:
+		cfg.stick_length -= choke
+		ik.hand = TopHandIK.hand_for_clamped_blade(shoulder, Vector2(ik.blade.x, ik.blade.z),
+				ik.blade.y, blade_side_sign, cfg)
 	var untilt: Basis = tilt.transposed()
 	ik.hand = untilt * ik.hand
 	ik.blade = untilt * ik.blade
@@ -1006,17 +1075,31 @@ func _level_config(hang_y: float, blade_y: float, max_blade_reach: float) -> Top
 # crosses the release bands in a tick or two and the hand jumped ~0.4 m between
 # shaft and rest. A let-go hand swings with the stride.
 const BH_GRIP_SLIDE_BAND: float = 0.08
+# The nearest the top hand the wrist's range slides the drawn grip, in
+# glove spacings: a fist's gap short of stacking the gloves.
+const BH_WRIST_SLIDE_GAP: float = 1.4
+# The slide's spring (1/s): softer than the release's, since it moves a hand
+# that stays on the stick.
+const BH_WRIST_SLIDE_OMEGA: float = 8.0
+# How far past its range the slid grip's wrist is when the bottom hand lets go
+# of the shaft, and when it takes it again (radians).
+const _BH_WRIST_LET_GO_RAD: float = deg_to_rad(24.0)
+const _BH_WRIST_RETAKE_RAD: float = deg_to_rad(12.0)
+const _BH_WRIST_OFF_S: float = 0.25
 # How far short of the bottom arm's reach a posed stick starts coming in to it (m).
 const _BOTH_HANDS_BAND_M: float = 0.06
 # The drawn shaft held out of the body: where along it from the top hand it is
 # measured (below the top fist, which sits on it, to above the blade, which the
 # hand's swing barely moves), at how many points, over how many passes, how
 # far clear of the pants and the jersey (m), the swing's most (m) and its
-# spring (rad/s).
+# spring (rad/s). The butt behind the fist is measured too, at its own points,
+# and let this far into the jersey (m): a fist at the hip has it in the cloth.
 const _CLEAR_FROM: float = 0.12
 const _CLEAR_TO: float = 0.85
 const _CLEAR_SAMPLES: int = 10
-const _CLEAR_PASSES: int = 4
+const _CLEAR_BUTT_SAMPLES: int = 5
+const _CLEAR_BUTT_IN_M: float = 0.07
+const _CLEAR_PASSES: int = 8
 const _CLEAR_MARGIN_M: float = 0.01
 const _CLEAR_MAX_M: float = 0.4
 const _CLEAR_OMEGA: float = 12.0
@@ -1025,6 +1108,7 @@ const _SHAFT_RADIUS_M: float = 0.015
 func update_bottom_hand(delta: float = -1.0) -> void:
 	var guard: float = _ease_guard(delta)
 	var blade_local: Vector3 = _skater.drawn_blade().origin
+	_ease_start_pump(delta)
 	# Out of the stick's hands the stroke pumps no stick and no shaft needs
 	# keeping out of the body.
 	var pump: Vector3 = _stride_pump(delta) * (1.0 - guard)
@@ -1037,7 +1121,20 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var reach: float = arm * _skater.arm_working_extension + _skater.shoulder_reach_m
 	var held: Vector2 = BottomHandIK.soft_reachable_grip(shoulder, hand_local, blade_local,
 			_grip_fraction(), reach, _glove_spacing(), BH_GRIP_SLIDE_BAND)
-	var grip: float = held.x
+	# The tracked stick's: whoever else poses the hands spaces them himself. What
+	# is eased is the share of the shaft down to the glove's spacing that the
+	# slide takes, so a grip the reach draws up the shaft takes the slide with it.
+	var room: float = held.x - _glove_spacing() * BH_WRIST_SLIDE_GAP \
+			/ maxf(hand_local.distance_to(blade_local), 0.001)
+	var open_min: float = deg_to_rad(_skater.bottom_grip_angle_deg - _skater.wrist_ulnar_max_deg)
+	var slid: float = held.x - BottomHandIK.wrist_grip(shoulder, hand_local, blade_local,
+			held.x, _skater.upper_arm_length, _skater.forearm_length, open_min,
+			_glove_spacing() * BH_WRIST_SLIDE_GAP, BH_GRIP_SLIDE_BAND)
+	var wrist_short: float = open_min - BottomHandIK.wrist_opening(shoulder, hand_local,
+			blade_local - hand_local, held.x - maxf(room, 0.0), _skater.upper_arm_length,
+			_skater.forearm_length)
+	var grip: float = held.x - maxf(room, 0.0) * _ease_wrist_slide(delta,
+			_hold_share() * clampf(slid / room, 0.0, 1.0) if room > 0.0001 else 0.0)
 	var grip_target_xz := Vector2(
 			lerpf(hand_local.x, blade_local.x, grip),
 			lerpf(hand_local.z, blade_local.z, grip))
@@ -1046,13 +1143,23 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var grip_y: float = lerpf(hand_local.y, blade_local.y, grip) + _controller.bh_hand_y
 	var cfg: BottomHandIK.Config = _bottom_hand_ik_config()
 	var release: float = BottomHandIK.release_weight(cfg)
+	var side: float = signf(_skater.bottom_shoulder.position.x)
 	# A shot is both hands' work: short of its grip the arm reaches as far as it
 	# goes rather than letting go.
 	if held.y > 0.0 and not _shooting():
 		release = 1.0 - (1.0 - release) \
 				* (1.0 - smoothstep(0.0, _controller.bh_reach_release_band_m, held.y))
+	release = maxf(release, smoothstep(_BH_IN_TRUNK_M.x, _BH_IN_TRUNK_M.y, _behind_trunk(
+			Vector3(grip_target_xz.x, grip_y, grip_target_xz.y), side)))
+	release = maxf(release, _hold_share() * _wrist_lets_go(delta, wrist_short, _shooting()))
+	release = maxf(release, _start_release(delta))
 	if _defends_one_handed():
 		release = 1.0
+	# The spring carries its state frame to frame: a non-finite frame lands the
+	# hand on the shaft rather than holding it undrawn.
+	if not (is_finite(release) and is_finite(_bh_release) and is_finite(_bh_release_vel)):
+		release = 0.0
+		delta = -1.0
 	if delta < 0.0:
 		_bh_release = release
 		_bh_release_vel = 0.0
@@ -1062,7 +1169,6 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 				_controller.bh_release_omega, delta)
 		_bh_release = clampf(eased.x, 0.0, 1.0)
 		_bh_release_vel = eased.z if _bh_release == eased.x else 0.0
-	var side: float = signf(_skater.bottom_shoulder.position.x)
 	var rest_arm: Vector3 = _controller.bh_free_hand_rest_arm + _free_hand_swing(side)
 	var rest: Vector3 = shoulder + Vector3(rest_arm.x * side, rest_arm.y, rest_arm.z) * arm
 	var bh: Vector3 = Vector3(grip_target_xz.x, grip_y, grip_target_xz.y).lerp(rest, _bh_release)
@@ -1076,7 +1182,45 @@ func update_bottom_hand(delta: float = -1.0) -> void:
 	var span: Vector3 = bh - shoulder
 	if span.length() > reach:
 		bh = shoulder + span.normalized() * reach
-	_skater.set_bottom_hand_position(bh)
+	_skater.set_bottom_hand_position(_inside_the_boards(bh))
+
+# How far off the shaft the bottom hand is for its wrist (0..1): `short` is how
+# far past its range (radians) the wrist is with the grip slid as far up the
+# shaft as it goes, and a shot (`both_hands`) keeps the hand on. Latched between
+# two angles, so the hand settles on the stick or off it and never beside it,
+# and ramped over _BH_WRIST_OFF_S, since the release's spring would take a
+# step as a jolt.
+func _wrist_lets_go(delta: float, short: float, both_hands: bool) -> float:
+	if both_hands:
+		_bh_wrist_off = false
+	elif is_finite(short):
+		if short > _BH_WRIST_LET_GO_RAD:
+			_bh_wrist_off = true
+		elif short < _BH_WRIST_RETAKE_RAD:
+			_bh_wrist_off = false
+	var target: float = 1.0 if _bh_wrist_off else 0.0
+	if delta < 0.0 or not is_finite(_bh_wrist_off_share):
+		_bh_wrist_off_share = target
+	else:
+		_bh_wrist_off_share = move_toward(_bh_wrist_off_share, target, delta / _BH_WRIST_OFF_S)
+	return smoothstep(0.0, 1.0, _bh_wrist_off_share)
+
+
+# How much of its room up the shaft the wrist's range has slid the drawn grip
+# (0..1), eased as the release is: the shaft swings past the shoulder's
+# line in a few frames at a pickup, and the slide it asks for with it.
+func _ease_wrist_slide(delta: float, target: float) -> float:
+	if delta < 0.0 or not (is_finite(_bh_wrist_slide) and is_finite(_bh_wrist_slide_vel)):
+		_bh_wrist_slide = target
+		_bh_wrist_slide_vel = 0.0
+	elif delta > 0.0:
+		var eased: Vector4 = BalanceRules.spring_step(Vector2(_bh_wrist_slide, 0.0),
+				Vector2(_bh_wrist_slide_vel, 0.0), Vector2(target, 0.0),
+				BH_WRIST_SLIDE_OMEGA, delta)
+		_bh_wrist_slide = eased.x
+		_bh_wrist_slide_vel = eased.z
+	return _bh_wrist_slide
+
 
 # The off hand's share of its fight fist, eased toward the replicated role
 # over FightGuardRules.EASE_S; landed at once with no clock.
@@ -1139,8 +1283,44 @@ func hold_free_hand(pos: Vector3, weight: float) -> void:
 func _free_hand_swing(side: float) -> Vector3:
 	if _skating == null:
 		return Vector3.ZERO
-	var drive: float = clampf(_skating.push_strength, 0.0, 1.0)
+	var drive: float = clampf(maxf(_skating.push_strength,
+			_start_pump * _controller.start_free_hand_swing_gain), 0.0,
+			maxf(_controller.start_free_hand_swing_gain, 1.0))
 	return _controller.bh_free_hand_swing_arm * (side * sin(_skating.stride_phase) * drive)
+
+# With no puck to mind, a start's dig takes the bottom hand off the stick to
+# pump: the share of the hold it lets go, eased slower than the dig it reads. A
+# shot and a tied stick keep the hand on.
+func _start_release(delta: float) -> float:
+	var free: bool = not (_controller.has_puck or _shooting() or _skater.stick_tied) \
+			and tracking()
+	var target: float = _hold_share() * smoothstep(_controller.start_release_dig.x,
+			_controller.start_release_dig.y, _start_pump) if free else 0.0
+	if delta <= 0.0 or not (is_finite(_start_let_go) and is_finite(_start_let_go_vel)):
+		_start_let_go = target if delta < 0.0 else _start_let_go
+		_start_let_go_vel = 0.0
+		return _start_let_go
+	var eased: Vector4 = BalanceRules.spring_step(Vector2(_start_let_go, 0.0),
+			Vector2(_start_let_go_vel, 0.0), Vector2(target, 0.0),
+			_controller.start_release_omega, delta)
+	_start_let_go = clampf(eased.x, 0.0, 1.0)
+	_start_let_go_vel = eased.z
+	return _start_let_go
+
+# A start's first pushes come before the stroke has any strength, and they are
+# its hardest, so the arms pump by the dig as well: eased, since the dig is
+# read off the tick's acceleration and steps with it.
+func _ease_start_pump(delta: float) -> void:
+	var dig: float = clampf(_skating.push_dig, 0.0, 1.0) if _skating != null else 0.0
+	if delta <= 0.0 or not (is_finite(_start_pump) and is_finite(_start_pump_vel)):
+		_start_pump = dig if delta < 0.0 else _start_pump
+		_start_pump_vel = 0.0
+		return
+	var eased: Vector4 = BalanceRules.spring_step(Vector2(_start_pump, 0.0),
+			Vector2(_start_pump_vel, 0.0), Vector2(dig, 0.0),
+			_controller.start_pump_omega, delta)
+	_start_pump = eased.x
+	_start_pump_vel = eased.z
 
 # Both hands on the stick, the stroke pumps them across the body with the
 # stride, the stick pivoting about its blade: drawn only (Skater.drawn_top_hand),
@@ -1156,9 +1336,10 @@ func _stride_pump(delta: float) -> Vector3:
 		_pump_hold = 1.0 if tracked else 0.0
 	else:
 		_pump_hold = move_toward(_pump_hold, 1.0 if tracked else 0.0, delta / PUMP_HANDOFF_S)
-	var drive: float = clampf(_skating.push_strength, 0.0, 1.0) * (1.0 - _bh_release) \
-			* smoothstep(0.0, 1.0, _pump_hold)
-	return _controller.stride_hand_pump_m * (sin(_skating.stride_phase) * drive)
+	var held: float = (1.0 - _bh_release) * smoothstep(0.0, 1.0, _pump_hold)
+	var swing: float = sin(_skating.stride_phase) * held
+	return _controller.stride_hand_pump_m * (swing * clampf(_skating.push_strength, 0.0, 1.0)) \
+			+ _controller.start_hand_pump_m * (swing * _start_pump)
 
 # ── The hold (StickHoldRules) ─────────────────────────────────────────────────
 # The pocket's size as shares of the arm (StickHoldRules.Config): its middle
@@ -1177,9 +1358,20 @@ const _HOLD_LIFT_M := Vector2(0.1, 0.3)
 # (StickHoldRules.reaching): both hands' carry ends about half out, and the
 # one-handed reach is all of it.
 const _HOLD_REACHING_OF_ARM := Vector2(0.5, 0.9)
+# How far the blade leads the pocket's hand across the ice (m) as the hand
+# gives the pocket up for the reach solve's own (StickHoldRules.crowded): a
+# carry's blade leads it by half a metre and more, so only a blade a wall or
+# the net holds in under the hands comes this near.
+const _HOLD_CROWDED_M := Vector2(0.1, 0.3)
 # The corner (radians of the stick's turn about its blade) over which a held
 # hand at the arm's reach starts coming round toward its shoulder.
 const _HOLD_REACH_BAND: float = 0.1
+# The trunk the hand is held ahead of (StickHoldRules.ahead_of_trunk): its
+# half-width and half-depth, of the shoulder marker's offset from the spine.
+const _TRUNK_OF_SHOULDER := Vector2(1.0, 0.75)
+# How far behind the trunk's front (m) the shaft is where the bottom hand would
+# take it as that hand lets go: none of it to all of it.
+const _BH_IN_TRUNK_M := Vector2(0.0, 0.06)
 
 # Where the top hand holds a tracked stick whose blade the reach solve put at
 # `blade_local` with its own hand at `reach_hand` (both UpperBody's frame),
@@ -1196,8 +1388,6 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 	# The chest folds over a carried stick the tick the puck arrives, the grip
 	# after: until it has, the top hand alone is the one the empty stick had.
 	var folded: bool = chest_fold() > 0.0
-	if share <= 0.0 and not folded:
-		return reach_hand
 	var tilt: Basis = _level_tilt()
 	var blade: Vector3 = tilt * blade_local
 	var reached: Vector3 = tilt * reach_hand
@@ -1206,17 +1396,59 @@ func _held_hand(reach_hand: Vector3, blade_local: Vector3, fold: float, grip: fl
 		return reach_hand
 	var free: Vector3 = _free_hand(tilt, blade, length) if folded else reached
 	if share <= 0.0:
-		return tilt.transposed() * free
+		return tilt.transposed() * _ahead_of_trunk(tilt, free, blade)
 	var shoulder: Vector3 = tilt * CarryPostureRules.folded_shoulder(_trunk_shoulder(), fold)
 	var arm: float = _arm_reach()
 	var held: Vector3 = StickHoldRules.top_hand(shoulder, blade, length,
 			signf(_skater.shoulder.position.x), _hold_config())
 	held = StickHoldRules.reaching(held, reached, blade, shoulder,
 			length + arm * _HOLD_REACHING_OF_ARM.x, length + arm * _HOLD_REACHING_OF_ARM.y)
+	held = StickHoldRules.crowded(held, reached, blade, shoulder,
+			_HOLD_CROWDED_M.x, _HOLD_CROWDED_M.y)
 	held = StickHoldRules.within_reach(held, blade, shoulder, arm, _HOLD_REACH_BAND)
 	if share < 1.0:
 		held = blade + ((free - blade) / length).slerp((held - blade) / length, share) * length
-	return tilt.transposed() * held
+	return tilt.transposed() * _ahead_of_trunk(tilt, held, blade)
+
+
+# `hand` (the level frame `tilt` turns into) kept ahead of the trunk
+# (StickHoldRules.ahead_of_trunk): the trunk as wide as the shoulders, so a
+# hand hanging under its own is clear of it, and as deep as _TRUNK_OF_SHOULDER
+# of that with the fist's own half-width.
+func _ahead_of_trunk(tilt: Basis, hand: Vector3, blade: Vector3) -> Vector3:
+	var shoulder: Vector3 = tilt * _trunk_shoulder()
+	var held: Vector3 = StickHoldRules.ahead_of_trunk(hand, blade,
+			Vector3(0.0, shoulder.y, shoulder.z), _trunk_half(),
+			signf(_skater.shoulder.position.x), _skater.close_choke())
+	if held == hand:
+		return hand
+	# Ahead of a body square to the boards is through them: the hand stops at
+	# the boards' face and the stick reads that much shorter.
+	return tilt * _inside_the_boards(tilt.transposed() * held)
+
+
+# `point` (UpperBody's frame) brought in to the boards' inner face.
+func _inside_the_boards(point: Vector3) -> Vector3:
+	var world: Vector3 = _skater.upper_body_to_global(point)
+	var inside: Vector2 = GameRules.clamp_to_rink_inner(Vector2(world.x, world.z))
+	if inside.x == world.x and inside.y == world.z:
+		return point
+	return _skater.upper_body_to_local(Vector3(inside.x, world.y, inside.y))
+
+
+func _trunk_half() -> Vector2:
+	var wide: float = absf(_skater.shoulder.position.x)
+	return Vector2(wide * _TRUNK_OF_SHOULDER.x,
+			wide * _TRUNK_OF_SHOULDER.y + _skater.hand_sphere_radius)
+
+
+# How far `point` (UpperBody's frame) on the shaft is behind the trunk's front
+# (m), for a hand of the `side` shoulder taking it there.
+func _behind_trunk(point: Vector3, side: float) -> float:
+	var tilt: Basis = _level_tilt()
+	var shoulder: Vector3 = tilt * _trunk_shoulder()
+	return StickHoldRules.behind_trunk(tilt * point, Vector3(0.0, shoulder.y, shoulder.z),
+			_trunk_half(), side)
 
 
 # The top hand alone on a stick `length` long whose blade is at `blade` (the
@@ -1278,10 +1510,22 @@ func _shaft_clearance(hand_local: Vector3, blade_local: Vector3, delta: float) -
 	if length > 0.001:
 		_skater.drawn_leg_joints(_leg_joints)
 		var girth: Vector2 = _skater.leg_girth()
+		var butt_t: float = -(SkaterStickRig.SHAFT_BUTT_EXTEND_M + _skater.grip_choke()) / length
 		for _pass: int in _CLEAR_PASSES:
 			var worst: float = 0.0
 			var push := Vector3.ZERO
 			var at: float = 0.0
+			# The butt leaves the way the fist is already out: deep in the
+			# jersey its own way out turns over from front to back.
+			for k: int in _CLEAR_BUTT_SAMPLES:
+				var t: float = butt_t * float(k + 1) / float(_CLEAR_BUTT_SAMPLES)
+				var depth: float = -_CLEAR_BUTT_IN_M \
+						- _skater.torso_clearance(blade + (hand - blade) * (1.0 - t))
+				if depth > worst:
+					worst = depth
+					at = t
+			if worst > 0.0:
+				push = _out_of_jersey(hand)
 			for k: int in _CLEAR_SAMPLES:
 				var t: float = lerpf(_CLEAR_FROM, _CLEAR_TO, float(k) / float(_CLEAR_SAMPLES - 1))
 				var out: Vector4 = _into_body(hand.lerp(blade, t), girth)
@@ -1317,16 +1561,10 @@ func _shaft_clearance(hand_local: Vector3, blade_local: Vector3, delta: float) -
 # deepest of the jersey and each thigh and shin.
 func _into_body(point: Vector3, girth: Vector2) -> Vector4:
 	var reach: float = _SHAFT_RADIUS_M + _CLEAR_MARGIN_M
-	var clear: float = _skater.torso_clearance(point)
-	var best := Vector4(0.0, 0.0, 0.0, reach - clear)
+	var best := Vector4(0.0, 0.0, 0.0, reach - _skater.torso_clearance(point))
 	if best.w > 0.0:
-		var e: float = 0.01
-		var grad := Vector3(
-				_skater.torso_clearance(point + Vector3(e, 0.0, 0.0)) - clear,
-				_skater.torso_clearance(point + Vector3(0.0, e, 0.0)) - clear,
-				_skater.torso_clearance(point + Vector3(0.0, 0.0, e)) - clear)
-		grad = grad.normalized() if grad.length_squared() > 1e-12 else Vector3.BACK
-		best = Vector4(grad.x, grad.y, grad.z, best.w)
+		var out: Vector3 = _out_of_jersey(point)
+		best = Vector4(out.x, out.y, out.z, best.w)
 	for leg: int in 2:
 		for seg: int in 2:
 			var a: Vector3 = _leg_joints[leg * 3 + seg]
@@ -1339,6 +1577,17 @@ func _into_body(point: Vector3, girth: Vector2) -> Vector4:
 				var n: Vector3 = off / d if d > 1e-5 else Vector3.BACK
 				best = Vector4(n.x, n.y, n.z, depth)
 	return best
+
+
+# The way out of the jersey from `point` (the skeleton's space), unit.
+func _out_of_jersey(point: Vector3) -> Vector3:
+	var clear: float = _skater.torso_clearance(point)
+	var e: float = 0.01
+	var grad := Vector3(
+			_skater.torso_clearance(point + Vector3(e, 0.0, 0.0)) - clear,
+			_skater.torso_clearance(point + Vector3(0.0, e, 0.0)) - clear,
+			_skater.torso_clearance(point + Vector3(0.0, 0.0, e)) - clear)
+	return grad.normalized() if grad.length_squared() > 1e-12 else Vector3.BACK
 
 
 # ── The shoulder the top hand works from ───────────────────────────────────────
@@ -1567,7 +1816,13 @@ func _arm_for_clamped_blade(blade_local: Vector3, blade_side_sign: float) -> Top
 			clamped_level.y,
 			blade_side_sign,
 			_level_config((tilt * _trunk_shoulder()).y, blade_y_local(), INF))
-	return rigid_stick(hand_local, blade_local, blade_side_sign)
+	# The blade is the whole stick's (see _solve_top_hand): the close choke
+	# never draws it in.
+	var cfg: TopHandIK.Config = _ik_config(blade_local.y)
+	cfg.stick_length += _skater.close_choke()
+	TopHandIK.enforce_rigid_stick(arm_shoulder(), hand_local, blade_local, blade_side_sign,
+			cfg, _rigid_result)
+	return _rigid_result
 
 
 func rigid_stick(hand_local: Vector3, blade_local: Vector3,
@@ -1603,6 +1858,62 @@ func resolve_blade_against_net(heel_world: Vector3) -> NetBladeCollision.Result:
 			_net_result)
 	return _net_result
 
+func _advance_net_anchor() -> void:
+	var prev: Vector3 = _skater.get_prev_blade_contact_global()
+	_net_side_anchor = NetBladeCollision.side_anchor(_net_side_anchor, prev) \
+			if _has_net_side_anchor else prev
+	_has_net_side_anchor = true
+
+
+# The tracked stick's push out of the net for a heel at `heel_world` under the
+# hand at `hand_world`. The blade lies along the shaft from this tick's hand,
+# and the push turns it about that hand as it brings the heel in: a body close
+# on the net has its hand nearer the twine than the blade is long, and the
+# whole of the push carries the heel back past the hand, which faces the blade
+# about. So the least of the push that clears the blade as the pass will leave
+# it (_held_in_net), found by halving.
+func _net_push(heel_world: Vector3, hand_world: Vector3, blade_side_sign: float) -> Vector3:
+	if not _in_net(heel_world, hand_world, _net_result):
+		return Vector3.ZERO
+	var full: Vector3 = _net_result.offset
+	if _held_in_net(heel_world + full, blade_side_sign):
+		return full
+	var clear: float = 1.0
+	var held: float = 0.0
+	for _step: int in NET_PUSH_STEPS:
+		var mid: float = (clear + held) * 0.5
+		if _held_in_net(heel_world + full * mid, blade_side_sign):
+			held = mid
+		else:
+			clear = mid
+	return full * clear
+
+
+# Whether the net holds the stick as the pass will leave it with its heel moved
+# to `heel_world`: the arm rebuilt for that blade and the hand held on it, which
+# is the hand the blade then lies from.
+func _held_in_net(heel_world: Vector3, blade_side_sign: float) -> bool:
+	var arm: TopHandIK.Result = _arm_for_clamped_blade(
+			_skater.upper_body_to_local(heel_world), blade_side_sign)
+	var blade_local: Vector3 = arm.blade
+	var hand_local: Vector3 = _held_hand(arm.hand, blade_local, ready_fold(), hold.grip())
+	return _in_net(_skater.upper_body_to_global(blade_local),
+			_skater.upper_body_to_global(hand_local), _net_probe)
+
+
+# Whether the net holds a blade whose heel is at `heel_world`, lying along the
+# shaft from `hand_world`; `result` takes the push.
+func _in_net(heel_world: Vector3, hand_world: Vector3, result: NetBladeCollision.Result) -> bool:
+	var along: Vector3 = heel_world - hand_world
+	along.y = 0.0
+	var toe: Vector3 = heel_world + along.normalized() * _skater.blade_length \
+			if along.length_squared() > 0.000001 else heel_world
+	return NetBladeCollision.resolve(_net_side_anchor, heel_world, toe,
+			_controller.net_blade_half_thickness, GameRules.NET_BLADE_MESH_GIVE, result,
+			NetBladeCollision.reaches_from_beside(hand_world, _skater.global_position,
+					GameRules.NET_BLADE_MESH_GIVE))
+
+
 # The blade's far end for a hypothetical heel, using the blade node's CURRENT
 # forward. Same approximation Skater.clamp_blade_to_walls makes for the boards:
 # this tick's orientation applied to the position the solve is proposing.
@@ -1616,11 +1927,13 @@ func _blade_toe_for(heel_world: Vector3) -> Vector3:
 # ── The goalie ────────────────────────────────────────────────────────────────
 # The translation that holds the blade at `heel_world` out of every goalie's
 # gear (GoalieGearCollision): a wall it slides along, carrying or not, that
-# never strips. Swept from the blade's middle at the start of the tick. The
+# never strips. Swept from the blade's middle at the start of the tick, the
+# blade `skin` thinner than it is. The
 # blade lies along the shaft from this tick's hand at `hand_world`, as
 # Skater.set_blade_position will turn it, not along last tick's facing: a stick
 # swept across him turns a long way in a tick, and its toe with it.
-func resolve_blade_against_goalies(heel_world: Vector3, hand_world: Vector3) -> Vector3:
+func resolve_blade_against_goalies(heel_world: Vector3, hand_world: Vector3,
+		skin: float = 0.0) -> Vector3:
 	var boxes: PackedFloat32Array = _goalie_boxes()
 	if boxes.is_empty():
 		return Vector3.ZERO
@@ -1629,7 +1942,7 @@ func resolve_blade_against_goalies(heel_world: Vector3, hand_world: Vector3) -> 
 	var toe: Vector3 = heel_world + along.normalized() * _skater.blade_length \
 			if along.length_squared() > 0.000001 else heel_world
 	return GoalieGearCollision.resolve(_skater.get_prev_blade_contact_global(), heel_world, toe,
-			_controller.net_blade_half_thickness, boxes)
+			_controller.net_blade_half_thickness - skin, boxes)
 
 
 func _goalie_boxes() -> PackedFloat32Array:
@@ -1680,7 +1993,7 @@ func blade_y_lean_corrected(blade_local_x: float, blade_local_z: float) -> float
 	return numerator / (cp * cr)
 
 # The stick length every arm solve must use THIS instant: the rigid shaft minus
-# however far the top hand has slid down it (zero outside a check commit). One
+# however far the top hand has slid down it (Skater.grip_choke). One
 # accessor, because two sites solving one frame from different lengths draw two
 # different sticks — and the shot poses do overlap a commit (a one-timer can be
 # charged empty-handed with the Hit button down).

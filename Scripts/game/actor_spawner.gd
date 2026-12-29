@@ -14,6 +14,8 @@ const GOALIE_SCENE: PackedScene = preload("res://Scenes/Goalie.tscn")
 const LOCAL_CONTROLLER_SCENE: PackedScene = preload("res://Scenes/LocalController.tscn")
 const REMOTE_CONTROLLER_SCENE: PackedScene = preload("res://Scenes/RemoteController.tscn")
 const AI_CONTROLLER_SCENE: PackedScene = preload("res://Scenes/AIController.tscn")
+# Every goalie on the ice; the goal close-up frames its shot round them.
+const GOALIE_GROUP: StringName = &"goalies"
 
 var _scene_root: Node = null
 
@@ -62,8 +64,8 @@ func spawn_goalie_pair(puck: Puck, is_server: bool, profile: GoalieSkillProfile 
 	_scene_root.add_child(bottom_controller)
 	top_controller.setup(top, puck, -GameRules.GOAL_LINE_Z, is_server, profile)
 	bottom_controller.setup(bottom, puck, GameRules.GOAL_LINE_Z, is_server, profile)
-	_attach_goalie_sound(top_controller, top)
-	_attach_goalie_sound(bottom_controller, bottom)
+	_attach_goalie_cosmetics(top_controller, top)
+	_attach_goalie_cosmetics(bottom_controller, bottom)
 	return {
 		"top_goalie": top,
 		"bottom_goalie": bottom,
@@ -84,14 +86,18 @@ func spawn_single_goalie(puck: Puck, goal_line_z: float, is_server: bool,
 	var controller: GoalieController = KeeperController.new()
 	_scene_root.add_child(controller)
 	controller.setup(goalie, puck, goal_line_z, is_server, profile)
-	_attach_goalie_sound(controller, goalie)
+	_attach_goalie_cosmetics(controller, goalie)
 	return {"goalie": goalie, "controller": controller}
 
 
-func _attach_goalie_sound(controller: GoalieController, goalie: Goalie) -> void:
+func _attach_goalie_cosmetics(controller: GoalieController, goalie: Goalie) -> void:
+	goalie.add_to_group(GOALIE_GROUP)
 	var sound := GoalieSoundController.new()
 	goalie.add_child(sound)
 	sound.setup(controller, goalie)
+	var vfx := GoalieVFX.new()
+	goalie.add_child(vfx)
+	vfx.setup(controller, goalie)
 
 # ── Local player (skater + LocalController) ──────────────────────────────────
 # Returns { "skater": Skater, "controller": LocalController }. Caller is

@@ -82,6 +82,33 @@ func test_a_name_only_shrinks_once_squeezing_runs_out() -> void:
 	assert_lt(fit.y, 1.0, "and is set narrower")
 
 
+# The tallest a string's glyphs stand above the baseline, in ems of `font`.
+func _cap_em(font: Font, s: String) -> float:
+	var size: int = 200
+	var ts: TextServer = TextServerManager.get_primary_interface()
+	var line := TextLine.new()
+	line.add_string(s, font, size)
+	var top: float = 0.0
+	for glyph: Dictionary in ts.shaped_text_get_glyphs(line.get_rid()):
+		top = maxf(top, -ts.font_get_glyph_offset(glyph["font_rid"], Vector2i(size, 0),
+				glyph["index"]).y)
+	return top / size
+
+
+# The layout places lettering by its capitals' height, which it states per font.
+func test_the_layout_knows_its_fonts_capitals() -> void:
+	assert_almost_eq(_cap_em(JerseyDecal.NAME_FONT, "HEX"), JerseyDecal.NAME_CAP_EM, 0.01)
+	assert_almost_eq(_cap_em(JerseyDecal.FONT, "1234567"), JerseyDecal.NUMBER_CAP_EM, 0.01)
+
+
+# A tucked sweater's cloth droops from its blouse's widest ring into the
+# waistband, so a number that reached it would go in with it.
+func test_the_number_ends_above_the_waistband() -> void:
+	var yoke_m: float = float(JerseyDecal.YOKE_BOTTOM_PX) / JerseyDecal.PX_PER_M.y
+	var foot_y: float = SkaterConnectedMesh._CHEST[0].x - JerseyDecal.number_foot_m(yoke_m)
+	assert_gt(foot_y, SkaterJerseyHem.PAD_Y_M, "the digits' feet above the blouse's drop")
+
+
 # Metres down the back per unit V below the shoulders (the collar is drawn up
 # round the neck), over the side's half of the texture: the decal's
 # BACK_HEIGHT_M.

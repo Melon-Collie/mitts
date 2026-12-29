@@ -3,6 +3,7 @@
 #include "native_arm_rig.h"
 #include "native_blade_pass.h"
 #include "native_blade_dangle.h"
+#include "native_body_ao.h"
 #include "native_carry_rollout.h"
 #include "native_carry_space.h"
 #include "native_gif_encoder.h"
@@ -35,6 +36,7 @@ void initialize_mitts_native_module(ModuleInitializationLevel p_level) {
 	ClassDB::register_class<mitts::NativeCarryRollout>();
 	ClassDB::register_class<mitts::NativeShotOdds>();
 	ClassDB::register_class<mitts::NativeHemFlaps>();
+	ClassDB::register_class<mitts::NativeBodyAO>();
 	ClassDB::register_class<mitts::NativeGifEncoder>();
 	ClassDB::register_class<mitts::NativeBladePass>();
 	ClassDB::register_class<mitts::NativeCarrySpace>();

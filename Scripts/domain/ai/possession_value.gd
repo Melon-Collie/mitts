@@ -55,15 +55,16 @@ const SHARED_ENTRY_SLOTS: int = 4
 # its entries. Round-robin past this many times; a read holds at most one while
 # making four more.
 const PROJECTION_MEMO: int = 8
-# The least at() returns, for either side: losing the puck where the other side's
-# continuation is at its most. A turnover hands the other side its possession,
+# The least at() returns for a side not a man up (fill): losing the puck where
+# the other side's continuation is at its most. A turnover hands the other side
+# its possession,
 # so this is the most a turnover can ever pay the side that loses the puck: the
 # bound the searches' exact prunes add to a total's gains.
 const LEAST_VALUE: float = -AIPossessionFloor.MOST_CONTINUATION
 
 
 # One defence's entry worths, keyed on the exact ice they were priced against.
-# `generation` moves when the slot is handed to another defence, so a read that
+# The goalie's tier is part of that ice. `generation` moves when the slot is handed to another defence, so a read that
 # holds it can tell. Reads run on the AI worker alone (as AIShotOdds' do).
 class _SharedEntries:
 	var goal: Vector3 = Vector3.INF
@@ -71,14 +72,16 @@ class _SharedEntries:
 	var vels: Array[Vector3] = []
 	var caps: Array = []
 	var worth: Array[float] = []
+	var tier: int = -1
 	var generation: int = 0
 
 	func matches(g: Vector3, d: Array[Vector3], v: Array[Vector3], c: Array) -> bool:
-		return goal == g and defenders == d and vels == v and caps == c
+		return goal == g and tier == AIShotOdds.tier() and defenders == d and vels == v and caps == c
 
 	func claim(g: Vector3, d: Array[Vector3], v: Array[Vector3], c: Array,
 			entries: int) -> void:
 		goal = g
+		tier = AIShotOdds.tier()
 		defenders.assign(d)
 		vels.assign(v)
 		caps.assign(c)
@@ -98,6 +101,8 @@ var _defender_vels: Array[Vector3] = []
 var _defender_caps: Array = []
 # The side's own puck, up the ice (read_from_puck); NAN: not this side's read.
 var _puck_z: float = NAN
+# The side has more skaters on the ice (fill).
+var _man_up: bool = false
 var _entry_spots: Array[Vector3] = []
 var _entry_worth: Array[float] = []   # < 0 until priced (_worth)
 # The most each entry's continuation can read (base_ceiling), its bound until
@@ -128,6 +133,7 @@ var _drive_keep: float = 0.0
 var _drive_shot: float = 0.0
 # The entries' worth on empty ice at _open_goal: _worth's bound.
 var _open_goal: Vector3 = Vector3.INF
+var _open_tier: int = -1
 var _open_worth: Array[float] = []
 var _no_one: Array[Vector3] = []
 var _no_caps: Array = []
@@ -155,8 +161,10 @@ var _slot_generation: int = -1
 # spots in the zone may be read. The arrays are read, not copied: refill them in
 # place and call fill() again when the ice changes. push_defender appends to
 # them, so a read that is pushed onto needs its three arrays distinct.
+# `man_up`: the side has more skaters on the ice, and a puck it loses costs it
+# AIPossessionFloor.man_up_loss more.
 func fill(goal: Vector3, defenders: Array[Vector3], defender_vels: Array[Vector3],
-		defender_caps: Array, in_zone_only: bool = false) -> void:
+		defender_caps: Array, in_zone_only: bool = false, man_up: bool = false) -> void:
 	_goal = goal
 	_opp_goal = Vector3(-goal.x, goal.y, -goal.z)
 	_defenders = defenders
@@ -176,6 +184,7 @@ func fill(goal: Vector3, defenders: Array[Vector3], defender_vels: Array[Vector3
 	_entry_opp_t.clear()
 	_entry_opp_gen.clear()
 	_slot = null
+	_man_up = man_up
 	if in_zone_only:
 		return
 	var z: float = signf(goal.z) * (GameRules.BLUE_LINE_Z + ENTRY_LEAD_M)
@@ -187,7 +196,7 @@ func fill(goal: Vector3, defenders: Array[Vector3], defender_vels: Array[Vector3
 		_entry_base_max.append(base_ceiling(spot))
 		_entry_opp_t.append(INF)
 		_entry_opp_gen.append(-1)
-	if goal != _open_goal:
+	if goal != _open_goal or _open_tier != AIShotOdds.tier():
 		_price_open()
 
 
@@ -264,6 +273,8 @@ func entry_at(pos: Vector3, start_s: float, vel: Vector3, known: float,
 func base_at(pos: Vector3, start_s: float = 0.0, vel: Vector3 = Vector3.ZERO) -> float:
 	var c: float = AIPossessionFloor.continuation(pos, _goal)
 	var c_opp: float = AIPossessionFloor.continuation(pos, _opp_goal)
+	if _man_up:
+		c_opp += AIPossessionFloor.man_up_loss(pos, _goal)
 	var keep: float = AIEvadeRead.evade_safety(pos, vel, _defence_at(start_s), _defender_vels,
 			AIBotMechanics.EVADE_CARRY_HANDLE_M, _defender_caps)
 	_base_keep = keep
@@ -406,6 +417,7 @@ func _find_slot() -> _SharedEntries:
 
 func _price_open() -> void:
 	_open_goal = _goal
+	_open_tier = AIShotOdds.tier()
 	var defenders: Array[Vector3] = _defenders
 	var vels: Array[Vector3] = _defender_vels
 	var caps: Array = _defender_caps
@@ -539,7 +551,7 @@ func threat_of_carrier(pos: Vector3, vel: Vector3, keeper: Vector3, start_s: flo
 	var shot: float = 0.0
 	# Outside the zone with the keeper home a shot is dead by the hole geometry.
 	if AIActionScoring.in_offensive_zone(pos, _goal) \
-			or keeper.distance_to(_goal) >= AIActionScoring.THREAT_GOALIE_HOME_M:
+			or not AIGoalieModel.is_home(keeper, _goal):
 		var defence: Array[Vector3] = _defenders
 		if start_s > 0.0:
 			_shot_defence.clear()

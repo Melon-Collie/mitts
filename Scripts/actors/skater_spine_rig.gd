@@ -27,6 +27,11 @@ extends RefCounted
 # Shoulders against hips: the trunk's comfortable axial rotation, thoracic and
 # lumbar together.
 const TWIST_LIMIT: float = deg_to_rad(55.0)
+# The same through a hockey stop, whose hips are committed across the travel
+# (Skater.hip_commit): the stop's turn off the facing plus the torso's own twist
+# the other way, so a cursor swung right round never drags the pelvis or the
+# skates planted under it (test_hockey_stop_pose.gd).
+const STOP_TWIST_LIMIT: float = deg_to_rad(125.0)
 # Share of that twist the pelvis takes over the hip joints. The pants ride the
 # waist and the chest rides the spine, so the twist shows wherever it happens;
 # splitting it puts half at the hem and half over the hips instead of all of it
@@ -50,9 +55,10 @@ var _in_tilt := Vector2.ZERO
 var _in_trunk_tilt := Vector2.ZERO
 var _in_fold: float = 0.0
 var _in_drop: float = 0.0
-var _in_shoulder_y: float = 0.0
+var _in_collar := Vector3.ZERO
 var _in_plant: float = 0.0
 var _in_legs: int = -1
+var _in_commit: float = 0.0
 # Moved since the mesh pass last asked (take_moved): the render pass solves the
 # spine early, from the crouch, so the arms cannot read it off update()'s answer.
 var _moved_unseen: bool = true
@@ -97,14 +103,15 @@ func update() -> bool:
 	var tilt_in: Vector2 = _skater.balance_tilt()
 	var trunk_tilt_in: Vector2 = _skater.trunk_tilt()
 	var drop: float = _skater.body_drop_below_frame()
-	var shoulder_y: float = _skater.shoulder.position.y
+	var collar: Vector3 = _skater.collar()
 	var plant: float = _skater.ground_plant()
 	var legs: int = _skater.leg_pose_version()
+	var commit: float = _skater.hip_commit
 	if hip == _in_hip and trunk == _in_trunk and fold == _in_fold \
 			and lower_pos == _in_lower_pos and skater_basis == _in_basis \
 			and tilt_in == _in_tilt and trunk_tilt_in == _in_trunk_tilt \
-			and drop == _in_drop and shoulder_y == _in_shoulder_y \
-			and plant == _in_plant and legs == _in_legs:
+			and drop == _in_drop and collar == _in_collar \
+			and plant == _in_plant and legs == _in_legs and commit == _in_commit:
 		return false
 	_in_hip = hip
 	_in_trunk = trunk
@@ -114,10 +121,12 @@ func update() -> bool:
 	_in_tilt = tilt_in
 	_in_trunk_tilt = trunk_tilt_in
 	_in_drop = drop
-	_in_shoulder_y = shoulder_y
+	_in_collar = collar
 	_in_plant = plant
 	_in_legs = legs
-	var twist: float = clampf(angle_difference(hip.y, trunk.y), -TWIST_LIMIT, TWIST_LIMIT)
+	_in_commit = commit
+	var limit: float = lerpf(TWIST_LIMIT, STOP_TWIST_LIMIT, commit)
+	var twist: float = clampf(angle_difference(hip.y, trunk.y), -limit, limit)
 	var hip_basis := Basis.from_euler(Vector3(hip.x, trunk.y - twist, 0.0))
 	var waist_yaw: float = twist * WAIST_TWIST_SHARE
 	var waist_basis := Basis(Vector3.UP, waist_yaw)
@@ -166,14 +175,13 @@ func update() -> bool:
 		spine_basis = under.inverse() * (lean.inverse() * trunk_lean) * under * spine_basis
 	var spine := Transform3D(spine_basis, Vector3.ZERO)
 
-	# The neck takes back part of what the trunk leans, about its own base.
+	# The neck takes back part of what the trunk leans, about the collar.
 	var neck := Transform3D.IDENTITY
 	if trunk_theta > 1e-4:
 		var spine_world: Basis = lean * under * spine_basis
 		var neck_axis: Vector3 = spine_world.inverse() * trunk_axis
-		var base := Vector3(0.0, shoulder_y, 0.0)
 		var counter := Basis(neck_axis.normalized(), -_skater.head_level_share * trunk_theta)
-		neck = Transform3D(counter, base - counter * base)
+		neck = Transform3D(counter, collar - counter * collar)
 
 	if hips.is_equal_approx(_hips_pose) and waist.is_equal_approx(_waist_pose) \
 			and spine.is_equal_approx(_spine_pose) and neck.is_equal_approx(_neck_pose):

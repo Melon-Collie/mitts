@@ -1,209 +1,208 @@
 class_name BracketPanel
-extends MarginContainer
-## A tournament drawn as a bracket: the three rounds left to right, then the
-## champion. Each game is a cell of two lines (crest, seed, club, score); the
-## player's club carries a teal bar and the game it plays next is outlined.
+extends Control
+## A tournament drawn as a bracket: its two halves come in from the sides to the
+## final, with the cup and its champion over it and the player's next game under
+## it. A winner's way on is drawn in its club's color, and the game the player
+## plays next is framed.
 
-const _CELL_WIDTH: float = 216.0
-const _LINE_HEIGHT: float = 26.0
-const _CREST_PX: float = 22.0
-const _PLAYER_BAR_SIZE: Vector2 = Vector2(3.0, 18.0)
-const _CHAMPION_CREST_PX: float = 72.0
-const _COLUMN_GAP: int = 32
-const _CONNECTOR_WIDTH: float = 1.5
-const _LOSER_ALPHA: float = 0.55
-const _GAMES_BY_ROUND: Array = [[0, 1, 2, 3], [4, 5], [6]]
+const SIZE := Vector2(1808.0, 780.0)
 
-var _cells: Array[PanelContainer] = []
-var _cell_styles: Array[StyleBoxFlat] = []
-var _lines: Array[_Line] = []  # two a game: game * 2 + line
-var _champion_crest: ClubCrest = null
+const _COLUMN_PX: float = 312.0
+const _COLUMN_GAP_PX: float = 62.0
+const _LINE_GAP_PX: float = 2.0
+const _CELL := Vector2(_COLUMN_PX, BracketLine.HEIGHT_PX * 2.0 + _LINE_GAP_PX)
+# Each game's column, counted from the left, and the height of its middle.
+const _COLUMNS: Array[int] = [0, 0, 4, 4, 1, 3, 2]
+const _MIDDLES: Array[float] = [230.0, 590.0, 230.0, 590.0, 410.0, 410.0, 410.0]
+const _HEADED_ROUNDS: Array[int] = [0, 1, 2, 1, 0]
+const _CUP_PX: float = 150.0
+const _CUP_TOP: float = 48.0
+const _CUP_AIR_PX: float = 12.0
+const _CHAMPION := Rect2(748.0, 212.0, _COLUMN_PX, 92.0)
+const _NEXT_TOP: float = 530.0
+const _NEXT_CREST_PX: float = 120.0
+const _WAY_PX: float = 2.0
+const _WON_WAY_PX: float = 5.0
+const _FRAME_PX: float = 4.0
+const _FRAME_GAP_PX: float = 5.0
+const _PLAY_IN_S: float = 0.9
+
+var _lines: Array[BracketLine] = []  # two a game: game * 2 + line
+# The color of the way out of each game, the final's leading to the cup.
+var _ways: Array[Color] = []
+var _way_won: Array[bool] = []
+var _next_game: int = TournamentRules.NO_GAME
+var _drawn: float = 1.0  # how much of the won ways shows, 0..1
+var _cup: CupEmblem = null
+var _champion_plate: ClubBanner = null
 var _champion_name: Label = null
-
-
-class _Line:
-	var player_bar: ColorRect
-	var crest: ClubCrest
-	var seed_label: Label
-	var name_label: Label
-	var score_label: Label
+var _next: HBoxContainer = null
+var _next_home: ClubCrest = null
+var _next_away: ClubCrest = null
+var _status: Label = null
 
 
 func _init() -> void:
-	_cells.resize(TournamentState.GAME_COUNT)
-	_cell_styles.resize(TournamentState.GAME_COUNT)
-	_lines.resize(TournamentState.GAME_COUNT * 2)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", _COLUMN_GAP)
-	add_child(columns)
-	for round_index: int in range(TournamentRules.ROUND_COUNT):
-		var games := _column(columns, TournamentCopy.round_name(round_index))
-		for game: int in _GAMES_BY_ROUND[round_index]:
-			games.add_child(_build_cell(game))
-	_build_champion(_column(columns, TournamentCopy.t(&"TOURNAMENT_CHAMPION")))
-	resized.connect(queue_redraw)
+	custom_minimum_size = SIZE
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ways.resize(TournamentState.GAME_COUNT)
+	_way_won.resize(TournamentState.GAME_COUNT)
+	for column: int in _HEADED_ROUNDS.size():
+		_add_heading(column)
+	for game: int in TournamentState.GAME_COUNT:
+		for line: int in 2:
+			var made := BracketLine.new()
+			made.position = _cell(game).position \
+					+ Vector2(0.0, line * (BracketLine.HEIGHT_PX + _LINE_GAP_PX))
+			made.size = Vector2(_COLUMN_PX, BracketLine.HEIGHT_PX)
+			_lines.append(made)
+			add_child(made)
+	_build_champion()
+	_build_next()
 
 
 func show_state(state: TournamentState) -> void:
-	var next_game: int = TournamentRules.player_game(state)
-	for game: int in range(TournamentState.GAME_COUNT):
-		var winner: int = TournamentRules.winner(state, game)
-		var home: int = TournamentRules.home_club(state, game)
+	_next_game = TournamentRules.player_game(state)
+	for game: int in TournamentState.GAME_COUNT:
 		for line: int in 2:
-			var club: int = TournamentRules.entrant(state, game, line)
-			var score: int = TournamentState.UNPLAYED
-			if state.is_played(game):
-				score = state.home_score(game) if club == home else state.away_score(game)
-			_fill_line(_lines[game * 2 + line], state, club, score,
-					winner != TournamentRules.NO_CLUB and club != winner,
-					club == winner and state.went_to_overtime(game))
-		_cell_styles[game].border_color = MenuStyle.TEAL if game == next_game \
-				else MenuStyle.SURFACE_ELEV
-	var champion: int = TournamentRules.champion(state)
-	_champion_crest.set_club(champion)
-	_champion_name.text = "—" if champion == TournamentRules.NO_CLUB \
-			else TournamentCopy.club_name(champion).to_upper()
-	_champion_name.add_theme_color_override("font_color",
-			MenuStyle.TEXT_MUTED if champion == TournamentRules.NO_CLUB else MenuStyle.GOLD)
+			_lines[game * 2 + line].show_game(state, game, line)
+		var winner: int = TournamentRules.winner(state, game)
+		_way_won[game] = winner != TournamentRules.NO_CLUB
+		_ways[game] = MenuStyle.TEXT_SEP
+		if _way_won[game]:
+			_ways[game] = TeamColorRegistry.readable_on(
+					TeamColorRegistry.get_ui_colors(winner, 0)["base"], MenuStyle.BROADCAST_BG)
+	_show_champion(TournamentRules.champion(state))
+	_show_next(state)
 	queue_redraw()
 
 
-# The mark that says "this club is yours", for a row that names a club. Shown
-# by making it visible; it holds its width either way so rows stay aligned.
-static func player_bar() -> ColorRect:
-	var bar := ColorRect.new()
-	bar.color = MenuStyle.TEAL
-	bar.custom_minimum_size = _PLAYER_BAR_SIZE
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return bar
+# Draws the won ways in from their games.
+func play_in() -> void:
+	_draw_ways_to(0.0)
+	var tween: Tween = create_tween()
+	tween.tween_method(_draw_ways_to, 0.0, 1.0, _PLAY_IN_S) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-# An elbow from each feeder game's right edge to the game it feeds.
+func _draw_ways_to(share: float) -> void:
+	_drawn = share
+	queue_redraw()
+
+
 func _draw() -> void:
-	var to_local: Transform2D = get_global_transform().affine_inverse()
-	for game: int in range(_GAMES_BY_ROUND[0].size(), TournamentState.GAME_COUNT):
-		var target: PanelContainer = _cells[game]
-		var into: Vector2 = to_local * target.get_global_transform() \
-				* Vector2(0.0, target.size.y * 0.5)
-		for line: int in 2:
-			var feeder: PanelContainer = _cells[(game - _GAMES_BY_ROUND[0].size()) * 2 + line]
-			var out: Vector2 = to_local * feeder.get_global_transform() \
-					* Vector2(feeder.size.x, feeder.size.y * 0.5)
-			var bend_x: float = (out.x + into.x) * 0.5
-			draw_polyline(PackedVector2Array([out, Vector2(bend_x, out.y),
-					Vector2(bend_x, into.y), into]), MenuStyle.TEXT_SEP, _CONNECTOR_WIDTH)
+	for game: int in TournamentState.GAME_COUNT:
+		var way: PackedVector2Array = _way_from(game, _way_won[game])
+		draw_polyline(way, MenuStyle.TEXT_SEP, _WAY_PX)
+		if _way_won[game] and _drawn > 0.0:
+			draw_polyline(_first_part(way, _drawn), _ways[game], _WON_WAY_PX)
+	if _next_game != TournamentRules.NO_GAME:
+		draw_rect(_cell(_next_game).grow(_FRAME_GAP_PX), MenuStyle.BROADCAST_CREAM, false,
+				_FRAME_PX)
 
 
-# One round's column: its heading over a box the games share evenly, so a
-# later round's games sit level with the midpoint of the two that feed them.
-func _column(columns: HBoxContainer, heading: String) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	columns.add_child(column)
-	var label := Label.new()
-	label.text = heading.to_upper()
-	label.add_theme_font_size_override("font_size", 11)
-	label.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	column.add_child(label)
-	var games := VBoxContainer.new()
-	games.add_theme_constant_override("separation", 10)
-	games.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(games)
-	return games
+static func _cell(game: int) -> Rect2:
+	return Rect2(Vector2(_COLUMNS[game] * (_COLUMN_PX + _COLUMN_GAP_PX),
+			_MIDDLES[game] - _CELL.y * 0.5), _CELL)
 
 
-func _build_cell(game: int) -> PanelContainer:
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.SURFACE_ELEV
-	style.set_corner_radius_all(4)
-	style.set_border_width_all(1)
-	style.border_color = MenuStyle.SURFACE_ELEV
-	style.set_content_margin_all(6)
-	var cell := PanelContainer.new()
-	cell.add_theme_stylebox_override("panel", style)
-	cell.custom_minimum_size = Vector2(_CELL_WIDTH, 0.0)
-	cell.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	cell.item_rect_changed.connect(queue_redraw)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 2)
-	cell.add_child(rows)
-	for line: int in 2:
-		rows.add_child(_build_line(game * 2 + line))
-	_cells[game] = cell
-	_cell_styles[game] = style
-	return cell
+# From a game's inner edge to the line its winner takes in the next one, or from
+# the final up to the champion's plate, or to the cup while nobody has won it.
+static func _way_from(game: int, won: bool) -> PackedVector2Array:
+	var from: Rect2 = _cell(game)
+	if game == TournamentRules.FINAL:
+		return PackedVector2Array([Vector2(from.get_center().x, from.position.y),
+				Vector2(from.get_center().x,
+						_CHAMPION.end.y if won else _CUP_TOP + _CUP_PX + _CUP_AIR_PX)])
+	var fed: int = TournamentRules.next_game(game)
+	var to: Rect2 = _cell(fed)
+	var rightward: bool = to.position.x > from.position.x
+	var out := Vector2(from.end.x if rightward else from.position.x, from.get_center().y)
+	var into := Vector2(to.position.x if rightward else to.end.x, to.position.y
+			+ (game % 2) * (BracketLine.HEIGHT_PX + _LINE_GAP_PX) + BracketLine.HEIGHT_PX * 0.5)
+	var bend_x: float = (out.x + into.x) * 0.5
+	return PackedVector2Array([out, Vector2(bend_x, out.y), Vector2(bend_x, into.y), into])
 
 
-func _build_line(index: int) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.custom_minimum_size = Vector2(0.0, _LINE_HEIGHT)
-	var line := _Line.new()
-	line.player_bar = player_bar()
-	row.add_child(line.player_bar)
-	line.crest = ClubCrest.new(_CREST_PX)
-	line.crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(line.crest)
-	line.seed_label = _label(12, MenuStyle.TEXT_MUTED)
-	line.seed_label.custom_minimum_size = Vector2(12.0, 0.0)
-	row.add_child(line.seed_label)
-	line.name_label = _label(15, MenuStyle.TEXT_BODY)
-	line.name_label.add_theme_font_override("font", MenuStyle.NAME_FONT)
-	line.name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.name_label.clip_text = true
-	row.add_child(line.name_label)
-	line.score_label = _label(15, MenuStyle.TEXT_BODY)
-	line.score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(line.score_label)
-	_lines[index] = line
-	return row
+static func _first_part(way: PackedVector2Array, share: float) -> PackedVector2Array:
+	var length: float = 0.0
+	for i: int in range(1, way.size()):
+		length += way[i - 1].distance_to(way[i])
+	var left: float = length * share
+	var part := PackedVector2Array([way[0]])
+	for i: int in range(1, way.size()):
+		var step: float = way[i - 1].distance_to(way[i])
+		if step >= left:
+			part.append(way[i - 1].move_toward(way[i], left))
+			break
+		part.append(way[i])
+		left -= step
+	return part
 
 
-func _build_champion(games: VBoxContainer) -> void:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.custom_minimum_size = Vector2(_CELL_WIDTH * 0.6, 0.0)
-	box.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	games.add_child(box)
-	_champion_crest = ClubCrest.new(_CHAMPION_CREST_PX)
-	_champion_crest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(_champion_crest)
-	_champion_name = _label(18, MenuStyle.TEXT_TITLE)
-	_champion_name.add_theme_font_override("font", MenuStyle.DISPLAY_FONT)
-	_champion_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_champion_name)
+func _add_heading(column: int) -> void:
+	var heading: Label = LobbyRosterRow.label(24, MenuStyle.TEXT_DIM,
+			MenuStyle.display_font_spaced())
+	heading.text = TournamentCopy.round_name(_HEADED_ROUNDS[column])
+	heading.uppercase = true
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.position.x = column * (_COLUMN_PX + _COLUMN_GAP_PX)
+	heading.size.x = _COLUMN_PX
+	add_child(heading)
 
 
-func _fill_line(line: _Line, state: TournamentState, club: int, score: int,
-		lost: bool, won_in_overtime: bool) -> void:
-	line.crest.set_club(club)
-	line.player_bar.modulate.a = 1.0 if club == state.player_club else 0.0
-	if club == TournamentRules.NO_CLUB:
-		line.seed_label.text = ""
-		line.name_label.text = "—"
-		line.name_label.add_theme_color_override("font_color", MenuStyle.TEXT_MUTED)
-		line.score_label.text = ""
-		return
-	line.seed_label.text = str(TournamentRules.seed_of(state, club) + 1)
-	line.name_label.text = TournamentCopy.club_name(club)
-	var ink: Color = MenuStyle.TEXT_BODY
-	if lost:
-		ink.a = _LOSER_ALPHA
-	line.crest.modulate.a = _LOSER_ALPHA if lost else 1.0
-	line.name_label.add_theme_color_override("font_color", ink)
-	line.score_label.add_theme_color_override("font_color", ink)
-	if score == TournamentState.UNPLAYED:
-		line.score_label.text = ""
-	elif won_in_overtime:
-		line.score_label.text = TournamentCopy.t(&"TOURNAMENT_SCORE_OT") % score
-	else:
-		line.score_label.text = str(score)
+func _build_champion() -> void:
+	_cup = CupEmblem.new(_CUP_PX)
+	_cup.position = Vector2(_CHAMPION.get_center().x - _CUP_PX * 0.5, _CUP_TOP)
+	_cup.size = Vector2(_CUP_PX, _CUP_PX)
+	add_child(_cup)
+	_champion_plate = ClubBanner.new(_CHAMPION.size.y * 1.15, 5.0, 1.0)
+	_champion_plate.position = _CHAMPION.position
+	_champion_plate.size = _CHAMPION.size
+	add_child(_champion_plate)
+	_champion_name = LobbyRosterRow.label(32, Color.WHITE, MenuStyle.display_font_spaced())
+	_champion_name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_champion_name.offset_left = 18.0
+	_champion_plate.add_child(_champion_name)
 
 
-func _label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return label
+func _show_champion(club: int) -> void:
+	var known: bool = club != TournamentRules.NO_CLUB
+	_cup.set_won(known)
+	_champion_plate.visible = known
+	_champion_name.text = TournamentCopy.club_name(club).to_upper() if known else ""
+	if known:
+		_champion_plate.set_club(club)
+		_champion_name.add_theme_color_override(&"font_color", _champion_plate.ink())
+
+
+func _build_next() -> void:
+	var under: VBoxContainer = LobbyRosterRow.column()
+	under.alignment = BoxContainer.ALIGNMENT_BEGIN
+	under.add_theme_constant_override(&"separation", 10)
+	under.position = Vector2(_COLUMN_PX + _COLUMN_GAP_PX, _NEXT_TOP)
+	under.size.x = SIZE.x - under.position.x * 2.0
+	add_child(under)
+	_next = HBoxContainer.new()
+	_next.alignment = BoxContainer.ALIGNMENT_CENTER
+	_next.add_theme_constant_override(&"separation", 36)
+	under.add_child(_next)
+	_next_home = ClubCrest.new(_NEXT_CREST_PX)
+	_next.add_child(_next_home)
+	var versus: Label = LobbyRosterRow.label(44, MenuStyle.TEXT_DIM, MenuStyle.DISPLAY_FONT)
+	versus.text = TournamentCopy.t(&"TOURNAMENT_VS")
+	_next.add_child(versus)
+	_next_away = ClubCrest.new(_NEXT_CREST_PX)
+	_next.add_child(_next_away)
+	_status = LobbyRosterRow.label(34, MenuStyle.BROADCAST_CREAM, MenuStyle.display_font_spaced())
+	_status.uppercase = true
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	under.add_child(_status)
+
+
+func _show_next(state: TournamentState) -> void:
+	_status.text = TournamentCopy.status_line(state)
+	_next.visible = _next_game != TournamentRules.NO_GAME
+	if _next.visible:
+		_next_home.set_club(TournamentRules.home_club(state, _next_game))
+		_next_away.set_club(TournamentRules.away_club(state, _next_game))

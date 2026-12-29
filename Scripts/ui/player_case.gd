@@ -10,10 +10,13 @@ extends VBoxContainer
 # focused (FULL) holds the whole figure at a slow turn; a focused shot holds
 # still so the piece can be read.
 
-const _CASE_SIZE := Vector2(360, 500)
+const _MIN_SIZE := Vector2(360, 500)
 const _CASE_FOV: float = 45.0
 # Breathing room around whatever a framing has to contain.
-const _FRAME_MARGIN: float = 1.12
+const _FRAME_MARGIN: float = 1.25
+# The club's crest on the wall behind the figure.
+const _CREST_PX: float = 620.0
+const _VEIL_ALPHA: float = 0.86
 
 # Camera easing. The dolly is quick enough to feel like a response to the row
 # you landed on, slow enough that walking a column with the pad doesn't strobe.
@@ -36,6 +39,9 @@ var _viewport: SubViewport = null
 var _mannequin: LockerMannequin = null
 var _camera: Camera3D = null
 var _hint: Label = null
+var _crest: ClubCrest = null
+# The last dress(), to put the figure in another pose without its caller.
+var _redress: Callable = Callable()
 var _focus: int = LockerMannequin.Focus.FULL
 # Eased camera state — the target is whatever the current focus asks for.
 var _anchor: Vector3 = Vector3.ZERO
@@ -68,7 +74,12 @@ func _ready() -> void:
 
 func dress(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig,
 		team_colors: Dictionary, skin_tone: int, is_left_handed: bool) -> void:
-	_mannequin.apply(attrs, gear, tape, team_colors, skin_tone, is_left_handed)
+	_redress = _mannequin.apply.bind(attrs, gear, tape, team_colors, skin_tone, is_left_handed)
+	_redress.call()
+
+
+func set_club(club: int) -> void:
+	_crest.set_club(club)
 
 
 func set_jersey_info(player_name: String, jersey_number: int) -> void:
@@ -78,6 +89,25 @@ func set_jersey_info(player_name: String, jersey_number: int) -> void:
 # Re-aims only on a CHANGE, which is what lets a drag hold its angle: the
 # presented yaw is a starting point for the piece, not a per-frame target.
 func frame(focus: int) -> void:
+	_hold(FigurePoses.Pose.READY)
+	_aim(focus)
+
+
+# The whole figure, striking a FigurePoses pose until the next frame().
+func show_pose(pose: int) -> void:
+	_hold(pose)
+	_aim(LockerMannequin.Focus.FULL)
+
+
+func _hold(pose: int) -> void:
+	if _mannequin.pose == pose:
+		return
+	_mannequin.pose = pose
+	if _redress.is_valid():
+		_redress.call()
+
+
+func _aim(focus: int) -> void:
 	if focus == _focus:
 		return
 	_focus = focus
@@ -121,7 +151,7 @@ func _process(delta: float) -> void:
 func _base_distance() -> float:
 	var extent: Vector2 = _mannequin.focus_extent(_focus)
 	var v_tan: float = tan(deg_to_rad(_CASE_FOV * 0.5))
-	var h_tan: float = v_tan * (_CASE_SIZE.x / _CASE_SIZE.y)
+	var h_tan: float = v_tan * (float(_viewport.size.x) / maxf(_viewport.size.y, 1.0))
 	return maxf(extent.y / v_tan, extent.x / h_tan) * _FRAME_MARGIN
 
 
@@ -180,23 +210,38 @@ func _zoom_by(exponent: float) -> void:
 
 func _build() -> void:
 	var case_panel := PanelContainer.new()
-	var case_style := StyleBoxFlat.new()
-	case_style.bg_color = MenuStyle.SURFACE_INPUT
-	case_style.set_corner_radius_all(6)
-	case_style.set_border_width_all(1)
-	case_style.border_color = MenuStyle.TEAL_DIM
-	case_style.set_content_margin_all(4)
-	case_panel.add_theme_stylebox_override("panel", case_style)
+	case_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	case_panel.add_theme_stylebox_override("panel", MenuStyle.broadcast_panel(0, 0))
 	add_child(case_panel)
+
+	var wall := Control.new()
+	wall.clip_contents = true
+	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	case_panel.add_child(wall)
+	_crest = ClubCrest.new(_CREST_PX)
+	_crest.set_anchors_preset(Control.PRESET_CENTER)
+	_crest.offset_left = -_CREST_PX * 0.5
+	_crest.offset_right = _CREST_PX * 0.5
+	_crest.offset_top = -_CREST_PX * 0.5
+	_crest.offset_bottom = _CREST_PX * 0.5
+	wall.add_child(_crest)
+	# Veiled rather than faded: the crest's shapes overlap, and each would fade
+	# through to the next.
+	var veil := ColorRect.new()
+	veil.color = Color(MenuStyle.BROADCAST_BG, _VEIL_ALPHA)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wall.add_child(veil)
 
 	var container := SubViewportContainer.new()
 	container.stretch = true
-	container.custom_minimum_size = _CASE_SIZE
+	container.custom_minimum_size = _MIN_SIZE
 	container.mouse_filter = Control.MOUSE_FILTER_STOP
 	container.gui_input.connect(_on_case_input)
 	case_panel.add_child(container)
 
 	_viewport = SubViewport.new()
+	_viewport.size = Vector2i(_MIN_SIZE)
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
 	_viewport.msaa_3d = Viewport.MSAA_4X
@@ -237,6 +282,6 @@ func _build() -> void:
 
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_color_override("font_color", MenuStyle.TEXT_MUTED)
-	_hint.add_theme_font_size_override("font_size", 11)
+	_hint.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
+	_hint.add_theme_font_size_override("font_size", 14)
 	add_child(_hint)

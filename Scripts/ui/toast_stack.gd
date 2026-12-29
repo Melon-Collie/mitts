@@ -17,6 +17,8 @@ func _init() -> void:
 	anchor_left = 1.0
 	anchor_right = 1.0
 	offset_left = -_TOAST_WIDTH
+	# A toast wider than the column grows toward the play, not off the screen.
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	offset_top = 32.0
 	add_theme_constant_override("separation", 6)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -148,14 +148,16 @@ func test_report_conversion_by_tier() -> void:
 	# (test_goalie_skill_profile: each tier strictly softer on every axis).
 	var rates: Dictionary = {}
 	for tier: String in ["HARD", "NORMAL", "EASY"]:
-		_ctrl.apply_skill_profile(GoalieSkillProfile.for_difficulty(
-				GoalieSkillProfile.Difficulty.HARD if tier == "HARD"
-				else GoalieSkillProfile.Difficulty.NORMAL if tier == "NORMAL"
-				else GoalieSkillProfile.Difficulty.EASY))
+		var difficulty: int = GoalieSkillProfile.Difficulty.HARD if tier == "HARD" \
+				else GoalieSkillProfile.Difficulty.NORMAL if tier == "NORMAL" \
+				else GoalieSkillProfile.Difficulty.EASY
+		_ctrl.apply_skill_profile(GoalieSkillProfile.for_difficulty(difficulty))
+		AIShotOdds.use_tier(difficulty)
 		var rows: Array[Dictionary] = _sweep(BotSkillProfile.hard())
 		var s: Dictionary = _summarise(rows, "goalie " + tier)
 		assert_gt(s["shots"], 0, "the bot still shoots against the %s keeper" % tier)
 		rates[tier] = float(s["goals"]) / float(maxi(s["shots"], 1))
+	AIShotOdds.use_tier(GoalieSkillProfile.Difficulty.HARD)
 	gut.p("conversion: HARD %.3f  NORMAL %.3f  EASY %.3f" % [
 			rates["HARD"], rates["NORMAL"], rates["EASY"]])
 

@@ -9,8 +9,7 @@ const _LEG_R: int = SkaterMeshBuilder.LegBone.LEG_R
 #  1. Cadence follows the ARC through a driven turn: stride frequency during a real
 #     turn is crossover_phase_per_turn × turn rate, not the straight-line
 #     speed law — a tight turn quickens the feet, a wide arc glides.
-#  2. Backward turning is gated out: a defender curling backward keeps C-cuts
-#     on the speed law (forward crossover roles mirror wrong through the flip).
+#  2. A driven backward arc takes the same cadence.
 #  3. Two-beat rhythm: the outside push and the inside under-push ride OPPOSITE
 #     halves of the stride cycle (push-push around the corner).
 #  4. It crosses: the outside skate passes the inside one every step.
@@ -89,11 +88,12 @@ func test_crossover_cadence_follows_turn_rate() -> void:
 			"crossover cadence should approximate crossover_phase_per_turn × turn rate")
 
 
-func test_backward_turning_keeps_speed_law() -> void:
-	var back_turning: float = _phase_rate(_make_rig(true), TURN_RATE)
+func test_a_backward_arc_takes_the_crossover_cadence_too() -> void:
+	var rig: Rig = _make_rig(true)
+	var back_turning: float = _phase_rate(rig, TURN_RATE)
 	gut.p("backward-turn phase rate %.2f rad/s" % back_turning)
-	assert_lt(back_turning, 6.5,
-			"backward turning must not adopt the crossover cadence (forward gate)")
+	assert_almost_eq(back_turning, TURN_RATE * rig.controller.crossover_phase_per_turn, 1.5,
+			"a driven backward arc steps per radian of the arc, as a forward one does")
 
 
 # Where a skate is drawn, in the skeleton's frame (the body's heading).

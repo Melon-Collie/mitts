@@ -141,3 +141,30 @@ func test_unavailable_stick_paint_is_worn_as_the_team_colour() -> void:
 	var unpainted := StickTapeConfig.new()
 	assert_eq(CosmeticUnlocks.worn_tape_code(unpainted.to_code(), none), unpainted.to_code(),
 			"an unpainted stick stays on its pattern's defaults")
+
+
+func test_an_unearned_pose_is_struck_as_the_default() -> void:
+	var none: Array[String] = []
+	var code: int = FigurePoses.pack(FigurePoses.Pose.OVER_SHOULDER, FigurePoses.Pose.OVERHEAD)
+	assert_eq(CosmeticUnlocks.worn_pose_code(code, none), FigurePoses.DEFAULT_CODE)
+	var hitter: Array[String] = ["freight_train"]
+	assert_eq(CosmeticUnlocks.worn_pose_code(code, hitter),
+			FigurePoses.pack(FigurePoses.Pose.OVER_SHOULDER, FigurePoses.DEFAULT_STAR),
+			"each pick is judged by itself")
+
+
+func test_every_pose_is_free_or_a_reward() -> void:
+	assert_eq(CosmeticUnlocks.available(CosmeticUnlocks.POSE, CosmeticUnlocks.reward_pucks()).size(),
+			FigurePoses.count())
+	assert_eq(FigurePoses.Pose.size(), FigurePoses.count(), "every pose is named")
+	var none: Array[String] = []
+	for pose: int in [FigurePoses.DEFAULT_LINEUP, FigurePoses.DEFAULT_STAR]:
+		assert_true(CosmeticUnlocks.is_available(CosmeticUnlocks.POSE, pose, none))
+
+
+func test_a_forged_pose_code_is_the_default() -> void:
+	assert_eq(FigurePoses.coerce(-1), FigurePoses.DEFAULT_CODE)
+	assert_eq(FigurePoses.lineup_of(FigurePoses.Pose.OVERHEAD), FigurePoses.DEFAULT_LINEUP,
+			"a pose too wide for the line")
+	assert_eq(FigurePoses.coerce(FigurePoses.fallback_code("Ferro")),
+			FigurePoses.fallback_code("Ferro"))

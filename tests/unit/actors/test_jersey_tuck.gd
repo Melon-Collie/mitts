@@ -2,7 +2,8 @@ extends GutTest
 
 # The jersey's tuck on the body's skin (SkaterConnectedMesh): a tuck is which
 # shared mesh the skater wears, the two corners are one tuck worn on either side,
-# and changing it keeps the paint.
+# it moves the cloth at the belt without changing what carries the print above
+# it, and changing it keeps the paint.
 
 const _SCENE: String = "res://Scenes/Skater.tscn"
 
@@ -35,6 +36,67 @@ func test_the_left_and_right_tucks_mirror() -> void:
 		if not left.has(_key(Vector3(-v.x, v.y, v.z))):
 			unmatched += 1
 	assert_eq(unmatched, 0, "every vertex of the right tuck's jersey has its mirror in the left's")
+
+
+# Jersey vertices above where a tuck starts to move the cloth, keyed by place,
+# each with its bones and weights as "bone:weight" pairs in order.
+func _carried_above_the_tuck(tuck: int) -> Dictionary:
+	var arrays: Array = SkaterConnectedMesh.shared_mesh(tuck).surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var zone_of: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var torso: int = SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.TORSO)
+	var from_y: float = SkaterConnectedMesh._TORSO_Y_M + SkaterJerseyHem.BUNCH_Y_M
+	var out: Dictionary = {}
+	for v: int in verts.size():
+		if roundi(zone_of[v].x) != torso or verts[v].y < from_y - 1e-5:
+			continue
+		var pairs: Array[String] = []
+		for j: int in 4:
+			if weights[v * 4 + j] > 0.0:
+				pairs.append("%d:%.4f" % [bones[v * 4 + j], weights[v * 4 + j]])
+		pairs.sort()
+		out[_key(verts[v])] = ",".join(pairs)
+	return out
+
+
+# A waistband that holds the jersey above it by the hips' share bends the
+# print: beside a tucked corner the near half of the back number rides the
+# hips and the far half the chest, and it shears with every twist and fold.
+func test_a_tuck_leaves_what_carries_the_print_alone() -> void:
+	var loose: Dictionary = _carried_above_the_tuck(GearModelRegistry.TUCK_NONE)
+	assert_gt(loose.size(), 0)
+	for tuck: int in [GearModelRegistry.TUCK_FULL, GearModelRegistry.TUCK_LEFT,
+			GearModelRegistry.TUCK_RIGHT]:
+		var tucked: Dictionary = _carried_above_the_tuck(tuck)
+		var moved: int = 0
+		for key: Vector3i in loose:
+			if tucked.get(key, "") != loose[key]:
+				moved += 1
+		assert_eq(moved, 0, "tuck %d: jersey vertices carried otherwise than loose" % tuck)
+
+
+# The pants' lip as a tuck stands it, torso-local: (height, profile radius).
+func _stood_lip() -> Vector2:
+	return Vector2(SkaterConnectedPants._PANTS[0].x - SkaterConnectedMesh._TORSO_Y_M,
+			SkaterConnectedPants._PANTS[0].y + SkaterConnectedPants._WALL_FLARE_M[0])
+
+
+func test_tucked_cloth_goes_in_over_the_pants_lip() -> void:
+	var lip: Vector2 = _stood_lip()
+	assert_gt(SkaterJerseyHem.LIP_OVER_Y_M, lip.x, "it crosses above the lip")
+	assert_lt(SkaterJerseyHem.LIP_OVER_RADIUS_M, lip.y, "inside it")
+	assert_lt(SkaterJerseyHem.TUCKED_RADIUS_M, lip.y, "and the tail gathers inside it")
+
+
+func test_a_full_tucks_blouse_hangs_over_the_pants_lip() -> void:
+	var lip: Vector2 = _stood_lip()
+	var edge_y: float = SkaterJerseyHem.PAD_Y_M - SkaterJerseyHem.BLOUSE_DROOP_M
+	var edge_radius: float = SkaterConnectedMesh._rig_station(
+			SkaterMeshBuilder.TORSO_BELT_STATION - 1).y + SkaterConnectedPants.TUCK_BLOUSE_M
+	assert_lt(edge_y, lip.x, "its lowest edge hangs below the lip")
+	assert_gt(edge_radius, lip.y, "outside it")
 
 
 func test_every_tuck_is_its_own_mesh() -> void:

@@ -25,6 +25,18 @@ piping is fine on Linux. Use `-gselect=<script substring>` to run one script
 while iterating. `-gjunit_xml_file=<path>` records every test's time, which is
 how to find what a tier is paying for.
 
+`.gutconfig.json` runs `tests/headless_log_hook.gd` before every tier: with no
+display GUT still builds its GUI, whose printer keeps every log line in a
+RichTextLabel, 9 to 17 KB a passed assert. Left on, the default tier peaks past
+13 GB and a 16 GB CI runner dies mid-run without reporting a failure; off, it
+peaks near 1.5 GB. `test_headless_log_is_not_kept.gd` holds the hook.
+
+It runs `tests/dropped_script_hook.gd` after every tier. GUT drops a test
+script that does not compile with a warning and runs the rest, so the file's
+tests vanish from a green run; the hook fails the run and names the file.
+`.claude/hooks/check-dropped-script-gate.sh` (a CI step) runs GUT over a broken
+script to prove it.
+
 ## Which tier a test goes in
 
 **Default** unless it is expensive. A test that drives the real
@@ -100,14 +112,18 @@ guard is against a new file crossing a limit. When it fires:
 ## Netcode harnesses
 
 Three deterministic netcode simulations under `tests/harness/`. None is a
-physics harness — nothing in any of them skates. (Two other files there are not
+physics harness — nothing in any of them skates. (Three other files there are not
 netcode: `press_harness.gd` ticks two real `SkaterController`s in contact, in
 open ice or against the boards, read by `test_press.gd` and the press table;
 and `body_jerk_harness.gd` skates the real controller through scripted transitions
 (the press against a second real body) and measures every drawn bone's
 per-frame jerk, for the body-smoothness
 instrument and the `test_body_stays_smooth.gd` gate, which share its one
-scenario list.) The netcode three exist because every netcode defect found so far has lived in the
+scenario list; and `nudge_harness.gd` skates one real carrier on the host's
+path (`SkaterController`, `Puck` on the analytic drive, `PuckController`'s
+present-time pickup, the host clock stepped a tick at a time) through a swing,
+a nudge and getting the puck back, for `test_nudge_comes_back.gd` and the
+nudge table.) The netcode three exist because every netcode defect found so far has lived in the
 plumbing (clocks, queues, buffers, ordering), and every one was found by reading
 code or post-hoc telemetry rather than by a failing test.
 

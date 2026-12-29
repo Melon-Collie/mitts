@@ -41,6 +41,9 @@ const RIM_AIM_STANDOFF_M: float = 20.0
 # from beyond the top of the circles unless a displaced keeper lifts it (the
 # seam does not model screens).
 const SHOT_MIN_VALUE: float = 0.05
+# A carrier this fast across the net is cutting across the keeper: half the
+# slowest deke the shot field measures (a metre over 0.4 s).
+const CUT_ACROSS_M_S: float = 1.25
 # A PASS that connects keeps possession, and its odds of not connecting are
 # already priced by the lane term, so it is held only to rejecting a release
 # into nothing — a numerical residual on a dead lane — by a carrier with the
@@ -66,13 +69,14 @@ func _settle_penalty(ctx: RoleContext) -> float:
 # has had time to set on the shooter again (AIGoalieModel.goalie_reset_s): come
 # out from behind the net, he is sealed on the post the carrier came round; a
 # pass just taken leaves him set on the passer, across the royal road or on the
-# shooter's side of it; otherwise, and held longer, he has tracked the carry.
+# shooter's side of it; otherwise, and held longer, he has tracked the carry,
+# straight in unless the carrier has cut across him since.
 func _shot_history() -> int:
 	var reset_s: float = AIGoalieModel.goalie_reset_s()
 	if _since_behind_s < reset_s:
 		return AIShotOdds.History.WRAPPED
 	if _settle_elapsed_s >= reset_s or not _fed_from.is_finite():
-		return AIShotOdds.History.CARRIED
+		return AIShotOdds.History.CARRIED if _since_cut_s < reset_s else AIShotOdds.History.STRAIGHT
 	return AIShotOdds.History.FED_ACROSS if AIShotOdds.crosses_royal_road(_fed_from.x, _self_x) \
 			else AIShotOdds.History.FED_SAME
 
@@ -82,6 +86,21 @@ func _shot_history() -> int:
 # everywhere this is read, so the one form handicaps both signs.
 static func _settle_handicap(value: float, penalty: float) -> float:
 	return value - penalty * absf(value)
+
+
+
+# What the shot now competes at under a planned release (`due`: _plan_release).
+# A carry worth its best shot on the way is a plan to release there: the shot
+# goes when the carrier reaches it, at the carry's worth, and not before unless
+# the shot now beats the carry by `keep_margin`. The plan says when, never
+# whether: a shot the read from here puts under the giveaway bar stays under it.
+static func planned_shot_score(due: int, shoot_score: float, carry_score: float,
+		keep_margin: float, settle_penalty: float, shot_bar: float = SHOT_MIN_VALUE) -> float:
+	if due > 0 and _settle_handicap(shoot_score, settle_penalty) > shot_bar:
+		return maxf(shoot_score, carry_score)
+	if due == 0 and shoot_score <= carry_score * keep_margin:
+		return -INF
+	return shoot_score
 
 const SHOT_MIN_FORWARD_OF_LINE_M: float = AICarrierField.SHOT_MIN_FORWARD_OF_LINE_M
 
@@ -97,6 +116,9 @@ var _shot_sample_is_tip: bool = false
 # fires from. Fresh every eval, so the state machine's fire-tracking carry
 # holds the puck there while a shot look is live; ZERO until a sweep scores.
 var shoot_now_hold: Vector3 = Vector3.ZERO
+# Whether that spot is the puck where it sits (AIShotHolds.sits) rather than a
+# hold to carry it to.
+var shoot_now_sits: bool = false
 # The same for the best pass this eval (AICarrierPassSearch.best_hold_offset;
 # ZERO: none), and the odds the puck is kept through the pull there and the
 # charge, so the carry can rest the puck there while a pass is near the lead.
@@ -160,6 +182,9 @@ var _settle_elapsed_s: float = 0.0
 # Seconds since he was last behind the goal line he attacks, this possession
 # (INF: not yet): a shot out of a wrap (_shot_history).
 var _since_behind_s: float = INF
+# Seconds since he was last cutting across the net at CUT_ACROSS_M_S, this
+# possession (INF: not yet): a deke the keeper is still answering (_shot_history).
+var _since_cut_s: float = INF
 # Where the pass he took this possession left from (RoleContext.fed_from; INF:
 # none), and where he is (_shot_history).
 var _fed_from: Vector3 = Vector3.INF
@@ -200,11 +225,16 @@ var shot_power_t: float = 1.0
 # The state machine carries the puck to it and presses once the load is there.
 var shot_hold_offset: Vector3 = Vector3.ZERO
 var shot_hold_share: float = 1.0
+# Whether that hold is the puck where it sat as the shot was priced
+# (shoot_now_sits): there is nowhere to carry it, the press fires from there.
+var shot_hold_sits: bool = false
 # Where the body presses a committed shot: the planned release (_plan_release),
 # committed before the carrier gets there so the press waits for the spot rather
 # than for the next re-plan, which at a lower tier's cadence comes a couple of
 # metres on. INF: press as soon as the load is ready.
 var shot_press_point: Vector3 = Vector3.INF
+# The pull to shoot_now_hold (AIShotHolds.pull_s).
+var _shoot_now_pull_s: float = 0.0
 # The same for a committed pass, rim or dump-in: where the press holds it (a
 # pocket, or where the puck sits when it already carries the pace) and the
 # share it waits for there (0: no hold, aim the ring).
@@ -239,7 +269,8 @@ var dump_lofted: bool = false
 # 1 = pull the puck fully to the seam). The weight is the safety the shield
 # buys: the seam's clearance less the forward spot's, so it is nonzero only when
 # the forward puck is covered AND a safer seam exists. Zeroed while
-# ctx.protects_the_puck is false and on possession loss. Refreshed every re-eval;
+# ctx.protects_the_puck is false and on possession loss. A carry move won on its
+# shielded keep odds sets both to that hold, whole. Refreshed every re-eval;
 # staleness between re-evals is absorbed by the body-relative offset and the
 # mouse motion smoothing.
 var protect_offset: Vector3 = Vector3.ZERO
@@ -285,6 +316,13 @@ var _carry_plan: CarryPlan = CarryPlan.NONE
 # the carrier is past it (_plan_release). INF while no shot is planned.
 var _planned_release: Vector3 = Vector3.INF
 var _planned_release_value: float = 0.0
+# Speed squared under which _plan_release's clock to the point has no heading to
+# read ((m/s)^2).
+const _PLAN_CLOCK_MIN_SPEED_SQ: float = 0.0001
+# Where the drive-in floor lets its shot go and what it is worth
+# (AICarrierField.drive_in_release), as of the last commit phase.
+var _drive_release: Vector3 = Vector3.INF
+var _drive_release_value: float = 0.0
 # Fire-phase products consumed by the commit phase (instance fields so a
 # sliced eval hands them across the dispatch boundary):
 var _phase_current_safety: float = 0.0
@@ -301,6 +339,16 @@ var _phase_best_pass_rim_pace: float = 0.0
 var _phase_dump_score: float = -INF
 var _phase_dump_dir: Vector3 = Vector3.ZERO
 var _phase_dump_pace: float = 0.0
+# A man down without the numbers, or told to by a ping: the clear (AICarrierDumpSearch.search_clear),
+# ZERO when none gets out, and whether a stick is on us.
+var _phase_killing: bool = false
+var _phase_clear_dir: Vector3 = Vector3.ZERO
+var _phase_clear_pace: float = 0.0
+var _phase_pressured: bool = false
+# A pull within this of the keeper's leg read is one he reads. The pull's time
+# is a float quotient, and one equal to the read would land either side of it.
+const _READ_SLACK_S: float = 0.0001
+
 # The field's shot from this eval's base release (_pick_fire_phase): the holds
 # are solved toward its aim, and a committed SHOOT fires it.
 var _shot_pick := AIShotOdds.Pick.new()
@@ -355,6 +403,9 @@ func decide(ctx: RoleContext) -> RoleDecision:
 	_since_behind_s += step_s
 	if (ctx.self_pos.z - ctx.attacking_goal_pos.z) * signf(ctx.attacking_goal_pos.z) > 0.0:
 		_since_behind_s = 0.0
+	_since_cut_s += step_s
+	if absf(ctx.self_velocity.x) >= CUT_ACROSS_M_S:
+		_since_cut_s = 0.0
 	_fed_from = ctx.fed_from
 	_self_x = ctx.self_pos.x - ctx.attacking_goal_pos.x
 	_ticks_since_pick += step_ticks
@@ -385,7 +436,8 @@ func decide(ctx: RoleContext) -> RoleDecision:
 
 # Keeps the planned release (_planned_release) against this re-plan's and says
 # whether it is due: 1 when the carrier reaches it before the next re-plan, the
-# last re-eval's period on (the press then waits for it: shot_press_point), 0
+# last re-eval's period on, could have the puck pulled to its hold
+# (_shoot_now_pull_s; the press then waits for the point: shot_press_point), 0
 # when it is still further on, -1 when nothing is planned. Never re-pick it
 # afresh each re-plan: on a grid that moves with the carrier the best read sits
 # a step ahead every time, and the release is carried past the keeper's window.
@@ -394,17 +446,23 @@ func _plan_release(ctx: RoleContext) -> int:
 	var speed: float = vel.length()
 	if _planned_release.is_finite() and (_planned_release - ctx.self_pos).dot(vel) <= 0.0:
 		_planned_release = Vector3.INF
-	var fresh: Vector3 = _carry.plan_release_pos if _carry_plan == CarryPlan.ROLLED \
-			else Vector3.INF
+	var fresh: Vector3 = _carry.plan_release_pos
+	var fresh_value: float = _carry.plan_release_value
+	if _carry_plan == CarryPlan.DRIVE_IN:
+		# A drive he has not started has no release planned: the clock below is
+		# his velocity's, and reads a standing carrier as already at the point.
+		fresh = _drive_release if speed * speed > _PLAN_CLOCK_MIN_SPEED_SQ \
+				else Vector3.INF
+		fresh_value = _drive_release_value
 	if not fresh.is_finite():
 		_planned_release = Vector3.INF
 		return -1
-	if not _planned_release.is_finite() or _carry.plan_release_value \
+	if not _planned_release.is_finite() or fresh_value \
 			> _planned_release_value * (1.0 + AIActionScoring.ACTION_HYSTERESIS_MARGIN_FRAC):
 		_planned_release = fresh
-		_planned_release_value = _carry.plan_release_value
+		_planned_release_value = fresh_value
 	var to_point: float = maxf((_planned_release - ctx.self_pos).dot(vel), 0.0) \
-			/ maxf(speed * speed, 0.0001)
+			/ maxf(speed * speed, _PLAN_CLOCK_MIN_SPEED_SQ)
 	# The longest a steady re-eval takes: the open-ice period, rounded up to whole
 	# dispatches either side. Longer is the possession's first.
 	var longest: int = PICK_ACTION_PERIOD_TICKS * OPEN_ICE_LOD_PERIOD_MULT \
@@ -414,7 +472,7 @@ func _plan_release(ctx: RoleContext) -> int:
 			else PICK_ACTION_PERIOD_TICKS
 	var period_s: float = float(maxi(period_ticks, ctx.dispatch_period_ticks)) \
 			/ float(_PhysicsConstants.PHYSICS_TICK)
-	return 1 if to_point <= period_s else 0
+	return 1 if to_point <= period_s + _shoot_now_pull_s else 0
 
 
 # Post-commit cooldown from `base_ticks` (the eval period, less any dispatch a
@@ -447,8 +505,11 @@ func reset() -> void:
 	shot_power_t = 1.0
 	shot_hold_offset = Vector3.ZERO
 	shot_hold_share = 1.0
+	shot_hold_sits = false
 	shot_press_point = Vector3.INF
 	shoot_now_hold = Vector3.ZERO
+	shoot_now_sits = false
+	_shoot_now_pull_s = 0.0
 	pass_now_hold = Vector3.ZERO
 	pass_now_keep = 1.0
 	carry_keep = 1.0
@@ -476,6 +537,7 @@ func reset() -> void:
 	_settle_arm_pending = true
 	_settle_elapsed_s = 0.0
 	_since_behind_s = INF
+	_since_cut_s = INF
 	_fed_from = Vector3.INF
 	_carry.reset()
 
@@ -608,8 +670,7 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 	# gate.
 	var shot_unavailable: bool = shot_from_behind_line \
 			or (not AIActionScoring.in_offensive_zone(self_pos, attacking_goal)
-					and goalie_now.distance_to(attacking_goal)
-							< AIActionScoring.THREAT_GOALIE_HOME_M)
+					and AIGoalieModel.is_home(goalie_now, attacking_goal))
 
 	# Top-level SHOOT: the hold sweep over AIShotHolds' listed spots (the loaded
 	# pocket, a reach to either side of the shot line, the snapshot out front).
@@ -636,7 +697,7 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		if not shot_unavailable:
 			AIShotOdds.pick_shot_now(wrister_base_release, attacking_goal, keeper_now,
 					keeper_vel_x, _stance_met(keeper_stance, wrister_base_release, attacking_goal, horizontal_velocity),
-					_shot_pick, keeper_yaw, null, _shot_history())
+					_shot_pick, keeper_yaw, null, _shot_history(), ctx.self_wrister_shot_speed)
 	var shot_target: Vector3 = _shot_pick.aim if _shot_pick.aim.is_finite() else attacking_goal
 	var shot_dir: Vector3 = shot_target - wrister_base_release
 	shot_dir.y = 0.0
@@ -661,11 +722,38 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		var share: float = _field.holds.share[k]
 		var pull_s: float = _field.holds.pull_s[k]
 		var sample_speed: float = ctx.self_wrister_shot_speed * share
-		# Priced through the seam like the carry and pass legs, against the
-		# keeper as he reads now: the field prices what he does over the wind-up
-		# and flight. With no keeper replicated he is taken square and set. Over
-		# where the hands can let it go (AIBotMechanics.shot_hold_sample_s): a
-		# release on the line is no shot, and a hold with none left is none.
+		# The field reads the keeper as the charge starts, so a pull before it is
+		# time he has: one he reads (longer than his leg read) he tracks, and that
+		# hold is priced against him as the pull leaves him, squared toward the
+		# puck where the charge starts and still moving onto it
+		# (AIGoalieModel.predict_goalie_pos). Read as he stands now, a pull across
+		# the body at a breakaway's pace priced a keeper the carry had beaten, and
+		# the press waited on the load until the puck was on the goal line.
+		var keeper_at: Vector3 = keeper_now
+		var keeper_vel_at: float = keeper_vel_x
+		var keeper_yaw_at: float = keeper_yaw
+		if keeper_now.is_finite() \
+				and pull_s - AIGoalieModel.goalie_leg_delay_s > -_READ_SLACK_S:
+			var charged_at: Vector3 = self_pos + hold + horizontal_velocity * pull_s
+			var to_net: Vector3 = attacking_goal - charged_at
+			to_net.y = 0.0
+			var closing: float = horizontal_velocity.dot(to_net.normalized()) \
+					if to_net.length_squared() > 0.0001 else 0.0
+			keeper_at = AIGoalieModel.predict_goalie_pos(keeper_now, attacking_goal, pull_s,
+					charged_at, closing)
+			if ctx.reads_goalie_motion:
+				var across: float = AIGoalieModel.goalie_arc_match_x(keeper_at, attacking_goal,
+						charged_at) - keeper_at.x
+				keeper_vel_at = signf(across) * AIGoalieModel.GOALIE_MAX_LATERAL_SPEED_MPS \
+						* AIGoalieModel.goalie_unsettled(keeper_now, attacking_goal, pull_s,
+								charged_at, closing)
+			if not is_nan(keeper_yaw):
+				keeper_yaw_at = atan2(-(charged_at.x - keeper_at.x), -(charged_at.z - keeper_at.z))
+		# Priced through the seam like the carry and pass legs: the field prices
+		# what he does over the wind-up and flight. With no keeper replicated he is
+		# taken square and set. Over where the hands can let it go
+		# (AIBotMechanics.shot_hold_sample_s): a release on the line is no shot, and
+		# a hold with none left is none.
 		var sum: float = 0.0
 		var shootable: bool = false
 		for j: int in hold_samples:
@@ -676,14 +764,15 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 				continue
 			shootable = true
 			sum += AIActionScoring.score_shoot_value(
-					AIGoalieModel.release_ahead_of_goalie(released_at, attacking_goal, goalie_now),
-					attacking_goal, keeper_now, _field.opponents_release,
-					keeper_vel_x, _stance_met(keeper_stance, released_at, attacking_goal, horizontal_velocity),
+					AIGoalieModel.release_ahead_of_goalie(released_at, attacking_goal,
+							keeper_at if keeper_at.is_finite() else goalie_now),
+					attacking_goal, keeper_at, _field.opponents_release,
+					keeper_vel_at, _stance_met(keeper_stance, released_at, attacking_goal, horizontal_velocity),
 					sample_speed,
-					_field.opponent_caps, -1.0, keeper_yaw,
+					_field.opponent_caps, -1.0, keeper_yaw_at,
 					AIActionScoring.FLAT_REBOUND_CREDIT, _shot_history(),
-					AIScreenField.best_uplift(released_at, attacking_goal, keeper_now,
-							_field.screens_release, _field.screen_cfg) if keeper_now.is_finite() else 0.0)
+					AIScreenField.best_uplift(released_at, attacking_goal, keeper_at,
+							_field.screens_release, _field.screen_cfg) if keeper_at.is_finite() else 0.0)
 		if not shootable:
 			continue
 		var s: float = sum / hold_samples * _field.holds.keep[k]
@@ -691,6 +780,8 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 			_phase_shoot_score = s
 			_shot_sample_share = share
 			shoot_now_hold = hold
+			shoot_now_sits = k == 0 and _field.holds.sits
+			_shoot_now_pull_s = _field.holds.pull_s[k]
 
 	_shot_sample_is_tip = false
 	if not shot_unavailable and ctx.team_size >= 5:
@@ -718,6 +809,13 @@ func _pick_fire_phase(ctx: RoleContext) -> void:
 		_phase_dump_score = _dump.best_score
 		_phase_dump_dir = _dump.best_dir
 		_phase_dump_pace = _dump.best_pace
+	_phase_killing = (ctx.man_down and not ctx.numbers_up) or ctx.ping_dump_active
+	_phase_clear_dir = Vector3.ZERO
+	if _phase_killing:
+		_dump.search_clear(ctx)
+		_phase_clear_dir = _dump.clear_dir
+		_phase_clear_pace = _dump.clear_pace
+		_phase_pressured = _dump.clear_pressured
 
 
 # The stance a shot released at `released_at` meets the keeper in, he being in
@@ -745,7 +843,7 @@ static func _shootable_from(released_at: Vector3, attacking_goal: Vector3,
 	if not AICarrierField.leaves_ahead_of_line(released_at, attacking_goal):
 		return false
 	return AIActionScoring.in_offensive_zone(released_at, attacking_goal) \
-			or goalie_now.distance_to(attacking_goal) >= AIActionScoring.THREAT_GOALIE_HOME_M
+			or not AIGoalieModel.is_home(goalie_now, attacking_goal)
 
 
 # COMMIT phase of the compete: the CARRY candidate argmax, and the
@@ -794,6 +892,8 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	var drive_in_value: float = _field.receiver_drive_in_value(
 			ctx, self_pos, ctx.caps_by_peer.get(ctx.peer_id), ctx.self_velocity,
 			Vector3.INF, 0.0, true)
+	_drive_release = _field.drive_in_release
+	_drive_release_value = drive_in_value
 	# The rolled carry and the drive-in are two plans for the same stick: the one
 	# being skated keeps it unless the other beats it by the hysteresis margin, or
 	# near-equal reads trade the stick every re-eval and the turns between them
@@ -811,12 +911,30 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 		last_carry_anchor = _field.drive_in_reached
 		carry_move = -1
 
+	# Everything that keeps the puck is worth the share of it the period has
+	# left to pay out, and the bars, which are what the puck is worth, with it:
+	# what is left once a shot's own time is taken off, since whatever it is kept
+	# for must still cross the line. The shot now is worth all of itself or, too
+	# late to cross, nothing.
+	var spare_s: float = ctx.period_left_s - _shot_time(ctx, puck_now)
+	var paid_share: float = AIGameSituation.payout_share(spare_s)
+	var dump_score: float = _phase_dump_score
+	if paid_share < 1.0:
+		carry_score *= paid_share
+		raw_carry_score *= paid_share
+		drive_in_value *= paid_share
+		best_pass_score *= paid_share
+		dump_score *= paid_share
+		if spare_s < 0.0:
+			shoot_score = minf(shoot_score, 0.0)
+	var shot_bar: float = SHOT_MIN_VALUE * paid_share
+	var pass_min: float = PASS_MIN_VALUE * paid_share
+
 	# Hysteresis on FIRE intents only, proportional (positive scores only) so
 	# stickiness scales with the score instead of swamping the small-score
 	# defensive-zone regime. Never give CARRY a bonus: stand-still's shot branch
 	# IS the raw shoot-now score, so a bonus would lift it above fire on every
 	# re-eval and the bot would never fire.
-	var dump_score: float = _phase_dump_score
 	if intended_action == INTENT_SHOOT and shoot_score > 0.0:
 		shoot_score *= 1.0 + AIActionScoring.ACTION_HYSTERESIS_MARGIN_FRAC
 	elif intended_action == INTENT_DUMP and _dumping_in:
@@ -836,16 +954,12 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# soft in-tight roof to a full-power rip.
 	var best_shot_score: float = shoot_score
 	var best_shot_intent: int = INTENT_SHOOT
-	# A carry worth its best shot on the way is a planned release: the shot goes
-	# when the carrier reaches it, before the next re-plan would carry him past
-	# it, and not before unless the shot now clearly beats it.
-	var due: int = _plan_release(ctx)
-	if due > 0 and shoot_score > 0.0:
-		best_shot_score = maxf(shoot_score, carry_score)
-	elif due == 0 and shoot_score <= carry_score * keep_margin:
-		best_shot_score = -INF
-
 	var settle_penalty: float = _settle_penalty(ctx)
+	var due: int = _plan_release(ctx)
+	if due >= 0 and paid_share < 1.0 and not _reaches_before_the_horn(ctx, _planned_release):
+		due = -1
+	best_shot_score = planned_shot_score(due, shoot_score, carry_score, keep_margin,
+			settle_penalty, shot_bar)
 
 	# Retention is hopeless only when BOTH reads of keeping the puck fail, because each is blind
 	# where the other sees: the raw carry is one beat ahead and cannot see the
@@ -871,14 +985,14 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# _settle_penalty).
 	var fire_score: float = -INF
 	var fire_intent: int = best_shot_intent
-	if _settle_handicap(best_shot_score, settle_penalty) > SHOT_MIN_VALUE:
+	if _settle_handicap(best_shot_score, settle_penalty) > shot_bar:
 		fire_score = best_shot_score
 	# A pass is weighed against keeping the puck, so a carrier who would lose it
 	# where he stands has that loss off the bar, up to the whole bar: what is left
 	# is his settle doubt's raise, or nothing, which is what a search that found
 	# no pass returns.
-	var pass_bar: float = PASS_MIN_VALUE / maxf(1.0 - settle_penalty, 0.001) \
-			- clampf(-keep_value, 0.0, PASS_MIN_VALUE)
+	var pass_bar: float = pass_min / maxf(1.0 - settle_penalty, 0.001) \
+			- clampf(-keep_value, 0.0, pass_min)
 	if best_pass_score > pass_bar and best_pass_score > fire_score:
 		fire_score = best_pass_score
 		fire_intent = INTENT_PASS
@@ -903,13 +1017,37 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 	# When the play arrives the live pass scoring converges on it and fire wins
 	# the tie.
 	var keep_prob: float = current_safety
-	var hold_value: float = (_pass.developing_feed_value(ctx)
+	var hold_value: float = (_pass.developing_feed_value(ctx) * paid_share
 			* keep_prob * AIActionScoring.delay_discount(_hold_elapsed_s))
 
 	lead_score = maxf(maxf(maxf(fire_score, carry_score), hold_value),
 			maxf(best_pass_score, dump_score))
 	holding_for_feed = hold_value > carry_score and hold_value > 0.0
 	var new_intent: int
+	# Killing a penalty, the puck goes down the ice: a tactical rule, as the
+	# one-way valve is. From our own zone at the first clear that gets out; past
+	# it, skated to centre while nobody is on him, then dumped in. With no clear
+	# to make, a pressured carrier plays the compete below, and a free one carries.
+	var puck_up_ice_m: float = puck_now.z * signf(attacking_goal.z)
+	var kill_out_of_their_zone: bool = _phase_killing and puck_up_ice_m < GameRules.BLUE_LINE_Z
+	if kill_out_of_their_zone and not staggered and _phase_clear_dir != Vector3.ZERO \
+			and (in_own_zone or _phase_pressured or puck_up_ice_m >= 0.0
+					or ctx.ping_dump_active):
+		_hold_elapsed_s = 0.0
+		intended_action = INTENT_DUMP
+		_dumping_in = true
+		pass_target_peer_id = -1
+		dump_target = puck_now + _phase_clear_dir * RIM_AIM_STANDOFF_M
+		dump_launch_speed = _phase_clear_pace
+		dump_lofted = true
+		_lock_dump_hold(ctx, _phase_clear_dir, dump_launch_speed)
+		return
+	if kill_out_of_their_zone and not _phase_pressured and not retention_hopeless \
+			and not ctx.ping_dump_active:
+		_hold_elapsed_s = 0.0
+		intended_action = INTENT_CARRY
+		_dumping_in = false
+		return
 	# Fire if it beats retention (carrying, or holding for the developing play) —
 	# or, when retention is hopeless, at all: there is nothing to compare it with,
 	# and an unqualified fire arrives as -INF and loses both.
@@ -979,6 +1117,7 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 			shot_power_t = 1.0
 			shot_hold_offset = shoot_now_hold
 			shot_hold_share = _shot_sample_share
+			shot_hold_sits = shoot_now_sits
 			shot_press_point = _planned_release if due > 0 else Vector3.INF
 		elif new_intent == INTENT_SHOOT:
 			# Aim and loft are the shot field's pick the holds were solved toward
@@ -992,6 +1131,7 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 			shot_power_t = 1.0
 			shot_hold_offset = shoot_now_hold
 			shot_hold_share = _shot_sample_share
+			shot_hold_sits = shoot_now_sits
 			shot_press_point = _planned_release if due > 0 else Vector3.INF
 	elif retention_hopeless and not staggered:
 		# Nothing to fire and nothing worth holding for: keep the puck, and the next
@@ -1009,8 +1149,30 @@ func _pick_commit_phase(ctx: RoleContext, rebuild_lists: bool) -> void:
 		new_intent = INTENT_CARRY
 
 	intended_action = new_intent
+	if new_intent == INTENT_CARRY and carry_move >= 0 and _carry.shield_offset != Vector3.ZERO:
+		protect_gain = 1.0
+		protect_offset = _carry.shield_offset
 	if new_intent != INTENT_DUMP:
 		_dumping_in = false
+
+
+# How long a shot pressed now takes to cross the goal line: the pull to its
+# hold, the release, and the flight from `puck_now` at full pace.
+func _shot_time(ctx: RoleContext, puck_now: Vector3) -> float:
+	return _shoot_now_pull_s + ctx.self_shot_lookahead_s \
+			+ puck_now.distance_to(ctx.attacking_goal_pos) \
+					/ maxf(ctx.self_wrister_shot_speed, 0.001)
+
+
+# Whether the carrier, at the pace he has, is at `point` with a shot's time
+# still on the period's clock.
+func _reaches_before_the_horn(ctx: RoleContext, point: Vector3) -> bool:
+	var vel := Vector3(ctx.self_velocity.x, 0.0, ctx.self_velocity.z)
+	var to_point: float = maxf((point - ctx.self_pos).dot(vel), 0.0) \
+			/ maxf(vel.length_squared(), _PLAN_CLOCK_MIN_SPEED_SQ)
+	return to_point + ctx.self_shot_lookahead_s \
+			+ point.distance_to(ctx.attacking_goal_pos) \
+					/ maxf(ctx.self_wrister_shot_speed, 0.001) <= ctx.period_left_s
 
 
 # The rip for a net-front teammate to tip: an alternative aim of the same fire
@@ -1047,6 +1209,8 @@ func _tip_read(ctx: RoleContext, self_pos: Vector3, horizontal_velocity: Vector3
 			_phase_shoot_score = s
 			_shot_sample_share = _field.holds.share[k]
 			shoot_now_hold = hold
+			shoot_now_sits = k == 0 and _field.holds.sits
+			_shoot_now_pull_s = _field.holds.pull_s[k]
 			_shot_sample_is_tip = true
 
 

@@ -168,6 +168,7 @@ func test_lone_mid_tracker_owns_both_halves() -> void:
 			[10, 1, carrier, Vector3(0.0, 0.0, 6.0)],
 			[11, 1, Vector3(man_x, 0.0, 14.0), Vector3(0.0, 0.0, 6.0)],
 		], 10)
+		ctx.assigned_threat_peer = 11
 		var d: RoleDecision = AIRoleTrack.decide(ctx, AIRoleSlots.Slot.NZ_MID)
 		assert_lt(absf(d.target_position.x - man_x), 5.0,
 				("a man at x=%.1f must be picked up by the lone tracker; got %s")
@@ -188,6 +189,7 @@ func test_the_mid_tracker_does_not_leave_the_structure_for_a_man_up_ice() -> voi
 		[10, 1, carrier, Vector3(0.0, 0.0, 7.0)],
 		[11, 1, far_man, Vector3(0.0, 0.0, 8.0)],
 	], 10)
+	ctx.assigned_threat_peer = 11
 	var d: RoleDecision = AIRoleTrack.decide(ctx, AIRoleSlots.Slot.NZ_MID)
 	var our_net := Vector3(0.0, 0.0, OUR_NET_Z)
 	assert_lt(d.target_position.distance_to(our_net), 14.5,
@@ -206,6 +208,7 @@ func test_the_mid_tracker_still_picks_up_a_man_who_has_arrived() -> void:
 		[10, 1, carrier, Vector3(0.0, 0.0, 7.0)],
 		[11, 1, near_man, Vector3(0.0, 0.0, 5.0)],
 	], 10)
+	ctx.assigned_threat_peer = 11
 	var d: RoleDecision = AIRoleTrack.decide(ctx, AIRoleSlots.Slot.NZ_MID)
 	assert_gt(d.target_position.x, 2.0,
 			"a man who has entered the tracker's ice is still picked up; got %s"

@@ -20,8 +20,17 @@ signal puck_hit_boards     # uncarried puck struck rink boards at meaningful spe
 signal puck_hit_goal_body  # uncarried puck struck net panel or skirt (non-pipe goal geometry)
 
 @export var max_speed: float = 38.0
+# How hard the contact whose signal is being emitted was (m/s), good while it
+# is. For the boards, post, net, goalie and a body block it is the puck's speed
+# as it met them: its velocity by then is the rebound's, and a hard hit dies on
+# what it strikes. For a blade on the loose puck it is how far the blade changed
+# the puck's velocity, which is small for a tip and large for a swing.
+var contact_speed: float = 0.0
+# How much of the speed it last met the boards at was square into them (m/s): a
+# rim along them has next to none, however fast the puck. Host only.
+var board_impact_speed: float = 0.0
 @export var reattach_cooldown: float = 0.5
-@export var nudge_cooldown: float = 0.30  # short re-grab denial after a self nudge tap
+@export var nudge_cooldown: float = 0.18  # short re-grab denial after a self nudge tap
 @export var ice_height: float = GameRules.PUCK_COLLISION_HALF_HEIGHT  # disc bottom rests on y=0
 @export var pickup_max_speed: float = 8.0
 # Catch ceiling in the RECEIVER'S frame (puck velocity − skater velocity): 22 ≈
@@ -103,6 +112,21 @@ var deflect_max_turn_deg: float = 25.0
 # lockout.
 @export var bobble_speed_threshold: float = 11.0
 @export var bobble_cooldown: float = 0.12
+# The hit (PuckCollisionRules.hit_velocity). The swung face throws the puck off
+# harder than a held one gives it back, since the hands drive through it: a
+# still puck leaves a full swing (the build's max_blade_speed, 10 m/s) at 13
+# m/s, a touch under the quick pass: no wind-up and no stance buys no more.
+var hit_restitution: float = 0.3
+# Share of a feed's pace across the swing a hit keeps, as a one-timer's does.
+var hit_feed_grip: float = 0.25
+# The hands' swing pace (m/s, over the body's) from which the swing's face
+# starts to play the puck, and at which it is all the swing's. Below the first
+# a blade is only held out; a deliberate swing is well past the second.
+var hit_swing_min_speed: float = 1.5
+var hit_swing_full_speed: float = 4.0
+# The most pace a hit gives (m/s), however hard the feed it met: well short of
+# a wrister's, so the one-timer stays the hard finish off a feed.
+var hit_max_speed: float = 20.0
 # Poke exit speed scales with the blade-contest momentum (see
 # PuckCollisionRules.poke_strip_velocity): a soft poke floors at min, a hard sweep
 # squirts the puck up to max.
@@ -146,6 +170,9 @@ var body_block_cor_scale: float = 0.40
 var body_block_active_cor_scale: float = 0.25
 var body_block_friction: float = 0.50
 @export var body_block_cooldown: float = 0.1
+# How fast a puck carried into a shot-blocker's body leaves it: a trickle, as
+# one pressed into the goalie's gear leaves his (goalie_press_release_speed).
+var block_strip_speed: float = 1.5
 # Vertical clamp: PuckAuthorityRules.advance_loose_puck caps the puck's Y at
 # ice_height + max_height and kills any remaining upward velocity. 3 m clears the
 # side glass (HockeyRink wall_height 1.07 + glass_height 1.52 ≈ 2.6 m), so a hard
@@ -269,6 +296,7 @@ func drain_contact_events() -> void:
 		# also compares == null, so a shared null-or-valid check can't tell an
 		# intentionally payload-less event from a stale one).
 		var obj: Variant = _event_objs_a[i]
+		contact_speed = _event_floats[i]
 		match _event_types[i]:
 			ContactEvent.BOARDS:
 				puck_hit_boards.emit()
@@ -547,48 +575,79 @@ func remove_skater_cooldown(skater: Skater) -> void:
 	_cooldown_timers.erase(skater.get_instance_id())
 
 # ── Physics ───────────────────────────────────────────────────────────────────
+# `before` is the puck's velocity as the blade met it; linear_velocity is
+# already what the blade left it with.
+func _queue_blade_touch(skater: Skater, before: Vector3) -> void:
+	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater, null,
+			(linear_velocity - before).length())
+
+
 func apply_blade_deflect(skater: Skater) -> void:
-	var contact_normal: Vector3 = _tip_face(skater)
+	var before: Vector3 = linear_velocity
+	linear_velocity = deflect_exit(skater, before, is_airborne())
+	var is_bobble: bool = linear_velocity.length() < bobble_speed_threshold
+	_set_cooldown(skater, bobble_cooldown if is_bobble else deflect_cooldown)
+	_queue_blade_touch(skater, before)
 
-	var new_vel: Vector3 = PuckCollisionRules.deflect_velocity(
-			linear_velocity, contact_normal,
+
+# The velocity a puck moving at `vel` leaves `skater`'s blade with on a deflect.
+# Reads the skater and this puck's tuning only, so a client predicts its own
+# blade's deflect with it.
+func deflect_exit(skater: Skater, vel: Vector3, airborne: bool) -> Vector3:
+	return _lofted(PuckCollisionRules.deflect_velocity(
+			vel, _tip_face(skater, vel),
 			deflect_normal_restitution, deflect_normal_restitution_min,
-			deflect_tangential_retain, deflect_speed_ref)
+			deflect_tangential_retain, deflect_speed_ref), skater, airborne)
 
-	# Signed redirect as a fixed VERTICAL LAUNCH SPEED, so the tip's apex is
-	# consistent regardless of the incoming puck's pace — a hard tip no longer
-	# sails over the net. Reuses the shot loft solve (ShotMechanics.loft_y): it
-	# carves the lift out of the redirect's horizontal pace (energy-conserving,
-	# total speed unchanged), the same way a lofted shot trades pace for height.
-	# A dead-square knockdown collapses to ~zero speed (a bobble drop); skip the
-	# lift there — a smothered puck shouldn't pop off the ice.
+# `flat_vel` lifted (or driven down) as the skater's loft level names it
+# (PuckCollisionRules.deflect_loft_speed): a fixed vertical launch speed carved
+# out of the horizontal pace by the shot loft solve (ShotMechanics.loft_y), total
+# speed unchanged. A puck knocked dead stays on the ice.
+func _lofted(flat_vel: Vector3, skater: Skater, airborne: bool) -> Vector3:
 	var loft_vy: float = PuckCollisionRules.deflect_loft_speed(
 			skater.elevation_level,
 			deflect_low_loft_speed, deflect_mid_loft_speed, deflect_high_loft_speed,
-			deflect_down_loft_speed, is_airborne())
-	var horiz_speed: float = new_vel.length()
-	if not is_zero_approx(loft_vy) and horiz_speed > 0.001:
-		# loft_y gives the Y/XZ ratio that yields launch speed |loft_vy| at this
-		# horizontal pace; sign it for an up-tip (+) vs a down-knockdown (−).
-		var y_ratio: float = ShotMechanics.loft_y(horiz_speed, absf(loft_vy)) * signf(loft_vy)
-		var flat_dir: Vector3 = Vector3(new_vel.x, 0.0, new_vel.z).normalized()
-		new_vel = Vector3(flat_dir.x, y_ratio, flat_dir.z).normalized() * horiz_speed
+			deflect_down_loft_speed, airborne)
+	var horiz_speed: float = flat_vel.length()
+	if is_zero_approx(loft_vy) or horiz_speed <= 0.001:
+		return flat_vel
+	var y_ratio: float = ShotMechanics.loft_y(horiz_speed, absf(loft_vy)) * signf(loft_vy)
+	var flat_dir: Vector3 = Vector3(flat_vel.x, 0.0, flat_vel.z).normalized()
+	return Vector3(flat_dir.x, y_ratio, flat_dir.z).normalized() * horiz_speed
 
-	linear_velocity = new_vel
-	var is_bobble: bool = new_vel.length() < bobble_speed_threshold
-	_set_cooldown(skater, bobble_cooldown if is_bobble else deflect_cooldown)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
 
-# The face the puck comes off. A deliberate tip (Q) presents the face that turns
-# it toward the side the blade is held on (PuckCollisionRules.tip_turn); any
-# other touch takes the face square across the shaft.
-func _tip_face(skater: Skater) -> Vector3:
+# A blade swung at the loose puck (Skater.hit_intent): struck off it rather
+# than caught, along the swing.
+func apply_blade_hit(skater: Skater) -> void:
+	var before: Vector3 = linear_velocity
+	linear_velocity = hit_exit(skater, before, is_airborne())
+	_set_cooldown(skater, deflect_cooldown)
+	_queue_blade_touch(skater, before)
+
+
+func hit_exit(skater: Skater, vel: Vector3, airborne: bool) -> Vector3:
+	var closing: Vector3 = vel - skater.swing_velocity
+	closing.y = 0.0
+	return _lofted(PuckCollisionRules.hit_velocity(
+			vel, skater.swing_velocity, skater.velocity,
+			skater.get_blade_face_normal(closing),
+			PuckCollisionRules.deflect_restitution(closing.length(),
+					deflect_normal_restitution, deflect_normal_restitution_min, deflect_speed_ref),
+			deflect_tangential_retain, hit_restitution, hit_feed_grip,
+			hit_swing_min_speed, hit_swing_full_speed, hit_max_speed), skater, airborne)
+
+
+# The face a puck moving at `vel` comes off. A deliberate tip (Q) presents the
+# face that turns it toward the side the blade is held on
+# (PuckCollisionRules.tip_turn); any other touch takes the face square across
+# the shaft.
+func _tip_face(skater: Skater, vel: Vector3) -> Vector3:
 	if not skater.deflect_intent:
-		return skater.get_blade_face_normal(linear_velocity)
-	var turn: float = PuckCollisionRules.tip_turn(linear_velocity,
+		return skater.get_blade_face_normal(vel)
+	var turn: float = PuckCollisionRules.tip_turn(vel,
 			skater.get_blade_contact_global() - skater.global_position,
 			deg_to_rad(deflect_max_turn_deg))
-	return PuckCollisionRules.aimed_face_normal(linear_velocity, turn,
+	return PuckCollisionRules.aimed_face_normal(vel, turn,
 			deflect_normal_restitution, deflect_normal_restitution_min,
 			deflect_tangential_retain, deflect_speed_ref)
 
@@ -600,7 +659,14 @@ func _tip_face(skater: Skater) -> Vector3:
 # again for the full settle_max_s — never a shorter wait than holding the catch
 # would have cost him. Anyone else can.
 func apply_reception_bobble(skater: Skater) -> void:
-	var rel: Vector3 = linear_velocity - skater.velocity
+	var before: Vector3 = linear_velocity
+	linear_velocity = bobble_exit(skater, before)
+	_set_cooldown(skater, settle_max_s)
+	_queue_blade_touch(skater, before)
+
+
+func bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
+	var rel: Vector3 = vel - skater.velocity
 	rel.y = 0.0
 	var face: Vector3 = skater.get_blade_face_normal(rel)
 	var out: Vector3 = PuckCollisionRules.bobble_velocity(rel, face,
@@ -608,21 +674,24 @@ func apply_reception_bobble(skater: Skater) -> void:
 			bobble_tangential_retain, bobble_pace_retain)
 	out.y = PuckCollisionRules.squeeze_lift_speed(-rel.dot(face),
 			bobble_lift_threshold, bobble_lift_gain, bobble_lift_max_speed)
-	linear_velocity = Vector3(skater.velocity.x, 0.0, skater.velocity.z) + out
-	_set_cooldown(skater, settle_max_s)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	return Vector3(skater.velocity.x, 0.0, skater.velocity.z) + out
 
 # A tied blade's touch: the same deflect off the face, laid flat and cut to
 # StickCheckRules.TIE_BOBBLE_RETAIN of its pace, so the puck dies at the tied
 # player's feet. Deterministic — the face decides where, the tie decides how far.
 func apply_tied_bobble(skater: Skater) -> void:
+	var before: Vector3 = linear_velocity
+	linear_velocity = tied_bobble_exit(skater, before)
+	_set_cooldown(skater, bobble_cooldown)
+	_queue_blade_touch(skater, before)
+
+
+func tied_bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
 	var v: Vector3 = PuckCollisionRules.deflect_velocity(
-			linear_velocity, skater.get_blade_face_normal(linear_velocity),
+			vel, skater.get_blade_face_normal(vel),
 			deflect_normal_restitution, deflect_normal_restitution_min,
 			deflect_tangential_retain, deflect_speed_ref)
-	linear_velocity = Vector3(v.x, 0.0, v.z) * StickCheckRules.TIE_BOBBLE_RETAIN
-	_set_cooldown(skater, bobble_cooldown)
-	_queue_contact_event(ContactEvent.LOOSE_TOUCH, skater)
+	return Vector3(v.x, 0.0, v.z) * StickCheckRules.TIE_BOBBLE_RETAIN
 
 # `contact_normal` is the outward horizontal normal at the swept contact —
 # PuckInteractionRules.body_block_contact_normal, taken on the same segment the
@@ -638,16 +707,23 @@ func on_body_block(blocker: Skater, contact_normal: Vector3) -> void:
 		return
 	if carrier != null:
 		return  # only deflect loose/airborne pucks, not carried ones
+	var met_at: float = linear_velocity.length()
+	linear_velocity = body_block_exit(blocker, linear_velocity, contact_normal)
+	_set_cooldown(blocker, body_block_cooldown)
+	_queue_contact_event(ContactEvent.BODY_BLOCK, blocker, null, met_at)
+
+
+# The velocity a puck travelling at `vel` leaves `blocker`'s body with. Pure, so
+# a client's prediction of its own block leaves as the host's does.
+func body_block_exit(blocker: Skater, vel: Vector3, contact_normal: Vector3) -> Vector3:
 	if contact_normal.length() < 0.001:
 		contact_normal = -blocker.global_transform.basis.z
 	contact_normal = Vector3(contact_normal.x, 0.0, contact_normal.z).normalized()
 	var cor_scale: float = body_block_active_cor_scale \
 			if blocker.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
 			else body_block_cor_scale
-	linear_velocity = PuckCollisionRules.body_block_velocity(
-			linear_velocity, contact_normal, cor_scale, body_block_friction)
-	_set_cooldown(blocker, body_block_cooldown)
-	_queue_contact_event(ContactEvent.BODY_BLOCK, blocker)
+	return PuckCollisionRules.body_block_velocity(vel, contact_normal, cor_scale,
+			body_block_friction)
 
 func on_body_check(checker: Skater, victim: Skater, impact_force: float, hit_direction: Vector3) -> void:
 	if not _is_server:
@@ -702,9 +778,17 @@ func _body_check_strip(checker: Skater, hit_direction: Vector3, strip_intensity:
 
 func apply_poke_check(checker_skater: Skater) -> void:
 	var ex_carrier: Skater = carrier  # capture before clear_carrier()
-	var fallback_dir := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
 	clear_carrier()
-	linear_velocity = PuckCollisionRules.poke_strip_velocity(
+	linear_velocity = poke_exit(checker_skater, ex_carrier)
+	_set_cooldown(ex_carrier, reattach_cooldown)
+	_set_cooldown(checker_skater, poke_checker_cooldown)
+	puck_stripped.emit(ex_carrier, checker_skater)
+	puck_released.emit()
+
+# The velocity a puck poked off `ex_carrier` by `checker_skater` leaves with.
+func poke_exit(checker_skater: Skater, ex_carrier: Skater) -> Vector3:
+	var fallback_dir := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	var exit: Vector3 = PuckCollisionRules.poke_strip_velocity(
 			checker_skater.blade_world_velocity,
 			ex_carrier.blade_world_velocity,
 			ex_carrier.global_position,
@@ -715,14 +799,48 @@ func apply_poke_check(checker_skater: Skater) -> void:
 			fallback_dir)
 	# The checker's PRE-sweep blade: a poke is detected on the swept segment, so
 	# the live blade may already be past the puck, flipping the squeeze line.
-	linear_velocity.y = _pinch_lift(checker_skater.blade_world_velocity,
+	exit.y = _pinch_lift(checker_skater.blade_world_velocity,
 			ex_carrier.blade_world_velocity,
 			checker_skater.get_prev_blade_contact_global(),
 			ex_carrier.get_blade_contact_global())
+	return exit
+
+
+# A puck carried into a shot-blocker's body (PuckController._check_interactions)
+# is squeezed off the stick and left beside him, leaving along `contact_normal`,
+# the outward horizontal normal of the contact. His cooldown lasts until it has
+# slid clear of his body, which would otherwise block it on its way out.
+func apply_block_strip(blocker: Skater, contact_normal: Vector3) -> void:
+	var ex_carrier: Skater = carrier
+	clear_carrier()
+	linear_velocity = Vector3(contact_normal.x, 0.0, contact_normal.z).normalized() \
+			* block_strip_speed
+	var from_axis: Vector3 = global_position - blocker.global_position
+	var depth: float = blocker.get_body_block_radius() + GameRules.PUCK_COLLISION_RADIUS \
+			- Vector2(from_axis.x, from_axis.z).length()
 	_set_cooldown(ex_carrier, reattach_cooldown)
-	_set_cooldown(checker_skater, poke_checker_cooldown)
-	puck_stripped.emit(ex_carrier, checker_skater)
+	_set_cooldown(blocker, body_block_cooldown + maxf(depth, 0.0) / block_strip_speed)
+	puck_stripped.emit(ex_carrier, blocker)
 	puck_released.emit()
+
+
+# A carrier crashed into the boards hard enough to lose it
+# (SkaterController._on_boards_slammed): the puck carries on the way he was
+# going, `travel`, as a check's strip carries it along the hit, `intensity` 0..1
+# from a trickle to jarred dead. Nobody took it, so nobody is credited.
+func on_board_slam(skater: Skater, travel: Vector3, intensity: float) -> void:
+	if not _is_server or carrier == null or carrier != skater or pickup_locked:
+		return
+	var heading := Vector3(travel.x, 0.0, travel.z)
+	if heading.length_squared() < 1e-6:
+		return
+	clear_carrier()
+	linear_velocity = PuckCollisionRules.body_check_strip_velocity(heading.normalized(),
+			body_check_puck_speed, body_check_loose_speed, intensity)
+	_set_cooldown(skater, reattach_cooldown)
+	puck_stripped.emit(skater, null)
+	puck_released.emit()
+
 
 # A goalie's poke check (KeeperController): his blade at `blade_pos`, moving at
 # `blade_vel`, knocks the puck off its carrier as a skater's poke does. No skater
@@ -751,7 +869,14 @@ func apply_goalie_poke_check(blade_pos: Vector3, blade_vel: Vector3) -> void:
 # along the ice at `velocity`, a touch of his gear as any contact with it is.
 func apply_goalie_clear(goalie: Goalie, velocity: Vector3) -> void:
 	linear_velocity = Vector3(velocity.x, 0.0, velocity.z)
-	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie)
+	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie, null, linear_velocity.length())
+
+# A goalie's stick stopping the puck dead behind his net (KeeperController), a
+# touch of his gear at the pace it came in with.
+func apply_goalie_stop(goalie: Goalie) -> void:
+	var incoming: float = linear_velocity.length()
+	linear_velocity = Vector3.ZERO
+	_queue_contact_event(ContactEvent.GOALIE_TOUCH, goalie, null, incoming)
 
 # Stick-lift strip: unlike a poke (which squirts the puck off the blade contact),
 # a lifted stick just leaves the puck where it was being carried — so it keeps
@@ -1076,18 +1201,10 @@ func _drive_analytic(dt: float) -> void:
 			if _save_result.caught and emit_caught == null:
 				emit_caught = _goalie_contact.goalie as Goalie
 			touched_goalie = true
-	# Board feedback: a real carom is the raw (un-reflected) full-tick position crossing the
-	# boundary with into-board pace — a puck sliding parallel doesn't fire. Latched like the
-	# other contacts (a rim-around can re-cross the raw boundary every tick of the curve —
-	# one carom must read as one thud, not a per-tick burst).
-	# Inset by the disc's radius, matching where the carom actually resolves
-	# (AITrajectory._step's board_margin): contact is the puck's EDGE meeting the
-	# board, so a centre-based test would report the thud a radius late — and for a
-	# glancing rim, sometimes not at all.
-	var raw := Vector2(prev.x + incoming.x * dt, prev.z + incoming.z * dt)
-	var touched_boards: bool = raw.distance_to(
-			GameRules.clamp_to_rink_inner(raw, GameRules.PUCK_COLLISION_RADIUS)) > 0.001 \
-			and incoming_speed >= 1.0
+	# Latched like the other contacts: a rim-around strikes the boards on every
+	# tick of the curve, and one carom must read as one thud.
+	var into_boards: float = PuckBoardContactRules.into_boards_speed(prev, incoming, dt)
+	var touched_boards: bool = into_boards != PuckBoardContactRules.NO_CONTACT
 
 	# 4) Commit. The puck can never sit below the ice — pins the grounded
 	# `position.y = ice_height`, and catches a goalie eject / save whose normal drove the
@@ -1105,15 +1222,16 @@ func _drive_analytic(dt: float) -> void:
 	# Order matters — the goalie touch is queued before the catch, because the
 	# controller relies on that sequence to transition the catching goalie first.
 	if touched_boards and not _contact_latch_boards:
-		_queue_contact_event(ContactEvent.BOARDS)
+		board_impact_speed = into_boards
+		_queue_contact_event(ContactEvent.BOARDS, null, null, incoming_speed)
 	if touched_post and not _contact_latch_post:
-		_queue_contact_event(ContactEvent.POST)
+		_queue_contact_event(ContactEvent.POST, null, null, incoming_speed)
 	if touched_net and not _contact_latch_net:
-		_queue_contact_event(ContactEvent.NET)
+		_queue_contact_event(ContactEvent.NET, null, null, incoming_speed)
 	if emit_goalie != null:
-		_queue_contact_event(ContactEvent.GOALIE_TOUCH, emit_goalie)
+		_queue_contact_event(ContactEvent.GOALIE_TOUCH, emit_goalie, null, incoming_speed)
 	if emit_caught != null:
-		_queue_contact_event(ContactEvent.GOALIE_CATCH, emit_caught)
+		_queue_contact_event(ContactEvent.GOALIE_CATCH, emit_caught, null, incoming_speed)
 	_contact_latch_boards = touched_boards
 	_contact_latch_post = touched_post
 	_contact_latch_net = touched_net

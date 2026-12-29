@@ -46,6 +46,9 @@ enum Slot {
 	POINT_WEAK,     # D: weak-side point, holds the line shaded central.
 	# FORECHECK: the 1-2-2 (F1_PRESSURE and F2_NET shared with 3v3).
 	F3_WALL,        # F: support on the near wall — kills the half-wall outlet.
+	# The 2-1-2's two (AITeamTactics.Forecheck), in place of F2_NET and F3_WALL.
+	F2_DEEP,      # F: down low with F1, on the far side's outlet.
+	F3_SLOT,      # F: alone up the middle, behind the two.
 	DP_STRONG,      # D: offensive blue line, strong side, inside the dots.
 	DP_WEAK,        # D: offensive blue line, weak side.
 	# DZONE: hybrid zone with soft-lock (see zone_coverage.gd).
@@ -73,6 +76,14 @@ enum Slot {
 	BACK_STRONG,  # our line's strong side: stands the carrier up at it.
 	BACK_MID,     # our line's middle: the mid-lane drive and the pass across.
 	BACK_WEAK,    # F (5v5): our line's weak lane.
+	# The 1-2-2's and 1-3-1's layer (AINeutralZoneShape), its outside men.
+	NZ_WALL_L,    # F: the -x side of the layer.
+	NZ_WALL_R,    # F: the +x side.
+	# OZONE a man up: the 1-3-1 (AIPowerPlayShape), NET_FRONT its low one.
+	PP_POINT,     # D: the top of it, the middle of their line.
+	PP_FLANK_L,   # the -x half wall, at the top of the circle.
+	PP_FLANK_R,   # the +x half wall.
+	PP_BUMPER,    # F: the middle of the three, between the hash marks.
 }
 
 # The fixed facts the agent reads per slot, as [debug label, REACTIVE, PRESSURER]:
@@ -101,6 +112,8 @@ const _SLOT_INFO: Dictionary = {
 	Slot.POINT_STRONG: ["PointS", false, false],
 	Slot.POINT_WEAK: ["PointW", false, false],
 	Slot.F3_WALL: ["F3Wall", false, false],
+	Slot.F2_DEEP: ["F2Deep", false, false],
+	Slot.F3_SLOT: ["F3Slot", false, false],
 	Slot.DP_STRONG: ["DPointS", false, false],
 	Slot.DP_WEAK: ["DPointW", false, false],
 	Slot.ZONE_D_STRONG: ["ZDS", false, false],
@@ -122,6 +135,12 @@ const _SLOT_INFO: Dictionary = {
 	Slot.BACK_STRONG: ["BackS", true, true],
 	Slot.BACK_MID: ["BackM", true, false],
 	Slot.BACK_WEAK: ["BackW", true, false],
+	Slot.NZ_WALL_L: ["NzWallL", true, false],
+	Slot.NZ_WALL_R: ["NzWallR", true, false],
+	Slot.PP_POINT: ["PpPoint", false, false],
+	Slot.PP_FLANK_L: ["PpFlankL", false, false],
+	Slot.PP_FLANK_R: ["PpFlankR", false, false],
+	Slot.PP_BUMPER: ["PpBumper", false, false],
 }
 
 
@@ -139,6 +158,13 @@ static func is_reactive(slot: int) -> bool:
 static func pressures_puck(slot: int) -> bool:
 	var info: Array = _SLOT_INFO.get(slot, ["-", false, false])
 	return info[2]
+
+
+# Slots whose role camps a station for the one-timer off a feed
+# (RoleDecision.is_one_timer_ready).
+static func camps_a_one_timer(slot: int) -> bool:
+	return slot == Slot.FINISHER or slot == Slot.NET_FRONT or slot == Slot.PP_BUMPER \
+			or slot == Slot.PP_FLANK_L or slot == Slot.PP_FLANK_R
 
 
 # Hysteresis for the soonest-to-arrive elections: a peer that didn't hold the
@@ -184,7 +210,7 @@ static func back_post(own_goal_z: float, puck_pos: Vector3, x: float) -> Vector3
 #                  wall at our blue line;  BREAKOUT_WEAK = the rest
 #   TRANS_DEFENSE  BACK_STRONG = soonest to the strong post of our line;
 #                  BACK_MID = soonest to its middle of the rest;  NZ_F1 = the rest
-#   FORECHECK      F3_HIGH = soonest to their blue line;  F1_PRESSURE = soonest
+#   FORECHECK      F3_HIGH = first back to their blue line;  F1_PRESSURE = soonest
 #                  to the puck of the rest;  F2_NET = the rest
 #   NEUTRAL        CHASE = soonest to puck;  FLANK_L / FLANK_R = X-axis split
 #
@@ -213,10 +239,12 @@ static func assign(
 
 	var fixed_peers: Dictionary = {}
 
-	# Fixed CARRIER for OZONE / TRANS_OFFENSE / BREAKOUT.
+	# Fixed CARRIER for OZONE / TRANS_OFFENSE / BREAKOUT, and for NEUTRAL while a
+	# draw is live (AIDrawRead), where he is the chaser.
 	if state == AIPossessionState.State.OZONE \
 			or state == AIPossessionState.State.TRANS_OFFENSE \
-			or state == AIPossessionState.State.BREAKOUT:
+			or state == AIPossessionState.State.BREAKOUT \
+			or state == AIPossessionState.State.NEUTRAL:
 		var carrier_pid: int = snapshot.puck_state.carrier_peer_id if snapshot.puck_state else -1
 		if carrier_pid != -1 and team_id_by_peer.get(carrier_pid, -1) == team_id:
 			result[carrier_pid] = Slot.CARRIER
@@ -286,10 +314,13 @@ static func assign(
 		AIPossessionState.State.FORECHECK:
 			# Conservative 1-1-1. F3, the high safety, elects first so the
 			# safety is always filled even when the geometry is awkward.
-			var opp_blue := Vector3(0.0, 0.0, -signf(own_goal_z) * GameRules.BLUE_LINE_Z)
-			_assign_pair_then_remainder(
+			var safety: int = _pick_safety(snapshot, teammates, prev_assignments,
+					signf(own_goal_z), caps_by_peer)
+			if safety != -1:
+				result[safety] = Slot.F3_HIGH
+				fixed_peers[safety] = true
+			_assign_one_then_remainder(
 					snapshot, teammates, fixed_peers, prev_assignments, result,
-					Slot.F3_HIGH, opp_blue,
 					Slot.F1_PRESSURE, puck_pos,
 					Slot.F2_NET, caps_by_peer)
 
@@ -396,6 +427,43 @@ static func lane_owner(snapshot: WorldSnapshot, own_goal_z: float, peers: Array,
 	return best_pid
 
 
+# Whether `lead` (where a carrier at `carrier_pos` is going) runs between two of
+# `peers` goal-side of him: he has picked neither one's side. Outside them all
+# he is in a lane, and is the D's on that side (lane_owner).
+static func lead_splits(snapshot: WorldSnapshot, own_goal_z: float, peers: Array,
+		carrier_pos: Vector3, lead: Vector3) -> bool:
+	var own_dir: float = signf(own_goal_z)
+	var left: bool = false
+	var right: bool = false
+	for pid: int in peers:
+		var s: SkaterNetworkState = snapshot.skater_states.get(pid)
+		if s == null or own_dir * s.position.z <= own_dir * carrier_pos.z:
+			continue
+		if s.position.x < lead.x:
+			left = true
+		else:
+			right = true
+	return left and right
+
+
+# Of the back-line D `peers`, the one who owns their carrier, going to `lead`:
+# the cut-off's pick only while he comes at pace with his lead between two of
+# them, else his lane's D. The higher D of a pair is farthest out on any line,
+# so the cut-off sends him across to a man in his partner's lane.
+static func back_line_owner(snapshot: WorldSnapshot, team_id: int, own_goal_z: float,
+		team_id_by_peer: Dictionary, peers: Array, caps_by_peer: Dictionary,
+		prev_owner: int, lead: Vector3) -> int:
+	var carrier_pos: Vector3 = snapshot.skater_states[
+			snapshot.puck_state.carrier_peer_id].position
+	var owner: int = -1
+	if lead_splits(snapshot, own_goal_z, peers, carrier_pos, lead):
+		owner = carrier_owner(snapshot, team_id, own_goal_z, team_id_by_peer, peers,
+				caps_by_peer, prev_owner)
+	if owner == -1:
+		owner = lane_owner(snapshot, own_goal_z, peers, carrier_pos, lead, prev_owner)
+	return owner
+
+
 # Last tick's holder of `slot`'s continuity class (_hysteresis_class), or -1.
 static func prev_holder(prev_assignments: Dictionary, slot: int) -> int:
 	var cls: int = _hysteresis_class(slot)
@@ -445,6 +513,32 @@ static func _pick_soonest_with_hysteresis(
 			t += HYSTERESIS_PENALTY_S
 		if t < best_score or (t == best_score and (best_pid == -1 or pid < best_pid)):
 			best_score = t
+			best_pid = pid
+	return best_pid
+
+
+# F3_HIGH's man: the soonest to their blue line, where a body already on our
+# side of it was there as long ago as he takes to skate the ice past it. The
+# last man skating home would otherwise lose the job to the beaten forechecker
+# coming up to the line behind him, and stop with nobody else back.
+static func _pick_safety(snapshot: WorldSnapshot, teammates: Array,
+		prev_assignments: Dictionary, home_dir: float, caps_by_peer: Dictionary) -> int:
+	var line := Vector3(0.0, 0.0, -home_dir * GameRules.BLUE_LINE_Z)
+	var best_pid: int = -1
+	var best_t: float = INF
+	for pid: int in teammates:
+		var s: SkaterNetworkState = snapshot.skater_states[pid]
+		var caps: AISkaterCaps = caps_by_peer.get(pid)
+		var speed: float = caps.max_speed if caps != null \
+				else AIArrival.SKATER_REF_SPEED_M_S
+		var past_m: float = home_dir * (s.position.z - line.z)
+		var t: float = -past_m / speed if past_m > 0.0 \
+				else AIArrival.time_to_arrive(s.position, line, s.velocity, speed)
+		if _hysteresis_class(prev_assignments.get(pid, Slot.NONE)) \
+				!= _hysteresis_class(Slot.F3_HIGH):
+			t += HYSTERESIS_PENALTY_S
+		if t < best_t or (t == best_t and pid < best_pid):
+			best_t = t
 			best_pid = pid
 	return best_pid
 
@@ -507,7 +601,7 @@ static func _hysteresis_class(slot: int) -> int:
 # Assigns slot1 to soonest-to-target1 peer, slot2 to soonest-to-target2
 # peer, then dumps any remainder into slot_remainder. Used by TRANS_DEFENSE
 # (both targets posts on our line, `line_dir` its goal's z-sign, each with its
-# deadline) and FORECHECK.
+# deadline).
 static func _assign_pair_then_remainder(
 		snapshot: WorldSnapshot,
 		teammates: Array,
@@ -575,7 +669,7 @@ static func _assign_chase_and_flanks(
 		result: Dictionary,
 		puck_pos: Vector3,
 		caps_by_peer: Dictionary) -> void:
-	var chase_pid: int = _pick_soonest_with_hysteresis(
+	var chase_pid: int = -1 if not fixed_peers.is_empty() else _pick_soonest_with_hysteresis(
 			snapshot, teammates, fixed_peers, prev_assignments,
 			puck_pos, Slot.CHASE, caps_by_peer)
 	if chase_pid != -1:

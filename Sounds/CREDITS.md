@@ -1,5 +1,10 @@
 # Sound Credits
 
+Every sound not listed here was recorded for Mitts by its developer and needs no
+credit. The Creative Commons Attribution entries below are repeated in
+`LICENSES.txt`, which is the notice that ships with the game: a new one goes in
+both.
+
 ## UI Sounds
 
 **ui_hover.wav**

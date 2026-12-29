@@ -69,7 +69,7 @@ func _ready() -> void:
 	# Placed off-rink initially; _begin_attempt moves it to the scenario spot.
 	_puppet_record = GameManager.spawn_tutorial_bot(Vector3(0.0, 1.0, 0.0), 0, 0)
 
-	mount_hud(PassingDrillHUD.new())
+	mount_hud(DrillRegistry.PASSING_ID)
 	_hud.skip_pressed.connect(_on_skip)
 	_hud.enable_skip()
 
@@ -115,7 +115,7 @@ func _begin_attempt() -> void:
 	stage_puck_for_player()
 
 	show_attempt_progress()
-	(_hud as PassingDrillHUD).set_scenario(_scenario.title)
+	_hud.show_called(tr(_scenario.name_key))
 
 
 func _resolve_attempt(made: bool) -> void:
@@ -129,6 +129,10 @@ func _resolve_attempt(made: bool) -> void:
 		SoundManager.play_ui(SoundManager.Sound.UI_CLICK)
 	else:
 		SoundManager.play_crowd(SoundManager.Sound.FACEOFF_WHISTLE)
+
+
+func skip_action() -> Callable:
+	return _on_skip
 
 
 func _on_drill_complete() -> void:

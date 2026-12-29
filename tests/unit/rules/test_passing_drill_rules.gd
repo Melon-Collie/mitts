@@ -15,9 +15,9 @@ func test_all_spots_stay_inside_the_rink() -> void:
 	for s: PassingDrillRules.PassScenario in PassingDrillRules.scenarios():
 		for spot: Vector2 in [s.passer, s.receiver, s.receiver_target]:
 			assert_lt(absf(spot.x), GameRules.INNER_HALF_WIDTH,
-					"%s spot x=%.1f is outside the boards" % [s.title, spot.x])
+					"%s spot x=%.1f is outside the boards" % [s.name_key, spot.x])
 			assert_lt(absf(spot.y), GameRules.INNER_HALF_LENGTH,
-					"%s spot z=%.1f is outside the boards" % [s.title, spot.y])
+					"%s spot z=%.1f is outside the boards" % [s.name_key, spot.y])
 
 
 func test_every_lane_is_a_real_pass() -> void:
@@ -26,9 +26,9 @@ func test_every_lane_is_a_real_pass() -> void:
 	# of the receiver so the lane runs toward the attacked -Z net.
 	for s: PassingDrillRules.PassScenario in PassingDrillRules.scenarios():
 		var gap: float = s.passer.distance_to(s.receiver)
-		assert_gt(gap, 4.0, "%s is too short to be a pass (%.1f m)" % [s.title, gap])
+		assert_gt(gap, 4.0, "%s is too short to be a pass (%.1f m)" % [s.name_key, gap])
 		assert_gt(s.passer.y, s.receiver.y,
-				"%s passer should sit up-ice of the receiver" % s.title)
+				"%s passer should sit up-ice of the receiver" % s.name_key)
 
 
 func test_pool_spans_the_advertised_variety() -> void:
@@ -54,7 +54,7 @@ func test_moving_receiver_flag_matches_the_route() -> void:
 	for s: PassingDrillRules.PassScenario in PassingDrillRules.scenarios():
 		var same: bool = s.receiver.is_equal_approx(s.receiver_target)
 		assert_eq(s.receiver_moves(), not same,
-				"%s receiver_moves() disagrees with its route" % s.title)
+				"%s receiver_moves() disagrees with its route" % s.name_key)
 
 
 func test_pick_next_first_pick_stays_in_range() -> void:

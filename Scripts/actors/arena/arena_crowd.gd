@@ -22,7 +22,7 @@ const _AWAY_SECTION_FILL: float = 0.7
 
 # Shared by both crowd MultiMeshes and — static — across arena instances:
 # the cached body/head meshes embed this material, so it must be the same
-# object for every bowl the process ever builds, or excitement writes from a
+# object for every bowl the process ever builds, or its writes from a
 # fresh arena would land on a dead material.
 static var _crowd_material: ShaderMaterial = null
 
@@ -37,6 +37,14 @@ const _NEUTRAL_BODY_PALETTE: Array[Color] = [
 	Color(0.62, 0.30, 0.20),  # rust
 ]
 
+# One spectator as painted: their colors, and whether they came with the
+# visitors.
+class Fan:
+	var body: Color
+	var head: Color
+	var visiting: bool = false
+
+
 var _spec: ArenaBowlSpec
 var _path: ArenaBowlPath
 var _rake: ArenaBowlRake
@@ -44,12 +52,28 @@ var _rake: ArenaBowlRake
 # with is_instance_valid during the free→re-add window.
 var _flashbulbs: CrowdFlashbulbs = null
 var _instances: Array[MultiMeshInstance3D] = []
+var _clock_rate: float = 1.0
 
 
 func _init(spec: ArenaBowlSpec, path: ArenaBowlPath, rake: ArenaBowlRake) -> void:
 	_spec = spec
 	_path = path
 	_rake = rake
+	_write_wall()
+
+
+# Where the rink's wall stands, for crowd.gdshader: the front row reaches for
+# the glass and no further.
+func _write_wall() -> void:
+	var mat: ShaderMaterial = shared_material()
+	mat.set_shader_parameter("wall_half", Vector2(
+			_spec.rink_width * 0.5 + ArenaBowlSpec.GLASS_OUTER,
+			_spec.rink_length * 0.5 + ArenaBowlSpec.GLASS_OUTER))
+	mat.set_shader_parameter("wall_corner_radius",
+			_spec.corner_radius + ArenaBowlSpec.GLASS_OUTER)
+	mat.set_shader_parameter("wall_board_top_y", ArenaBowlSpec.BOARD_TOP_Y)
+	mat.set_shader_parameter("wall_board_out",
+			ArenaBowlSpec.BOARD_OUTER - ArenaBowlSpec.GLASS_OUTER)
 
 
 # Drop the process-lifetime crowd material. It holds a GPU RID that survives
@@ -62,23 +86,65 @@ static func release_shared_material() -> void:
 
 # Shared material — crowd.gdshader reads the per-instance MultiMesh color for
 # albedo (its alpha flags a bare head), shades it by height on the figure, and
-# animates sway, hop and raised arms from INSTANCE_CUSTOM + the excitement
-# uniform. One material across every crowd MultiMesh and across rebuilds, so
-# excitement state persists and a single uniform write drives the whole bowl.
+# animates sway, hop and the arms from INSTANCE_CUSTOM + the
+# feeling uniforms. One material across every crowd MultiMesh and across rebuilds, so
+# a feeling persists and a single uniform write drives the whole bowl.
 # Cull disabled like the terrace material: the figures are open where they sit
 # on the seat, and a camera below an upper-deck row sees up into them.
 static func shared_material() -> ShaderMaterial:
 	if _crowd_material == null:
 		_crowd_material = ArenaFigureMesh.new_material()
+		_crowd_material.set_shader_parameter("house_light", ArenaBowlSpec.HOUSE_LIGHT)
+		_crowd_material.set_shader_parameter("house_saturation", ArenaBowlSpec.HOUSE_SATURATION)
 	return _crowd_material
 
 
-# How hard the bowl is reacting, 0..1. Written by the owner's excitement cue —
-# this is the sink, not the clock.
-func set_excitement(v: float) -> void:
-	shared_material().set_shader_parameter("excitement", v)
+# How a side's fans take `reaction` at `level` (0..1), as crowd.gdshader's
+# feeling reads it.
+static func feeling(reaction: CrowdReactionRules.Reaction, level: float) -> Vector4:
+	match reaction:
+		CrowdReactionRules.Reaction.CHEER, CrowdReactionRules.Reaction.ROAR:
+			return Vector4(level, 0.0, 0.0, 0.0)
+		CrowdReactionRules.Reaction.GROAN:
+			return Vector4(-level, 0.0, 0.0, 0.0)
+		CrowdReactionRules.Reaction.APPLAUSE:
+			return Vector4(0.0, level, 0.0, 0.0)
+		CrowdReactionRules.Reaction.BOO:
+			return Vector4(0.0, 0.0, level, 0.0)
+		CrowdReactionRules.Reaction.OOH:
+			return Vector4(0.0, 0.0, 0.0, level)
+	return Vector4.ZERO
+
+
+# What `team_id`'s fans feel. Written by the owner's reactions — this is the
+# sink, not the clock. The flashbulbs are the building's, so they pop for its
+# own team.
+func set_feeling(team_id: int, felt: Vector4) -> void:
+	var home: bool = CrowdReactionRules.is_home(team_id)
+	shared_material().set_shader_parameter("home_feeling" if home else "visitor_feeling", felt)
+	if home and _flashbulbs != null and is_instance_valid(_flashbulbs):
+		_flashbulbs.set_excitement(maxf(felt.x, 0.0))
+
+
+# The time the sway, the hop and the pounding are at (s); the owner's clock.
+func set_clock(t: float) -> void:
+	shared_material().set_shader_parameter("clock", t)
+
+
+# The rate the flashbulbs pop and fade at against the frame's time.
+func set_clock_rate(rate: float) -> void:
+	_clock_rate = rate
 	if _flashbulbs != null and is_instance_valid(_flashbulbs):
-		_flashbulbs.set_excitement(v)
+		_flashbulbs.set_clock_rate(rate)
+
+
+# The fans behind the glass at `at` (world space) jump up, `amount` 0..1, and
+# those right at it lean back from it, `startle` 0..1.
+func set_bang(at: Vector3, amount: float, startle: float) -> void:
+	var mat: ShaderMaterial = shared_material()
+	mat.set_shader_parameter("bang_pos", at)
+	mat.set_shader_parameter("bang", amount)
+	mat.set_shader_parameter("bang_startle", startle)
 
 
 # Something on the ice the bowl turns to watch (world space), and how far it
@@ -96,7 +162,8 @@ func set_look(at: Vector3, weight: float) -> void:
 # is a pair because bodies tint with the team-mix color while heads tint from
 # the skin/hat palette. A section is split again by detail: the first
 # `crowd_detail_rows` of the lower bowl get the full figure, everyone further
-# out the far one. Colors stay default until the first `paint` pass.
+# out the far one. Colors and custom data stay default until the first `paint`
+# pass, which knows whose fan each one is.
 func fill_layout(layout: Dictionary) -> void:
 	var transforms: Array[Transform3D] = []
 	var anim_data: Array[Color] = []
@@ -128,6 +195,7 @@ func fill_layout(layout: Dictionary) -> void:
 	var body_mms: Array[MultiMesh] = []
 	var head_mms: Array[MultiMesh] = []
 	var away_flags: Array[PackedByteArray] = []
+	var rolls: Array[PackedColorArray] = []
 	for slice: PackedInt32Array in ArenaBowlPath.sector_bins(transforms):
 		for tier: int in 2:
 			var idxs := PackedInt32Array()
@@ -140,14 +208,15 @@ func fill_layout(layout: Dictionary) -> void:
 			var head_mm: MultiMesh = _make_multimesh(meshes[tier * 2 + 1], idxs.size())
 			var slice_away: PackedByteArray = PackedByteArray()
 			slice_away.resize(idxs.size())
+			var slice_rolls := PackedColorArray()
+			slice_rolls.resize(idxs.size())
 			var seed_aabb: AABB = AABB(transforms[idxs[0]].origin, Vector3.ZERO)
 			for n_i: int in idxs.size():
 				var src: int = idxs[n_i]
 				body_mm.set_instance_transform(n_i, transforms[src])
-				body_mm.set_instance_custom_data(n_i, anim_data[src])
 				head_mm.set_instance_transform(n_i, transforms[src])
-				head_mm.set_instance_custom_data(n_i, anim_data[src])
 				slice_away[n_i] = away_block[src]
+				slice_rolls[n_i] = anim_data[src]
 				seed_aabb = seed_aabb.expand(transforms[src].origin)
 			# Godot's auto-AABB for MultiMesh is unreliable when transforms are
 			# pushed via set_instance_transform individually (vs. a single
@@ -160,9 +229,11 @@ func fill_layout(layout: Dictionary) -> void:
 			body_mms.append(body_mm)
 			head_mms.append(head_mm)
 			away_flags.append(slice_away)
+			rolls.append(slice_rolls)
 	layout["body_mms"] = body_mms
 	layout["head_mms"] = head_mms
 	layout["away_flags"] = away_flags
+	layout["rolls"] = rolls
 
 
 func _flag_detail(far: PackedByteArray, count: int, is_far: bool) -> void:
@@ -214,7 +285,9 @@ func _append_row(transforms: Array[Transform3D], anim_data: Array[Color],
 			_path.sample_offset_path(spectator_off), _spec.spectator_spacing)
 	for i: int in resampled.size():
 		var p: Vector2 = resampled[i]
-		if bench_row >= 0 and ArenaRinksideLayout.in_bench_zone(bench_row, p):
+		if bench_row >= 0 and (ArenaRinksideLayout.in_bench_zone(bench_row, p)
+				or ArenaRinksideLayout.in_resurfacer_bay(bench_row, p,
+						ArenaRinksideLayout.RESURFACER_BAY_SEAT_MARGIN)):
 			continue
 		# Vacancy roll first (before any jitter rolls) so the occupied seats'
 		# jitter stream is stable relative to the seat sequence.
@@ -254,23 +327,31 @@ func _append_row(transforms: Array[Transform3D], anim_data: Array[Color],
 # consumed across the sections in their fixed build order, so the fan-mix
 # assignment is deterministic and identical across repaints of the same
 # layout. Seats flagged into the visiting-fan block roll the away-heavy mix.
+# The side a fan takes goes into their custom data beside the animation roll.
 func paint(layout: Dictionary) -> void:
 	var body_mms: Array[MultiMesh] = layout.body_mms
 	var head_mms: Array[MultiMesh] = layout.head_mms
 	var away_flags: Array[PackedByteArray] = layout.away_flags
+	var rolls: Array[PackedColorArray] = layout.rolls
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = _SEED
+	var fan := Fan.new()
 	for k: int in body_mms.size():
 		var body_mm: MultiMesh = body_mms[k]
 		var head_mm: MultiMesh = head_mms[k]
 		var slice_away: PackedByteArray = away_flags[k]
 		for i: int in body_mm.instance_count:
-			var picked: Array[Color] = pick_colors(rng, slice_away[i] != 0)
-			body_mm.set_instance_color(i, picked[0])
-			head_mm.set_instance_color(i, picked[1])
+			roll_fan(rng, fan, slice_away[i] != 0)
+			var custom: Color = rolls[k][i]
+			custom.a = 1.0 if fan.visiting else 0.0
+			body_mm.set_instance_custom_data(i, custom)
+			head_mm.set_instance_custom_data(i, custom)
+			body_mm.set_instance_color(i, fan.body)
+			head_mm.set_instance_color(i, fan.head)
 
 
-# Roll a body + head color pair for one spectator. Returns [body, head].
+# Roll one spectator's colors and side into `fan`. Plain clothes are a local's:
+# they side with the home team, in the visiting block too.
 # Body roll: home_fan_ratio of home colors, away_fan_ratio of away colors,
 # rest neutral civilian shirts. Real arenas skew heavily toward home, with
 # the traveling support concentrated in one visiting block (in_away_block —
@@ -278,12 +359,12 @@ func paint(layout: Dictionary) -> void:
 # Within each team slice, secondary_color_ratio swap to the secondary tint.
 # Head roll: skin/hat palette by default, with a small team_cap_ratio chance
 # of a team-colored hat for committed fans.
-func pick_colors(rng: RandomNumberGenerator,
-		in_away_block: bool = false) -> Array[Color]:
+func roll_fan(rng: RandomNumberGenerator, fan: Fan, in_away_block: bool = false) -> void:
 	var roll: float = rng.randf()
 	var home_cut: float = 0.0 if in_away_block else _spec.home_fan_ratio
 	var away_cut: float = _AWAY_SECTION_FILL if in_away_block else _spec.away_fan_ratio
 	var body: Color
+	fan.visiting = false
 	var team_loyalty: Color = Color(0, 0, 0, 0)  # alpha=0 sentinel = neutral
 	if roll < home_cut:
 		var base: Color = _spec.home_color_secondary \
@@ -295,6 +376,7 @@ func pick_colors(rng: RandomNumberGenerator,
 				if rng.randf() < _spec.secondary_color_ratio else _spec.away_color
 		body = _shade(base, rng)
 		team_loyalty = _spec.away_color
+		fan.visiting = true
 	else:
 		body = _NEUTRAL_BODY_PALETTE[rng.randi() % _NEUTRAL_BODY_PALETTE.size()]
 	var head: Color
@@ -302,7 +384,8 @@ func pick_colors(rng: RandomNumberGenerator,
 		head = _shade(team_loyalty, rng)
 	else:
 		head = ArenaFigureMesh.roll_head(rng)
-	return [body, head]
+	fan.body = body
+	fan.head = head
 
 
 func _shade(base: Color, rng: RandomNumberGenerator) -> Color:
@@ -337,6 +420,7 @@ func attach(root: Node3D, layout: Dictionary) -> void:
 	_flashbulbs = CrowdFlashbulbs.new()
 	_flashbulbs.name = "CrowdFlashbulbs"
 	_flashbulbs.set_sources(head_mms)
+	_flashbulbs.set_clock_rate(_clock_rate)
 	root.add_child(_flashbulbs)
 
 

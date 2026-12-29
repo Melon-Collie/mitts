@@ -31,7 +31,11 @@ through the value seam (`AIShotValue` / `score_shoot_value`). Shots and passes
 both release from a listed spot (`AIShotHolds`), each paying its pull's time
 before the release and the odds the puck is still on the blade then; a pass
 the puck already carries where it sits is priced from there, unpulled, since
-that is where the press (`_load_ready`) fires it. Leaving one leg on
+that is where the press (`_load_ready`) fires it, and a shot's first hold is
+the puck where the carry left it, which the press fires at once, where a pulled
+hold's press waits for the puck to be on it (`_at_shot_hold`). A release priced
+at one spot and fired from another is kept, by the model's own read, less
+surely than it was priced. Leaving one leg on
 a different model makes that leg win or lose on scale alone, and a hold priced in
 the wrong model is a permanent veto on the other two. The committed shot is the
 seam's own pick (aim and loft), so what is priced is what is fired.
@@ -68,6 +72,50 @@ when the puck reaches him (`AICarrierField.entry_value`) — the read the defenc
 prices a feed to him by. He does not search, and a straight drive alone misses
 every lane but the one at the net: a man taking a feed in stride at the blue
 line with a defender in the middle is worth the lanes either side of him.
+
+A caught feed is kept through its receiver's first play: the flight, his
+settle, and the look up and release before he can move it again
+(`AICarrierPassSearch.FIRST_PLAY_S`, the forecheck's clock for a pickup). Every
+stick that gets to him by then is on the catch, so the defender on the passer
+is on a teammate a stride beside him, and that pass moves the puck nowhere. A
+one-timer holds it for none of that. Never end the read at the settle: a man a
+stride off the passer's defender then catches it as safely as one across the
+ice, his spot is worth what the passer's is, and the carrier hands the puck
+sideways under the same stick (`test_pass_inherits_pressure.gd`).
+
+## The score and the clock reweigh the currency, never the plays
+
+The currency is odds of scoring, ours less theirs, and at most scores and times
+the two halves are worth the same. `AIGameSituation` reads when they are not.
+Every tier reads it alike.
+
+**Behind, a goal against costs less than a goal for gains.** `concede_weight` is
+that ratio in win odds: each side's remaining goals are Poisson at the match's
+own scoring rate (blended with a prior), a level finish counts half, and the
+weight is what one more against takes off our odds over what one more for adds.
+It is 1 level, falls toward 0 as a deficit runs out of time, and is held at 1
+ahead: a side protecting a lead is not modelled. It multiplies the cost half
+where the compete subtracts one — the carrier's `turnover_cost` and
+`counter_exposure_cost`, SUPPORT's counter-rush cost — so a trailing side's
+riskier feeds, carries and stations are the same argmax over a cheaper loss.
+Never add a "desperation" bonus to a play, and never lower a bar for it: the
+bars are what the puck is worth to us, which a deficit does not change.
+
+**Nothing carries over the horn.** A period ends on a faceoff, so a possession
+is worth only what it pays out before then: `payout_share`, the odds its shot is
+away by the horn when that shot comes at a steady rate
+(`POSSESSION_PAYOUT_TAU_S`). The carrier's commit scales everything that keeps
+the puck by it (carry, drive-in, pass, dump, the hold for a feed) and the two
+giveaway bars with them, since the bars are the puck's worth. The clock it is
+read on is the period's less a shot's own release and flight from where he
+stands: whatever the puck is kept for still has to cross the line, and read on
+the whole clock a carry toward the net out-values the shot until the horn. The shot now is
+the one play that is not a possession: it keeps its whole value while it can
+cross the line in time and is worth nothing once it cannot. A planned release
+he cannot reach in time is no plan.
+
+The host fills both onto the snapshot (`WorldSnapshot.period_left_s`,
+`concede_weight_by_team`); with no clock running both read as no effect.
 
 ## Difficulty rides three independent axes
 
@@ -220,6 +268,32 @@ The gate is asymmetric on purpose. Becoming UNSET is instant, while leaving
 coverage takes a sustained stretch, because a body straddling the blue line to
 pressure the point is not a broken structure.
 
+## A draw is nobody's puck until somebody has it
+
+Both teams stand level round a faceoff dot, so a man sent up the ice by a touch
+leaves his side short when the next stick takes it back. `AIDrawRead` calls the
+draw **live** from the drop until a carrier of either side has been left alone
+long enough to make a play, or the puck has left the scramble. While it is:
+
+- Off a dot between the lines the brain holds the NEUTRAL shape whoever last
+  touched the puck, and never forechecks (`AIDrawRead.shape`). A touch of ours
+  is not an attack: the shape seats him as the CARRIER in the chaser's place and
+  everybody else stays where the loose puck had them. Our own zone's shapes
+  stand.
+- The D hold the spots they lined up on (`AIRoleDefenseman._hold_faceoff_spot`):
+  the back pair its depth behind the dot, or our line when that is deeper (off
+  a dot beside their line the spots are at centre ice), the points their place on
+  the line, unwalked and unpinched. Off a dot beside our line the blue-line post is *up
+  the ice* of where the back pair lined up, and skating to it spends the only
+  gap there is.
+- Lost off a dot between the lines, the deepest of us skates for our line until
+  the draw is over (`AIBackLineStands.start_home`), and transition defence takes
+  him from there with his feet moving. The gap ladder alone stops him: it reads a
+  carrier still collecting the puck as no threat, and he is flat-footed when that
+  man gets going.
+
+`.claude/hooks/measure-faceoff-rushes.sh` is the measurement.
+
 ## Forecheck or set up
 
 Their puck in their zone is a forecheck only while we can pressure it: our
@@ -269,11 +343,33 @@ a shot gone wide — keeps the attack's shape. Who released it and from where is
 all the read uses; whom it was meant for is never published.
 
 **The forecheck is the 1-2-2** (3v3: the 1-1-1). F1 pressures the puck (PRESSURE);
-F2 reacts in front of their net (`F2_NET`: the breakout-feed argmax centred in the
-slot, where the reverse, the D-to-D behind the net and the net-front outlet run);
+F2 reacts in front of their net (`F2_NET`: the breakout argmax centred in the
+slot, where the reverse and the net-front outlet run);
 F3 supports on the near wall (5v5 `F3_WALL`, the same argmax at half-wall height,
 who also fills the strong point while its D pinches; 3v3 `F3_HIGH`, high on the
 near wall at their line); the D pair holds their line, ready.
+
+**The second layer takes ice off the breakout, not threat off our net.** F2 and
+F3_WALL stand where their body leaves the breakout least
+(`AIRoleForecheck._breakout_on_offer`): each outlet's feed at the odds its lane
+is open × the ice it gains toward our end, plus the carrier's own skate out to
+their line, read as a lane at a skater's pace. Never score it by the feed's
+threat to our net: from their end that is nothing for every outlet, every spot
+scores alike, and both forwards stand where the draw left them while the
+carrier skates it out between them.
+Each read is centred at its post's depth and never deeper in their zone than
+the puck (`_read_depth_m`): a breakout runs from the puck toward our end, so
+ice behind it takes nothing off it. Centred on the posts alone, a carrier our
+high forward closed at their blue line turned the shape to a forecheck that
+sent F2 to their net front and F3 to their half-wall, both skating up the ice
+past him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
+
+**The 2-1-2 sends two.** A 5v5 team may play it instead (`AITeamTactics`): F1
+the same, `F2_DEEP` down low on the far side where the reverse goes, and
+`F3_SLOT` alone up the middle, both on the second layer's argmax. F3_SLOT elects
+ahead of F2_DEEP, since two low with nobody behind them is the one way it is
+beaten clean, and covers the strong D's pinch as F3_WALL does
+(`AIRoleForecheck.pinch_filler_slot`).
 
 **The set shape is the 1-1-3** (3v3: the 1-2), **filled from the back.** Our line's
 posts elect first, each with a deadline — the carrier's arrival there less the
@@ -285,23 +381,37 @@ from any group: a man behind the play is soonest to the spot only because the
 carrier is already past it, and handing him the carrier leaves nobody on him
 (`test_five_on_five_set_shape.gd` runs the whole shape against a three-man
 break). A post nobody can be on in time is a line already lost, and its holder
-rides the carrier back rather than holding it: a body already past the line
-races only his trip across to its lane, so the man riding the carrier back in
-the strong lane keeps him, and in 5v5 such a body takes no home-side bias,
+rides the carrier back rather than holding it: a body already past the line,
+or skating back goal-side of the carrier within a stick of level with him,
+meets the deadline and races only his trip across to its lane, so the man
+riding the carrier back in the strong lane keeps him whichever of the pair
+crosses the post's depth first, and in 5v5 such a body takes no home-side bias,
 which decides the rest state. Raced up to the post, he has the most momentum to
 brake out, and the carrier went to the slower man in the middle while he
 drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
 
+- **In 5v5 the D keep the line they are on until something takes it off them.**
+  Whether F1 can pressure the puck picks the shape; it does not send the D home.
+  A D already on their line holds it in his lane, keep-ins included, while the
+  puck is in their zone (`AIRoleDefenseman.hold_line_in_set_shape`), and starts
+  the jobs below once the carrier is inside the gap he has to keep on him or a
+  man of theirs is behind him: any man, though a forward of ours is home, since
+  the stretch pass is what this shape is for. Never a trip back up to the line,
+  and never a man down.
 - `BACK_STRONG` owns the carrier — in 5v5, unless the brain names `BACK_MID`
-  (`AIRoleSlots.owns_back_line_carrier`): while a carrier comes at our net at pace the
-  back-line D whose stick gets onto his line farthest out owns him
-  (`AIRoleSlots.carrier_owner`, the election DZONE keeps), so a carrier up the
-  middle is the D in front of him, and the strong D keeps the strong lane as
-  `BACK_WEAK` keeps the weak one (`AIRoleNeutralZone.decide_back_lane`). A
-  carrier not coming at pace is the D's whose lane his skating takes him into
-  (`AIRoleSlots.lane_owner`, off his lead): the D-to-D switch, the D on the side
-  he picks taking him and the other sliding behind; with the puck in flight the
-  D who had him keeps him. Never `BACK_STRONG`'s label: the posts mirror
+  (`AIRoleSlots.owns_back_line_carrier`, `AIRoleSlots.back_line_owner`).
+  A carrier in a lane, his lead outside both D, is the D's on that side
+  (`AIRoleSlots.lane_owner`, off his lead), at any pace: the D-to-D switch, the
+  D on the side he picks taking him and the other sliding behind. While his
+  lead runs between the pair (`AIRoleSlots.lead_splits`) and he comes at our
+  net at pace, the back-line D whose stick gets onto his line farthest out owns
+  him (`AIRoleSlots.carrier_owner`, the election DZONE keeps), so a carrier up
+  the middle is the D in front of him, and the strong D keeps the strong lane
+  as `BACK_WEAK` keeps the weak one (`AIRoleNeutralZone.decide_back_lane`).
+  Never the cut-off for a man in a lane: the higher D of the pair is farthest
+  out on any line, so a winger down the wall drew the middle D across above
+  his partner, and the man driving the middle went through the ice he left
+  (`test_team_brain.gd`). With the puck in flight the D who had him keeps him. Never `BACK_STRONG`'s label: the posts mirror
   whenever the strong side flips, and a carrier drifting through the middle
   turned the man on him away and sent his partner across, while keeping him
   with whoever had him lost the switch. Until the carrier picks a side, while
@@ -325,8 +435,9 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   and holding the lane instead leaves the seam between the D to the carrier
   (`test_five_on_five_set_shape.gd`). The carrier's D **stands him up at our line**: while even a
   man standing on the line would make his retreat in time (the stand priced with
-  a standing start's ramp cushion is still up-ice of it), he waits on it, inside
-  the dots, and the carrier comes to him. Then the gap ladder and its route as
+  a standing start's ramp cushion is still up-ice of it) and he does not yet owe
+  the carrier his pace ("Speed first", below), he waits on it, inside the dots,
+  and the carrier comes to him. Then the gap ladder and its route as
   below. A back man deeper in the zone steps up to the line only if he can be
   set on it before the carrier eats that slack: arriving with up-ice momentum is
   how he gets walked into his net (`test_defensive_routing.gd`). A man already
@@ -334,19 +445,62 @@ drifted off to it (`test_role_slots.gd`, `test_role_slots_5v5.gd`). The jobs:
   back instead — holding the line from there brakes him flat-footed in front of
   a carrier at speed (`test_speed_rush_defence.gd`); a stalled carrier is still
   stepped up on.
+- The D of the pair who does not own the carrier holds the middle, whatever
+  his label: `BACK_MID`, and `BACK_STRONG` too while his partner's carrier is
+  down a wing (`AIBackLineStands.carrier_in_a_wing`, his lead outside the band
+  a middle driver is picked up in). Only with the carrier in the middle
+  himself does a `BACK_STRONG` who is not on him keep the strong lane. Never
+  give the middle to the label: the pair's labels follow their posts, so a D
+  who took a winger at the wall as `BACK_MID` left `BACK_STRONG` at the strong
+  post beside him, and the man driving the middle went by on his far side
+  (`test_role_rush_d.gd`, `test_five_on_five_set_shape.gd`).
 - `BACK_MID` holds the middle of our line behind him and the feed across is HIS:
   `BACK_STRONG` plays the pass (the odd-man lane fan) only while nobody holds the
-  middle. Two bodies reading one pass leaves the carrier walking in.
-- `BACK_WEAK` (5v5) the weak lane.
+  middle. Two bodies reading one pass leaves the carrier walking in. The man he
+  picks up driving the middle he rides with the carrier's own retreat floor,
+  read against that man (`AIRoleRushD.set_retreat_floor`'s `threat_peer`): with a
+  gap, held at the net-front box's top; on him, in to the net front. Never hold his STAND
+  out at the gate instead: on an odd-man rush the zone coverage is not home to
+  take the man there, the ride pulls him in while the stand pulls him back, and
+  the driver reaches the crease a stride goal-side of him
+  (`test_odd_man_net_drive.gd`). He picks that man up as far outside his ice as
+  the man would gain on him while he builds to his pace (the ramp cushion,
+  `AIRushSort.in_my_ice`), and until the man is in his ice he matches him from his
+  own lane: picked up only on arrival, a driver at pace is past a D still
+  skating his post's, and crossing to him up the ice draws the pair into
+  trading men.
+- `BACK_WEAK` (5v5) the weak lane, and the man in it.
+- **The rush is sorted once** (5v5, `AIRushSort.sort`, run by the brain and read
+  back as the threat partition is): one list of picks, the net first. The D who
+  has the middle's job takes the man soonest to our net through the middle, his
+  partner on a middle carrier the strong lane's, `BACK_WEAK` the weak lane's
+  (the middle's before the wall's while no D is home there), `NZ_MID` whoever
+  is left, and a `BACK_WEAK` with nobody a second man through the middle. A man
+  spare is the latest, never the one driving the net. A body still on his way
+  back has nobody, and the passer of a puck in flight stays with whoever had
+  him. Never let the roles pick for themselves: by the most central, the D left
+  the driver for the trailer behind him, and `NZ_MID`'s nearest man on the ice
+  was always somebody's already, so their winger was nobody's with one of ours
+  free (`test_rush_sort.gd`). Each takes his man up once he is in his ice, or
+  as much sooner as the man would gain on him (`AIRushSort.in_my_ice`), and
+  until then from his own lane and no further out than our line
+  (`AIRushSort.cover_man`); `NZ_MID` does so from his post up the ice too. 3v3
+  has no list: its middle man takes the most central (`_mid_lane_man_peer`) and
+  a `BACK_STRONG` on the strong lane the nearest in it bar that man.
 - The back line moves with the carrier only as far as the gap and the ramp
   require (`AIRoleNeutralZone.back_line_depth_m`), never past the house gate, and
-  each back man picks up a man only once he is in his ice (his post plus a cover
-  envelope): covering a man still up the ice walks the line out to escort him.
+  a back man's ice is his post plus a cover envelope: covering a man still up the ice walks the line out to escort him.
 - `NZ_F1` steers from in front while the carrier is in their half — the angled
   stand, no deeper into their zone than their circle tops (the forecheck we did
-  not take) and not past the red line — then runs him down from behind.
+  not take) and not past the red line — closes a carrier the boards pin ("The
+  wall squeeze"), then runs him down from behind.
   `NZ_MID` (5v5) holds mid-ice a layer up from our line, then comes back through
-  the middle.
+  the middle. Of the forwards the line leaves, the high man is the soonest to
+  the puck and elects first; the middle post is raced where its holder stands
+  (`AIRoleNeutralZone.mid_x`). Never elect the middle first: the high man's
+  steer backs him toward centre ice, so he read as soonest to the middle post,
+  the two traded labels mid-carry, and the man closing on the carrier turned
+  away from him (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 ## The rush fills the lanes the carrier leaves
 
@@ -509,6 +663,19 @@ who stands him up holds Ctrl, the brace, when the pair moves his way harder
 with his body in it (`AIPressRead.pair_accel`, with against without). Both ride
 the `protects_the_puck` gate.
 
+**The lean's grip is read the same way** (`PressRules.grip_force`, through
+`AIPressRead.grip_m_s2`). A coverer leaned on his man at our net holds him (Ctrl,
+skating into him) when the man is off the puck, not engaged and skating off him toward our net
+(`leaving_toward`), they have the puck, and the grip his lean lays reaches what
+the man's stride off him needs (`leaving_m_s2`): a hold that does not reach
+gives up the stick for a man who slips anyway. The hold is a beat
+(`PressRules.PART_HOLD_S`), so it is spent only on a man getting inside the
+coverer; one leaving any other way is followed with the stick down. A tie or a lift under way keeps
+the stick instead. It rides `check_aggression`. A bot skating somewhere with an
+engaged opponent's lean holding him holds Ctrl himself, which the grip does not
+hold, only while his stick has no work (off the puck, not set for a feed or a
+tip); it rides `protects_the_puck`.
+
 **In their end the net front is fought for.** FINISHER / NET_FRONT price a
 station in front of each shot of ours (the carrier's now, and each teammate's
 off a feed, at the lane to him) by what a body there adds to the shot the keeper
@@ -533,6 +700,10 @@ between the crease and the screen's depth, so neither held him.
 Never hold one by its place: the ice worth holding moves with the play, and
 held where it stood it went stale, half as valuable, and he re-picked 2.3 m a
 time almost once a second.
+With no teammate carrying (our pass in flight, a loose puck) every station's
+shooter is unknown, so the station last read stands and is still skated to
+(`RoleContext.prev_role_target`). Never hold him on his own body instead: a man
+on his way to a station then stops short of it for as long as each pass flies.
 The press pass then wins it while one of ours carries the puck (skating into a man who
 stands on it short of contact, `CLOSE_IN_M`, rather than stopping at the spot
 his body holds), never with it loose: the press takes the stick off the ice, and the rebound it was won for
@@ -604,6 +775,11 @@ role reads it for itself: the weak D holds the middle of the line, HIGH_SLOT /
 F3_WALL takes the vacated point. So it fires however he got deep (pinch, chase,
 battle), and releases when he is back. The D slots race the lateral trip
 (`SlotSpec.lateral_race`) precisely so a pinching D keeps his job while it runs.
+While a D is that deep, HIGH_SLOT is elected by the race to his point, by any
+forward (`AIRoleSlots5._race_the_high_slot_to_a_vacated_point`), since that is
+where its holder is sent. Raced to its post in the slot, a D who lost the puck
+low left the label on a winger at the far post, who skated the length of the
+zone up past the forward already beside the point.
 
 **A D who carries off his point is covered by the election, once.** He holds
 CARRIER, not a point, so no role can read his slot. His own point (the one
@@ -617,6 +793,33 @@ the ice to stand behind him, the weak point he left went to whichever forward
 the low jobs had not taken, and the high slot filled the strong point on top of
 both, four high and one low (`tests/slow/ai/test_ozone_spacing.gd`;
 `tests/instruments/ai/test_ozone_spread_sweep.gd` runs more starts).
+
+### A team picks a system for each phase
+
+`AITeamTactics` holds one choice a phase: neutral zone (1-1-3, 1-2-2, 1-3-1),
+forecheck (1-2-2, 2-1-2), our own zone (hybrid, man to man, box and one) and
+power play (1-3-1, umbrella). `TeamTacticsRegistry` reads each club's from
+`data/team_tactics.json`, the lobby's Team Options may replace it for a match
+(`NetworkManager.team_options_of`), and `TeamBrain.set_tactics` takes it before the
+puck drops.
+
+- **A phase reads its own choice and no other**, which is what makes every
+  combination a team (`test_team_tactics.gd` seats them all). A read that needs
+  two phases' systems is a sign the job belongs to one of them.
+- **5v5 with nobody short only.** 3v3 has no systems, and a team a man down
+  plays the wedge and the 1-3 whatever it plays at five.
+- **A system is posts first.** They are in `AIRolePosts5`, `AIPowerPlayShape`,
+  `AINeutralZoneShape` and `AIZoneCoverage`'s `Shape`; the election and the
+  defensive arrow both read them there, so neither needs telling.
+
+**The other two set shapes** (`AINeutralZoneShape`). Both put a layer of forwards
+up the ice where the 1-1-3 has its third back man: `NZ_WALL_L` / `NZ_WALL_R`
+ahead of the D pair in the 1-2-2; the same two with a defenseman between them
+(`NZ_MID`) and one D back in the 1-3-1. They stand only while the layer can be
+back on our line ahead of the puck, with nobody caught up the ice and no more of
+theirs behind it than our line has men. Past that the team is in the 1-1-3's
+jobs, which defend the rush for everybody. Never defend a rush from the layer:
+two back against three is the odd-man rush the set shape exists to prevent.
 
 ### A man down, the shape is a wedge and one
 
@@ -648,27 +851,133 @@ perimeter has no owner, and the three hold the wedge alone.
 up" has one answer for it: set up (`TeamBrain`, before the read is even asked).
 A forecheck sends two forwards into their end, and a team already a body short
 has none to send. The set shape it falls into is the 1-1-3 with one post
-unfilled, and which post matters: `AIRoleSlots5` elects `NZ_F1` ahead of
-`NZ_MID` when it has fewer bodies than posts, so the three hold our line and
-the one is the forward who steers the carrier, with the middle layer the post
-given up. Left in list order the high man was the one dropped, and the carrier
-came through the neutral zone unsteered. A man down, NZ_F1's stand goes no
+unfilled, and which post matters: `NZ_F1` elects ahead of `NZ_MID` (above, "The
+set shape is the 1-1-3"), so the three hold our line and the one is the forward
+who steers the carrier, with the middle layer the post given up. A man down, NZ_F1's stand goes no
 deeper than their blue line (`AIRoleNeutralZone.their_line_depth_m`), where at
 even strength it follows the carrier to their circle tops.
 
-A man UP changes nothing: the offense is the ordinary one.
+**With the puck a man down, it goes down the ice.** A tactical rule, as the
+one-way valve is: the kill wants the clock run, which the scoring currency does
+not price. While the carrier has no break (`RoleContext.numbers_up` false):
+
+- **The clear** (`AICarrierDumpSearch.search_clear`): the dump-in's chipped
+  launches from anywhere short of their zone, each walked and raced as a
+  dump-in is, and the one first played farthest toward their end taken. It is a
+  clear when that is outside our line (`CLEAR_OUT_MARGIN_M`) from our own zone,
+  inside theirs from the neutral zone; an icing, where one is called on us, is
+  none.
+- **When it is fired** (`AIRoleCarrier._pick_commit_phase`): in our own zone as
+  soon as one exists; in the neutral zone once a stick is on him
+  (`clear_pressured`, their blade on him inside the forecheck's first-play
+  clock) or he has reached the red line. Free short of it he carries: that is
+  the clock running. With no clear to make, a pressured carrier plays the
+  ordinary compete and a free one keeps it.
+- **Nobody goes with it** (`AIRolePosts5.kill_possession_specs`): breaking
+  out, the outlets less the stretch man; past our zone a pair on our line
+  (`DBACK_L/R`, a forward filling for a D who carries) and the rest SUPPORT
+  from behind the puck.
+- **A break is played.** With the numbers the carrier's compete is the
+  ordinary one, and one forward goes with him (`LANE_L`, in their zone
+  `NET_FRONT`); the pair still holds our line.
+
+- **Nobody chases it either, unless he wins it.** The loose-puck chase
+  overrides a role, so the elected chaser a man down leaves a puck in their
+  zone that a man of theirs can play no later than he can
+  (`AILoosePuckChase.beaten_in_their_zone`), and holds his post. Left to the
+  election, the killer who cleared it skated the length of the ice after his
+  own clear.
+
+`tests/slow/ai/test_penalty_kill_clear.gd` runs a pressured killer in his
+corner, one alone up high and one free in the neutral zone.
+
+### A man up, their zone is a 1-3-1
+
+A 5v5 team with more skaters on the ice than the other (counted as `man_down`
+is) sets `AIPowerPlayShape`'s 1-3-1 in OZONE: `PP_POINT` on top, `PP_FLANK_L` /
+`PP_FLANK_R` at the tops of the circles, `PP_BUMPER` between the hash marks and
+`NET_FRONT` low. Everything outside their zone is the ordinary offense.
+
+- **A defenseman on top, the other on a flank.** `PP_POINT` elects among the D;
+  the flanks are seated together (`seat_the_flanks`), a free D ahead of any
+  forward, each man on his off wing where the hands allow it and the soonest
+  there otherwise. Handedness does not change, so the sides hold all advantage
+  long. The flanks are world sides, not strong and weak: a pass across must not
+  swap them.
+- **Our carrier's post is his.** The post nearest him leaves the election
+  (`drop_the_carriers_post`), so a forward carrying up top puts both D on the
+  flanks, and a flank who walks the puck up top sends the point man down to the
+  flank he left.
+- **The umbrella is the same jobs on other posts**: the flanks up above the
+  circles, level with a pass from the top, and the bumper a second man low at
+  the net.
+- **Short of five, the bumper is given up**: the other four are the width and
+  the depth.
+- **The roles are stations** (`AIRolePowerPlay`): the point walks their line
+  for a shooting lane, a flank and the bumper stand where the feed to them is
+  worth most inside their own ice, all through `offensive_station_target`.
+  The bumper sets for a one-timer when the feed clears the bar a shot is
+  taken over, or when a catch at his spot would be played under a stick
+  (`_caught_under_a_stick`, the forecheck's first-play clock read against
+  him): he does not hold the puck inside their box. A flank sets only off a
+  feed from the far side of the net (`_crosses_the_slot`), the seam pass the
+  off wing is for. Never set a flank for every feed: from the dot lane the keeper is
+  square to it, and the measured shots were worth nothing.
+- **A flank is the carrier's outlet.** A spot of his ice is worth no less than
+  the lane to it × our possession of it kept (`_outlet_value`, the outlet
+  role's read), so with no one-timer on he stands where the pass reaches him
+  and moves when a killer takes the lane. Left on his post whenever no
+  one-timer was worth anything, he stood in the shadow of the man on the puck
+  and the carrier had nobody to give it to.
+- **The point man is the reset first.** Without the puck he stands where a
+  teammate's pass back reaches him, then where his shot gets through.
+- **The low man pops out for a flank.** While a teammate carries on a flank,
+  NET_FRONT's holder stands beside the net on that side
+  (`AIRolePowerPlay.low_outlet`, read by `AIRoleFinisher`): the low triangle.
+  The crash and the tip still come first, and any other carrier has him in
+  front. It is a tactical rule, as the one-way valve is, not a priced one.
+
+**A man up, a puck lost in their zone costs more.** The carrier's compete is
+the ordinary one, with `AIPossessionFloor.man_up_zone_loss` (a feel tunable)
+on top of every turnover in their zone (`AICarrierField.turnover_cost`) and of
+the puck lost where he holds it (`AIPossessionValue.base_at`, a read filled
+`man_up`): the set-up that goes down the ice with the kill's clear. At even
+strength a turnover deep in their zone costs nothing, so a pressured point man
+priced a pass into their box at 1 to 4% beside the open flank. A shot pays
+none of it. Never add it to what the puck is worth kept instead: every shot
+then has to beat the dearer hold, and the power play measured fewer shots and
+fewer goals for a second more of possession. A cost only lowers a total, so
+the searches' turnover bounds (`LEAST_VALUE`, `most_lost`) stand.
 
 ## Covering a man is one behavior, and the role only chooses WHO
 
 `AIDefensiveVerbs.cover_threat` is the whole of it: take the ice between him and
 our net, from inside the lane the puck would be fed to him through, riding him.
+On him comes first (`AIDefensiveVerbs.stands_on`: goal-side, the cover anchor
+on his line to our net under the stick), and the feed only picks among those
+stands. Scored on the feed alone, a spot in the lane from the point 3 m wide of
+the man beat every stand on him.
 Every off-puck defensive role calls it and differs *only* in which man it names —
-MARK and the five 5v5 zone roles from the threat partition, BACK_WEAK and NZ_MID
-from whoever entered their lane, BACK_MID from whoever is driving the middle. **Man
+MARK and the five 5v5 zone roles from the threat partition, the 5v5 rush roles
+from `AIRushSort`, 3v3's from who is driving the middle or in their lane. **Man
 defense and zone defense are the same behavior under different assigners**, so a
 new coverage scheme is a new answer to "who is mine", never new positioning code.
 Position and velocity come from one snapshot entry, so a stand cannot ride a body
 its geometry isn't built on.
+
+**A coverer does not cross in front of a man who gains on him.** The stand is in
+the feed lane, which can be the far side of the man's line to our net from
+where the coverer stands. In front of a man who would gain on him while he
+builds to his pace (the ramp cushion, `AIRoleRushD.head_start_on_me`), he goes
+across no further than the depth he holds past that cushion
+(`AIDefensiveVerbs._depth_before_width`): every stride he spends crossing is
+one his retreat needed. It is a rule for a body in front of the man: one with
+the man's line out of his stick's reach is holding no depth on him, and goes to
+the stand. Bound by it all the same, a D given the net-front man
+from the far side of the zone was sent backwards on his own side of the ice
+while the man stood alone. Sent to the stand, the weak D on a man driving the
+middle at 8 m/s crossed 3.6 m to the strong side of him and was a stride behind
+from the hash marks in (`test_odd_man_net_drive.gd`).
 
 Zone coverage picks a man up on its own ice (`AIZoneCoverage.in_coverage_ice`:
 our zone, out to a cover envelope past the line), in the partition and in
@@ -682,18 +991,110 @@ overlap on purpose, and independent argmaxes double-cover (most D-zone ticks)
 while leaving the best man open. The areas tile the zone, so a man can stand in
 nobody's coverable area only when his area's owner is on the puck: the pressure
 owner's area is therefore every zone defender's while he is (a strong D in the
-corner leaves his net-front man to whoever the matching sends). A loose puck
+corner leaves his net-front man to whoever the matching sends). An area's
+holder who is not back is the same case: a man nearer our net than the holder
+of every area he stands in, with none of them inside a cover envelope of him,
+is every zone defender's (`AIZoneCoverage.behind_every_holder`). The defender
+handed him keeps him until a holder is goal-side of him, however near one comes
+from behind: a backchecker on his hip does not have him. Held to the areas
+alone, an odd-man rush turning into coverage found the man driving the high
+slot in the ice of forwards still outside our line, and the D riding him in was
+handed the wide man in his place (`test_odd_man_net_drive.gd`). It is settled
+coverage's rule too: with the wingers out on the points, a man in the high slot
+above the centre's corridor is the centre's. A man down the one's area is left
+out, as it is when the one is on the puck. A loose puck
 with a teammate elected to race it (`closest_to_puck_by_team`) is HIS, not the
 area's: the chaser leaves the matching and the area's owner covers a man
 (`AIZoneCoverage.chased_by_another`), or one body stands off both the puck and
 every man while the race is on (`test_zone_coverage_shape.gd`'s low cycle).
+
+**The house is matched first, and a man in it goes to whoever is there.** Every
+man who would more likely than not finish a feed (`NET_FRONT_DANGER_BAR`) is
+matched before anybody else, all of them together, by danger over the time to
+get to him. The defender who has him keeps him against one no more than
+`HOUSE_HANDOFF_S` nearer, and no longer: kept for as long as his area allowed,
+he stayed with a D drawn across the ice while a free one stood beside him.
+
+**A defender with nobody helps at the edge of his ice.** An area can hold two men
+while its neighbour's holds none. When the matching leaves a man to nobody, it
+is run again with every zone defender it gave nobody eligible out to a cover
+envelope past his own area (`AIZoneHybrid._send_the_free`): he takes the
+open man, or a held one whose defender goes to the open man. From the edge of
+his ice he still has a man there under his stick, so it is not given up. Not
+further; not the D with the net; and not a man down, where the wedge stays home.
+
+The matching's switch margin (`AIThreatAssignment.HYSTERESIS_MARGIN_FRAC`) damps
+trading men, and only that. A fresh matching that keeps every man the last one
+held and adds a man it left open is taken as soon as it is the better one,
+handoff included: the margin is a fraction of the whole reward, so an open man
+held to it waits on a bar that grows with every man already covered. In the
+point-shot fixture the weak-wall man came down into the strong D's ice with the
+centre idle beside the slot man, and the handoff that covers both was worth
+less than the margin for three seconds.
+
+**Zone low, man high.** At even strength 5v5 coverage is a hybrid
+(`AIZoneHybrid`; a man down keeps the wedge, 3v3 keeps MARK). The puck above the
+tops of the circles makes it man to man, the puck below the dots makes it a zone
+again, and between them it stands.
+
+- **A defenseman has the net, in both.** `AIZoneHybrid.net_keeper` is the weak D,
+  or the strong D while his partner is on the puck. He is handed only a man in
+  the box, one covered from it, or one driving down the slot behind everybody;
+  with nobody he rests on the net front. He keeps the label until his partner can
+  be there before the puck can (`keep_the_net`). Never send the centre to the net
+  in his place: the centre supports.
+- **Low, the job comes first.** The strong D contests, the centre supports low and
+  has the slot, the strong winger has the point and goes low only with a point man
+  he followed there, and the weak winger is in the high slot: the weak point is
+  given up for it. A carrier taking it up the strong wall is the strong D's while
+  he is under his stick, then the centre's, so the point stays covered.
+- **High, the man comes first.** A defender keeps his man wherever he goes until
+  beaten by him (`beaten`: behind him and out of a cover envelope), and whose man
+  takes a pass has the puck, the passer staying his defender's
+  (`keep_the_passer`). Two men who cross are handed across when both defenders are
+  nearer the other's. A defender with nobody takes any man nobody has, whatever
+  ice he is in. A man in the house left open frees every defender whose man
+  is not in it.
+- **Behind the net, each D holds a post** (`zone_defense.gd`), and the strong one
+  goes after a carrier only with his back turned, or slow enough to be reached
+  before he is out the far side; the centre fills the post he left.
+
+**Man to man is the hybrid's high half everywhere** (`AIZoneHybrid.always_man`):
+nobody keeps the net and nobody has ice of his own, behind the net included. The
+carrier always has an owner by name, or the man who had him loses him with the
+pass.
+
+**The box and one** (`AIZoneCoverage.Shape.BOX`) is the areas alone, as the wedge
+is, but the one rotates (`AIZoneBox`): the D pair the base, the wingers the top,
+and the corner whose ice the puck is on goes out to it, the strong D anywhere low
+and a winger above the hash marks. The centre covers the ice he left
+(`fill_areas`) and stands on his post, or in the middle with the puck inside the
+box. He goes to the puck himself only when he is sooner there, or when the
+corner has a man in the house he could not take over first (`puck_owner`). The
+centre keeps his label while he fills (`keep_the_filler`): raced, the winger in
+the corner he fills to would take it. Opponents outside the box without the puck
+are given up on the low perimeter.
+
+**The body on the carrier keeps him.** The area rule names the puck's owner by
+where the puck is, and the bodies are not always where their areas are: off a
+lost draw the dot is the strong D's low ice, while our centre stands a stride
+goal-side of theirs and the strong D is out on the boards. So while a zone body
+is goal-side of the carrier inside a cover envelope of him, and the holder of
+the puck's area is not, that body owns him (`AIZoneCoverage.on_carrier`,
+published as `pressure_slot_override` like the carrier coming at pace), and
+keeps him to the release margin until the area's holder is on him. It is the
+rule a covered man is kept by (`behind_every_holder`), read on the carrier.
+Left to the area, the centre skated off to a winger's post, the strong D came
+in from the boards, and the net-front D, handed the winger he left, stood in
+the feed lane to him beside the dot: two D on one spot and the net front
+empty. A man down the areas alone stand: the wedge stays home.
 
 **A label follows its man.** The strong/weak zone labels — the D pair and the
 winger pair (`AIRoleSlots5.zone_pair_partner`) — are raced to their posts, not
 to the men. A strong D skating across to a man on the weak wall reads nearer
 the net-front post than his partner; swapped, his man stands outside the box
 his new label owns, and the partner whose label could have him already has the
-net-front man, whom the house pin keeps, so nobody has him. A weak winger
+net-front man, so nobody has him. A weak winger
 riding his man in toward the middle reads nearer the strong post than the
 strong winger drifting the other way; swapped, the two cross the ice to trade
 the man (`tests/instruments/ai/test_zone_winger_swaps.gd`). So a body whose man
@@ -731,6 +1132,25 @@ priced (the pinch's rotation), because a committed hit loads him on
 a shoulder at half a stride, and the last man back who throws one at a carrier
 with speed is skated around (`test_speed_rush_defence.gd`).
 
+**A hit is priced on the checker too.** A checker skating in past his control
+speed takes a growing share of his own hit (`BodyBalanceRules.leaned_into`),
+and above the stagger band he is rocked as his man is: stick off the ice,
+edges gone, sliding on from a puck that lies where they met. So the commit
+reads its own rocked time (`AIBodyCheck.Result.rocked_s`), and a hit that
+rocks him is thrown only when the puck it knocks loose is ours: a teammate on
+it no later than their soonest man, on the arrival clock, neither body of the
+hit counted (`AIBodyCheck.support_wins_the_puck`). The shoulder a defender meets a carrier
+with is priced the same way (`AIStandUpRead.rocks_me`), on the line the two
+bodies meet on and against the way he faces: set and square to him, he is
+never rocked by it; skating into him at speed, or taking him across his own
+facing, he is. Never read it as if he faced the man: a forward skating at the
+wall into a carrier coming down it takes most of the hit side-on, and read
+square it priced as a hit he skated out of. A hit he skates out
+of needs no such race, and neither does the level finish, where he is beaten
+without it. Priced on the victim alone, the high forward's hit on a wall
+carrier at their line left both men rocked beside a puck whose nearest
+support was 12 m off (`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
+
 **The angle has a finish.** The stand is shaded inside, so a carrier who keeps
 driving at the net — one who ignores the defender rather than respecting the
 angle — comes past the defender's outside shoulder, and a stick's gap off his
@@ -767,8 +1187,10 @@ body (the cursor off the puck is a facing aim). So with the carrier inside our
 line the stand is taken where that blade is on the puck
 (`AIRolePressure._gap_to_the_puck`): no wider than the ladder's gap, which
 already reaches a puck held out toward him, and nearer for one held beside the
-carrier or past him, down to contact plus the tier's standoff, where a puck he
-shields is the body's to play. Held to his body, a carrier with the puck beside
+carrier or past him, down to contact, where a puck he shields is the body's to
+play. The tier's standoff is not conceded there (the forecheck's stand keeps
+it): it holds the blade outside the poke's radius of a puck the carrier stands
+still with, and a lower tier never played him (`test_dzone_puck_owner.gd`). Held to his body, a carrier with the puck beside
 him or a carry's reach past him is a stick and more off the blade: the defender
 held his gap and nobody played him. The inside shade is the angle taken on him
 at a stick's gap, so it shrinks with a gap closed inside one; left whole, the
@@ -822,32 +1244,49 @@ Three things have to be true together, and each is load-bearing:
   backwards is forbidden from closing on the man walking him. A loose puck keeps
   it.
 
-A house-gate floor on the STAND is wrong: it only widens the gap past what the
-ladder asks for. The floor belongs on the ROUTE (`AIRoleRushD.set_retreat_floor`),
-and it says when a defender may give ice while he is still in front of the
-carrier: with a gap, down to the house gate and no further, because backing off
-inside it only walks him into his own net; draped on the carrier, all the way to
-the crease (`RETREAT_FINISH_M`), riding him. "Draped" is within a stick, or close
-enough that building to the carrier's pace from where he stands ends with him
-there (the ramp cushion, below), so he is at speed when they meet rather than
-reached flat-footed. The gate holds him by stopping him, so once its brake has
-him the drape is read from a standstill there (`standing_cushion_m`): a man who
-would be draped once stopped is draped now and rides on, rather than braking to
-a stop that drapes him and rebuilding his retreat from rest. It caps only the route's speed toward our net (lateral ride
-untouched), and level or beaten it lifts and he chases.
+**A retreat is timed to meet him, not braked at a line.** The ladder's cushion
+is a race to the place the retreat has to have the defender on the carrier
+(`AIRoleRushD.MEET_CARRIER_M`: the carrier a stick out from the top of the
+net-front box, the defender on it at `MEET_DEPTH_M`). So the stand itself closes
+to a stick by there, at whatever pace he has built, and a defender caught
+standing starts back in time to be moving when they meet. Finished at the
+crease instead, the stand kept a man who could not build the carrier's pace a
+cushion ahead of him all the way in, and a floor at the tops of the circles had
+to stop him: it braked a retreating defender flat, then let him go again from
+rest once the carrier was near enough to catch him anyway
+(`test_defensive_routing.gd`).
 
-**A carrier gaining on him buys no step-up.** While a carrier coming at pace
-(`GAP_UP_CLOSING_M_S`) beats the defender's pace down his line and the defender
-still holds a gap outside the house gate, the advance cap below turns into a floor on the
-retreat: the route commands at least that pace toward our net (or his retreat's
-top speed), under the floor's own allowance. The closing term spends spare
-depth by slowing the retreat, sized as if it could be won back at the brake's
-rate, but the stride is power-limited at speed: a backpedal from 5 m/s builds
-at ~3 m/s², so the defender rode a carrier at 9 m/s at 5–6 m/s and was caught
-flat. The stand is untouched; only the command is bounded. A gap-up
-and the line hold are exempt, and so is a defender inside the gate with a gap:
-the floor holds him where he stands, re-read each decision, so a least retreat
-would ratchet him into his net.
+The floor on the ROUTE (`AIRoleRushD.set_retreat_floor`) is the backstop: while
+he is still in front of the carrier, with more gap than the cushion and a stick
+he goes no deeper than `MEET_DEPTH_M`; draped on him (inside that) he rides him
+in to the crease (`RETREAT_FINISH_M`). It caps only the route's speed toward our
+net (lateral ride untouched), and level or beaten it lifts and he chases. A
+floor on the STAND is wrong: it only widens the gap past what the ladder asks
+for.
+
+**A carrier gaining on him buys no step-up: speed first.** While a carrier coming
+at pace (`GAP_UP_CLOSING_M_S`) is still outside that meet and the defender holds
+more gap than a draped man's, his depth buys the time to build the carrier's
+pace only so long. Once the carrier would gain, on the retreat this body skates
+from the pace it has now, all the depth it holds past the ladder's gap
+(`_pace_is_owed`, `retreat_gains`' race), every stride is owed to matching him:
+the advance cap below turns into a floor on the retreat, at its top speed, and
+the line stand is given up. It is the last man's debt: deeper than his stand,
+with a teammate home behind him (`has_support_behind`), he may hold his ice.
+Until the pace is owed nothing sends him back. Never time his retreat to the meet
+instead: a defender already deep then backs to the net front with his stand up
+the ice in front of him, and leaves the top of the slot to the rusher
+(`test_advantage_scenarios.gd`, `test_defensive_routing.gd`). The same read sends the forecheck's
+high man back: left the last man on their carrier
+(`AILastManDiscipline.is_last_man_on_their_carrier`), 3v3's F3_HIGH rides him as
+the carrier's D does (`AIRoleRushD.decide_last_man`) rather than backing to a
+post, which is a place and carries no pace
+(`tools/rush_hunt.gd` counts the breakaways either way). The closing term spends spare depth by slowing the
+retreat, sized as if it could be won back at the brake's rate, but the stride
+is power-limited at speed, so a retreat let slow is not rebuilt in time. Never
+the carrier's whole pace: a defender with a gap then keeps it to the crease,
+and the stride it takes is the stride `depth_first` had for width. The stand is
+untouched; only the command is bounded. A gap-up and the line hold are exempt.
 
 The same route is capped the other way (`AIRoleRushD.set_advance_cap`): no more
 speed up-ice than he can still turn into the carrier's pace before the carrier
@@ -859,6 +1298,45 @@ than coming, which the turn down then beats. A carrier with no speed still has
 his burst, which he starts the moment the defender commits: the cap prices what
 he builds along his stride ramp while the defender brakes, so a stalled carrier
 is closed on at a pace the defender can turn out of, never charged.
+
+### The wall squeeze
+
+A carrier on the boards has no dodge away from the man inside him: the only
+ice away from that man is the room between the carrier and the wall. In open
+ice that room is the rest of the rink, so a D who steps across is skated
+round, which is why a D off the carrier's lane otherwise keeps retreating. At
+the wall it ends. So the back-line D who owns the carrier leaves the ladder
+for the squeeze (`AIWallSqueeze.decide_back_line`) while all of these hold:
+
+- the room outside where the carrier's skating takes him (the rush read's
+  lead) is inside the D's stick, so his blade covers it from the carrier's hip;
+- he can be at contact inside the carrier's OUTERMOST lane, somewhere short of
+  the goal line, no later than the carrier gets down to it at his top speed
+  (`pins_him`): the race is priced against the widest the carrier can go, so a
+  step outside does not beat it;
+- he is inside the carrier and still ahead of him;
+- a teammate holds the middle behind him (`AIRoleRushD.middle_held`), whose
+  man the carrier is if he cuts in. The last man back keeps the ladder.
+
+He angles to the first ice in the carrier's lane he is on no later than the
+carrier, turned down the ice and no further up it than our line, then rides
+his hip at contact (plus the tier's standoff, so a lower tier concedes the
+space). The finish is what any defender has there: the check when the read
+commits one, the stand-up, the board hold, the stick on the puck. Never gate it
+on the lane alone: a carrier in the dot lane has six metres outside him, the D
+who went to his hip was skating at the wall when he cut back, and the set
+shape's open share went from 1.2% to 5.1% (`test_five_on_five_set_shape.gd`).
+
+**The set shape's high forward reads the same wall** (`decide_high`, NZ_F1):
+his steer gives the carrier the wall, and once the carrier has taken it the
+steer has nothing left to give. So while the same room, race and inside-and-
+ahead reads hold, he leaves the angled stand and meets him at the boards, in
+their half: the race must be won short of the red line, past which the carrier
+is the back line's and he is the backcheck, and the meeting point goes no
+deeper into their zone than his stand does. He needs no read of the middle:
+the four behind him are his cover. Held to the angled stand, he rode a wall
+carrier four metres inside and eight off from their circles to our line
+(`tests/instruments/ai/test_wall_carry_vs_the_set_shape.gd`).
 
 ### Facing the play, or turned to skate with him
 
@@ -897,8 +1375,8 @@ cushion never lets him step up on a stalled carrier.
 
 The ladder is the gap between two bodies already travelling together. Under the
 stride ramp a defender who is not yet one concedes ground while he builds speed —
-a standing body against a 9 m/s carrier gives up ~5.5 m, more than the whole
-3-stick ladder. That head start is `AIRoleRushD.ramp_cushion_m`
+a standing body against a 9 m/s carrier gives up over 10 m, more than twice the
+whole 3-stick ladder. That head start is `AIRoleRushD.ramp_cushion_m`
 (`AIStrideRamp.head_start`: both drive flat out down the line from their current
 velocities, his up-ice momentum braked out first), and every ladder reader adds
 it. It is nil for a defender riding the rush at its pace.
@@ -909,12 +1387,10 @@ turned onto it, less the ground the arc costs at his edge-limited turn rate
 carrier crossing the ice at speed looked like a standing one, and the defender
 stepped up into the turn that took him wide.
 
-The race finishes where a ridden retreat ends (`RETREAT_FINISH_M`, the paint
-plus the crease buffer): the horizon is his trip there, the head start is capped
-at the ice he has left to it, and the cushion never pushes a stand past it
-(`_with_cushion`). BACK_STRONG's stand is still held out to the gate
-(`_clamp_to_house`); inside the zone, the pressurer's is not, and the floor above
-is what keeps a stand that deep from becoming a walk into the crease.
+The race finishes where the retreat has to have him (`MEET_CARRIER_M`): the
+horizon is the carrier's trip there, the head start is capped at the ice he has
+left to it, and the cushion never pushes a stand past it (`_with_cushion`).
+Inside it the ladder alone stands him up.
 
 The gap-up reads the same race. "His speed advantage is gone" means he is not
 coming at pace AND cannot build it past us (cushion under a stick) — the regroup
@@ -923,7 +1399,8 @@ steps a standing defender up on a fresh receiver who then bursts past him. And
 when the retreat cannot hold a gap — the cushion eats all but a stick of the ice
 he owns — or the carrier is steered to the wall with no room outside, a defender
 IN the carrier's lane steps up to meet him rather than be reached while turning;
-off the lane he keeps retreating. A wall carrier with the defender inside him,
+off the lane he keeps retreating, across to that lane when his stick wins it
+(`depth_first`, below). A wall carrier with the defender inside him,
 off his line, still has the whole wall to skate down past a step-up, and walked
 onto the crease untouched while the defender stepped across to him
 (`test_one_on_one_to_the_crease.gd`).
@@ -941,11 +1418,29 @@ The time his depth buys is the carrier's soonest trip down to it — from his pa
 along the line, or his whole speed turned onto it at the arc's cost — never his
 speed alone: a carrier skating across the ice at speed is not coming down it, and
 pricing him as if he were leaves no stride for width at exactly the moment he
-goes wide. And the cap is on width the defender would ADD: speed he already
+goes wide.
+
+Depth buys that time only while the retreat can hold a gap. Where it cannot
+(the gap-up's race: the cushion eats all but a stick of the carrier's depth) the
+carrier comes level with him part way down the retreat, and a defender a lane
+off his line who spends that ice backing up is level with him and has played
+nobody. So where his stick is on the carrier's line before the carrier is,
+somewhere on the ice he would back over by then
+(`AIDefensiveVerbs.cut_off_past`, `cut_off_m`'s race over that stretch), the
+width is to that line and the stride it takes to be made by the time the carrier
+is down to where he stands is spent on it. He still retreats while he crosses:
+the stand stays the depth-first one, so a carrier who swings wide of the race
+has not pulled him off his retreat. Where the carrier is first over all of it
+the width cannot be made, and depth is still first
+(`test_one_on_one_to_the_crease.gd`).
+
+And the cap is on width the defender would ADD: speed he already
 carries across, the way he is sent, he keeps, because braking it spends the push
 the depth needs.
 `tests/slow/ai/test_nz_turnover_recovery.gd` scores this against the best a body
-could do: a straight-line retreat on the same ramp.
+could do, a straight-line retreat on the same ramp, with the carrier on a fixed
+line; `tests/instruments/ai/test_rush_defence_sweep.gd` prints the same starts
+against a bot carrier.
 
 **But never the middle.** Depth before width is for a defender already between
 the carrier's line to our net and the middle of the ice. One the middle is open
@@ -969,12 +1464,21 @@ all. Unbounded there the ladder saturates at its 3-stick ceiling, held as a hard
 floor by the gap clamp, so the forechecker cannot close even in principle (his
 poke reaches ~1.9 m).
 
-The domain read is the shared `AIRoleRushD.should_gap_up`, not a zone test. Its
+Two reads bound it. The first is the forecheck: the carrier in his own zone
+(`AIActionScoring.in_offensive_zone`), the pressurer in it with him, and a
+teammate home behind (`AILastManDiscipline.has_support_behind`). That is a
+gap-up whatever the carrier is doing, and the stand goes to the puck
+(`_gap_to_the_puck`) unless a teammate is already on him, whose ice that is.
+`should_gap_up` alone lets a carrier wheeling at pace across his own end back
+onto the ladder and its ramp cushion, which stands F1 ten metres off him. A
+pressurer still outside the zone, or with nobody behind him, is not
+forechecking yet and keeps the read below.
+
+Outside his zone the read is the shared `AIRoleRushD.should_gap_up`. Its
 "not coming at pace" clause (`AIRoleRushD.is_stalled`: closing under
-`GAP_UP_CLOSING_M_S` with no head start to build) is satisfied by construction by
-a D retrieving behind his own goal line, so the two
-carrier-owning roles agree at the TRANS_DEFENSE → DZONE handoff exactly as they
-do on the ladder itself.
+`GAP_UP_CLOSING_M_S` with no head start to build) is what the two
+carrier-owning roles agree on at the TRANS_DEFENSE → DZONE handoff, exactly as
+they do on the ladder itself.
 
 ### A marker with no man is the carrier's next layer
 
@@ -1036,9 +1540,11 @@ shot on arrival reads his stance by) — lives
 on `AIGoalieModel`, read from his own
 code (`KeeperPositioning`, `KeeperFootwork`, `KeeperDrop`, his gear), with the
 leg read synced from the match's profile by `set_goalie_profile`.
-`test_ai_goalie_model_mirrors.gd` holds each one against him. The shot field
-itself is measured against the Hard goalie only, so against a lower tier the
-bots price shots as if the net were Hard's; per-tier fields are the planned fix.
+`test_ai_goalie_model_mirrors.gd` holds each one against him. The shot field is
+measured against each tier's goalie, and the bots read the one in net
+(`AIShotOdds.use_tier`, called wherever `set_goalie_profile` is). The rebound,
+screen and tip fields are still measured against Hard alone. Any memo of a
+goalie half is keyed by the tier too (`AIShotOdds.tier`).
 
 ---
 
@@ -1088,6 +1594,9 @@ takes the whole class down and every static call on it from every file at once.
     `AITipField.odds`):
     read at the nearest spot, a body's place snapped ~2.5 m as the carrier
     crossed into the next one, and the net front re-picked on every snap.
+  - `game_situation.gd` (`AIGameSituation`) — the scoreboard and the clock:
+    what a goal against costs a side behind, and how much of a possession pays
+    out before the horn;
 - `action_scoring.gd` (`AIActionScoring`) holds the shot and pass reads on the
   value seam, the xG stat, position value, the races and turnover pricing.
 - `carry_space.gd` (`AICarrySpace`) holds the carrier's room to operate:
@@ -1113,7 +1622,9 @@ reaches back into what remains.
   that file alone. It answers the odds of scoring on today's
   goalie, read from `AIShotOdds`: the live keeper's open set,
   measured cell by cell (release spot × how he was beaten or set) and generated
-  into `generated/shot_field_data.gd` (`docs/shot-currency-plan.md`). A goalie
+  into one table a tier under `generated/` (`AIShotOdds.FIELD_PATHS`, unpacked by
+  `AIShotField`; `docs/shot-currency-plan.md`). The Easy and Normal tables measure
+  feeds at one pass speed where Hard's has three. A goalie
   change is a regeneration (`.claude/hooks/generate-shot-field.sh`;
   `test_shot_field_is_current.gd` fails until it is run), never an edit here.
   - **Every measured carrier skated in** (`shot_odds_stager.gd`), so "set" is a
@@ -1124,7 +1635,10 @@ reaches back into what remains.
     is never settled. DRIVE cells measure him (a carrier driving straight in at
     breakaway pace from 25 m, charging in stride), and DRIVE_DEKE cells the same
     drive dekeing onto the spot from a lane either side; both are carried-in
-    history.
+    history. Where he plays the drive down, each is measured again from lanes
+    a little either side (`DRIVE_LANE_JITTER_M`), each its own row of the
+    spot: there the open set turns on centimetres of lane, and one lane's
+    staging read alone priced a lucky hole as the spot's.
   - **The keeper is read as a Stance** — upright, down, or sealed on the post —
     plus his offset off the square, his lateral speed, his depth, and how
     square he faces the release (`AIShotOdds.squareness`, left out when his
@@ -1147,19 +1661,35 @@ reaches back into what remains.
     inside it he is set there, outside it the puck has been pulled off the
     line and he is leaving, and blending the two priced a shot into a set seal
     off the pull-out cells a row out. A keeper "square and set" on the
-    release (`AIShotValue.set_keeper`) is read from the SET cells alone,
-    because a feed cell can show the same visible keeper and a different
-    outcome. A pass is priced from the passer, the keeper square on him, at the
+    release (`AIShotValue.set_keeper`) is read from his own grid alone, half a
+    metre across (`AIShotField.set_odds`), because a feed cell can show the same
+    visible keeper and a different outcome, and because what he gives up set
+    changes faster than the release spots are apart: on his feet he leaves the
+    low five-hole, and once he goes down for a puck in tight he does not. A pass is priced from the passer, the keeper square on him, at the
     feed's travel and flight. Every measured feed crosses him, the least of
     them asking 0.02 to 0.4 m of travel by spot; a pass that asks less keeps
     that share of the measured odds and is otherwise a shot at him set on the
     receiver (`AIShotOdds._travel_share`), so a drop pass straight back, which
     asks none, is not priced as a pass across his crease (live, a one-timer off
-    it scores 2 of 72 aims against 30 off a feed from 3 m across). Outside
-    `AIGoalieModel.GOALIE_HOME_M` the net is empty.
+    it scores 2 of 72 aims against 30 off a feed from 3 m across). With him
+    out of it (`AIGoalieModel.is_home`: past `GOALIE_HOME_M`, or behind his goal
+    line playing the puck) the net is empty.
+  - **A keeper unlike every one measured at a spot** is read off all its cells,
+    each by how much worse its worst axis is than the least unlike one's
+    (`AIShotOdds._weigh_spot`), and the spot yields to its neighbours. Never the
+    single nearest cell, and never by the axes summed: a keeper turned away from
+    the shot then stands in for a square one because he is near on the rest.
+  - **The shot's pace is part of the price.** A charged release within 9.5 m is
+    measured at three paces (`AIShotFieldData.PACES`) and read between the two
+    either side of its own, so a quick short-loaded shot is worth less than a
+    full one from the same spot; farther out a slower one reads as the full one.
+    A one-timer is measured at the pace its swing and its feed give it
+    (`SlapperRules.one_timer_contact`), so it has the one.
   - **Odds are at one placement scatter** (`REFERENCE_SPREAD_RAD`): a property
     of the chance, not the shooter (a wobblier tier misses more of the same
-    shots). First contact is the outcome: rebounds and screens are not in it
+    shots). It is an angle, so along the goal line it widens with the range
+    and with how sharply the shot meets the line
+    (`AIShotOdds.crossing_sigma_m`). First contact is the outcome: rebounds and screens are not in it
     (#785), so a clean shot from range against a set keeper is worth ~0. The
     carrier's compete credits a shot that reaches the net with its rebound
     (`score_shoot_value`'s `rebound_credit`: `AIActionScoring.with_rebound`),
@@ -1196,7 +1726,10 @@ reaches back into what remains.
     cells with their holes in different places then promise a shot no aim
     makes.
   - **A shot now is read against the play the shooter saw** (`AIShotOdds.History`:
-    carried in, fed, round the net), weighing only cells of that history. Keepers
+    carried in, carried straight in, fed, round the net), weighing only cells of
+    that history. Straight in is a carry with no cut across the keeper in the
+    last deke's time (`AIRoleCarrier._shot_history`): it leaves out the dekes
+    whose keeper ends up looking like the settled one but concedes more. Keepers
     who look alike in position and stance concede differently by how the play
     got there; the history is the bot's perception of it, never a gate, so a
     history no matching cell shares reads every cell
@@ -1250,8 +1783,8 @@ reaches back into what remains.
     quarter and half way through the horizon (transit) and at its end (dwell).
     Never price a cut at its end alone: a cut through the man, or past him
     inside his stick, then reads as the ice beyond him, and a closer man read
-    safer than a farther one (#777). The stop is one of the cuts (the hockey
-    stop is gentler than the envelope's thrust), so it is not read apart.
+    safer than a farther one (#777). The stop is one of the cuts (the envelope
+    spends the greater of the push and the hockey stop), so it is not read apart.
     Where the body goes to beat a
     man is not a seam read: it is the carry's rolled moves, each priced at its
     own end (`docs/hybrid-carry-plan.md`).
@@ -1275,6 +1808,31 @@ reaches back into what remains.
     the puck on the back hip against any checker in front — on neither a shot nor
     a pass. A beaten / behind man is filtered out (`PROTECT_SCREEN_BEHIND_M`), so
     the carrier squares up the instant it clears its man.
+  - **A rolled move is priced with the puck where the hands will hold it**
+    (`AICarrierRolledKeep`): presented toward the net while that carry is sure,
+    else the best of presented and each shielded hold — the carry-handle swung
+    a half or the whole of the protect aim's swing
+    (`AIBotMechanics.CARRY_PROTECT_MAX_TURN_DEG`) to either side, held off the
+    boards and the goal line as the cursor is. A move is read at one hold from
+    end to end, against every man, the least swing winning a tie, and the
+    swing out to a whole-swing hold is read where it passes the half swing:
+    the blade goes round the front of the body, on the side a man in front
+    of him is. A move won
+    on a shielded hold publishes it (`AICarrierCarrySearch.shield_offset`) and
+    the carrier's protect read takes it whole while his intent is the carry,
+    so the stick goes where the move was priced. A move whose worth is a shot
+    on the way is the shielded carry or the planned release, whichever is
+    worth more, never both: the release leaves the presented puck. Never price
+    the moves presented alone: a defender riding goal-side of the carrier is
+    on the presented puck's side, every move reads as a certain loss from a
+    stick and a half out, and with nothing left to compare but the turnover's
+    cost the carrier skates to the corner, the cheapest ice to lose it on
+    (`tests/instruments/ai/test_container_duel_sweep.gd` reports it). Never price the shield without
+    holding it: the carrier then skates past the man behind a shield his stick
+    has not put up. And never aim the hold off the nearest man sample by
+    sample: between two men the nearest changes mid-move, the priced puck
+    jumps from one side of the body to the other, and each side is held out
+    to the man the other hides it from.
   - **Every answer to pressure is a rolled move.** The carry search prices its
     hard cuts and its BRAKE (the stop that lets a committed checker's sweep fly
     past) by the same rollout as every other input; no separate maneuver
@@ -1310,7 +1868,11 @@ reaches back into what remains.
   forechecker reaching for the puck has his blade a metre nearer the lane than
   his body, and a stick on the puck plays it through the windup, so the first
   metres of a pass out past him are his. Only a pick his body can hold the stick at counts
-  (`AISkaterCaps.max_blade_reach`). **Our own men are on the lane too**
+  (`AISkaterCaps.max_blade_reach`), skated to on the arrival clock his body's
+  own block is read on (`AILaneReach.holds`): never at a constant closing
+  speed, which has a standing man a metre and a half over in the time his
+  acceleration gives a third of one. `test_feed_past_a_defender.gd` sets the
+  read against live defenders. **Our own men are on the lane too**
   (`AICarrierPassSearch._mate_take`): the pickup takes whoever's blade the path
   crosses, meant for him or not, and a mate a feed comes to goes to play it, so
   each in play is read on the same arrival clock, the receiver aside. What a mate
@@ -1360,7 +1922,10 @@ reaches back into what remains.
     intercept, incumbent hysteresis, per-build top-speed caps, and the friction +
     board-aware path walk for every loose puck. Race times are solved to the
     sub-step, so bots inside one walk step of each other resolve on geometry
-    rather than the peer-id tie-break. A puck in the AIR is raced from where it
+    rather than the peer-id tie-break. A man down or rocked races from when
+    he can play a puck again (`out_of_play_s`): the man who threw a check
+    is beside the puck it knocked loose with his stick off the ice, and read as
+    nearest he held the election while he slid away from it. A puck in the AIR is raced from where it
     lands: no point on the path before `AITrajectory.time_until_on_blade_plane`
     is makeable, in the election, the race-lost decline, the chaser's steer and
     the reach band alike. A puck coming to a teammate's stick is his in the
@@ -1457,6 +2022,11 @@ reaches back into what remains.
   a tactical rule, as the one-way valve is, read off their own rush read of our
   attack (`TeamBrain.their_rush_read`, `AIRushRead` filled from their side, so
   a backchecker on our hip counts as a man back exactly as he does for our D).
+  It counts only our men who are going (`AIRushRead.is_outnumbered`: the
+  carrier, a man ahead of the puck, a man behind it skating at their net): a
+  man standing behind the puck is defended as a late arrival but is not in a
+  break, or a carrier standing in his own end with his team at his crease
+  reads a 4-on-3.
   It stands in for what the possession read cannot price yet: a man taking a
   feed at their line is valued as one man carrying in, blind to the defender
   having to choose, so an odd-man rush reads as cheap as an even one (#892).
@@ -1474,8 +2044,9 @@ reaches back into what remains.
   saves and it stays live, so where a cover is whistled (`RoleContext.covers_whistled`, NHL and Arcade) it is the
   faceoff in his zone, priced as an icing's: the coin flip for their
   possession of the dot, nothing for ours (`_cover_value`), never their
-  skater's puck where he stopped it. There is
-  still no defensive-zone clear — a carrier in our own end with nothing worth
+  skater's puck where he stopped it. At even
+  strength there is no defensive-zone clear (a man down there is: "A man
+  down, the shape is a wedge and one") — a carrier in our own end with nothing worth
   keeping the puck for keeps it, protects, takes the hit, or moves it with a
   qualified pass, the rim included, and the next re-eval looks
   again (`AIRoleCarrier._pick_commit_phase`'s `retention_hopeless` branch).
@@ -1491,8 +2062,8 @@ reaches back into what remains.
   one that gets by him dies sooner. The walk is the chase election's own, so the
   receiver a rim is priced to reach is the one the election will send to it. The
   LANE is a race along that path in `arrival_race`'s contest band — the
-  receiver against the soonest opponent. Their keeper plays no rim behind his
-  net, so he is not in it. Arrivals over the receiver's catch threshold are
+  receiver against the soonest opponent, their keeper among them for one going
+  round behind his net (`AIGoalieModel.stops_behind_net_s`). Arrivals over the receiver's catch threshold are
   dropped. Zone rules mirror the straight feed's. Under NHL rules
   a rim that gets by our receiver, or that their man reaches first, goes on down
   its path: from our half and across their goal line before their soonest man
@@ -1509,7 +2080,17 @@ reaches back into what remains.
   forecheck line pair, F3, the high slot, the trailing valve — go through
   `offensive_station_target`: hold the forward stand (leashed to the play), or
   give it up — to `numbers_floor`, goal-side of the deepest attacker behind it,
-  while we still have the puck; to the retreat floor once we don't. "Behind" is
+  while we still have the puck. Once we don't, their puck coming at us moves a
+  station only from inside the gap it has to keep on it: the ladder's gap plus
+  the ground the puck's man gains on it from a standstill, the stand BACK_STRONG
+  takes (`_gap_shortfall_m`). Inside it the station backs down its own lane by
+  what the gap asks or the numbers do, and no further than its home post
+  (`_their_puck_floor`), so the forecheck's D pair gives ice in step with a
+  carrier and is on the ladder's stand when the shape turns to transition
+  defence. Never send it home on the puck's pace toward our net alone: a
+  carrier leaving his corner with F1 on him, or a puck knocked loose off a
+  draw, is the length of their zone from the line, and both D skated out to
+  our blue line while the forecheck was still on. "Behind" is
   a race (`AIRoleRushD.race_depth_to_net`), each side turning first from where
   it faces: a point faces up the ice and a man breaking for our net does not,
   and raced square to our net he read as level until he was past. *The two
@@ -1615,7 +2196,7 @@ reaches back into what remains.
   `AICarryRollout`'s seven held inputs, skated a second toward it through the
   movement physics, the facing rule and the body's containment, and priced on
   where that leaves him — the arrival value there or the destination's carried
-  on, × the keep odds along the rolled path (`_rolled_safety`), − the strip
+  on, × the keep odds along the rolled path (`AICarrierRolledKeep.along`), − the strip
   cost. The chosen input is the carrier's stick until the next re-eval: what is
   priced is what is skated. Never price a near move by a straight line and a
   closed-form clock — that is what let a carrier plan spots it could not reach.
@@ -1639,12 +2220,17 @@ reaches back into what remains.
   end is a spot the keeper has covered. Two full reads more a drive, not one a
   row: a receiver's drive is priced for every pass.
   A move is worth its best shot on the way as well as its end
-  (`AICarrierArrivalShot.best_on_path`): the carrier plans where he releases.
+  (`AICarrierArrivalShot.best_on_path`): the carrier plans where he releases,
+  and the drive in plans its own (`AICarrierField.drive_in_release`, the end or
+  the row its value was read at).
   The plan is a point on the ice, kept until a re-plan finds one better by the
   hysteresis margin or he passes it (`AIRoleCarrier._plan_release`); the shot
   is committed once he reaches it before the next re-plan, the press waiting
   for the point (`shot_press_point`), and held back until then unless the shot
-  now beats the plan. Never re-pick the point every re-plan on a grid that
+  now beats the plan. The plan says when, never whether: reached, the shot
+  still has to clear the giveaway bar on its own read from there
+  (`planned_shot_score`), since a plan made a second ago does not see the
+  stick that has closed on him since. Never re-pick the point every re-plan on a grid that
   moves with him: the best read sat a step ahead each time, and a lower tier's
   re-plan came a couple of metres past it.
   A destination across a cage is skated at the arrival clock's waypoint round it

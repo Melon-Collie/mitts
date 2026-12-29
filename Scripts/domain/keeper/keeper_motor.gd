@@ -73,6 +73,8 @@ var _spot_since: float = 0.0
 var _skate: bool = false
 # A butterfly dropped into from a glide, let go as it lands (`_drop_carrying`).
 var _landing: bool = false
+# Where the low save under way lies clear of the posts (`off_a_post_toward`).
+var _lands_at := Vector2.ZERO
 # Frozen where he is and turned as he is (`freeze`), no move started.
 var _frozen: bool = false
 var _frozen_at := Vector2.ZERO
@@ -101,9 +103,10 @@ func _init() -> void:
 # Be on his feet at `spot` facing `facing`, or down at `spot` (`on` Rest.DOWN);
 # on his feet, the spot moving at `velocity`, or skated to however far it is
 # (`skate`: he goes at once, whichever way it lies, turning as he goes, and
-# stops on it).
+# stops on it), striding forward to it where he is out of his net to play the
+# puck (`stride`, KeeperGlide.STRIDE_M_S).
 func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector2.ZERO,
-		skate: bool = false) -> void:
+		skate: bool = false, stride: bool = false) -> void:
 	_queue.clear()
 	_goal = true
 	route.rest = on
@@ -111,14 +114,51 @@ func go_to(spot: Vector2, facing: float, on: int = Rest.FEET, velocity := Vector
 	route.facing = facing
 	_spot_velocity = velocity if on == Rest.FEET else Vector2.ZERO
 	_skate = skate and on == Rest.FEET
+	glide.stride = stride and _skate
 	_spot_since = 0.0
 	_retarget()
+
+
+# Moved bodily by `push`, off a post his gear ran onto (KeeperIron.out): the
+# move under way goes with him, less the speed it had into the post.
+func shove(push: Vector2) -> void:
+	if push == Vector2.ZERO:
+		return
+	x += push.x
+	z += push.y
+	if _frozen:
+		_frozen_at += push
+	match _mover:
+		Mover.FOOTWORK:
+			_anchor += push
+		Mover.SLIDE:
+			slide.shove(push)
+		Mover.POST:
+			post.shove(push)
+		Mover.NONE:
+			if rest == Rest.POST:
+				post.shove(push)
+		Mover.SAVE:
+			save_move.x += push.x
+			save_move.z += push.y
+			save_move.velocity = _off(save_move.velocity, push)
+		Mover.GLIDE:
+			glide.x += push.x
+			glide.z += push.y
+			glide.velocity = _off(glide.velocity, push)
+
+
+# `velocity` less what of it goes against `push`.
+static func _off(velocity: Vector2, push: Vector2) -> Vector2:
+	var way: Vector2 = push.normalized()
+	return velocity - way * minf(velocity.dot(way), 0.0)
 
 
 # Be sealed in the RVH on the post at `iron` on `side`.
 func seal(iron: Vector2, side: float) -> void:
 	_queue.clear()
 	_goal = true
+	glide.stride = false
 	route.rest = Rest.POST
 	route.iron = iron
 	route.side = side
@@ -233,10 +273,30 @@ func save(low: int, side: float) -> void:
 	knee_shuffle.cut()
 	hands_low.cut()
 	save_move.start(_cut, low, side, Vector2(x, z), _velocity)
+	save_move.landing(_cut)
+	_lands_at = post.iron.clear_posed(_cut, Vector2(x, z), yaw)
 	footwork.set_still()
 	lead = 0.0
 	_queue.clear()
 	_mover = Mover.SAVE
+
+
+# Whether the posts stop him: not while he stands or skates on his feet, where
+# his stance is set against a post with its pad and skate lapping it.
+func meets_the_posts() -> bool:
+	return rest != Rest.FEET or not (_mover == Mover.NONE or _mover == Mover.PIVOT
+			or _mover == Mover.FOOTWORK or _mover == Mover.GLIDE)
+
+
+# The place a post he runs onto moves him toward (KeeperIron.out's `from`):
+# where he was, `was`, so he comes off it on the side he came onto it from;
+# going down into a low save, the nearest place its stance lies clear of the
+# posts, so a pad coming down onto one slides him along to where it lies
+# inside it, not out from his net.
+func off_a_post_toward(was: Vector2) -> Vector2:
+	if _mover == Mover.SAVE and save_move.state == KeeperSaveMove.State.GOING:
+		return _lands_at
+	return was
 
 
 # The shot a save was made for is over.
@@ -338,6 +398,10 @@ func _step_mover(dt: float) -> void:
 				_start_glide()
 			elif not _start(route.first, route.first_spot, route.first_side, INF):
 				refused += 1
+	# Off out of his net he goes as he turns, rather than turning first.
+	elif _goal and glide.stride and (_mover == Mover.PIVOT
+			or (_mover == Mover.FOOTWORK and footwork.is_recovered())):
+		_start_glide()
 	match _mover:
 		Mover.PIVOT:
 			footwork.step(dt)
@@ -358,13 +422,23 @@ func _step_mover(dt: float) -> void:
 			elif drop.state == KeeperDrop.State.DOWN:
 				_rest_on(Rest.DOWN)
 		Mover.SLIDE:
-			# A turn on his knees gives way to a goal he has to push for, and a
-			# push not yet made to a goal back within his knees' reach.
-			if _goal and route.rest == Rest.DOWN:
+			# A turn on his knees goes on only while he is still asked down and it
+			# is coming round toward the goal's facing and no further, or the goal
+			# is within his knees' reach and the turn ends on its facing: stopped
+			# short of that, its leg folds down before a push can load, which then
+			# swivels him through the same turn again. Any other turn, one going
+			# round the wrong way or for a goal on his feet, is stopped where it
+			# has got to: a rotation commits him to nothing. A push not yet made
+			# gives way to a goal back within his knees' reach.
+			if _goal and slide.turns():
 				var near: bool = Vector2(x, z).distance_to(route.spot) <= KeeperRoute.KNEE_REACH_M
-				if slide.turns() and not near:
+				var ends_faced: bool = absf(angle_difference(slide.turning_to(), route.facing)) <= KeeperRoute.DOWN_FACED_RAD
+				if not (route.rest == Rest.DOWN
+						and (turns_on_toward(yaw, slide.turning_to(), route.facing) or (near and ends_faced))):
 					slide.stop_turning()
-				elif slide.loads() and near and slide.bound_for().distance_to(route.spot) > KeeperRoute.KNEE_REACH_M:
+			elif _goal and route.rest == Rest.DOWN:
+				var near: bool = Vector2(x, z).distance_to(route.spot) <= KeeperRoute.KNEE_REACH_M
+				if slide.loads() and near and slide.bound_for().distance_to(route.spot) > KeeperRoute.KNEE_REACH_M:
 					slide.turn_instead(route.facing)
 			slide.step(dt)
 			x = slide.x
@@ -523,9 +597,23 @@ func drops() -> bool:
 	return (_mover == Mover.SAVE and _landing) or (_mover == Mover.DROP and drop.state == KeeperDrop.State.DROPPING)
 
 
+# Whether he is in a low save that rests him down: on his feet still by `rest`
+# until it is over, though his pads are on the ice.
+func down_in_a_save() -> bool:
+	return save_move.state != KeeperSaveMove.State.NONE and save_move.rests_down()
+
+
 # Whether the speed he dropped with as he skated is still sliding him.
 func carries() -> bool:
 	return _mover == Mover.SAVE and _landing and save_move.velocity != Vector2.ZERO
+
+
+# Whether a turn on his knees from `at` to `ends` goes the way round that
+# `facing` lies from `at`, and no further round than it.
+static func turns_on_toward(at: float, ends: float, facing: float) -> bool:
+	var going: float = wrapf(ends - at, -PI, PI)
+	var wanted: float = wrapf(facing - at, -PI, PI)
+	return going * wanted > 0.0 and absf(going) <= absf(wanted)
 
 
 # Landed from a glide and still sliding on his pads: whether the slide is
@@ -672,7 +760,7 @@ func _start(what: int, spot: Vector2, side: float, top: float) -> bool:
 # LEAD_MAX_RAD ahead of his skates; once he is set on the spot, his skates
 # turn under him after it.
 func _lead_on(dt: float) -> void:
-	var facing: float = route.facing if _goal and route.rest == Rest.FEET else yaw + lead
+	var facing: float = route.facing if _leads() else yaw + lead
 	var body: float = yaw + lead
 	var turn: float = PIVOT_RATE_RAD_S * dt
 	if footwork.phase == KeeperFootwork.Phase.SET:
@@ -684,6 +772,20 @@ func _lead_on(dt: float) -> void:
 	lead = wrapf(body - yaw, -PI, PI)
 	if absf(lead) < 1e-6:
 		lead = 0.0
+
+
+# Whether his trunk leads toward the goal's facing: on his feet always; down
+# only on the move that sets him on its spot, with the whole turn within the
+# lead (KeeperRoute._standing's led way). Any other turn on the way to a spot
+# down the route makes on his knees or by a pivot, in the frame he set out in.
+func _leads() -> bool:
+	if not _goal or route.rest == Rest.POST:
+		return false
+	if route.rest == Rest.FEET:
+		return true
+	var to: Vector2 = _anchor + _turned(footwork.bound_for(), _anchor_yaw)
+	return to.distance_to(route.spot) < KeeperRoute.THERE_M \
+			and absf(wrapf(route.facing - _anchor_yaw, -PI, PI)) <= LEAD_MAX_RAD
 
 
 static func _turned_toward(from: float, to: float, most: float) -> float:
@@ -787,6 +889,7 @@ func wire(w: KeeperWire) -> void:
 	_spot_since = w.s32(_spot_since, KeeperWire.MS)
 	_skate = w.bit(_skate)
 	_landing = w.bit(_landing)
+	_lands_at = w.v2_16(_lands_at, KeeperWire.MM)
 	_frozen = w.bit(_frozen)
 	_frozen_at = w.v2_16(_frozen_at, KeeperWire.MM)
 	_frozen_yaw = w.s32(_frozen_yaw, KeeperWire.ANGLE)

@@ -52,7 +52,7 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 	# was keeping is lost or about to be.
 	var level: bool = is_level(ctx, ap)
 	if cover_priced or level or supported:
-		var check: AIBodyCheck.Result = AIDefensiveVerbs.evaluate_body_check(ctx)
+		var check: AIBodyCheck.Result = AIDefensiveVerbs.evaluate_body_check(ctx, level)
 		if check.commit:
 			d.commit_check = true
 			d.target_position = check.target
@@ -73,12 +73,18 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 
 	# The cut-off distance is the shared gap ladder, sized off the carrier's REAL
 	# position — never a led one (the stand rides him). Its domain is
-	# should_gap_up: see Scripts/domain/ai/CLAUDE.md → "The ladder has a domain".
+	# should_gap_up and the forecheck: see Scripts/domain/ai/CLAUDE.md → "The ladder has a domain".
 	var carrier_velocity: Vector3 = ap.carrier_vel
 	var closing_now: float = ap.closing
 	var cushion: float = AIRoleRushD.ramp_cushion_m(
 			ctx, ap, ctx.rush_read.carrier_peer)
-	var gapping_up: bool = AIRoleRushD.should_gap_up(
+	# Both of us in his zone with a teammate home behind me is the forecheck: the
+	# ladder sizes a retreat to our line, which he is not making, so he is gapped
+	# up on whatever his pace, and to the puck.
+	var forechecking: bool = supported \
+			and AIActionScoring.in_offensive_zone(carrier_pos, ctx.attacking_goal_pos) \
+			and AIActionScoring.in_offensive_zone(ctx.self_pos, ctx.attacking_goal_pos)
+	var gapping_up: bool = forechecking or AIRoleRushD.should_gap_up(
 			ctx, ctx.rush_read, ap, cushion)
 	# The pace knob widens every stand, the gap-up's included.
 	var gap: float = ctx.pursuit_standoff_m
@@ -87,8 +93,14 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 	else:
 		gap += AIRoleRushD.ladder_gap_m(
 				carrier_pos, ctx.own_goal_dir, ctx.self_blade_reach, cushion)
-	if covered:
-		gap = _gap_to_the_puck(ctx, carrier_pos, gap)
+	# A teammate already on him holds the ice at the puck: every stand there is
+	# his, so the forechecker keeps the stick's gap beside him.
+	if covered or (forechecking and not AIStationSearch.too_close_to_teammate(
+			carrier_pos, our_team_excluding_self)):
+		# Covered, the tier's standoff is not conceded: it would hold the blade
+		# off a puck he stands still with.
+		gap = _gap_to_the_puck(ctx, carrier_pos, gap,
+				0.0 if covered else ctx.pursuit_standoff_m)
 	# The stand is angled (AIDefensiveVerbs.carrier_stand), as BACK_STRONG's is.
 	var inside_dir := Vector3.ZERO
 	var inside_shade: float = 0.0
@@ -238,7 +250,7 @@ static func decide(ctx: RoleContext, cover_priced: bool = false) -> RoleDecision
 				and not AIActionScoring.in_offensive_zone(carrier_pos, ctx.attacking_goal_pos)
 		if retreating and d.target_velocity != Vector3.ZERO:
 			AIRoleRushD.set_retreat_facing(ctx, ap, d, gapping_up, best_pos)
-			d.target_position = AIRoleRushD.depth_first(ctx, ap, best_pos, d)
+			d.target_position = AIRoleRushD.depth_first(ctx, ap, best_pos, d, cushion)
 		if not low:
 			AIRoleRushD.set_retreat_floor(ctx, ap, d)
 		if retreating:
@@ -339,14 +351,15 @@ static func _off_his_line(ctx: RoleContext, ap: AICarrierApproach, depth: float)
 # (AIBotMechanics.STICK_HELD_M), from where I stand. Held to his body, a carrier with the puck
 # beside him or a carry's reach past him is a stick and more off it, and is
 # never played. Never nearer than contact, where a puck he shields is his
-# body's to play, and the tier's standoff is conceded either way.
-static func _gap_to_the_puck(ctx: RoleContext, carrier_pos: Vector3, gap: float) -> float:
+# body's to play; `standoff` is conceded on top of both.
+static func _gap_to_the_puck(ctx: RoleContext, carrier_pos: Vector3, gap: float,
+		standoff: float) -> float:
 	if ctx.snapshot == null or ctx.snapshot.puck_state == null:
 		return gap
 	var pid: int = ctx.snapshot.puck_state.carrier_peer_id
 	if pid == -1 or ctx.team_id_by_peer.get(pid, -1) == ctx.team_id:
 		return gap
-	var onto_him: float = ctx.pursuit_standoff_m + CONTACT_STAND_M
+	var onto_him: float = standoff + CONTACT_STAND_M
 	var to_him := Vector2(carrier_pos.x - ctx.self_pos.x, carrier_pos.z - ctx.self_pos.z)
 	var dist: float = to_him.length()
 	if dist < 0.001:
@@ -358,7 +371,7 @@ static func _gap_to_the_puck(ctx: RoleContext, carrier_pos: Vector3, gap: float)
 	var beside_him: float = absf(off.x * to_him.y - off.y * to_him.x)
 	var in_reach: float = sqrt(maxf(AIBotMechanics.STICK_HELD_M * AIBotMechanics.STICK_HELD_M
 			- beside_him * beside_him, 0.0)) \
-			- past_him + ctx.pursuit_standoff_m
+			- past_him + standoff
 	return clampf(in_reach, onto_him, maxf(gap, onto_him))
 
 

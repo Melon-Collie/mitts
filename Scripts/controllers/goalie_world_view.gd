@@ -32,6 +32,8 @@ var opponent_one_timer_loaded: PackedByteArray = PackedByteArray()
 # backdoor depth cap asks, per weak-side threat, whether one of these is on him;
 # a covered one-timer man is not the same play as a free one.
 var teammates: PackedVector3Array = PackedVector3Array()
+# Their velocities, index-matched to `teammates`.
+var teammate_velocities: PackedVector3Array = PackedVector3Array()
 # Non-ghost opposing positions EXCLUDING the puck carrier — the backdoor depth cap
 # asks about the weak-side one-timer threat, which by definition is not the passer.
 var off_puck_opponents: PackedVector3Array = PackedVector3Array()
@@ -78,6 +80,7 @@ func ensure(frame: int, skaters: Array, team_id: int, puck_pos: Vector3,
 	opponent_one_timer_loaded.clear()
 	off_puck_opponents.clear()
 	teammates.clear()
+	teammate_velocities.clear()
 	screeners.clear()
 	nearest_opponent_dist = INF
 	nearest_teammate_dist = INF
@@ -100,4 +103,5 @@ func ensure(frame: int, skaters: Array, team_id: int, puck_pos: Vector3,
 			nearest_opponent_dist = minf(nearest_opponent_dist, dist)
 		else:
 			teammates.append(skater.global_position)
+			teammate_velocities.append(skater.velocity)
 			nearest_teammate_dist = minf(nearest_teammate_dist, dist)

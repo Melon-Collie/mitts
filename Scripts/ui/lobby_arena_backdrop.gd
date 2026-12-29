@@ -1,147 +1,101 @@
 class_name LobbyArenaBackdrop
-extends Node3D
+extends ArenaBackdrop
 
-# Live 3D arena behind the lobby panel: the real RinkArena scene (rink,
-# stands, crowd, lights) with a slowly drifting camera. The crowd's fan mix
-# re-tints as the lobby's
-# team colors resolve (set_team_color_slots), so color votes repaint the
-# bowl live, and the roster sits on the benches as itself (set_benches). PlayerPrefs.apply_video() is re-applied once the arena
-# lands so the user's GI / crowd-density / shadow options carry into the
-# lobby.
+# The arena behind the lobby panel, under a slowly drifting camera. The crowd
+# re-tints as the lobby's team colors resolve, so color votes repaint the bowl
+# live, and the players are out on the ice in the pregame skate (LobbyWarmup).
+# The one pointed at in the rosters is picked out (LobbySpotlight), and the camera
+# turns as far as it takes to bring him out from behind them.
 
-const _ARENA_SCENE_PATH: String = "res://Scenes/RinkArena.tscn"
+# Above the benches, over the glass, looking across: home skates one side of the
+# lobby panel and away the other. It drifts along the boards and back.
+const _STAND_X: float = 14.5
+const _HEIGHT: float = 4.6
+const _DRIFT_Z: float = 5.0
+const _DRIFT_PERIOD_S: float = 80.0
+const _LOOK_TARGET := Vector3(0.0, 0.6, 0.0)
+const _CAMERA_FOV: float = 62.0
 
-# Camera path: a slow elliptical drift inside the bowl, matched to the rink's
-# 60×26 footprint so the framing keeps a similar distance to the near boards
-# all the way around. One lap ≈ 3.5 minutes — present, never distracting.
-const _ORBIT_RADIUS_X: float = 16.0
-const _ORBIT_RADIUS_Z: float = 22.0
-const _ORBIT_HEIGHT: float = 8.5
-const _ORBIT_SPEED: float = 0.03  # rad/s
-const _LOOK_TARGET: Vector3 = Vector3(0.0, 1.2, 0.0)
-const _CAMERA_FOV: float = 65.0
+# How far off the middle of the screen the player pointed at may skate before the
+# camera turns after him: clear of the rosters to the sides, the bar below, and the
+# heading above.
+const _OPEN_YAW: float = deg_to_rad(20.0)
+const _OPEN_PITCH: float = deg_to_rad(13.0)
+const _TURN_RATE: float = 5.0
+const _CHEST_M: float = 1.1
+const _NOBODY: int = -1
 
-# Center-to-center spacing of seated players along the bench. 5 players
-# (a full 5v5 side) at this spacing spans 4.2 m of the 6 m bench.
-const _SEAT_SPACING: float = 1.05
-# A figure faces −Z; the benches face the ice along −X.
-const _FACE_THE_ICE: float = PI * 0.5
-
-var _camera: Camera3D = null
-var _stands: ArenaStands = null
-var _jumbotron: Jumbotron = null
-var _orbit_angle: float = 0.0
-var _home_slot: int = -1
-var _away_slot: int = -1
-
-# One seated LockerMannequin per fielded lobby slot, on that team's bench: the
-# player in the team kit — their lettering, build, skin and gear picks. Rebuilt
-# when who sits there, as whom, or the resolved team colors change.
-var _benches_root: Node3D = null
-var _benches: Array = [[], []]
-var _bench_key: String = ""
+var _drift_s: float = 0.0
+var _warmup: LobbyWarmup = null
+var _spotlight: LobbySpotlight = null
+var _pointed_slot: int = _NOBODY
+var _followed: LobbyWarmup.Player = null
+# Yaw and pitch, in x and y, off where the camera rests.
+var _turn := Vector3.ZERO
+var _turning := Glide.new(_TURN_RATE)
 
 
 func _ready() -> void:
-	var arena_scene: PackedScene = load(_ARENA_SCENE_PATH)
-	var arena: Node3D = arena_scene.instantiate() as Node3D
-	add_child(arena)
-	_stands = arena.find_child("ArenaStands", false, false) as ArenaStands
-	# The backdrop's arena has no live match behind it: pin the jumbotron to
-	# its attract screen (wordmark + the lobby's team colors, re-tinted below).
-	_jumbotron = arena.find_child("Jumbotron", false, false) as Jumbotron
-	if _jumbotron != null:
-		_jumbotron.lock_attract()
-	_camera = Camera3D.new()
+	super()
+	_warmup = LobbyWarmup.new()
+	add_child(_warmup)
+	var house: ArenaHouseLights = null
+	if _stands != null:
+		house = _stands.find_child("ArenaHouseLights", false, false) as ArenaHouseLights
+	_spotlight = LobbySpotlight.new(house)
+	add_child(_spotlight)
+
+
+func _move_camera(delta: float) -> void:
 	_camera.fov = _CAMERA_FOV
-	add_child(_camera)
-	_update_camera(0.0)
-	_camera.current = true
-	# Deferred: apply_video reads the main loop's current_scene, which isn't
-	# assigned yet while the lobby scene's children are still in _ready().
-	PlayerPrefs.call_deferred(&"apply_video")
-
-
-func _process(delta: float) -> void:
-	_update_camera(delta)
-
-
-func _update_camera(delta: float) -> void:
-	_orbit_angle = fmod(_orbit_angle + _ORBIT_SPEED * delta, TAU)
-	_camera.position = Vector3(
-			cos(_orbit_angle) * _ORBIT_RADIUS_X,
-			_ORBIT_HEIGHT,
-			sin(_orbit_angle) * _ORBIT_RADIUS_Z)
+	_drift_s = fmod(_drift_s + delta, _DRIFT_PERIOD_S)
+	_camera.position = Vector3(_STAND_X, _HEIGHT,
+			sin(TAU * _drift_s / _DRIFT_PERIOD_S) * _DRIFT_Z)
 	_camera.look_at(_LOOK_TARGET)
-
-
-# Re-tint the crowd/benches to the lobby's currently-resolved color slots.
-# ArenaStands.setup() is a full bowl rebuild, so skip when nothing changed —
-# the lobby calls this from _refresh_grid, which also fires on ready toggles
-# and roster churn that leave the colors alone.
-func set_team_color_slots(home_slot: int, away_slot: int) -> void:
-	if home_slot == _home_slot and away_slot == _away_slot:
+	# The base class places the camera once before anyone is on the ice.
+	if _warmup == null:
 		return
-	_home_slot = home_slot
-	_away_slot = away_slot
-	if _stands == null:
-		return
-	var home: Dictionary = TeamColorRegistry.get_colors(home_slot, 0)
-	var away: Dictionary = TeamColorRegistry.get_colors(away_slot, 1)
-	_stands.setup(home.primary, home.secondary, away.primary, away.secondary)
-	if _jumbotron != null:
-		_jumbotron.set_team_colors(
-				home.primary, home.secondary, away.primary, away.secondary)
-	_rebuild_benches()
+	var player: LobbyWarmup.Player = _warmup.player_at(_pointed_slot)
+	var wanted := Vector3.ZERO
+	if player != null:
+		var chest: Vector3 = player.skater.render_transform().origin
+		chest.y = _CHEST_M
+		wanted = turn_for(_LOOK_TARGET - _camera.position, chest - _camera.position)
+	if player != _followed:
+		_turning.hand_over(wanted - _turn)
+		_followed = player
+	_turn = wanted
+	var turn: Vector3 = wanted + _turning.step(delta)
+	_camera.global_basis = Basis(Vector3.UP, turn.x) * _camera.global_basis \
+			* Basis(Vector3.RIGHT, turn.y)
+	_spotlight.follow(player, _camera, delta)
 
 
-# ── Benches ──────────────────────────────────────────────────────────────────
-
-# [home, away], each an Array of PlayerLook in seat order (LobbyBench.benches).
-func set_benches(benches: Array) -> void:
-	var key: String = _key_for(benches)
-	if key == _bench_key and _benches_root != null:
-		return
-	_benches = benches
-	_bench_key = key
-	_rebuild_benches()
+# Picks out whoever is on the ice for this slot key.
+func point_at(slot: int) -> void:
+	_pointed_slot = slot
 
 
-# Everything a figure is drawn from, so an unrelated lobby refresh rebuilds
-# nothing.
-static func _key_for(benches: Array) -> String:
-	var parts: PackedStringArray = []
-	for team: Array in benches:
-		parts.append("|")
-		for look: PlayerLook in team:
-			parts.append("%s#%d%s:%s:%d:%d:%d" % [look.player_name, look.jersey_number,
-					"L" if look.is_left_handed else "R", str(look.attributes.to_dict()),
-					look.skin_tone, look.tape_code, look.gear_style_code])
-	return ",".join(parts)
+# Stops picking him out, unless another has been pointed at since.
+func point_away(slot: int) -> void:
+	if _pointed_slot == slot:
+		_pointed_slot = _NOBODY
 
 
-func _rebuild_benches() -> void:
-	if _stands == null or _home_slot < 0:
-		return
-	if _benches_root != null:
-		_benches_root.queue_free()
-	_benches_root = Node3D.new()
-	_benches_root.name = "Benches"
-	add_child(_benches_root)
-	for team_id: int in 2:
-		var looks: Array = _benches[team_id]
-		var colors: Dictionary = TeamColorRegistry.get_colors(
-				_home_slot if team_id == 0 else _away_slot, team_id)
-		var seat: Vector3 = _stands.bench_seat_center(team_id)
-		for i: int in looks.size():
-			var look: PlayerLook = looks[i]
-			var figure := LockerMannequin.new()
-			figure.seated = true
-			_benches_root.add_child(figure)
-			figure.position = seat + Vector3(0.0, 0.0,
-					(float(i) - float(looks.size() - 1) * 0.5) * _SEAT_SPACING)
-			figure.rotation.y = _FACE_THE_ICE
-			figure.set_jersey_info(look.player_name, look.jersey_number)
-			figure.apply(look.attributes, GearStyleConfig.from_code(look.gear_style_code),
-					StickTapeConfig.from_code(look.tape_code), colors, look.skin_tone,
-					look.is_left_handed)
+# The yaw (x) and pitch (y) that bring `to` inside the open part of the view when
+# the camera rests along `rest`. Zero while it is already there.
+static func turn_for(rest: Vector3, to: Vector3) -> Vector3:
+	var yaw: float = Vector2(rest.z, rest.x).angle_to(Vector2(to.z, to.x))
+	var pitch: float = _elevation(to) - _elevation(rest)
+	return Vector3(yaw - clampf(yaw, -_OPEN_YAW, _OPEN_YAW),
+			pitch - clampf(pitch, -_OPEN_PITCH, _OPEN_PITCH), 0.0)
+
+
+static func _elevation(direction: Vector3) -> float:
+	return atan2(direction.y, Vector2(direction.x, direction.z).length())
+
+
+# Slot key -> PlayerLook of everyone fielded (LobbyLooks.looks_by_slot).
+func set_players(looks: Dictionary[int, PlayerLook], home_slot: int, away_slot: int) -> void:
+	set_team_color_slots(home_slot, away_slot)
+	_warmup.set_players(looks, home_slot, away_slot)

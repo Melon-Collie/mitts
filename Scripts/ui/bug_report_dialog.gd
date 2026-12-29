@@ -1,193 +1,161 @@
-class_name BugReportDialog extends Control
+class_name BugReportDialog
+extends MenuModal
 
-# Pad text entry goes through the same on-screen keyboard PlayerSettingsPopup
-# uses (Steam's own keyboard only exists in Big Picture / on Deck). The grid
-# produces one flat string, so a pad report is a single paragraph — well under
-# BugReporter.MAX_DESCRIPTION_CHARS, which the mouse path can still fill.
+# Where a player writes up a bug. BugReporter sends it.
+
+# The on-screen keyboard's ceiling, short of BugReporter.MAX_DESCRIPTION_CHARS:
+# nobody types more than this a key at a time.
 const _PAD_ENTRY_MAX_CHARS: int = 500
+const _FIELD := Vector2(640.0, 190.0)
+const _FIELD_PAD_PX: float = 14.0
+const _BUTTON := Vector2(190.0, 52.0)
+const _THANKS_S: float = 1.5
 
-var _description: TextEdit
-var _submit_button: Button
-var _status_label: Label
-var _pad_hint: Label
-var _keyboard: ControllerKeyboard
+var _description: TextEdit = null
+var _count: Label = null
+var _pad_hint: Label = null
+var _status: Label = null
+var _send_btn: Button = null
+var _keyboard: ControllerKeyboard = null
 var _bug_reporter := BugReporter.new()
-# The menu that opened this, walled off while we're up; focus returns to it.
-var _focus_background: Control = null
-var _focus_restore: Control = null
+var _sending: bool = false
+var _sent: bool = false
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	layer = 22  # over the menus that open it
+	_title.text = tr(&"REPORT_BUG")
+	_description = _build_field()
+	_body.add_child(_description)
 
-	var overlay := ColorRect.new()
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.color = MenuStyle.SCRIM
-	add_child(overlay)
+	var under := HBoxContainer.new()
+	_body.add_child(under)
+	_pad_hint = LobbyRosterRow.label(15, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
+	under.add_child(_pad_hint)
+	_count = LobbyRosterRow.label(15, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
+	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	under.add_child(_count)
 
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(480.0, 0.0)
-	panel.add_theme_stylebox_override("panel", MenuStyle.panel(8, 28))
-	add_child(panel)
+	var goes_with: Label = LobbyRosterRow.label(15, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
+	goes_with.text = tr(&"BUG_GOES_WITH")
+	_body.add_child(goes_with)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	panel.add_child(vbox)
-
-	var header := HBoxContainer.new()
-	vbox.add_child(header)
-
-	var title := Label.new()
-	title.text = "Report a Bug"
-	MenuStyle.apply_heading(title, 18)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-
-	var close_btn: Button = MenuStyle.close_button()
-	close_btn.pressed.connect(_on_cancel_pressed)
-	header.add_child(close_btn)
-
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("color", MenuStyle.TEXT_SEP)
-	vbox.add_child(sep)
-
-	var desc_label := Label.new()
-	desc_label.text = "Describe the bug:"
-	desc_label.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	vbox.add_child(desc_label)
-
-	_description = TextEdit.new()
-	_description.custom_minimum_size = Vector2(0.0, 120.0)
-	_description.placeholder_text = "What happened? What did you expect?"
-	_description.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	vbox.add_child(_description)
-
-	# Device-aware entry hint: the pad can't type into a TextEdit, so it says how
-	# to open the on-screen keyboard. Rebuilt on a device swap like every other
-	# persistent prompt.
-	_pad_hint = Label.new()
-	_pad_hint.add_theme_color_override("font_color", MenuStyle.TEXT_MUTED)
-	_pad_hint.add_theme_font_size_override("font_size", 12)
-	vbox.add_child(_pad_hint)
-	InputDeviceTracker.device_changed.connect(_refresh_pad_hint)
-	_refresh_pad_hint(InputDeviceTracker.is_gamepad_active())
-
-	_status_label = Label.new()
-	_status_label.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
-	_status_label.add_theme_font_size_override("font_size", 12)
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_status_label)
-
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_END
-	btn_row.add_theme_constant_override("separation", 8)
-	vbox.add_child(btn_row)
-
-	var cancel_btn := Button.new()
-	cancel_btn.text = "Cancel"
-	cancel_btn.pressed.connect(_on_cancel_pressed)
-	btn_row.add_child(cancel_btn)
-
-	_submit_button = Button.new()
-	_submit_button.text = "Submit"
-	_submit_button.pressed.connect(_on_submit_pressed)
-	btn_row.add_child(_submit_button)
-
-	# Connect once — the BugReporter instance is reused across dialog opens.
-	# CONNECT_DEFERRED isn't needed since the request_completed lambda already
-	# runs on the main thread.
-	_bug_reporter.submit_completed.connect(_on_submit_completed)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override(&"separation", 18)
+	_body.add_child(foot)
+	_send_btn = MenuStyle.popup_button(tr(&"BUG_SEND"))
+	_send_btn.custom_minimum_size = _BUTTON
+	_send_btn.theme_type_variation = &"ButtonPrimary"
+	_send_btn.add_theme_font_override(&"font", MenuStyle.name_font_spaced())
+	_send_btn.add_theme_font_size_override(&"font_size", 18)
+	_send_btn.pressed.connect(_on_send_pressed)
+	foot.add_child(_send_btn)
+	_status = LobbyRosterRow.label(17, MenuStyle.TEXT_BODY, MenuStyle.NAME_FONT)
+	foot.add_child(_status)
 
 	_keyboard = ControllerKeyboard.new()
 	_keyboard.submitted.connect(_on_keyboard_submitted)
-	_keyboard.cancelled.connect(func() -> void: ControllerNav.grab_focus(_description))
 	add_child(_keyboard)
+	_bug_reporter.submit_completed.connect(_on_submit_completed)
+	InputDeviceTracker.device_changed.connect(_refresh_pad_hint)
+	_refresh_pad_hint(InputDeviceTracker.is_gamepad_active())
 
-	hide()
+
+# `background` is the menu that opened this, walled off from the pad while it is up.
+func open(background: Control = null) -> void:
+	_description.text = ""
+	_status.text = ""
+	_sending = false
+	_sent = false
+	_refresh()
+	_show_over(background, _description)
+	_description.grab_focus()
+
+
+func _build_field() -> TextEdit:
+	var field := TextEdit.new()
+	field.custom_minimum_size = _FIELD
+	field.placeholder_text = tr(&"BUG_PLACEHOLDER")
+	field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	field.add_theme_font_override(&"font", MenuStyle.UI_FONT)
+	field.add_theme_font_size_override(&"font_size", 18)
+	field.add_theme_color_override(&"font_color", MenuStyle.TEXT_BODY)
+	field.add_theme_color_override(&"font_placeholder_color", MenuStyle.TEXT_DIM)
+	field.add_theme_color_override(&"caret_color", MenuStyle.TEAL)
+	var well := StyleBoxFlat.new()
+	well.bg_color = MenuStyle.SURFACE_INPUT
+	well.set_corner_radius_all(4)
+	well.set_content_margin_all(_FIELD_PAD_PX)
+	var held: StyleBoxFlat = well.duplicate() as StyleBoxFlat
+	held.draw_center = false
+	held.border_color = MenuStyle.TEAL
+	held.set_border_width_all(2)
+	field.add_theme_stylebox_override(&"normal", well)
+	field.add_theme_stylebox_override(&"focus", held)
+	field.text_changed.connect(_refresh)
+	return field
+
+
+func _refresh() -> void:
+	var length: int = _description.text.length()
+	var is_over: bool = length > BugReporter.MAX_DESCRIPTION_CHARS
+	_count.text = tr(&"TEXT_COUNT") % [length, BugReporter.MAX_DESCRIPTION_CHARS]
+	_count.add_theme_color_override(&"font_color",
+			MenuStyle.DANGER if is_over else MenuStyle.TEXT_DIM)
+	_send_btn.disabled = _sending or _sent or is_over \
+			or _description.text.strip_edges().is_empty()
+	_send_btn.focus_mode = Control.FOCUS_NONE if _send_btn.disabled else Control.FOCUS_ALL
 
 
 func _refresh_pad_hint(is_gamepad: bool) -> void:
 	_pad_hint.visible = is_gamepad
-	if is_gamepad:
-		_pad_hint.text = "Press %s on the box above to type." % ControllerGlyphs.joy_label(JOY_BUTTON_A)
+	_pad_hint.text = tr(&"BUG_PAD_HINT") % ControllerGlyphs.joy_label(JOY_BUTTON_A)
 
 
-# `background` is the menu that opened this — walled off so the pad can't step
-# out of the dialog and back onto it.
-func open(background: Control = null) -> void:
-	_description.text = ""
-	_status_label.text = ""
-	_submit_button.disabled = false
-	_focus_background = background
-	_focus_restore = ControllerNav.focus_owner(self)
-	show()
-	# Land on the description either way: it's the field a keyboard player types
-	# into, and the one a pad player presses A on to raise the on-screen keyboard.
-	# (grab_focus errors if the dialog was never parented, hence the tree check.)
-	if _description.is_inside_tree():
-		ControllerNav.open_modal(_focus_background, self, _description)
-		_description.grab_focus()
-
-
-# A on the focused description raises the on-screen keyboard. Handled at _input,
-# ahead of the GUI, so ui_accept doesn't just insert a newline in the TextEdit.
+# At _input, ahead of the field, which would take the pad's accept as a new line.
 func _input(event: InputEvent) -> void:
 	if not visible or not ControllerNav.active():
 		return
 	if _description.has_focus() and event.is_action_pressed(&"ui_accept"):
-		_keyboard.open(_description.text, _PAD_ENTRY_MAX_CHARS, self)
+		_keyboard.open(tr(&"REPORT_BUG"), _description.text, _PAD_ENTRY_MAX_CHARS,
+				focus_root(), true)
 		get_viewport().set_input_as_handled()
 
 
 func _on_keyboard_submitted(text: String) -> void:
 	_description.text = text
-	ControllerNav.grab_focus(_description)
+	_refresh()  # a programmatic set doesn't emit
+	if not _send_btn.disabled:
+		ControllerNav.grab_focus(_send_btn)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed(&"ui_cancel"):
-		_close()
-		get_viewport().set_input_as_handled()
-
-
-func _close() -> void:
-	hide()
-	ControllerNav.close_modal(_focus_background, _focus_restore)
-
-
-func _on_submit_pressed() -> void:
-	if _submit_button.disabled:
-		return  # already submitting; defense in depth against double-press
-	var text: String = _description.text.strip_edges()
-	if text.is_empty():
-		return
-	_submit_button.disabled = true
-	_status_label.text = "Submitting..."
-	_bug_reporter.submit(text, NetworkTelemetry.instance)
+func _on_send_pressed() -> void:
+	_sending = true
+	_status.text = tr(&"BUG_SENDING")
+	_refresh()
+	ControllerNav.grab_focus(_close_btn)
+	_bug_reporter.submit(_description.text.strip_edges(), NetworkTelemetry.instance)
 
 
 func _on_submit_completed(result: BugReporter.Result, _http_code: int) -> void:
-	# is_inside_tree guard: dialog could have been freed (scene change) between
-	# request_completed firing and this handler running. The HTTPRequest is
-	# parented to the scene root so it survives across scene changes; the
-	# dialog usually doesn't.
+	# The request outlives a scene change; the dialog doesn't.
 	if not is_inside_tree():
 		return
+	_sending = false
 	match result:
 		BugReporter.Result.SUCCESS:
-			_status_label.text = "Submitted — thank you!"
-			await get_tree().create_timer(1.5).timeout
-			if is_inside_tree():
-				hide()
+			_sent = true
+			_status.text = tr(&"BUG_SENT")
+			get_tree().create_timer(_THANKS_S).timeout.connect(_close_after_thanks)
 		BugReporter.Result.RATE_LIMITED:
-			_status_label.text = "Please wait a minute before submitting again."
-			_submit_button.disabled = false
+			_status.text = tr(&"BUG_TOO_SOON")
 		BugReporter.Result.FAILED:
-			_status_label.text = "Submission failed. Please try again later."
-			_submit_button.disabled = false
+			_status.text = tr(&"BUG_FAILED")
+	_refresh()
 
 
-func _on_cancel_pressed() -> void:
-	_close()
+# Not when it has been closed and opened on a new report since.
+func _close_after_thanks() -> void:
+	if _sent:
+		close()

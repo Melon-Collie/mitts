@@ -19,15 +19,29 @@ Vector3 up_for_look_at(const Vector3 &direction) {
 	return Vector3(0, 1, 0);
 }
 
+// TwoBoneIK._kneed.
+double kneed(double x, double half) {
+	if (x >= half) {
+		return x;
+	}
+	if (x <= -half) {
+		return 0.0;
+	}
+	return (x + half) * (x + half) / (4.0 * half);
+}
+
 // TwoBoneIK.reach_root.
 Vector3 reach_root(const Vector3 &shoulder, const Vector3 &hand, double arm_len, double slack) {
+	const double REACH_KNEE_M = 0.015;
 	const Vector3 d_vec = hand - shoulder;
 	const double d = d_vec.length();
+	const double knee = Math::min(REACH_KNEE_M, slack * 0.5);
 	const double over = d - arm_len;
-	if (over <= 0.0 || d < 0.0001) {
+	if (over <= -knee || d < 0.0001 || slack <= 0.0) {
 		return shoulder;
 	}
-	return shoulder + d_vec / (real_t)d * (real_t)Math::min(over, slack);
+	const double give = slack - kneed(slack - kneed(over, knee), knee);
+	return shoulder + d_vec / (real_t)d * (real_t)give;
 }
 
 // TwoBoneIK.bend_direction.

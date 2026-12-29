@@ -236,11 +236,14 @@ the 5v5 sets + group-scoped election live in a **new `role_slots_5v5.gd`
 extend for the 5v5 renames (e.g. BREAKOUT_STRONG→WIDE, POINT→DP→DBACK continuity for
 the D pair) so possession flips don't reshuffle the pair.
 
-## 3. D-zone: true zone with soft-lock
+## 3. D-zone: zone low, man high
 
-Pure zone that ignores men is a myth — the researched NHL default is **"man-on-man
-below the dots, zone above"**: defenders own areas, lock onto the most dangerous man
-*in* their area, and pass him off at the boundary instead of chasing. The model:
+A hybrid: **a zone while the puck is low, man to man while it is high** (above the
+tops of the circles, until it is back below the dots), with a defenseman at the net
+front in both. The rules of who takes whom are `zone_hybrid.gd`, written out in
+`Scripts/domain/ai/CLAUDE.md` → *Zone low, man high*. In the zone, defenders own
+areas, lock onto the most dangerous man *in* their area, and pass him off at the
+boundary instead of chasing. The areas:
 
 **The house is the threat mask.** The researched scoring-chance polygon: goal posts
 (±0.92, depth 0) → end-zone dots (±6.71, depth ~6) → circle tops (±6.71, depth ~10.7),
@@ -269,7 +272,7 @@ because anchors move continuously with `d_p` and the boundary tests use the live
 - **Two D = strong/weak, not fixed L/R.** The net-front is always covered by the
   far-side D; the puck-side D pressures the boards/corner battle. Rides the strong-side
   hysteresis; the D swap roles as the puck crosses, exactly the researched fluid switch.
-- **Soft-lock man pickup.** Within its area, a defender picks up the most dangerous man
+- **Soft-lock man pickup, the puck low.** Within its area, a defender picks up the most dangerous man
   (finish-danger read: `score_shoot` from the man's spot — same measurement the house
   pin uses) and covers him goal-side in the feed lane (`cover_man_target`), staying on
   him **until the man leaves the area** (+ ~1 m boundary hysteresis), then releasing to
@@ -524,8 +527,12 @@ breakdowns). NHL rink numbers transfer 1:1 to this rink (60 × 26 m, same landma
 geometry). Full source URLs live with the research notes in the PR description.
 
 ### D-zone coverage (drives §3)
-- Modern NHL default is a **hybrid**: man-on-man below the dots (≤ ~6 m depth), zone
-  principles above. Nobody plays pure zone or pure man.
+- The common **hybrid** swarms and tiles the low ice with the puck low, and locks each
+  defender on a man once it is worked high, the line drawn at the dots, the hash marks
+  or the circle tops depending on the coach
+  ([The Coaches Site](https://members.thecoachessite.com/article/what-is-hybrid-defensive-zone-coverage-in-hockey)).
+  One writer's count of 2025–26 has 12 teams man on man and 20 in a box-and-one variant
+  ([Behind the Keyboard](https://behindthekeyboard.substack.com/p/2025-2026-nhl-systems-breakdowns)).
 - Canonical five: strong-side D on the puck battle; weak-side D net-front (never chases
   behind the net; the pair switches fluidly); center = third defenseman, low support +
   seam insurance ("too high for the D, too low for the winger"); strong winger covers

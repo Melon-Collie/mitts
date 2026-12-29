@@ -557,6 +557,16 @@ func test_is_shuffle_needs_the_brake_a_stick_and_a_slow_body() -> void:
 	assert_false(SkaterMovementRules.is_shuffle(0.0, true, false))
 
 
+func test_a_hockey_stop_runs_down_to_its_release_or_the_shuffle() -> void:
+	var release: float = SkaterMovementRules.STOP_RELEASE_SPEED
+	var gate: float = SkaterMovementRules.SHUFFLE_MAX_SPEED
+	assert_false(SkaterMovementRules.is_hockey_stop(6.0, false, false), "no brake, no stop")
+	assert_true(SkaterMovementRules.is_hockey_stop(release + 0.01, true, false))
+	assert_false(SkaterMovementRules.is_hockey_stop(release, true, false))
+	assert_true(SkaterMovementRules.is_hockey_stop(gate + 0.01, true, true), "the stick is ignored")
+	assert_false(SkaterMovementRules.is_hockey_stop(gate, true, true), "a slow chord is the shuffle")
+
+
 # ── Backward skating ─────────────────────────────────────────────────────────
 
 func test_backward_top_speed_is_capped() -> void:

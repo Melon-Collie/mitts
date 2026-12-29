@@ -206,6 +206,54 @@ func test_a_ready_clock_probes_at_the_ongoing_interval() -> void:
 	assert_almost_eq(wait, cs.ONGOING_PING_INTERVAL, step * 1.5)
 
 
+func test_a_resync_probes_a_window_at_the_warm_up_interval() -> void:
+	var cs := _make()
+	var step: float = 0.01
+	for _i in range(cs.INITIAL_PING_COUNT):
+		cs.record_pong(0.0, 0.05, 0.1)
+	cs.resync_quickly()
+	assert_true(cs.tick(step), "the first goes at once")
+	for _i in range(cs.SAMPLE_WINDOW):
+		assert_almost_eq(_ticks_until_ping(cs, step), cs.INITIAL_PING_INTERVAL, step * 1.5)
+	assert_almost_eq(_ticks_until_ping(cs, step), cs.ONGOING_PING_INTERVAL, step * 1.5)
+
+
+func test_a_resync_forgets_the_offsets_measured_before_it() -> void:
+	var cs := _make()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(0.0, 0.05, 0.1)
+	cs.resync_quickly()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(1.0, 1.07, 1.1)  # the host's clock now 20 ms further on
+	assert_almost_eq(cs._offset, 0.02, 0.002, "a window of new round trips is the new offset")
+	assert_true(cs.is_ready, "and the clock never stopped being one")
+
+
+func _resynced_link() -> RefCounted:
+	var cs := _make()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(0.0, 0.05, 0.1)
+	cs.resync_quickly()
+	return cs
+
+
+func test_a_stalled_first_pong_after_a_resync_moves_nothing() -> void:
+	var cs := _resynced_link()
+	var rtt_before: float = cs.rtt_ms
+	cs.record_pong(1.0, 1.05, 1.5)  # held up 400 ms by the frame it landed in
+	assert_almost_eq(cs._offset, 0.0, 1e-6)
+	assert_almost_eq(cs.rtt_ms, rtt_before, 1e-6)
+	cs.record_pong(2.0, 2.07, 2.1)
+	assert_gt(cs._offset, 0.0, "and the next good one is taken")
+
+
+func test_a_link_slower_after_a_resync_is_believed_in_the_end() -> void:
+	var cs := _resynced_link()
+	for _i in range(cs.RESYNC_REFUSAL_LIMIT + 1):
+		cs.record_pong(1.0, 1.25, 1.5)
+	assert_almost_eq(cs.rtt_ms, 500.0, 0.1)
+
+
 # A probe that waits on a retransmit, or behind other reliable traffic, carries
 # that wait in its round trip and skews the offset by half of it.
 func test_every_timing_probe_is_unreliable() -> void:
@@ -308,3 +356,36 @@ func test_the_clock_starts_on_several_round_trips() -> void:
 		cs.record_pong(0.0, rtt / 2.0 + errors[i], rtt)
 	assert_true(cs.is_ready)
 	assert_almost_eq(cs._offset, 0.0, 1e-9)
+
+
+# A client joining a match loads the rink while its first pongs arrive: each is
+# read frames late, so its round trip is several trips long and its offset is
+# behind by half the wait.
+func test_the_clock_does_not_start_on_stalled_round_trips() -> void:
+	var cs := _make()
+	var stalled: Array[float] = [0.50, 0.45, 0.36, 0.30, 0.24, 0.18]
+	for rtt: float in stalled:
+		cs.record_pong(0.0, 0.03, rtt)
+	assert_false(cs.is_ready, "six pongs, no four of them alike")
+	for _i in range(cs.INITIAL_PING_COUNT - cs.OUTLIER_DROP):
+		cs.record_pong(0.0, 0.03, 0.06)
+	assert_true(cs.is_ready, "ready on four clean ones")
+	assert_almost_eq(cs._offset, 0.0, 1e-9, "and on those alone")
+
+
+func test_a_stalled_round_trip_after_the_start_moves_nothing() -> void:
+	var cs := _make()
+	for _i in range(cs.SAMPLE_WINDOW):
+		cs.record_pong(0.0, 0.03, 0.06)
+	for _i in range(cs.OUTLIER_DROP + 1):
+		cs.record_pong(0.0, 0.03, 0.4)
+	assert_almost_eq(cs._offset, 0.0, 1e-9, "three stalls in a window of eight, two more than the drop")
+	assert_almost_eq(cs.rtt_ms, 60.0, 0.001)
+
+
+func test_a_link_that_never_settles_still_gets_a_clock() -> void:
+	var cs := _make()
+	for i in range(cs.READY_PONG_LIMIT):
+		assert_false(cs.is_ready)
+		cs.record_pong(0.0, 0.03, 0.05 * pow(2.0, float(i % cs.SAMPLE_WINDOW)))
+	assert_true(cs.is_ready)

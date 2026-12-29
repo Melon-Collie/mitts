@@ -68,12 +68,27 @@ func _best(ctx: RoleContext) -> float:
 # Carrying up the middle at their line with a winger driving the far lane; their
 # D at `d_z` (their pair, inside the dots), their forwards behind the play.
 func _rush(d_z: float) -> RoleContext:
+	return _rush_on(Vector3(-3.0, 0.0, d_z), Vector3(3.0, 0.0, d_z))
+
+
+# The same rush with their D standing at `left_d` and `right_d`.
+func _rush_on(left_d: Vector3, right_d: Vector3) -> RoleContext:
 	return _ctx(Vector3(0.0, 0.0, -4.0), Vector3(0.0, 0.0, -6.0), [
 		[2, TEAM_ID, Vector3(9.0, 0.0, -4.0), Vector3(0.0, 0.0, -8.0)],
-		[10, 1, Vector3(-3.0, 0.0, d_z)],
-		[11, 1, Vector3(3.0, 0.0, d_z)],
+		[10, 1, left_d],
+		[11, 1, right_d],
 		[12, 1, Vector3(-2.0, 0.0, 6.0), Vector3(0.0, 0.0, -6.0)],
 	])
+
+
+# The corner on the `side` (±1) of their zone a dump is aimed at
+# (AICarrierDumpSearch.AIM_POINTS' first), held on the ice a body stands on.
+func _their_corner(side: float) -> Vector3:
+	var aim: Vector2 = AICarrierDumpSearch.AIM_POINTS[0]
+	var on_ice: Vector2 = GameRules.clamp_to_rink_inner(
+			Vector2(side * absf(aim.x) * GameRules.INNER_HALF_WIDTH, -(OUR_NET_Z - aim.y)),
+			AIStationSearch.RINK_INSET_M)
+	return Vector3(on_ice.x, 0.0, on_ice.y)
 
 
 func test_a_dump_our_winger_wins_is_worth_something() -> void:
@@ -94,8 +109,9 @@ func test_a_defence_back_in_time_takes_the_follow_up_feed() -> void:
 
 
 func test_a_dump_into_their_d_is_worth_less() -> void:
-	# The same dump with their D already back by the corners: they win the race.
-	assert_gt(_best(_rush(-9.0)), _best(_rush(-24.0)),
+	# The same dump with their D already back in the corners it is aimed at: they
+	# win the race.
+	assert_gt(_best(_rush(-9.0)), _best(_rush_on(_their_corner(-1.0), _their_corner(1.0))),
 			"the race to the spot decides what the dump is worth")
 
 
@@ -104,6 +120,8 @@ func test_a_dump_into_their_d_is_worth_less() -> void:
 # collect it.
 func _away_times(ceiling_mult: float) -> Array[float]:
 	var ctx: RoleContext = _rush(-24.0)
+	# Pulled, so none of them is his to stop behind his net.
+	(ctx.snapshot.goalie_states[1 - TEAM_ID] as GoalieNetworkState).position_z = OUR_NET_Z
 	for pid: int in [10, 11, 12]:
 		var blade := AISkaterCaps.new()
 		blade.reception_ceiling_mult = ceiling_mult
@@ -172,13 +190,16 @@ func test_the_launch_scratch_holds_every_launch() -> void:
 			AICarrierDumpSearch.AIM_POINTS.size() * AICarrierDumpSearch.PACE_FRACS.size())
 
 
-# Three across their line a stride in front of a carrier at speed, a winger
+# Five across their line a stride in front of a carrier at speed, a winger
 # flying wide and a trailer: `with_support` false leaves the carrier alone.
+# Wall to wall, so no cut takes him round the end of it.
 func _stand_up_line(with_support: bool) -> RoleContext:
 	var skaters: Array = [
-		[10, 1, Vector3(-4.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
-		[11, 1, Vector3(0.5, 0.0, -6.5), Vector3(0.0, 0.0, -2.0)],
-		[12, 1, Vector3(5.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
+		[10, 1, Vector3(-9.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
+		[11, 1, Vector3(-4.5, 0.0, -6.8), Vector3(0.0, 0.0, -2.0)],
+		[12, 1, Vector3(0.0, 0.0, -6.5), Vector3(0.0, 0.0, -2.0)],
+		[13, 1, Vector3(4.5, 0.0, -6.8), Vector3(0.0, 0.0, -2.0)],
+		[14, 1, Vector3(9.0, 0.0, -7.0), Vector3(0.0, 0.0, -2.0)],
 	]
 	if with_support:
 		skaters.append([2, TEAM_ID, Vector3(9.5, 0.0, -2.0), Vector3(0.0, 0.0, -8.5)])
@@ -223,8 +244,8 @@ func test_a_dump_their_keeper_covers_is_a_faceoff_in_his_zone() -> void:
 	# worth, priced as an icing's. One he saves stays live, whistle or not.
 	# Placed off their goal line, so the dump's trip to him is the fixture's.
 	var their_line: float = -GameRules.GOAL_LINE_Z
-	var ctx: RoleContext = _ctx(Vector3(-1.0, 0.0, their_line + 28.65), Vector3(0.0, 0.0, -7.5), [
-		[201, 1, Vector3(-1.0, 0.0, their_line + 21.15), Vector3(0.0, 0.0, -2.0)]])
+	var ctx: RoleContext = _ctx(Vector3(-1.0, 0.0, their_line + 31.0), Vector3(0.0, 0.0, -7.5), [
+		[201, 1, Vector3(-1.0, 0.0, their_line + 23.5), Vector3(0.0, 0.0, -2.0)]])
 	var field := AICarrierField.new()
 	field.fill(ctx)
 	field.fill_receivers(ctx, ctx.self_pos)
@@ -244,6 +265,33 @@ func test_a_dump_their_keeper_covers_is_a_faceoff_in_his_zone() -> void:
 		else:
 			assert_eq(whistled, play_on, "launch %d: a puck he does not cover plays on" % k)
 	assert_gt(covered, 0, "the fixture has a dump that dies at his feet")
+
+
+func test_a_dump_round_behind_their_net_is_their_keepers() -> void:
+	# Nobody of ours near it: he is out to stop it, and with him pulled he is not.
+	var ctx: RoleContext = _ctx(Vector3(0.0, 0.0, -4.0), Vector3(0.0, 0.0, -6.0), [[10, 1, Vector3(3.0, 0.0, 6.0)]])
+	var field := AICarrierField.new()
+	field.fill(ctx)
+	field.fill_receivers(ctx, ctx.self_pos)
+	var goal: Vector3 = ctx.attacking_goal_pos
+	var rim: Array[Vector3] = []
+	var p := Vector3(12.0, 0.0, goal.z + 6.0)
+	var v := Vector3(0.6, 0.0, -20.0)
+	for _i: int in AICarrierDumpSearch.STEPS:
+		var stepped: Transform3D = AITrajectory.step_puck_3d(p, v, AICarrierDumpSearch.STEP_DT)
+		p = stepped.origin
+		v = stepped.basis.x
+		rim.append(p)
+	var home := Vector3(0.0, 0.0, goal.z + 0.8)
+	var at: float = AIGoalieModel.stops_behind_net_s(rim, Vector3(12.0, 0.0, goal.z + 6.0),
+			AICarrierDumpSearch.STEP_DT, home, goal, field.rushers)
+	assert_true(is_finite(at), "his to stop")
+	assert_eq(AIGoalieModel.stops_behind_net_s(rim, Vector3(12.0, 0.0, goal.z + 6.0),
+			AICarrierDumpSearch.STEP_DT, Vector3.ZERO, goal, field.rushers), INF, "not from up the ice")
+	field.rushers.at.append(Vector2(5.0, 1.0))
+	field.rushers.going.append(Vector2.ZERO)
+	assert_eq(AIGoalieModel.stops_behind_net_s(rim, Vector3(12.0, 0.0, goal.z + 6.0),
+			AICarrierDumpSearch.STEP_DT, home, goal, field.rushers), INF, "nor with a man waiting on it")
 
 
 func test_the_chip_flies_over_a_stick_and_into_a_body() -> void:
@@ -307,3 +355,65 @@ func test_a_two_on_one_is_not_dumped_away() -> void:
 				c.decide(_two_on_one(body_z, gap, d_x))
 				assert_ne(c.intended_action, AIRoleCarrier.INTENT_DUMP,
 						"2-on-1 from z %.0f, D %.0f m ahead at x %.0f: no dump" % [body_z, gap, d_x])
+
+
+# ── The clear (search_clear) ─────────────────────────────────────────────────
+
+func _clear(ctx: RoleContext) -> AICarrierDumpSearch:
+	var field := AICarrierField.new()
+	field.fill(ctx)
+	field.fill_receivers(ctx, ctx.self_pos)
+	var dump := AICarrierDumpSearch.new(field)
+	dump.search_clear(ctx)
+	return dump
+
+
+func test_a_clear_from_our_zone_goes_up_the_ice() -> void:
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(8.0, 0.0, 22.0), Vector3.ZERO, [
+		[10, 1, Vector3(-6.0, 0.0, 12.0)],
+	]))
+	assert_ne(dump.clear_dir, Vector3.ZERO, "an open sheet has a clear")
+	assert_lt(dump.clear_dir.z, 0.0, "toward their end")
+	assert_gt(dump.clear_pace, 0.0)
+	assert_false(dump.clear_pressured, "nobody is on him")
+
+
+func test_a_body_in_every_lane_leaves_no_clear() -> void:
+	# A wall of bodies a stride up the ice of the carrier, across the rink.
+	var wall: Array = []
+	for i: int in 34:
+		wall.append([10 + i, 1, Vector3(-13.2 + 0.8 * i, 0.0, 19.5)])
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(0.0, 0.0, 21.0), Vector3.ZERO, wall))
+	assert_eq(dump.clear_dir, Vector3.ZERO, "every chip is knocked down inside our line")
+
+
+func test_a_stick_a_stride_off_is_pressure() -> void:
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(8.0, 0.0, 22.0), Vector3.ZERO, [
+		[10, 1, Vector3(8.0, 0.0, 19.5)],
+	]))
+	assert_true(dump.clear_pressured)
+
+
+func test_no_clear_from_inside_their_zone() -> void:
+	var dump: AICarrierDumpSearch = _clear(_ctx(Vector3(0.0, 0.0, -15.0), Vector3.ZERO, []))
+	assert_eq(dump.clear_dir, Vector3.ZERO)
+
+
+# ── Told to by a ping ────────────────────────────────────────────────────────
+
+func _intent(ctx: RoleContext) -> int:
+	var carrier := AIRoleCarrier.new()
+	carrier.decide(ctx)
+	return carrier.intended_action
+
+
+func test_a_dump_call_sends_it_down_the_ice_with_nobody_on_him() -> void:
+	# Free in his own zone, then through the middle: neither is a puck he would
+	# give up himself.
+	for at: Vector3 in [Vector3(6.0, 0.0, 14.0), Vector3(6.0, 0.0, 1.0)]:
+		var ctx: RoleContext = _ctx(at, Vector3(0.0, 0.0, -4.0), [
+				[2, 0, Vector3(-6.0, 0.0, at.z)], [3, 1, Vector3(0.0, 0.0, -14.0)],
+				[4, 1, Vector3(-5.0, 0.0, -16.0)]])
+		assert_ne(_intent(ctx), AIRoleCarrier.INTENT_DUMP, "fixture sanity: he keeps it")
+		ctx.ping_dump_active = true
+		assert_eq(_intent(ctx), AIRoleCarrier.INTENT_DUMP, "from %s" % at)

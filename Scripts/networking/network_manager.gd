@@ -99,7 +99,7 @@ signal slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int)
 signal slot_swap_confirmed(peer_id: int, old_team_id: int, old_slot: int, new_team_id: int, new_slot: int, jersey: Color, helmet: Color, pants: Color)
 signal game_started(config: Dictionary)
 signal lobby_roster_synced(roster: Array)
-# Client: the host's tournament as TournamentState.to_dict() wrote it, or an
+# Client: the host's tournament or season (TournamentCoordinator.to_wire), or an
 # empty dictionary when the session is not (or is no longer) one.
 signal tournament_synced(data: Dictionary)
 signal color_vote_changed(peer_id: int, color_slot: int)
@@ -125,11 +125,15 @@ signal pickup_claim_rejected_received
 signal poke_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3, blade_prev: Vector3)
 signal stick_lift_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, expected_carrier_peer_id: int, blade_curr: Vector3)
 signal hit_claim_received(hitter_peer_id: int, victim_peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float)
-signal board_hit_received(position: Vector3, speed: float)
+# `speed` is the puck's as it met the boards; `impact` is how much of it was
+# square into them, which a glancing rim lacks however fast it is.
+signal board_hit_received(position: Vector3, speed: float, impact: float)
 signal goal_body_hit_received(position: Vector3, speed: float)
 signal post_hit_received(position: Vector3, speed: float)
 signal goalie_hit_received(position: Vector3, speed: float)
-signal deflection_received(position: Vector3, speed: float)
+# `speed` is how far the blade changed the puck's velocity (the cue's volume);
+# `exit_speed` is what the puck left at, which tells a bobble from a redirect.
+signal deflection_received(position: Vector3, speed: float, exit_speed: float)
 signal body_block_received(position: Vector3, speed: float)
 signal puck_strip_received(position: Vector3, speed: float)
 signal stick_tie_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, target_peer_id: int, blade_curr: Vector3)
@@ -145,10 +149,20 @@ signal shot_sound_received(position: Vector3, is_slapper: bool, power: float)
 # relying on each client's non-authoritative local collision detection.
 # `force` is the VFX-scale impact force.
 signal body_check_landed(hitter_peer_id: int, victim_peer_id: int, force: float, hit_dir: Vector3)
+# Host-authoritative crash into the boards by `peer_id` (no check involved), at
+# `contact` on the glass, `force` on the body-check impact scale. The crasher's
+# own client already played it from its prediction.
+signal board_slam_received(peer_id: int, contact: Vector3, force: float)
 # Smart ping (context-sensitive team message). Fired on every peer (host
-# self-emits) with the sender's resolved ping. `ping_type` is PingRules.Type;
-# `target_peer_id` / `world_pos` meaning depends on it.
-signal smart_ping_received(sender_peer_id: int, ping_type: int, target_peer_id: int, world_pos: Vector3)
+# self-emits) with the sender's resolved ping: `ping_type` is PingRules.Type,
+# `target_peer_id` whom it is about, `addressee_peer_id` the teammate the host
+# finds it is for (either -1 for none).
+signal smart_ping_received(sender_peer_id: int, ping_type: int, target_peer_id: int,
+		addressee_peer_id: int)
+# Host only: a player has sent a ping, not yet told to anyone.
+signal smart_ping_requested(sender_peer_id: int, ping_type: int, target_peer_id: int)
+# The local player's own defensive job, from the host.
+signal defensive_duty_received(duty: AIDefensiveDuty)
 # A bot has taken `pinger_peer_id`'s ping as its order. Fired on every peer.
 signal smart_ping_acknowledged(obeyer_peer_id: int, pinger_peer_id: int)
 signal input_batch_received(peer_id: int, inputs: Array[InputState])
@@ -181,6 +195,11 @@ signal replay_event_received(host_ts: float, event: Dictionary)
 # GoalReplayDriver in lockstep with the host's, and the true edge starts it
 # only when the GOAL_SCORED phase byte that normally does was lost.
 signal replay_mode_changed(active: bool)
+# The host's break between periods: how long its band is up, and the plays its
+# reel shows, a Highlight.Type and the host's stamp each.
+signal intermission_received(window_s: float, types: PackedByteArray, times: PackedFloat64Array)
+# The host's pause (GameManager's MatchPause.State) and the count before a resume.
+signal match_pause_received(state: int, countdown_s: float)
 
 # Local player edited their identity (name / jersey number / handedness)
 # while a session is live (e.g. from the SideMenu's player card during free
@@ -200,6 +219,8 @@ signal local_gear_style_changed(gear_style_code: int)
 signal feat_received(puck_id: String)
 # Fires after a local title pick lands in the peer map (apply_local_title).
 signal local_title_changed(title_id: String)
+# Fires after a local pose pick lands in the peer map (apply_local_poses).
+signal local_poses_changed(pose_code: int)
 
 # Local player picked a different attribute spread (Speed/Agility/Size/Skill).
 # Fires after the new picks land in PlayerPrefs and _peer_attributes[1] is
@@ -249,8 +270,7 @@ var pending_color_votes: Dictionary = {}  # peer_id → color_slot (int; host au
 # marked true get an AI bot at game start. Host authoritative; clients mirror.
 var pending_bot_slots: Dictionary[int, bool] = {}
 # Parallel to pending_bot_slots: the curated identity (name / number /
-# handedness) chosen for each bot slot at toggle time. Host picks via
-# BotIdentityRegistry and broadcasts so the lobby UI can show the actual
+# handedness) in each bot slot. The host casts them (cast_bots) and broadcasts so the lobby UI can show the actual
 # bot that will spawn instead of a generic "BOT" placeholder.
 var pending_bot_identities: Dictionary[int, Dictionary] = {}
 # Integer physics-tick counter on the host. Used by AI/perception code as a
@@ -263,6 +283,12 @@ var pending_ot_enabled: bool = GameRules.OT_ENABLED
 var pending_rule_set: int = GameRules.DEFAULT_RULE_SET
 var pending_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var pending_fighting: bool = GameRules.FIGHTING_ENABLED
+# Client: the match's two goalies, home then away, from the host's roster
+# (goalie_of); empty before a match and on the host.
+var pending_goalies: Array = []
+# The two sides' options for the next match, home then away; the host's, mirrored
+# to its guests. Read them through team_options_of.
+var pending_team_options: Array[TeamOptions] = []
 # Host's AI difficulty picks, mirrored to clients for lobby DISPLAY only —
 # the AI itself is host-simulated from the host's PlayerPrefs, so clients
 # never feed these back into gameplay (and never write them to their own
@@ -278,9 +304,15 @@ var pending_join_players: Array = []     # sync_existing_players data for join-i
 # scene is also Hockey.tscn), which spawned the world into a scene about to
 # be freed.
 var scene_swap_pending: bool = false
-# Path to a .mreplay set by the main-menu replay browser before changing scene
-# to the viewer. Cleared by ReplayViewer._ready after consumption.
+# Path to a .mreplay set by the career screen's games or a season's schedule
+# before changing scene to the viewer. Cleared by ReplayViewer._ready after consumption.
 var pending_replay_path: String = ""
+# Whether that one opens playing only its highlights. Cleared with it.
+var pending_replay_highlights: bool = false
+# The replay just left for the list it came from: the free-play SideMenu opens
+# the career screen on it, or a season's lobby its schedule. Not cleared by
+# reset(), which leaving a replay runs; whichever opens on it clears it.
+var pending_watched_replay: String = ""
 var _peer_handedness: Dictionary = {}     # peer_id -> bool (host only)
 var _peer_names: Dictionary = {}          # peer_id -> String (host only)
 var _peer_numbers: Dictionary = {}        # peer_id -> int (host only)
@@ -312,6 +344,8 @@ var _peer_gear_styles: Dictionary[int, int] = {}
 # The Titles id each peer wears ("" for none), sent once at join like the
 # cosmetics above. Bots never hold one.
 var _peer_titles: Dictionary[int, String] = {}
+# Each peer's packed FigurePoses picks, sent once at join like the rest.
+var _peer_poses: Dictionary[int, int] = {}
 # Preferred position (PlayerRules.POSITION_NAMES index) — read by the lobby's
 # host-side seat assignment, never by spawn.
 var _peer_positions: Dictionary[int, int] = {}
@@ -322,6 +356,9 @@ var _peer_ping_ms: Dictionary[int, int] = {}  # peer_id -> latest RTT in ms (all
 # can't forge the value (the old client-self-reported report_ping). Float here
 # for smoothing; the rounded int is mirrored into _peer_ping_ms for consumers.
 var _peer_rtt_ema_ms: Dictionary[int, float] = {}
+# The send times of the host's probes each peer has yet to answer, oldest first.
+var _host_pings_out: Dictionary[int, PackedFloat64Array] = {}
+const _HOST_PINGS_OUT_MAX: int = 8
 const _PEER_RTT_EMA_ALPHA: float = 0.3
 
 # Host: peers that have connected but not yet sent request_join, keyed to
@@ -376,6 +413,11 @@ var _clock_sync: RefCounted = null  # ClockSync instance, client only
 # clock cannot stamp a per-tick event.
 const _SIM_SLEW_S: float = 0.0001   # 0.1 ms/tick = 9 ms/s of drift tracking at 90 Hz
 const _SIM_RESYNC_S: float = 0.1    # beyond this, snap: NTP warmup, not drift
+# The least a resync advances a stamp, as a share of a tick: half a tick is far over
+# the 0.1 ms wire grid, so a step back never repeats or regresses one.
+const _SIM_MIN_ADVANCE: float = 0.5
+var _sim_resync_pending: bool = false
+var _sim_last_step_frame: int = -1
 var _sim_ticks: int = 0
 var _sim_offset: float = 0.0
 var _sim_started: bool = false
@@ -396,6 +438,8 @@ var _snapshot_event_dispatch: Callable = _dispatch_snapshot_event
 var _session_start_us: int = 0
 var _replay_mode: bool = false
 var _replay_clock: float = 0.0
+# Host: the last pause notice sent. Client: the newest one applied.
+var _pause_seq: int = 0
 
 # ── Packet-loss tracking ──────────────────────────────────────────────────────
 # Client-side: gap detection from received WS sequence numbers.
@@ -458,7 +502,7 @@ const _SNAPSHOT_ACK_INTERVAL_S: float = 1.0 / 15.0
 # invoked end-of-tick by GameManager._capture_and_broadcast_post_physics
 # (PostPhysicsNetHook, physics priority 2) right after StateBufferManager
 # .capture, so the broadcast ships this tick's post-integration state.
-# `_last_broadcast_us` tracks wall-clock for telemetry.
+# `_last_broadcast_us` is the last broadcast on `SimClock`, for telemetry.
 var _state_tick_counter: int = 0
 var _last_broadcast_us: int = 0
 var _ping_timer: float = 0.0
@@ -501,6 +545,7 @@ func _ready() -> void:
 	_peer_gear_styles[1] = PlayerPrefs.worn_gear_style_code()
 	_peer_positions[1] = PlayerPrefs.preferred_position
 	_peer_titles[1] = Titles.coerce(PlayerPrefs.equipped_title)
+	_peer_poses[1] = PlayerPrefs.worn_pose_code()
 
 
 # Routed through apply_local_identity so a mid-session adopt (Deck resume)
@@ -530,6 +575,7 @@ func start_offline() -> void:
 	_peer_gear_styles[1] = PlayerPrefs.worn_gear_style_code()
 	_peer_positions[1] = PlayerPrefs.preferred_position
 	_peer_titles[1] = Titles.coerce(PlayerPrefs.equipped_title)
+	_peer_poses[1] = PlayerPrefs.worn_pose_code()
 	pending_game_config = {"num_periods": 1, "period_duration": 0.0, "ot_enabled": false, "ot_duration": 0.0,
 			"rule_set": GameRules.DEFAULT_RULE_SET,
 			"team_size": GameRules.DEFAULT_TEAM_SIZE}
@@ -641,7 +687,7 @@ func is_drill_mode() -> bool:
 
 
 func local_time() -> float:
-	return (Time.get_ticks_usec() - _session_start_us) / 1000000.0
+	return (SimClock.ticks_usec() - _session_start_us) / 1000000.0
 
 # Lobby-phase transport attach: turns the running offline host session into an
 # online one. Every hosted session now starts via start_offline (the unified
@@ -654,7 +700,7 @@ func local_time() -> float:
 # Host is still peer id 1, so all downstream RPC / slot / spawn code is
 # unchanged.
 func attach_online(public: bool) -> void:
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	SteamManager.lobby_created.connect(_on_steam_lobby_created, CONNECT_ONE_SHOT)
 	SteamManager.lobby_create_failed.connect(_on_steam_lobby_create_failed, CONNECT_ONE_SHOT)
 	SteamManager.create_lobby(GameRules.MAX_CONNECTIONS, public)
@@ -692,6 +738,18 @@ func _on_steam_lobby_created(_lobby_id: int) -> void:
 		host_lobby_failed.emit("Failed to create the host peer.")
 		return
 	_disable_nagle(peer)
+	_install_host_peer(peer)
+
+
+# Takes a hosted lobby online over `peer`, a transport already listening, in
+# place of the Steam one attach_online creates. Same preconditions as
+# attach_online. The loopback harness's way in: Steam does not run headless.
+func attach_host_transport(peer: MultiplayerPeer) -> void:
+	_session_start_us = SimClock.ticks_usec()
+	_install_host_peer(peer)
+
+
+func _install_host_peer(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	_invalidate_peer_cache()
 	is_offline_mode = false
@@ -723,6 +781,18 @@ func _on_steam_lobby_joined(_lobby_id: int, owner_steam_id: int) -> void:
 		client_lobby_failed.emit("Failed to create the client peer.")
 		return
 	_disable_nagle(peer)
+	_install_client_peer(peer)
+
+
+# Joins a host over `peer`, a transport already connecting to it, in place of
+# the Steam lobby join: the handshake from connected_to_server on is the same.
+func start_client_transport(peer: MultiplayerPeer) -> void:
+	is_host = false
+	game_initiated = true
+	_install_client_peer(peer)
+
+
+func _install_client_peer(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	_invalidate_peer_cache()
 	# Arm the handshake timeout only now that the peer exists, so a slow lobby
@@ -809,6 +879,7 @@ func _on_peer_disconnected(id: int) -> void:
 	_peer_skin_tones.erase(id)
 	_peer_gear_styles.erase(id)
 	_peer_titles.erase(id)
+	_peer_poses.erase(id)
 	_peer_positions.erase(id)
 	pending_color_votes.erase(id)
 	# NOTE: _peer_steam_ids is deliberately NOT erased before the emit below —
@@ -820,6 +891,9 @@ func _on_peer_disconnected(id: int) -> void:
 	# Per-peer telemetry books, else a stale peer's ping lingers on scoreboards.
 	_peer_ping_ms.erase(id)
 	_peer_rtt_ema_ms.erase(id)
+	_host_pings_out.erase(id)
+	_peer_shot_sensitivity.erase(id)
+	_last_smart_ping_ms.erase(id)
 	_peer_loss_rates.erase(id)
 	_peer_input_watermarks.erase(id)
 	_peer_snapshot_acks.erase(id)
@@ -827,6 +901,8 @@ func _on_peer_disconnected(id: int) -> void:
 	_claim_rate_count.erase(id)
 	_input_rate_window_start.erase(id)
 	_input_rate_count.erase(id)
+	_request_rate_window_start.erase(id)
+	_request_rate_count.erase(id)
 	# Notify all remaining clients so they remove the stale skater. Host-only:
 	# the transport relays peer disconnects to clients too, and a client
 	# attempting this authority RPC would just be refused with error spam.
@@ -836,7 +912,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_connect_timer = -1.0
-	_session_start_us = Time.get_ticks_usec()
+	_session_start_us = SimClock.ticks_usec()
 	_clock_sync = _ClockSyncScript.new()
 	_clock_sync.init_session(_session_start_us)
 	var local_attrs: PlayerAttributes = PlayerPrefs.get_player_attributes()
@@ -850,6 +926,7 @@ func _on_connected_to_server() -> void:
 	_peer_skin_tones[local_peer_id()] = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
 	_peer_gear_styles[local_peer_id()] = PlayerPrefs.worn_gear_style_code()
 	_peer_titles[local_peer_id()] = Titles.coerce(PlayerPrefs.equipped_title)
+	_peer_poses[local_peer_id()] = PlayerPrefs.worn_pose_code()
 	_peer_positions[local_peer_id()] = PlayerPrefs.preferred_position
 	request_join.rpc_id(1, local_is_left_handed, local_player_name, local_jersey_number,
 			local_attrs.height, local_attrs.weight, local_attrs.profile,
@@ -858,12 +935,13 @@ func _on_connected_to_server() -> void:
 			SteamManager.get_app_build_id(), PlayerPrefs.shot_power_sensitivity,
 			PlayerPrefs.worn_tape_code(), PlayerPrefs.skin_tone,
 			PlayerPrefs.worn_gear_style_code(), PlayerPrefs.preferred_position,
-			Titles.coerce(PlayerPrefs.equipped_title))
+			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats,
+			PlayerPrefs.worn_pose_code())
 	client_connected.emit()
 
 func _on_connection_failed() -> void:
 	push_error("Connection failed")
-	pending_error = "Connection failed."
+	pending_error = tr(&"ERROR_CONNECTION_FAILED")
 	GameManager.return_to_free_play()
 
 func _on_server_disconnected() -> void:
@@ -881,7 +959,7 @@ func _on_server_disconnected() -> void:
 		if not is_host and SteamManager.current_lobby_id != 0:
 			pending_reconnect_lobby_id = SteamManager.current_lobby_id
 		else:
-			pending_error = "Lost connection to server."
+			pending_error = tr(&"ERROR_CONNECTION_LOST")
 	disconnected_from_server.emit()
 	GameManager.return_to_free_play()
 
@@ -913,6 +991,8 @@ func prepare_for_new_game() -> void:
 	_claim_rate_count.clear()
 	_input_rate_window_start.clear()
 	_input_rate_count.clear()
+	_request_rate_window_start.clear()
+	_request_rate_count.clear()
 	_input_timer = 0.0
 	state_delta = 1.0 / Constants.STATE_RATE
 	_state_tick_divisor = Constants.PHYSICS_TICK / Constants.STATE_RATE
@@ -947,6 +1027,7 @@ func reset() -> void:
 	_invalidate_peer_cache()
 	is_host = false
 	game_initiated = false
+	_pause_seq = 0
 	pending_session_end_reason = ""
 	is_offline_mode = false
 	is_free_play_mode = false
@@ -971,7 +1052,9 @@ func reset() -> void:
 	_peer_gear_styles.clear()
 	_peer_gear_styles[1] = PlayerPrefs.worn_gear_style_code()
 	_peer_titles.clear()
+	_peer_poses.clear()
 	_peer_titles[1] = Titles.coerce(PlayerPrefs.equipped_title)
+	_peer_poses[1] = PlayerPrefs.worn_pose_code()
 	_peer_positions.clear()
 	_peer_positions[1] = PlayerPrefs.preferred_position
 	pending_game_config = {}
@@ -993,6 +1076,8 @@ func reset() -> void:
 	pending_rule_set = GameRules.DEFAULT_RULE_SET
 	pending_team_size = GameRules.DEFAULT_TEAM_SIZE
 	pending_fighting = GameRules.FIGHTING_ENABLED
+	pending_goalies = []
+	pending_team_options = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
 	pending_goalie_difficulty = GoalieSkillProfile.Difficulty.NORMAL
 	_input_timer = 0.0
@@ -1012,12 +1097,18 @@ func reset() -> void:
 	packet_loss_pct = 0.0
 	_peer_ping_ms.clear()
 	_peer_rtt_ema_ms.clear()
+	_host_pings_out.clear()
+	_peers_not_sharing_stats.clear()
+	_peer_shot_sensitivity.clear()
+	_last_smart_ping_ms.clear()
 	_peer_loss_rates.clear()
 	_peer_input_watermarks.clear()
 	_claim_rate_window_start.clear()
 	_claim_rate_count.clear()
 	_input_rate_window_start.clear()
 	_input_rate_count.clear()
+	_request_rate_window_start.clear()
+	_request_rate_count.clear()
 	_jitter_samples.clear()
 	_last_ws_arrival_time = -1.0
 	_pdv_floor = INF
@@ -1037,7 +1128,7 @@ func _notification(what: int) -> void:
 		if is_host:
 			# Immediately resync clients — they've been without world state for the
 			# duration of the OS freeze. Not during a replay: the host sends none.
-			if not _replay_mode:
+			if not _replay_mode and not SimClock.is_held():
 				_broadcast_state()
 		else:
 			# Reset the input timer so we don't burst-send stale inputs.
@@ -1080,7 +1171,7 @@ func _process(delta: float) -> void:
 		_connect_timer += capped_delta
 		if _connect_timer >= CONNECT_TIMEOUT:
 			push_error("Connection timed out after %ds" % CONNECT_TIMEOUT)
-			pending_error = "Connection timed out."
+			pending_error = tr(&"ERROR_CONNECTION_TIMED_OUT")
 			GameManager.return_to_free_play()
 
 	if not is_host and _clock_sync != null:
@@ -1205,7 +1296,8 @@ func try_broadcast() -> void:
 	if _state_tick_counter < _state_tick_divisor:
 		return
 	_state_tick_counter = 0
-	var now_us: int = Time.get_ticks_usec()
+	# Off the clock a pause holds, so one is no gap in the cadence.
+	var now_us: int = SimClock.ticks_usec()
 	if _last_broadcast_us != 0:
 		var gap_us: int = now_us - _last_broadcast_us
 		if is_cadence_gap(gap_us / 1000000.0):
@@ -1263,7 +1355,8 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		tape_code: int = StickTapeConfig.DEFAULT_CODE,
 		skin_tone: int = SkinToneRegistry.DEFAULT_INDEX,
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE,
-		preferred_position: int = 0, title_id: String = "") -> void:
+		preferred_position: int = 0, title_id: String = "",
+		shares_stats: bool = true, pose_code: int = FigurePoses.DEFAULT_CODE) -> void:
 	if not is_host:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1304,7 +1397,9 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	# nearest legal body instead of being rejected.
 	_peer_attributes[sender_id] = PlayerAttributes.new(attr_height, attr_weight,
 			attr_profile, attr_curve, attr_flex, attr_length)
-	_peer_shot_sensitivity[sender_id] = clampf(shot_power_sensitivity, 0.25, 4.0)
+	# clampf passes a NaN through, and a NaN sensitivity fires every wrister at its cap.
+	_peer_shot_sensitivity[sender_id] = clampf(shot_power_sensitivity, 0.25, 4.0) \
+			if is_finite(shot_power_sensitivity) else 1.0
 	# Cosmetic tape job — round-trip coerces a forged code to a legal one.
 	_peer_tape_codes[sender_id] = StickTapeConfig.from_code(tape_code).to_code()
 	# Cosmetic skin tone — same coercion discipline (clamp to the palette).
@@ -1314,8 +1409,10 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	# Not checked against what the peer has earned (docs/game-pucks-plan.md, "No
 	# anti-cheat"); an id this build does not know wears none.
 	_peer_titles[sender_id] = Titles.coerce(title_id)
+	_peer_poses[sender_id] = FigurePoses.coerce(pose_code)
 	_peer_positions[sender_id] = clampi(preferred_position, 0,
 			PlayerRules.POSITION_NAMES.size() - 1)
+	_note_stat_sharing(sender_id, shares_stats)
 	# Seed the host-measured RTT immediately instead of waiting up to a full
 	# _PING_INTERVAL (2 s): until the first sample lands, claim-stamp
 	# plausibility runs on the conservative 150 ms no-sample fallback — a
@@ -1345,7 +1442,7 @@ func kick_peer(peer_id: int, reason: String) -> void:
 
 
 # Host announces the match is over before tearing the session down, so clients
-# toast "Host ended the match." instead of a generic connection-loss message.
+# toast ERROR_HOST_ENDED instead of a generic connection-loss message.
 # Await it before reset()/quit() — the reliable RPC needs a beat to flush
 # before the peer closes, same as kick_peer.
 func announce_match_end() -> void:
@@ -1363,7 +1460,7 @@ func announce_match_end() -> void:
 # _on_server_disconnected, but with a reason that doesn't read like a crash.
 @rpc("authority", "reliable")
 func notify_match_ended() -> void:
-	pending_error = "Host ended the match."
+	pending_error = tr(&"ERROR_HOST_ENDED")
 	pending_session_end_reason = "host_ended"
 	GameManager.return_to_free_play()
 
@@ -1451,6 +1548,22 @@ func apply_local_title(title_id: String) -> void:
 	_peer_titles[1] = coerced
 	_peer_titles[local_peer_id()] = coerced
 	local_title_changed.emit(coerced)
+
+
+func get_peer_poses(peer_id: int) -> int:
+	return _peer_poses.get(peer_id, FigurePoses.DEFAULT_CODE)
+
+
+func set_peer_poses(peer_id: int, pose_code: int) -> void:
+	_peer_poses[peer_id] = FigurePoses.coerce(pose_code)
+
+
+# Live pose pick, local-only as the title is.
+func apply_local_poses(pose_code: int) -> void:
+	var coerced: int = FigurePoses.coerce(pose_code)
+	_peer_poses[1] = coerced
+	_peer_poses[local_peer_id()] = coerced
+	local_poses_changed.emit(coerced)
 
 
 # A peer's preferred position (PlayerRules.POSITION_NAMES index). Absent
@@ -1637,8 +1750,13 @@ func _apply_world_state(packed: PackedByteArray) -> void:
 		return
 	var keepers: PackedByteArray = s.slice(keepers_at.x, keepers_at.y)
 	s = KeeperWireTail.without(s, keepers_at)
+	# After the delta rebuild, which must still file this snapshot as a baseline.
+	if s.size() >= WorldStateCodec.WS_SEQUENCE_OFFSET + 2 and ws_seq_is_stale(
+			_last_ws_seq_received, s.decode_u16(WorldStateCodec.WS_SEQUENCE_OFFSET)):
+		return
 	var now: float = local_time()
-	if _last_ws_arrival_time > 0.0 and is_cadence_gap(now - _last_ws_arrival_time):
+	if _last_ws_arrival_time > 0.0 and is_cadence_gap(now - _last_ws_arrival_time) \
+			and not SimClock.is_held():
 		var expected_interval: float = 1.0 / Constants.STATE_RATE
 		var gap: float = now - _last_ws_arrival_time
 		var jitter: float = absf(gap - expected_interval)
@@ -1691,10 +1809,13 @@ func send_ping(client_send_time: float) -> void:
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	_note_peer_alive(peer_id)
-	NetworkSimManager.send(
-		func(cst: float, pid: int) -> void:
-			receive_pong.rpc_id(pid, cst, local_time()),
-		[client_send_time, peer_id], false)
+	NetworkSimManager.send(_answer_ping, [client_send_time, peer_id], false)
+
+
+func _answer_ping(client_send_time: float, peer_id: int) -> void:
+	if SimClock.is_held():
+		return
+	receive_pong.rpc_id(peer_id, client_send_time, local_time())
 
 @rpc("authority", "unreliable")
 func receive_pong(client_send_time: float, host_time: float) -> void:
@@ -1702,6 +1823,8 @@ func receive_pong(client_send_time: float, host_time: float) -> void:
 		return
 	NetworkSimManager.send(
 		func(cst: float, ht: float) -> void:
+			if _probe_spans_pause(cst):
+				return
 			var was_ready: bool = _clock_sync.is_ready
 			_clock_sync.record_pong(cst, ht, local_time())
 			if not was_ready and _clock_sync.is_ready:
@@ -1719,7 +1842,33 @@ func receive_pong(client_send_time: float, host_time: float) -> void:
 func _send_host_pings() -> void:
 	var t: float = local_time()
 	for peer_id: int in connected_peer_ids():
+		note_host_ping_sent(_host_pings_out, peer_id, t)
 		host_ping.rpc_id(peer_id, t)
+
+
+static func note_host_ping_sent(out: Dictionary[int, PackedFloat64Array],
+		peer_id: int, sent: float) -> void:
+	var pending: PackedFloat64Array = out.get(peer_id, PackedFloat64Array())
+	if pending.size() >= _HOST_PINGS_OUT_MAX:
+		pending.remove_at(0)
+	pending.append(sent)
+	out[peer_id] = pending
+
+
+# A pong times a round trip only if it echoes a probe the host sent this peer
+# and has not yet heard back: the echoed stamp is the peer's to write, so any
+# other value would be a ping of its choosing. Each probe answers once.
+static func take_host_ping(out: Dictionary[int, PackedFloat64Array],
+		peer_id: int, echoed: float) -> bool:
+	if not out.has(peer_id):
+		return false
+	var pending: PackedFloat64Array = out[peer_id]
+	var at: int = pending.find(echoed)
+	if at < 0:
+		return false
+	pending.remove_at(at)
+	out[peer_id] = pending
+	return true
 
 @rpc("authority", "unreliable")
 func host_ping(host_send_time: float) -> void:
@@ -1740,8 +1889,18 @@ func host_pong(host_send_time: float) -> void:
 	_note_peer_alive(peer_id)
 	NetworkSimManager.send(
 		func(pid: int, sent: float) -> void:
-			_record_host_measured_rtt(pid, (local_time() - sent) * 1000.0),
+			if take_host_ping(_host_pings_out, pid, sent) and not _probe_spans_pause(sent):
+				_record_host_measured_rtt(pid, (local_time() - sent) * 1000.0),
 		[peer_id, host_send_time], false)
+
+# A probe timed across a pause edge measured a clock that was held for part of
+# its trip. `sent` is this peer's own local_time() at the send.
+func _probe_spans_pause(sent: float) -> bool:
+	if SimClock.is_held():
+		return true
+	var held_at: int = SimClock.last_hold_usec()
+	return held_at >= 0 and sent <= (held_at - _session_start_us) / 1000000.0
+
 
 func _record_host_measured_rtt(peer_id: int, sample_ms: float) -> void:
 	if sample_ms < 0.0 or not is_finite(sample_ms):
@@ -1791,6 +1950,11 @@ var _claim_rate_window_start: Dictionary[int, float] = {}
 var _claim_rate_count: Dictionary[int, int] = {}
 var _input_rate_window_start: Dictionary[int, float] = {}
 var _input_rate_count: Dictionary[int, int] = {}
+# The lobby and vote requests are a click each, and the host answers most with a
+# reliable RPC to every peer, so one peer's flood is everyone's reliable channel.
+const _REQUEST_RATE_CAP_PER_S: int = 10
+var _request_rate_window_start: Dictionary[int, float] = {}
+var _request_rate_count: Dictionary[int, int] = {}
 
 
 func _rate_ok(peer_id: int, cap: int, window_start: Dictionary[int, float],
@@ -1804,6 +1968,11 @@ func _rate_ok(peer_id: int, cap: int, window_start: Dictionary[int, float],
 	var n: int = count.get(peer_id, 0) + 1
 	count[peer_id] = n
 	return n <= cap
+
+
+func _request_ok(peer_id: int) -> bool:
+	return _rate_ok(peer_id, _REQUEST_RATE_CAP_PER_S,
+			_request_rate_window_start, _request_rate_count)
 
 
 func send_pickup_claim(host_timestamp: float, interp_delay_ms: float,
@@ -1972,6 +2141,71 @@ func notify_replay_mode(active: bool) -> void:
 	replay_mode_changed.emit(active)
 
 
+# Ahead of the replay mode that starts the reel, on the same ordered channel.
+func notify_intermission_to_all(window_s: float, reel: Array[Highlight]) -> void:
+	if not is_host:
+		return
+	for peer_id: int in connected_peer_ids():
+		notify_intermission_to(peer_id, window_s, reel)
+
+
+func notify_intermission_to(peer_id: int, window_s: float, reel: Array[Highlight]) -> void:
+	var types := PackedByteArray()
+	var times := PackedFloat64Array()
+	for h: Highlight in reel:
+		types.append(h.type)
+		times.append(h.ts)
+	notify_intermission.rpc_id(peer_id, window_s, types, times)
+
+
+@rpc("authority", "reliable")
+func notify_intermission(window_s: float, types: PackedByteArray,
+		times: PackedFloat64Array) -> void:
+	if is_host:
+		return
+	intermission_received.emit(window_s, types, times)
+
+
+# The host's pause, to every peer already in the match. Each takes the same
+# pause on its own machine and holds its clock from one notice to the next.
+func send_match_pause_to_all(state: int, countdown_s: float) -> void:
+	if not is_host or is_offline_mode:
+		return
+	_pause_seq += 1
+	for peer_id: int in connected_peer_ids():
+		notify_match_pause.rpc_id(peer_id, state, countdown_s, local_time(), _pause_seq)
+
+
+# To a peer that joined a pause already under way: the notice it missed.
+func send_match_pause_to(peer_id: int, state: int, countdown_s: float) -> void:
+	if not is_host or is_offline_mode:
+		return
+	notify_match_pause.rpc_id(peer_id, state, countdown_s, local_time(), maxi(_pause_seq, 1))
+
+
+# `_host_time` is the host's clock at the stop, the same on every notice of one
+# pause. Nothing reads it yet.
+@rpc("authority", "reliable")
+func notify_match_pause(state: int, countdown_s: float, _host_time: float, pause_seq: int) -> void:
+	if is_host:
+		return
+	NetworkSimManager.send(_apply_match_pause, [state, countdown_s, pause_seq], true)
+
+
+func _apply_match_pause(state: int, countdown_s: float, pause_seq: int) -> void:
+	if pause_seq <= _pause_seq:
+		return
+	_pause_seq = pause_seq
+	match_pause_received.emit(state, countdown_s)
+
+
+# A client's clock after a resume is off by the difference between the pause
+# notice's trip and the resume notice's.
+func resync_clock_quickly() -> void:
+	if _clock_sync != null:
+		_clock_sync.resync_quickly()
+
+
 func set_replay_clock(t: float) -> void:
 	_replay_clock = t
 
@@ -1990,7 +2224,9 @@ func send_skip_replay_request() -> void:
 
 @rpc("any_peer", "reliable")
 func receive_skip_replay_request() -> void:
-	if not is_host:
+	if not is_host or SimClock.is_held():
+		return
+	if not _request_ok(multiplayer.get_remote_sender_id()):
 		return
 	skip_replay_request_received.emit(multiplayer.get_remote_sender_id())
 
@@ -2064,7 +2300,14 @@ func _advance_sim_tick() -> void:
 		_sim_offset = wall
 		return
 	_sim_ticks += 1
-	_sim_offset = next_sim_offset(_sim_offset, _sim_ticks, wall)
+	var frame: int = Engine.get_process_frames()
+	var first_step_of_frame: bool = frame != _sim_last_step_frame
+	_sim_last_step_frame = frame
+	var resync: bool = sim_resync_now(
+			_sim_offset, _sim_ticks, wall, first_step_of_frame, _sim_resync_pending)
+	_sim_resync_pending = sim_resync_carried(
+			_sim_offset, _sim_ticks, wall, first_step_of_frame, _sim_resync_pending)
+	_sim_offset = next_sim_offset(_sim_offset, _sim_ticks, wall, resync)
 
 
 # Pure half of the slew, so the invariant that matters is unit-testable: whatever
@@ -2072,12 +2315,49 @@ func _advance_sim_tick() -> void:
 # sim_time() must rise by at least TICK_DURATION - _SIM_SLEW_S per tick, so two
 # inputs can never land on the same stamp. A large error is warmup or a step
 # change in the NTP offset rather than drift; crawling at the slew rate would
-# leave the input timeline wrong for tens of seconds, so it snaps instead.
-static func next_sim_offset(offset: float, ticks: int, wall: float) -> float:
+# leave the input timeline wrong for tens of seconds, so it snaps instead. A
+# snap back would regress the stamps, and the host drops an input at or behind
+# the newest it has: that way the clock runs at _SIM_MIN_ADVANCE until the wall
+# catches up.
+#
+# The snap is the caller's to time (`resync`), and it must not land mid-frame:
+# a hitch is followed by a burst of catch-up steps that all read one wall
+# instant, so a snap on the burst's first step leaves every later step of it a
+# tick further ahead of the wall, under the bound, for the slew to pay back over
+# seconds. `_advance_sim_tick` holds it to the first step of the next frame.
+static func next_sim_offset(offset: float, ticks: int, wall: float,
+		resync: bool = false) -> float:
 	var err: float = (wall - float(ticks) * Constants.TICK_DURATION) - offset
-	if absf(err) > _SIM_RESYNC_S:
-		return offset + err
+	if resync:
+		return offset + maxf(err, (_SIM_MIN_ADVANCE - 1.0) * Constants.TICK_DURATION)
 	return offset + clampf(err, -_SIM_SLEW_S, _SIM_SLEW_S)
+
+
+# Whether this step takes the snap: only a frame's first step, and only one a
+# step of an earlier frame asked for. What is left of the error by then need
+# only pass a tick: the burst that followed a hitch ate most of it, and the rest
+# is a step the slew would take seconds over.
+static func sim_resync_now(offset: float, ticks: int, wall: float,
+		first_step_of_frame: bool, pending: bool) -> bool:
+	return first_step_of_frame and pending \
+			and _sim_error(offset, ticks, wall) > Constants.TICK_DURATION
+
+
+# Whether a snap is owed to the next frame's first step after this one. A step
+# back is paid off a part at a time (next_sim_offset), so it stays owed until it
+# is within a tick.
+static func sim_resync_carried(offset: float, ticks: int, wall: float,
+		first_step_of_frame: bool, pending: bool) -> bool:
+	var ahead_of_wall: bool = float(ticks) * Constants.TICK_DURATION + offset > wall
+	if ahead_of_wall and pending:
+		return _sim_error(offset, ticks, wall) > Constants.TICK_DURATION
+	if _sim_error(offset, ticks, wall) > _SIM_RESYNC_S:
+		return not sim_resync_now(offset, ticks, wall, first_step_of_frame, pending)
+	return pending and not first_step_of_frame
+
+
+static func _sim_error(offset: float, ticks: int, wall: float) -> float:
+	return absf((wall - float(ticks) * Constants.TICK_DURATION) - offset)
 
 
 # The instant this peer's CURRENT physics step occupies on the host's timeline.
@@ -2159,7 +2439,7 @@ func spawn_remote_skater(peer_id: int, team_slot: int, team_id: int, jersey_colo
 		tape_code: int = StickTapeConfig.DEFAULT_CODE,
 		skin_tone: int = SkinToneRegistry.DEFAULT_INDEX,
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE, from_spectator: bool = false,
-		title_id: String = "") -> void:
+		title_id: String = "", pose_code: int = FigurePoses.DEFAULT_CODE) -> void:
 	var attrs := PlayerAttributes.new(attr_height, attr_weight,
 			attr_profile, attr_curve, attr_flex, attr_length)
 	_peer_attributes[peer_id] = attrs
@@ -2167,6 +2447,7 @@ func spawn_remote_skater(peer_id: int, team_slot: int, team_id: int, jersey_colo
 	_peer_skin_tones[peer_id] = SkinToneRegistry.clamp_index(skin_tone)
 	_peer_gear_styles[peer_id] = GearStyleConfig.from_code(gear_style_code).to_code()
 	_peer_titles[peer_id] = Titles.coerce(title_id)
+	_peer_poses[peer_id] = FigurePoses.coerce(pose_code)
 	remote_skater_spawn_requested.emit(peer_id, team_slot, team_id, jersey_color, helmet_color, pants_color, is_left_handed, player_name, jersey_number, attrs, from_spectator)
 
 @rpc("authority", "reliable")
@@ -2494,7 +2775,9 @@ func receive_shot_events(data: Array) -> void:
 
 @rpc("any_peer", "reliable")
 func request_slot_swap(new_team_id: int, new_slot: int) -> void:
-	if not is_host:
+	if not is_host or SimClock.is_held():
+		return
+	if not _request_ok(multiplayer.get_remote_sender_id()):
 		return
 	slot_swap_requested.emit(multiplayer.get_remote_sender_id(), new_team_id, new_slot)
 
@@ -2519,12 +2802,15 @@ func send_spawn_remote_skater(peer_id: int, team_slot: int, team_id: int, jersey
 	spawn_remote_skater.rpc(peer_id, team_slot, team_id, jersey_color, helmet_color, pants_color, is_left_handed, player_name, jersey_number,
 			attrs.height, attrs.weight, attrs.profile, attrs.curve, attrs.flex, attrs.length,
 			get_peer_tape_code(peer_id), get_peer_skin_tone(peer_id),
-			get_peer_gear_style(peer_id), from_spectator, get_peer_title(peer_id))
+			get_peer_gear_style(peer_id), from_spectator, get_peer_title(peer_id),
+			get_peer_poses(peer_id))
 
 func send_sync_existing_players(peer_id: int, player_data: Array) -> void:
 	sync_existing_players.rpc_id(peer_id, player_data)
 
 func send_request_slot_swap(new_team_id: int, new_slot: int) -> void:
+	if SimClock.is_held():
+		return
 	if is_host:
 		slot_swap_requested.emit(local_peer_id(), new_team_id, new_slot)
 	else:
@@ -2543,6 +2829,8 @@ func request_player_ready(is_ready: bool) -> void:
 	if not is_host:
 		return
 	var peer_id: int = multiplayer.get_remote_sender_id()
+	if not _request_ok(peer_id):
+		return
 	for remote_id: int in connected_peer_ids():
 		notify_player_ready.rpc_id(remote_id, peer_id, is_ready)
 	player_ready_changed.emit(peer_id, is_ready)
@@ -2550,6 +2838,43 @@ func request_player_ready(is_ready: bool) -> void:
 @rpc("authority", "reliable")
 func notify_player_ready(peer_id: int, is_ready: bool) -> void:
 	player_ready_changed.emit(peer_id, is_ready)
+
+# ── Stat sharing ──────────────────────────────────────────────────────────────
+# The host uploads the match's shot log, every player's shots in it, so each
+# player's own choice about sharing has to reach the host: its own setting says
+# nothing for them. Kept past a disconnect, since the log outlives the player.
+var _peers_not_sharing_stats: Dictionary[int, bool] = {}
+
+
+func peer_shares_stats(peer_id: int) -> bool:
+	return not _peers_not_sharing_stats.has(peer_id)
+
+
+func _note_stat_sharing(peer_id: int, shares: bool) -> void:
+	if shares:
+		_peers_not_sharing_stats.erase(peer_id)
+	else:
+		_peers_not_sharing_stats[peer_id] = true
+
+
+# A client's setting changed mid-session. The host's own never travels: it
+# gates the whole upload (GameManager._report_match_end).
+func send_stat_sharing(shares: bool) -> void:
+	if is_host or is_offline_mode or multiplayer.multiplayer_peer == null \
+			or multiplayer.multiplayer_peer.get_connection_status() \
+			!= MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	request_stat_sharing.rpc_id(1, shares)
+
+
+@rpc("any_peer", "reliable")
+func request_stat_sharing(shares: bool) -> void:
+	if not is_host:
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(peer_id):
+		_note_stat_sharing(peer_id, shares)
+
 
 func send_player_ready(is_ready: bool) -> void:
 	if is_host:
@@ -2562,7 +2887,7 @@ func send_player_ready(is_ready: bool) -> void:
 # pool via RematchVoteRules; the host acts on the outcome).
 @rpc("any_peer", "reliable")
 func request_rematch_vote(vote: int) -> void:
-	if not is_host:
+	if not is_host or not _request_ok(multiplayer.get_remote_sender_id()):
 		return
 	rematch_vote_requested.emit(multiplayer.get_remote_sender_id(), vote)
 
@@ -2606,12 +2931,14 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_rule_set: int = GameRules.DEFAULT_RULE_SET,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
-		p_fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		p_fighting: bool = GameRules.FIGHTING_ENABLED,
+		p_goalies: Array = []) -> void:
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
 	pending_team_size = p_team_size
 	pending_fighting = p_fighting
+	pending_goalies = p_goalies
 	# The Hockey scene is about to be (re)loaded for this join — stash any
 	# slot/roster RPCs that land before the new scene's _ready.
 	scene_swap_pending = true
@@ -2638,7 +2965,8 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	_grant_load_grace(peer_id)
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
-		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight)
+		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
+		_goalies_of(hslot, aslot))
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -2648,12 +2976,14 @@ func notify_game_start(p_num_periods: int, p_period_duration: float,
 		p_rule_set: int = GameRules.DEFAULT_RULE_SET,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
-		p_fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		p_fighting: bool = GameRules.FIGHTING_ENABLED,
+		p_goalies: Array = []) -> void:
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
 	pending_team_size = p_team_size
 	pending_fighting = p_fighting
+	pending_goalies = p_goalies
 	# Lobby → Hockey transition incoming; same stash-forcing as join-in-progress.
 	scene_swap_pending = true
 	game_started.emit({
@@ -2701,8 +3031,22 @@ func send_game_start(config: Dictionary) -> void:
 		_grant_load_grace(peer_id)
 		notify_game_start.rpc_id(peer_id,
 			config.num_periods, config.period_duration,
-			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight)
+			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
+			_goalies_of(hslot, aslot))
 	game_started.emit(config)
+
+# The goalie of `team_id`, playing as the club in `color_slot`: { name, number }.
+# The host's roster file names him, so a client goes by what the host sent.
+func goalie_of(team_id: int, color_slot: int) -> Dictionary:
+	var own: Dictionary = BotIdentityRegistry.club_goalie(TeamColorRegistry.get_preset_name(color_slot))
+	if is_host or team_id >= pending_goalies.size():
+		return own
+	return BotIdentityRegistry.normalize_goalie(pending_goalies[team_id], own)
+
+
+func _goalies_of(home_color_slot: int, away_color_slot: int) -> Array:
+	return [goalie_of(0, home_color_slot), goalie_of(1, away_color_slot)]
+
 
 func send_lobby_roster(peer_id: int, roster: Array) -> void:
 	sync_lobby_roster.rpc_id(peer_id, roster)
@@ -2714,6 +3058,8 @@ func request_color_vote(color_slot: int) -> void:
 	# Host receives a peer's vote, mirrors it locally, then fans out to all
 	# peers (including the sender) so everyone holds the same vote map.
 	var peer_id: int = multiplayer.get_remote_sender_id()
+	if not _request_ok(peer_id):
+		return
 	pending_color_votes[peer_id] = color_slot
 	for remote_id: int in connected_peer_ids():
 		notify_color_vote.rpc_id(remote_id, peer_id, color_slot)
@@ -2765,6 +3111,32 @@ func send_team_colors(home_slot: int, away_slot: int) -> void:
 func send_team_colors_to(peer_id: int, home_slot: int, away_slot: int) -> void:
 	notify_team_colors.rpc_id(peer_id, home_slot, away_slot)
 
+# ── Team options ─────────────────────────────────────────────────────────────
+
+signal team_options_changed
+
+@rpc("authority", "reliable")
+func notify_team_options(options: Array) -> void:
+	pending_team_options.assign(options.map(TeamOptions.from_variant))
+	team_options_changed.emit()
+
+func send_team_options(options: Array[TeamOptions]) -> void:
+	if not is_host:
+		return
+	pending_team_options = options
+	for peer_id: int in connected_peer_ids():
+		send_team_options_to(peer_id)
+
+func send_team_options_to(peer_id: int) -> void:
+	notify_team_options.rpc_id(peer_id, pending_team_options.map(
+			func(side: TeamOptions) -> Dictionary: return side.to_dict()))
+
+# What `team_id` plays with as `club`: what was set for it, else the club's own.
+func team_options_of(team_id: int, club: int) -> TeamOptions:
+	if team_id < pending_team_options.size() and pending_team_options[team_id].club == club:
+		return pending_team_options[team_id]
+	return TeamOptions.of_club(club)
+
 # ── Bot slot toggles ─────────────────────────────────────────────────────────
 # Phase 1 keeps authoring host-only: only the host UI calls send_bot_slot. The
 # RPC plumbing mirrors color votes so clients stay in sync and a future phase
@@ -2812,6 +3184,33 @@ func send_bot_slot(slot_key: int, is_bot: bool) -> void:
 	for remote_id: int in connected_peer_ids():
 		notify_bot_slot.rpc_id(remote_id, slot_key, is_bot, identity)
 	bot_slot_changed.emit(slot_key, is_bot)
+
+# Host: puts the clubs' own players in the bot seats (BotIdentityRegistry.cast),
+# leaving alone every bot who already belongs. Emits nothing: the lobby calls it
+# as it redraws.
+func cast_bots(home_color_slot: int, away_color_slot: int, team_size: int) -> void:
+	if not is_host:
+		return
+	var recast: Array[int] = []
+	var used_names: Array[String] = []
+	for key: int in pending_bot_slots:
+		if LobbySlotKey.slot(key) >= team_size:
+			continue
+		var club: String = TeamColorRegistry.get_preset_name(
+				home_color_slot if LobbySlotKey.team_id(key) == 0 else away_color_slot)
+		var have: Dictionary = pending_bot_identities.get(key, {})
+		if BotIdentityRegistry.suits(have, club, LobbySlotKey.slot(key), team_size):
+			used_names.append(have.name)
+		else:
+			recast.append(key)
+	for key: int in recast:
+		var club: String = TeamColorRegistry.get_preset_name(
+				home_color_slot if LobbySlotKey.team_id(key) == 0 else away_color_slot)
+		var identity: Dictionary = BotIdentityRegistry.cast(club, key, team_size, used_names)
+		pending_bot_identities[key] = identity
+		used_names.append(identity.name)
+		for remote_id: int in connected_peer_ids():
+			notify_bot_slot.rpc_id(remote_id, key, true, identity)
 
 func send_bot_slots_to(peer_id: int, bot_slots: Dictionary, identities: Dictionary = {}) -> void:
 	sync_bot_slots.rpc_id(peer_id, bot_slots, identities)
@@ -2980,6 +3379,19 @@ func get_peer_loss_rate(peer_id: int = -1) -> float:
 		return _peer_loss_rates.get(peer_id, 0.0)
 	return packet_loss_pct
 
+# A snapshot no newer than the last one applied, by at most a reorder's depth.
+# The actor buffers and the event watermark each refuse stale data themselves,
+# but the game-state block (score, phase, clock) is applied as it comes, so a
+# reordered packet would step the phase back and forth. The window is short
+# because the sequence restarts with each match: a restart must read as new.
+const _WS_REORDER_WINDOW: int = 16
+
+static func ws_seq_is_stale(last: int, seq: int) -> bool:
+	if last < 0:
+		return false
+	return ((last - seq) + 65536) % 65536 <= _WS_REORDER_WINDOW
+
+
 func _on_ws_sequence_received(seq: int) -> void:
 	if _last_ws_seq_received >= 0:
 		var gap: int = (seq - _last_ws_seq_received - 1 + 65536) % 65536
@@ -3012,13 +3424,15 @@ func set_input_batch_provider(provider: Callable) -> void:
 # (edge-latched per contact) and tiny, so reliable delivery costs nothing
 # measurable, and a cue arriving one retransmit late still beats one that never
 # arrives.
-func send_board_hit_to_all(position: Vector3, speed: float) -> void:
+func send_board_hit_to_all(position: Vector3, speed: float, impact: float) -> void:
 	for peer_id: int in connected_peer_ids():
-		notify_board_hit.rpc_id(peer_id, position, speed)
+		notify_board_hit.rpc_id(peer_id, position, speed, impact)
 
 @rpc("authority", "reliable")
-func notify_board_hit(position: Vector3, speed: float) -> void:
-	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: board_hit_received.emit(pos, spd), [position, speed], true)
+func notify_board_hit(position: Vector3, speed: float, impact: float) -> void:
+	NetworkSimManager.send(
+			func(pos: Vector3, spd: float, hit: float) -> void: board_hit_received.emit(pos, spd, hit),
+			[position, speed, impact], true)
 
 func send_goal_body_hit_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
@@ -3044,13 +3458,16 @@ func send_goalie_hit_to_all(position: Vector3, speed: float) -> void:
 func notify_goalie_hit(position: Vector3, speed: float) -> void:
 	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: goalie_hit_received.emit(pos, spd), [position, speed], true)
 
-func send_deflection_to_all(position: Vector3, speed: float) -> void:
+func send_deflection_to_all(position: Vector3, speed: float, exit_speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
-		notify_deflection.rpc_id(peer_id, position, speed)
+		notify_deflection.rpc_id(peer_id, position, speed, exit_speed)
 
 @rpc("authority", "reliable")
-func notify_deflection(position: Vector3, speed: float) -> void:
-	NetworkSimManager.send(func(pos: Vector3, spd: float) -> void: deflection_received.emit(pos, spd), [position, speed], true)
+func notify_deflection(position: Vector3, speed: float, exit_speed: float) -> void:
+	NetworkSimManager.send(
+			func(pos: Vector3, spd: float, left_at: float) -> void:
+				deflection_received.emit(pos, spd, left_at),
+			[position, speed, exit_speed], true)
 
 func send_body_block_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
@@ -3083,6 +3500,16 @@ func notify_body_check(hitter_peer_id: int, victim_peer_id: int,
 			func(hid: int, vid: int, f: float, d: Vector3) -> void:
 				body_check_landed.emit(hid, vid, f, d),
 			[hitter_peer_id, victim_peer_id, force, hit_dir], true)
+
+func send_board_slam_to_all(peer_id: int, contact: Vector3, force: float) -> void:
+	for pid: int in connected_peer_ids():
+		notify_board_slam.rpc_id(pid, peer_id, contact, force)
+
+@rpc("authority", "reliable")
+func notify_board_slam(peer_id: int, contact: Vector3, force: float) -> void:
+	NetworkSimManager.send(
+			func(pid: int, at: Vector3, f: float) -> void: board_slam_received.emit(pid, at, f),
+			[peer_id, contact, force], true)
 
 func send_stick_lift_to_all(position: Vector3, speed: float) -> void:
 	for peer_id: int in connected_peer_ids():
@@ -3131,52 +3558,81 @@ func send_spectator_demoted_to_all(peer_id: int) -> void:
 func notify_spectator_demoted(peer_id: int) -> void:
 	spectator_demoted_received.emit(peer_id)
 
-# ── Smart ping (context-sensitive team message) ──────────────────────────────
-# Vote-shaped relay: a client sends its resolved ping to the host, the host
-# validates (type range + per-peer cooldown) and fans out to ALL peers
-# including the sender, then self-emits — so offline / free play degrades to
-# the local emit (connected_peer_ids() is empty) and bots still obey.
+# ── Smart ping (team message) ────────────────────────────────────────────────
+# A client sends its resolved ping to the host, which validates it (type range +
+# per-peer cooldown) and raises smart_ping_requested; SmartPingCoordinator finds
+# whom it is for and has it broadcast to ALL peers including the sender, with a
+# self-emit — so offline / free play degrades to the local emit
+# (connected_peer_ids() is empty) and bots still obey.
 # Reliable: a ping is a discrete message; a dropped one is a lost order.
-# Display filtering (team-only) and the bot's order are SmartPingCoordinator's.
+# Display filtering (team-only) and the order are SmartPingCoordinator's.
 
 var _last_smart_ping_ms: Dictionary = {}   # peer_id -> Time.get_ticks_msec()
 
 
-func send_smart_ping(ping_type: int, target_peer_id: int, world_pos: Vector3) -> void:
+func send_smart_ping(ping_type: int, target_peer_id: int) -> void:
+	# On a client a mirror of the host's cooldown, so a spammed key doesn't even
+	# hit the wire; the host re-checks against its own clock regardless.
+	if not PingRules.is_valid_type(ping_type) or not _smart_ping_allowed(local_peer_id()):
+		return
 	if is_host:
-		var pid: int = local_peer_id()
-		if not _smart_ping_allowed(pid) or not PingRules.is_valid_type(ping_type):
-			return
-		for remote_id: int in connected_peer_ids():
-			notify_smart_ping.rpc_id(remote_id, pid, ping_type, target_peer_id, world_pos)
-		smart_ping_received.emit(pid, ping_type, target_peer_id, world_pos)
+		smart_ping_requested.emit(local_peer_id(), ping_type, target_peer_id)
 	else:
-		# Client-side cooldown mirror so a spammed key doesn't even hit the wire;
-		# the host re-checks against its own clock regardless.
-		if not _smart_ping_allowed(local_peer_id()):
-			return
-		request_smart_ping.rpc_id(1, ping_type, target_peer_id, world_pos)
+		request_smart_ping.rpc_id(1, ping_type, target_peer_id)
 
 
 @rpc("any_peer", "reliable")
-func request_smart_ping(ping_type: int, target_peer_id: int, world_pos: Vector3) -> void:
+func request_smart_ping(ping_type: int, target_peer_id: int) -> void:
 	if not is_host:
 		return
 	var peer_id: int = multiplayer.get_remote_sender_id()
-	if not _smart_ping_allowed(peer_id) or not PingRules.is_valid_type(ping_type):
+	if SimClock.is_held():
+		return
+	if not PingRules.is_valid_type(ping_type) or not _smart_ping_allowed(peer_id):
+		return
+	smart_ping_requested.emit(peer_id, ping_type, target_peer_id)
+
+
+func broadcast_smart_ping(sender_peer_id: int, ping_type: int, target_peer_id: int,
+		addressee_peer_id: int) -> void:
+	if not is_host:
 		return
 	for remote_id: int in connected_peer_ids():
-		notify_smart_ping.rpc_id(remote_id, peer_id, ping_type, target_peer_id, world_pos)
-	smart_ping_received.emit(peer_id, ping_type, target_peer_id, world_pos)
+		notify_smart_ping.rpc_id(remote_id, sender_peer_id, ping_type, target_peer_id,
+				addressee_peer_id)
+	smart_ping_received.emit(sender_peer_id, ping_type, target_peer_id, addressee_peer_id)
 
 
 @rpc("authority", "reliable")
 func notify_smart_ping(sender_peer_id: int, ping_type: int,
-		target_peer_id: int, world_pos: Vector3) -> void:
+		target_peer_id: int, addressee_peer_id: int) -> void:
 	NetworkSimManager.send(
-			func(pid: int, t: int, tgt: int, pos: Vector3) -> void:
-				smart_ping_received.emit(pid, t, tgt, pos),
-			[sender_peer_id, ping_type, target_peer_id, world_pos], true)
+			func(pid: int, t: int, tgt: int, told: int) -> void:
+				smart_ping_received.emit(pid, t, tgt, told),
+			[sender_peer_id, ping_type, target_peer_id, addressee_peer_id], true)
+
+
+# Host: tells one player where he belongs on defence (DefensiveGuide). Sent on a
+# change alone, so reliable: a dropped one would leave him on the last job.
+func send_defensive_duty(peer_id: int, duty: AIDefensiveDuty) -> void:
+	if not is_host:
+		return
+	if peer_id == local_peer_id():
+		defensive_duty_received.emit(duty)
+	elif connected_peer_ids().has(peer_id):
+		notify_defensive_duty.rpc_id(peer_id, duty.kind, duty.man_peer, duty.post.x, duty.post.z)
+
+
+@rpc("authority", "reliable")
+func notify_defensive_duty(kind: int, man_peer_id: int, post_x: float, post_z: float) -> void:
+	NetworkSimManager.send(
+			func(k: int, man: int, x: float, z: float) -> void:
+				var duty := AIDefensiveDuty.new()
+				duty.kind = k
+				duty.man_peer = man
+				duty.post = Vector3(x, 0.0, z)
+				defensive_duty_received.emit(duty),
+			[kind, man_peer_id, post_x, post_z], true)
 
 
 # Host: tells every peer which bot took a ping as its order, itself included.

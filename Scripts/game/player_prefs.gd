@@ -17,10 +17,12 @@ const SAVE_PATH: String = "user://preferences.cfg"
 const WINDOW_MODE_WINDOWED: int = 0
 const WINDOW_MODE_BORDERLESS: int = 1
 const WINDOW_MODE_EXCLUSIVE: int = 2
-const WINDOW_MODE_LABELS: Array[String] = [
-	"Windowed",
-	"Borderless Fullscreen",
-	"Exclusive Fullscreen",
+# What Options calls each choice, here and in the *_KEYS lists below: a
+# translation key, or a technology's own name.
+const WINDOW_MODE_KEYS: Array[String] = [
+	"OPTIONS_WINDOW_WINDOWED",
+	"OPTIONS_WINDOW_BORDERLESS",
+	"OPTIONS_WINDOW_EXCLUSIVE",
 ]
 
 # Windowed-mode resolution candidates. The dropdown is filtered at build time to
@@ -53,11 +55,11 @@ const VSYNC_DISABLED: int = 0
 const VSYNC_ENABLED: int = 1
 const VSYNC_ADAPTIVE: int = 2
 const VSYNC_MAILBOX: int = 3
-const VSYNC_LABELS: Array[String] = [
-	"Disabled",
-	"Enabled",
-	"Adaptive",
-	"Mailbox",
+const VSYNC_KEYS: Array[String] = [
+	"OPTIONS_VSYNC_DISABLED",
+	"OPTIONS_VSYNC_ENABLED",
+	"OPTIONS_VSYNC_ADAPTIVE",
+	"OPTIONS_VSYNC_MAILBOX",
 ]
 const FPS_CAP_VALUES: Array[int] = [30, 60, 120, 144, 240, 0]
 
@@ -80,18 +82,18 @@ const CAMERA_TILT_MAX: float = 77.0
 # tick. Index matches the OptionsPanel dropdown.
 const CAMERA_MODE_DYNAMIC: int = 0
 const CAMERA_MODE_LOCKED: int = 1
-const CAMERA_MODE_LABELS: Array[String] = [
-	"Dynamic",
-	"Locked",
+const CAMERA_MODE_KEYS: Array[String] = [
+	"OPTIONS_CAMERA_DYNAMIC",
+	"OPTIONS_CAMERA_LOCKED",
 ]
 
 # Color-grade presets baked into the runtime 3D LUT alongside the gamma curve.
 # Index matches OptionButton ordering in OptionsPanel.
 const COLOR_GRADE_NEUTRAL: int = 0
 const COLOR_GRADE_BROADCAST: int = 1  # teal-shadow / warm-mid / neutral-highlight split + mild S-curve
-const COLOR_GRADE_LABELS: Array[String] = [
-	"None",
-	"Broadcast",
+const COLOR_GRADE_KEYS: Array[String] = [
+	"OPTIONS_GRADE_NONE",
+	"OPTIONS_GRADE_BROADCAST",
 ]
 
 # Global illumination quality. SDFGI gives bouncier indirect light at a
@@ -99,8 +101,8 @@ const COLOR_GRADE_LABELS: Array[String] = [
 # OptionsPanel dropdown.
 const GI_MODE_OFF: int = 0
 const GI_MODE_SDFGI: int = 1
-const GI_MODE_LABELS: Array[String] = [
-	"Off",
+const GI_MODE_KEYS: Array[String] = [
+	"OPTIONS_OFF",
 	"SDFGI",
 ]
 
@@ -114,10 +116,10 @@ const GI_MODE_LABELS: Array[String] = [
 const SHADOW_QUALITY_LOW: int = 0
 const SHADOW_QUALITY_MEDIUM: int = 1
 const SHADOW_QUALITY_HIGH: int = 2
-const SHADOW_QUALITY_LABELS: Array[String] = [
-	"Low",
-	"Medium",
-	"High",
+const SHADOW_QUALITY_KEYS: Array[String] = [
+	"OPTIONS_LEVEL_LOW",
+	"OPTIONS_LEVEL_MEDIUM",
+	"OPTIONS_LEVEL_HIGH",
 ]
 # Which of the 8 name-sorted ceiling spotlights keep shadows at Medium / Low.
 # Indices are into the SpotLight3D..SpotLight3D8 rig sorted by name; idx 0..3 are
@@ -133,10 +135,10 @@ const SHADOW_LIGHTS_LOW: PackedInt32Array = [1, 6]
 const CROWD_DENSITY_OFF: int = 0
 const CROWD_DENSITY_LOW: int = 1
 const CROWD_DENSITY_HIGH: int = 2
-const CROWD_DENSITY_LABELS: Array[String] = [
-	"Off",
-	"Low",
-	"High",
+const CROWD_DENSITY_KEYS: Array[String] = [
+	"OPTIONS_OFF",
+	"OPTIONS_LEVEL_LOW",
+	"OPTIONS_LEVEL_HIGH",
 ]
 
 # 3D render scale. Lowers the internal rendertarget resolution and upscales
@@ -146,8 +148,8 @@ const CROWD_DENSITY_LABELS: Array[String] = [
 const SCALING_3D_BILINEAR: int = 0
 const SCALING_3D_FSR: int = 1
 const SCALING_3D_FSR2: int = 2
-const SCALING_3D_LABELS: Array[String] = [
-	"Bilinear",
+const SCALING_3D_KEYS: Array[String] = [
+	"OPTIONS_UPSCALING_BILINEAR",
 	"FSR",
 	"FSR2",
 ]
@@ -165,8 +167,8 @@ const AA_MSAA_2X: int = 2
 const AA_MSAA_4X: int = 3
 const AA_MSAA_8X: int = 4
 const AA_TAA: int = 5
-const AA_LABELS: Array[String] = [
-	"Off",
+const AA_KEYS: Array[String] = [
+	"OPTIONS_OFF",
 	"FXAA",
 	"MSAA 2x",
 	"MSAA 4x",
@@ -236,6 +238,8 @@ var stick_tape_code: int = StickTapeConfig.DEFAULT_CODE
 # face gear + jersey tuck, and the hair) — the gear cosmetics, carried through
 # the join handshake like the tape job.
 var gear_style_code: int = GearStyleConfig.DEFAULT_CODE
+# The packed FigurePoses picks for the opening lineup and the three stars.
+var pose_code: int = FigurePoses.DEFAULT_CODE
 
 # Per-player build (attributes v4, body + gear): a free HEIGHT in inches
 # (5'7"..6'8"), a free WEIGHT in lbs (clamped to the height's BMI band), and
@@ -253,6 +257,7 @@ var master_volume: float = 0.5
 var sfx_volume: float = 1.0
 var ui_volume: float = 1.0
 var arena_volume: float = 1.0
+var organ_volume: float = 1.0
 var master_muted: bool = false
 # Silence the game while another window has OS focus (alt-tabbed away). On by
 # default; streamers / second-monitor players can turn it off. SoundManager
@@ -278,7 +283,7 @@ var crowd_density: int = CROWD_DENSITY_HIGH
 var ice_scratches_enabled: bool = true
 # The sponsor panels on the dasher boards, the logos under the ice, and the
 # ribbon board in the stands.
-var arena_ads_enabled: bool = true
+var arena_ads_enabled: bool = false
 var puck_shadow_enabled: bool = true
 # Applied in apply_video: see SkaterShadows and SkaterAnimationLod.
 var player_shadows_enabled: bool = true
@@ -321,11 +326,15 @@ var confine_mouse: bool = true
 # procedural high-contrast (dark-outlined) cursor and set it via
 # Input.set_custom_mouse_cursor in apply_cursor(). Only the default arrow shape
 # is replaced — UI controls that request a pointing hand still get the system
-# one. Tunable in Options → Input → Cursor.
+# one. Tunable in Options → Accessibility → Cursor.
 const CURSOR_STYLE_DOT: int = 0
 const CURSOR_STYLE_CROSSHAIR: int = 1
 const CURSOR_STYLE_RING: int = 2
-const CURSOR_STYLE_LABELS: Array[String] = ["Dot", "Crosshair", "Ring"]
+const CURSOR_STYLE_KEYS: Array[String] = [
+	"OPTIONS_CURSOR_DOT",
+	"OPTIONS_CURSOR_CROSSHAIR",
+	"OPTIONS_CURSOR_RING",
+]
 const CURSOR_SIZE_MIN: int = 16
 const CURSOR_SIZE_MAX: int = 48
 var cursor_style: int = CURSOR_STYLE_DOT
@@ -336,7 +345,7 @@ var attack_up: bool = false
 # widget itself reads this live each frame (see Minimap._draw).
 var minimap_enabled: bool = true
 # On-ice self/team/enemy ring colors, relationship-relative to the local player.
-# Fully user-pickable (Options → Game → Ring Colors) so players can dial in a
+# Fully user-pickable (Options → Accessibility → Ring colors) so players can dial in a
 # colorblind-safe palette or any scheme they like. SkaterHUDCoordinator reads
 # these live. Defaults are MenuStyle's canonical green/blue/red.
 var ring_color_self: Color = MenuStyle.HUD_RING_SELF
@@ -350,7 +359,11 @@ var ring_color_enemy: Color = MenuStyle.HUD_RING_ENEMY
 const BEACON_MODE_ALWAYS: int = 0
 const BEACON_MODE_SMART: int = 1
 const BEACON_MODE_DISABLED: int = 2
-const BEACON_MODE_LABELS: Array[String] = ["Always On", "Smart", "Disabled"]
+const BEACON_MODE_KEYS: Array[String] = [
+	"OPTIONS_BEACON_ALWAYS",
+	"OPTIONS_BEACON_SMART",
+	"OPTIONS_BEACON_DISABLED",
+]
 var self_beacon_mode: int = BEACON_MODE_SMART
 # The on-ice puck-following cues (PuckFollowCues), each its own toggle: the
 # carrier's bold ring, the pulse when the puck changes hands, and the halo round
@@ -361,6 +374,7 @@ var loose_puck_halo_enabled: bool = true
 # Whether other players' smart pings are drawn and heard here. The player's own
 # pings and a bot's answer to them always are, and bots obey either way.
 var teammate_pings_enabled: bool = true
+var defensive_guide_enabled: bool = true
 
 # Bot difficulty. Index matches BotSkillProfile.Difficulty and the OptionButton
 # ordering wherever the menu exposes it.
@@ -411,13 +425,15 @@ var pad_bindings: Dictionary = {}  # gamepad action -> JoyButton index (see PAD_
 # is applied — the canonical source for Options' "Reset to Defaults".
 var default_bindings: Dictionary = {}
 
-# Telemetry / privacy. When false, no career-stats rows are uploaded at game
-# over (GameManager skips CareerStatsReporter). Both the Career screen and the
-# replay browser are driven entirely by that uploaded backend data, so opting
-# out leaves them empty — the Career menu is greyed out in the side menu and
-# replays can't be browsed. Default on. Toggle + notice live in
-# Options → Game → Data Sharing.
-var share_gameplay_stats: bool = true
+# Telemetry / privacy. When false, no career-stats, network-quality or crash
+# rows are uploaded. Both the Career screen and the replay browser are driven
+# entirely by that uploaded backend data, so opting out leaves them empty — the
+# Career menu is greyed out in the side menu and replays can't be browsed. Off
+# until the player says yes: the title card asks (Boot), and the toggle lives in
+# Options → Gameplay → Privacy.
+var share_gameplay_stats: bool = false
+# Whether the player has answered the title card's question about it.
+var stat_sharing_answered: bool = false
 
 # UI language. Empty string means "follow the OS language" (resolved to a
 # shipped locale, else English); a non-empty code ("en", "es") forces that
@@ -429,7 +445,8 @@ var locale: String = ""
 # Replay recording. Recording fires on every peer (host + clients) for every
 # multiplayer game; offline / tutorial sessions never record. ReplayFileIndex
 # purges oldest replays in user://replays/ down to keep_count at writer-open
-# time so the on-disk footprint stays bounded.
+# time so the on-disk footprint stays bounded; the current season's games are
+# kept beside those.
 var replay_recording_enabled: bool = true
 var replay_keep_count: int = 20
 const REPLAY_KEEP_MIN: int = 1
@@ -451,6 +468,8 @@ var trophy_ledger: TrophyLedger = TrophyLedger.new()
 # The one saved tournament, as TournamentState.to_dict() wrote it; empty for
 # none. Read and written through GameManager.tournament.
 var tournament_save: Dictionary = {}
+# The one saved season, the same way (SeasonState.to_dict).
+var season_save: Dictionary = {}
 # The Titles id the player wears, "" for none.
 var equipped_title: String = ""
 
@@ -529,7 +548,7 @@ func _release_custom_cursor() -> void:
 	Input.set_custom_mouse_cursor(null)
 
 
-# The saved tape and gear codes as the local player may wear them: a reward
+# The saved tape, gear and pose codes as the local player may wear them: a reward
 # option whose Game Puck is not earned is worn as the slot's default.
 func worn_tape_code() -> int:
 	return CosmeticUnlocks.worn_tape_code(stick_tape_code, earned_rewards())
@@ -537,6 +556,10 @@ func worn_tape_code() -> int:
 
 func worn_gear_style_code() -> int:
 	return CosmeticUnlocks.worn_gear_code(gear_style_code, earned_rewards())
+
+
+func worn_pose_code() -> int:
+	return CosmeticUnlocks.worn_pose_code(pose_code, earned_rewards())
 
 
 # The reward requirements (CosmeticUnlocks.reward_pucks) the player has met.
@@ -556,6 +579,7 @@ func save() -> void:
 	cfg.set_value("player", "preferred_color_slot", preferred_color_slot)
 	cfg.set_value("player", "stick_tape", stick_tape_code)
 	cfg.set_value("player", "gear_style", gear_style_code)
+	cfg.set_value("player", "poses", pose_code)
 	cfg.set_value("player", "skin_tone", skin_tone)
 	cfg.set_value("player", "attr_height",  attr_height)
 	cfg.set_value("player", "attr_weight",  attr_weight)
@@ -570,6 +594,7 @@ func save() -> void:
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("audio", "ui_volume", ui_volume)
 	cfg.set_value("audio", "arena_volume", arena_volume)
+	cfg.set_value("audio", "organ_volume", organ_volume)
 	cfg.set_value("audio", "master_muted", master_muted)
 	cfg.set_value("audio", "mute_when_unfocused", mute_when_unfocused)
 	cfg.set_value("video", "window_mode", window_mode)
@@ -612,6 +637,7 @@ func save() -> void:
 	cfg.set_value("game", "possession_pulse_enabled", possession_pulse_enabled)
 	cfg.set_value("game", "loose_puck_halo_enabled", loose_puck_halo_enabled)
 	cfg.set_value("game", "teammate_pings_enabled", teammate_pings_enabled)
+	cfg.set_value("game", "defensive_guide_enabled", defensive_guide_enabled)
 	cfg.set_value("game", "screen_flash", screen_flash)
 	cfg.set_value("game", "screen_shake", screen_shake)
 	cfg.set_value("game", "camera_tilt_deg", camera_tilt_deg)
@@ -623,6 +649,7 @@ func save() -> void:
 	cfg.set_value("game", "freeplay_goalie_difficulty", freeplay_goalie_difficulty)
 	cfg.set_value("game", "hud_scale", hud_scale)
 	cfg.set_value("game", "share_gameplay_stats", share_gameplay_stats)
+	cfg.set_value("game", "stat_sharing_answered", stat_sharing_answered)
 	cfg.set_value("game", "locale", locale)
 	cfg.set_value("replay", "recording_enabled", replay_recording_enabled)
 	cfg.set_value("replay", "keep_count", replay_keep_count)
@@ -631,6 +658,7 @@ func save() -> void:
 	cfg.set_value("trophies", "pucks", trophy_ledger.to_dict())
 	cfg.set_value("trophies", "title", equipped_title)
 	cfg.set_value("tournament", "state", tournament_save)
+	cfg.set_value("season", "state", season_save)
 	for action: String in REBINDABLE_ACTIONS:
 		if not bindings.has(action):
 			continue
@@ -777,12 +805,12 @@ func action_display(action: String) -> String:
 		return OS.get_keycode_string(int(b.physical_keycode) as Key)
 	if b.get("type") == "mouse":
 		match int(b.button_index):
-			MOUSE_BUTTON_LEFT: return "LMB"
-			MOUSE_BUTTON_RIGHT: return "RMB"
-			MOUSE_BUTTON_MIDDLE: return "MMB"
-			MOUSE_BUTTON_WHEEL_UP: return "Scroll Up"
-			MOUSE_BUTTON_WHEEL_DOWN: return "Scroll Down"
-			_: return "Mouse %d" % int(b.button_index)
+			MOUSE_BUTTON_LEFT: return tr(&"KEY_LMB")
+			MOUSE_BUTTON_RIGHT: return tr(&"KEY_RMB")
+			MOUSE_BUTTON_MIDDLE: return tr(&"KEY_MMB")
+			MOUSE_BUTTON_WHEEL_UP: return tr(&"KEY_SCROLL_UP")
+			MOUSE_BUTTON_WHEEL_DOWN: return tr(&"KEY_SCROLL_DOWN")
+			_: return tr(&"KEY_MOUSE_N") % int(b.button_index)
 	return "?"
 
 func apply_audio() -> void:
@@ -798,6 +826,9 @@ func apply_audio() -> void:
 	var arena_bus := AudioServer.get_bus_index("Arena")
 	if arena_bus != -1:
 		AudioServer.set_bus_volume_db(arena_bus, linear_to_db(maxf(arena_volume, 0.0001)))
+	var organ_bus := AudioServer.get_bus_index("Organ")
+	if organ_bus != -1:
+		AudioServer.set_bus_volume_db(organ_bus, linear_to_db(maxf(organ_volume, 0.0001)))
 
 func apply_input() -> void:
 	# CONFINED keeps the cursor visible (the blade is aimed by the on-screen
@@ -904,7 +935,12 @@ func _target_screen() -> int:
 
 func apply_video() -> void:
 	_apply_window_mode()
-	DisplayServer.window_set_vsync_mode(vsync_mode as DisplayServer.VSyncMode)
+	# Every scene's _ready calls this, and setting the V-Sync mode rebuilds the
+	# swap chain even to the mode it already has; a rebuild that fails mid scene
+	# change takes the process down.
+	var vsync: DisplayServer.VSyncMode = vsync_mode as DisplayServer.VSyncMode
+	if DisplayServer.window_get_vsync_mode() != vsync:
+		DisplayServer.window_set_vsync_mode(vsync)
 	Engine.max_fps = FPS_CAP_VALUES[fps_cap_index]
 	var root: Window = get_tree().root
 	root.scaling_3d_mode = scaling_3d_mode as Viewport.Scaling3DMode
@@ -969,22 +1005,31 @@ func _apply_window_mode() -> void:
 	var screen: int = _target_screen()
 	if DisplayServer.window_get_current_screen() != screen:
 		DisplayServer.window_set_current_screen(screen)
+	# Each branch leaves a window that already matches alone: a re-apply on a
+	# scene change must not resize the surface under the renderer, nor re-centre
+	# a window the player has dragged.
+	var current: DisplayServer.WindowMode = DisplayServer.window_get_mode()
 	match window_mode:
 		WINDOW_MODE_BORDERLESS:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			if current != DisplayServer.WINDOW_MODE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		WINDOW_MODE_EXCLUSIVE:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			if current != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 		_:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			# project.godot ships window/size/borderless=true; clear it in true
-			# windowed mode so the player gets a movable, titled window. Then
-			# size it (clamped to the monitor) and center it on that screen.
-			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			var size: Vector2i = _fit_resolution(resolution, screen)
-			DisplayServer.window_set_size(size)
-			var screen_pos: Vector2i = DisplayServer.screen_get_position(screen)
-			var screen_size: Vector2i = DisplayServer.screen_get_size(screen)
-			DisplayServer.window_set_position(screen_pos + (screen_size - size) / 2)
+			var borderless: bool = DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_BORDERLESS)
+			if current != DisplayServer.WINDOW_MODE_WINDOWED or borderless \
+					or DisplayServer.window_get_size() != size:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				# project.godot ships window/size/borderless=true; clear it in true
+				# windowed mode so the player gets a movable, titled window. Then
+				# size it (clamped to the monitor) and center it on that screen.
+				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+				DisplayServer.window_set_size(size)
+				var screen_pos: Vector2i = DisplayServer.screen_get_position(screen)
+				var screen_size: Vector2i = DisplayServer.screen_get_size(screen)
+				DisplayServer.window_set_position(screen_pos + (screen_size - size) / 2)
 	# Re-baseline the screen-change watcher: a deliberate apply just placed the
 	# window, so this screen is the new "no move yet" reference and the watcher
 	# shouldn't treat it as an OS-driven monitor change.
@@ -1130,6 +1175,20 @@ func _apply_grade_broadcast(c: Color) -> Color:
 	c.b = clampf(luma + (c.b - luma) * SAT, 0.0, 1.0)
 	return c
 
+# A file with no answer in it was written when sharing was on unless turned off,
+# so an off there is a choice the player made and an on is not.
+func _load_stat_sharing(cfg: ConfigFile) -> void:
+	var stored: bool = cfg.get_value("game", "share_gameplay_stats", true)
+	stat_sharing_answered = cfg.get_value("game", "stat_sharing_answered", not stored)
+	share_gameplay_stats = stored and stat_sharing_answered
+
+
+func answer_stat_sharing(shares: bool) -> void:
+	share_gameplay_stats = shares
+	stat_sharing_answered = true
+	save()
+
+
 func _load() -> void:
 	# InputMap still holds the untouched project defaults on the FIRST load
 	# (apply_bindings hasn't run yet), so snapshot them for Reset to Defaults
@@ -1170,6 +1229,8 @@ func _load() -> void:
 		gear_style_code = CosmeticUnlocks.worn_gear_code(int(cfg.get_value(
 				"player", "gear_style", GearStyleConfig.DEFAULT_CODE)),
 				CosmeticUnlocks.reward_pucks())
+		pose_code = FigurePoses.coerce(int(cfg.get_value(
+				"player", "poses", FigurePoses.DEFAULT_CODE)))
 		var stick_gear: GearStyleConfig = GearStyleConfig.from_code(gear_style_code)
 		var stick_tape: StickTapeConfig = StickTapeConfig.from_code(stick_tape_code)
 		StickModelRegistry.unalias(stick_gear, stick_tape)
@@ -1193,23 +1254,24 @@ func _load() -> void:
 		sfx_volume = clampf(cfg.get_value("audio", "sfx_volume", 1.0), 0.0, 1.0)
 		ui_volume = clampf(cfg.get_value("audio", "ui_volume", 1.0), 0.0, 1.0)
 		arena_volume = clampf(cfg.get_value("audio", "arena_volume", 1.0), 0.0, 1.0)
+		organ_volume = clampf(cfg.get_value("audio", "organ_volume", 1.0), 0.0, 1.0)
 		master_muted = cfg.get_value("audio", "master_muted", false)
 		mute_when_unfocused = cfg.get_value("audio", "mute_when_unfocused", true)
-		window_mode = clampi(int(cfg.get_value("video", "window_mode", WINDOW_MODE_BORDERLESS)), 0, WINDOW_MODE_LABELS.size() - 1)
+		window_mode = clampi(int(cfg.get_value("video", "window_mode", WINDOW_MODE_BORDERLESS)), 0, WINDOW_MODE_KEYS.size() - 1)
 		var raw_resolution: Variant = cfg.get_value("video", "resolution", RESOLUTION_DEFAULT)
 		resolution = raw_resolution if raw_resolution is Vector2i else RESOLUTION_DEFAULT
 		display_monitor = int(cfg.get_value("video", "display_monitor", -1))
 		last_window_screen = int(cfg.get_value("video", "last_window_screen", -1))
-		vsync_mode = clampi(int(cfg.get_value("video", "vsync_mode", VSYNC_ENABLED)), 0, VSYNC_LABELS.size() - 1)
+		vsync_mode = clampi(int(cfg.get_value("video", "vsync_mode", VSYNC_ENABLED)), 0, VSYNC_KEYS.size() - 1)
 		fps_cap_index = clamp(cfg.get_value("video", "fps_cap_index", 5), 0, FPS_CAP_VALUES.size() - 1)
 		show_fps = cfg.get_value("video", "show_fps", false)
 		gamma = clampf(cfg.get_value("video", "gamma", 1.0), 0.5, 2.0)
-		color_grade_preset = clamp(cfg.get_value("video", "color_grade_preset", COLOR_GRADE_BROADCAST), 0, COLOR_GRADE_LABELS.size() - 1)
-		gi_mode = clamp(cfg.get_value("video", "gi_mode", GI_MODE_OFF), 0, GI_MODE_LABELS.size() - 1)
-		shadow_quality = clamp(cfg.get_value("video", "shadow_quality", SHADOW_QUALITY_HIGH), 0, SHADOW_QUALITY_LABELS.size() - 1)
-		crowd_density = clamp(cfg.get_value("video", "crowd_density", CROWD_DENSITY_HIGH), 0, CROWD_DENSITY_LABELS.size() - 1)
+		color_grade_preset = clamp(cfg.get_value("video", "color_grade_preset", COLOR_GRADE_BROADCAST), 0, COLOR_GRADE_KEYS.size() - 1)
+		gi_mode = clamp(cfg.get_value("video", "gi_mode", GI_MODE_OFF), 0, GI_MODE_KEYS.size() - 1)
+		shadow_quality = clamp(cfg.get_value("video", "shadow_quality", SHADOW_QUALITY_HIGH), 0, SHADOW_QUALITY_KEYS.size() - 1)
+		crowd_density = clamp(cfg.get_value("video", "crowd_density", CROWD_DENSITY_HIGH), 0, CROWD_DENSITY_KEYS.size() - 1)
 		ice_scratches_enabled = cfg.get_value("video", "ice_scratches_enabled", true)
-		arena_ads_enabled = cfg.get_value("video", "arena_ads_enabled", true)
+		arena_ads_enabled = cfg.get_value("video", "arena_ads_enabled", false)
 		puck_shadow_enabled = cfg.get_value("video", "puck_shadow_enabled", true)
 		player_shadows_enabled = cfg.get_value("video", "player_shadows_enabled", true)
 		animation_detail = clampi(int(cfg.get_value("video", "animation_detail",
@@ -1217,13 +1279,13 @@ func _load() -> void:
 		volumetric_fog_enabled = cfg.get_value("video", "volumetric_fog_enabled", false)
 		reflections_enabled = cfg.get_value("video", "reflections_enabled", true)
 		ambient_occlusion_enabled = cfg.get_value("video", "ambient_occlusion_enabled", true)
-		scaling_3d_mode = clamp(cfg.get_value("video", "scaling_3d_mode", SCALING_3D_BILINEAR), 0, SCALING_3D_LABELS.size() - 1)
+		scaling_3d_mode = clamp(cfg.get_value("video", "scaling_3d_mode", SCALING_3D_BILINEAR), 0, SCALING_3D_KEYS.size() - 1)
 		render_scale = clampf(cfg.get_value("video", "render_scale", 1.0), RENDER_SCALE_MIN, RENDER_SCALE_MAX)
-		anti_aliasing_mode = clamp(cfg.get_value("video", "anti_aliasing_mode", AA_MSAA_2X), 0, AA_LABELS.size() - 1)
+		anti_aliasing_mode = clamp(cfg.get_value("video", "anti_aliasing_mode", AA_MSAA_2X), 0, AA_KEYS.size() - 1)
 		shot_power_sensitivity = clampf(cfg.get_value("input", "shot_power_sensitivity", 1.0), 0.25, 4.0)
 		disable_gamepad = cfg.get_value("input", "disable_gamepad", false)
 		confine_mouse = cfg.get_value("input", "confine_mouse", true)
-		cursor_style = clampi(int(cfg.get_value("input", "cursor_style", CURSOR_STYLE_DOT)), 0, CURSOR_STYLE_LABELS.size() - 1)
+		cursor_style = clampi(int(cfg.get_value("input", "cursor_style", CURSOR_STYLE_DOT)), 0, CURSOR_STYLE_KEYS.size() - 1)
 		var raw_cursor_color: Variant = cfg.get_value("input", "cursor_color", cursor_color)
 		cursor_color = raw_cursor_color if raw_cursor_color is Color else cursor_color
 		cursor_size = clampi(int(cfg.get_value("input", "cursor_size", cursor_size)), CURSOR_SIZE_MIN, CURSOR_SIZE_MAX)
@@ -1236,7 +1298,7 @@ func _load() -> void:
 		ring_color_team = raw_ring_team if raw_ring_team is Color else ring_color_team
 		var raw_ring_enemy: Variant = cfg.get_value("game", "ring_color_enemy", ring_color_enemy)
 		ring_color_enemy = raw_ring_enemy if raw_ring_enemy is Color else ring_color_enemy
-		self_beacon_mode = clampi(int(cfg.get_value("game", "self_beacon_mode", BEACON_MODE_SMART)), 0, BEACON_MODE_LABELS.size() - 1)
+		self_beacon_mode = clampi(int(cfg.get_value("game", "self_beacon_mode", BEACON_MODE_SMART)), 0, BEACON_MODE_KEYS.size() - 1)
 		# The single bundled `puck_cues_enabled` key, where a config still has it,
 		# seeds all three so a player who turned the cues off keeps them off.
 		var cues_default: bool = bool(cfg.get_value("game", "puck_cues_enabled", true))
@@ -1244,17 +1306,18 @@ func _load() -> void:
 		possession_pulse_enabled = bool(cfg.get_value("game", "possession_pulse_enabled", cues_default))
 		loose_puck_halo_enabled = bool(cfg.get_value("game", "loose_puck_halo_enabled", cues_default))
 		teammate_pings_enabled = bool(cfg.get_value("game", "teammate_pings_enabled", true))
+		defensive_guide_enabled = bool(cfg.get_value("game", "defensive_guide_enabled", true))
 		screen_flash = cfg.get_value("game", "screen_flash", true)
 		screen_shake = cfg.get_value("game", "screen_shake", true)
 		camera_tilt_deg = clampf(cfg.get_value("game", "camera_tilt_deg", CAMERA_TILT_DEFAULT), CAMERA_TILT_MIN, CAMERA_TILT_MAX)
 		fov = clampf(cfg.get_value("game", "fov", 50.0), FOV_MIN, FOV_MAX)
 		camera_distance = clampf(cfg.get_value("game", "camera_distance", 1.0), CAMERA_DISTANCE_MIN, CAMERA_DISTANCE_MAX)
-		camera_mode = clampi(int(cfg.get_value("game", "camera_mode", CAMERA_MODE_DYNAMIC)), 0, CAMERA_MODE_LABELS.size() - 1)
+		camera_mode = clampi(int(cfg.get_value("game", "camera_mode", CAMERA_MODE_DYNAMIC)), 0, CAMERA_MODE_KEYS.size() - 1)
 		bot_difficulty = clampi(int(cfg.get_value("game", "bot_difficulty", BotSkillProfile.Difficulty.NORMAL)), 0, BOT_DIFFICULTY_LABELS.size() - 1)
 		goalie_difficulty = clampi(int(cfg.get_value("game", "goalie_difficulty", GoalieSkillProfile.Difficulty.NORMAL)), 0, GOALIE_DIFFICULTY_LABELS.size() - 1)
 		freeplay_goalie_difficulty = clampi(int(cfg.get_value("game", "freeplay_goalie_difficulty", GoalieSkillProfile.Difficulty.EASY)), 0, GOALIE_DIFFICULTY_LABELS.size() - 1)
 		hud_scale = clampf(cfg.get_value("game", "hud_scale", 1.0), HUD_SCALE_MIN, HUD_SCALE_MAX)
-		share_gameplay_stats = cfg.get_value("game", "share_gameplay_stats", true)
+		_load_stat_sharing(cfg)
 		var raw_locale: Variant = cfg.get_value("game", "locale", "")
 		locale = raw_locale if raw_locale is String else ""
 		replay_recording_enabled = cfg.get_value("replay", "recording_enabled", true)
@@ -1268,6 +1331,8 @@ func _load() -> void:
 		equipped_title = Titles.coerce(str(cfg.get_value("trophies", "title", "")))
 		var saved_tournament: Variant = cfg.get_value("tournament", "state", {})
 		tournament_save = saved_tournament if saved_tournament is Dictionary else {}
+		var saved_season: Variant = cfg.get_value("season", "state", {})
+		season_save = saved_season if saved_season is Dictionary else {}
 		for action: String in REBINDABLE_ACTIONS:
 			var t: String = cfg.get_value("bindings", action + "_type", "")
 			if t == "key":

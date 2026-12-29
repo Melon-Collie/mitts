@@ -17,20 +17,24 @@ var _scorebug: HudScorebug = null
 var _chyron: HudGoalChyron = null
 var _prompts: HudPrompts = null
 var _ghost_banner: HudGhostBanner = null
+var _pause_card: HudPauseCard = null
 var _icing_race: HudIcingRace = null
 var _penalties: HudPenalties = null
+var _ping_wheel: HudPingWheel = null
 var _stat_feed: HudStatFeed = HudStatFeed.new()
 var _votes: HudRematchVotes = HudRematchVotes.new()
 
 var _game_over_popup: GameOverPopup = null
 var _post_game_analytics: PostGameAnalytics = null
-var _goal_gif_picker: GoalGifPicker = null
+var _highlight_gif_picker: HighlightGifPicker = null
+var _indicators: OffScreenPlayerIndicators = null
 var _intermission_overlay: IntermissionOverlay = null
 var _matchup_overlay: MatchupIntroOverlay = null
 var _pause_menu: PauseMenu = null
 var _side_menu: SideMenu = null
 var _bug_dialog: BugReportDialog = null
 var _toast_stack: ToastStack = null
+var _minimap: Minimap = null
 var _flash_overlay: FlashOverlay = null
 var _confirm_dialog: ConfirmDialog = null
 var _confirm_callback: Callable = Callable()
@@ -38,6 +42,9 @@ var _spectator_banner: PanelContainer = null
 var _spectator_wrapper: Control = null
 # Parent of all scalable HUD chrome — see _update_hud_scale.
 var _scale_root: Control = null
+# The regular-season game this match is, as the match began: two clubs can meet
+# more than once in a season, so the match's kits do not name it.
+var _season_game: int = SeasonRules.NO_GAME
 
 func _ready() -> void:
 	GameManager.team_colors_ready.connect(_on_team_colors_ready)
@@ -78,31 +85,33 @@ func _ready() -> void:
 	_penalties = HudPenalties.new()
 	add_child(_penalties)
 	_penalties.build(_scale_root)
+	_ping_wheel = HudPingWheel.new()
+	_ping_wheel.build(_scale_root)
+	_ping_wheel.opened.connect(GameManager.hold_local_aim.bind(true))
+	_ping_wheel.closed.connect(GameManager.hold_local_aim.bind(false))
 	_build_bug_icon()
 	_prompts = HudPrompts.new()
 	add_child(_prompts)
 	_prompts.skip_text_changed.connect(_on_skip_text_changed)
 	_prompts.build_skip(_scale_root)
 	_prompts.build_clip(_scale_root)
-	_bug_dialog = BugReportDialog.new()
-	add_child(_bug_dialog)
 	_game_over_popup = GameOverPopup.new()
 	_game_over_popup.rematch_toggled.connect(_on_rematch_vote_pressed)
 	_game_over_popup.lobby_vote_toggled.connect(_on_lobby_vote_pressed)
 	_game_over_popup.free_play_pressed.connect(_on_game_over_free_play)
 	_game_over_popup.exit_pressed.connect(_on_game_over_exit)
 	_game_over_popup.analytics_pressed.connect(_on_game_over_analytics)
+	_game_over_popup.ui_hidden.connect(func(hidden: bool) -> void: _scale_root.visible = not hidden)
 	add_child(_game_over_popup)
 	_post_game_analytics = PostGameAnalytics.new()
 	# Controller: the analytics reader covers the game-over screen, so focus is
 	# walled off from its buttons and handed back when the reader closes.
 	_post_game_analytics.set_focus_background(_game_over_popup.focus_root())
 	add_child(_post_game_analytics)
-	_goal_gif_picker = GoalGifPicker.new()
-	_goal_gif_picker.set_focus_background(_game_over_popup.focus_root())
-	_goal_gif_picker.goal_picked.connect(_on_goal_gif_picked)
-	add_child(_goal_gif_picker)
-	_game_over_popup.save_goal_pressed.connect(_on_game_over_save_goal)
+	_highlight_gif_picker = HighlightGifPicker.new()
+	_highlight_gif_picker.picked.connect(_on_gif_picked)
+	add_child(_highlight_gif_picker)
+	_game_over_popup.save_gif_pressed.connect(_on_game_over_save_gif)
 	_intermission_overlay = IntermissionOverlay.new()
 	add_child(_intermission_overlay)
 	_matchup_overlay = MatchupIntroOverlay.new()
@@ -115,12 +124,27 @@ func _ready() -> void:
 	_pause_menu.bug_report_requested.connect(func() -> void:
 		_on_bug_report_pressed(_pause_menu.focus_root()))
 	add_child(_pause_menu)
+	_pause_card = HudPauseCard.new()
+	add_child(_pause_card)
+	_pause_card.build(_scale_root)
+	_pause_card.menu_requested.connect(_on_pause_card_menu_requested)
+	GameManager.match_pause_changed.connect(_on_match_pause_changed)
+	GameManager.match_resume_countdown.connect(_pause_card.show_countdown)
 	_side_menu = SideMenu.new()
 	_side_menu.opened.connect(func() -> void: GameManager.set_input_blocked(true))
 	_side_menu.closed.connect(func() -> void: GameManager.set_input_blocked(false))
 	_side_menu.bug_report_requested.connect(func() -> void:
 		_on_bug_report_pressed(_side_menu.focus_root()))
 	add_child(_side_menu)
+	# After both menus, so Escape reaches it before the one behind it.
+	_bug_dialog = BugReportDialog.new()
+	# Reachable from the pause menu, which runs through a pause.
+	_bug_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	# Its text is typed on the keys that skate, and its icon opens it mid-play.
+	_bug_dialog.visibility_changed.connect(func() -> void:
+		GameManager.set_input_blocked(
+				_bug_dialog.visible or _pause_menu.visible or _side_menu.visible))
+	add_child(_bug_dialog)
 	# Free play IS the main menu, so land with the SideMenu open (it's obvious
 	# one exists) and keep a pulsing "[ESC] MENU" affordance up whenever it's
 	# closed. Only in free play — a real match uses the PauseMenu instead.
@@ -154,6 +178,8 @@ func _ready() -> void:
 	GameManager.clock_updated.connect(_scorebug.update_clock)
 	GameManager.game_over.connect(_on_game_over)
 	GameManager.tournament.changed.connect(_refresh_tournament_outcome)
+	if GameManager.tournament.season != null:
+		_season_game = SeasonRules.player_game(GameManager.tournament.season)
 	GameManager.game_reset.connect(_on_game_reset)
 	NetworkManager.rematch_vote_changed.connect(_votes.on_vote_changed)
 	NetworkManager.rematch_voters_changed.connect(_votes.on_voters_changed)
@@ -190,7 +216,7 @@ func _ready() -> void:
 	GameManager.goal_clip_available_changed.connect(_prompts.set_clip_available)
 	GameManager.goal_clip_state_changed.connect(_prompts.set_clip_state)
 	GameManager.goal_clip_export_finished.connect(_on_goal_clip_export_finished)
-	GameManager.goal_gif_saving_changed.connect(_refresh_goal_saving)
+	GameManager.highlight_gif_saving_changed.connect(_refresh_gif_saving)
 	# Prompts follow the active device: rebuild the persistent on-screen hints when
 	# the mouse↔pad handoff flips (auto-disconnected when this HUD frees).
 	InputDeviceTracker.device_changed.connect(_on_device_changed)
@@ -217,23 +243,56 @@ func _spectator_controls_hint() -> String:
 			tr(&"SPECTATOR_HINT_MOUSE"),
 			tr(&"SPECTATOR_HINT_PAD") % ControllerGlyphs.joy_label(JOY_BUTTON_Y))
 
+func _on_match_pause_changed(paused: bool) -> void:
+	if not paused:
+		_pause_card.hide_card()
+		return
+	var host: PlayerRecord = GameManager.get_players().get(1) as PlayerRecord
+	var named: bool = not NetworkManager.is_host and host != null
+	_pause_card.show_paused(host.display_name() if named else "")
+
+
+# The menu is up when the event reaches it first and closes on it; opening it
+# again here would undo that.
+func _on_pause_card_menu_requested() -> void:
+	if _pause_menu.visible or _confirm_dialog.visible:
+		return
+	_pause_menu.open()
+	get_viewport().set_input_as_handled()
+
+
+func _call_off_ping() -> void:
+	GameManager.end_smart_ping(SmartPingCoordinator.CALLED_OFF)
+	_ping_wheel.cancel()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var menu_open: bool = _confirm_dialog.visible or _pause_menu.visible or _side_menu.visible
-	# Smart ping: down previews the call, up sends it (SmartPingCoordinator
-	# owns the gating). A menu taking the screen calls a held one off, and the pad's
+	# Smart ping: the wheel times the key and says what its release lands on
+	# (SmartPingCoordinator owns what that says and the gating). A menu taking
+	# the screen calls a held one off, and the pad's
 	# button (rebindable, PlayerPrefs.pad_button) is left to the menu while one
 	# is open: the D-pad navigates it.
+	# Cancel (Escape, pad B) calls a held one off too, and is spent on that: the
+	# release that follows finds nothing to send, and no menu opens.
+	if event.is_action_pressed(&"ui_cancel") and GameManager.is_smart_ping_held():
+		_call_off_ping()
+		get_viewport().set_input_as_handled()
+		return
 	var pad_ping: bool = InputDeviceTracker.is_gamepad_active() \
 			and event is InputEventJoypadButton \
 			and (event as InputEventJoypadButton).button_index == PlayerPrefs.pad_button("smart_ping")
 	if event.is_action_released(&"smart_ping") or (pad_ping and not event.is_pressed()):
-		GameManager.end_smart_ping(not menu_open)
+		if menu_open:
+			_call_off_ping()
+		else:
+			GameManager.end_smart_ping(_ping_wheel.release())
 		if not (pad_ping and menu_open):
 			get_viewport().set_input_as_handled()
 			return
 	elif event.is_action_pressed(&"smart_ping") or (pad_ping and not menu_open):
-		if not menu_open:
-			GameManager.begin_smart_ping()
+		if not menu_open and GameManager.begin_smart_ping():
+			_ping_wheel.press()
 		get_viewport().set_input_as_handled()
 		return
 	# Save the goal clip as a GIF: F (keyboard) or pad X. Consumes the press only
@@ -278,7 +337,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# The game-over popup is persistent chrome, not a dismissable modal —
 		# closing it would strand the player with no post-game actions. Esc
 		# instead opens the pause menu over it so Options stays reachable.
-		_pause_menu.open()
+		_pause_menu.open(_game_over_popup.focus_root())
 		get_viewport().set_input_as_handled()
 		return
 	if NetworkManager.is_free_play_mode:
@@ -341,16 +400,16 @@ func _apply_spectator_chrome() -> void:
 		_pause_menu.apply_spectator_chrome(is_spec)
 
 func _build_offscreen_indicators() -> void:
-	var indicators := OffScreenPlayerIndicators.new()
-	add_child(indicators)
+	_indicators = OffScreenPlayerIndicators.new()
+	add_child(_indicators)
 
 # Top-down rink minimap, bottom-left corner. Lives under _scale_root so it honors
 # the HUD-scale pref and anchors to the true screen corner; it self-gates on
 # PlayerPrefs.minimap_enabled (drawing nothing when off), so no visibility wiring
 # is needed here.
 func _build_minimap() -> void:
-	var minimap := Minimap.new()
-	_scale_root.add_child(minimap)
+	_minimap = Minimap.new()
+	_scale_root.add_child(_minimap)
 
 func _build_bug_icon() -> void:
 	var icon_tex := load("res://Assets/Icons/bug_report.svg") as Texture2D
@@ -407,9 +466,9 @@ func _build_version_tag() -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scale_root.add_child(label)
 
-func _show_confirm(message: String, callback: Callable) -> void:
+func _show_confirm(question: String, yes: String, callback: Callable, note: String = "") -> void:
 	_confirm_callback = callback
-	_confirm_dialog.open(message)
+	_confirm_dialog.open(question, yes, null, note)
 
 func _on_confirm_dialog_confirmed() -> void:
 	var cb := _confirm_callback
@@ -495,6 +554,16 @@ func _update_hud_scale() -> void:
 # Signal handlers
 # ---------------------------------------------------------------------------
 
+# For a tutorial or a drill, which keeps no score and no clock. `screen` is its own
+# HUD, down while the pause menu is up: its card is where the menu's rows go. The
+# callables are PauseMenu.offer_practice's.
+func enter_practice(screen: CanvasLayer, restart: Callable, skip: Callable) -> void:
+	_scorebug.hide_bug()
+	_pause_menu.opened.connect(screen.hide)
+	_pause_menu.closed.connect(screen.show)
+	_pause_menu.offer_practice(restart, skip)
+
+
 func _on_goal_scored(scoring_team: Team, scorer_name: String, assist1_name: String, assist2_name: String) -> void:
 	# Pull the scoring team's contrast pair: primary fills the panels/flashes,
 	# secondary tints every piece of text on top so the whole goal moment
@@ -553,27 +622,38 @@ func _on_goal_clip_export_finished(path: String, ok: bool) -> void:
 
 # ── Intermission (between-periods highlight reel) ────────────────────────────
 
-func _on_intermission_started(period: int, reel_seconds: float) -> void:
+func _on_intermission_started(period: int, window_s: float) -> void:
 	# The band replaces the END-OF-PERIOD chyron; the reel is already rolling
 	# behind it.
 	_chyron.hide_banner()
 	_intermission_overlay.present(HudChrome.intermission_title(period),
 			_scorebug.home_score(), _scorebug.away_score(),
 			HudChrome.team_stripe(0), HudChrome.team_stripe(1),
-			reel_seconds)
+			window_s)
 	_intermission_overlay.set_skip_text(_prompts.skip_text())
 
-func _on_intermission_clip_started(scoring_team_id: int, scorer_name: String,
-		assist1_name: String, assist2_name: String) -> void:
-	var assists: PackedStringArray = PackedStringArray()
-	if not assist1_name.is_empty():
-		assists.append(assist1_name)
-	if not assist2_name.is_empty():
-		assists.append(assist2_name)
-	var tag_color: Color = HudChrome.team_ink(scoring_team_id) \
-			if scoring_team_id >= 0 else MenuStyle.BROADCAST_CREAM
-	_intermission_overlay.set_goal_caption(
-			tag_color, scorer_name, ", ".join(assists))
+func _on_intermission_clip_started(clip: Dictionary) -> void:
+	var play: Highlight = clip.highlight
+	var color: Color = HudChrome.team_ink(play.team_id) \
+			if play.team_id >= 0 else MenuStyle.BROADCAST_CREAM
+	match play.type:
+		Highlight.Type.GOAL:
+			var assists: PackedStringArray = PackedStringArray()
+			for key: String in ["assist1_name", "assist2_name"]:
+				if not String(clip.get(key, "")).is_empty():
+					assists.append(clip[key])
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_GOAL_TAG"), color,
+					clip.get("scorer_name", ""), "" if assists.is_empty()
+					else tr(&"INTERMISSION_ASSIST_LINE") % ", ".join(assists))
+		Highlight.Type.SAVE:
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_SAVE_TAG"), color,
+					clip.by_name, _against(clip.on_name))
+		Highlight.Type.HIT:
+			_intermission_overlay.set_caption(tr(&"INTERMISSION_HIT_TAG"), color,
+					clip.by_name, _against(clip.on_name))
+
+func _against(player_name: String) -> String:
+	return "" if player_name.is_empty() else tr(&"INTERMISSION_AGAINST_LINE") % player_name
 
 func _on_intermission_ended() -> void:
 	_intermission_overlay.hide_overlay()
@@ -631,9 +711,8 @@ func _on_faceoff_prep_announced() -> void:
 	_chyron.begin_faceoff_prep(_penalty_shot_is_on())
 
 
-# Compose the opening matchup rosters from the live registry: one column per
-# team in slot order. The overlay reads name / number / attribute build off
-# the records itself.
+# Compose the opening matchup rosters from the live registry: one panel per
+# team in slot order. The overlay reads name and number off the records itself.
 func _show_matchup_overlay() -> void:
 	var home_records: Array[PlayerRecord] = []
 	var away_records: Array[PlayerRecord] = []
@@ -650,13 +729,19 @@ func _show_matchup_overlay() -> void:
 	var home_header: String = ""
 	var away_header: String = ""
 	var state: TournamentState = GameManager.tournament.active
+	var season: SeasonState = GameManager.tournament.season
 	var game: int = _tournament_game(state)
-	if game != TournamentRules.NO_GAME:
-		title = TournamentCopy.intro_title(game)
+	if season != null and _season_game != SeasonRules.NO_GAME:
+		title = SeasonCopy.intro_title(season, _season_game)
+		home_header = SeasonCopy.placed_club(season, HudChrome.team_club(0))
+		away_header = SeasonCopy.placed_club(season, HudChrome.team_club(1))
+	elif game != TournamentRules.NO_GAME:
+		title = TournamentCopy.intro_title(game) if season == null \
+				else SeasonCopy.playoff_intro_title(game)
 		home_header = TournamentCopy.seeded_club(state, TournamentRules.home_club(state, game))
 		away_header = TournamentCopy.seeded_club(state, TournamentRules.away_club(state, game))
 	_matchup_overlay.present(home_records, away_records,
-			HudChrome.team_stripe(0), HudChrome.team_stripe(1),
+			HudChrome.team_club(0), HudChrome.team_club(1),
 			title, home_header, away_header)
 
 func _hide_matchup_overlay() -> void:
@@ -750,7 +835,7 @@ func _on_penalties_changed() -> void:
 	_penalties.show_ledger(ledger, GameManager.get_team_size(),
 			NetworkManager.local_peer_id(),
 			local.team.team_id if local != null and local.team != null else -1, strip_at,
-			_peer_name(ledger.shooter_peer_id()) if ledger != null else "")
+			_peer_name(ledger.shooter_peer_id()) if ledger != null else "", _peer_name)
 
 
 func _peer_name(peer_id: int) -> String:
@@ -768,21 +853,20 @@ func _flash_period_end() -> void:
 	if _flash_overlay != null:
 		_flash_overlay.flash(MenuStyle.GOLD, 0.35, 0.5)
 
-# The final-horn beat plays on the ice first (gold flash + "HOME WINS" chyron
-# via _on_phase_changed / here), then the full end-of-game screen takes over.
-# This delay is that breath; the presentation tween is killed by _on_game_reset
-# if a rematch fires inside the window.
-const _GAME_OVER_PRESENT_DELAY: float = 2.2
+# The final horn plays out on the ice first (gold flash + "<TEAM> WINS" chyron
+# via _on_phase_changed / here, the organ and the winners' celebration), then
+# the full end-of-game screen takes over. The presentation tween is killed by
+# _on_game_reset if a rematch fires inside the window.
 var _game_over_present_tween: Tween = null
 
 func _on_game_over() -> void:
 	var result_text: String
 	var result_color: Color
 	if _scorebug.home_score() > _scorebug.away_score():
-		result_text = tr(&"RESULT_HOME_WINS")
+		result_text = tr(&"RESULT_TEAM_WINS") % _team_name(0)
 		result_color = HudChrome.team_ink(0)
 	elif _scorebug.away_score() > _scorebug.home_score():
-		result_text = tr(&"RESULT_AWAY_WINS")
+		result_text = tr(&"RESULT_TEAM_WINS") % _team_name(1)
 		result_color = HudChrome.team_ink(1)
 	else:
 		result_text = tr(&"RESULT_TIE_GAME")
@@ -792,37 +876,73 @@ func _on_game_over() -> void:
 	if _game_over_present_tween != null and _game_over_present_tween.is_running():
 		_game_over_present_tween.kill()
 	_game_over_present_tween = create_tween()
-	_game_over_present_tween.tween_interval(_GAME_OVER_PRESENT_DELAY)
+	_game_over_present_tween.tween_interval(GameRules.GAME_OVER_PRESENT_DELAY_S)
 	_game_over_present_tween.tween_callback(
 			_present_game_over_screen.bind(result_text, result_color))
+
+# A side's club by name, or HOME / AWAY before the clubs are known.
+func _team_name(team_id: int) -> String:
+	var club: int = HudChrome.team_club(team_id)
+	if club < 0:
+		return tr(&"TEAM_HOME") if team_id == 0 else tr(&"TEAM_AWAY")
+	return TeamColorRegistry.get_preset_name(club).to_upper()
+
 
 func _present_game_over_screen(result_text: String, result_color: Color) -> void:
 	# The screen carries the same FINAL info, so the chyron behind it retires.
 	_chyron.hide_banner()
+	_set_play_chrome_visible(false)
+	var summary := GameOverSummary.new()
+	summary.home_score = _scorebug.home_score()
+	summary.away_score = _scorebug.away_score()
+	summary.home_club = HudChrome.team_club(0)
+	summary.away_club = HudChrome.team_club(1)
+	summary.result_text = result_text
+	summary.result_color = result_color
+	summary.personal = _personal_result()
 	# Up to three ranked stars; zero-stat players never star, so a quiet game
 	# shows fewer (or none — the whole stars block stays hidden).
-	var star_names: Array[String] = []
-	var star_lines: Array[String] = []
-	var star_stripes: Array[Color] = []
-	var star_titles: Array[String] = []
 	for star: PlayerRecord in GameManager.get_stars_of_game():
-		star_names.append(star.display_name())
-		star_titles.append(TrophyCopy.title_name(star.title_id)
+		summary.star_names.append(star.display_name())
+		summary.star_titles.append(TrophyCopy.title_name(star.title_id)
 				if Titles.is_known(star.title_id) else "")
 		if star.is_goalie:
 			var opp: int = 1 - star.team.team_id
-			star_lines.append(_goalie_star_line(GameManager.get_team_shots(opp),
+			summary.star_lines.append(_goalie_star_line(GameManager.get_team_shots(opp),
 					_scorebug.away_score() if opp == 1 else _scorebug.home_score()))
 		else:
-			star_lines.append(_star_stat_line(star.stats))
-		star_stripes.append(HudChrome.team_stripe(star.team.team_id))
+			summary.star_lines.append(_star_stat_line(star.stats))
+		summary.star_clubs.append(HudChrome.team_club(star.team.team_id))
+		summary.star_looks.append(star.look())
+		summary.star_sides.append(star.team.team_id)
+		summary.star_goalies.append(star.is_goalie)
 	# Before present: it decides which actions exist, and present focuses one.
 	_refresh_tournament_outcome()
-	_game_over_popup.present(_scorebug.home_score(), _scorebug.away_score(),
-			HudChrome.team_stripe(0), HudChrome.team_stripe(1),
-			result_text, result_color,
-			star_names, star_lines, star_stripes, star_titles)
-	_refresh_goal_saving()
+	_game_over_popup.present(summary)
+	_refresh_gif_saving()
+
+
+# The local player's own result; none for a tie or a spectator.
+func _personal_result() -> GameOverSummary.Personal:
+	var home: int = _scorebug.home_score()
+	var away: int = _scorebug.away_score()
+	var local: PlayerRecord = GameManager.get_local_player()
+	if home == away or local == null or local.team == null or GameManager.is_local_spectator():
+		return GameOverSummary.Personal.NONE
+	var winner: int = 0 if home > away else 1
+	return GameOverSummary.Personal.VICTORY if local.team.team_id == winner \
+			else GameOverSummary.Personal.DEFEAT
+
+
+# The in-play chrome the game-over screen would otherwise sit among: the minimap,
+# the event feed and the arrows to players off screen.
+func _set_play_chrome_visible(shown: bool) -> void:
+	if _indicators != null:
+		_indicators.visible = shown
+	if _minimap != null:
+		_minimap.visible = shown
+	if _toast_stack != null:
+		_toast_stack.visible = shown
 
 
 # Tells the game-over screen whether this was a tournament game and what its
@@ -832,6 +952,10 @@ func _refresh_tournament_outcome() -> void:
 	var state: TournamentState = GameManager.tournament.active
 	if state == null:
 		_game_over_popup.set_tournament(false, "")
+		return
+	if GameManager.tournament.season != null and _season_game != SeasonRules.NO_GAME:
+		_game_over_popup.set_tournament(true,
+				SeasonCopy.outcome_line(GameManager.tournament.season, _season_game))
 		return
 	var game: int = _tournament_game(state)
 	var cup_club: int = state.player_club if game == TournamentRules.FINAL \
@@ -887,10 +1011,11 @@ func _on_game_reset() -> void:
 		_game_over_present_tween.kill()
 	_game_over_present_tween = null
 	_game_over_popup.hide_popup()
+	_set_play_chrome_visible(true)
 	if _post_game_analytics != null:
 		_post_game_analytics.close()
-	if _goal_gif_picker != null:
-		_goal_gif_picker.close()
+	if _highlight_gif_picker != null:
+		_highlight_gif_picker.close()
 	if _pause_menu != null:
 		_pause_menu.close()
 	if _side_menu != null:
@@ -918,12 +1043,11 @@ func _on_vote_resolved(choice: int) -> void:
 # Drop to solo free play. For an online host this tears down the server, so the
 # confirm spells out that it ends the match for everyone.
 func _on_game_over_free_play() -> void:
-	var msg: String = tr(&"CONFIRM_RETURN_FREE_PLAY")
-	if NetworkManager.is_host and not NetworkManager.is_offline_mode:
-		msg = tr(&"CONFIRM_RETURN_FREE_PLAY_HOST")
-	_show_confirm(msg, func() -> void:
+	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
 		await NetworkManager.announce_match_end()
-		GameManager.return_to_free_play())
+		GameManager.return_to_free_play(),
+		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")
 
 # Opens the post-game analytics views (shot map / tale of the tape)
 # over the game-over screen. Reads only local per-game data, so it works
@@ -933,24 +1057,26 @@ func _on_game_over_analytics() -> void:
 		_post_game_analytics.present()
 
 
-# Lists the match's goals to save as GIFs, over the game-over screen.
-func _on_game_over_save_goal() -> void:
-	_goal_gif_picker.present(GameManager.saved_goal_clips(), GameManager.can_save_goal_gif())
+# Lists the match's highlights to save as GIFs, over the game-over screen.
+func _on_game_over_save_gif() -> void:
+	_highlight_gif_picker.present(GameManager.saved_highlight_clips(), GameManager.can_save_highlight_gif(),
+			[HudChrome.team_club(0), HudChrome.team_club(1)], tr(&"GIF_PICKER_HINT"),
+			_game_over_popup.focus_root())
 
 
-func _on_goal_gif_picked(index: int) -> void:
-	_goal_gif_picker.close()
-	GameManager.save_goal_gif(index)
+func _on_gif_picked(index: int) -> void:
+	_highlight_gif_picker.close()
+	GameManager.save_highlight_gif(index)
 
 
-func _refresh_goal_saving() -> void:
-	_game_over_popup.set_goal_saving(
-			GifExporter.is_available() and not GameManager.saved_goal_clips().is_empty(),
-			GameManager.can_save_goal_gif())
+func _refresh_gif_saving() -> void:
+	_game_over_popup.set_gif_saving(
+			GifExporter.is_available() and not GameManager.saved_highlight_clips().is_empty(),
+			GameManager.can_save_highlight_gif())
 
 
 func _on_game_over_exit() -> void:
-	_show_confirm(tr(&"CONFIRM_EXIT_GAME"), func() -> void:
+	_show_confirm(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), func() -> void:
 		await NetworkManager.announce_match_end()
 		GameManager.on_scene_exit()
 		NetworkManager.reset()

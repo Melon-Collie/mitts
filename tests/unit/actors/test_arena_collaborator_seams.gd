@@ -18,6 +18,7 @@ extends GutTest
 #     arity at emit, not at connect, so that one first fails in a live match.
 
 const _STANDS: String = "res://Scripts/actors/arena_stands.gd"
+const _REACTIONS: String = "res://Scripts/vfx/arena_crowd_reactions.gd"
 const _ARENA_DIR: String = "res://Scripts/actors/arena"
 const _GAME_MANAGER: String = "res://Scripts/game/game_manager.gd"
 
@@ -166,14 +167,17 @@ func test_every_wired_game_signal_matches_its_handler() -> void:
 	# during a goal celebration, on the one path nobody replays headless.
 	var stands_src: String = _strip(FileAccess.get_file_as_string(_STANDS))
 	var gm_src: String = FileAccess.get_file_as_string(_GAME_MANAGER)
+	# A handler is the stands' own or its reactions node's (_reactions.name).
+	var reactions_src: String = _strip(FileAccess.get_file_as_string(_REACTIONS))
 	var wired := RegEx.create_from_string(
-			"gm\\.([a-z_]+)\\.connect\\(([a-z_][a-z_0-9]*)\\)")
+			"gm\\.([a-z_]+)\\.connect\\((_reactions\\.)?([a-z_][a-z_0-9]*)\\)")
 	var matches: Array[RegExMatch] = wired.search_all(stands_src)
 	assert_gt(matches.size(), 4, "expected several GameManager signals to be wired")
 	for m: RegExMatch in matches:
 		var signal_name: String = m.get_string(1)
-		var handler: String = m.get_string(2)
-		assert_eq(_signal_arity(gm_src, signal_name), _method_arity(stands_src, handler),
+		var handler: String = m.get_string(3)
+		var owner_src: String = stands_src if m.get_string(2).is_empty() else reactions_src
+		assert_eq(_signal_arity(gm_src, signal_name), _method_arity(owner_src, handler),
 				"%s(...) is connected to %s(...) with a different argument count"
 						% [signal_name, handler])
 
@@ -189,7 +193,7 @@ func _signal_arity(src: String, signal_name: String) -> int:
 func _method_arity(src: String, method: String) -> int:
 	var m: RegExMatch = RegEx.create_from_string(
 			"(?m)^func %s\\(([^)]*)\\)" % method).search(src)
-	assert_not_null(m, "ArenaStands declares no method %s" % method)
+	assert_not_null(m, "no method %s where it is wired to" % method)
 	return 0 if m == null else _arg_count(m.get_string(1))
 
 

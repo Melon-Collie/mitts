@@ -135,6 +135,7 @@ func test_5v5_strong_d_pinches_and_the_rotation_covers_him() -> void:
 	h.puck_pos = Vector3(12.0, 0.0, -20.0)
 	h.puck_vel = Vector3(0.0, 0.0, 7.0)
 	var rd_deepest: float = 0.0
+	var pinched: bool = false
 	var point_covered: bool = false
 	var ld_middle: bool = false
 	var strong_point := Vector3(AIRoleDefenseman.DP_STRONG_LANE_X_M, 0.0,
@@ -148,10 +149,13 @@ func test_5v5_strong_d_pinches_and_the_rotation_covers_him() -> void:
 			collected = true
 		var rd_depth: float = -h.skater_pos(5).z - GameRules.BLUE_LINE_Z
 		rd_deepest = maxf(rd_deepest, rd_depth)
-		if rd_depth > 3.0:
+		pinched = pinched or rd_depth > 3.0
+		# From the pinch until he is back on his point, it is a forward's.
+		if pinched and h.skater_pos(5).distance_to(strong_point) >= 2.0:
 			for f: int in [1, 2, 3]:
 				if h.skater_pos(f).distance_to(strong_point) < 2.0:
 					point_covered = true
+		if rd_depth > 3.0:
 			if absf(h.skater_pos(4).x) < 2.0 \
 					and h.skater_pos(4).z > -(GameRules.BLUE_LINE_Z + 3.0):
 				ld_middle = true

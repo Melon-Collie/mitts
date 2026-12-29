@@ -176,7 +176,8 @@ func test_pose_bounds_hold_any_raise_of_the_arms() -> void:
 		uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
 	for i: int in verts.size():
 		var part: float = uvs[i].x
-		if part != ArenaFigureMesh.PART_UPPER_ARM and part != ArenaFigureMesh.PART_FOREARM:
+		if part != ArenaFigureMesh.PART_UPPER_ARM and part != ArenaFigureMesh.PART_FOREARM \
+				and part != ArenaFigureMesh.PART_FAR_ARM:
 			continue
 		var m := Vector3(signf(verts[i].x), 1.0, 1.0)
 		for unbend: float in [0.0, -1.0, 1.5]:
@@ -228,6 +229,30 @@ func test_pose_bounds_hold_a_fan_turned_to_watch() -> void:
 			for t: float in turns:
 				var w: Vector3 = _turn_y(v, t * ArenaFigureMesh.TRUNK_TURN_MAX * share)
 				assert_true(bounds.has_point(w), "a turned trunk at %v" % w)
+
+
+func test_pose_bounds_hold_a_dejected_fan() -> void:
+	# Head bowed about the neck, then the whole trunk slumped about the hips by
+	# any share: the shader eases it in up the trunk.
+	var bounds: AABB = ArenaFigureMesh.crowd_pose_bounds().grow(0.0001)
+	var points := PackedVector3Array()
+	for mesh: ArrayMesh in [ArenaFigureMesh.head_mesh(), ArenaFigureMesh.far_head_mesh()]:
+		for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			for bow: float in [0.0, 0.5, 1.0]:
+				points.append(ArenaFigureMesh.NECK + Basis(Vector3.RIGHT,
+						-ArenaFigureMesh.BOW_MAX * bow) * (v - ArenaFigureMesh.NECK))
+	for mesh: ArrayMesh in _crowd_bodies():
+		points.append_array(_figure_points(mesh, ArenaFigureMesh.PART_BODY))
+		for part: float in [ArenaFigureMesh.PART_UPPER_ARM, ArenaFigureMesh.PART_FAR_ARM]:
+			for v: Vector3 in _figure_points(mesh, part):
+				var shoulder: Vector3 = ArenaFigureMesh.SHOULDER * Vector3(signf(v.x), 1.0, 1.0)
+				for raise: float in [0.0, 1.2, 2.4]:
+					points.append(shoulder + Basis(Vector3.RIGHT, raise) * (v - shoulder))
+	for v: Vector3 in points:
+		for share: float in [0.0, 0.4, 1.0]:
+			var w: Vector3 = ArenaFigureMesh.HIP * Vector3(0.0, 1.0, 1.0)
+			w += Basis(Vector3.RIGHT, -ArenaFigureMesh.SLUMP_MAX * share) * (v - w)
+			assert_true(bounds.has_point(w), "a slumped fan's %v should stay in bounds" % v)
 
 
 # ── The crowd figure in its seat ─────────────────────────────────────────────
@@ -379,10 +404,11 @@ func test_only_bare_skin_is_flagged_for_hair() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var flagged: int = 0
+	var fan := ArenaCrowd.Fan.new()
 	for i: int in 2000:
-		var picked: Array[Color] = crowd.pick_colors(rng)
-		assert_eq(picked[0].a, 1.0, "a body is never flagged")
-		var head: Color = picked[1]
+		crowd.roll_fan(rng, fan)
+		assert_eq(fan.body.a, 1.0, "a body is never flagged")
+		var head: Color = fan.head
 		var opaque := Color(head.r, head.g, head.b, 1.0)
 		if head.a == 0.0:
 			flagged += 1
@@ -390,6 +416,28 @@ func test_only_bare_skin_is_flagged_for_hair() -> void:
 		else:
 			assert_false(skin.has(opaque), "unflagged head %s must not be skin" % head)
 	assert_gt(flagged, 0, "some of the crowd is bare-headed")
+
+
+func test_only_the_visitors_colors_side_with_them() -> void:
+	var spec := ArenaBowlSpec.new()
+	spec.home_color = Color.RED
+	spec.home_color_secondary = Color.RED
+	spec.away_color = Color.BLUE
+	spec.away_color_secondary = Color.BLUE
+	var path := ArenaBowlPath.new(spec)
+	var crowd := ArenaCrowd.new(spec, path, ArenaBowlRake.new(spec, path))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var fan := ArenaCrowd.Fan.new()
+	for in_block: bool in [false, true]:
+		var visiting: int = 0
+		for i: int in 1000:
+			crowd.roll_fan(rng, fan, in_block)
+			# Shading moves a team color's brightness, never its hue.
+			var in_blue: bool = fan.body.s > 0.75 and is_equal_approx(fan.body.h, Color.BLUE.h)
+			assert_eq(fan.visiting, in_blue, "a fan in %s" % fan.body)
+			visiting += 1 if fan.visiting else 0
+		assert_between(visiting, 1, 999, "both sides sit here")
 
 
 # ── Detail tiers ─────────────────────────────────────────────────────────────

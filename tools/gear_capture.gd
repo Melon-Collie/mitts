@@ -28,7 +28,7 @@ const _BLADE_ICE_M: float = 0.080 + SkaterMeshBuilder.SKATE_LIFT_M
 const _LACE_COLOR := Color(0.88, 0.88, 0.86)
 const _TEAM_SLOT_ENV: String = "MITTS_TEAM_SLOT"
 # MITTS_SKATE_TONGUE picks how the skates wear their tongues (a
-# GearModelRegistry TONGUE_* option, default tucked).
+# GearModelRegistry TONGUE_* option, default standard).
 const _TONGUE_ENV: String = "MITTS_SKATE_TONGUE"
 
 # Both rows are shot with an ORTHOGONAL camera: perspective across a two-metre

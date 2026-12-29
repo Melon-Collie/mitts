@@ -13,6 +13,8 @@ const _GAIN_COLOR := MenuStyle.TEAL
 # Warm rather than red: a cost is the other side of a trade, not an error.
 const _COST_COLOR := Color(0.91, 0.64, 0.35)
 const _DIM_ALPHA: float = 0.32
+const _ROW_H: float = 30.0
+const _GROUP_H: float = 38.0
 
 var _rows: Array[HBoxContainer] = []
 var _bars: Array[_DivergingBar] = []
@@ -21,13 +23,7 @@ var _note: Label = null
 
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = MenuStyle.SURFACE_INPUT
-	style.border_color = MenuStyle.TEXT_SEP
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(16)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", MenuStyle.broadcast_panel(22, 18))
 	_build()
 
 
@@ -55,14 +51,13 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.text = tr(&"STAT_PANEL_TITLE")
-	title.add_theme_font_size_override("font_size", 13)
-	title.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
+	MenuStyle.apply_heading(title, 22)
 	col.add_child(title)
 	_note = Label.new()
-	_note.add_theme_font_size_override("font_size", 13)
+	_note.add_theme_font_size_override("font_size", 14)
 	_note.add_theme_color_override("font_color", MenuStyle.TEXT_DIM)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size = Vector2(300, 0)
+	_note.custom_minimum_size = Vector2(0, 0)
 	col.add_child(_note)
 
 	var group: int = -1
@@ -71,7 +66,10 @@ func _build() -> void:
 			group = BuildReadout.GROUP_OF[s]
 			var header := Label.new()
 			header.text = tr(BuildReadout.GROUP_KEYS[group])
-			header.add_theme_font_size_override("font_size", 12)
+			header.custom_minimum_size.y = _GROUP_H
+			header.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			header.add_theme_font_override("font", MenuStyle.name_font_spaced())
+			header.add_theme_font_size_override("font_size", 14)
 			header.add_theme_color_override("font_color", MenuStyle.TEAL)
 			col.add_child(header)
 		var line := HBoxContainer.new()
@@ -79,18 +77,19 @@ func _build() -> void:
 		col.add_child(line)
 		var name_label := Label.new()
 		name_label.text = tr(BuildReadout.NAME_KEYS[s])
-		name_label.custom_minimum_size = Vector2(140, 22)
-		name_label.add_theme_font_size_override("font_size", 14)
+		name_label.custom_minimum_size = Vector2(156, _ROW_H)
+		name_label.add_theme_font_size_override("font_size", 16)
 		name_label.add_theme_color_override("font_color", MenuStyle.TEXT_BODY)
 		line.add_child(name_label)
 		var bar := _DivergingBar.new()
-		bar.custom_minimum_size = Vector2(120, 22)
+		bar.custom_minimum_size = Vector2(120, _ROW_H)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(bar)
 		var value := Label.new()
-		value.custom_minimum_size = Vector2(48, 0)
+		value.custom_minimum_size = Vector2(56, 0)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value.add_theme_font_size_override("font_size", 14)
+		value.add_theme_font_override("font", MenuStyle.DISPLAY_FONT)
+		value.add_theme_font_size_override("font_size", 20)
 		line.add_child(value)
 		_rows.append(line)
 		_bars.append(bar)
@@ -101,7 +100,7 @@ func _build() -> void:
 class _DivergingBar:
 	extends Control
 
-	const _TRACK_H: float = 8.0
+	const _TRACK_H: float = 10.0
 	var _value: float = 0.0
 	var _color: Color = Color.WHITE
 

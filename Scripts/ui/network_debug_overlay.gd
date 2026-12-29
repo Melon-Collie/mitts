@@ -884,9 +884,9 @@ func _thread_model_name() -> String:
 
 func _vsync_mode_name() -> String:
 	var mode: int = int(DisplayServer.window_get_vsync_mode())
-	if mode < 0 or mode >= PlayerPrefs.VSYNC_LABELS.size():
+	if mode < 0 or mode >= PlayerPrefs.VSYNC_KEYS.size():
 		return "unknown (%d)" % mode
-	return PlayerPrefs.VSYNC_LABELS[mode]
+	return TranslationServer.translate(PlayerPrefs.VSYNC_KEYS[mode])
 
 
 func _frac(part: float, whole: float) -> float:

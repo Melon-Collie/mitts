@@ -1,7 +1,7 @@
 # Bot net-front offence — spacing, rebounds, screens, tips
 
 Status: **steps 1–5 built and measured (3a's measured credit built but off); against main's defence the branch's offence is level or ahead at both sizes (the branch against main);
-3d's second man not built; step 6 tried and backed out, its 6c first cut inert and taken out.** The CLAUDE.md workflow applies: this doc is
+3d's second man tried and backed out; step 6 tried and backed out, its 6c first cut inert and taken out.** The CLAUDE.md workflow applies: this doc is
 the plan, and deviations get discussed first. It is the decision-layer half of
 #785 (price net presence, crash the net) and the rebound half of #924, and it
 waits on #736 (tips) for its last step. The mechanics it leans on are already
@@ -160,7 +160,7 @@ does not start on its own.
 
 - **5v5 OZONE has three bodies high and central.** It is CARRIER, two points
   on the blue line, NET_FRONT at the crease, and HIGH_SLOT
-  (`role_slots_5v5.gd:_specs_for_state`).
+  (`role_posts_5v5.gd:specs_for_state`).
 - **HIGH_SLOT is scored on the lanes, not the chance.**
   `high_slot.gd:decide` samples a band 8–11 m out and ±3 m across. It scores
   each spot by `lane_clear(feed) × lane_clear(shot)`, the odds the puck gets
@@ -785,6 +785,34 @@ The other half, a hit only when the body reaches the man before the blade
 reaches the puck, is not built: the poke is a distance test the carrier's body
 does not block, so a stick 2 m long reaches a puck shielded 0.9 m behind him
 before any body contact, and the rule would end nearly every hit.
+
+**The second man, tried and backed out.** All-bot 5v5 on Hard. With their chaser
+beating ours or close to it, the nearest other forward went a stick goal-side of
+the battle if he could be there before their collector's first play; never a D,
+nor behind a D who had gone, nor with a point to cover or nobody home. Against
+the same build with the read logged and not acted on, over the battles where it
+said go:
+
+| | logged only | acted on |
+|---|---|---|
+| battles | 120 | 141 |
+| ours at the first touch | 60 (50%) | 64 (45%) |
+| ours by 4 s after it | 72% | 64% |
+| out of their zone by then | 20 (17%) | 33 (23%) |
+| second man within 3 m at the touch | 21% | 20% |
+
+A battle has a median 0.4 s left when the read fires, and he is some 6 m off it:
+it is over before he can change it. Any gain here is in where he stands before
+the puck comes loose, not in sending him after it.
+
+**The keep-ins, re-checked** (13 minutes a size). Of the loose pucks heading out
+over their line, one of ours could have reached the crossing and did not on 2 of
+110 in 5v5 and 3 of 66 in 3v3, and none of the 14 under 8 m/s got out in 5v5 (2
+of 14 in 3v3). Watching both walls from 3v3's two high posts, and handing the far
+wall to whichever 5v5 D makes it, changed no result in a staged wrap to the far
+wall on any difficulty (40 a tier): the chase election already sends the man who
+can reach it. Not kept. A path that crosses the line after a shot is not a clear:
+the predicted path has no net in it, so a goal reads as one.
 
 ### Tests
 
@@ -1967,8 +1995,8 @@ nz-rush 5v5 305k → 444k), the worst tick 41–55 ms on main and 35–65 ms her
 
 1. **The screen's model** was decided on 2b's numbers: a share of the SET
    keeper's saves (§2b). A beaten keeper's screen is unmeasured.
-2. **Per-tier goalie fields (#786)** are out of scope. Every table here is
-   measured against the Hard keeper, as the shot field is.
+2. **Per-tier goalie fields.** The shot field is measured against each goalie
+   tier (#786); every table here is still measured against the Hard keeper.
 
 ## Where it lives
 

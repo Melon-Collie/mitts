@@ -561,23 +561,6 @@ content_margin_top = 1.0
 content_margin_bottom = 1.0
 bg_color = Color(0.18, 0.22, 0.28, 1)
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vb6r7"]
-content_margin_left = 18.0
-content_margin_top = 10.0
-content_margin_right = 18.0
-content_margin_bottom = 10.0
-bg_color = Color(0, 0, 0, 0)
-border_color = Color(0, 0, 0, 0)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ky48u"]
-content_margin_left = 18.0
-content_margin_top = 10.0
-content_margin_right = 18.0
-content_margin_bottom = 10.0
-bg_color = Color(0, 0, 0, 0)
-border_width_bottom = 2
-border_color = Color(0.753, 0.847, 0.878, 1)
-
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_36wq6"]
 content_margin_left = 10.0
 content_margin_top = 6.0
@@ -748,22 +731,6 @@ PopupMenu/icons/unchecked_disabled = SubResource("ImageTexture_d67pt")
 PopupMenu/styles/hover = SubResource("StyleBoxFlat_67st4")
 PopupMenu/styles/panel = SubResource("StyleBoxFlat_tqkht")
 PopupMenu/styles/separator = SubResource("StyleBoxFlat_63yt5")
-TabButton/base_type = &"Button"
-TabButton/colors/font_color = Color(0.659, 0.71, 0.78, 1)
-TabButton/colors/font_focus_color = Color(0.659, 0.71, 0.78, 1)
-TabButton/colors/font_hover_color = Color(0.941, 0.965, 0.984, 1)
-TabButton/styles/focus = SubResource("StyleBoxFlat_vb6r7")
-TabButton/styles/hover = SubResource("StyleBoxFlat_vb6r7")
-TabButton/styles/normal = SubResource("StyleBoxFlat_vb6r7")
-TabButton/styles/pressed = SubResource("StyleBoxFlat_vb6r7")
-TabButtonActive/base_type = &"Button"
-TabButtonActive/colors/font_color = Color(0.863, 0.933, 0.949, 1)
-TabButtonActive/colors/font_focus_color = Color(0.863, 0.933, 0.949, 1)
-TabButtonActive/colors/font_hover_color = Color(0.863, 0.933, 0.949, 1)
-TabButtonActive/styles/focus = SubResource("StyleBoxFlat_ky48u")
-TabButtonActive/styles/hover = SubResource("StyleBoxFlat_ky48u")
-TabButtonActive/styles/normal = SubResource("StyleBoxFlat_ky48u")
-TabButtonActive/styles/pressed = SubResource("StyleBoxFlat_ky48u")
 TooltipLabel/colors/font_color = Color(0.941, 0.965, 0.984, 1)
 TooltipLabel/font_sizes/font_size = 14
 TooltipPanel/styles/panel = SubResource("StyleBoxFlat_36wq6")

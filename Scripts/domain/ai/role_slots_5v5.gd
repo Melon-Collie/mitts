@@ -33,32 +33,6 @@ const POSITION_BIAS_S: float = 0.35
 # Referenced, never copied; the rationale lives on AIRoleSlots.
 const HYSTERESIS_PENALTY_S: float = AIRoleSlots.HYSTERESIS_PENALTY_S
 
-# ── Election-target geometry (metres, world coords) ─────────────────────────
-# These are the RACE TARGETS the assignment queries use — "who is best placed
-# to take this job" — not the behavior anchors (role behaviors own their own
-# positioning). Rough centers of each job's ice, from the researched shapes
-# (plan §2 / appendix).
-const _POINT_INSET_M: float = 1.0        # points: just inside the blue line
-const _POINT_WEAK_X_M: float = 3.0       # weak point shades central
-const _NET_FRONT_OFF_M: float = 2.5      # crease-edge screen depth
-const _HIGH_SLOT_DEPTH_M: float = 9.5    # F3's between-the-dots float
-const _F3_WALL_INSET_M: float = 4.0      # strong-side wall lane
-const _F3_WALL_DEPTH_M: float = 12.0     # half-wall height in their zone
-const _F2_NET_DEPTH_M: float = 6.0       # F2's read in front of their net
-const _DP_STAND_BACK_M: float = 0.5      # D pair: NZ side of the line
-const _DP_WEAK_X_M: float = 5.0          # weak-side point, inside the dots
-const _ZONE_NET_FRONT_M: float = 2.0     # D-zone net-front box depth
-const _ZONE_SLOT_DEPTH_M: float = 5.5    # ZONE_C's mid-slot post
-const _ZONE_WALL_X_M: float = 8.5        # strong winger's wall lane
-const _ZONE_WALL_DEPTH_M: float = 9.5
-const _ZONE_WEAK_X_M: float = 4.0        # weak winger's high-slot sag
-const _ZONE_WEAK_DEPTH_M: float = 10.0
-const _BREAKOUT_SWING_DEPTH_M: float = 6.0   # C's low-swing race point
-const _STRETCH_WALL_INSET_M: float = 4.0     # weak winger's mid-NZ post
-const _DBACK_X_M: float = 5.0            # NZ back pair, inside the dots
-const _FLANK_SPREAD_M: float = 6.0       # NEUTRAL flank race offsets
-const _FLANK_TRAIL_M: float = 4.0
-
 # Group tags. F = lobby C/LW/RW, D = LD/RD.
 enum Group { ANY, F, D }
 
@@ -82,6 +56,8 @@ class SlotSpec:
 	# Our goal's z-sign for a post whose deadline only asks a body to be back
 	# (our line's): one already deeper meets it. 0 = race the target itself.
 	var deadline_own_dir: float = 0.0
+	# The z of the carrier that deadline is read off.
+	var deadline_carrier_z: float = 0.0
 
 	static func make(p_slot: int, p_group: int, p_target: Vector3,
 			p_home_slot: int = -1) -> SlotSpec:
@@ -123,7 +99,12 @@ static func zone_pair_partner(slot: int) -> int:
 # Assigns each teammate to a 5v5 slot. Same contract as AIRoleSlots.assign
 # plus `position_by_peer` (peer_id → lobby team_slot). `kept` (peer_id → slot)
 # names bodies that hold their slot without racing for it — the brain's call
-# (TeamBrain._keep_the_labels_men_need). Returns Dictionary[peer_id, AIRoleSlots.Slot].
+# (TeamBrain._keep_the_labels_men_need). `man_up`: we have more skaters on the
+# ice, and OZONE is AIPowerPlayShape's 1-3-1. `man_down`: we have fewer, and
+# our puck is not attacked with (AIRolePosts5.kill_possession_specs); `numbers_up` is then
+# whether its carrier has a break. `tactics`: the systems the team plays, and
+# `nz_shape_stands` whether its own neutral-zone shape is on (AINeutralZoneShape
+# .stands). Returns Dictionary[peer_id, AIRoleSlots.Slot].
 static func assign(
 		snapshot: WorldSnapshot,
 		team_id: int,
@@ -135,7 +116,12 @@ static func assign(
 		caps_by_peer: Dictionary,
 		position_by_peer: Dictionary,
 		carrier_lane: int = 0,
-		kept: Dictionary = {}) -> Dictionary[int, int]:
+		kept: Dictionary = {},
+		man_up: bool = false,
+		man_down: bool = false,
+		numbers_up: bool = false,
+		tactics: AITeamTactics = AITeamTactics.standard,
+		nz_shape_stands: bool = false) -> Dictionary[int, int]:
 	var result: Dictionary[int, int] = {}
 	if snapshot == null:
 		return result
@@ -150,18 +136,33 @@ static func assign(
 	var assigned: Dictionary = {}
 	var carrier_pid: int = snapshot.puck_state.carrier_peer_id if snapshot.puck_state else -1
 
-	# Fixed CARRIER for the possession states, exactly like 3v3.
+	# Fixed CARRIER for the possession states, exactly like 3v3. NEUTRAL has one
+	# only while a draw is live (AIDrawRead): he is the chaser the shape needs.
 	if state == AIPossessionState.State.OZONE \
 			or state == AIPossessionState.State.TRANS_OFFENSE \
-			or state == AIPossessionState.State.BREAKOUT:
+			or state == AIPossessionState.State.BREAKOUT \
+			or state == AIPossessionState.State.NEUTRAL:
 		if carrier_pid != -1 and team_id_by_peer.get(carrier_pid, -1) == team_id:
 			result[carrier_pid] = AIRoleSlots.Slot.CARRIER
 			assigned[carrier_pid] = true
 
 	var puck_pos: Vector3 = snapshot.puck_state.position if snapshot.puck_state else Vector3.ZERO
-	var specs: Array[SlotSpec] = _specs_for_state(
-			state, own_goal_z, strong_x, puck_pos, carrier_lane)
-	if state == AIPossessionState.State.OZONE and assigned.has(carrier_pid) \
+	var specs: Array[SlotSpec]
+	var power_play: bool = man_up and state == AIPossessionState.State.OZONE \
+			and not AIPowerPlayShape.off_for_measurement
+	if power_play:
+		specs = AIPowerPlayShape.specs(own_goal_z, teammates.size(), tactics.power_play)
+		if assigned.has(carrier_pid) and snapshot.skater_states.has(carrier_pid):
+			AIPowerPlayShape.drop_the_carriers_post(specs, carrier_pid,
+					snapshot.skater_states[carrier_pid].position, prev_assignments)
+	elif man_down and _is_our_puck(state):
+		specs = AIRolePosts5.kill_possession_specs(state, own_goal_z, strong_x, puck_pos, carrier_lane,
+				numbers_up)
+	else:
+		specs = AIRolePosts5.specs_for_state(state, own_goal_z, strong_x, puck_pos, carrier_lane,
+				tactics if not man_down else AITeamTactics.standard, nz_shape_stands)
+	if not power_play and not man_down and state == AIPossessionState.State.OZONE \
+			and assigned.has(carrier_pid) \
 			and _group_of(carrier_pid, position_by_peer) == Group.D \
 			and snapshot.skater_states.has(carrier_pid):
 		_settle_the_carriers_point(specs, snapshot.skater_states[carrier_pid].position,
@@ -187,13 +188,22 @@ static func assign(
 	# pass 2 has no spare to hand out, so a D-zone post whose group is empty
 	# would be the one left open, and the lower posts would be full.
 	var short_handed: bool = teammates.size() < specs.size()
-	if short_handed and state == AIPossessionState.State.TRANS_DEFENSE:
-		_keep_the_high_man(specs)
 	_seat_the_kept(specs, kept, teammates, result, assigned)
+	if state == AIPossessionState.State.NEUTRAL and assigned.has(carrier_pid):
+		specs.remove_at(0)
 	var carrier_depth_z: float = NAN
 	if carrier_pid != -1 and snapshot.skater_states.has(carrier_pid):
 		carrier_depth_z = snapshot.skater_states[carrier_pid].position.z
+	var flanks_seated: bool = false
 	for spec: SlotSpec in specs:
+		if AIPowerPlayShape.is_flank(spec.slot):
+			if not flanks_seated:
+				AIPowerPlayShape.seat_the_flanks(specs, snapshot, teammates, assigned, result,
+						prev_assignments, caps_by_peer, position_by_peer, own_goal_z)
+				flanks_seated = true
+			continue
+		if spec.slot == AIRoleSlots.Slot.HIGH_SLOT:
+			_race_the_high_slot_to_a_vacated_point(spec, specs, result, snapshot, own_goal_z)
 		var pid: int = _pick_soonest(snapshot, teammates, assigned,
 				prev_assignments, spec, caps_by_peer, position_by_peer, true)
 		if pid == -1 and spec.deadline_s < INF:
@@ -255,7 +265,9 @@ static func assign(
 	# flight with the puck. SUPPORT's O-zone post is at their line, and a low
 	# man sent there on every pass is how the attack ends up four high.
 	var spare_slot: int = AIRoleSlots.Slot.MARK
-	if state == AIPossessionState.State.OZONE:
+	if man_down and _is_our_puck(state):
+		spare_slot = AIRoleSlots.Slot.SUPPORT
+	elif state == AIPossessionState.State.OZONE:
 		spare_slot = AIRoleSlots.Slot.FINISHER
 	elif state == AIPossessionState.State.TRANS_OFFENSE \
 			or state == AIPossessionState.State.BREAKOUT:
@@ -267,171 +279,10 @@ static func assign(
 	return result
 
 
-# ── Per-state slot specs (priority-ordered) ──────────────────────────────────
-
-static func _specs_for_state(state: int, own_goal_z: float, strong_x: float,
-		puck_pos: Vector3, carrier_lane: int) -> Array[SlotSpec]:
-	var own_dir: float = signf(own_goal_z)
-	var our_net := Vector3(0.0, 0.0, own_goal_z)
-	var half_w: float = GameRules.RINK_HALF_WIDTH
-	# Depth helpers: their zone grows along -own_dir, ours along +own_dir.
-	var opp_goal_z: float = -own_dir * GameRules.GOAL_LINE_Z
-	var opp_blue_z: float = -own_dir * GameRules.BLUE_LINE_Z
-	var our_blue_z: float = own_dir * GameRules.BLUE_LINE_Z
-
-	match state:
-		AIPossessionState.State.OZONE:
-			var point_strong := SlotSpec.make(AIRoleSlots.Slot.POINT_STRONG, Group.D,
-					Vector3(strong_x * GameRules.END_ZONE_FACEOFF_DOT_X, 0.0,
-							opp_blue_z - own_dir * _POINT_INSET_M),
-					_side_home_d(strong_x, own_goal_z))
-			point_strong.lateral_race = true
-			var point_weak := SlotSpec.make(AIRoleSlots.Slot.POINT_WEAK, Group.D,
-					Vector3(-strong_x * _POINT_WEAK_X_M, 0.0,
-							opp_blue_z - own_dir * _POINT_INSET_M),
-					_side_home_d(-strong_x, own_goal_z))
-			point_weak.lateral_race = true
-			return [
-				point_strong,
-				point_weak,
-				SlotSpec.make(AIRoleSlots.Slot.NET_FRONT, Group.F,
-						Vector3(0.0, 0.0, opp_goal_z + own_dir * _NET_FRONT_OFF_M)),
-				SlotSpec.make(AIRoleSlots.Slot.HIGH_SLOT, Group.F,
-						Vector3(0.0, 0.0, opp_goal_z + own_dir * _HIGH_SLOT_DEPTH_M),
-						0),  # the C's rest job — F3 duty splits off the pivot
-			]
-
-		AIPossessionState.State.FORECHECK:
-			# The line pair races the lateral trip, like the points: a strong D
-			# pinching down his wall is still the strong-side D.
-			var dp_strong := SlotSpec.make(AIRoleSlots.Slot.DP_STRONG, Group.D,
-					Vector3(strong_x * GameRules.END_ZONE_FACEOFF_DOT_X, 0.0,
-							opp_blue_z + own_dir * _DP_STAND_BACK_M),
-					_side_home_d(strong_x, own_goal_z))
-			dp_strong.lateral_race = true
-			var dp_weak := SlotSpec.make(AIRoleSlots.Slot.DP_WEAK, Group.D,
-					Vector3(-strong_x * _DP_WEAK_X_M, 0.0,
-							opp_blue_z + own_dir * _DP_STAND_BACK_M),
-					_side_home_d(-strong_x, own_goal_z))
-			dp_weak.lateral_race = true
-			return [
-				SlotSpec.make(AIRoleSlots.Slot.F1_PRESSURE, Group.F, puck_pos),
-				dp_strong,
-				dp_weak,
-				SlotSpec.make(AIRoleSlots.Slot.F2_NET, Group.F,
-						Vector3(0.0, 0.0, opp_goal_z + own_dir * _F2_NET_DEPTH_M), 0),
-				SlotSpec.make(AIRoleSlots.Slot.F3_WALL, Group.F,
-						Vector3(strong_x * (half_w - _F3_WALL_INSET_M), 0.0,
-								opp_goal_z + own_dir * _F3_WALL_DEPTH_M),
-						_side_home_f(strong_x, own_goal_z)),
-			]
-
-		AIPossessionState.State.DZONE:
-			return [
-				# Puck-side D takes the battle (race to the puck, D-scoped);
-				# far D fronts the net.
-				SlotSpec.make(AIRoleSlots.Slot.ZONE_D_STRONG, Group.D, puck_pos,
-						_side_home_d(strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.ZONE_D_WEAK, Group.D,
-						Vector3(-strong_x * 1.0, 0.0,
-								own_goal_z - own_dir * _ZONE_NET_FRONT_M),
-						_side_home_d(-strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.ZONE_C, Group.F,
-						Vector3(strong_x * 1.5, 0.0,
-								own_goal_z - own_dir * _ZONE_SLOT_DEPTH_M),
-						0),
-				SlotSpec.make(AIRoleSlots.Slot.ZONE_W_STRONG, Group.F,
-						Vector3(strong_x * _ZONE_WALL_X_M, 0.0,
-								own_goal_z - own_dir * _ZONE_WALL_DEPTH_M),
-						_side_home_f(strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.ZONE_W_WEAK, Group.F,
-						Vector3(-strong_x * _ZONE_WEAK_X_M, 0.0,
-								own_goal_z - own_dir * _ZONE_WEAK_DEPTH_M),
-						_side_home_f(-strong_x, own_goal_z)),
-			]
-
-		AIPossessionState.State.BREAKOUT:
-			return _breakout_post_specs(own_goal_z, own_dir, strong_x,
-					half_w, our_blue_z)
-
-		AIPossessionState.State.TRANS_DEFENSE:
-			# The 1-1-3, filled from the back: our line's three posts elect first,
-			# each with its deadline (_apply_back_line_deadlines), so a body that
-			# can get there in time holds it whatever his position, and the
-			# forwards left over are the two "1"s up the ice.
-			return [
-				SlotSpec.make(AIRoleSlots.Slot.BACK_STRONG, Group.D,
-						AIRoleSlots.back_post(own_goal_z, puck_pos,
-								strong_x * AIRoleSlots.BACK_LANE_X_M),
-						_side_home_d(strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.BACK_MID, Group.D,
-						AIRoleSlots.back_post(own_goal_z, puck_pos,
-								-strong_x * AIRoleNeutralZone.BACK_MID_SHADE_M),
-						_side_home_d(-strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.BACK_WEAK, Group.F,
-						AIRoleSlots.back_post(own_goal_z, puck_pos,
-								-strong_x * AIRoleSlots.BACK_LANE_X_M),
-						_side_home_f(-strong_x, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.NZ_MID, Group.F,
-						Vector3(0.0, 0.0, 0.0), 0),
-				SlotSpec.make(AIRoleSlots.Slot.NZ_F1, Group.F, puck_pos),
-			]
-
-		AIPossessionState.State.TRANS_OFFENSE:
-			return [
-				SlotSpec.make(AIRoleSlots.Slot.DVALVE, Group.D, our_net),
-				SlotSpec.make(AIRoleSlots.Slot.LANE_L, Group.F,
-						Vector3(AIRoleRushLane.lane_x(
-								AIRoleRushLane.filled_lane(carrier_lane, -1.0)), 0.0, puck_pos.z),
-						_side_home_f(-1.0, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.LANE_R, Group.F,
-						Vector3(AIRoleRushLane.lane_x(
-								AIRoleRushLane.filled_lane(carrier_lane, 1.0)), 0.0, puck_pos.z),
-						_side_home_f(1.0, own_goal_z)),
-				# The trailer cross-fills by construction: it's the leftover
-				# F when a D carries, the activating D when a forward does.
-				SlotSpec.make(AIRoleSlots.Slot.TRAILER, Group.ANY,
-						Vector3(0.0, 0.0, puck_pos.z + own_dir * 6.0)),
-			]
-
-		AIPossessionState.State.NEUTRAL:
-			return [
-				# A loose puck is everyone's puck — the retrieval race is
-				# global (ANY), so a D nearest a faceoff scrum still takes it.
-				SlotSpec.make(AIRoleSlots.Slot.CHASE, Group.ANY, puck_pos),
-				SlotSpec.make(AIRoleSlots.Slot.DBACK_L, Group.D,
-						Vector3(-_DBACK_X_M, 0.0, our_blue_z), _side_home_d(-1.0, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.DBACK_R, Group.D,
-						Vector3(_DBACK_X_M, 0.0, our_blue_z), _side_home_d(1.0, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.FLANK_L, Group.F,
-						Vector3(puck_pos.x - _FLANK_SPREAD_M, 0.0,
-								puck_pos.z + own_dir * _FLANK_TRAIL_M),
-						_side_home_f(-1.0, own_goal_z)),
-				SlotSpec.make(AIRoleSlots.Slot.FLANK_R, Group.F,
-						Vector3(puck_pos.x + _FLANK_SPREAD_M, 0.0,
-								puck_pos.z + own_dir * _FLANK_TRAIL_M),
-						_side_home_f(1.0, own_goal_z)),
-			]
-
-	var empty: Array[SlotSpec] = []
-	return empty
-
-
-# The set shape a man short is a 1-3, and its one is the high man who steers
-# the carrier, not the middle layer in front of the line: NZ_F1 elects ahead of
-# NZ_MID, so the middle is the post that goes unfilled.
-static func _keep_the_high_man(specs: Array[SlotSpec]) -> void:
-	var mid: int = -1
-	var high: int = -1
-	for i: int in specs.size():
-		if specs[i].slot == AIRoleSlots.Slot.NZ_MID:
-			mid = i
-		elif specs[i].slot == AIRoleSlots.Slot.NZ_F1:
-			high = i
-	if mid != -1 and high > mid:
-		var middle: SlotSpec = specs[mid]
-		specs[mid] = specs[high]
-		specs[high] = middle
+static func _is_our_puck(state: int) -> bool:
+	return state == AIPossessionState.State.OZONE \
+			or state == AIPossessionState.State.TRANS_OFFENSE \
+			or state == AIPossessionState.State.BREAKOUT
 
 
 # Seats each `kept` body on his slot ahead of every race, and takes the slot out
@@ -464,35 +315,7 @@ static func _apply_back_line_deadlines(specs: Array[SlotSpec],
 			spec.deadline_s = maxf(AIArrival.time_to_arrive(
 					cs.position, spec.target, cs.velocity, c_speed) - set_margin_s, 0.0)
 			spec.deadline_own_dir = signf(spec.target.z)
-
-
-# The four breakout post specs: the outlets a carrier breaking out reads for.
-static func _breakout_post_specs(own_goal_z: float, own_dir: float,
-		strong_x: float, half_w: float, our_blue_z: float) -> Array[SlotSpec]:
-	return [
-		SlotSpec.make(AIRoleSlots.Slot.BREAKOUT_D2, Group.D,
-				Vector3(0.0, 0.0, own_goal_z - own_dir * 1.0)),
-		SlotSpec.make(AIRoleSlots.Slot.BREAKOUT_STRONG, Group.F,
-				Vector3(strong_x * (half_w - 2.0), 0.0, our_blue_z),
-				_side_home_f(strong_x, own_goal_z)),
-		SlotSpec.make(AIRoleSlots.Slot.BREAKOUT_C, Group.F,
-				Vector3(0.0, 0.0, own_goal_z - own_dir * _BREAKOUT_SWING_DEPTH_M),
-				0),
-		SlotSpec.make(AIRoleSlots.Slot.BREAKOUT_STRETCH, Group.F,
-				Vector3(-strong_x * (half_w - _STRETCH_WALL_INSET_M), 0.0, 0.0),
-				_side_home_f(-strong_x, own_goal_z)),
-	]
-
-
-# Home identity for a side-signed D slot: the lobby D (LD 3 / RD 4) whose home
-# side (PlayerRules.home_side_x) is the slot's world-X side.
-static func _side_home_d(side_x: float, own_goal_z: float) -> int:
-	return 3 if side_x * PlayerRules.home_side_x(3, own_goal_z) > 0.0 else 4
-
-
-# Same for the side-signed F wall slots: LW (1) / RW (2).
-static func _side_home_f(side_x: float, own_goal_z: float) -> int:
-	return 1 if side_x * PlayerRules.home_side_x(1, own_goal_z) > 0.0 else 2
+			spec.deadline_carrier_z = cs.position.z
 
 
 # ── Election ─────────────────────────────────────────────────────────────────
@@ -502,11 +325,11 @@ static func _side_home_f(side_x: float, own_goal_z: float) -> int:
 # otherwise (pass 2 cross-fill). A finite `goal_side_of_z` admits only bodies
 # nearer our net (`own_goal_z`) than that z. A post on our line nobody in the
 # running can be on by its deadline is a line already lost: its holder rides the
-# carrier back rather than holding it, so a body already deeper than it races
-# only his trip across to its lane, with no identity bias (POSITION_BIAS_S,
-# the rest state's) to give way to: he is riding the carrier. Raced up to the post, the man riding
-# the carrier back hardest has the most to brake out, and loses the carrier to a
-# slower teammate.
+# carrier back rather than holding it, so a body riding him back (_rides_back)
+# meets the deadline and races only his trip across to its lane, with no
+# identity bias (POSITION_BIAS_S, the rest state's) to give way to. Raced up to
+# the post, the man riding the carrier back hardest has the most to brake out,
+# and loses the carrier to a slower teammate.
 static func _pick_soonest(
 		snapshot: WorldSnapshot,
 		teammates: Array[int],
@@ -540,11 +363,10 @@ static func _pick_soonest(
 		# than electing a body that can never do the job. Raw kinematic t;
 		# the stickiness/identity adjustments below are preferences, not
 		# physics, so they don't buy time against the deadline.
-		if group_scoped and spec.deadline_s < INF \
+		var riding_back: bool = line_lost and _rides_back(s, spec)
+		if group_scoped and spec.deadline_s < INF and not riding_back \
 				and _deadline_time(s, spec, t) > spec.deadline_s:
 			continue
-		var riding_back: bool = line_lost \
-				and spec.deadline_own_dir * s.position.z > spec.deadline_own_dir * spec.target.z
 		if riding_back:
 			t = _lane_time(s, spec, caps_by_peer.get(pid))
 		if _hysteresis_class(prev_assignments.get(pid, AIRoleSlots.Slot.NONE)) \
@@ -603,6 +425,21 @@ static func _deadline_time(s: SkaterNetworkState, spec: SlotSpec, t: float) -> f
 	return t
 
 
+# Whether a body rides the carrier back to `spec`'s lost line: already deeper
+# than its post, or skating back goal-side of the carrier coming at it, level
+# with him a stick back at most (AIBotMechanics.BLADE_REACH_M: his stick still
+# on the carrier). Never the post's depth alone: of a pair riding a carrier
+# back, the man off his lane crosses that depth first, and would take the
+# carrier's post from the partner who is on it.
+static func _rides_back(s: SkaterNetworkState, spec: SlotSpec) -> bool:
+	var depth: float = spec.deadline_own_dir * s.position.z
+	if depth > spec.deadline_own_dir * spec.target.z:
+		return true
+	return spec.deadline_own_dir * s.velocity.z > 0.0 \
+			and depth > spec.deadline_own_dir * spec.deadline_carrier_z \
+					- AIBotMechanics.BLADE_REACH_M
+
+
 static func _group_of(pid: int, position_by_peer: Dictionary) -> int:
 	var lobby_slot: int = position_by_peer.get(pid, 0)
 	return Group.D if PlayerRules.is_defense_slot(lobby_slot) else Group.F
@@ -638,6 +475,31 @@ static func _settle_the_carriers_point(specs: Array[SlotSpec], carrier_pos: Vect
 	specs[nearest].lateral_race = false
 
 
+# HIGH_SLOT's job while a D is off his point is that point
+# (AIRoleDefenseman.rotate_up_to_point, the strong point read first), so it is
+# raced for there, by any forward: raced to its post in the slot, the label
+# goes to a low man and he skates up past the forward already beside the point.
+static func _race_the_high_slot_to_a_vacated_point(high_slot: SlotSpec, specs: Array[SlotSpec],
+		result: Dictionary[int, int], snapshot: WorldSnapshot, own_goal_z: float) -> void:
+	var puck_depth: float = AIZoneCoverage.depth_of(-own_goal_z, snapshot.puck_state.position) \
+			if snapshot.puck_state != null else INF
+	for point: SlotSpec in specs:
+		if point.slot != AIRoleSlots.Slot.POINT_STRONG \
+				and point.slot != AIRoleSlots.Slot.POINT_WEAK:
+			continue
+		var holder: Variant = result.find_key(point.slot)
+		if point.group != Group.D or holder == null:
+			continue
+		var holder_pid: int = holder
+		var depth_inside: float = -signf(own_goal_z) \
+				* snapshot.skater_states[holder_pid].position.z - GameRules.BLUE_LINE_Z
+		if AIRoleDefenseman.off_the_point(depth_inside,
+				AIRoleDefenseman.point_stand_depth_m(point.slot, puck_depth), false):
+			high_slot.target = point.target
+			high_slot.home_slot = -1
+			return
+
+
 static func _point_given_to_a_forward(prev_assignments: Dictionary,
 		position_by_peer: Dictionary) -> bool:
 	for pid: int in prev_assignments:
@@ -660,18 +522,20 @@ static func _hysteresis_class(slot: int) -> int:
 			return AIRoleSlots.Slot.ZONE_D_STRONG        # strong/engaged D
 		AIRoleSlots.Slot.ZONE_D_WEAK, AIRoleSlots.Slot.POINT_WEAK, \
 		AIRoleSlots.Slot.DP_WEAK, AIRoleSlots.Slot.BREAKOUT_D2, \
-		AIRoleSlots.Slot.DVALVE, AIRoleSlots.Slot.BACK_MID:
+		AIRoleSlots.Slot.DVALVE, AIRoleSlots.Slot.BACK_MID, \
+		AIRoleSlots.Slot.PP_POINT:
 			return AIRoleSlots.Slot.ZONE_D_WEAK          # safety/net-front D
 		AIRoleSlots.Slot.ZONE_W_STRONG, AIRoleSlots.Slot.F3_WALL, \
+		AIRoleSlots.Slot.F3_SLOT, \
 		AIRoleSlots.Slot.BREAKOUT_STRONG:
 			return AIRoleSlots.Slot.ZONE_W_STRONG        # strong-wall F
 		AIRoleSlots.Slot.ZONE_W_WEAK, AIRoleSlots.Slot.BREAKOUT_STRETCH, \
 		AIRoleSlots.Slot.HIGH_SLOT, AIRoleSlots.Slot.BACK_WEAK:
 			return AIRoleSlots.Slot.ZONE_W_WEAK          # weak-side/high F
 		AIRoleSlots.Slot.ZONE_C, AIRoleSlots.Slot.BREAKOUT_C, \
-		AIRoleSlots.Slot.TRAILER:
+		AIRoleSlots.Slot.TRAILER, AIRoleSlots.Slot.PP_BUMPER:
 			return AIRoleSlots.Slot.ZONE_C               # middle-support F
-		AIRoleSlots.Slot.F2_NET, AIRoleSlots.Slot.NZ_MID:
+		AIRoleSlots.Slot.F2_NET, AIRoleSlots.Slot.F2_DEEP, AIRoleSlots.Slot.NZ_MID:
 			return AIRoleSlots.Slot.F2_NET               # the second forechecker
 		AIRoleSlots.Slot.F1_PRESSURE, AIRoleSlots.Slot.NZ_F1:
 			return AIRoleSlots.Slot.F1_PRESSURE          # the first forechecker

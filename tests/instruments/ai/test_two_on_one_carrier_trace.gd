@@ -106,8 +106,7 @@ func _trace(z: float, d_x: float, secs: float) -> void:
 			var caps: AISkaterCaps = duel.caps_by_peer.get(D)
 			var blk: Vector2 = AIPuckLane._blade_block(duel.puck_pos.x, duel.puck_pos.z,
 					u2.x, u2.z, read_len, 14.0, dd.blade.x, dd.blade.z, dd.pos.x, dd.pos.z,
-					dd.vel.x, dd.vel.z, caps.max_blade_reach, AIPuckLane.LANE_LATERAL_FRACTION * caps.max_speed,
-					caps.blade_speed)
+					dd.vel.x, dd.vel.z, caps)
 			probe = " | read lane %.1f m (read to %.1f) stick off %.2f along %.1f -> blade block %.2f" % [
 					l2, read_len, (rb2 - u2 * rb2.dot(u2)).length(), rb2.dot(u2), blk.x]
 		gut.p(("%5.2f %5.1f %5.1f %5.1f | %5.3f %5.3f(%d) %5.3f | %-6s | %4.2f %4.2f %4.2f %4.2f | %5.1f %5.1f  %5.2f %5.1f/%4.1f | %4.2f | %4.1f %4.1f | %5.2f" % [

@@ -25,7 +25,8 @@ passed per call, and only its own fields written.
 | `SkaterAgentStandUp` | the timing of Ctrl: a check the dispatch is hunting held through the hunt and re-pressed as the contact comes once the drive has re-armed, and a carrier about to skate into us met with a press then, so the contact lands inside our drive (`CheckDriveRules`) |
 | `SkaterAgentBoardPlay` | holding a man on the wall with the body, pushing back out of a hold, a carrier's answer to a square checker |
 | `SkaterAgentShotBlock` | the shot block and the 2-on-1 dive |
-| `SkaterAgentPress` | the press on a screen we are leaned on, a screener setting his edges (Ctrl and the brake) against an engaged defender on him, and a carrier putting his body into a man who stands him up |
+| `SkaterAgentOneTouch` | the one-touch: the swing through a loose puck he has no time to catch, its line, its timing and the shoot button |
+| `SkaterAgentPress` | the press on a screen we are leaned on, a screener setting his edges (Ctrl and the brake) against an engaged defender on him, a carrier putting his body into a man who stands him up, a coverer leaning on his man to hold him as he skates off toward our net, and a held bot engaging to get out |
 | `SkaterAgentDiscipline` | letting Ctrl up on a check that would be a foul (`AIFoulRead`): a man who neither has the puck, just lost it, nor is playing a loose one, or a carrier with his back turned at the boards |
 | `SkaterAgentReception` | reading an incoming feed: is it ours, the blade gate, the squared or wall-kill stance, and whether it is a shot reception |
 | `SkaterAgentOneTimer` | the ready finisher's settle anchor on the feed line, the slapper zone, the feed's remaining flight, the press square-up |
@@ -54,11 +55,16 @@ Adding a behaviour is four steps:
 | any press state | CARRY | the release fires, or the press bails |
 | CARRY, any press state | `_post_puck_lost_state` | the puck is gone: CHASE_PUCK for the nearest teammate to a loose puck, else OFF_PUCK |
 
-After dispatch, `SkaterAgent.tick` runs six per-tick passes that may overwrite
+After dispatch, `SkaterAgent.tick` runs seven per-tick passes that may overwrite
 the dispatched input: the stick lift, the stand-up (`apply_stand_up`), board play
 (`apply_board_play`), the shot
-block (`SkaterAgentShotBlock`), the press (`SkaterAgentPress`) and, after every
-pass that presses the Hit button, the foul let-up (`apply_discipline`). The offside brake (`apply_offside_guard`)
+block (`SkaterAgentShotBlock`), the one-touch's button (`apply_one_touch`), the press (`SkaterAgentPress`) and, after every
+pass that presses the Hit button, the foul let-up (`apply_discipline`). Then the
+board brake (`apply_board_brake`): a bot whose stop would no longer bring him to
+the boards at his brace (`AIBoardBrakeRead`, `BoardWallRules`)
+presses the brake, unless he holds Ctrl into a man on his path short of the
+boards (`AIBoardBrakeRead.man_in_the_way`: the man is what he meets) or is down
+in a block. The offside brake (`apply_offside_guard`)
 runs after all of them as the last write to the move, so no writer — the rolled
 carry inside dispatch, the slide out of a hold after it — can carry a bot over the line
 (`test_agent_offside_guard.gd`). The one bot it stands down for is a hunter
@@ -74,7 +80,10 @@ chase reception aim, the off-puck ready stance, the pressurer's stick, lift and 
 cursor — so a catchable feed never transits a blade that only re-aims on
 dispatch ticks. Anything that re-derives on skipped ticks may only READ
 dispatch-throttled state. The press states (SHOOT / PASS / ONE_TIMER) always
-run full-rate: charge timing and pre-aim convergence are tick-sensitive. Every
+run full-rate: charge timing and pre-aim convergence are tick-sensitive. So
+does the press of a latched release (`_press_if_ready`): what it waits on is the
+blade's pull and the body's travel, and a press a dispatch late is a metre of a
+breakaway the shot was never priced over. Every
 counter sized in physics ticks (lift windows, pre-aim wait, the
 role-argmax cooldown) advances by the dispatch span, never by 1, or its
 wall-clock duration stretches with the tier.
@@ -203,21 +212,32 @@ from in front of it. `test_own_goal_guards.gd` replays the own goals
 `tools/own_goal_hunt.gd` and `.claude/hooks/stage-own-goals.sh` caught.
 
 **A charged release comes from a listed spot, and is loaded before the press.**
-A shot from a pocket, a reach to either side of its line or the snapshot out
-front on the forehand (where the carry presents the puck, so a shot in stride
-needs no pull); a pass from a pocket, or from where the puck sits when it
+A shot from where the carry left the puck, a pocket, a reach to either side of
+its line or the snapshot out front on the forehand (where the carry presents
+the puck, so a shot in stride needs no pull), and the press waits for the puck
+to be on the one that won (`_at_shot_hold`); a pass from a pocket, or from where the puck sits when it
 already carries the pass's share, since the press fires once the load is there
 and the pass search prices that release (`AIShotHolds.pass_wait`). Never from
-wherever the carry left the puck short of its load. While a shot
+wherever the carry left the puck short of its load, or short of a hold another
+spot's shot was priced from. A pre-aim's target is a spot off the body, so on
+the throttle's skipped ticks it rides him (`_cached_aim_body_at`). The load a
+shot waits for is read along the line it was priced on, from where it leaves
+and kept from the commit (`_shot_line`), not along the line from here: that one
+his skating swings round as he closes. A shot latched ahead of its planned
+point keeps skating the carry to it, and the late-release hold of a lower
+tier's hands ends at the crease or the goal line (`_hold_runs_out_of_ice`): he
+misses by shooting worse, not by skating the puck onto the keeper. While a shot
 look leads, or a pass is near the lead with nothing forcing him to evade (no
 man to beat, the shield barely on, the puck kept in the pocket as surely as
 carried), the carry cursor rests the puck in that release's hold, and it is
 the hold the carrier locks at commit, so the cursor does not jump when the
 press takes over (`SkaterAgentCarryCursor`). A latched shot whose puck already
 carries its priced share where it sits stays there while the press waits for
-its planned point (`_pre_aim_target`): pulled on to the hold, the sweep across
+its planned point (`_pre_aim_target`), the blade held where the load found it
+off the body (`_rest_blade_offset`): pulled on to the hold, the sweep across
 the body unloaded it, and a lower tier's press waited on the load until it was
-on the keeper.
+on the keeper. Never hold it by aiming the cursor at the puck: the cursor names
+mid-blade, and the puck slid across the body off its load as badly.
 
 ## Reception doctrine
 
@@ -285,6 +305,17 @@ stick-reach toward our own net so the approach arrives on the inside lane and th
 carrier's only escape is outside; a straight-line chase lets them cut to the
 middle. Loose pucks get the raw intercept — there is no carrier to angle off.
 
+**A cage in the way is gone round, by the route the clock prices.** Any steer
+but a carrier's (his carry search routes him at his own mouth's keep-out) is
+sent to `AIArrival.steer_point`: the anchor, or the first waypoint of the
+arrival clock's route round a cage its straight line runs through, pace carried
+through it. The chase's blade-first pull-short is not taken across a cage: short
+of a puck behind the net is a spot inside it, and the chaser stood on the front
+of the frame (`tests/instruments/ai/test_net_routing_sweep.gd`). Behind our own
+net the post he comes past is the one on the side the puck is MET, not the side
+it is on: a rim still coming round the boards otherwise sends him to the wrong
+post until it crosses behind the cage.
+
 **A pass in reach is played where the stick gets on it.** A loose puck whose path
 comes within a stride of the stick is chased to the first point the stick can
 reach in time (`AILoosePuckChase.reach_meet_time`, stick out), not to where the
@@ -292,6 +323,28 @@ body could meet it after settling it: the setup margin prices killing a fast
 puck, and waiting for it chases a pass down the lane past the man it is going
 to. This is what lets a defender play a passing lane, and the carrier's lane
 read prices it on the same clock (`AILaneReach`).
+
+**A puck there is no time to catch is struck.** A chaser whose stick is about
+to meet a loose puck on the ice reads whether an opponent's stick gets to where
+he would be carrying it before he could have caught it and moved it (his
+reaction plus a release's press, `AIOneTouchRead.no_time_to_catch`). If so he
+holds the shoot button without the puck and swings through it
+(`SkaterAgentOneTouch`): at their net inside shooting range, else up the
+clearer wall, and outside his own end straight up the ice when that is clearer
+still; behind their goal line there is nowhere to send it and he plays it
+as any chaser does, and a center whose draw is still on wins it with his
+stick on the puck. The read is made inside the last `HORIZON_S` before the touch and the
+swing, once on, is carried through. The blade is drawn back clear of the
+host's touch radius and starts its sweep so that it is at pace when the puck
+comes into that radius: a blade parked on the puck's line touches it standing
+still, which is a bounce and not a strike. The blade's target goes through the
+chase's own cursor (`_chase_reception_aim_target`), so the swing is at the
+bot's real blade speed. His tier's error is in his hands, drawn once a strike
+from his own RNG (`set_hands`): the swing's line is turned and the sweep begun
+early or late, so a still puck goes near where he meant and a feed, which has
+moved on by its pace times the timing error, is glanced or missed. Nothing is
+added to the puck. `test_bot_one_touch.gd` drives the real controller and
+the host's touch detection through it.
 
 ## Who may play the puck
 

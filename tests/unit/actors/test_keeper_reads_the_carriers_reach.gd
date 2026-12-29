@@ -13,6 +13,8 @@ const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 const MEAN_TOLERANCE_M: float = 0.05
 const SPREAD_M: float = 0.25
 const HEADING := Vector3(0.0, 0.0, -1.0)
+# The pushes that bring him to a dangle's pace before he coasts through the pull.
+const DANGLE_RAMP_TICKS: int = 60
 
 
 class GameStateStub:
@@ -39,7 +41,10 @@ func _make_carrier(left: bool) -> SkaterController:
 	c.setup(skater, puck, gs)
 	skater.is_left_handed = left
 	c.apply_attributes(PlayerAttributes.neutral())
-	skater.global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 0.0)
+	# From the far end: the build to his top speed and the pulls at it cover most
+	# of the rink's length.
+	skater.global_position = Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT,
+			GameRules.INNER_HALF_LENGTH - 3.0)
 	puck.set_carrier(skater)
 	c.on_puck_picked_up_network()
 	return c
@@ -59,6 +64,17 @@ func _step(c: SkaterController, input: InputState, aim: float, push: bool) -> vo
 	sk._process(DT)
 
 
+# Skates ahead until his speed with the puck stops rising.
+func _carry_to_top_speed(c: SkaterController, input: InputState) -> void:
+	var last_speed: float = -1.0
+	var ticks_left: int = 900
+	while c.skater.velocity.length() > last_speed + 1e-4 and ticks_left > 0:
+		last_speed = c.skater.velocity.length()
+		_step(c, input, 0.0, true)
+		ticks_left -= 1
+	assert_gt(ticks_left, 0, "the carry must reach a top speed")
+
+
 # The blade's contact across from his body, square to where he skates.
 func _across(c: SkaterController) -> float:
 	var sk: Skater = c.skater
@@ -70,19 +86,22 @@ func _across(c: SkaterController) -> float:
 func test_a_pull_across_gets_the_puck_the_reach_he_plays() -> void:
 	var total: float = 0.0
 	var pulls: int = 0
-	for ramp_ticks: int in [60, 120]:
+	for at_speed: bool in [false, true]:
 		for left: bool in [true, false]:
 			for side: float in [-1.0, 1.0]:
 				var c := _make_carrier(left)
 				assert_eq(c.max_blade_speed, KeeperPlayRead.BLADE_M_S, "the blade's speed he plays")
 				var input := InputState.new()
-				for t: int in ramp_ticks:
-					_step(c, input, 0.0, true)
+				if at_speed:
+					_carry_to_top_speed(c, input)
+				else:
+					for t: int in DANGLE_RAMP_TICKS:
+						_step(c, input, 0.0, true)
 				for t: int in 120:
-					_step(c, input, side, ramp_ticks >= 120)
+					_step(c, input, side, at_speed)
 				var furthest: float = 0.0
 				for t: int in 90:
-					_step(c, input, -side, ramp_ticks >= 120)
+					_step(c, input, -side, at_speed)
 					furthest = maxf(furthest, -side * _across(c))
 				total += furthest
 				pulls += 1

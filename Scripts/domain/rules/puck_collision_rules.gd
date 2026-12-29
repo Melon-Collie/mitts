@@ -65,6 +65,64 @@ static func deflect_velocity(
 	return v_tangent * tangential_retain - v_normal * e
 
 
+# A loose puck struck by a swung blade (the hit: the shoot button held without
+# the puck). The bounce is taken in the blade's frame and carried back out with
+# it, so a still puck leaves along the swing at (1 + hit_restitution) × the
+# swing's pace, a feed driven into the swing leaves harder, and `feed_grip` of
+# a feed's pace across the swing is kept, pulling the hit the way the pass was
+# going.
+#
+# `swing_velocity` must be a SMOOTHED blade velocity (Skater.swing_velocity),
+# never the contact tick's: one tick of a cursor-chasing blade is aim noise
+# (see deflect_velocity).
+#
+# The face is the swing's by `drive`, how much the hands are swinging: the
+# blade's pace over the body's, from none at `swing_min_speed` to all of it at
+# `swing_full_speed`. Short of that, or swung away from a puck it cannot catch
+# up, the blade is only held out and the puck comes off `passive_face` (the
+# shaft's, unit, against the puck) with the passive bounce, still in the
+# blade's frame: skating a held stick through a still puck knocks it ahead.
+#
+# A hit adds pace only up to `max_speed`; a puck already faster keeps at most
+# what it came with. Horizontal: the loft is the caller's.
+static func hit_velocity(
+		puck_velocity: Vector3,
+		swing_velocity: Vector3,
+		body_velocity: Vector3,
+		passive_face: Vector3,
+		passive_restitution: float,
+		passive_tangential_retain: float,
+		hit_restitution: float,
+		feed_grip: float,
+		swing_min_speed: float,
+		swing_full_speed: float,
+		max_speed: float) -> Vector3:
+	var puck := Vector3(puck_velocity.x, 0.0, puck_velocity.z)
+	var blade := Vector3(swing_velocity.x, 0.0, swing_velocity.z)
+	var hands: Vector3 = blade - Vector3(body_velocity.x, 0.0, body_velocity.z)
+	var closing: Vector3 = puck - blade
+	var drive: float = hit_drive(hands.length(), swing_min_speed, swing_full_speed)
+	var swing_face: Vector3 = hands.normalized()
+	if closing.dot(swing_face) >= 0.0:
+		drive = 0.0
+	var face: Vector3 = passive_face.lerp(swing_face, drive)
+	if face.length_squared() < 1e-8:
+		return puck
+	face = face.normalized()
+	var into_face: Vector3 = closing.dot(face) * face
+	var out: Vector3 = blade \
+			+ (closing - into_face) * lerpf(passive_tangential_retain, feed_grip, drive) \
+			- into_face * lerpf(passive_restitution, hit_restitution, drive)
+	return out.limit_length(maxf(max_speed, puck.length()))
+
+
+# How much of a hit the hands are driving (0..1), from their swing's pace over
+# the body's (see hit_velocity).
+static func hit_drive(hand_speed: float, swing_min_speed: float,
+		swing_full_speed: float) -> float:
+	return smoothstep(swing_min_speed, swing_full_speed, hand_speed)
+
+
 # The face's restitution into its normal for a puck at `speed` (see deflect_velocity).
 static func deflect_restitution(speed: float, normal_restitution: float,
 		normal_restitution_min: float, speed_ref: float) -> float:

@@ -79,6 +79,9 @@ static func new_body_skeleton() -> Skeleton3D:
 			LEG_BONE_OFFSET + SkaterMeshBuilder.LegBone.LEG_L)
 	skeleton.set_bone_parent(deform_bone(SkaterConnectedMesh.Deform.KNEE_R),
 			LEG_BONE_OFFSET + SkaterMeshBuilder.LegBone.LEG_R)
+	# Unposed, the jersey's front is the tail: whatever reads it before
+	# SkaterConnectedRig poses it (the tail's flaps) reads the hips' hold.
+	skeleton.set_bone_parent(deform_bone(SkaterConnectedMesh.Deform.FRONT), TAIL_BONE)
 	for bone: int in skeleton.get_bone_count():
 		skeleton.set_bone_rest(bone, Transform3D.IDENTITY)
 	return skeleton

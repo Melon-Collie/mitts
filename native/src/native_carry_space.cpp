@@ -234,6 +234,9 @@ double NativeCarrySpace::reach_clearance(double px, double pz, double time,
 		const double coast = time - tau;
 		double clear = committed_clearance(px, pz, tau, o.x + o.vx * coast,
 				o.z + o.vz * coast, o.vx, o.vz, accel, o.stick, o.vmax, o.grip);
+		const double gx = px - (o.x + o.vx * time);
+		const double gz = pz - (o.z + o.vz * time);
+		clear = std::fmin(clear, std::sqrt(gx * gx + gz * gz) - o.stick);
 		if (v_along_carry > 0.0 && w < time) {
 			clear = std::fmin(clear, stopped_clearance(px, pz, time, w, o, stride_accel,
 					v_along_carry / carry_speed));

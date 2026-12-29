@@ -29,13 +29,15 @@ static var preview_pants_only: bool = false
 # each shoulder's middle, two thirds of the way from the chest to the upper arm,
 # for the same reason as the elbow's; then each shoulder girdle, the third of
 # the arm's swing the collarbone and the shoulder blade take (the scapulohumeral
-# rhythm), which the armhole and the top of the shoulder ride; last, the neck's
-# foot, which the rigid parts' neck stands in the collar on (SkaterRigidParts).
+# rhythm), which the armhole and the top of the shoulder ride; then the neck's
+# foot, which the rigid parts' neck stands in the collar on (SkaterRigidParts);
+# last, the jersey's front as a fold carries it: the hips' placement turned
+# toward the chest's as far as the trunk folds over (SkaterJerseyHem.front_follow).
 enum Deform {
 	UPPER_L, ELBOW_L, FORE_L, UPPER_R, ELBOW_R, FORE_R, KNEE_L, KNEE_R, SHOULDER_L, SHOULDER_R,
-	GIRDLE_L, GIRDLE_R, NECK_FOOT,
+	GIRDLE_L, GIRDLE_R, NECK_FOOT, FRONT,
 }
-const DEFORM_COUNT: int = 13
+const DEFORM_COUNT: int = 14
 # The share of the arm's swing off the chest the shoulder's middle turns by,
 # and the girdle's: little with the arm down, rising as it lifts — the
 # collarbone and shoulder blade only come up with an arm raised, and the
@@ -50,7 +52,7 @@ const GIRDLE_RISE_SPAN := Vector2(-0.2, 1.0)
 enum Bind {
 	TORSO, TAIL, PELVIS, THIGH_L, THIGH_R, SOCK_L, SOCK_R, KNEE_L, KNEE_R,
 	UPPER_L, ELBOW_L, FORE_L, UPPER_R, ELBOW_R, FORE_R, SHOULDER_L, SHOULDER_R,
-	GIRDLE_L, GIRDLE_R, COLUMN_BASE,
+	GIRDLE_L, GIRDLE_R, FRONT, COLUMN_BASE,
 }
 
 # Where the scene authors the parts this skin rides, at rest (Scenes/Skater.tscn:
@@ -98,15 +100,19 @@ const _CHEST: Array[Vector3] = [
 	Vector3(0.075, 0.222, 0.002), # under the arm: its bottom row
 	Vector3(0.025, 0.216, 0.004),
 ]
-# SkaterMeshBuilder's torso stations the chest runs on through (waist, the
-# ring that bunches over a tuck's pad, the ring under the pad), then the tail's
-# from the belt to the hem.
+# SkaterMeshBuilder's torso stations the chest runs on through (waist, where a
+# tuck's blouse starts, the ring that blouses widest), then the tail's from the
+# belt to the hem.
 const _RIG_STATIONS: Array[int] = [4, 5, 6]
 const _BELT_STATION: int = SkaterMeshBuilder.TORSO_BELT_STATION
 const _LAST_TORSO_STATION: int = SkaterMeshBuilder.TORSO_HEM_STATION
 # How much of its length below the belt the hem beside a tucked corner is taken
 # up by: short of all of it, so a flap keeps some length to swing.
 const _TAIL_LIFT_MAX: float = 0.95
+# Of the length a lifted column is taken up by, the share that goes into a fold
+# against the body, its pattern out of sight; the rest is drawn up the column,
+# its stripes following the hem up to the corner.
+const _TAIL_FOLD_SHARE: float = 0.6
 # The neckline (the chest's first ring): this much higher than the ring's
 # nominal height round the back and sides, scooped this far below that at the
 # front, rounding off over this angle either side of straight ahead — close
@@ -170,7 +176,7 @@ const _ELBOW_RADIUS_M: float = 0.085
 # The pad under the sleeve, out the back of the bend: this much at the joint,
 # and on the rings either side by their share on the elbow's middle, so it is
 # a rounded swell over the bend rather than a point at it.
-const _ELBOW_PAD_M: float = 0.014
+const _ELBOW_PAD_M: float = 0.026
 const _FORE_RINGS: Array[Vector3] = [
 	Vector3(0.025, 0.084, 0.8), Vector3(0.055, 0.082, 0.5), Vector3(0.09, 0.079, 0.25),
 	Vector3(0.125, 0.075, 0.08), Vector3(0.17, 0.071, 0.0), Vector3(0.21, 0.065, 0.0),
@@ -213,6 +219,7 @@ static func bind_bones() -> PackedInt32Array:
 	bones.append(SkaterBodySkeleton.deform_bone(Deform.SHOULDER_R))
 	bones.append(SkaterBodySkeleton.deform_bone(Deform.GIRDLE_L))
 	bones.append(SkaterBodySkeleton.deform_bone(Deform.GIRDLE_R))
+	bones.append(SkaterBodySkeleton.deform_bone(Deform.FRONT))
 	for column: int in TAIL_COLUMNS:
 		for joint: int in 2:
 			bones.append(SkaterBodySkeleton.column_bone(column, joint))
@@ -235,6 +242,7 @@ static func bind_rests() -> Array[Transform3D]:
 	for i: int in 2:
 		for side: float in [-1.0, 1.0]:
 			rests.append(Transform3D(Basis.IDENTITY, bind_arm(side)[0]))
+	rests.append(torso)
 	# The tail's columns hang, at rest, exactly where the torso holds them
 	# (SkaterHemFlaps: the rest drape is the skin's own tail rings).
 	for i: int in 2 * TAIL_COLUMNS:
@@ -297,18 +305,18 @@ static func _knee(side: float) -> Vector3:
 # ── The mesh ─────────────────────────────────────────────────────────────────
 
 # One per GearModelRegistry TUCK_* option, like the rig's upper mesh: the tuck
-# moves the jersey's tail and stands the pants' pad up.
-static func shared_mesh(tuck: int) -> ArrayMesh:
+# moves the jersey's tail and stands the pants' top out for it.
+static func shared_mesh(tuck: int, sock_over: bool = false) -> ArrayMesh:
 	if not GearModelRegistry.is_valid_tuck(tuck):
 		tuck = GearModelRegistry.TUCK_NONE
 	var pants_only: bool = preview_pants_only
-	return _shared("body_%d_%s" % [tuck, pants_only], func() -> ArrayMesh:
+	return _shared("body_%d_%s_%s" % [tuck, sock_over, pants_only], func() -> ArrayMesh:
 		var b := ConnectedSkinBuilder.new()
 		if not pants_only:
 			var armholes: Array[PackedInt32Array] = _build_torso(b, tuck)
 			for i: int in 2:
 				_build_sleeve(b, -1.0 if i == 0 else 1.0, armholes[i])
-		SkaterConnectedPants.build(b, tuck)
+		SkaterConnectedPants.build(b, tuck, sock_over)
 		return b.commit())
 
 
@@ -334,35 +342,56 @@ static func _build_torso(b: ConnectedSkinBuilder, tuck: int) -> Array[PackedInt3
 	var profile: Array[Vector3] = _chest_profile()
 	var rings: Array[PackedInt32Array] = []
 	var ys := PackedFloat32Array()
+	var vs: Array[PackedFloat32Array] = []
+	var cloth_y := PackedFloat32Array()
+	cloth_y.resize(_CHEST_SIDES)
+	var above := PackedVector3Array()
+	var above_y: float = y_top
 	for station: Vector3 in profile:
 		var pts: PackedVector3Array = SkaterJerseyHem.tuck_ring(
 				_lathe_ring(station, _CHEST_SIDES, phase), station.x, station.y, station.z, tuck,
 				phase, SkaterMeshBuilder.PELVIS_XZ_SCALE.x, SkaterMeshBuilder.PELVIS_XZ_SCALE.y
 				* SkaterMeshBuilder.torso_depth_at(station.x), SkaterConnectedPants.TUCK_BLOUSE_M)
 		var ids := PackedInt32Array()
+		var v := PackedFloat32Array()
 		for j: int in _CHEST_SIDES:
 			var theta: float = TAU * float(j) / float(_CHEST_SIDES) + phase
 			var shaped: Vector3 = pts[j] + Vector3(0.0, _top_shape(rings.size(), theta), 0.0)
-			ids.append(_torso_vertex(b, shaped + lift, station.x, theta, tuck, -1))
+			ids.append(_torso_vertex(b, shaped + lift, station.x, theta, -1))
+			# A blouse is slack: its cloth is as long as it lies, so the print runs
+			# on down it at its own scale instead of squeezing into the height.
+			if station.x < SkaterJerseyHem.BUNCH_Y_M - 1e-5 \
+					and SkaterJerseyHem.tucked_in(tuck, theta) > 0.0:
+				cloth_y[j] -= maxf(above[j].distance_to(pts[j]), above_y - station.x)
+			else:
+				cloth_y[j] = station.x
+			v.append(_side_v(cloth_y[j], y_top, span))
+		above = pts
+		above_y = station.x
 		rings.append(ids)
 		ys.append(station.x)
+		vs.append(v)
+	var belt_y: float = _rig_station(_BELT_STATION).x
 	for station: int in range(_BELT_STATION, _LAST_TORSO_STATION + 1):
 		var rest_y: float = _rig_station(station).x
 		var pts: PackedVector3Array = tail_ring(station, tuck)
 		var ids := PackedInt32Array()
+		var v := PackedFloat32Array()
 		for k: int in TAIL_COLUMNS:
 			var theta: float = TAU * float(k) / float(TAIL_COLUMNS) + phase
-			ids.append(_torso_vertex(b, pts[k] + lift, rest_y, theta, tuck, k))
+			ids.append(_torso_vertex(b, pts[k] + lift, rest_y, theta, k))
+			# A lifted column's lost length goes partly into a fold, out of sight.
+			var shown: float = 1.0 - _TAIL_FOLD_SHARE * _tail_lift(tuck, theta)
+			v.append(_side_v(belt_y + (rest_y - belt_y) * shown, y_top, span))
 		rings.append(ids)
 		ys.append(rest_y)
+		vs.append(v)
 	var holes: Array[PackedInt32Array] = []
 	for i: int in _ARMHOLE_COLUMN.size():
 		holes.append(_cut_armhole(b, rings, _ARMHOLE_COLUMN[i], -1.0 if i == 0 else 1.0))
 
 	var torso_zone: int = zone(_UpperSurface.TORSO)
 	for i: int in rings.size() - 1:
-		var v0: float = maxf(0.5 * (y_top - ys[i]) / span, JerseyDecal.SIDE_TOP_V)
-		var v1: float = 0.5 * (y_top - ys[i + 1]) / span
 		var inside := Vector3(0.0, (ys[i] + ys[i + 1]) * 0.5, 0.0) + lift
 		var n: int = rings[i].size()
 		for k: int in n:
@@ -372,18 +401,20 @@ static func _build_torso(b: ConnectedSkinBuilder, tuck: int) -> Array[PackedInt3
 			var u0: float = float(k) / float(n)
 			var u1: float = float(k + 1) / float(n)
 			b.quad(rings[i][k], rings[i][k1], rings[i + 1][k1], rings[i + 1][k],
-					Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1),
-					torso_zone, inside)
+					Vector2(u0, maxf(vs[i][k], JerseyDecal.SIDE_TOP_V)),
+					Vector2(u1, maxf(vs[i][k1], JerseyDecal.SIDE_TOP_V)),
+					Vector2(u1, vs[i + 1][k1]), Vector2(u0, vs[i + 1][k]), torso_zone, inside)
 	_build_collar(b, rings[0], lift)
-	# The hem closes as a lathe closes it, with its cap UVs.
+	# The hem closes as a lathe closes it, with its cap UVs. Under a tuck it
+	# closes up inside the pants instead, from the belt: level, it shows under a
+	# lifted hem as a slab across the pants.
 	var hem_y: float = ys[ys.size() - 1]
 	var hem_centre := Vector3.ZERO
 	for id: int in rings[rings.size() - 1]:
 		hem_centre += b.position(id) / float(TAIL_COLUMNS)
-	var mean_tuck: float = 0.0
-	for k: int in 36:
-		mean_tuck += SkaterJerseyHem.tuck_share(tuck, TAU * float(k) / 36.0) / 36.0
-	var hips: float = lerpf((1.0 + SkaterJerseyHem.CARRY_BACK) * 0.5, 1.0, mean_tuck)
+	if tuck != GearModelRegistry.TUCK_NONE:
+		hem_centre.y = belt_y + lift.y
+	var hips: float = (1.0 + SkaterJerseyHem.CARRY_BACK) * 0.5
 	var hem: int = b.vertex(hem_centre, [Bind.TORSO, Bind.TAIL], [1.0 - hips, hips])
 	b.fan(rings[rings.size() - 1], hem, Vector2(0.75, 0.75), torso_zone,
 			Vector3(0.0, hem_y + 0.1, 0.0) + lift)
@@ -488,26 +519,50 @@ static func tail_ring(station: int, tuck: int) -> PackedVector3Array:
 			* Vector2(1.0, SkaterMeshBuilder.torso_depth_at(s.x))
 	var ring: PackedVector3Array = SkaterJerseyHem.tuck_ring(_lathe_ring(s, TAIL_COLUMNS, phase),
 			s.x, s.y, s.z, tuck, phase, xz.x, xz.y, SkaterConnectedPants.TUCK_BLOUSE_M)
-	# Beside a tucked corner the jersey is pulled toward the waistband, taut
-	# against the body: its belt ring drawn in toward the tucked ring's girth
-	# (by the square of the share, so it closes on the pants only under the
-	# rim's flare), and the hem below lifted all but up to it, at its girth
-	# rather than holding the hem's flare out, so the hem meets the waistband
-	# where the tucked columns go in.
+	# Beside a tucked corner the hem is lifted toward the waistband, each ring
+	# lying between where the loose tail hangs at the height it is lifted to and
+	# the belt ring's own girth, nearer the belt's the further it is lifted: the
+	# tail flares to hang over the hips, and a hem lifted above them at that
+	# girth stands off the pants as a fin.
 	var belt: Vector3 = _rig_station(_BELT_STATION)
 	for k: int in ring.size():
 		var theta: float = TAU * float(k) / float(TAIL_COLUMNS) + phase
-		var share: float = SkaterJerseyHem.tuck_share(tuck, theta)
-		if share <= 0.0 or SkaterJerseyHem.tucked_in(tuck, theta) > 0.0:
+		var lift: float = _tail_lift(tuck, theta)
+		if lift <= 0.0 or station == _BELT_STATION:
 			continue
-		var drawn_in: float = share * share
-		var belt_r: float = lerpf(belt.y, SkaterJerseyHem.BELT_IN_RADIUS_M, drawn_in)
-		var belt_sway: float = lerpf(belt.z, SkaterJerseyHem.TUCKED_REAR_SWAY_M, drawn_in)
-		var lift: float = 1.0 if station == _BELT_STATION else _TAIL_LIFT_MAX * share
-		var r: float = lerpf(s.y, belt_r, lift)
-		ring[k] = Vector3(sin(theta) * r * xz.x, lerpf(s.x, belt.x, lift),
-				lerpf(s.z, belt_sway, lift) + cos(theta) * r * xz.y)
+		var y: float = lerpf(s.x, belt.x, lift)
+		var drape: Vector3 = _tail_drape_at(y).lerp(Vector3(y, belt.y, belt.z), lift)
+		var zs: float = SkaterMeshBuilder.PELVIS_XZ_SCALE.y * SkaterMeshBuilder.torso_depth_at(y)
+		ring[k] = Vector3(sin(theta) * drape.y * xz.x, y, drape.z + cos(theta) * drape.y * zs)
 	return ring
+
+
+# How much of its length below the belt the tail at `theta` is taken up by
+# under `tuck`: as far as a tucked corner lifts the hem there, a column tucked
+# in or loose none.
+static func _tail_lift(tuck: int, theta: float) -> float:
+	if SkaterJerseyHem.tucked_in(tuck, theta) > 0.0:
+		return 0.0
+	return _TAIL_LIFT_MAX * SkaterJerseyHem.tuck_share(tuck, theta)
+
+
+# The loose tail's ring at torso-local height `y` between the belt and the hem,
+# as (y, radius, sway): where a hem lifted to `y` lies, clear of the pants as the
+# hanging jersey is there.
+static func _tail_drape_at(y: float) -> Vector3:
+	var above: Vector3 = _rig_station(_BELT_STATION)
+	for station: int in range(_BELT_STATION + 1, _LAST_TORSO_STATION + 1):
+		var below: Vector3 = _rig_station(station)
+		if y >= below.x:
+			return above.lerp(below, (above.x - y) / (above.x - below.x))
+		above = below
+	return above
+
+
+# The torso texture's V at torso-local height `y`: the side runs over the top
+# half of the texture, from the collar (`y_top`) down the jersey's `span`.
+static func _side_v(y: float, y_top: float, span: float) -> float:
+	return 0.5 * (y_top - y) / span
 
 
 # A ring of the rig's section (SkaterMeshBuilder._ring's layout: `sides` + 1
@@ -579,21 +634,22 @@ static func _in_armhole(ring: int, column: int) -> bool:
 # (SkaterJerseyHem), and from the belt down on its column's segment (`column`,
 # of TAIL_COLUMNS).
 static func _torso_vertex(b: ConnectedSkinBuilder, p: Vector3, rest_y: float, theta: float,
-		tuck: int, column: int) -> int:
+		column: int) -> int:
 	if rest_y <= SkaterJerseyHem.BELT_Y_M + 1e-5:
 		var bend_y: float = SkaterMeshBuilder.torso_ring(SkaterMeshBuilder.TORSO_BEND_STATION)[0].y
 		var lower: int = 1 if rest_y <= bend_y + 1e-5 else 0
 		return b.vertex(p, [Bind.COLUMN_BASE + column * 2 + lower], [1.0])
-	var share: float = SkaterJerseyHem.tuck_share(tuck, theta)
-	var t: float = share * clampf(
-			(SkaterJerseyHem.BUNCH_Y_M - rest_y) / (SkaterJerseyHem.BUNCH_Y_M - SkaterJerseyHem.PAD_Y_M),
-			0.0, 1.0)
-	var hips: float = lerpf(
-			SkaterJerseyHem.hang(rest_y) * lerpf(SkaterJerseyHem.carry(theta), 1.0, t),
-			SkaterJerseyHem.tucked_hang(rest_y), share)
+	var hips: float = SkaterJerseyHem.hang(rest_y) * SkaterJerseyHem.carry(theta)
 	if hips <= 0.0:
 		return b.vertex(p, [Bind.TORSO], [1.0])
-	return b.vertex(p, [Bind.TORSO, Bind.TAIL], [1.0 - hips, hips])
+	# The loose front's share of the hips rides the front's bone, which a fold
+	# carries toward the chest; the tail's flaps anchor the belt ring the same way
+	# (SkaterHemFlaps), so the two meet there.
+	var front: float = SkaterJerseyHem.front_share(theta)
+	if front <= 0.0:
+		return b.vertex(p, [Bind.TORSO, Bind.TAIL], [1.0 - hips, hips])
+	return b.vertex(p, [Bind.TORSO, Bind.FRONT, Bind.TAIL],
+			[1.0 - hips, hips * front, hips * (1.0 - front)])
 
 
 # One sleeve on `side`, grown from its armhole loop through the elbow to the

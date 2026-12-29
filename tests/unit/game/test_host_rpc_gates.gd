@@ -1,5 +1,7 @@
 extends GutTest
 
+const NetworkManagerScript: GDScript = preload("res://Scripts/networking/network_manager.gd")
+
 # Host-only RPC handlers on NetworkManager refuse what reaches them on the wrong
 # peer or at the wrong time. Called directly, outside an RPC, so the sender id
 # reads 0 — no handler here may act on it.
@@ -60,6 +62,66 @@ func test_a_new_match_keeps_the_hosts_ping() -> void:
 	assert_eq(NetworkManager.get_peer_ping_ms(peer), 40)
 	NetworkManager._peer_ping_ms.erase(peer)
 	NetworkManager._peer_rtt_ema_ms.erase(peer)
+
+
+func test_a_pong_counts_only_for_a_probe_the_host_sent_that_peer() -> void:
+	# The echoed stamp is the client's to write: taken at its word it set the
+	# ping every claim bound is sized from.
+	var out: Dictionary[int, PackedFloat64Array] = {}
+	NetworkManagerScript.note_host_ping_sent(out, 7, 12.5)
+	NetworkManagerScript.note_host_ping_sent(out, 7, 14.5)
+	assert_false(NetworkManagerScript.take_host_ping(out, 7, 11.0), "a stamp never sent")
+	assert_false(NetworkManagerScript.take_host_ping(out, 8, 12.5), "another peer's probe")
+	assert_true(NetworkManagerScript.take_host_ping(out, 7, 14.5), "probes may answer out of order")
+	assert_true(NetworkManagerScript.take_host_ping(out, 7, 12.5))
+	assert_false(NetworkManagerScript.take_host_ping(out, 7, 12.5), "each probe answers once")
+
+
+func test_unanswered_probes_are_bounded() -> void:
+	var out: Dictionary[int, PackedFloat64Array] = {}
+	for i: int in range(NetworkManagerScript._HOST_PINGS_OUT_MAX + 5):
+		NetworkManagerScript.note_host_ping_sent(out, 7, float(i))
+	assert_eq(out[7].size(), NetworkManagerScript._HOST_PINGS_OUT_MAX)
+	assert_false(NetworkManagerScript.take_host_ping(out, 7, 0.0), "the oldest fell off")
+
+
+func test_a_reordered_snapshot_is_stale_and_a_restarted_sequence_is_not() -> void:
+	assert_false(NetworkManagerScript.ws_seq_is_stale(-1, 0), "the first one")
+	assert_false(NetworkManagerScript.ws_seq_is_stale(40, 41))
+	assert_true(NetworkManagerScript.ws_seq_is_stale(40, 40), "a duplicate")
+	assert_true(NetworkManagerScript.ws_seq_is_stale(40, 38), "overtaken on the way")
+	assert_true(NetworkManagerScript.ws_seq_is_stale(1, 65535), "across the wrap")
+	assert_false(NetworkManagerScript.ws_seq_is_stale(65535, 1))
+	assert_false(NetworkManagerScript.ws_seq_is_stale(5000, 0), "a new match's sequence")
+
+
+func test_a_flood_of_lobby_requests_is_answered_only_up_to_the_cap() -> void:
+	# Each ready toggle is a reliable RPC to every peer.
+	NetworkManager.is_host = true
+	NetworkManager._request_rate_window_start.erase(0)
+	NetworkManager._request_rate_count.erase(0)
+	for i: int in range(NetworkManager._REQUEST_RATE_CAP_PER_S * 3):
+		NetworkManager.request_player_ready(i % 2 == 0)
+	assert_signal_emit_count(NetworkManager, "player_ready_changed",
+			NetworkManager._REQUEST_RATE_CAP_PER_S)
+	NetworkManager._request_rate_window_start.erase(0)
+	NetworkManager._request_rate_count.erase(0)
+
+
+func test_a_peers_stat_sharing_choice_is_kept_and_can_change() -> void:
+	var peer: int = 515151
+	assert_true(NetworkManager.peer_shares_stats(peer), "a bot, or a peer never heard from")
+	NetworkManager._note_stat_sharing(peer, false)
+	assert_false(NetworkManager.peer_shares_stats(peer))
+	NetworkManager._note_stat_sharing(peer, true)
+	assert_true(NetworkManager.peer_shares_stats(peer))
+
+
+func test_a_client_cannot_set_another_peers_stat_sharing() -> void:
+	# The handler takes the peer from the sender, and only a host hears it.
+	NetworkManager.is_host = false
+	NetworkManager.request_stat_sharing(false)
+	assert_true(NetworkManager.peer_shares_stats(0))
 
 
 func test_a_spectators_snapshot_ack_sets_its_baseline() -> void:

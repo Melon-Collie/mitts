@@ -102,6 +102,11 @@ func _process(_delta: float) -> void:
 	_process_start_us = now
 
 
+# The frame a pause ends in spans the whole pause and is not a hitch.
+func skip_frame() -> void:
+	_process_start_us = 0
+
+
 func _close_process() -> void:
 	if _process_start_us != 0:
 		_process_us = Time.get_ticks_usec() - _process_start_us

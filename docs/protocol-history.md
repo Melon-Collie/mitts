@@ -602,3 +602,69 @@ here whenever you bump, in the same format.
 #      can show the bot answering. A new @rpc method shifts the rpc-config
 #      ordering, so mixed builds must be refused. Replay FORMAT_VERSION
 #      unchanged: pings are not recorded.
+# v111: added notify_board_slam (reliable, host to all): a skater crashing into
+#      the boards with no check involved, so every screen plays the boards'
+#      reaction. A new @rpc method shifts the rpc-config ordering, so mixed
+#      builds must be refused. Replay FORMAT_VERSION unchanged: the replay's
+#      new "board_slam" event is a kind an older reader skips.
+# v112: notify_board_hit carries the puck's speed square into the boards beside
+#      its speed, so every screen rattles the glass for a puck driven into it
+#      and not for one rimmed along it. The speed the board, post, net,
+#      goalie and body-block cues carry is now the puck's as it met them, not
+#      as it left. notify_deflection carries how far the blade changed the
+#      puck's velocity, and beside it the speed the puck left at, which still
+#      picks the cue's pitch. RPC signature changes; mixed builds must be
+#      refused. Replay FORMAT_VERSION unchanged.
+# v113: a downed body sheds more through its get-up than lying
+#      (SkaterController.knockdown_getup_friction), on the tick, on a client's
+#      forward-predicted render of it and on the host's rewind
+#      (slide_down_forward). Nothing on the wire changed, so a mixed pair would
+#      predict a get-up's slide apart silently; mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.
+# v114: request_join carries whether the joiner shares gameplay stats, and
+#      request_stat_sharing (reliable, client to host) carries a change to it
+#      mid-session: the host uploads the match's shot log and leaves out the
+#      shots of a player who does not share. An RPC signature change and a new
+#      @rpc method; mixed builds must be refused. The same release changed
+#      what a host adjudicates with nothing on the wire: a rewound snapshot
+#      carries knockdown_timer, a client's replay projects a remote past
+#      150 ms (RemoteController._SAMPLE_PREDICT_MAX_S), and a lobby seat
+#      request off the wire must name a real seat. Replay FORMAT_VERSION
+#      unchanged.
+# v115: the poses a player strikes on the star graphics (FigurePoses): one
+#      packed int on request_join, spawn_remote_skater, a lobby roster entry
+#      and a joiner's roster entry (both after the title; the joiner's
+#      carrier flag moves to field 20).
+#      RPC signature changes. Replay FORMAT_VERSION unchanged.
+# v116: the goalie's block carries whether he is committed to a slide across for
+#      a one-timer (KeeperPositioning.crossing) and how much later he reads a
+#      shot released as he goes across (KeeperShotRead._unset_s). An older
+#      build decodes the block out of step; mixed builds must be refused.
+# v117: the keeper's wire set (KeeperWireTail) grows by his trip out of his net
+#      to play the puck (KeeperTrip), his stride (KeeperGlide) and who played
+#      the puck last and from how far out. A v116 client would read a blob of
+#      the wrong length, so mixed builds must be refused. Replay FORMAT_VERSION
+#      unchanged: a replay poses him from the goalie block, which no field of
+#      this changes.
+# v118: a smart ping goes to the host as its type and target, and comes back with
+#      the teammate it is for in place of a spot on the ice; PingRules.Type loses
+#      GO_THERE and gains the wheel's calls. notify_defensive_duty is new, which
+#      shifts every RPC index after it. Mixed builds must be refused. Replay
+#      FORMAT_VERSION unchanged.
+# v119: notify_intermission (reliable, host to clients) carries a break's length
+#      and which plays its reel shows; the length is no longer a constant both
+#      ends know. A new @rpc method; mixed builds must be refused. Replay
+#      FORMAT_VERSION unchanged.
+# v120: notify_game_start and notify_join_in_progress each grew a goalies arg,
+#      the two goalies' names and numbers from the host's roster file.
+#      notify_team_options is new: what the host set for each side in the lobby
+#      (TeamOptions). Mixed builds must be refused. Replay FORMAT_VERSION unchanged: the header's
+#      "goalies" is optional.
+# v121: sync_tournament can carry a season (SeasonState.to_dict) in place of a
+#      tournament. A v120 client would read it as no tournament and offer seats
+#      and votes the host refuses. No RPC changed; mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.
+# v122: a season's dict in sync_tournament carries its stat books, and the season
+#      lobby's guests draw their own screens from them. A v121 client would show
+#      the old table screen and none of the stats. No RPC changed; mixed builds
+#      must be refused. Replay FORMAT_VERSION unchanged.

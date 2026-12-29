@@ -56,10 +56,25 @@ func test_pushing_back_with_his_back_to_him_only_slows_it() -> void:
 	assert_lt(back_turned, _gave("commit"))
 
 
+func _on_skates(spec: PressHarness.Spec, man_profile: int) -> PressHarness.Spec:
+	spec.man_profile = man_profile
+	return spec
+
+
 func test_weight_decides_at_the_margin() -> void:
-	assert_gt(_run(_spec(170, 235, "commit brake")).gave, HELD_M, "heavy creeps a set light man")
+	for profile: int in [PlayerAttributes.PROFILE_SHIFTY, PlayerAttributes.PROFILE_POWER]:
+		assert_gt(_run(_on_skates(_spec(170, 235, "commit brake"), profile)).gave, HELD_M,
+				"heavy creeps a set light man")
 	assert_lt(_run(_spec(235, 170, "commit brake")).gave, HELD_M, "light never moves a set heavy man")
 	assert_gt(_run(_spec(170, 235, "commit back facing")).gave, HELD_M, "and out-pushes him")
+
+
+func test_stability_skates_hold_a_press_the_others_give_ground_to() -> void:
+	var stable: float = _run(_spec(170, 235, "commit brake")).gave
+	assert_lt(stable, HELD_M, "the light man holds the heavy one on them")
+	for profile: int in [PlayerAttributes.PROFILE_SHIFTY, PlayerAttributes.PROFILE_POWER]:
+		assert_lt(_run(_on_skates(_spec(201, 201, "commit brake"), profile)).gave, HELD_M,
+				"an equal man is held on any skate")
 
 
 func test_a_press_moves_a_man_at_a_walk() -> void:
@@ -92,6 +107,67 @@ func test_chest_on_pushes_harder_than_side_on() -> void:
 	var side_on: float = _gave("nothing", "skate commit side-on")
 	assert_gt(side_on, HELD_M)
 	assert_lt(side_on, 0.7 * square)
+
+
+# ── The lean's grip ──────────────────────────────────────────────────────────
+
+const GRIP_S: float = 1.0
+# Bodies this far apart (edge to edge, m) have parted.
+const PARTED_M: float = 0.05
+
+
+func _slides_off(man: String, attacker: String) -> PressHarness:
+	var h := PressHarness.new(self)
+	h.run(_spec(201, 201, man, attacker), GRIP_S)
+	return h
+
+
+func _gap_m(h: PressHarness) -> float:
+	var d: Vector3 = h.man.skater.global_position - h.attacker.skater.global_position
+	return Vector2(d.x, d.z).length() - h.man.skater.collision_radius() \
+			- h.attacker.skater.collision_radius()
+
+
+func _went_m(h: PressHarness) -> float:
+	return Vector2(h.man.skater.global_position.x, h.man.skater.global_position.z).length()
+
+
+func _held_then_gone(man: String) -> void:
+	var early := PressHarness.new(self)
+	early.run(_spec(201, 201, man, "skate commit"), 0.5 * PressRules.PART_HOLD_S)
+	assert_lt(_gap_m(early), PARTED_M, "still held half way through the hold")
+	var late := PressHarness.new(self)
+	late.run(_spec(201, 201, man, "skate commit"), 2.0 * PressRules.PART_HOLD_S)
+	assert_gt(_gap_m(late), PARTED_M, "and gone by twice it")
+
+
+func test_a_man_sliding_off_is_held_a_beat_and_no_longer() -> void:
+	_held_then_gone("along turns")
+
+
+func test_a_man_pulling_away_is_held_a_beat_and_no_longer() -> void:
+	_held_then_gone("away turns")
+
+
+func test_he_drags_the_man_holding_him() -> void:
+	var free: float = _went_m(_slides_off("along turns", "still"))
+	var held: float = _went_m(_slides_off("along turns", "skate commit"))
+	assert_gt(held, 0.1 * free, "he is not stopped")
+	assert_lt(held, 0.7 * free, "he is slowed by the man he carries")
+
+
+func test_a_man_who_only_skates_into_him_or_only_sets_holds_nobody() -> void:
+	assert_gt(_gap_m(_slides_off("along turns", "skate")), PARTED_M)
+	assert_gt(_gap_m(_slides_off("along turns", "commit brake still")), PARTED_M)
+
+
+func test_engaging_gets_him_out_of_the_hold() -> void:
+	assert_gt(_gap_m(_slides_off("commit along turns", "skate commit")), PARTED_M)
+
+
+func test_skating_away_from_a_push_is_not_held_to_a_walk() -> void:
+	var h: PressHarness = _slides_off("commit away turns", "skate commit")
+	assert_gt(h.man.skater.velocity.length(), 1.5 * PressRules.MAX_SPEED_M_S)
 
 
 # ── On the boards ────────────────────────────────────────────────────────────

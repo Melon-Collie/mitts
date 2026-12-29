@@ -427,3 +427,11 @@ func test_a_stumble_goes_down_onto_the_knee_from_standing() -> void:
 		var e: float = KnockdownFallRules.stumble_entry(KnockdownFallRules.STUMBLE_ENTRY_S * i / 10.0)
 		assert_gte(e, prev)
 		prev = e
+
+
+func test_a_downed_body_brakes_through_its_get_up_and_a_stumble_does_not() -> void:
+	assert_eq(KnockdownFallRules.slide_friction(1.2, 0.8, false, 2.0, 5.0), 2.0, "lying")
+	assert_eq(KnockdownFallRules.slide_friction(0.8, 0.8, false, 2.0, 5.0), 2.0,
+			"held where the get-up would begin, he lies on")
+	assert_eq(KnockdownFallRules.slide_friction(0.5, 0.8, false, 2.0, 5.0), 5.0, "getting up")
+	assert_eq(KnockdownFallRules.slide_friction(0.5, 0.8, true, 2.0, 5.0), 2.0, "a stumble")

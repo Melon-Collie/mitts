@@ -227,6 +227,11 @@ func _begin(dir: Vector2, kind: int) -> void:
 
 
 # How far `spot` lies off the line the move under way (or the last) runs along.
+# Where the move under way sets him, in its own frame.
+func bound_for() -> Vector2:
+	return Vector2(_target_x, _target_z)
+
+
 func off_line(spot: Vector2) -> float:
 	return absf((spot.x - _start_x) * _dir.y - (spot.y - _start_z) * _dir.x)
 
@@ -342,6 +347,16 @@ static func push_time(d: float, top: float, push: float) -> float:
 # speed reached meets what would carry him the rest of the way in CLOSE_S.
 static func push_peak(d: float, top: float, push: float) -> float:
 	return minf(push * (sqrt(CLOSE_S * CLOSE_S + 2.0 * d / push) - CLOSE_S), top)
+
+
+# How long a T-push's stop takes to settle out of him once he is set on a spot
+# `d` away, stepped every `tick` seconds. The stop starts a tick before it would be too late and digs only
+# as hard as stops him on the spot, so it lasts two ticks longer than the edge
+# stop from the push's peak; one shorter than TURN_IN_S is that share on when
+# he sets, and settles in that share of SETTLE_S.
+static func push_settle(d: float, top: float, push: float, tick: float) -> float:
+	var stop_s: float = push_peak(d, top, push) / (push * GameRules.GOALIE_EDGE_STOP_DECEL_RATIO) + 2.0 * tick
+	return SETTLE_S * minf(stop_s / TURN_IN_S, 1.0)
 
 
 func _end_push() -> void:

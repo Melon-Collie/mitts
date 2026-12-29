@@ -4,7 +4,7 @@ extends GutTest
 # GDScript reference (HemFlaps.step), for the skater's jersey tail over his
 # colliders (SkaterHemColliders) and the keeper's over his (KeeperTailColliders).
 # Seeded RNG over two live rigs posed alike: the trunk, the tail frame, the
-# pants and both legs turned and lifted into the hem, the drape's points
+# jersey's front, the pants and both legs turned and lifted into the hem, the drape's points
 # scattered round their rest (into the colliders, past their lengths) with a
 # velocity, a step from under a frame to past the solver's cap, gravity less
 # the figure's acceleration, and for the skater every tuck. Every point of the
@@ -27,6 +27,7 @@ const _POSED: Array[int] = [
 	SkaterBodySkeleton.LEG_BONE_OFFSET + SkaterMeshBuilder.LegBone.LEG_R,
 	SkaterBodySkeleton.LEG_BONE_OFFSET + SkaterMeshBuilder.LegBone.THIGH_L,
 	SkaterBodySkeleton.LEG_BONE_OFFSET + SkaterMeshBuilder.LegBone.THIGH_R,
+	SkaterBodySkeleton.DEFORM_BONE_BASE + SkaterConnectedMesh.Deform.FRONT,
 ]
 
 var _rng := RandomNumberGenerator.new()
@@ -70,7 +71,7 @@ func _worst(a: HemFlaps, b: HemFlaps, rig_a: Skeleton3D, rig_b: Skeleton3D, firs
 # put a thigh through the hem.
 func _pose(rig_a: Skeleton3D, rig_b: Skeleton3D, base: Array[Transform3D]) -> void:
 	for i: int in _POSED.size():
-		var spread: float = 1.4 if i >= 6 else 0.35
+		var spread: float = 1.4 if i >= 6 and i < 10 else 0.35
 		var pose: Transform3D = base[i] * Transform3D(Basis.from_euler(_v(spread)), _v(0.03))
 		rig_a.set_bone_pose(_POSED[i], pose)
 		rig_b.set_bone_pose(_POSED[i], pose)

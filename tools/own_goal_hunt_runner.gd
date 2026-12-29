@@ -50,6 +50,13 @@ func _physics_process(_delta: float) -> void:
 	var v: Vector3 = puck.linear_velocity
 	var line := "t=%d puck=(%.2f,%.2f,%.2f) v=(%.1f,%.1f) carrier=%d toucher=%d" % [
 			Engine.get_physics_frames(), p.x, p.y, p.z, v.x, v.z, _last_carrier, _last_toucher]
+	for gc: GoalieController in GameManager.goalie_controllers:
+		var g: Vector3 = gc.goalie.global_position
+		if g.z * p.z > 0.0:
+			line += " goalie=(%.2f,%.2f)" % [g.x, g.z]
+	if carrier != null:
+		var raw: Vector3 = carrier.get_carry_target_raw()
+		line += " pin_raw=(%.2f,%.2f)" % [raw.x, raw.z]
 	var who: int = _last_carrier if _last_carrier != -1 else _last_toucher
 	if who != -1:
 		line += " | " + _describe(reg, who)
@@ -81,8 +88,13 @@ func _describe(reg: PlayerRegistry, peer_id: int) -> String:
 			var view: WorldSnapshot = (rec.controller as AIController).perceived_snapshot
 			if view != null and view.skater_states.has(peer_id):
 				seen = view.skater_states[peer_id].blade_contact_world
-			out += " state=%s mode=%s mouse=(%.2f,%.2f) aim=(%.2f,%.2f) blade=(%.2f,%.2f) seen_blade=(%.2f,%.2f) intent=%s win=%s dec=%s" % [
+			var one_touch: SkaterAgentOneTouch = sm.get("_one_touch")
+			var held: String = ("shoot " if input.shoot_held else "") \
+					+ ("slap " if input.slap_held else "") + ("brake " if input.brake else "") \
+					+ ("swing" if one_touch.swinging else "")
+			out += " state=%s mode=%s mouse=(%.2f,%.2f) aim=(%.2f,%.2f) blade=(%.2f,%.2f) seen_blade=(%.2f,%.2f) held=[%s] intent=%s win=%s dec=%s" % [
 					state_name, mode_name, m.x, m.z, aim.x, aim.z, blade.x, blade.z, seen.x, seen.z,
+					held.strip_edges(),
 					agent.debug_intent(), agent.debug_winner(),
 					agent.debug_last_decision().replace("\n", " / ")]
 	return out

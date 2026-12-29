@@ -1,7 +1,8 @@
 extends GutTest
 
 # Committing to a shot block takes the blade out of puck play: it corrals
-# nothing loose and it strips nothing off a carrier. The withdrawal is enforced
+# nothing loose and it strips nothing off a carrier. The body is the block: a
+# puck carried into it comes off the stick. The withdrawal is enforced
 # per-path rather than in one place — the blade Area3D's layer flip has been
 # inert since puck contact went analytic — so this drives the host's real
 # present-time detection (PuckController._check_interactions) with a blade
@@ -75,8 +76,65 @@ func test_a_skating_checker_pokes_the_carrier() -> void:
 func test_a_blocking_checker_does_not_poke() -> void:
 	_checker.current_shot_state = State.SHOT_BLOCKING
 	_checker.set_block_stance(true)
+	_stand_the_blade_clear_of_the_block()
 	_poke_with_blade_on_the_puck()
 	assert_eq(_puck.carrier, _carrier, "a committed block should take no puck off a carrier")
+
+
+func test_a_puck_carried_into_a_blocker_comes_off_the_stick() -> void:
+	_checker.current_shot_state = State.SHOT_BLOCKING
+	_checker.set_block_stance(true)
+	watch_signals(_puck)
+	var into_him := Vector3(_checker.global_position.x - 0.3, 0.0, _checker.global_position.z)
+	_pc._prev_puck_pos = into_him - Vector3(1.0, 0.0, 0.0)
+	_puck.global_position = into_him
+	_pc._check_interactions()
+	assert_null(_puck.carrier, "a puck carried into a blocker's body should come loose")
+	assert_signal_emitted_with_parameters(_puck, "puck_stripped", [_carrier, _checker])
+	assert_lt(_puck.linear_velocity.x, 0.0, "it leaves out of his body, back the way it came")
+	assert_almost_eq(_puck.linear_velocity.length(), _puck.block_strip_speed, 0.001)
+	# Still inside his cylinder, it must not be blocked by the body it came off.
+	_pc._prev_puck_pos = _puck.global_position
+	_pc._check_interactions()
+	assert_almost_eq(_puck.linear_velocity.length(), _puck.block_strip_speed, 0.001,
+			"the body it came off should not block it on the way out")
+
+
+func test_a_puck_carried_past_a_blocker_stays_on_the_stick() -> void:
+	_checker.current_shot_state = State.SHOT_BLOCKING
+	_checker.set_block_stance(true)
+	var reach: float = _checker.get_body_block_radius() + GameRules.PUCK_COLLISION_RADIUS
+	var by_him := Vector3(_checker.global_position.x, 0.0,
+			_checker.global_position.z + reach + 0.05)
+	_pc._prev_puck_pos = by_him - Vector3(0.5, 0.0, 0.0)
+	_puck.global_position = by_him + Vector3(0.5, 0.0, 0.0)
+	_pc._check_interactions()
+	assert_eq(_puck.carrier, _carrier, "a puck carried clear of his body is still a carry")
+
+
+func test_a_teammates_block_takes_nothing() -> void:
+	_pc.set_team_id_by_skater({_carrier: 0, _checker: 0})
+	_checker.current_shot_state = State.SHOT_BLOCKING
+	_checker.set_block_stance(true)
+	_puck.global_position = Vector3(_checker.global_position.x, 0.0, _checker.global_position.z)
+	_pc._prev_puck_pos = _puck.global_position
+	_pc._check_interactions()
+	assert_eq(_puck.carrier, _carrier, "a teammate's block should strip nothing")
+
+
+func test_a_standing_skaters_body_strips_nothing() -> void:
+	_checker.current_shot_state = State.SKATING_WITHOUT_PUCK
+	_puck.global_position = Vector3(_checker.global_position.x, 0.0, _checker.global_position.z)
+	_pc._prev_puck_pos = _puck.global_position
+	_pc._check_interactions()
+	assert_eq(_puck.carrier, _carrier, "only a committed block's body takes the puck")
+
+
+# These blades hang unposed inside the block's cylinder, where the body would
+# take the puck whatever the blade did. Lifted over the block's seal, a puck on
+# the blade tests the blade alone.
+func _stand_the_blade_clear_of_the_block() -> void:
+	_checker.global_position.y += _checker.block_seal_height
 
 
 func test_a_hooking_blade_strips_the_carrier() -> void:

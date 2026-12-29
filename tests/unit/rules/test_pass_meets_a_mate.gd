@@ -79,8 +79,9 @@ func test_a_mate_who_may_not_touch_it_takes_none() -> void:
 
 func test_every_mate_must_be_passed() -> void:
 	var one: float = _take({3: [ON_THE_LANE + Vector3(2.5, 0.0, 0.0), false]}).x
+	# The second man mirrors the first across the lane, so he takes as much alone.
 	var two: float = _take({3: [ON_THE_LANE + Vector3(2.5, 0.0, 0.0), false],
-			4: [ON_THE_LANE + Vector3(-2.5, 0.0, 4.0), false]}).x
+			4: [ON_THE_LANE + Vector3(-2.5, 0.0, 0.0), false]}).x
 	assert_between(one, 0.0001, 0.9999, "precondition: a man off the line takes some of it")
 	assert_gt(two, one, "a second man beside the lane takes more of it")
 

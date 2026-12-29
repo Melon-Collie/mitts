@@ -20,6 +20,11 @@ extends RefCounted
 const ON_ICE_Y: float = GameRules.PUCK_COLLISION_HALF_HEIGHT
 # How far a puck is lifted, or rising, before it is in the air.
 const AIRBORNE_M: float = 0.002
+# How much later he reads a shot released while he goes across at a full
+# T-push, of his read; in proportion at less. A goalie set on a clear look
+# reads best, one shot on as he moves worst
+# (docs/AUDIT_2026-07_GOALIE_REALISM.md §4.4).
+const UNSET_SHARE: float = 0.5
 
 var leg_delay_s: float = GoalieSkillProfile.hard().reaction_delay_s
 var primed_delay_s: float = GoalieSkillProfile.hard().prearmed_reaction_delay_s
@@ -31,6 +36,7 @@ var at := Vector3.ZERO
 var velocity := Vector3.ZERO
 var _primed: bool = false
 var _hidden_s: float = 0.0
+var _unset_s: float = 0.0
 # Whether the next look is his first of this flight.
 var _first: bool = false
 # The flight as he first saw it, at the release or the touch.
@@ -42,11 +48,13 @@ var _from_velocity := Vector3.ZERO
 # on the primed read if he had the save programmed; `seen_s` ago for a shot
 # whose shooter saw it leave that long before it reached the host (lag comp);
 # put off by `hidden_s`, the time a body hides it from him before it comes out
-# of the shadow (GoalieScreenRules).
-func start(primed: bool = false, seen_s: float = 0.0, hidden_s: float = 0.0) -> void:
+# of the shadow (GoalieScreenRules); from him going across at `across_m_s`,
+# later by up to UNSET_SHARE of his read.
+func start(primed: bool = false, seen_s: float = 0.0, hidden_s: float = 0.0, across_m_s: float = 0.0) -> void:
 	age = maxf(seen_s, 0.0)
 	_primed = primed
 	_hidden_s = maxf(hidden_s, 0.0)
+	_unset_s = leg_delay_s * UNSET_SHARE * clampf(across_m_s / GameRules.DEFAULT_GOALIE_T_PUSH_SPEED_M_S, 0.0, 1.0)
 	_first = true
 
 
@@ -64,7 +72,7 @@ func legs_read() -> bool:
 
 # How long after the release or the touch he has read it.
 func read_s() -> float:
-	return _hidden_s + (minf(leg_delay_s, primed_delay_s) if _primed else leg_delay_s)
+	return _hidden_s + _unset_s + (minf(leg_delay_s, primed_delay_s) if _primed else leg_delay_s)
 
 
 func step(dt: float, puck_at: Vector3, puck_velocity: Vector3) -> void:
@@ -123,6 +131,7 @@ func wire(w: KeeperWire) -> void:
 	velocity = w.v3_16(velocity, KeeperWire.SPEED)
 	_primed = w.bit(_primed)
 	_hidden_s = w.s32(_hidden_s, KeeperWire.MS)
+	_unset_s = w.s32(_unset_s, KeeperWire.MS)
 	_first = w.bit(_first)
 	_from = w.v3_32(_from, KeeperWire.MM)
 	_from_velocity = w.v3_16(_from_velocity, KeeperWire.SPEED)

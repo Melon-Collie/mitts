@@ -38,9 +38,11 @@ var _stale_pending: bool = false
 # frame. All flags default to false; we only overwrite mouse_world_pos / time
 # / delta. Lifetime is the controller — bots aren't re-allocated mid-match.
 var _faceoff_input: InputState = InputState.new()
-# The same, for a bot scorer's celebration (_celebrate).
+# The same, for a bot coasting through a stoppage (_coast), and whether its
+# board brake held the brake down last tick.
 var _celebration_input: InputState = InputState.new()
 const _CELEBRATION_REST_AHEAD_M: float = 1.0
+var _coast_braking: bool = false
 var _fight_input: InputState = InputState.new()
 var _fight_brain := AIFightBrain.new()
 var _fight_view := AIFightBrain.View.new()
@@ -196,6 +198,7 @@ func begin_tick(delta: float) -> bool:
 		# Mirror LocalController/RemoteController: zero velocity during dead
 		# phases so residual inertia from before the lock can't drift the bot.
 		skater.velocity = Vector3.ZERO
+		tick_locked_celebration(delta)
 		# FACEOFF_PREP: keep the stick alive so the bot looks alive during the
 		# countdown and naturally contests the drop. Aim at the puck — centers
 		# clash over the dot, wings/D reach toward it. We don't run the agent
@@ -216,9 +219,8 @@ func begin_tick(delta: float) -> bool:
 		_stale_pending = true  # mark pending decision stale (see scripted note)
 		# Celebration is movement-allowed live gameplay (humans can react), but
 		# bots shouldn't be playing — they'd chase a pickup-locked puck and bunch
-		# at the net. Skip agent input; friction coasts them to a stop.
-		if has_celebration_window():
-			_celebrate(delta)
+		# at the net. Skip agent input and let the keys go (_coast).
+		_coast(delta)
 		return false
 	if _game_state_has_fight and _game_state.is_in_fight():
 		# The fight's stoppage: the puck is dead and nobody may touch the fighters,
@@ -227,6 +229,8 @@ func begin_tick(delta: float) -> bool:
 		_stale_pending = true
 		if is_fighting():
 			_fight_tick(delta)
+		else:
+			_coast(delta)
 		return false
 	# Deliberately NO is_input_blocked() gate here: that flag means the LOCAL
 	# human's menu is open, and bots run only on the host — gating on it froze
@@ -238,18 +242,27 @@ func begin_tick(delta: float) -> bool:
 	return true
 
 
-# A bot scorer celebrates like a human with the keys let go: no move, no
-# buttons, the blade resting ahead, through the live tick that ages the window
-# and lays the raised-stick pose over it — which is what carries the pose onto
-# the wire. Aimed off the body, never the blade, or the pose would feed its own
-# raised blade back to the aim.
-func _celebrate(delta: float) -> void:
+# A bot the agent is not driving through a stoppage it may still move in (the
+# goal celebration, a fight it is not in) skates like a human with the keys let
+# go: no move, no buttons, the blade resting ahead, through the live tick, so
+# friction coasts it to rest. Skipping the tick instead held it at full speed.
+# Its board brake still keeps it off the glass (AIBoardBrakeRead), as the agent's
+# would. A scorer's tick also ages his celebration window and lays the
+# raised-stick pose over it, which is what carries the pose onto the wire. Aimed
+# off the body, never the blade, or the pose would feed its own raised blade back
+# to the aim.
+func _coast(delta: float) -> void:
 	var facing: Vector2 = skater.get_facing()
 	_celebration_input.delta = delta
 	_celebration_input.host_timestamp = NetworkManager.estimated_host_time()
 	_celebration_input.mouse_world_pos = Vector3(
 			skater.global_position.x + facing.x * _CELEBRATION_REST_AHEAD_M, 0.0,
 			skater.global_position.z + facing.y * _CELEBRATION_REST_AHEAD_M)
+	_coast_braking = AIBoardBrakeRead.crashes(skater.global_position,
+			Vector2(skater.velocity.x, skater.velocity.z), skater.collision_radius(),
+			AIBoardBrakeRead.RELEASE_MARGIN_M if _coast_braking
+			else AIBoardBrakeRead.ENGAGE_MARGIN_M, stop_decel)
+	_celebration_input.brake = _coast_braking
 	_process_input(_celebration_input, delta)
 	skater.current_shot_state = _sm.get_state() as int
 
@@ -263,18 +276,22 @@ func _fight_tick(delta: float) -> void:
 	v.my_grip = skater.fight_grip
 	v.my_arm_held = false
 	v.his_arm_thrown = false
+	v.reach = SkaterFightHands.arm_reach(skater)
+	v.man_down = skater.is_knocked_down
 	var man: Skater = _fight_partner
 	if man != null and is_instance_valid(man):
-		v.head = FightPunchJudge.head_center(man)
-		v.his_top_fist = man.upper_body_to_global(man.get_top_hand_position())
-		v.his_bottom_fist = man.upper_body_to_global(man.get_blade_position())
+		v.him = man.global_position
+		v.man_down = v.man_down or man.is_knocked_down
+		v.head = SkaterFightHands.head_world(man)
+		v.his_top_fist = man.upper_body_to_global(SkaterFightHands.fist_local(man, true))
+		v.his_bottom_fist = man.upper_body_to_global(SkaterFightHands.fist_local(man, false))
 		v.my_arm_held = FightHoldRules.tied(skater.fight_punch_side, man.fight_grip)
-		var top: bool = man.fight_punch_side == FightHoldRules.Side.TOP
-		v.his_arm_thrown = FightHoldRules.thrown(
-				man.shoulder.position if top else man.bottom_shoulder.position,
-				man.get_top_hand_position() if top else man.get_blade_position(),
-				SkaterFightHands.arm_reach(man))
+		v.his_arm_thrown = SkaterFightHands.arm_thrown(man,
+				man.fight_punch_side == FightHoldRules.Side.TOP)
+		v.his_top_guards = SkaterFightHands.arm_guards(man, true)
+		v.his_bottom_guards = SkaterFightHands.arm_guards(man, false)
 	else:
+		v.him = v.me
 		v.head = v.me + Vector3(v.facing.x, 0.0, v.facing.y)
 	var d: AIFightBrain.Decision = _fight_brain.decide(v, delta)
 	_fight_input.delta = delta
@@ -282,7 +299,8 @@ func _fight_tick(delta: float) -> void:
 	_fight_input.mouse_world_pos = d.aim
 	_fight_input.shoot_held = d.grab
 	_fight_input.slap_pressed = d.swap
-	_fight_input.brake = true
+	_fight_input.move_vector = d.move
+	_fight_input.brake = d.brake
 	_process_input(_fight_input, delta)
 	skater.current_shot_state = _sm.get_state() as int
 
@@ -295,6 +313,7 @@ func prep_for_decide() -> void:
 	if _agent != null:
 		_agent.set_hunt_peer(_game_state.fight_hunt_target_peer(skater)
 				if _game_state_has_hunts and skater != null else -1)
+		_agent.set_taking_draw(skater != null and skater.is_draw_tracking())
 
 
 # WORKER-SAFE decision: run the agent against the frozen snapshot + strategy view

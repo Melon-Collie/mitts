@@ -1,6 +1,6 @@
 extends GutTest
 
-# The player screen's mannequin and the lobby's bench figures wear the rink's
+# The player screen's mannequin and a seated one wear the rink's
 # jersey tail (SkaterHemFlaps), settled once posed. Standing and seated —
 # thighs flat through where the jersey's front hangs — no point of the tail's
 # cloth is inside a thigh or the pants, as the rink's colliders place them off
