@@ -223,7 +223,7 @@ static func _gather_collision_parts(node: Node, found: Array[CollisionShape3D]) 
 			found.append(child)
 		_gather_collision_parts(child, found)
 
-# Glove world position — the pin point for a caught puck (catch-and-hold).
+# Glove world position: the middle of its save box.
 func get_glove_world_position() -> Vector3:
 	return _glove.global_position
 

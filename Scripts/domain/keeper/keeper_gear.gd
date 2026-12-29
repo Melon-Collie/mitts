@@ -116,6 +116,11 @@ const _FOREARM_HALF := Vector3(ELBOW_PAD_RADIUS_M,
 const _GLOVE_CENTER := Vector3(0.0, -0.06, -0.03)
 const _GLOVE_HALF := Vector3(KeeperAnatomy.GLOVE_WIDTH_M * 0.5, KeeperAnatomy.GLOVE_HEIGHT_M * 0.5,
 		KeeperAnatomy.GLOVE_DEPTH_M * 0.5)
+# The palm's face in the glove's box, toward −Z, and where the middle of a puck
+# lying in the pocket is: its rim against the palm, on the box's middle line,
+# where a save puts the glove on the flight (KeeperSave).
+const GLOVE_PALM_Z: float = -KeeperAnatomy.GLOVE_DEPTH_M * 0.31
+const GLOVE_POCKET := Vector3(0.0, 0.0, GLOVE_PALM_Z - GameRules.PUCK_COLLISION_RADIUS)
 # The blocker: the board standing on the back of the hand, toward its face,
 # and the gloved fist behind it on the stick.
 const _BLOCKER_FRONT_M: float = -KeeperAnatomy.BLOCKER_FACE_OFF_GRIP_M - KeeperAnatomy.BLOCKER_DEPTH_M * 0.5

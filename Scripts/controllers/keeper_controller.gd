@@ -53,6 +53,10 @@ const COVER_GRACE_S: float = 0.1
 # How long he holds a caught or covered puck before he plays it out, where no
 # whistle has come for it (GameRules.whistles_a_cover).
 const CATCH_HOLD_S: float = 1.0
+# How fast a caught puck goes the last of the way into the pocket from where it
+# met the glove: a tick or two for one met square, and from the glove's corner
+# there before it has shut (Keeper.SHUT_S).
+const INTO_POCKET_M_S: float = 3.5
 # How near a poke's blade must come to the puck to knock it, on top of the
 # puck's own radius: the carrier's blade the puck lies against stands between
 # them.
@@ -114,7 +118,8 @@ var _felt: bool = false
 # Where a puck caught on his chest is held, in the chest protector's frame;
 # INF none (a glove catch is held in the glove).
 var _chest_held := Vector3.INF
-# Where a puck smothered under his pads is held, in the rink; INF none.
+# Where a puck smothered on the ice, under his glove or his pads, is held, in
+# the rink; INF none.
 var _smothered_at := Vector3.INF
 # Whether a poke check is under way, or a clear, and where the stick's blade
 # was a tick ago in the rink (INF, nowhere yet).
@@ -578,8 +583,7 @@ func _smother(in_net: Vector3) -> void:
 	var mine: Vector3 = Basis(Vector3.UP, motor.yaw).inverse() * (in_net - Vector3(motor.x, 0.0, motor.z))
 	if KeeperCover.under_pads(_keeper.skeleton, mine):
 		_covering = false
-		_smothered_at = puck.global_position
-		_secure()
+		_secure_where_it_lies()
 
 
 # His velocity from where the node was a tick ago, and his acceleration in his
@@ -807,7 +811,7 @@ func _cover_the_puck(delta: float, in_net: Vector3) -> void:
 	save.cover(cover.target, cover.lean, cover.toward, cover.fingers)
 	if save.hand_there() and _glove_on_puck():
 		_covering = false
-		_secure()
+		_secure_where_it_lies()
 
 
 # A puck at his feet out of his glove's reach: one ahead of him stepped up to,
@@ -978,6 +982,7 @@ func apply_replay_state(state: GoalieNetworkState, _delta: float) -> void:
 # his gear's save boxes on that body, so the puck meets what the host's met.
 func _follow(s: GoalieNetworkState) -> void:
 	_sm.current = s.state_enum as GoalieStateMachine.State
+	_keeper.holds_in_glove = GoalieStateMachine.holds_in_glove(_sm.current)
 	goalie.set_goalie_position(s.position_x, s.position_z)
 	goalie.set_goalie_rotation_y(s.rotation_y)
 	_seat(s.pose)
@@ -987,6 +992,7 @@ func _follow(s: GoalieNetworkState) -> void:
 # wire's, his lateral x and his challenge radius.
 func _report_state() -> void:
 	_sm.current = _stance()
+	_keeper.holds_in_glove = GoalieStateMachine.holds_in_glove(_sm.current)
 	_current_x = goalie.global_position.x
 	_current_depth = Vector2(goalie.global_position.x - _goal_center_x,
 			goalie.global_position.z - _goal_line_z).length()
@@ -1072,9 +1078,12 @@ func apply_wire_state(blob: PackedByteArray) -> bool:
 	return whole
 
 
-# His rest as the wire's stances, for the bots' read of him: down in a low
-# save that rests him there as in the butterfly.
+# His rest as the wire's stances, for the bots' read of him and for whether his
+# trapper is drawn shut: down in a low save that rests him there as in the
+# butterfly.
 func _stance() -> GoalieStateMachine.State:
+	if _in_glove():
+		return GoalieStateMachine.State.CATCHING_DOWN if is_butterfly() else GoalieStateMachine.State.CATCHING
 	if motor.rest == KeeperRoute.Rest.FEET and motor.down_in_a_save():
 		return GoalieStateMachine.State.BUTTERFLY
 	match motor.rest:
@@ -1166,18 +1175,28 @@ func _on_puck_caught(contacted: Goalie) -> void:
 		save.trap(over)
 
 
-# Where the puck he holds is: in his glove, on his chest where it was caught,
-# or under his pads where he smothered it.
+# Whether he holds a puck he caught in his glove.
+func _in_glove() -> bool:
+	return _holding >= 0.0 and _chest_held == Vector3.INF and _smothered_at == Vector3.INF
+
+
+# Where the puck he holds belongs: in his glove's pocket, on his chest where it
+# was caught, or on the ice where he smothered it.
 func _held_at() -> Vector3:
 	if _smothered_at != Vector3.INF:
 		return _smothered_at
 	if _chest_held == Vector3.INF:
-		return goalie.get_glove_world_position()
+		return goalie.global_transform * (KeeperGear.box(_keeper.skeleton, KeeperGear.Part.GLOVE) * KeeperGear.GLOVE_POCKET)
 	return goalie.global_transform * (KeeperGear.box(_keeper.skeleton, KeeperGear.Part.CHEST) * _chest_held)
 
 
-# Under the glove, dead, and covered for the whistle, him frozen where he holds
-# it.
+# A puck on the ice under his glove or his pads, held there.
+func _secure_where_it_lies() -> void:
+	_smothered_at = puck.global_position
+	_secure()
+
+
+# Held, dead, and covered for the whistle, him frozen where he holds it.
 func _secure() -> void:
 	_holding = 0.0
 	motor.freeze()
@@ -1190,7 +1209,8 @@ func _secure() -> void:
 # Held in the glove or to his chest; with no whistle for it, set down and swept
 # out from his glove side, away from his net (KeeperCover.play_out_way).
 func _hold_catch(delta: float) -> void:
-	puck.set_puck_position(_held_at())
+	var at_rest: Vector3 = _held_at()
+	puck.set_puck_position(puck.global_position.move_toward(at_rest, INTO_POCKET_M_S * delta) if _in_glove() else at_rest)
 	_holding += delta
 	if _holding < CATCH_HOLD_S:
 		return
