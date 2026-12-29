@@ -29,6 +29,10 @@ var playoff_stats := SeasonStatBook.new()
 # A season runs to hundreds of games, so scores are packed: every one of them is
 # in each save and in each copy sent to a client.
 var _results := PackedByteArray()
+# The session game id of each game the player played, which names its replay on
+# whichever machine recorded it. By regular-season game, the playoffs' numbered
+# on from those. A season stored before these were kept has none for its games.
+var _game_ids: Dictionary[int, String] = {}
 
 
 # Empties the results of a season whose clubs and length are set.
@@ -71,6 +75,28 @@ func set_result(game: int, home: int, away: int, overtime: bool) -> void:
 	_results[game * _BYTES_A_GAME + 2] = 1 if overtime else 0
 
 
+# Empty for a game nobody played, or one from before ids were kept.
+func game_id(game: int) -> String:
+	return _game_ids.get(game, "")
+
+
+func game_ids() -> Array[String]:
+	return _game_ids.values()
+
+
+func playoff_game_id(cup_game: int) -> String:
+	return game_id(game_count() + cup_game)
+
+
+func set_game_id(game: int, id: String) -> void:
+	if not id.is_empty():
+		_game_ids[game] = id
+
+
+func set_playoff_game_id(cup_game: int, id: String) -> void:
+	set_game_id(game_count() + cup_game, id)
+
+
 func to_dict() -> Dictionary:
 	return {
 		"season_version": VERSION,
@@ -81,6 +107,7 @@ func to_dict() -> Dictionary:
 		"cup": cup.to_dict(),
 		"stats": stats.to_array(),
 		"playoff_stats": playoff_stats.to_array(),
+		"game_ids": _game_ids.duplicate(),
 	}
 
 
@@ -124,6 +151,12 @@ static func from_variant(value: Variant) -> SeasonState:
 	state.playoff_stats = SeasonStatBook.from_variant(raw.get("playoff_stats", []))
 	if state.cup == null or state.stats == null or state.playoff_stats == null:
 		return null
+	var raw_ids: Variant = raw.get("game_ids")
+	if raw_ids is Dictionary:
+		for game: Variant in (raw_ids as Dictionary):
+			var id: Variant = raw_ids[game]
+			if _is_number(game) and id is String:
+				state.set_game_id(int(game), id)
 	return state
 
 

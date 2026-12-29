@@ -4,10 +4,13 @@ extends PanelContainer
 # One game of a season on one line: the player's own, against whom and how it
 # went, or somebody else's, both clubs and the score.
 
+signal watch_pressed
+
 const _HEIGHT_PX: float = 44.0
 const _CREST_PX: float = 30.0
 const _NUMBER_PX: float = 34.0
 const _ABBR_PX: float = 58.0
+const _WATCH_PX: float = 36.0
 
 var _row: HBoxContainer = null
 
@@ -81,6 +84,28 @@ static func other(game: SeasonGame) -> SeasonGameLine:
 	overtime.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	line._row.add_child(overtime)
 	return line
+
+
+# Room for a way into the game's replay at the end of the line, and the button
+# in it when there is one: null when not. Every line of a list takes the room,
+# so its scores stay in one column.
+func add_watch(has_replay: bool) -> Button:
+	if not has_replay:
+		var gap := Control.new()
+		gap.custom_minimum_size.x = _WATCH_PX
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_row.add_child(gap)
+		return null
+	var watch := Button.new()
+	watch.text = "▶"
+	watch.custom_minimum_size = Vector2(_WATCH_PX, _WATCH_PX)
+	watch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	watch.add_theme_font_size_override(&"font_size", 15)
+	MenuStyle.apply_focus_ring(watch)
+	SoundManager.wire_button(watch)
+	watch.pressed.connect(watch_pressed.emit)
+	_row.add_child(watch)
+	return watch
 
 
 func _add_crest(club: int) -> void:

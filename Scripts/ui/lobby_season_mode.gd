@@ -63,17 +63,27 @@ func boards() -> Dictionary[StringName, Callable]:
 	return {}
 
 
+# The season's home is up already, unless the lobby is reopened from a replay.
 func open_first_board(_background: Control) -> void:
-	pass
+	var watched: String = NetworkManager.pending_watched_replay
+	if watched.is_empty():
+		return
+	NetworkManager.pending_watched_replay = ""
+	_hub.open_on_replay(watched)
 
 
 func frame(rosters: Control) -> Control:
 	_hub = SeasonHub.new(_season, SeasonBox.local_key(), rosters)
+	_hub.watch_pressed.connect(watch_pressed.emit)
 	return _hub
 
 
 func show_ready(ready_count: int, guests: int) -> void:
 	_hub.show_ready(ready_count, guests)
+
+
+func offer_replays(offered: bool) -> void:
+	_hub.offer_replays(offered)
 
 
 func start_text() -> String:

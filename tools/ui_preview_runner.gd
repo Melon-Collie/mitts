@@ -919,7 +919,8 @@ func _open_season_after(games: int) -> void:
 		var score := Vector2i(2, 3) if (next.home == coordinator.active.player_club) == (i % 3 == 1) \
 				else Vector2i(4, 2)
 		coordinator.begin_match()
-		if not coordinator.record_result(score.x, score.y, i % 4 == 1, _season_box(next, score, i)):
+		if not coordinator.record_result(score.x, score.y, i % 4 == 1, _season_box(next, score, i),
+				_stand_in_replay(i)):
 			_fail("the preview season had no game to play")
 			return
 	var tree: SceneTree = get_tree()
@@ -928,6 +929,19 @@ func _open_season_after(games: int) -> void:
 	while _season_hub() == null:
 		await tree.process_frame
 	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+# Enough of a replay file for the schedule to offer it, for all but every fourth
+# game. The game's id.
+func _stand_in_replay(played: int) -> String:
+	var id: String = PlayerPrefs.generate_uuid()
+	if played % 4 != 3:
+		DirAccess.make_dir_recursive_absolute(ReplayFileIndex.REPLAY_DIR)
+		var file: FileAccess = FileAccess.open(ReplayFileIndex.path_of(id), FileAccess.WRITE)
+		file.store_buffer(ReplayFileWriter.MAGIC)
+		file.store_8(ReplayFileWriter.FORMAT_VERSION)
+		file.close()
+	return id
 
 
 # A game's box with the player at center for their club.

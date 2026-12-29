@@ -201,3 +201,28 @@ func test_the_setup_fits_the_screen() -> void:
 			.get_combined_minimum_size()
 	assert_lte(needed.x, 1920.0)
 	assert_lte(needed.y, 1080.0)
+
+
+func test_a_game_is_watched_from_its_line_on_the_schedule() -> void:
+	var id: String = "test-season-replay"
+	var path: String = ReplayFileIndex.path_of(id)
+	DirAccess.make_dir_recursive_absolute(ReplayFileIndex.REPLAY_DIR)
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(ReplayFileWriter.MAGIC)
+	file.store_8(ReplayFileWriter.FORMAT_VERSION)
+	file.close()
+	var season: SeasonState = _season(2, true)
+	season.set_game_id(SeasonRules.last_player_game(season), id)
+	season.set_game_id(SeasonRules.game_of(season, _PLAYER_CLUB, 0), "test-season-purged")
+	var hub: SeasonHub = _hub(season)
+	DirAccess.remove_absolute(path)
+	watch_signals(hub)
+	var buttons: Dictionary = (hub.get("_schedule") as SeasonSchedulePage).get("_watch_buttons")
+	assert_eq(buttons.keys(), [path], "only the game whose replay is there")
+	var watch: Button = buttons[path]
+	watch.pressed.emit()
+	assert_signal_emitted_with_parameters(hub, "watch_pressed", [path])
+	hub.offer_replays(false)
+	assert_true(watch.disabled)
+	hub.open_on_replay(path)
+	assert_eq(hub.get("_page"), SeasonHub.Page.SCHEDULE)

@@ -13,6 +13,7 @@ static func player_games(season: SeasonState) -> Array[SeasonGame]:
 	for game: int in TournamentState.GAME_COUNT:
 		var playoff: SeasonGame = SeasonGame.playoff(season.cup, game)
 		if playoff.has_club(club):
+			playoff.game_id = season.playoff_game_id(game)
 			games.append(playoff)
 	return games
 

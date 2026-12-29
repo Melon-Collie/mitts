@@ -18,10 +18,10 @@ const _MAX_FRAME_BYTES: int = 64 * 1024         # 64 KB
 # its footer is written, and the filename IS the game_id, so a completed file
 # can never change under the key. Static (survives scene changes, like
 # HockeyRink._build_cache) because the career screen is rebuilt with the HUD.
-# Bounded by the replay purge (20 files on disk) plus stale mtime keys; the cap
+# Bounded by the replay purge (20 files on disk, and a season's 47) plus stale mtime keys; the cap
 # is a backstop, and clearing wholesale is fine — the cost of a miss is one walk.
 static var _meta_cache: Dictionary = {}
-const _META_CACHE_MAX: int = 64
+const _META_CACHE_MAX: int = 128
 # One physics tick: a frame and an event of the same tick can be stamped this
 # far out of order.
 const _DISORDER_TOLERANCE_S: float = 1.0 / float(Constants.PHYSICS_TICK)
@@ -135,6 +135,17 @@ static func read(path: String) -> Dictionary:
 		"truncated": truncated,
 		"error": "",
 	}
+
+
+# Whether this build can open the file, from its first bytes alone.
+static func is_readable(path: String) -> bool:
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var readable: bool = file.get_buffer(ReplayFileWriter.MAGIC.size()) == ReplayFileWriter.MAGIC \
+			and file.get_8() == ReplayFileWriter.FORMAT_VERSION
+	file.close()
+	return readable
 
 
 static func read_meta(path: String) -> Dictionary:

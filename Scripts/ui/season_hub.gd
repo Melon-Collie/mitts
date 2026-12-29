@@ -4,6 +4,8 @@ extends VBoxContainer
 ## lobby's own rosters as the last of them. Everybody in the lobby has their own;
 ## a guest's is drawn from the host's copy of the season.
 
+signal watch_pressed(path: String)
+
 enum Page { HOME, STANDINGS, STATS, SCHEDULE, BRACKET, LINEUP }
 
 const _SURFACE := Color(0.024, 0.039, 0.071, 0.97)
@@ -24,6 +26,7 @@ var _controls: Dictionary[Page, Control] = {}
 var _tabs: MenuTabs = null
 var _surface: ColorRect = null
 var _bracket: BracketPanel = null
+var _schedule: SeasonSchedulePage = null
 var _page: Page = Page.HOME
 
 
@@ -52,7 +55,9 @@ func _init(season: SeasonState, own_key: String, lineup: Control) -> void:
 	_add_page(holder, Page.HOME, SeasonHomePage.new(season, own_key))
 	_add_page(holder, Page.STANDINGS, StandingsPanel.new(season))
 	_add_page(holder, Page.STATS, SeasonStatsPage.new(season, own_key))
-	_add_page(holder, Page.SCHEDULE, SeasonSchedulePage.new(season))
+	_schedule = SeasonSchedulePage.new(season)
+	_schedule.watch_pressed.connect(watch_pressed.emit)
+	_add_page(holder, Page.SCHEDULE, _schedule)
 	if _pages.has(Page.BRACKET):
 		_bracket = BracketPanel.new()
 		_bracket.show_state(season.cup)
@@ -73,6 +78,16 @@ func open(page: Page) -> void:
 	_tabs.select(_pages.find(page))
 	if page == Page.BRACKET and is_inside_tree():
 		_bracket.play_in()
+
+
+func offer_replays(offered: bool) -> void:
+	_schedule.offer_replays(offered)
+
+
+# Back from a replay: the schedule, at the game it was of.
+func open_on_replay(path: String) -> void:
+	open(Page.SCHEDULE)
+	_schedule.focus_replay(path)
 
 
 # How many of the guests are ready, on the tab that says who they are. Nothing

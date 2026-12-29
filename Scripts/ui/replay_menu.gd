@@ -17,15 +17,18 @@ var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
 var _offers_gifs: bool = false
 var _offers_highlights: bool = false
+var _back_key: StringName = &""
 var _highlights: SideMenuRow = null
 
 
 # `offers_gifs`: there are plays here to save as GIFs. `offers_highlights`: there
-# are highlights to play.
-func _init(offers_gifs: bool = false, offers_highlights: bool = false) -> void:
+# are highlights to play. `back_key` names where the replay was opened from.
+func _init(offers_gifs: bool = false, offers_highlights: bool = false,
+		back_key: StringName = &"REPLAY_BACK_TO_REPLAYS") -> void:
 	super()
 	_offers_gifs = offers_gifs
 	_offers_highlights = offers_highlights
+	_back_key = back_key
 
 
 func _ready() -> void:
@@ -43,7 +46,7 @@ func _ready() -> void:
 	if _offers_gifs:
 		_add_row(tr(&"GAME_OVER_SAVE_GIF"), SideMenuRow.Rank.MAIN,
 				_leave_for.bind(save_gif_pressed))
-	_add_row(tr(&"REPLAY_BACK_TO_REPLAYS"), SideMenuRow.Rank.MAIN, replays_pressed.emit)
+	_add_row(tr(_back_key), SideMenuRow.Rank.MAIN, replays_pressed.emit)
 	_add_spacer()
 	_options_panel = _add_options()
 	_add_row(tr(&"MENU_OPTIONS"), SideMenuRow.Rank.SMALL, func() -> void: _options_panel.open())
