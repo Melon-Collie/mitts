@@ -1,14 +1,15 @@
 class_name LobbySeasonMode
 extends LobbyTournamentMode
 ## LobbyTournamentMode for a season: its schedule picks the two clubs until the
-## playoffs, and from then on the bracket does as in any tournament.
+## playoffs, and from then on the bracket does as in any tournament. It opens on
+## the season's home, and the lobby proper is where its lineup and guests are.
 
 var _season: SeasonState = null
 # The regular-season game this lobby is for. A season that ended short of the
 # playoffs keeps showing its last one.
 var _season_game: int = SeasonRules.NO_GAME
 var _in_playoffs: bool = false
-var _standings: StandingsOverlay = null
+var _hub: SeasonHub = null
 
 
 static func for_season(season: SeasonState) -> LobbySeasonMode:
@@ -25,8 +26,10 @@ static func for_season(season: SeasonState) -> LobbySeasonMode:
 
 func _ready() -> void:
 	super()
-	_standings = StandingsOverlay.new()
-	add_child(_standings)
+	_hub = SeasonHub.new()
+	_hub.main_pressed.connect(main_pressed.emit)
+	_hub.leave_pressed.connect(func() -> void: leave_pressed.emit(_hub.focus_root()))
+	add_child(_hub)
 
 
 func is_over() -> bool:
@@ -64,22 +67,37 @@ func options_note() -> String:
 	return tr(&"TEAM_OPTIONS_LAST_SEASON")
 
 
+# None beside the title: the lobby's way back is the way to the home.
 func boards() -> Dictionary[StringName, Callable]:
-	var made: Dictionary[StringName, Callable] = {&"SEASON_STANDINGS": open_standings}
-	if not _state.clubs_by_seed.is_empty():
-		made[&"TOURNAMENT_BRACKET"] = open_bracket
-	return made
+	return {}
 
 
 func open_first_board(background: Control) -> void:
-	if _in_playoffs:
-		open_bracket(background)
-	else:
-		open_standings(background)
+	open_home(background)
 
 
-func open_standings(background: Control) -> void:
-	_standings.open(_season, background)
+func open_home(background: Control) -> void:
+	_hub.open(_season, background)
+
+
+func go_back(background: Control) -> bool:
+	open_home(background)
+	return true
+
+
+func back_text() -> String:
+	return tr(&"SEASON_HOME")
+
+
+func show_main(text: String, pressable: bool, shown: bool) -> void:
+	var note: String = ""
+	if not NetworkManager.is_host:
+		note = tr(&"SEASON_HOST_STARTS")
+	elif not is_over():
+		text = tr(&"SEASON_PLAY")
+		if not pressable:
+			note = tr(&"SEASON_WAITING")
+	_hub.show_main(text, pressable, shown, note)
 
 
 func _lobby_data_key() -> String:

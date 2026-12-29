@@ -229,9 +229,15 @@ match, and a section there; the lobby's own screen gets nothing.
 **The bracket is laid out by hand.** `BracketPanel` places every `BracketLine` from
 its column and middle tables and draws the ways between them itself, the two halves
 meeting at the `CupEmblem`; `BracketOverlay` is the full screen around it, over the
-tournament lobby. A season's table is `StandingsPanel` in `StandingsOverlay`; both
-screens are a `ClubScreenOverlay`, and the lobby opens whichever its mode's `boards()`
-lists first.
+tournament lobby.
+
+**A season's lobby opens on its home.** `SeasonHub` is a full screen over the lobby
+with a tab each for `SeasonHomePage`, `StandingsPanel`, `SeasonStatsPage` and, once
+it is drawn, the `BracketPanel`. Its main button is the lobby's own, mirrored:
+`LobbyManager._update_main_btn` tells the mode what it says and whether it can be
+pressed (`show_main`), and the press comes back as `main_pressed`. Back in the lobby
+goes to the home (`go_back`) and back there leaves. Everybody has their own hub over
+their copy of the season, so a guest reads what they like while the host does.
 
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and

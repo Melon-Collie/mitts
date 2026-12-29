@@ -358,6 +358,31 @@ func test_a_season_is_played_through_its_playoffs_to_the_cup() -> void:
 	assert_false(coordinator.resume_season(), "it is over")
 
 
+func test_a_games_box_score_goes_to_the_stage_it_was_played_in() -> void:
+	var coordinator: TournamentCoordinator = _season_started()
+	for _i: int in _LENGTH:
+		_play_season_game(coordinator, true)
+	assert_true(coordinator.begin_match())
+	var scorer := SeasonStatLine.new(SeasonStatLine.Kind.SKATER, _PLAYER_CLUB)
+	scorer.person = SeasonStatLine.HOST
+	scorer.add(SeasonStatLine.Stat.GOALS, 4)
+	var box: Array[SeasonStatLine] = [scorer]
+	var home: bool = TournamentRules.home_club(coordinator.active,
+			TournamentRules.player_game(coordinator.active)) == _PLAYER_CLUB
+	assert_true(coordinator.record_result(4 if home else 0, 0 if home else 4, false, box))
+	assert_eq(_goals_of_the_host(coordinator.season.playoff_stats), 4)
+	assert_eq(_goals_of_the_host(coordinator.saved_season().playoff_stats), 4)
+	assert_eq(_goals_of_the_host(coordinator.season.stats), 0)
+
+
+func _goals_of_the_host(stats: SeasonStats) -> int:
+	var goals: int = 0
+	for line: SeasonStatLine in stats.of_kind(SeasonStatLine.Kind.SKATER):
+		if line.person == SeasonStatLine.HOST:
+			goals += line.count(SeasonStatLine.Stat.GOALS)
+	return goals
+
+
 func test_a_season_that_misses_the_playoffs_has_no_game_left() -> void:
 	var coordinator: TournamentCoordinator = _season_started()
 	for _i: int in _LENGTH:

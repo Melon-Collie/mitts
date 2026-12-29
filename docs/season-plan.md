@@ -28,6 +28,12 @@ and every opponent is a team of bots with its own roster and systems.
 | Missing the playoffs | **Ends the season.** The bracket is played out so the season has a champion. |
 | Saves | **Its own**, beside the tournament's, so both can be under way. |
 | An abandoned game | **Unplayed, not lost**, as in a tournament. |
+| The home | **A full screen over the lobby**: next game, latest results, the top of the table and the leaders, with tabs for the standings, the stats and the playoffs. Its button starts the next game; the lobby behind it is for lineups and friends. |
+| Friends in it | **Each has their own**, over the host's season, with Ready where the host has Play. |
+| Statistics | **Skaters, goalies and clubs**, the regular season and the playoffs apart. |
+| Whose they are | **A person's by Steam id, a bot's by club and name.** Someone who leaves before the horn gets no line for that game. |
+| Simulated games | **A box score to the score already drawn.** Each club's own bots play it, at the rates bots manage against each other in matches. Each has a form for the season, which decides his share and not his club's strength. |
+| Seasons saved without statistics | **The other clubs' games are filled in**; the player's own earlier ones are not. |
 | The Cup Winner puck | **Either cup earns it.** |
 
 ## How it is put together
@@ -37,16 +43,18 @@ and every opponent is a team of bots with its own roster and systems.
   tactics from the first day. Its field is empty until the last regular-season
   result seeds it.
 - `SeasonRules` derives everything else (the schedule by the circle method, the
-  records, the table, whose game is next), so the save holds only scores.
+  records, the table, whose game is next), so the save holds only scores and
+  statistics.
+- `SeasonStats` holds the statistics, a `SeasonStatLine` for each skater, goalie and
+  club, and which games are in them, so none is counted twice. `SeasonStatRules`
+  makes the simulated box scores and `SeasonBoxScore` reads a match's.
 - `TournamentCoordinator` runs both: `active` is the cup in either mode, and
   `season` is null in a plain tournament.
 - `LobbySeasonMode` extends `LobbyTournamentMode`, and hands back to it once the
-  playoffs begin.
+  playoffs begin. `SeasonHub` is the home.
 
 ## Not in the first version
 
-- **Player stats and leaders over a season.** Each game posts its usual row to
-  the career screen; nothing totals a season's.
 - **Clubs of different strength**, for the reasons in `docs/tournament-plan.md`.
 - **Playoff series**, and a playoff field of another size.
 - **Skipping or simulating one of the player's own games.**

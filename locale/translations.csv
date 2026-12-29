@@ -907,6 +907,41 @@ SEASON_VISITED,at %s,en casa de %s
 SEASON_WON_SCORE,W %d-%d,G %d-%d
 SEASON_LOST_SCORE,L %d-%d,P %d-%d
 SEASON_SCORE_OT,%s OT,%s PR
+SEASON_HOME,Season Home,Inicio de temporada
+SEASON_STATS,Stats,Estadísticas
+SEASON_PLAYOFFS,Playoffs,Playoffs
+SEASON_REGULAR,Regular season,Fase regular
+SEASON_LINEUP,Lineup & Friends,Alineación y amigos
+SEASON_PLAY,Play Next Game,Jugar partido
+SEASON_WAITING,Waiting for everyone to be ready.,Esperando a que todos estén listos.
+SEASON_HOST_STARTS,The host starts the game.,El anfitrión empieza el partido.
+SEASON_LEADERS,League leaders,Líderes de la liga
+SEASON_PLAYOFF_LEADERS,Playoff leaders,Líderes de los playoffs
+SEASON_AROUND,Around the league,Otros resultados
+SEASON_NO_STATS,Stats start with the first game.,Las estadísticas empiezan con el primer partido.
+SEASON_SAVE_SHARE,Save percentage,Porcentaje de paradas
+SEASON_SKATERS,Skaters,Patinadores
+SEASON_GOALIES,Goalies,Porteros
+SEASON_TEAMS,Teams,Equipos
+SEASON_WHOLE_LEAGUE,League,Liga
+SEASON_OWN_CLUB,My team,Mi equipo
+SEASON_COL_FOR,GF,GF
+SEASON_COL_AGAINST,GA,GC
+SEASON_COL_RECORD,W-L-OT,G-P-PR
+SEASON_COL_SHOOTING,S%,T%
+SEASON_COL_TAKEAWAYS,TKA,ROB
+SEASON_COL_PENALTY_TIME,PIM,PEN
+SEASON_COL_PP_GOALS,PPG,GSN
+SEASON_COL_SHOTS_AGAINST,SA,TC
+SEASON_COL_SAVE_SHARE,SV%,PAR%
+SEASON_COL_AGAINST_A_GAME,GA/G,GC/P
+SEASON_COL_SHUTOUTS,SO,PC
+SEASON_COL_FOR_A_GAME,GF/G,GF/P
+SEASON_COL_SHOTS_A_GAME,S/G,T/P
+SEASON_COL_SHOTS_AGAINST_A_GAME,SA/G,TC/P
+SEASON_COL_HITS_A_GAME,HIT/G,CAR/P
+SEASON_COL_POWER_PLAY,PP%,SN%
+SEASON_COL_PENALTY_KILL,PK%,IN%
 SEASON_SETUP_START,Start Season,Empezar temporada
 SEASON_SETUP_LENGTH,GAMES IN THE SEASON,PARTIDOS DE LA TEMPORADA
 SEASON_LENGTH_6_NOTE,"Six games, each against a different club.","Seis partidos, cada uno contra un club distinto."

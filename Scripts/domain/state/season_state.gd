@@ -2,7 +2,8 @@ class_name SeasonState
 extends RefCounted
 ## One season's stored facts: the league, how many games each club plays, and
 ## the score of every one played. The table and who is through are read off the
-## results by SeasonRules and never stored. `to_dict` is both the save format and
+## results by SeasonRules and never stored; the players' statistics are, since a game
+## somebody played cannot be worked out again. `to_dict` is both the save format and
 ## the wire format.
 
 const VERSION: int = 1
@@ -21,16 +22,22 @@ var length: int = 0
 # The playoffs. It holds the player's club and the match settings from the day
 # the season is created; its field stays empty until the regular season is over.
 var cup := TournamentState.new()
+# The statistics of the schedule's games and of the playoffs'. SeasonStatRules
+# fills in those of the games nobody played.
+var stats := SeasonStats.new()
+var playoff_stats := SeasonStats.new(TournamentState.GAME_COUNT)
 
 # A season runs to hundreds of games, so scores are packed: every one of them is
 # in each save and in each copy sent to a client.
 var _results := PackedByteArray()
 
 
-# Empties the results of a season whose clubs and length are set.
+# Empties the results and statistics of a season whose clubs and length are set.
 func clear_results() -> void:
 	_results.resize(game_count() * _BYTES_A_GAME)
 	_results.fill(_UNPLAYED_BYTE)
+	stats = SeasonStats.new(game_count())
+	playoff_stats = SeasonStats.new(TournamentState.GAME_COUNT)
 
 
 func games_a_round() -> int:
@@ -75,6 +82,8 @@ func to_dict() -> Dictionary:
 		"length": length,
 		"results": _results.duplicate(),
 		"cup": cup.to_dict(),
+		"stats": stats.to_dict(),
+		"playoff_stats": playoff_stats.to_dict(),
 	}
 
 
@@ -108,6 +117,9 @@ static func from_variant(value: Variant) -> SeasonState:
 	state._results = (raw_results as PackedByteArray).duplicate()
 	state.rng_seed = int(raw.get("rng_seed", 0))
 	state.cup = TournamentState.from_variant(raw.get("cup"))
+	state.stats = SeasonStats.from_variant(raw.get("stats"), state.game_count(), state.clubs)
+	state.playoff_stats = SeasonStats.from_variant(raw.get("playoff_stats"),
+			TournamentState.GAME_COUNT, state.clubs)
 	return state if state.cup != null else null
 
 

@@ -5,27 +5,31 @@ extends Control
 # player's club is on its own colors; a club out of the playoff places is dim.
 
 const HEIGHT_PX: float = 52.0
-# The numbers' columns, in the order NUMBER_KEYS names them.
-const NUMBER_KEYS: Array[StringName] = [
+# The numbers a line can show, by the key of their heading: the full table's, and
+# those of one with little room.
+const FULL: Array[StringName] = [
 	&"SEASON_COL_GAMES", &"SEASON_COL_WINS", &"SEASON_COL_LOSSES", &"SEASON_COL_OT_LOSSES",
-	&"SEASON_COL_DIFFERENCE", &"SEASON_COL_POINTS",
+	&"SEASON_COL_FOR", &"SEASON_COL_AGAINST", &"SEASON_COL_DIFFERENCE", &"SEASON_COL_POINTS",
 ]
+const SHORT: Array[StringName] = [&"SEASON_COL_RECORD", &"SEASON_COL_POINTS"]
 
 const _LEFT_PX: float = 18.0
 const _RIGHT_PX: float = 14.0
 const _PLACE_PX: float = 34.0
 const _CREST_PX: float = 38.0
-const _NUMBER_PX: float = 78.0
+const _NUMBER_PX: float = 92.0
+const _SHORT_NUMBER_PX: float = 52.0
+const _RECORD_PX: float = 86.0
 const _OUT_STRENGTH: float = 0.55
 
 var _fill: ColorRect = null
 var _crest: ClubCrest = null
 var _place: Label = null
 var _name: Label = null
-var _numbers: Array[Label] = []
+var _numbers: Dictionary[StringName, Label] = {}
 
 
-func _init() -> void:
+func _init(columns: Array[StringName] = FULL) -> void:
 	custom_minimum_size.y = HEIGHT_PX
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fill = ColorRect.new()
@@ -44,9 +48,9 @@ func _init() -> void:
 	_name.uppercase = true
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_name)
-	for _key: StringName in NUMBER_KEYS:
-		var number: Label = _number(26, Color.WHITE, MenuStyle.DISPLAY_FONT)
-		_numbers.append(number)
+	for key: StringName in columns:
+		var number: Label = _number(26, Color.WHITE, MenuStyle.DISPLAY_FONT, _width(key, columns))
+		_numbers[key] = number
 		row.add_child(number)
 
 
@@ -57,23 +61,40 @@ func show_record(line: SeasonRecord, place: int, is_player: bool) -> void:
 	var ink: Color = MenuStyle.TEXT_BODY if through else MenuStyle.TEXT_DIM
 	if is_player:
 		ink = colors["text"]
-	for label: Label in [_place, _name] + _numbers:
+	for label: Label in [_place, _name] + _numbers.values():
 		label.add_theme_color_override(&"font_color", ink)
 	_crest.set_club(line.club)
 	_crest.ground = _fill.color
 	_crest.strength = 1.0 if through or is_player else _OUT_STRENGTH
 	_place.text = str(place + 1)
 	_name.text = TournamentCopy.club_name(line.club)
-	var difference: int = line.goal_difference()
-	var shown: Array[String] = [str(line.games()), str(line.wins), str(line.losses),
-			str(line.overtime_losses), "%+d" % difference if difference != 0 else "0",
-			str(line.points())]
-	for i: int in _numbers.size():
-		_numbers[i].text = shown[i]
+	for key: StringName in _numbers:
+		_numbers[key].text = _text(line, key)
+
+
+static func _text(line: SeasonRecord, key: StringName) -> String:
+	match key:
+		&"SEASON_COL_GAMES":
+			return str(line.games())
+		&"SEASON_COL_WINS":
+			return str(line.wins)
+		&"SEASON_COL_LOSSES":
+			return str(line.losses)
+		&"SEASON_COL_OT_LOSSES":
+			return str(line.overtime_losses)
+		&"SEASON_COL_FOR":
+			return str(line.goals_for)
+		&"SEASON_COL_AGAINST":
+			return str(line.goals_against)
+		&"SEASON_COL_DIFFERENCE":
+			return "%+d" % line.goal_difference() if line.goal_difference() != 0 else "0"
+		&"SEASON_COL_RECORD":
+			return SeasonCopy.record_text(line)
+	return str(line.points())
 
 
 # The columns' names, over the numbers they head.
-static func heading() -> Control:
+static func heading(columns: Array[StringName] = FULL) -> Control:
 	var strip := Control.new()
 	strip.custom_minimum_size.y = 30.0
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -83,8 +104,9 @@ static func heading() -> Control:
 	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(space)
-	for key: StringName in NUMBER_KEYS:
-		var label: Label = _number(16, MenuStyle.TEXT_DIM, MenuStyle.name_font_spaced())
+	for key: StringName in columns:
+		var label: Label = _number(16, MenuStyle.TEXT_DIM, MenuStyle.name_font_spaced(),
+				_width(key, columns))
 		label.text = TournamentCopy.t(key)
 		row.add_child(label)
 	return strip
@@ -100,8 +122,14 @@ static func _row() -> HBoxContainer:
 	return row
 
 
-static func _number(font_px: int, color: Color, font: Font) -> Label:
+static func _width(key: StringName, columns: Array[StringName]) -> float:
+	if key == &"SEASON_COL_RECORD":
+		return _RECORD_PX
+	return _SHORT_NUMBER_PX if columns == SHORT else _NUMBER_PX
+
+
+static func _number(font_px: int, color: Color, font: Font, width_px: float) -> Label:
 	var label: Label = LobbyRosterRow.label(font_px, color, font)
-	label.custom_minimum_size.x = _NUMBER_PX
+	label.custom_minimum_size.x = width_px
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label

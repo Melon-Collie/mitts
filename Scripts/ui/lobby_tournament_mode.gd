@@ -5,6 +5,13 @@ extends Node
 ## player's side, and the opponent is always a full team of bots. LobbyManager
 ## asks; this never touches the lobby's own state.
 
+# From a board that has the lobby's own way on and way out: its main button, and
+# leaving, over the control given.
+@warning_ignore("unused_signal")
+signal main_pressed
+@warning_ignore("unused_signal")
+signal leave_pressed(background: Control)
+
 var _state: TournamentState = null
 # The game this lobby is for: the player's next, or their last once it is over.
 var _game: int = TournamentRules.NO_GAME
@@ -97,10 +104,25 @@ func boards() -> Dictionary[StringName, Callable]:
 	return {&"TOURNAMENT_BRACKET": open_bracket}
 
 
-# The one the lobby opens on: the draw the first time, the round just played
-# after that.
+# What the lobby opens on: the draw the first time, the round just played after
+# that.
 func open_first_board(background: Control) -> void:
 	open_bracket(background)
+
+
+# Whether the lobby's way back leads to a board, which this then opens over
+# `background`, rather than out.
+func go_back(_background: Control) -> bool:
+	return false
+
+
+func back_text() -> String:
+	return tr(&"LOBBY_BACK")
+
+
+# The lobby's main button as it stands, for a board that has one too.
+func show_main(_text: String, _pressable: bool, _shown: bool) -> void:
+	pass
 
 
 func open_bracket(background: Control) -> void:

@@ -17,6 +17,7 @@ const _BG_ALPHA: float = 0.9
 # Null for a guest, who cannot change it.
 var visibility_picker: LobbyVisibilityPicker = null
 
+var _back_btn: Button = null
 var _summary: Label = null
 var _watching: Label = null
 var _spectate_btn: Button = null
@@ -40,9 +41,9 @@ func _init(is_host: bool, fills_bots: bool) -> void:
 	add_child(row)
 
 	var left := _side(row, BoxContainer.ALIGNMENT_BEGIN)
-	var back := _button(tr(&"LOBBY_BACK"))
-	back.pressed.connect(back_pressed.emit)
-	left.add_child(back)
+	_back_btn = _button(tr(&"LOBBY_BACK"))
+	_back_btn.pressed.connect(back_pressed.emit)
+	left.add_child(_back_btn)
 	if is_host:
 		visibility_picker = LobbyVisibilityPicker.new()
 		left.add_child(visibility_picker)
@@ -75,6 +76,10 @@ func _init(is_host: bool, fills_bots: bool) -> void:
 
 func main_button() -> Button:
 	return _main_btn
+
+
+func show_back(text: String) -> void:
+	_back_btn.text = text
 
 
 func show_main(text: String, pressable: bool, shown: bool = true) -> void:

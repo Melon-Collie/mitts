@@ -62,6 +62,9 @@ var _color_votes: Dictionary = {}  # peer_id → color_slot (int)
 func _ready() -> void:
 	_tournament = LobbyTournamentMode.for_session()
 	if _tournament != null:
+		_tournament.main_pressed.connect(
+				_on_start_pressed if NetworkManager.is_host else _on_ready_pressed)
+		_tournament.leave_pressed.connect(_ask_to_leave)
 		add_child(_tournament)
 	_home_color_slot = NetworkManager.pending_home_color_slot
 	_away_color_slot = NetworkManager.pending_away_color_slot
@@ -271,6 +274,8 @@ func _build_ui() -> void:
 
 	_bar = LobbyBar.new(NetworkManager.is_host, NetworkManager.is_host and _tournament == null)
 	_bar.back_pressed.connect(_on_back_pressed)
+	if _tournament != null:
+		_bar.show_back(_tournament.back_text())
 	_bar.settings_pressed.connect(func() -> void: _settings_popup.open(_board))
 	_bar.spectate_pressed.connect(_on_spectate_pressed)
 	_bar.fill_pressed.connect(_fill_open_slots_with_bots)
@@ -652,12 +657,19 @@ func _broadcast_confirm(peer_id: int, team_id: int, slot: int) -> void:
 func _update_main_btn() -> void:
 	if _bar == null:
 		return
+	var text: String = tr(&"LOBBY_START")
+	var pressable: bool = true
+	var shown: bool = true
 	if not NetworkManager.is_host:
-		_bar.show_main(tr(&"LOBBY_UNREADY") if _local_is_ready else tr(&"LOBBY_READY"), true,
-				not _is_watching(NetworkManager.local_peer_id()))
-		return
-	var over: bool = _tournament != null and _tournament.is_over()
-	_bar.show_main(tr(&"TOURNAMENT_FINISH") if over else tr(&"LOBBY_START"), _all_ready())
+		text = tr(&"LOBBY_UNREADY") if _local_is_ready else tr(&"LOBBY_READY")
+		shown = not _is_watching(NetworkManager.local_peer_id())
+	else:
+		pressable = _all_ready()
+		if _tournament != null and _tournament.is_over():
+			text = tr(&"TOURNAMENT_FINISH")
+	_bar.show_main(text, pressable, shown)
+	if _tournament != null:
+		_tournament.show_main(text, pressable, shown)
 
 
 func _all_ready() -> bool:
@@ -960,18 +972,25 @@ func _on_start_pressed() -> void:
 		GameManager.tournament.begin_match()
 	NetworkManager.send_game_start(config)
 
-# Back / B / Escape. Offline the lobby is the local player's own, so leaving is
-# instant. Online it disconnects them — and for the host it closes the lobby for
-# everyone — so it goes through a confirm first, the same bar PauseMenu holds
-# "Return to Free Play" to. That's what keeps a stray B press in the lobby from
-# reading as "the game exited".
+# Back / B / Escape: to a season's home, or else out.
 func _on_back_pressed() -> void:
 	if _leaving or _leave_confirm.visible:
+		return
+	if _tournament == null or not _tournament.go_back(_board):
+		_ask_to_leave(_board)
+
+
+# Offline the lobby is the local player's own, so leaving is instant. Online it
+# disconnects them, and for the host it closes the lobby for everyone, so it goes
+# through a confirm first, the same bar PauseMenu holds "Return to Free Play" to.
+# `background` is what the question covers.
+func _ask_to_leave(background: Control) -> void:
+	if _leaving:
 		return
 	if NetworkManager.is_offline_mode:
 		_leave_to_free_play()
 		return
-	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
+	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), background,
 			tr(&"LOBBY_LEAVE_HOST_NOTE") if NetworkManager.is_host else "")
 
 

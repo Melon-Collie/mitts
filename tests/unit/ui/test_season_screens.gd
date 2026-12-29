@@ -39,7 +39,7 @@ func test_the_schedule_picks_the_regular_seasons_clubs() -> void:
 	assert_true(mode.may_seat(mode.club_side()))
 	assert_false(mode.may_seat(1 - mode.club_side()))
 	assert_string_starts_with(mode.club_label(_PLAYER_CLUB), "#1 ")
-	assert_eq(mode.boards().keys(), [&"SEASON_STANDINGS"])
+	assert_eq(mode.back_text(), tr(&"SEASON_HOME"))
 	var config: Dictionary = {}
 	mode.apply_to_config(config)
 	assert_eq(config["home_color_slot"], mode.home_club())
@@ -53,7 +53,6 @@ func test_the_bracket_takes_over_in_the_playoffs() -> void:
 	assert_eq(mode.away_club(), season.cup.clubs_by_seed[7])
 	assert_false(mode.is_over())
 	assert_eq(mode.header_text(), tr(&"PLAYOFFS_LOBBY_TITLE") % TournamentCopy.round_name(0))
-	assert_has(mode.boards(), &"TOURNAMENT_BRACKET")
 	assert_gte(mode.roster_key(), season.game_count(), "never a regular-season game's number")
 
 
@@ -66,18 +65,132 @@ func test_missing_the_playoffs_keeps_the_last_game_up() -> void:
 	assert_eq(mode.away_club(), SeasonRules.away_club(season, last))
 
 
-func test_the_table_fits_its_screen_at_every_stage() -> void:
-	var overlay := StandingsOverlay.new()
-	add_child_autofree(overlay)
+func _hub(season: SeasonState) -> SeasonHub:
+	SeasonStatRules.catch_up(season)
+	var hub := SeasonHub.new()
+	add_child_autofree(hub)
+	hub.open(season)
+	return hub
+
+
+func test_every_page_fits_the_screen_at_every_stage() -> void:
 	for season: SeasonState in [_season(0, true), _season(10, true), _season(11, true),
 			_season(11, false), _season(44, true, 44)]:
-		overlay.open(season)
-		await wait_process_frames(2)
-		var column := (overlay.get("_banner") as Control).get_parent_control()
-		var needed: Vector2 = column.get_combined_minimum_size()
-		assert_lte(needed.x, 1920.0)
-		assert_lte(needed.y, 1080.0)
-	overlay.close()
+		season.cup.rule_set = GameRules.RuleSet.NHL
+		season.cup.team_size = 5
+		var hub: SeasonHub = _hub(season)
+		for tab: int in SeasonHub.Tab.size():
+			hub.pick_tab(tab as SeasonHub.Tab)
+			await wait_process_frames(2)
+			var needed: Vector2 = (hub.get("_banner") as Control).get_parent_control() \
+					.get_combined_minimum_size()
+			assert_lte(needed.x, 1920.0, "tab %d" % tab)
+			assert_lte(needed.y, 1080.0, "tab %d" % tab)
+		hub.close()
+
+
+func test_the_playoffs_have_a_tab_once_they_are_drawn() -> void:
+	for season: SeasonState in [_season(3, true), _season(11, true)]:
+		var tabs: MenuTabs = _hub(season).get("_tabs")
+		assert_eq(tabs.button(SeasonHub.Tab.PLAYOFFS).visible,
+				not season.cup.clubs_by_seed.is_empty())
+
+
+func test_a_playoff_game_is_the_latest_result() -> void:
+	var season: SeasonState = _season(11, true)
+	var game: int = TournamentRules.player_game(season.cup)
+	assert_true(TournamentRules.record(season.cup, game, 6, 5, false))
+	var page := SeasonHomePage.new()
+	add_child_autofree(page)
+	page.show_season(season)
+	var results: VBoxContainer = page.get("_results")
+	assert_eq(results.get_child_count(), 1 + SeasonHomePage._RESULTS_SHOWN)
+	var newest: Node = results.get_child(1).get_child(0)
+	assert_eq((newest.get_child(0) as Label).text, "12")
+	assert_string_contains((newest.get_child(3) as Label).text, "6-5")
+
+
+func test_back_goes_home_and_then_out() -> void:
+	var hub: SeasonHub = _hub(_season(3, true))
+	watch_signals(hub)
+	hub.pick_tab(SeasonHub.Tab.STATS)
+	var back := InputEventAction.new()
+	back.action = &"ui_cancel"
+	back.pressed = true
+	hub._unhandled_input(back)
+	assert_eq(hub.get("_active"), SeasonHub.Tab.HOME)
+	assert_signal_not_emitted(hub, "leave_pressed")
+	hub._unhandled_input(back)
+	assert_signal_emitted(hub, "leave_pressed")
+
+
+func test_the_home_button_is_the_lobbys() -> void:
+	var mode: LobbySeasonMode = _mode(_season(3, true))
+	watch_signals(mode)
+	var hub: SeasonHub = mode.get("_hub")
+	var button: Button = hub.get("_main_btn")
+	button.pressed.emit()
+	assert_signal_emitted(mode, "main_pressed")
+	mode.show_main("Start", false, true)
+	assert_true(button.disabled, "it waits for the guests as the lobby's does")
+	assert_true(mode.go_back(null), "the lobby's way back is the season's home")
+	assert_true(hub.visible)
+
+
+func _table(kind: SeasonStatLine.Kind, columns: Array[SeasonStatTable.Column],
+		by: SeasonStatTable.Column) -> SeasonStatTable:
+	var season: SeasonState = _season(6, true)
+	SeasonStatRules.catch_up(season)
+	var table := SeasonStatTable.new()
+	add_child_autofree(table)
+	table.show_lines(season.stats.of_kind(kind), columns, by, _PLAYER_CLUB)
+	return table
+
+
+# What a table's rows show in their last column, top to bottom.
+func _last_column(table: SeasonStatTable) -> Array[float]:
+	var shown: Array[float] = []
+	for plate: Node in (table.get("_rows") as Node).get_children():
+		var row: Node = plate.get_child(0)
+		shown.append((row.get_child(-1) as Label).text.to_float())
+	return shown
+
+
+func test_a_heading_sorts_its_column_and_then_turns_it_round() -> void:
+	var table: SeasonStatTable = _table(SeasonStatLine.Kind.SKATER,
+			[SeasonStatTable.Column.GOALS, SeasonStatTable.Column.POINTS],
+			SeasonStatTable.Column.POINTS)
+	var best_first: Array[float] = _last_column(table)
+	var sorted: Array[float] = best_first.duplicate()
+	sorted.sort()
+	sorted.reverse()
+	assert_gt(best_first.size(), 20)
+	assert_eq(best_first, sorted)
+	table.heading(SeasonStatTable.Column.POINTS).pressed.emit()
+	sorted.reverse()
+	assert_eq(_last_column(table), sorted)
+
+
+func test_the_best_goals_against_is_the_lowest() -> void:
+	var shown: Array[float] = _last_column(_table(SeasonStatLine.Kind.GOALIE,
+			[SeasonStatTable.Column.GOALS_AGAINST], SeasonStatTable.Column.GOALS_AGAINST))
+	assert_lte(shown[0], shown[-1])
+
+
+func test_every_column_has_a_heading_and_a_number() -> void:
+	var line := SeasonStatLine.new()
+	for column: SeasonStatTable.Column in SeasonStatTable.Column.values():
+		var key: StringName = SeasonStatTable._KEYS[column]
+		assert_ne(tr(key), String(key))
+		assert_ne(SeasonStatTable.text_of(line, column), "")
+
+
+func test_a_save_percentage_reads_as_hockey_writes_it() -> void:
+	var goalie := SeasonStatLine.new(SeasonStatLine.Kind.GOALIE)
+	goalie.add(SeasonStatLine.Stat.SHOTS_AGAINST, 1000)
+	assert_eq(SeasonStatTable.text_of(goalie, SeasonStatTable.Column.SAVE_SHARE), "1.000")
+	goalie.add(SeasonStatLine.Stat.GOALS_AGAINST, 88)
+	assert_eq(SeasonStatTable.text_of(goalie, SeasonStatTable.Column.SAVE_SHARE), ".912")
 
 
 func test_every_line_of_copy_takes_its_arguments_in_both_languages() -> void:

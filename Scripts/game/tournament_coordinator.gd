@@ -63,7 +63,11 @@ func saved() -> TournamentState:
 # As `saved`, for the season.
 func saved_season() -> SeasonState:
 	var state: SeasonState = SeasonState.from_variant(_load_season.call())
-	return state if SeasonRules.is_valid(state) else null
+	if not SeasonRules.is_valid(state):
+		return null
+	# A save from before a season kept statistics has games to fill in.
+	SeasonStatRules.catch_up(state)
+	return state
 
 
 # Draws a bracket for `draft` (its player_club and match settings are the
@@ -177,14 +181,19 @@ func begin_match() -> bool:
 
 # The final score of the game `begin_match` started, home being side 0. Plays
 # out the rest of the round, and the rest of the bracket once the player's club
-# is out, then stores the lot.
-func record_result(home_score: int, away_score: int, overtime: bool) -> bool:
+# is out, then stores the lot. `box` is the game's box score
+# (SeasonStatRules.close_box), which only a season keeps.
+func record_result(home_score: int, away_score: int, overtime: bool,
+		box: Array[SeasonStatLine] = []) -> bool:
 	if active == null or not _awaiting_result:
 		return false
 	if _in_regular_season():
+		var played: int = SeasonRules.player_game(season)
 		if not SeasonRules.record(season, home_score, away_score, overtime):
 			return false
 		_awaiting_result = false
+		season.stats.count_game(played, box)
+		SeasonStatRules.catch_up(season)
 		_store()
 		changed.emit()
 		return true
@@ -195,6 +204,9 @@ func record_result(home_score: int, away_score: int, overtime: bool) -> bool:
 	TournamentRules.simulate_round(active, TournamentRules.round_of(game))
 	if TournamentRules.status(active) == TournamentRules.Status.ELIMINATED:
 		TournamentRules.simulate_to_end(active)
+	if season != null:
+		season.playoff_stats.count_game(game, box)
+		SeasonStatRules.catch_up(season)
 	_store()
 	changed.emit()
 	if TournamentRules.status(active) == TournamentRules.Status.CHAMPION:

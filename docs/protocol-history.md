@@ -664,3 +664,8 @@ here whenever you bump, in the same format.
 #      tournament. A v120 client would read it as no tournament and offer seats
 #      and votes the host refuses. No RPC changed; mixed builds must be refused.
 #      Replay FORMAT_VERSION unchanged.
+# v122: the season in sync_tournament carries its statistics (SeasonState's
+#      "stats" and "playoff_stats"). A v121 client would drop them, and a v121
+#      host send none, leaving a guest's stats pages without the host's games.
+#      No RPC changed; mixed builds must be refused. Replay FORMAT_VERSION
+#      unchanged.
