@@ -608,6 +608,23 @@ const REBOUND_REST_M_S: float = 1.0
 const ON_ICE_M: float = 0.12
 
 
+# A release he sees, as Puck.release is in a match, then the shot marched with
+# its rebound: `fire_tracking_rebound` alone puts a puck in flight that nobody
+# has told him was shot, and he never answers it.
+func release_tracking_rebound(shooter: Vector3, aim: Vector3, loft_level: int,
+		speed_m_s: float, err_rad: float) -> int:
+	var vel: Vector3 = shot_velocity_at(shooter, aim, loft_level, speed_m_s, err_rad)
+	if vel == Vector3.ZERO:
+		return WIDE
+	_shooter.current_shot_state = SkaterStateMachine.State.FOLLOW_THROUGH
+	_puck.clear_carrier()
+	_puck.global_position = Vector3(shooter.x, _puck.ice_height, shooter.z)
+	_puck.apply_release_velocity(vel)
+	_puck.puck_released.emit()
+	return fire_tracking_rebound(shooter, aim, loft_level, speed_m_s, err_rad)
+
+
+# The puck's flight alone, its release already announced by the caller.
 func fire_tracking_rebound(shooter: Vector3, aim: Vector3, loft_level: int,
 		speed_m_s: float, err_rad: float) -> int:
 	var vel: Vector3 = shot_velocity_at(shooter, aim, loft_level, speed_m_s, err_rad)

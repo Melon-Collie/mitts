@@ -572,9 +572,11 @@ func _cannot_react(puck: Vector2, meeting: bool, motor: KeeperMotor) -> bool:
 
 # How far out along the puck's line he stands in the zone: the top of the
 # crease, or deeper as the puck at `puck` moving at `velocity` asks, from his
-# own skating (`skates`), and no further than his square shuffle keeps on the
-# angle of one moving across him: for a `carried` one, at the fastest it will
-# swing on the way its carrier has to skate (`swing_ahead`).
+# own skating (`skates`), and no further than his T-push keeps on the angle of
+# one moving across him: for a `carried` one, at the fastest it will swing on
+# the way its carrier has to skate (`swing_ahead`). The T-push and not the
+# shuffle: a puck he cannot shuffle with he pushes with, and backing in until a
+# shuffle would do gives up the shot that can come now.
 #
 # A loose puck coming at him: no further out than C-cuts from a standstill set
 # him on the floor by the time it reaches the crease.
@@ -613,7 +615,7 @@ static func depth_for(puck: Vector2, velocity: Vector2, skates: KeeperFootwork, 
 	if carried:
 		swing = maxf(swing, swing_ahead(puck, velocity))
 	if swing > 1e-4:
-		depth = minf(depth, skates.shuffle_speed / swing)
+		depth = minf(depth, skates.t_push_speed / swing)
 	return clampf(depth, minf(DEPTH_FLOOR_M, top), top)
 
 
@@ -621,8 +623,8 @@ static func depth_for(puck: Vector2, velocity: Vector2, skates: KeeperFootwork, 
 # (rad/s, round the net's centre) on the stretch of its line its carrier has to
 # skate (`_committed`): at the nearest that stretch comes to the net. A carrier
 # coming across in front from a sharp angle sweeps slowly while wide and fast
-# as he passes in front, so a depth set on the swing he has now is one the
-# shuffle cannot keep by the time he gets there.
+# as he passes in front, so a depth set on the swing he has now is one his
+# skates cannot keep by the time he gets there.
 static func swing_ahead(puck: Vector2, velocity: Vector2) -> float:
 	var speed: float = velocity.length()
 	if speed < 1e-4:

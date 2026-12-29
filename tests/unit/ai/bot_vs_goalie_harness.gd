@@ -128,14 +128,14 @@ func run_rush(start: Vector3, vel: Vector3, profile: BotSkillProfile,
 	_puck.pickup_locked = false
 	_puck.motion_pinned = false
 	# Drive the REAL goalie off the bot's live puck position, once per frame.
-	# The shooter node rides the puck so the keeper reads a carrier threat and
-	# comes out to challenge rather than playing it as a loose puck deep.
+	# The shooter node stands where the carrier's body is, the puck held off it
+	# as his hands have it, so the keeper reads a carrier's puck as in a match.
 	duel.goalie_provider = func(team_id: int, puck_pos: Vector3) -> Variant:
 		if team_id != 1:
 			return null
-		_shooter.global_position = puck_pos
-		_shooter.velocity = duel._skater(carrier_peer).vel \
-				if duel._skater(carrier_peer) != null else Vector3.ZERO
+		var body: Object = duel._skater(carrier_peer)
+		_shooter.global_position = body.pos if body != null else puck_pos
+		_shooter.velocity = body.vel if body != null else Vector3.ZERO
 		_puck.global_position = puck_pos
 		_publish_windup(duel)
 		_h.step_keeper()
@@ -256,7 +256,7 @@ func run_rush(start: Vector3, vel: Vector3, profile: BotSkillProfile,
 		# off the true shot, then march it against his posed collision.
 		var o: int
 		if track_rebound:
-			o = _h.fire_tracking_rebound(l_blade, l_aim, l_loft, l_speed, l_err)
+			o = _h.release_tracking_rebound(l_blade, l_aim, l_loft, l_speed, l_err)
 			rec["rebound_goal"] = _h.rebound_goal
 			rec["rebound_held"] = _h.rebound_held or _h.rebound_caught
 		else:

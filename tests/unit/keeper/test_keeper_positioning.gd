@@ -353,7 +353,7 @@ func test_a_drive_at_the_post_cut_back_out_brings_him_back_up() -> void:
 # His depth from his own skating: the top of the crease unless the play asks
 # for less; against a puck coming at him, no further out than C-cuts from a
 # standstill set him on the floor before it reaches the crease; against one
-# swinging across him, no further out than his shuffle keeps on its angle.
+# swinging across him, no further out than his T-push keeps on its angle.
 func test_his_depth_answers_how_the_puck_moves() -> void:
 	var skates := KeeperFootwork.new()
 	var top: float = KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
@@ -379,14 +379,14 @@ func test_his_depth_answers_how_the_puck_moves() -> void:
 		var puck := Vector2(1.0, -4.0)
 		var v: Vector2 = puck.normalized().orthogonal() * lateral
 		var d: float = depth.call(puck, v)
-		assert_lte(d * lateral / puck.length(), skates.shuffle_speed + 1e-6,
-				"his spot swings no faster than he shuffles (%.0f m/s)" % lateral)
+		assert_lte(d * lateral / puck.length(), skates.t_push_speed + 1e-6,
+				"his spot swings no faster than he T-pushes (%.0f m/s)" % lateral)
 	assert_lt(depth.call(Vector2(1.0, -4.0), Vector2(-9.0, 0.0)), depth.call(Vector2(1.0, -4.0), Vector2(-3.0, 0.0)),
 			"a faster swing deeper")
 
 
 # A carrier of theirs skating across in front of him off a sharp angle, out of
-# the bottom of the circle: his depth is one his shuffle keeps on the angle of
+# the bottom of the circle: his depth is one his T-push keeps on the angle of
 # every point the carrier has to skate through before he could stop, not only
 # where the carrier is, so he backs in as the carrier comes rather than out to
 # meet him; wound up to shoot as he comes, the same. A carrier skating straight
@@ -403,10 +403,10 @@ func test_a_carrier_coming_across_backs_him_in_ahead_of_his_swing() -> void:
 		for i: int in 11:
 			var p: Vector2 = puck + v.normalized() * stops * i / 10.0
 			var swing: float = absf(p.cross(v)) / p.length_squared()
-			assert_lte(d * swing, skates.shuffle_speed + 1e-6,
+			assert_lte(d * swing, skates.t_push_speed + 1e-6,
 					"%s at %.0f m/s: on the angle %.1f m along his way" % [puck, speed, stops * i / 10.0])
 		var now: float = absf(puck.cross(v)) / puck.length_squared()
-		assert_lt(d, skates.shuffle_speed / now - 0.1, "%s: deeper than the swing he has now asks" % puck)
+		assert_lt(d, skates.t_push_speed / now - 0.1, "%s: deeper than the swing he has now asks" % puck)
 	var wide := Vector2(3.0, -3.0)
 	assert_almost_eq(KeeperPositioning.swing_ahead(wide, -wide.normalized() * 8.0), 0.0, 1e-6,
 			"skating straight at the net: no swing")
@@ -762,8 +762,9 @@ func test_down_he_stays_down_until_the_puck_can_be_lifted_over_his_hands() -> vo
 
 # The live brain against a carrier of theirs sprinting across the front of
 # the crease from one wing to wide of the far post: he does not drop where he
-# is and get left there, but is across to the carrier's side of his net, down
-# or on his way down, by the time the carrier is beside that post.
+# is and get left there, but is across to the carrier's side of his net and on
+# the puck's line by the time the carrier is beside that post, down or going
+# down for him there.
 func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 	for side: float in [1.0, -1.0]:
 		_brain = KeeperPositioning.new()
@@ -784,6 +785,14 @@ func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 			tick += 1
 		var what: String = "%+.0f" % side
 		assert_gt(side * _motor.x, 0.0, "%s: across to the carrier's side of his net" % what)
+		var off_line: float = absf(Vector2(_motor.x, _motor.z).dot(body.normalized().orthogonal()))
+		assert_lt(off_line, 0.2, "%s: on the puck's line" % what)
+		for i: int in int(GameRules.DEFAULT_GOALIE_REACTION_DELAY_S / DT) + PLANNER_EVERY:
+			_brain.play.step(DT, body, Vector2.ZERO, false, body, true)
+			if tick % PLANNER_EVERY == 0:
+				_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+			_motor.step(DT)
+			tick += 1
 		assert_true(_brain.kept_down or _brain.planted or _motor.rest != R.FEET, "%s: playing him down" % what)
 
 
