@@ -15,10 +15,12 @@ static var _skin: Skin = null
 
 # One per GearModelRegistry TUCK_* option, as the skin is; per pair of gloves:
 # `top_right`, the top hand is his right (SkaterRigidParts), and `bare`, the
-# gloves are off for a fight; and per TONGUE_* option, as the skates' uppers are.
+# gloves are off for a fight; and per TONGUE_* option, as the skates' uppers are, with
+# the sock down over a tucked one.
 static func shared_mesh(tuck: int, top_right: bool = true,
-		tongue: int = GearModelRegistry.TONGUE_TUCKED, bare: bool = false) -> ArrayMesh:
-	var skin_mesh: ArrayMesh = SkaterConnectedMesh.shared_mesh(tuck)
+		tongue: int = GearModelRegistry.TONGUE_STANDARD, bare: bool = false) -> ArrayMesh:
+	var skin_mesh: ArrayMesh = SkaterConnectedMesh.shared_mesh(tuck,
+			tongue == GearModelRegistry.TONGUE_TUCKED)
 	if SkaterConnectedMesh.preview_pants_only:
 		return skin_mesh
 	var legs: ArrayMesh = SkaterRigidParts.leg_body_mesh(tongue)

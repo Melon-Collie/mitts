@@ -34,7 +34,7 @@ var _paint := BodyZonePaint.new(SkaterMeshBuilder.BODY_ZONE_COUNT)
 var _kit: SkaterKitPaint = null
 var _head_pieces: Array[MeshInstance3D] = []
 var _tuck: int = GearModelRegistry.TUCK_NONE
-var _tongue: int = GearModelRegistry.TONGUE_TUCKED
+var _tongue: int = GearModelRegistry.TONGUE_STANDARD
 
 
 # The skeleton and its meshes under `rig`; the decal viewports under

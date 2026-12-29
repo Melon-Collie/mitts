@@ -170,6 +170,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   top hand is his right. `SkaterConnectedRig.pose` changes the pair when the top arm changes
   side, so a figure's shot picks its gloves with no call of its own.
   `test_glove_thumb_wraps_the_palm.gd`.
+- **A tucked skate tongue is drawn by the sock.** The flap stays in the boot and
+  the sock's lower rings stand out over the cuff's front
+  (`SkaterConnectedPants`, `sock_over`); `BODY_PREVIEW_TONGUE=2
+  render-body.sh --skate` shows it. `test_skate_upper.gd`.
 - **The display figures wear the same body.** `FigureKit` (the player screen's
   case, the lobby's bench) builds the body skeleton, the skin, the rigid parts,
   the kit paint and the jersey's cloth; `LockerMannequin` poses the skeleton's

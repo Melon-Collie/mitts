@@ -115,6 +115,7 @@ func _process(_delta: float) -> void:
 				return
 			_build_actor()
 			_wear_kit_from_env()
+			_wear_tongue_from_env()
 			_step = Step.POSE
 		Step.POSE:
 			_run_pose()
@@ -143,6 +144,16 @@ func _wear_kit_from_env() -> void:
 	var kit: PackedStringArray = OS.get_environment("BODY_PREVIEW_KIT").split(",")
 	if kit.size() == 2:
 		_skater.set_uniform(TeamColorRegistry.get_colors(kit[0].to_int(), kit[1].to_int()))
+
+
+# BODY_PREVIEW_TONGUE=<GearModelRegistry TONGUE_* option>.
+func _wear_tongue_from_env() -> void:
+	var tongue: String = OS.get_environment("BODY_PREVIEW_TONGUE")
+	if tongue.is_empty():
+		return
+	var gear: GearStyleConfig = GearStyleConfig.from_code(_skater.gear_style.to_code())
+	gear.skate_tongue = tongue.to_int()
+	_skater.set_gear_style(gear)
 
 
 func _hide_all_but_the_pants() -> void:

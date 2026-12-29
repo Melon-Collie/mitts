@@ -16,6 +16,7 @@ extends SceneTree
 #   .claude/hooks/render-body.sh --hands         # framed on the top hand: a glove or a bare fist
 #   .claude/hooks/render-body.sh --tile=900      # each view that many px square
 #   BODY_PREVIEW_KIT=1,1 ...                     # in slot 1's away kit
+#   BODY_PREVIEW_TONGUE=1 ...                    # the skate tongues worn that way
 #
 # Bootstrapped like pose_capture.gd, for the same reason: the runner names
 # classes that need the autoloads up before they compile.

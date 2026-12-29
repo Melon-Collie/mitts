@@ -27,7 +27,7 @@ extends RefCounted
 #
 # Defaults — skate model 0 (all-black boot), glove model 0 (kit-colored body
 # and cuff), laces WHITE, stick pattern 0 (Solid, the house MITTS stick), face 0 (bare),
-# short dark-brown hair, no facial hair, the jersey worn loose, the tongue tucked
+# short dark-brown hair, no facial hair, the jersey worn loose, the tongue standard
 # — are the stock look an untouched player wears. Zero in every hair, tuck and
 # tongue field is that
 # stock look, so a code saved before those fields existed decodes to it. A
@@ -62,7 +62,7 @@ var hair_style: int = HairStyleRegistry.HAIR_SHORT
 var facial_hair: int = HairStyleRegistry.FACIAL_NONE
 var hair_color: int = 0
 var jersey_tuck: int = GearModelRegistry.TUCK_NONE
-var skate_tongue: int = GearModelRegistry.TONGUE_TUCKED
+var skate_tongue: int = GearModelRegistry.TONGUE_STANDARD
 
 
 func _init(p_skate_model: int = 0, p_glove_model: int = 0,
@@ -72,7 +72,7 @@ func _init(p_skate_model: int = 0, p_glove_model: int = 0,
 		p_facial_hair: int = HairStyleRegistry.FACIAL_NONE,
 		p_hair_color: int = 0,
 		p_jersey_tuck: int = GearModelRegistry.TUCK_NONE,
-		p_skate_tongue: int = GearModelRegistry.TONGUE_TUCKED) -> void:
+		p_skate_tongue: int = GearModelRegistry.TONGUE_STANDARD) -> void:
 	skate_model = p_skate_model if GearModelRegistry.is_valid_skate(p_skate_model) else 0
 	glove_model = p_glove_model if GearModelRegistry.is_valid_glove(p_glove_model) else 0
 	lace_color = p_lace_color if TapeColorRegistry.is_valid(p_lace_color) \
@@ -88,7 +88,7 @@ func _init(p_skate_model: int = 0, p_glove_model: int = 0,
 	jersey_tuck = p_jersey_tuck if GearModelRegistry.is_valid_tuck(p_jersey_tuck) \
 			else GearModelRegistry.TUCK_NONE
 	skate_tongue = p_skate_tongue if GearModelRegistry.is_valid_tongue(p_skate_tongue) \
-			else GearModelRegistry.TONGUE_TUCKED
+			else GearModelRegistry.TONGUE_STANDARD
 
 
 func to_code() -> int:

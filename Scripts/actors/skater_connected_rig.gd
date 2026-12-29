@@ -25,7 +25,7 @@ var _skater: Skater = null
 var _skeleton: Skeleton3D = null
 var _mesh: MeshInstance3D = null
 var _tuck: int = -1
-var _tongue: int = GearModelRegistry.TONGUE_TUCKED
+var _tongue: int = GearModelRegistry.TONGUE_STANDARD
 # Whether the gloves drawn are a right top hand and a left bottom one.
 var _top_right: bool = true
 # Whether the hands are drawn bare (the gloves off for a fight, Skater.gloves_off).
@@ -44,7 +44,7 @@ func setup(skater: Skater) -> void:
 # `top_right` is the pair of gloves pose() will ask for; a wrong guess builds a
 # mesh nobody draws.
 func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
-		tongue: int = GearModelRegistry.TONGUE_TUCKED, top_right: bool = true) -> void:
+		tongue: int = GearModelRegistry.TONGUE_STANDARD, top_right: bool = true) -> void:
 	_skeleton = skeleton
 	_rests = SkaterConnectedMesh.bind_rests()
 	_neck_foot_in_torso = _rests[SkaterConnectedMesh.Bind.TORSO].affine_inverse() \
