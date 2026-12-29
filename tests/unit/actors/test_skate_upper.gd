@@ -64,16 +64,16 @@ func test_the_shell_the_laces_and_the_tongue_are_wound_outward() -> void:
 		assert_lt(tongue, -1e-8, "the tongue is an outward-wound solid (worn %d)" % worn)
 
 
-# Worn out, the tongue folds forward over the laces: its top is in front of the
-# boot's rim and lower than it stands tucked, and its shell is the same.
-func test_a_tongue_worn_out_flops_forward_over_the_laces() -> void:
-	var tucked: AABB = _surface_box(_Surface.TONGUE, GearModelRegistry.TONGUE_TUCKED)
-	var out: AABB = _surface_box(_Surface.TONGUE, GearModelRegistry.TONGUE_OUT)
-	var rim: AABB = _surface_box(_Surface.COLLAR, GearModelRegistry.TONGUE_TUCKED)
+# Flopped, the tongue folds forward over the laces: its top is in front of the
+# boot's rim and lower than it stands standard, and its shell is the same.
+func test_a_flopped_tongue_folds_forward_over_the_laces() -> void:
+	var standard: AABB = _surface_box(_Surface.TONGUE, GearModelRegistry.TONGUE_STANDARD)
+	var out: AABB = _surface_box(_Surface.TONGUE, GearModelRegistry.TONGUE_FLOPPED)
+	var rim: AABB = _surface_box(_Surface.COLLAR, GearModelRegistry.TONGUE_STANDARD)
 	assert_lt(out.position.z, rim.position.z - 0.02, "the flap hangs in front of the rim")
-	assert_lt(out.end.y, tucked.end.y, "folded, it stands lower than tucked")
+	assert_lt(out.end.y, standard.end.y, "folded, it stands lower than standard")
 	for s: int in _SHELL:
-		assert_eq(SkateUpperMesh.shared(GearModelRegistry.TONGUE_OUT).surface_get_arrays(s),
+		assert_eq(SkateUpperMesh.shared(GearModelRegistry.TONGUE_FLOPPED).surface_get_arrays(s),
 				SkateUpperMesh.shared().surface_get_arrays(s), "the shell is the same (surface %d)" % s)
 
 
@@ -92,11 +92,7 @@ func test_the_foot_frame_is_the_scenes() -> void:
 # The sock (SkaterConnectedPants) runs down into the cuff and ends inside it: at
 # each of its rings below the cuff's top, the cuff's loop clears it all round.
 func test_the_sock_goes_into_the_cuff() -> void:
-	var skater: Node = (load(_SCENE) as PackedScene).instantiate()
-	var leg: Node3D = skater.get_node("MeshRoot/LowerBody/LegL")
-	var origin_y: float = leg.position.y + (leg.get_node("ShinL") as Node3D).position.y \
-			+ (leg.get_node("ShinL/SkateL") as Node3D).position.y
-	skater.free()
+	var origin_y: float = _skate_origin_y()
 	var cuff: Array[PackedVector3Array] = []
 	for loop: PackedVector3Array in SkateUpperMesh.loops():
 		if absf(loop[0].y - loop[SkateUpperMesh.POINTS / 2].y) < 1e-6:
@@ -151,14 +147,42 @@ func test_the_ankle_blends_from_the_foot_to_the_leg() -> void:
 				"the sole is the foot's")
 
 
-# Under the sock, none of the tongue shows: it stops below the rim's lining,
+# Tucked into the sock, none of the tongue shows: it stops below the rim's lining,
 # inside the cuff.
-func test_a_tongue_worn_under_the_sock_stays_in_the_boot() -> void:
-	var under: AABB = _surface_box(_Surface.TONGUE, GearModelRegistry.TONGUE_UNDER)
-	var rim: AABB = _surface_box(_Surface.COLLAR, GearModelRegistry.TONGUE_TUCKED)
+func test_a_tucked_tongue_stays_in_the_boot() -> void:
+	var under: AABB = _surface_box(_Surface.TONGUE, GearModelRegistry.TONGUE_TUCKED)
+	var rim: AABB = _surface_box(_Surface.COLLAR, GearModelRegistry.TONGUE_STANDARD)
 	var lining_y: float = SkateUpperMesh.loops()[0][0].y - 0.008
 	assert_lt(under.end.y, lining_y, "its top is under the rim's lining")
 	assert_gt(under.position.z, rim.position.z, "and behind the boot's front")
+
+
+# With the tongue tucked the sock comes down over the front of the boot, outside
+# the cuff's rim, its hem below it; standard, it all goes inside.
+func test_the_sock_comes_down_over_a_tucked_tongue() -> void:
+	var rim: PackedVector3Array = SkateUpperMesh.loops()[0]
+	var skate := Vector3(SkaterConnectedMesh.hip(-1.0).x, _skate_origin_y(), 0.0)
+	for over: bool in [false, true]:
+		var arrays: Array = SkaterConnectedMesh.shared_mesh(GearModelRegistry.TUCK_NONE, over) \
+				.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		for k: int in SkateUpperMesh.POINTS:
+			# The rim's front: at its sides the hem crosses it.
+			if rim[k].z > -0.02:
+				continue
+			var from: Vector3 = skate + Vector3(0.0, rim[k].y, 0.0)
+			var dir := Vector3(rim[k].x, 0.0, rim[k].z)
+			var reach: float = 0.0
+			for t: int in range(0, verts.size(), 3):
+				if roundi(zones[t].x) != SkaterMeshBuilder.LegSurface.SOCK_L:
+					continue
+				var hit: Variant = Geometry3D.ray_intersects_triangle(from, dir,
+						verts[t], verts[t + 1], verts[t + 2])
+				if hit != null:
+					reach = maxf(reach, from.distance_to(hit))
+			assert_eq(reach > dir.length(), over,
+					"rim point %d at %.3f, the sock at %.3f (over %s)" % [k, dir.length(), reach, over])
 
 
 # The tongue is which body mesh the skater wears, beside the tuck, and a gear
@@ -173,16 +197,26 @@ func test_a_gear_change_wears_the_tongue() -> void:
 	var paint: Material = body_mesh.get_surface_override_material(0)
 	var gear := GearStyleConfig.new()
 	gear.jersey_tuck = GearModelRegistry.TUCK_LEFT
-	gear.skate_tongue = GearModelRegistry.TONGUE_OUT
+	gear.skate_tongue = GearModelRegistry.TONGUE_FLOPPED
 	skater.set_gear_style(gear)
 	var worn: Array = []
 	for top_right: bool in [true, false]:
 		worn.append(SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_LEFT, top_right,
-				GearModelRegistry.TONGUE_OUT))
+				GearModelRegistry.TONGUE_FLOPPED))
 		assert_ne(body_mesh.mesh, SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_LEFT,
-				top_right), "out is not the tucked tongue's body")
-	assert_has(worn, body_mesh.mesh, "the tongue worn out, with either pair of gloves")
+				top_right), "flopped is not the standard tongue's body")
+	assert_has(worn, body_mesh.mesh, "the tongue flopped, with either pair of gloves")
 	assert_eq(body_mesh.get_surface_override_material(0), paint, "the body's paint stays on")
+
+
+# The SKATE bone's rest height in the skin's bind space.
+func _skate_origin_y() -> float:
+	var skater: Node = (load(_SCENE) as PackedScene).instantiate()
+	var leg: Node3D = skater.get_node("MeshRoot/LowerBody/LegL")
+	var y: float = leg.position.y + (leg.get_node("ShinL") as Node3D).position.y \
+			+ (leg.get_node("ShinL/SkateL") as Node3D).position.y
+	skater.free()
+	return y
 
 
 func _shell_triangles() -> Array:
@@ -201,7 +235,7 @@ func _surface_box(surface: int, tongue: int) -> AABB:
 	return box
 
 
-func _triangles(surface: int, tongue: int = GearModelRegistry.TONGUE_TUCKED) -> Array:
+func _triangles(surface: int, tongue: int = GearModelRegistry.TONGUE_STANDARD) -> Array:
 	var arrays: Array = SkateUpperMesh.shared(tongue).surface_get_arrays(surface)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices := PackedInt32Array()

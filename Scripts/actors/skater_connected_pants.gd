@@ -107,6 +107,17 @@ const _LEG_BLEND: Array[Vector3] = [
 	Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1),
 	Vector3(0, 0, 1), Vector3(0, 0, 1),
 ]
+# The radius the sock's lower rings stand out to round the front where it is worn
+# down over a tucked tongue (0: as they are): over the tongue's top, then clear
+# of the cuff's corners, its hem over the top laces.
+const _SOCK_OVER_M: Array[float] = [
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.101, 0.112, 0.122, 0.122]
+# At the leg's sides it stands out to this share of that, close round the cuff,
+# which is squarest at its front corners; and each ring rises this far there, so
+# the hem climbs from the laces to the rim before it goes inside at the back.
+const _SOCK_OVER_SIDE: float = 0.86
+const _SOCK_OVER_RISE_M: Array[float] = [
+	0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.022, 0.040]
 # The first sock ring: the hem's underside above it is the pants'.
 const _FIRST_SOCK_RING: int = 5
 const _KNEE_ZONE_CAP_M: float = 0.012
@@ -118,7 +129,8 @@ const _SOCK_SIDE_M: float = 0.30
 const _LegSurface = SkaterMeshBuilder.LegSurface
 
 
-static func build(b: ConnectedSkinBuilder, tuck: int) -> void:
+# `sock_over`: the socks come down over the skates' tucked tongues.
+static func build(b: ConnectedSkinBuilder, tuck: int, sock_over: bool = false) -> void:
 	var bind_pelvis: int = SkaterConnectedMesh.Bind.PELVIS
 	var bind_thigh := PackedInt32Array([SkaterConnectedMesh.Bind.THIGH_L,
 			SkaterConnectedMesh.Bind.THIGH_R])
@@ -180,7 +192,7 @@ static func build(b: ConnectedSkinBuilder, tuck: int) -> void:
 			top.append(crotch[j] if side > 0.0 else crotch[_SIDES - j])
 		top.append(crotch[_FRONT])
 		top.append_array(inseam)
-		_build_leg(b, side, top)
+		_build_leg(b, side, top, sock_over)
 
 
 # The pants as the jersey's tail collides with them (SkaterHemColliders):
@@ -259,7 +271,8 @@ static func _pants_uv(side: float, p: Vector3) -> Vector2:
 
 # One leg below the crotch, from its top loop (`top`, a leg ring's count of
 # vertices round the leg: the crotch ring's half and the inseam).
-static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Array) -> void:
+static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Array,
+		sock_over: bool) -> void:
 	var left: bool = side < 0.0
 	var binds := PackedInt32Array([
 		SkaterConnectedMesh.Bind.THIGH_L if left else SkaterConnectedMesh.Bind.THIGH_R,
@@ -301,7 +314,15 @@ static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Arr
 			var r: float = s.y + s.z * sin(phi) + s.w * cos(phi) \
 					+ _KNEE_CAP[i] * maxf(-cos(phi), 0.0) ** 3 + _SHIN[i] * maxf(-cos(phi), 0.0) ** 2 \
 					+ _CALF[i] * maxf(cos(phi), 0.0) ** 2
-			ids.append(b.vertex(Vector3(axis.x + side * sin(phi) * r, s.x, cos(phi) * r),
+			var y: float = s.x
+			if sock_over and _SOCK_OVER_M[i] > 0.0:
+				var ahead: float = -cos(phi)
+				var out: float = smoothstep(-0.5, 0.0, ahead)
+				var over: float = _SOCK_OVER_M[i] \
+						* lerpf(_SOCK_OVER_SIDE, 1.0, smoothstep(0.0, 0.5, ahead))
+				r = lerpf(r, maxf(r, over), out)
+				y += _SOCK_OVER_RISE_M[i] * out * (1.0 - smoothstep(0.0, 0.9, ahead))
+			ids.append(b.vertex(Vector3(axis.x + side * sin(phi) * r, y, cos(phi) * r),
 					ring_binds, ring_weights))
 		rings.append(ids)
 	for i: int in rings.size() - 1:

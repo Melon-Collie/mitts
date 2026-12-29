@@ -229,18 +229,19 @@ static func is_valid_tuck(option: int) -> bool:
 
 
 # ── Skate tongue ─────────────────────────────────────────────────────────────
-# How the skate's tongue is worn: tucked up under the shin pad (the stock look),
-# out, flopped forward over the laces, or under the sock, out of sight. Same wire rules as the face options.
+# How the skate's tongue is worn: standing up in front of the sock (the stock
+# look), flopped forward over the laces, or tucked into the sock, which comes
+# down over it and the top of the boot. Same wire rules as the face options.
 # Cosmetic only.
 
-const TONGUE_TUCKED: int = 0
-const TONGUE_OUT: int = 1
-const TONGUE_UNDER: int = 2
+const TONGUE_STANDARD: int = 0
+const TONGUE_FLOPPED: int = 1
+const TONGUE_TUCKED: int = 2
 
 const TONGUE_NAME_KEYS: Array[StringName] = [
+	&"GEAR_TONGUE_STANDARD",
+	&"GEAR_TONGUE_FLOPPED",
 	&"GEAR_TONGUE_TUCKED",
-	&"GEAR_TONGUE_OUT",
-	&"GEAR_TONGUE_UNDER",
 ]
 
 

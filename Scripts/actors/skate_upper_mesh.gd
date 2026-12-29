@@ -117,11 +117,11 @@ const _TONGUE_STATIONS: Array[Vector4] = [
 ]
 const _TONGUE_LEAN_M: float = 0.006
 const _TONGUE_ARC_POINTS: int = 7
-# Worn out (GearModelRegistry.TONGUE_OUT) the tongue stands taller and its top
+# Flopped (GearModelRegistry.TONGUE_FLOPPED) the tongue stands taller and its top
 # folds forward over the laces: folded _TONGUE_FLOP_RAD about the line across its
 # front at _TONGUE_HINGE_Y, the fold taken over _TONGUE_FOLD_M of its height. The
 # flap above the fold is flatter across, as a flopped tongue lies.
-const _TONGUE_OUT_STATIONS: Array[Vector4] = [
+const _TONGUE_FLOPPED_STATIONS: Array[Vector4] = [
 	Vector4(0.050, 0.086, 0.008, 55.0),
 	Vector4(0.100, 0.087, 0.010, 52.0),
 	Vector4(0.125, 0.089, 0.011, 48.0),
@@ -130,9 +130,9 @@ const _TONGUE_OUT_STATIONS: Array[Vector4] = [
 	Vector4(0.180, 0.100, 0.010, 30.0),
 	Vector4(0.195, 0.102, 0.007, 20.0),
 ]
-# Worn under the sock (TONGUE_UNDER) it stops below the lining the rim turns in
-# over, all of it inside the boot behind the sock.
-const _TONGUE_UNDER_STATIONS: Array[Vector4] = [
+# Tucked into the sock (TONGUE_TUCKED) it stops below the lining the rim turns in
+# over; its bulge is the sock's (SkaterConnectedPants).
+const _TONGUE_TUCKED_STATIONS: Array[Vector4] = [
 	Vector4(0.050, 0.086, 0.008, 55.0),
 	Vector4(0.085, 0.087, 0.008, 52.0),
 ]
@@ -166,9 +166,9 @@ static var _meshes: Dictionary = {}
 
 
 # One per GearModelRegistry TONGUE_* option.
-static func shared(tongue: int = GearModelRegistry.TONGUE_TUCKED) -> ArrayMesh:
+static func shared(tongue: int = GearModelRegistry.TONGUE_STANDARD) -> ArrayMesh:
 	if not GearModelRegistry.is_valid_tongue(tongue):
-		tongue = GearModelRegistry.TONGUE_TUCKED
+		tongue = GearModelRegistry.TONGUE_STANDARD
 	var built: ArrayMesh = _meshes.get(tongue)
 	if built == null:
 		built = _build(tongue)
@@ -235,12 +235,12 @@ static func _with_tendon_guard(top: PackedVector3Array) -> PackedVector3Array:
 # the leg: its outer arc across, then its inner arc back. Swept station to
 # station, closed across each end.
 static func _add_tongue(st: SurfaceTool, tongue: int) -> void:
-	var tongue_out: bool = tongue == GearModelRegistry.TONGUE_OUT
+	var flopped: bool = tongue == GearModelRegistry.TONGUE_FLOPPED
 	var stations: Array[Vector4] = _TONGUE_STATIONS
-	if tongue_out:
-		stations = _TONGUE_OUT_STATIONS
-	elif tongue == GearModelRegistry.TONGUE_UNDER:
-		stations = _TONGUE_UNDER_STATIONS
+	if flopped:
+		stations = _TONGUE_FLOPPED_STATIONS
+	elif tongue == GearModelRegistry.TONGUE_TUCKED:
+		stations = _TONGUE_TUCKED_STATIONS
 	var sections: Array[PackedVector3Array] = []
 	var y0: float = stations[1].x
 	var y1: float = stations[stations.size() - 1].x
@@ -255,10 +255,10 @@ static func _add_tongue(st: SurfaceTool, tongue: int) -> void:
 				var t: float = float(j) / float(_TONGUE_ARC_POINTS - 1)
 				var phi: float = lerpf(-half, half, t if side == 0 else 1.0 - t)
 				section.append(Vector3(sin(phi) * r, station.x, -cos(phi) * r + lean))
-		if tongue_out and station.x <= _TONGUE_HINGE_Y:
+		if flopped and station.x <= _TONGUE_HINGE_Y:
 			hinge.y = -(station.y + station.z)
 		sections.append(section)
-	if tongue_out:
+	if flopped:
 		for section: PackedVector3Array in sections:
 			_fold(section, hinge)
 	for i: int in sections.size() - 1:
