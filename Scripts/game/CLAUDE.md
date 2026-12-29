@@ -86,7 +86,8 @@ into the game-start config, and the host hands the final score back at
 - **A season remembers each of the player's games by its session game id**, handed
   over with the result. It is the replay's filename on every machine that recorded
   the game, so a guest's copy finds the guest's own file. The id may be a host's:
-  turn it into a path only through `ReplayFileIndex.playable`.
+  turn it into a path only through `ReplayFileIndex.playable`. The same ids spare the
+  saved season's replays from the purge (`kept_game_ids`).
 - **`active` ends with the session.** `NetworkManager.reset()` emits
   `session_reset`, and that ends it, so any match played while `active` is set
   was started from a tournament's lobby. Start a tournament AFTER the reset

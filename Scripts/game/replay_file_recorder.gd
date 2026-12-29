@@ -83,7 +83,8 @@ static func roster_entry(record: PlayerRecord) -> Dictionary:
 # Opened once per game, after the registry has been populated from lobby
 # assignments / sync_existing_players. Idempotent — safe to call repeatedly from
 # both the host and client setup paths; the second call short-circuits.
-func open(game_id: String, header: Dictionary) -> void:
+# `kept_ids` are the games the purge spares.
+func open(game_id: String, header: Dictionary, kept_ids: Array[String] = []) -> void:
 	if _writer != null:
 		return
 	if game_id.is_empty():
@@ -93,7 +94,7 @@ func open(game_id: String, header: Dictionary) -> void:
 	# Purge oldest first so the new file is never the one we delete next game.
 	# keep_count - 1 because we're about to add a new file.
 	ReplayFileIndex.purge_oldest(ReplayFileIndex.REPLAY_DIR,
-			maxi(PlayerPrefs.replay_keep_count - 1, 0))
+			maxi(PlayerPrefs.replay_keep_count - 1, 0), kept_ids)
 	var path: String = ReplayFileIndex.REPLAY_DIR.path_join(
 			game_id + ReplayFileIndex.REPLAY_EXT)
 	var writer := ReplayFileWriter.new()

@@ -80,6 +80,10 @@ func game_id(game: int) -> String:
 	return _game_ids.get(game, "")
 
 
+func game_ids() -> Array[String]:
+	return _game_ids.values()
+
+
 func playoff_game_id(cup_game: int) -> String:
 	return game_id(game_count() + cup_game)
 

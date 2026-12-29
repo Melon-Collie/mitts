@@ -126,3 +126,14 @@ func test_only_a_replay_this_build_reads_is_playable() -> void:
 				path if version == ReplayFileWriter.FORMAT_VERSION else "")
 	DirAccess.remove_absolute(path)
 	assert_eq(ReplayFileIndex.playable("../" + id), "", "an id is never a way out of the folder")
+
+
+func test_purge_spares_the_kept_games_and_does_not_count_them() -> void:
+	_make_replay("season.mreplay")
+	_make_replay("oldest.mreplay")
+	_make_replay("newest.mreplay")
+	assert_eq(ReplayFileIndex.purge_oldest(TEST_DIR, 1, ["season"] as Array[String]), 1)
+	var left: Array[String] = ReplayFileIndex.list(TEST_DIR)
+	assert_eq(left.size(), 2)
+	assert_has(left, TEST_DIR.path_join("season.mreplay"))
+	assert_has(left, TEST_DIR.path_join("newest.mreplay"))

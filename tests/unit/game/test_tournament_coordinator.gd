@@ -407,3 +407,18 @@ func test_a_season_stored_without_game_ids_still_loads() -> void:
 	_play_season_game(coordinator, true)
 	(_stored_season as Dictionary).erase("game_ids")
 	assert_eq(SeasonRules.rounds_played(coordinator.saved_season()), 1)
+
+
+func test_a_seasons_replays_are_kept_until_another_replaces_it() -> void:
+	var host: TournamentCoordinator = _season_started()
+	assert_true(host.kept_game_ids().is_empty())
+	host.begin_match()
+	assert_true(host.record_result(3, 1, false, [], "first"))
+	var client := TournamentCoordinator.new(func() -> Variant: return null, Callable(),
+			func() -> Variant: return null, Callable())
+	client.adopt_remote(host.to_wire())
+	assert_has(client.kept_game_ids(), "first", "a guest's own recording too, while in it")
+	host.end_session()
+	assert_has(host.kept_game_ids(), "first", "with another mode being played")
+	host.begin_new_season(_draft(), _LENGTH, 10, _ALL_CLUBS)
+	assert_true(host.kept_game_ids().is_empty())

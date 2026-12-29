@@ -3482,7 +3482,7 @@ func _total_skip_voters() -> int:
 # file's CONTENT — the header, the footer and the event payloads, all built from
 # the roster, the state machine and the shot log this file owns.
 func _open_replay_file_writer() -> void:
-	_replay_file.open(_game_id, _build_replay_header())
+	_replay_file.open(_game_id, _build_replay_header(), tournament.kept_game_ids())
 
 
 func _close_replay_file_writer() -> void:

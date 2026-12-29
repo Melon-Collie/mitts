@@ -33,7 +33,7 @@ and every opponent is a team of bots with its own roster and systems.
 | Who leads the league | **A form a player, a season.** The bots share one skill, so each is given a scoring touch for the season (`SimulatedBox.FORM_SPREAD`), and somebody stands out. |
 | Playoff stats | **A book of their own**, as in the league. |
 | What a guest sees | **The same tabs, turned on their own**, drawn from the host's season. Starting the game is the host's; a guest readies up. |
-| Replays | **From the schedule**: a game whose replay is on this machine opens it, and the way back is the season's lobby. The recordings are the ordinary ones, purged with the rest, so an old game's can be gone. |
+| Replays | **From the schedule**: a game whose replay is on this machine opens it, and the way back is the season's lobby. The saved season's recordings are spared the purge, and do not count toward its limit, until another season replaces it. |
 | Saves from before stats | **Their simulated games get numbers** as they load; the games the player played have only their score. |
 
 ## How it is put together

@@ -445,7 +445,8 @@ var locale: String = ""
 # Replay recording. Recording fires on every peer (host + clients) for every
 # multiplayer game; offline / tutorial sessions never record. ReplayFileIndex
 # purges oldest replays in user://replays/ down to keep_count at writer-open
-# time so the on-disk footprint stays bounded.
+# time so the on-disk footprint stays bounded; the current season's games are
+# kept beside those.
 var replay_recording_enabled: bool = true
 var replay_keep_count: int = 20
 const REPLAY_KEEP_MIN: int = 1

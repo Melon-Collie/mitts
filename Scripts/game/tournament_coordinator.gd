@@ -71,6 +71,17 @@ func saved_season() -> SeasonState:
 	return state
 
 
+# The games whose replays outlast the purge: the saved season's, until another
+# replaces it, and those of the season this session is playing, which on a client
+# is the host's.
+func kept_game_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for kept: SeasonState in [season, saved_season()]:
+		if kept != null:
+			ids.append_array(kept.game_ids())
+	return ids
+
+
 # Draws a bracket for `draft` (its player_club and match settings are the
 # caller's), stores it over any earlier save and makes it the session's.
 func begin_new(draft: TournamentState, rng_seed: int, all_clubs: Array[int]) -> bool:
