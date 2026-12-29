@@ -112,19 +112,31 @@ func _face(index: int, clip: Dictionary, h: Harness) -> void:
 	var stood := Vector2(ctrl.motor.x, ctrl.motor.z)
 	var primed: bool = ctrl.play.primed()
 	var rest: int = ctrl.motor.rest
+	# How far off the puck's line, where he is, his read of the puck has it, and
+	# how far the spot he is skating to is off it.
+	var read_off: float = (ctrl.play.puck.normalized() * stood.length()).dot(line.orthogonal())
+	var spot_off: float = ctrl.motor.route.spot.dot(line.orthogonal())
+	var down: bool = ctrl.brain.kept_down or ctrl.brain.planted
 	var blob := PackedByteArray()
 	ctrl.append_wire_state(blob)
 	var taken: int = _shoot(h, net, at, v)
 	var stopped: int = 0
-	for aim: Vector2 in AIMS:
+	var beaten: Array[int] = []
+	for i: int in AIMS.size():
+		var aim: Vector2 = AIMS[i]
 		ctrl.apply_wire_state(blob)
 		var flat := Vector2(aim.x - at.x, -at.z)
 		var t: float = flat.length() / v.length()
-		stopped += 1 if _shoot(h, net, at, Vector3(flat.x / t, (aim.y - at.y) / t + 0.5 * GameRules.GRAVITY_M_S2 * t,
-				flat.y / t)) != Harness.GOAL else 0
+		if _shoot(h, net, at, Vector3(flat.x / t, (aim.y - at.y) / t + 0.5 * GameRules.GRAVITY_M_S2 * t,
+				flat.y / t)) != Harness.GOAL:
+			stopped += 1
+		else:
+			beaten.append(i)
 	print("[replay] %s" % JSON.stringify({"clip": index, "live": clip["outcome"], "range": snappedf(at.length(), 0.01),
 			"off": snappedf(stood.dot(line.orthogonal()), 0.001), "depth": snappedf(stood.length(), 0.001),
-			"primed": primed, "rest": rest, "goal": taken == Harness.GOAL, "stopped": stopped, "aims": AIMS.size()}))
+			"primed": primed, "rest": rest, "down": down, "read_off": snappedf(read_off, 0.001), "spot_off": snappedf(spot_off, 0.001),
+			"beaten": beaten, "goal": taken == Harness.GOAL, "stopped": stopped,
+			"side": 1 if at.x > 0.0 else -1, "aims": AIMS.size()}))
 
 
 # A shot in the net's frame, released as a skater's is and marched to him.

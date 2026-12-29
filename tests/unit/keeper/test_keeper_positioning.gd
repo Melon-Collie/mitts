@@ -763,8 +763,8 @@ func test_down_he_stays_down_until_the_puck_can_be_lifted_over_his_hands() -> vo
 # The live brain against a carrier of theirs sprinting across the front of
 # the crease from one wing to wide of the far post: he does not drop where he
 # is and get left there, but is across to the carrier's side of his net and on
-# the puck's line by the time the carrier is beside that post, down or going
-# down for him there.
+# the puck's line by the time the carrier is beside that post, and goes
+# down for him once he pulls up there.
 func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 	for side: float in [1.0, -1.0]:
 		_brain = KeeperPositioning.new()
@@ -787,13 +787,34 @@ func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 		assert_gt(side * _motor.x, 0.0, "%s: across to the carrier's side of his net" % what)
 		var off_line: float = absf(Vector2(_motor.x, _motor.z).dot(body.normalized().orthogonal()))
 		assert_lt(off_line, 0.2, "%s: on the puck's line" % what)
-		for i: int in int(GameRules.DEFAULT_GOALIE_REACTION_DELAY_S / DT) + PLANNER_EVERY:
+		# The carrier pulls up dead there, as no skater does, and he skates on past
+		# by a read before he settles.
+		for i: int in int(0.5 / DT):
 			_brain.play.step(DT, body, Vector2.ZERO, false, body, true)
 			if tick % PLANNER_EVERY == 0:
 				_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
 			_motor.step(DT)
 			tick += 1
 		assert_true(_brain.kept_down or _brain.planted or _motor.rest != R.FEET, "%s: playing him down" % what)
+
+
+# A carrier of theirs in tight, him on the puck's line at the top of his crease: gone down for where
+# the carrier drives at him, stayed up for while the carrier goes across him
+# faster than his knees could follow, and gone down for once that is over.
+func test_he_stays_up_for_a_carrier_his_knees_cannot_go_with() -> void:
+	var puck := Vector2(0.0, -2.6)
+	for case: Array in [[Vector2(0.0, 5.0), true], [Vector2(5.0, 0.0), false], [Vector2(-5.0, 0.0), false],
+			[Vector2(0.5, 3.0), true]]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_motor = KeeperMotor.new()
+		for i: int in 30:
+			_brain.play.step(DT, puck, case[0], false, puck, true)
+		_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+		_brain.decide(puck, case[0], _motor)
+		assert_eq(_brain.kept_down, case[1], "moving at %s" % case[0])
+		_brain.decide(puck, Vector2.ZERO, _motor)
+		assert_true(_brain.kept_down, "moving at %s, then stopped: down" % case[0])
 
 
 # The live brain, going down for a carrier of theirs driving in, who passes
