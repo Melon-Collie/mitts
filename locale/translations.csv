@@ -392,6 +392,8 @@ CONFIRM_EXIT_GAME,Exit game?,¿Salir del juego?
 GAME_OVER_ANALYTICS,Game Analytics,Analíticas del partido
 GAME_OVER_REMATCH,Rematch,Revancha
 GAME_OVER_RETURN_LOBBY,Return to Lobby,Volver a la sala
+GAME_OVER_BACK_TO_PARTY,Back to Party,Volver al grupo
+GAME_OVER_VOTE_TALLY_PARTY,%d / %d voted · back to the party,%d / %d han votado · de vuelta al grupo
 GAME_OVER_RETURN_FREE_PLAY,Return to Free Play,Volver al juego libre
 GAME_OVER_EXIT,Exit Game,Salir del juego
 GAME_OVER_UNVOTE,Unvote,Quitar voto
@@ -1075,7 +1077,6 @@ MENU_EDIT_PLAYER,Edit,Editar
 MENU_SHOOTS_LEFT,Shoots left,Zurdo
 MENU_SHOOTS_RIGHT,Shoots right,Diestro
 MENU_FIRST_RUN,"New here? Set your name, number and look","¿Primera vez? Elige tu nombre, número y aspecto"
-PLAY_START_NOTE,"Bots, friends or an open lobby","Bots, amigos o una sala abierta"
 PLAY_TOURNAMENT_NOTE,"Eight clubs, one cup","Ocho clubes, una copa"
 PLAY_OPEN_GAMES,Open Games,Partidas abiertas
 PLAY_REFRESH,Refresh,Actualizar
@@ -1084,7 +1085,7 @@ PLAY_NO_GAMES,No open games right now. Start one and set it to Public.,No hay pa
 PLAY_UNNAMED_GAME,Game,Partida
 PLAY_STEAM_AS,on Steam as %s,en Steam como %s
 PLAY_STEAM_OFF,Steam is not running,Steam no está abierto
-PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Start Game still works.,Para unirte a partidas online necesitas Steam. Empezar partido sigue funcionando.
+PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Everything above still works.,Para unirte a partidas online necesitas Steam. Todo lo de arriba sigue funcionando.
 JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
 JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
 JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj
@@ -1355,3 +1356,12 @@ PARTY_LEADER_PICKS,The leader picks the game,El líder elige el partido
 PARTY_PLAYER_LOCKED,Leave the party to change your player.,Sal del grupo para cambiar tu jugador.
 PARTY_ENDED,The party ended.,El grupo se terminó.
 PLAY_PARTY_NOTE,Leave your party to join another game.,Sal de tu grupo para unirte a otro partido.
+PLAY_BOTS,Play Bots,Contra bots
+PLAY_BOTS_NOTE,"You, your party and bots, straight to the ice","Tú, tu grupo y bots, directos al hielo"
+PLAY_BOTS_LEVEL,Difficulty,Nivel
+PLAY_BOTS_LEVEL_NOTE,How well every bot and both goalies play.,Lo bien que juegan todos los bots y los dos porteros.
+PLAY_BOTS_START,Drop the puck,A jugar
+PLAY_BOTS_RULES,"NHL rules, three periods. Your party plays on one side.","Reglas NHL, tres períodos. Tu grupo juega en el mismo equipo."
+PLAY_BOTS_TOO_MANY,Too many of you for one side. Play a custom game.,Sois demasiados para un equipo. Jugad un partido a medida.
+PLAY_CUSTOM,Custom Game,A medida
+PLAY_CUSTOM_NOTE,"Your own rules, sides and bots, or an open lobby","Tus reglas, equipos y bots, o una sala abierta"

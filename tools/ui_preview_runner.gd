@@ -38,6 +38,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
 	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
+	{"name": "side_play_bots", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_bots_pressed"},
 	{"name": "side_play_games", "stage": _STAGE_FREE_PLAY, "open": "_open_play_with_games"},
 	{"name": "side_replace_cup", "stage": _STAGE_FREE_PLAY, "open": "_ask_to_replace_cup"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},

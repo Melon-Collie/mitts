@@ -262,6 +262,11 @@ var tutorial_id: String = ""
 # Boot and by return-to-free-play; cleared by reset() and whenever any other
 # activity (host, client, lobby-with-bots, tutorial) is started.
 var is_free_play_mode: bool = false
+# A StandardGame, started out of free play: it has no lobby to go back to.
+var is_standard_game: bool = false
+# Host: what the match was started from when no lobby set it up, else null. The
+# match reads its difficulties here and not from this machine's preferences.
+var match_config: MatchConfig = null
 # The simulating machine seats nobody: no skater, no spectator seat, no vote.
 # Peer 1 is then the server and never a player (docs/dedicated-server-plan.md).
 var is_dedicated_server: bool = false
@@ -1043,6 +1048,8 @@ func reset() -> void:
 	is_offline_mode = false
 	is_free_play_mode = false
 	is_dedicated_server = false
+	is_standard_game = false
+	match_config = null
 	is_tutorial_mode = false
 	drill_id = ""
 	tutorial_id = ""
@@ -2943,8 +2950,9 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = [], p_free_play: bool = false) -> void:
+		p_goalies: Array = [], p_free_play: bool = false, p_standard: bool = false) -> void:
 	is_free_play_mode = p_free_play
+	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
@@ -2978,7 +2986,7 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
 		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-		_goalies_of(hslot, aslot), is_free_play_mode)
+		_goalies_of(hslot, aslot), is_free_play_mode, is_standard_game)
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -2989,7 +2997,8 @@ func notify_game_start(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = []) -> void:
+		p_goalies: Array = [], p_standard: bool = false) -> void:
+	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
@@ -3027,7 +3036,8 @@ func _grant_load_grace(peer_id: int) -> void:
 				local_time() + _PEER_LOAD_GRACE_S)
 
 
-func send_game_start(config: Dictionary) -> void:
+func send_game_start(config: Dictionary, standard: bool = false) -> void:
+	is_standard_game = standard
 	var hslot: int = int(config.get("home_color_slot", TeamColorRegistry.DEFAULT_HOME_SLOT))
 	var aslot: int = int(config.get("away_color_slot", TeamColorRegistry.DEFAULT_AWAY_SLOT))
 	var rs: int = config.get("rule_set", GameRules.DEFAULT_RULE_SET)
@@ -3044,7 +3054,7 @@ func send_game_start(config: Dictionary) -> void:
 		notify_game_start.rpc_id(peer_id,
 			config.num_periods, config.period_duration,
 			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-			_goalies_of(hslot, aslot))
+			_goalies_of(hslot, aslot), standard)
 	game_started.emit(config)
 
 # The goalie of `team_id`, playing as the club in `color_slot`: { name, number }.
@@ -3315,6 +3325,8 @@ func _enter_party_free_play(home_color_slot: int, away_color_slot: int) -> void:
 	pending_bot_slots.clear()
 	pending_bot_identities.clear()
 	pending_team_options = []
+	is_standard_game = false
+	match_config = null
 	_arm_free_play()
 	party_free_play_received.emit()
 

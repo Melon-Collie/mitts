@@ -3,7 +3,8 @@ extends Node
 # The `party` scenario of tools/net_pair.gd: a leader and a friend, each its own
 # process, walked through everything a party does over loopback. The friend joins
 # the leader's free play, they go to a custom lobby together, play its match,
-# come back to free play together, and the leader ends the party. Each side
+# come back to free play together, play a standard game against bots and come back
+# from that, and the leader ends the party. Each side
 # prints where it is at every stop, and the friend skates at both free-play ones,
 # so the two copies of him can be compared.
 
@@ -62,6 +63,24 @@ func _lead(port: int) -> void:
 	_say("back")
 	if not await _friend_skated():
 		return
+	GameManager.party.start_standard(3, BotSkillProfile.Difficulty.HARD)
+	if not await _until("the standard game", func() -> bool: return _in_match()):
+		return
+	await _wait(_SETTLE_S)
+	_say("bots")
+	var hard: BotSkillProfile = BotSkillProfile.for_difficulty(BotSkillProfile.Difficulty.HARD)
+	print(_LOG % ("host: bots play hard %s, goalies hard %s" % [
+			GameManager.bot_skill_profile.carrier_reaction_delay_s == hard.carrier_reaction_delay_s,
+			GameManager.goalie_skill_profile.tier == GoalieSkillProfile.Difficulty.HARD]))
+	await _wait(_SETTLE_S)
+	# The end-of-game vote's way on.
+	GameManager.return_to_lobby()
+	if not await _until("free play after it", func() -> bool:
+			return _on_ice() and GameManager.party.members().size() == 2):
+		return
+	await _wait(_SETTLE_S * 2.0)
+	_say("again")
+	await _wait(_SETTLE_S)
 	GameManager.return_to_free_play()
 	await _until("the end", func() -> bool: return _on_ice() and not GameManager.party.is_open())
 	await _wait(_SETTLE_S)
@@ -98,6 +117,14 @@ func _follow(port: int) -> void:
 	await _wait(_SETTLE_S)
 	_say("back")
 	await _skate()
+	if not await _until("the standard game", func() -> bool: return _in_match()):
+		return
+	await _wait(_SETTLE_S)
+	_say("bots")
+	if not await _until("free play after it", func() -> bool: return _on_ice()):
+		return
+	await _wait(_SETTLE_S)
+	_say("again")
 	if not await _until("the end", func() -> bool:
 			return _on_ice() and not GameManager.party.is_open()):
 		return
@@ -152,10 +179,11 @@ func _say(stop: String) -> void:
 		for record: PlayerRecord in GameManager.get_players().values():
 			seats.append("%d/%d" % [record.team.team_id, record.team_slot])
 		seats.sort()
-	print(_LOG % ("%-6s %-6s scene=%s free_play=%s online=%s party=%s lead=%s seats=%s size=%d game=%s" % [
+	print(_LOG % ("%-6s %-6s scene=%s free_play=%s online=%s party=%s lead=%s standard=%s rules=%s seats=%s size=%d game=%s" % [
 			_role, stop, get_tree().current_scene.name, NetworkManager.is_free_play_mode,
 			not NetworkManager.is_offline_mode, GameManager.party.is_open(),
-			GameManager.party.is_leader(), ",".join(seats),
+			GameManager.party.is_leader(), NetworkManager.is_standard_game,
+			GameRules.RULE_SET_NAMES[GameManager.get_rule_set()], ",".join(seats),
 			NetworkManager.pending_team_size if lobby != null else GameManager.get_team_size(),
 			GameManager.get_game_id().left(8)]))
 

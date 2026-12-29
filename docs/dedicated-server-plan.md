@@ -1,8 +1,8 @@
 # Dedicated servers — design plan
 
 Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
-match config (§8), and parties in free play and the custom lobby (§9). The rest
-is not.** The rows under *Proposed, not confirmed* were put forward in that chat
+match config (§8), and parties: free play, the custom lobby and standard games
+against bots (§9). The rest is not.** The rows under *Proposed, not confirmed* were put forward in that chat
 and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
@@ -24,6 +24,7 @@ means simulated on a player's machine, as every online match is today.
 | The party | **The base social unit.** Members, each with a position, skating together in free play on the leader's machine. The leader queues it into standard games. It has no rules, bots or team split to set. |
 | The custom lobby | **A mode the party enters.** Today's lobby screen: seats across both sides, rules, bots. Leaving returns to the party. Two groups of friends who want to play each other merge into one party and pick sides. |
 | Standard games | **Fixed rules, the party on one side.** Two queues: **vs AI**, whose one setting is bot difficulty, and **vs humans**, which has none. |
+| Standard rules | **`NHL`, three periods**, and the lobby's other defaults (2026-12-29). A custom lobby still opens on the host's last rules. |
 | Team size | **3v3 and 5v5 from day one**, in both queues. |
 | Where a custom match runs | **The leader chooses**: a Mitts server or their own machine. |
 | No server free | **Fall back to player-hosted.** |
@@ -35,7 +36,6 @@ means simulated on a player's machine, as every online match is today.
 
 | Question | Proposal |
 |---|---|
-| Standard rules | Today's lobby defaults (`ARCADE`, three periods). |
 | vs humans when no server is free | The queue waits; it does not fall back. A fallback puts one party's leader at zero ping against strangers. |
 | Bots in a vs-humans match | At least one human party a side; empty seats filled evenly by bots at one fixed difficulty. Ten humans at once is rare in a closed beta. How long the queue holds out for humans before filling is unset. |
 | Mode choice in a queue | One ticket says 3v3, 5v5 or either, so two modes do not halve a small pool. |
@@ -191,7 +191,7 @@ Each step is playable on its own and the next is built on it.
    a. Group free play, and the party into a custom lobby and back. **Built, §9.**
    b. Standard games against bots: the leader picks 3v3 or 5v5 and a bot
       difficulty, everyone's position fills the party's side, bots the rest.
-      Player-hosted until step 3 gives it a server.
+      Player-hosted until step 3 gives it a server. **Built, §9.**
 3. **Edgegap.**
    a. A server listens and a party joins it: the server waits for the players
       its config names, seats each by SteamID, and exits when the last has left.
@@ -416,11 +416,18 @@ play, and that the leader can move everyone at once.
   tutorial, the drills and the game browser are off for everyone, because each
   would leave the others behind. The player screen is locked, because builds
   lock at join.
+- **A standard game** (`StandardGame`, Play Bots in the Play popup) starts
+  straight from free play. The leader picks 3v3 or 5v5 and one difficulty for
+  every bot, goalies included; the party sits together on the home side and bots
+  fill the rest. A size the party does not fit is off, and past five it is sent
+  to a custom game. It is a `MatchConfig`, the same thing a server boots from,
+  and it leaves the host's lobby preferences alone. With no lobby behind it, the
+  end-of-game vote is Rematch or Back to Party.
 - **It ends with the leader.** §4's hand-over to another member is not built.
 
 Checked 2026-12-29 over loopback, two processes (`stage-net.sh party`): a friend
-joined, skated, went to the lobby, its match and back, skated again and was told
-when the party ended. Both sides had the same seats at every stop and the same
+joined, skated, went to the lobby, its match and back, skated again, played a
+standard game beside the leader and came back, and was told when the party ended. Both sides had the same seats at every stop and the same
 distance skated within 0.1 m. **Not run over Steam**: the invite, the overlay and
 the relay need two accounts.
 

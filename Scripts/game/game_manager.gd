@@ -1656,11 +1656,9 @@ func on_host_started() -> void:
 	if tournament.is_active():
 		bot_diff = tournament.active.bot_difficulty
 		goalie_diff = tournament.active.goalie_difficulty
-	# A server has no player whose preferences these could be: its match config
-	# set them (DedicatedServer.start_match).
-	if NetworkManager.is_dedicated_server:
-		bot_diff = NetworkManager.pending_bot_difficulty
-		goalie_diff = NetworkManager.pending_goalie_difficulty
+	if NetworkManager.match_config != null:
+		bot_diff = NetworkManager.match_config.bot_difficulty
+		goalie_diff = NetworkManager.match_config.goalie_difficulty
 	SkaterCameraCull.nobody_watching = NetworkManager.is_dedicated_server
 	bot_skill_profile = BotSkillProfile.for_difficulty(bot_diff)
 	goalie_skill_profile = GoalieSkillProfile.for_difficulty(goalie_diff)
@@ -5907,6 +5905,9 @@ func _apply_reset() -> void:
 # ── Return to Lobby ──────────────────────────────────────────────────────────
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
+		return
+	if NetworkManager.is_standard_game:
+		leave_for_free_play()
 		return
 	_match_pause.resume()
 	_drop_puck_if_carried()

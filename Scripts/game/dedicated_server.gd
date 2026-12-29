@@ -55,8 +55,7 @@ static func read_config() -> MatchConfig:
 # the next frame.
 static func start_match(config: MatchConfig) -> void:
 	NetworkManager.start_server()
-	NetworkManager.pending_bot_difficulty = config.bot_difficulty
-	NetworkManager.pending_goalie_difficulty = config.goalie_difficulty
+	NetworkManager.match_config = config
 	for seat: MatchConfig.Seat in config.bot_seats():
 		NetworkManager.send_bot_slot(seat.slot_key(), true)
 	var start: Dictionary = config.to_game_start()

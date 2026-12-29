@@ -1,8 +1,9 @@
 class_name MatchConfig
 extends RefCounted
 
-# What a dedicated server is started with: one match's rules and who sits where
-# (docs/dedicated-server-plan.md). Read from JSON a backend wrote, so enums go
+# A match started without a lobby: its rules and who sits where, for a dedicated
+# server (docs/dedicated-server-plan.md) or a StandardGame on a player's machine,
+# which seats its own party. A server's is JSON a backend wrote, so enums go
 # by name and a SteamID goes as a string: a SteamID64 is past the 2^53 a JSON
 # number holds exactly.
 
