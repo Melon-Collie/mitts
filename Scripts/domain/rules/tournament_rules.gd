@@ -27,10 +27,10 @@ const _ROUND_NAME_KEYS: Array[String] = [
 # How much likelier the better seed is to win a simulated game, per seed of gap:
 # 54% for fourth against fifth, 78% for first against eighth.
 const SIM_SEED_EDGE: float = 0.04
-# One side's scoring rate in a simulated game. A guess until real scores say
-# otherwise; it only sizes the scores nobody watched.
-const SIM_GOALS_PER_MINUTE: float = 0.25
-const SIM_OVERTIME_SHARE: float = 0.2
+# One side's scoring rate in a simulated game, by skaters a side: what the bots
+# score against each other at Normal under Arcade rules.
+const SIM_GOALS_PER_MINUTE_3V3: float = 0.48
+const SIM_GOALS_PER_MINUTE_5V5: float = 0.32
 
 
 # The eight clubs in seed order: the player's club and seven of the others,
@@ -233,15 +233,32 @@ static func _simulate_game(state: TournamentState, game: int) -> void:
 			score.z == 1)
 
 
-# The score of a game nobody played, sized to the match length `settings` holds:
-# x the winner's goals, y the loser's, z 1 when it took overtime.
+# The score of a game nobody played, sized to the match length and the skaters a
+# side `settings` holds: x the winner's goals, y the loser's, z 1 when it took
+# overtime. Each side scores on its own at a steady rate, and a level score is
+# settled by one more goal.
 static func simulated_score(rng: RandomNumberGenerator, settings: TournamentState) -> Vector3i:
 	var regulation_minutes: float = settings.num_periods * settings.period_duration / 60.0
-	var typical_goals: int = maxi(1, roundi(SIM_GOALS_PER_MINUTE * regulation_minutes))
-	var loser_goals: int = rng.randi_range(0, typical_goals)
-	var overtime: bool = rng.randf() < SIM_OVERTIME_SHARE
-	var margin: int = 1 if overtime else rng.randi_range(1, typical_goals)
-	return Vector3i(loser_goals + margin, loser_goals, 1 if overtime else 0)
+	var goals_per_minute: float = SIM_GOALS_PER_MINUTE_5V5 if settings.team_size >= 5 \
+			else SIM_GOALS_PER_MINUTE_3V3
+	var expected_goals: float = goals_per_minute * regulation_minutes
+	var one_side: int = _goals_scored(rng, expected_goals)
+	var other_side: int = _goals_scored(rng, expected_goals)
+	if one_side == other_side:
+		return Vector3i(one_side + 1, other_side, 1)
+	return Vector3i(maxi(one_side, other_side), mini(one_side, other_side), 0)
+
+
+# A Poisson draw (Knuth's): how many goals come in a game that averages
+# `expected_goals`.
+static func _goals_scored(rng: RandomNumberGenerator, expected_goals: float) -> int:
+	var none_scored: float = exp(-expected_goals)
+	var goals: int = 0
+	var chance: float = rng.randf()
+	while chance > none_scored:
+		goals += 1
+		chance *= rng.randf()
+	return goals
 
 
 # Fisher-Yates on the caller's RNG; Array.shuffle draws from the global one and

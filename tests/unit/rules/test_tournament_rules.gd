@@ -265,6 +265,26 @@ func test_simulated_games_always_have_a_winner() -> void:
 						"overtime is sudden death")
 
 
+func test_simulated_scores_average_the_rate_for_the_match_size() -> void:
+	assert_almost_eq(_mean_goals_a_side(3), TournamentRules.SIM_GOALS_PER_MINUTE_3V3 * 12.0, 0.3)
+	assert_almost_eq(_mean_goals_a_side(5), TournamentRules.SIM_GOALS_PER_MINUTE_5V5 * 12.0, 0.3)
+
+
+# Goals a side in simulated twelve-minute games, overtime winners left out.
+func _mean_goals_a_side(team_size: int) -> float:
+	var settings := TournamentState.new()
+	settings.team_size = team_size
+	settings.num_periods = 3
+	settings.period_duration = 240.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var goals: int = 0
+	for i: int in range(2000):
+		var score: Vector3i = TournamentRules.simulated_score(rng, settings)
+		goals += score.x + score.y - score.z
+	return goals / 4000.0
+
+
 func test_a_simulated_result_does_not_depend_on_the_order_games_resolve() -> void:
 	var by_round: TournamentState = _state(_FIELD[0], 31)
 	assert_true(_win(by_round, 0, _FIELD[7]))
