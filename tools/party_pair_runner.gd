@@ -14,35 +14,102 @@ const _TIMEOUT_S: float = 40.0
 const _SETTLE_S: float = 2.5
 const _SKATE_S: float = 2.0
 
+# party-cup and party-season instead start one from the leader's menu, play its
+# game, come back to free play and continue it. It is 3v3 though the leader's own
+# lobbies are 5v5, and everyone plays defense: a seat 3v3 does not have.
+const _RUNS: Dictionary[String, StringName] = {
+	"party-cup": &"_on_tournament_continue_pressed",
+	"party-season": &"_on_season_continue_pressed",
+}
+const _DEFENSE: int = 3
+const _SEASON_LENGTH: int = 11
+
 var _role: String = ""
 
 
-func begin(role: String, port: int, _opts: Dictionary) -> void:
+func begin(role: String, port: int, opts: Dictionary) -> void:
 	_role = role
+	var run: String = opts.scenario
+	if _RUNS.has(run):
+		PlayerPrefs.preferred_team_size = 5
+		PlayerPrefs.preferred_position = _DEFENSE
 	if role == "host":
-		await _lead(port)
-	else:
-		await _follow(port)
+		if await _open_party(port):
+			if _RUNS.has(run):
+				await _lead_run(run)
+			else:
+				await _lead()
+	elif await _join_party(port):
+		if _RUNS.has(run):
+			await _follow_run()
+		else:
+			await _follow()
 	get_tree().quit()
 
 
-func _lead(port: int) -> void:
+func _lead_run(run: String) -> void:
+	var draft := TournamentState.new()
+	draft.player_club = TeamColorRegistry.DEFAULT_AWAY_SLOT
+	draft.team_size = 3
+	var menu: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
+	if run == "party-season":
+		menu.call("_start_season", draft, _SEASON_LENGTH)
+	else:
+		menu.call("_start_tournament", draft)
+	if not await _until("the lobby", func() -> bool: return _lobby() != null):
+		return
+	await _wait(_SETTLE_S * 2.0)
+	_say("lobby")
+	_lobby().call("_on_start_pressed")
+	if not await _until("the match", func() -> bool: return _in_match()):
+		return
+	await _wait(_SETTLE_S)
+	_say("match")
+	await _wait(_SETTLE_S)
+	GameManager.leave_for_free_play()
+	if not await _until("free play again", func() -> bool:
+			return _on_ice() and GameManager.party.members().size() == 2):
+		return
+	await _wait(_SETTLE_S * 2.0)
+	_say("back")
+	(_find(get_tree().current_scene, SideMenu) as SideMenu).call(_RUNS[run])
+	if not await _until("the lobby again", func() -> bool: return _lobby() != null):
+		return
+	await _wait(_SETTLE_S * 2.0)
+	_say("resume")
+
+
+func _follow_run() -> void:
+	for stop: Array in [["lobby", func() -> bool: return _lobby() != null],
+			["match", func() -> bool: return _in_match()], ["back", func() -> bool: return _on_ice()],
+			["resume", func() -> bool: return _lobby() != null]]:
+		if not await _until(stop[0], stop[1]):
+			return
+		await _wait(_SETTLE_S)
+		_say(stop[0])
+	# Hanging up first would take him off the leader's last roster.
+	await _wait(_SETTLE_S * 3.0)
+
+
+func _open_party(port: int) -> bool:
 	NetworkManager.start_free_play()
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
 	if not await _until("free play", func() -> bool: return _on_ice()):
-		return
+		return false
 	var peer := ENetMultiplayerPeer.new()
 	var err: Error = peer.create_server(port, GameRules.MAX_CONNECTIONS)
 	if err != OK:
-		return _fail("could not listen on %d: %s" % [port, error_string(err)])
+		_fail("could not listen on %d: %s" % [port, error_string(err)])
+		return false
 	NetworkManager.attach_host_transport(peer)
 	print(_LOG % "listening")
 	if not await _until("a friend", func() -> bool: return GameManager.party.members().size() == 2):
-		return
+		return false
 	_say("joined")
-	if not await _friend_skated():
-		return
+	return await _friend_skated()
 
+
+func _lead() -> void:
 	GameManager.party.take_to_lobby()
 	if not await _until("the lobby", func() -> bool: return _lobby() != null):
 		return
@@ -87,11 +154,12 @@ func _lead(port: int) -> void:
 	_say("ended")
 
 
-func _follow(port: int) -> void:
+func _join_party(port: int) -> bool:
 	var peer := ENetMultiplayerPeer.new()
 	var err: Error = peer.create_client("127.0.0.1", port)
 	if err != OK:
-		return _fail("could not connect to %d: %s" % [port, error_string(err)])
+		_fail("could not connect to %d: %s" % [port, error_string(err)])
+		return false
 	NetworkManager.join_in_progress.connect(func(config: Dictionary) -> void:
 		NetworkManager.pending_game_config = config
 		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY), CONNECT_ONE_SHOT)
@@ -100,10 +168,14 @@ func _follow(port: int) -> void:
 	NetworkManager.start_client_transport(peer)
 	if not await _until("the leader's ice", func() -> bool:
 			return _on_ice() and NetworkManager.is_clock_ready()):
-		return
+		return false
 	await _wait(_SETTLE_S)
 	_say("joined")
 	await _skate()
+	return true
+
+
+func _follow() -> void:
 	if not await _until("the lobby", func() -> bool: return _lobby() != null):
 		return
 	await _wait(_SETTLE_S)
@@ -174,16 +246,20 @@ func _say(stop: String) -> void:
 		var keys: Array = slots.keys()
 		keys.sort()
 		for key: int in keys:
-			seats.append("%d/%d" % [LobbySlotKey.team_id(key), LobbySlotKey.slot(key)])
+			seats.append("%d/%d%s" % [LobbySlotKey.team_id(key), LobbySlotKey.slot(key),
+					"L" if slots[key].peer_id == 1 else "F"])
 	else:
 		for record: PlayerRecord in GameManager.get_players().values():
-			seats.append("%d/%d" % [record.team.team_id, record.team_slot])
+			seats.append("%d/%d%s" % [record.team.team_id, record.team_slot,
+					"b" if record.is_bot else "L" if record.peer_id == 1 else "F"])
 		seats.sort()
-	print(_LOG % ("%-6s %-6s scene=%s free_play=%s online=%s party=%s lead=%s standard=%s rules=%s seats=%s size=%d game=%s" % [
+	print(_LOG % ("%-6s %-6s scene=%s free_play=%s online=%s party=%s lead=%s standard=%s rules=%s run=%s seats=%s size=%d game=%s" % [
 			_role, stop, get_tree().current_scene.name, NetworkManager.is_free_play_mode,
 			not NetworkManager.is_offline_mode, GameManager.party.is_open(),
 			GameManager.party.is_leader(), NetworkManager.is_standard_game,
-			GameRules.RULE_SET_NAMES[GameManager.get_rule_set()], ",".join(seats),
+			GameRules.RULE_SET_NAMES[GameManager.get_rule_set()],
+			"season" if GameManager.tournament.season != null
+			else "cup" if GameManager.tournament.is_active() else "none", ",".join(seats),
 			NetworkManager.pending_team_size if lobby != null else GameManager.get_team_size(),
 			GameManager.get_game_id().left(8)]))
 
@@ -199,14 +275,15 @@ func _in_match() -> bool:
 
 
 func _lobby() -> LobbyManager:
-	return _find_lobby(get_tree().current_scene) if _in_scene(Constants.SCENE_LOBBY) else null
+	return _find(get_tree().current_scene, LobbyManager) as LobbyManager \
+			if _in_scene(Constants.SCENE_LOBBY) else null
 
 
-func _find_lobby(n: Node) -> LobbyManager:
-	if n is LobbyManager:
-		return n as LobbyManager
+func _find(n: Node, type: Variant) -> Node:
+	if is_instance_of(n, type):
+		return n
 	for c: Node in n.get_children():
-		var found: LobbyManager = _find_lobby(c)
+		var found: Node = _find(c, type)
 		if found != null:
 			return found
 	return null

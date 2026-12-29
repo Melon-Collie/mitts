@@ -8,7 +8,7 @@ extends SceneTree
 #   --role=host|client
 #   --port=<n>       the loopback port (default 24565)
 #   --scenario=<s>   skate, a staged stick touch (net_pair_runner.gd lists them),
-#                    or party (party_pair_runner.gd)
+#                    or party, party-cup or party-season (party_pair_runner.gd)
 #   --latency=<n>    NetworkSimManager preset, 0 (off) to 6, set on both sides
 #   --trials=<n>     staged pucks a run (default 6)
 #   --seconds=<n>    live play for the skate scenario (default 4)
@@ -49,7 +49,7 @@ func _on_frame() -> void:
 			opts.trials = int(a.trim_prefix("--trials="))
 		elif a.begins_with("--out="):
 			opts.out = a.trim_prefix("--out=")
-	var path: String = PARTY_RUNNER if opts.scenario == "party" else RUNNER
+	var path: String = PARTY_RUNNER if (opts.scenario as String).begins_with("party") else RUNNER
 	var runner: Node = (load(path) as GDScript).new() as Node
 	root.add_child(runner)
 	runner.call("begin", role, port, opts)

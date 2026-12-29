@@ -407,8 +407,10 @@ play, and that the leader can move everyone at once.
   are kept level and everyone gets his preferred position if it is open
   (`PartySeats`). Nothing whistles and nothing is recorded.
 - **Into a lobby.** The leader's Play works as it does alone, for a custom game,
-  a season or a tournament, and everyone goes. The lobby opens at the leader's
-  usual size, or 5v5 when the party would not fit in 3v3.
+  a season or a tournament, and everyone goes. A custom lobby opens at the
+  leader's usual size, or 5v5 when the party would not fit in 3v3. A season or a
+  tournament keeps its own size and puts the party on its club's side, and
+  whoever does not fit watches; the save is the leader's.
 - **And back.** A host who leaves a lobby or a match with others connected takes
   them to free play. Before, that closed it for everyone. A public lobby closes
   to the public on the way.

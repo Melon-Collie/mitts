@@ -65,16 +65,21 @@ func open() -> void:
 		NetworkManager.attach_online(false)
 
 
-# Leader: everyone into a custom lobby. `begin` runs once the clients have the
-# lobby's settings and before they are sent to it: where a tournament starts.
+# Leader: everyone into a lobby. `begin` starts the tournament or season it is
+# for, ahead of the seating: that decides the size and puts everyone on one side.
 func take_to_lobby(begin: Callable = Callable()) -> void:
 	if not is_leader():
 		return
+	if begin.is_valid():
+		begin.call()
+	var cup: TournamentState = GameManager.tournament.active
 	var rows: Array = _roster.call()
-	NetworkManager.pending_team_size = PartySeats.lobby_team_size(rows.size(),
-			PlayerPrefs.preferred_team_size)
+	var team_size: int = lobby_size(rows.size(), PlayerPrefs.preferred_team_size, cup)
+	NetworkManager.pending_team_size = team_size
 	NetworkManager.pending_rule_set = PlayerPrefs.preferred_rule_set
-	var seats: Dictionary[int, Vector2i] = _seats(NetworkManager.pending_team_size)
+	# The lobby moves a cup's players across together when their club is away.
+	var seats: Dictionary[int, Vector2i] = _seats(team_size,
+			PartySeats.BOTH_SIDES if cup == null else StandardGame.PARTY_SIDES)
 	for row: Array in rows:
 		var spot: Vector2i = seats.get(row[0], Vector2i(row[1], row[2]))
 		row[1] = spot.x
@@ -84,9 +89,13 @@ func take_to_lobby(begin: Callable = Callable()) -> void:
 			NetworkManager.pending_rule_set, NetworkManager.pending_team_size,
 			PlayerPrefs.bot_difficulty, PlayerPrefs.goalie_difficulty,
 			NetworkManager.pending_fighting)
-	if begin.is_valid():
-		begin.call()
 	NetworkManager.send_return_to_lobby_to_all(rows)
+
+
+# A tournament's or season's own size (`cup`), or for a custom game the leader's
+# usual one, larger if the party needs it.
+static func lobby_size(players: int, preferred: int, cup: TournamentState) -> int:
+	return cup.team_size if cup != null else PartySeats.lobby_team_size(players, preferred)
 
 
 # From free play straight into a game against bots, with whoever is here.

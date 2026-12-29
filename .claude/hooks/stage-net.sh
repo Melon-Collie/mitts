@@ -37,6 +37,8 @@
 #       party                                   the client joins the host's free play and
 #                                               they go to a lobby, its match and back
 #                                               together; where each side is at every stop
+#       party-cup | party-season                the same into a tournament or a season:
+#                                               its game, free play, and continuing it
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each
