@@ -1758,10 +1758,9 @@ func _flush_pending_player_syncs() -> void:
 			callv("spawn_remote_skater", args)
 
 
-func on_player_connected(peer_id: int) -> void:
-	if not NetworkManager.is_host or _state_machine == null:
-		return
-	var config: Dictionary = {
+# The match under way, as a joiner is told it: what its start told everyone else.
+func _join_config() -> Dictionary:
+	return {
 		"num_periods": _state_machine.num_periods,
 		"period_duration": _state_machine.period_duration,
 		"ot_enabled": _state_machine.ot_enabled,
@@ -1771,7 +1770,14 @@ func on_player_connected(peer_id: int) -> void:
 		"rule_set": _state_machine.rule_set,
 		"team_size": _state_machine.team_size,
 		"fighting": _state_machine.fighting_enabled,
+		"game_id": _game_id,
 	}
+
+
+func on_player_connected(peer_id: int) -> void:
+	if not NetworkManager.is_host or _state_machine == null:
+		return
+	var config: Dictionary = _join_config()
 	# Reconnect branch: a peer whose Steam ID matches a live reservation reclaims
 	# its held team/slot/stats instead of going through fresh auto-balance.
 	var steam_id: int = NetworkManager.get_peer_steam_id(peer_id)
