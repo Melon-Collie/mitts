@@ -30,7 +30,7 @@ and every opponent is a team of bots with its own roster and systems.
 | An abandoned game | **Unplayed, not lost**, as in a tournament. |
 | The Cup Winner puck | **Either cup earns it.** |
 | Stats in simulated games | **Only the credit is simulated.** The score stays an even coin; `SimulatedBox` then shares it out among the two clubs' rosters, each lineup slot getting what its bot gets in a match the bots play. |
-| Who leads the league | **A form a player, a season.** The bots share one skill, so each is given a scoring touch for the season (`SimulatedBox.FORM_SPREAD`), and the leaders are not simply the centers. |
+| Who leads the league | **A form a player, a season.** The bots share one skill, so each is given a scoring touch for the season (`SimulatedBox.FORM_SPREAD`), and somebody stands out. |
 | Playoff stats | **A book of their own**, as in the league. |
 | What a guest sees | **The same tabs, turned on their own**, drawn from the host's season. Starting the game is the host's; a guest readies up. |
 | Saves from before stats | **Their simulated games get numbers** as they load; the games the player played have only their score. |

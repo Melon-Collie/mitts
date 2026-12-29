@@ -3,32 +3,32 @@ class_name SimulatedBox
 ## among the two clubs' own rosters as their bots share out a real one.
 
 # What a lineup slot's bot does, C, LW, RW, LD, RD, at Normal under Arcade rules
-# (tools/box_rate_report.py). Off 64 minutes a side at 3v3 and 48 at 5v5: good for
+# (tools/box_rate_report.py). Off 112 minutes a side at each size: good for
 # the minute rates of a whole side, thin for telling one slot from another, so
 # slots that mirror each other share a rate.
 # Its part of its club's goals and of the assists on them.
-const _GOAL_SHARE_3V3: Array[float] = [0.34, 0.33, 0.33]
-const _GOAL_SHARE_5V5: Array[float] = [0.25, 0.22, 0.22, 0.155, 0.155]
-const _ASSIST_SHARE_3V3: Array[float] = [0.32, 0.34, 0.34]
-const _ASSIST_SHARE_5V5: Array[float] = [0.24, 0.2, 0.2, 0.18, 0.18]
+const _GOAL_SHARE_3V3: Array[float] = [0.37, 0.315, 0.315]
+const _GOAL_SHARE_5V5: Array[float] = [0.17, 0.25, 0.25, 0.165, 0.165]
+const _ASSIST_SHARE_3V3: Array[float] = [0.28, 0.36, 0.36]
+const _ASSIST_SHARE_5V5: Array[float] = [0.24, 0.15, 0.15, 0.23, 0.23]
 # A minute of play each: shots on goal that are saved, hits, blocks, takeaways.
-const _SAVED_SHOTS_3V3: Array[float] = [0.28, 0.27, 0.27]
-const _SAVED_SHOTS_5V5: Array[float] = [0.21, 0.13, 0.13, 0.2, 0.2]
-const _HITS_3V3: Array[float] = [0.2, 0.21, 0.21]
-const _HITS_5V5: Array[float] = [0.12, 0.11, 0.11, 0.12, 0.12]
-const _BLOCKS_3V3: Array[float] = [0.005, 0.005, 0.005]
-const _BLOCKS_5V5: Array[float] = [0.02, 0.02, 0.02, 0.06, 0.06]
-const _TAKEAWAYS_3V3: Array[float] = [0.33, 0.33, 0.33]
-const _TAKEAWAYS_5V5: Array[float] = [0.17, 0.23, 0.23, 0.21, 0.21]
+const _SAVED_SHOTS_3V3: Array[float] = [0.23, 0.25, 0.25]
+const _SAVED_SHOTS_5V5: Array[float] = [0.16, 0.12, 0.12, 0.16, 0.16]
+const _HITS_3V3: Array[float] = [0.19, 0.15, 0.15]
+const _HITS_5V5: Array[float] = [0.09, 0.08, 0.08, 0.12, 0.12]
+const _BLOCKS_3V3: Array[float] = [0.01, 0.01, 0.01]
+const _BLOCKS_5V5: Array[float] = [0.02, 0.02, 0.02, 0.045, 0.045]
+const _TAKEAWAYS_3V3: Array[float] = [0.33, 0.34, 0.34]
+const _TAKEAWAYS_5V5: Array[float] = [0.11, 0.165, 0.165, 0.19, 0.19]
 # How often a goal has a first assist, and one with a first has a second.
-const _ASSISTED_3V3: float = 0.75
-const _ASSISTED_5V5: float = 0.7
-const _TWICE_ASSISTED_3V3: float = 0.5
-const _TWICE_ASSISTED_5V5: float = 0.5
+const _ASSISTED_3V3: float = 0.6
+const _ASSISTED_5V5: float = 0.65
+const _TWICE_ASSISTED_3V3: float = 0.4
+const _TWICE_ASSISTED_5V5: float = 0.45
 
 # How far a player's scoring strays from his slot's over one season, as the
 # spread of its logarithm: two men in three within a quarter of it. The bots
-# share one skill, so without it a long season's leaders are its centers.
+# share one skill, so without it nobody stands out over a long season.
 const FORM_SPREAD: float = 0.25
 
 
