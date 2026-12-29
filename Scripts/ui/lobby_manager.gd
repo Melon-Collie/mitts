@@ -63,6 +63,7 @@ func _ready() -> void:
 	_tournament = LobbyTournamentMode.for_session()
 	if _tournament != null:
 		add_child(_tournament)
+		_tournament.watch_pressed.connect(_watch_replay)
 	_home_color_slot = NetworkManager.pending_home_color_slot
 	_away_color_slot = NetworkManager.pending_away_color_slot
 	_num_periods = NetworkManager.pending_num_periods
@@ -390,6 +391,8 @@ func _refresh_board() -> void:
 			seats[slot] = _seat_at(team_id, slot)
 		_rosters[team_id].show_seats(seats, _team_size)
 		_rosters[team_id].show_options(_team_options.is_changed(team_id))
+	if _tournament != null:
+		_tournament.offer_replays(NetworkManager.is_offline_mode)
 	if _bar.visibility_picker != null:
 		_bar.visibility_picker.refresh()
 	_bar.show_summary(_summary())
@@ -983,6 +986,19 @@ func _on_back_pressed() -> void:
 		return
 	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
 			tr(&"LOBBY_LEAVE_HOST_NOTE") if NetworkManager.is_host else "")
+
+
+# The session stays as it is, and the replay viewer comes back to it
+# (GameManager.return_to_replays).
+func _watch_replay(path: String) -> void:
+	if _leaving or not NetworkManager.is_offline_mode:
+		return
+	_leaving = true
+	# Drops a Steam lobby still being made, which would open with nobody in it.
+	NetworkManager.detach_online()
+	NetworkManager.pending_replay_path = path
+	GameManager.on_scene_exit()
+	get_tree().change_scene_to_file(Constants.SCENE_REPLAY_VIEWER)
 
 
 func _leave_to_free_play() -> void:

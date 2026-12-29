@@ -12,6 +12,8 @@ var overtime: bool = false
 # The round, from 0: a club's nth game, or the playoffs' (TournamentRules).
 var round_index: int = 0
 var in_playoffs: bool = false
+# Names the game's replay; empty when nobody played it or nobody kept its id.
+var game_id: String = ""
 
 
 static func regular(season: SeasonState, game: int) -> SeasonGame:
@@ -24,6 +26,7 @@ static func regular(season: SeasonState, game: int) -> SeasonGame:
 		made.home_score = season.home_score(game)
 		made.away_score = season.away_score(game)
 		made.overtime = season.went_to_overtime(game)
+		made.game_id = season.game_id(game)
 	return made
 
 

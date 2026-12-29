@@ -5,6 +5,10 @@ extends Node
 ## player's side, and the opponent is always a full team of bots. LobbyManager
 ## asks; this never touches the lobby's own state.
 
+# A replay to watch, picked on one of the session's boards.
+@warning_ignore("unused_signal")
+signal watch_pressed(path: String)
+
 var _state: TournamentState = null
 # The game this lobby is for: the player's next, or their last once it is over.
 var _game: int = TournamentRules.NO_GAME
@@ -110,6 +114,11 @@ func frame(rosters: Control) -> Control:
 
 # How many of the guests who will skate are ready.
 func show_ready(_ready_count: int, _guests: int) -> void:
+	pass
+
+
+# Whether the lobby can be left for a replay as it stands.
+func offer_replays(_offered: bool) -> void:
 	pass
 
 

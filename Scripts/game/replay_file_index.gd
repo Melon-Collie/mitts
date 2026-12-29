@@ -16,6 +16,15 @@ static func path_of(game_id: String) -> String:
 	return REPLAY_DIR.path_join(game_id + REPLAY_EXT)
 
 
+# The replay of a game if it is on this machine and this build can play it, or
+# empty. The id can be one a host sent, so it is checked before it names a file.
+static func playable(game_id: String) -> String:
+	if not ReplayFileRecorder.is_valid_game_id(game_id):
+		return ""
+	var path: String = path_of(game_id)
+	return path if ReplayFileReader.is_readable(path) else ""
+
+
 # Returns paths sorted newest-first by modification time. Includes only
 # regular .mreplay files; subdirectories and stray files are ignored.
 static func list(dir: String = REPLAY_DIR) -> Array[String]:

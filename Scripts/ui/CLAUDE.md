@@ -235,9 +235,12 @@ tournament lobby, which opens whatever its mode's `boards()` lists first.
 put the lobby's rosters inside something of its own; `LobbySeasonMode` returns a
 `SeasonHub`, whose last tab they are. Each page (`SeasonHomePage`, `StandingsPanel`,
 `SeasonStatsPage`, `SeasonSchedulePage`, the bracket) is built from the
-`SeasonState` and signals nothing back: the lobby is rebuilt after every game, so
-no page refreshes itself, and the only way on is the `LobbyBar`. Every table is
-`LeagueTableLine`s, which own the column widths.
+`SeasonState`: the lobby is rebuilt after every game, so no page refreshes itself,
+and the only way on is the `LobbyBar`. The one thing a page signals back is a replay
+picked on the schedule (`watch_pressed`), which `LobbyManager` leaves for and the
+viewer comes back from (`GameManager.return_to_replays`) with the session still
+standing. That is offered only while the lobby is offline: leaving an online one
+would strand its guests. Every table is `LeagueTableLine`s, which own the column widths.
 
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and

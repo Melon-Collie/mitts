@@ -137,6 +137,17 @@ static func read(path: String) -> Dictionary:
 	}
 
 
+# Whether this build can open the file, from its first bytes alone.
+static func is_readable(path: String) -> bool:
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var readable: bool = file.get_buffer(ReplayFileWriter.MAGIC.size()) == ReplayFileWriter.MAGIC \
+			and file.get_8() == ReplayFileWriter.FORMAT_VERSION
+	file.close()
+	return readable
+
+
 static func read_meta(path: String) -> Dictionary:
 	var key: String = _meta_cache_key(path)
 	if not key.is_empty():

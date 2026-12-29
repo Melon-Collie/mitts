@@ -5428,7 +5428,7 @@ func _on_game_over() -> void:
 			_penalties.end_game(_state_machine.period_duration, _state_machine.team_size)
 		# Side 0 is the game's home club. A no-op outside a tournament or season.
 		tournament.record_result(_state_machine.scores[0], _state_machine.scores[1],
-				_state_machine.is_overtime(), _season_lines())
+				_state_machine.is_overtime(), _season_lines(), _game_id)
 		# The host's own counters ARE the authority — nothing is in flight, so its
 		# sweep runs now. Clients get those same counters as one reliable packet
 		# that doubles as their cue to run theirs.
@@ -6150,10 +6150,15 @@ func return_to_free_play() -> void:
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
 
 
-# From the replay viewer back to the career screen's games, where `watched` was
-# opened from.
+# From the replay viewer back to where `watched` was opened from: the lobby of
+# the season still being played, or else the career screen's games.
 func return_to_replays(watched: String) -> void:
 	NetworkManager.pending_watched_replay = watched
+	if tournament.season != null:
+		on_scene_exit()
+		NetworkSimManager.clear_pending()
+		get_tree().change_scene_to_file(Constants.SCENE_LOBBY)
+		return
 	return_to_free_play()
 
 

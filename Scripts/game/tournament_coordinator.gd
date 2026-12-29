@@ -182,13 +182,17 @@ func begin_match() -> bool:
 
 # The final score of the game `begin_match` started, home being side 0. Plays
 # out the rest of the round, and the rest of the bracket once the player's club
-# is out, then stores the lot. A season keeps `lines`, what everybody in it did.
+# is out, then stores the lot. A season keeps `lines`, what everybody in it did,
+# and `game_id`, which its replay is found by.
 func record_result(home_score: int, away_score: int, overtime: bool,
-		lines: Array[SeasonStatLine] = []) -> bool:
+		lines: Array[SeasonStatLine] = [], game_id: String = "") -> bool:
 	if active == null or not _awaiting_result:
 		return false
 	var in_cup: bool = not _in_regular_season()
 	var recorded: bool = false
+	# The game being recorded: once it is, these name the next one.
+	var season_game: int = SeasonRules.player_game(season) if not in_cup else SeasonRules.NO_GAME
+	var cup_game: int = TournamentRules.player_game(active) if in_cup else TournamentRules.NO_GAME
 	if not in_cup:
 		recorded = SeasonRules.record(season, home_score, away_score, overtime, lines)
 	elif season != null:
@@ -198,6 +202,10 @@ func record_result(home_score: int, away_score: int, overtime: bool,
 	if not recorded:
 		return false
 	_awaiting_result = false
+	if season != null and in_cup:
+		season.set_playoff_game_id(cup_game, game_id)
+	elif season != null:
+		season.set_game_id(season_game, game_id)
 	_store()
 	changed.emit()
 	if in_cup and TournamentRules.status(active) == TournamentRules.Status.CHAMPION:

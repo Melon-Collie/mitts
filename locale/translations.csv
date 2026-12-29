@@ -907,6 +907,7 @@ SEASON_TAB_STATS,Stats,Estadísticas
 SEASON_TAB_SCHEDULE,Schedule,Calendario
 SEASON_TAB_LINEUP,Lineup,Alineación
 SEASON_NEXT,NEXT,SIGUIENTE
+SEASON_WATCH_ONLINE,Set the lobby to Offline to watch replays,Pon la sala sin conexión para ver repeticiones
 SEASON_NEXT_GAME,Next: %s,Siguiente: %s
 SEASON_PLAY_GAME,Play Game %d,Jugar partido %d
 SEASON_PLAY_ROUND,Play %s,Jugar %s
@@ -1011,6 +1012,7 @@ REPLAY_HIT,Hit,Carga
 REPLAY_PLAY_ON,%s  ·  %s on %s,%s  ·  %s a %s
 REPLAY_BOX_SCORE,Box Score,Estadísticas
 REPLAY_BACK_TO_REPLAYS,Back to Replays,Volver a repeticiones
+REPLAY_BACK_TO_SEASON,Back to Season,Volver a la temporada
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s
 PENALTY_MINOR_SECONDS,%d SECOND MINOR,PENALIZACIÓN MENOR DE %d SEGUNDOS
 PENALTY_MINOR_MINUTES,%d MINUTE MINOR,PENALIZACIÓN MENOR DE %d MINUTOS
