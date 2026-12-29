@@ -34,6 +34,9 @@
 #                                               hits in it, and the break after: its length, each
 #                                               clip of the reel and the next period, as
 #                                               each side has them
+#       party                                   the client joins the host's free play and
+#                                               they go to a lobby, its match and back
+#                                               together; where each side is at every stop
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each

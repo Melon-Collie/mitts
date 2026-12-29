@@ -80,8 +80,13 @@ func _ready() -> void:
 func open(background: Control) -> void:
 	_refresh_runs()
 	_list_box.clear()
-	_show_browser(SteamManager.is_available)
-	if SteamManager.is_available:
+	# Joining another game would leave the party behind.
+	var with_party: bool = GameManager.party.has_others()
+	_show_browser(SteamManager.is_available and not with_party)
+	if with_party:
+		_steam_label.text = ""
+		_set_status(tr(&"PLAY_PARTY_NOTE"))
+	elif SteamManager.is_available:
 		_steam_label.text = tr(&"PLAY_STEAM_AS") % SteamManager.persona_name
 		_refresh_lobbies()
 	else:

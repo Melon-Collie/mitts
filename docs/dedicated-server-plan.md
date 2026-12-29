@@ -1,8 +1,9 @@
 # Dedicated servers — design plan
 
-Status: **design agreed in chat, 2026-11-13. Phases 1a and 1b are built (§8);
-the rest is not.** The rows under *Proposed, not confirmed* were put forward in
-that chat and not answered; settle them before the phase that needs them.
+Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
+match config (§8), and parties in free play and the custom lobby (§9). The rest
+is not.** The rows under *Proposed, not confirmed* were put forward in that chat
+and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
 machine predicts, reconciles and sends lag-compensated claims. Today that
@@ -28,7 +29,7 @@ means simulated on a player's machine, as every online match is today.
 | No server free | **Fall back to player-hosted.** |
 | Where a vs-AI match runs | **Hosted, while the game is in testing.** The test pool is under ten people and a hosted solo game is a full client session. Where each kind of match runs is a setting the backend holds, so it can move to the leader's machine later without a client update. |
 | A server's life | **One process a match.** It boots from a match config, plays the match, posts its results and exits. It never runs a lobby. |
-| What is built first | **Hosted vs AI for one tester**, before parties and before the vs-humans queue. |
+| What is built first | **Parties, then Edgegap** (changed 2026-12-29; it was hosted vs AI for one tester first). |
 
 ### Proposed, not confirmed
 
@@ -182,31 +183,32 @@ the match.
 
 ## 6. Phases
 
-Each phase is playable on its own and the next is built on it.
+Each step is playable on its own and the next is built on it.
 
-1. **Hosted vs AI for one tester.** Each step is one pull request, and the game
-   plays as it does today after every one of them.
-   a. A server launch mode: the host path with no local player, no seat and no
-      camera (§7 is the list). Held by the probe. **Built, §8.**
-   b. Boot from a match config, play it, print the result and exit. **Built,
-      §8.**
-   c. ENet: the server listens on a UDP port and a client connects to an
-      address. Proved with both on one machine, which needs no hosting. With
-      it, what needs a joiner to exist: the server waits for the players its
-      config names, seats each by SteamID, and exits early when the last human
-      has left.
-   d. The server's telemetry row.
-   e. The container image, built and pushed by CI.
-   f. The Supabase function that asks Edgegap for a match, and the button in
-      the client that asks the function and falls back to player-hosted.
-2. **Identity.** Steam auth tickets; the server posts career rows.
-3. **Parties.** The lasting Steam lobby, group free play, the connection swap.
-4. **The vs-humans queue.** The matchmaker, queue tickets, seating.
-5. **Hosted custom matches.** The lobby's hand-off, the leader role, late
+1. **The server.** A launch mode with nobody on it, and booting from a match
+   config. **Built, §8.**
+2. **Parties.**
+   a. Group free play, and the party into a custom lobby and back. **Built, §9.**
+   b. Standard games against bots: the leader picks 3v3 or 5v5 and a bot
+      difficulty, everyone's position fills the party's side, bots the rest.
+      Player-hosted until step 3 gives it a server.
+3. **Edgegap.**
+   a. A server listens and a party joins it: the server waits for the players
+      its config names, seats each by SteamID, and exits when the last has left.
+      The transport is there (`NetworkManager.attach_host_transport`,
+      `start_client_transport`, ENet over loopback in `stage-net.sh`). The party
+      keeps its Steam lobby while its connection moves to the server and back.
+   b. The server's telemetry row.
+   c. The container image, built and pushed by CI.
+   d. The Supabase function that asks Edgegap for a match. The leader's client
+      asks it, and falls back to player-hosted.
+4. **Identity.** Steam auth tickets; the server posts career rows.
+5. **The vs-humans queue.** The matchmaker, queue tickets, seating.
+6. **Hosted custom matches.** The lobby's hand-off, the leader role, late
    joiners.
 
 `ARCHITECTURE.md` → Decisions records "Authoritative host, no dedicated server".
-It is rewritten when Phase 1 lands.
+It is rewritten when step 3 lands.
 
 ## 7. The host with nobody on it — as measured
 
@@ -392,4 +394,33 @@ exited 0 with its result line; a bad config, a missing file and no config each
 exited 2 saying which; a config in the environment played. On the native
 kernels the 5v5 server probe held 89 of 90 fps with the process step at 2.3 ms
 a frame, the main thread 68% busy and the process on 0.85 of a core.
+
+## 9. Parties as built
+
+**A party is free play opened to friends** (`Scripts/game/party_session.gd`).
+There is no party object on the wire: the leader's free play is already a full
+host, so the first invite attaches the Steam transport to it and a friend joins
+as he would join a match under way. What was added is that he is told it is free
+play, and that the leader can move everyone at once.
+
+- **On the ice.** Up to ten skate, five a side, and four more watch. The sides
+  are kept level and everyone gets his preferred position if it is open
+  (`PartySeats`). Nothing whistles and nothing is recorded.
+- **Into a lobby.** The leader's Play works as it does alone, for a custom game,
+  a season or a tournament, and everyone goes. The lobby opens at the leader's
+  usual size, or 5v5 when the party would not fit in 3v3.
+- **And back.** A host who leaves a lobby or a match with others connected takes
+  them to free play. Before, that closed it for everyone. A public lobby closes
+  to the public on the way.
+- **While others are in.** A member's Play is off, because the leader picks. The
+  tutorial, the drills and the game browser are off for everyone, because each
+  would leave the others behind. The player screen is locked, because builds
+  lock at join.
+- **It ends with the leader.** §4's hand-over to another member is not built.
+
+Checked 2026-12-29 over loopback, two processes (`stage-net.sh party`): a friend
+joined, skated, went to the lobby, its match and back, skated again and was told
+when the party ended. Both sides had the same seats at every stop and the same
+distance skated within 0.1 m. **Not run over Steam**: the invite, the overlay and
+the relay need two accounts.
 

@@ -1,0 +1,122 @@
+class_name PartySession
+extends RefCounted
+
+# A party: free play with its Steam lobby open to friends, on the leader's
+# machine (docs/dedicated-server-plan.md, §4). The transport opened here outlives
+# the scene, so the same people move together into a custom lobby and back.
+# Everything that moves the party is the leader's.
+
+signal changed
+
+var _roster: Callable = Callable()
+var _leave_scene: Callable = Callable()
+
+
+# `roster` returns the lobby roster rows of everyone in the session;
+# `leave_scene` tears the running world down and keeps the session.
+func _init(roster: Callable, leave_scene: Callable) -> void:
+	_roster = roster
+	_leave_scene = leave_scene
+	NetworkManager.host_lobby_ready.connect(changed.emit)
+	NetworkManager.peer_joined.connect(func(_id: int) -> void: changed.emit())
+	NetworkManager.peer_disconnected.connect(func(_id: int) -> void: changed.emit())
+	NetworkManager.party_free_play_received.connect(_enter_free_play)
+
+
+func is_open() -> bool:
+	return NetworkManager.is_free_play_mode and not NetworkManager.is_offline_mode
+
+
+func is_leader() -> bool:
+	return is_open() and NetworkManager.is_host
+
+
+func is_member() -> bool:
+	return is_open() and not NetworkManager.is_host
+
+
+func has_others() -> bool:
+	return is_open() and not NetworkManager.connected_peer_ids().is_empty()
+
+
+# In a lobby or a match too: whether this machine hosts anyone else, who then
+# goes where it goes.
+func leads_others() -> bool:
+	return NetworkManager.is_host and not NetworkManager.connected_peer_ids().is_empty()
+
+
+# Everyone on the ice as peer_id, player_name and jersey_number, the leader first.
+func members() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row: Array in _roster.call():
+		var member: Dictionary = {"peer_id": row[0], "player_name": row[3], "jersey_number": row[5]}
+		if row[0] == 1:
+			out.push_front(member)
+		else:
+			out.append(member)
+	return out
+
+
+# Opens the session to friends. NetworkManager.host_lobby_ready or
+# host_lobby_failed answers.
+func open() -> void:
+	if NetworkManager.is_free_play_mode and NetworkManager.is_offline_mode:
+		NetworkManager.attach_online(false)
+
+
+# Leader: everyone into a custom lobby. `begin` runs once the clients have the
+# lobby's settings and before they are sent to it: where a tournament starts.
+func take_to_lobby(begin: Callable = Callable()) -> void:
+	if not is_leader():
+		return
+	var rows: Array = _roster.call()
+	NetworkManager.pending_team_size = PartySeats.lobby_team_size(rows.size(),
+			PlayerPrefs.preferred_team_size)
+	NetworkManager.pending_rule_set = PlayerPrefs.preferred_rule_set
+	var seats: Dictionary[int, Vector2i] = _seats(NetworkManager.pending_team_size)
+	for row: Array in rows:
+		var spot: Vector2i = seats.get(row[0], Vector2i(row[1], row[2]))
+		row[1] = spot.x
+		row[2] = spot.y
+	NetworkManager.send_lobby_settings(NetworkManager.pending_num_periods,
+			NetworkManager.pending_period_duration, NetworkManager.pending_ot_enabled,
+			NetworkManager.pending_rule_set, NetworkManager.pending_team_size,
+			PlayerPrefs.bot_difficulty, PlayerPrefs.goalie_difficulty,
+			NetworkManager.pending_fighting)
+	if begin.is_valid():
+		begin.call()
+	NetworkManager.send_return_to_lobby_to_all(rows)
+
+
+# Leader, from a lobby or a match: everyone still connected back to free play.
+func bring_back() -> void:
+	if not NetworkManager.is_host or NetworkManager.is_offline_mode:
+		return
+	# A lobby opened to the public closes to it again.
+	SteamManager.set_lobby_visibility(false)
+	var slots: Dictionary = {}
+	var seats: Dictionary[int, Vector2i] = _seats(PlayerRules.MAX_PER_TEAM)
+	for peer_id: int in seats:
+		slots[peer_id] = {
+			"team_id": seats[peer_id].x,
+			"team_slot": seats[peer_id].y,
+			"player_name": NetworkManager.get_peer_name(peer_id),
+			"is_left_handed": NetworkManager.get_peer_handedness(peer_id),
+			"jersey_number": NetworkManager.get_peer_number(peer_id),
+		}
+	NetworkManager.send_party_free_play(slots)
+
+
+# Every machine, the leader's included.
+func _enter_free_play() -> void:
+	_leave_scene.call()
+	(Engine.get_main_loop() as SceneTree).change_scene_to_file(Constants.SCENE_HOCKEY)
+
+
+func _seats(team_size: int) -> Dictionary[int, Vector2i]:
+	var peers: Array[int] = [NetworkManager.local_peer_id()]
+	var positions: Dictionary[int, int] = {}
+	peers.append_array(Array(NetworkManager.connected_peer_ids()))
+	for peer_id: int in peers:
+		positions[peer_id] = NetworkManager.get_peer_position(peer_id)
+	return PartySeats.seat(peers, positions, team_size)

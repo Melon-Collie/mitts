@@ -30,7 +30,8 @@ func open(background: Control) -> void:
 	if NetworkManager.is_host and not NetworkManager.is_free_play_mode \
 			and not NetworkManager.is_drill_mode():
 		_add(&"GAME_OVER_RETURN_LOBBY", &"LEAVE_LOBBY_LINE", lobby_picked)
-	_add(&"GAME_OVER_RETURN_FREE_PLAY", &"LEAVE_FREE_PLAY_LINE", free_play_picked)
+	_add(&"GAME_OVER_RETURN_FREE_PLAY", &"LEAVE_FREE_PLAY_TOGETHER_LINE"
+			if GameManager.party.leads_others() else &"LEAVE_FREE_PLAY_LINE", free_play_picked)
 	_add(&"GAME_OVER_EXIT", &"LEAVE_EXIT_LINE", exit_picked)
 	_show_over(background, _plates.get_child(0) as Control)
 

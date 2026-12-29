@@ -92,6 +92,13 @@ func _fit_name() -> void:
 	MenuStyle.fit_label_to_width(_name, _NAME_SIZE)
 
 
+# The player cannot be changed right now, for the reason `why` gives.
+func set_locked(locked: bool, why: String) -> void:
+	disabled = locked
+	_edit.visible = not locked
+	tooltip_text = why if locked else ""
+
+
 func _build_edit() -> HBoxContainer:
 	var edit := HBoxContainer.new()
 	edit.mouse_filter = Control.MOUSE_FILTER_IGNORE

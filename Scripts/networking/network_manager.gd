@@ -107,6 +107,8 @@ signal color_votes_synced(votes: Dictionary)
 signal team_colors_changed(home_slot: int, away_slot: int)
 signal lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool)
 signal return_to_lobby_received(roster: Array)
+# The party is on its way to free play together (PartySession.bring_back).
+signal party_free_play_received
 signal player_ready_changed(peer_id: int, is_ready: bool)
 # Lobby per-slot bot toggle. Slot keys follow LobbyManager._slot_key (team*3+slot).
 # Host authoritative; clients mirror. Phase 1 only emits on host-driven changes.
@@ -602,10 +604,16 @@ func start_free_play() -> void:
 	pending_away_color_slot = _pick_random_away_slot(pending_home_color_slot)
 	pending_lobby_slots[1] = {"team_id": 0, "team_slot": 0}
 	start_offline()
-	# Free play is a casual warmup/practice mode — no infraction whistles getting
-	# in the way. OFF disables offside + crease protection (icing is already off
-	# in the default ARCADE set). Overrides the rule_set start_offline seeded.
-	pending_game_config["rule_set"] = GameRules.RuleSet.OFF
+	_arm_free_play()
+
+
+# Free play is a casual warmup/practice mode, so nothing whistles (OFF disables
+# offside and crease protection) and nothing runs out. Both sides take a full
+# 5v5, which is the room a party has on the ice.
+func _arm_free_play() -> void:
+	pending_game_config = {"num_periods": 1, "period_duration": 0.0, "ot_enabled": false,
+			"ot_duration": 0.0, "rule_set": GameRules.RuleSet.OFF,
+			"team_size": PlayerRules.MAX_PER_TEAM}
 	is_free_play_mode = true
 
 
@@ -956,7 +964,10 @@ func _on_server_disconnected() -> void:
 		# Genuine, unexpected loss — offer a reconnect into the same lobby instead
 		# of a toast. The host's reservation window may still be holding our slot.
 		# Captured before reset()/_close() leaves the lobby and clears the id.
-		if not is_host and SteamManager.current_lobby_id != 0:
+		if is_free_play_mode:
+			# A party holds no seat to come back to.
+			pending_error = tr(&"PARTY_ENDED")
+		elif not is_host and SteamManager.current_lobby_id != 0:
 			pending_reconnect_lobby_id = SteamManager.current_lobby_id
 		else:
 			pending_error = tr(&"ERROR_CONNECTION_LOST")
@@ -2932,7 +2943,8 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = []) -> void:
+		p_goalies: Array = [], p_free_play: bool = false) -> void:
+	is_free_play_mode = p_free_play
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
@@ -2966,7 +2978,7 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
 		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-		_goalies_of(hslot, aslot))
+		_goalies_of(hslot, aslot), is_free_play_mode)
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -3266,6 +3278,7 @@ func send_tournament_to_all(data: Dictionary) -> void:
 
 @rpc("authority", "reliable")
 func notify_return_to_lobby(roster: Array) -> void:
+	is_free_play_mode = false
 	pending_lobby_roster = roster
 	return_to_lobby_received.emit(roster)
 
@@ -3273,8 +3286,37 @@ func send_return_to_lobby_to_all(roster: Array) -> void:
 	for peer_id: int in connected_peer_ids():
 		_grant_load_grace(peer_id)
 		notify_return_to_lobby.rpc_id(peer_id, roster)
+	is_free_play_mode = false
 	pending_lobby_roster = roster
 	return_to_lobby_received.emit(roster)
+
+@rpc("authority", "reliable")
+func notify_party_free_play(home_color_slot: int, away_color_slot: int, goalies: Array) -> void:
+	pending_goalies = goalies
+	# Slot and roster RPCs that land before the new scene's _ready are stashed.
+	scene_swap_pending = true
+	_enter_party_free_play(home_color_slot, away_color_slot)
+
+# Host: `slots` is where each peer skates, as pending_lobby_slots holds it.
+func send_party_free_play(slots: Dictionary) -> void:
+	var home: int = _resolve_preferred_home_slot()
+	var away: int = _pick_random_away_slot(home)
+	for peer_id: int in connected_peer_ids():
+		_grant_load_grace(peer_id)
+		notify_party_free_play.rpc_id(peer_id, home, away, _goalies_of(home, away))
+	pending_lobby_slots = slots
+	_enter_party_free_play(home, away)
+
+# What the lobby or match being left had set up goes with it.
+func _enter_party_free_play(home_color_slot: int, away_color_slot: int) -> void:
+	pending_home_color_slot = home_color_slot
+	pending_away_color_slot = away_color_slot
+	pending_color_votes = {}
+	pending_bot_slots.clear()
+	pending_bot_identities.clear()
+	pending_team_options = []
+	_arm_free_play()
+	party_free_play_received.emit()
 
 func get_jitter_p95() -> float:
 	if _jitter_samples.is_empty():

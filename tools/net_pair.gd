@@ -7,7 +7,8 @@ extends SceneTree
 #
 #   --role=host|client
 #   --port=<n>       the loopback port (default 24565)
-#   --scenario=<s>   skate, or a staged stick touch (net_pair_runner.gd lists them)
+#   --scenario=<s>   skate, a staged stick touch (net_pair_runner.gd lists them),
+#                    or party (party_pair_runner.gd)
 #   --latency=<n>    NetworkSimManager preset, 0 (off) to 6, set on both sides
 #   --trials=<n>     staged pucks a run (default 6)
 #   --seconds=<n>    live play for the skate scenario (default 4)
@@ -16,6 +17,7 @@ extends SceneTree
 # A bootstrap only, for the reason pose_capture.gd gives: a `-s` script compiles
 # before the autoloads register, so the typed runner is loaded once the tree is up.
 const RUNNER: String = "res://tools/net_pair_runner.gd"
+const PARTY_RUNNER: String = "res://tools/party_pair_runner.gd"
 
 var _started: bool = false
 
@@ -47,6 +49,7 @@ func _on_frame() -> void:
 			opts.trials = int(a.trim_prefix("--trials="))
 		elif a.begins_with("--out="):
 			opts.out = a.trim_prefix("--out=")
-	var runner: Node = (load(RUNNER) as GDScript).new() as Node
+	var path: String = PARTY_RUNNER if opts.scenario == "party" else RUNNER
+	var runner: Node = (load(path) as GDScript).new() as Node
 	root.add_child(runner)
 	runner.call("begin", role, port, opts)

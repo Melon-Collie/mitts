@@ -974,8 +974,8 @@ func _on_start_pressed() -> void:
 	NetworkManager.send_game_start(config)
 
 # Back / B / Escape. Offline the lobby is the local player's own, so leaving is
-# instant. Online it disconnects them — and for the host it closes the lobby for
-# everyone — so it goes through a confirm first, the same bar PauseMenu holds
+# instant. Online it disconnects them — and a host takes everyone along to free
+# play — so it goes through a confirm first, the same bar PauseMenu holds
 # "Return to Free Play" to. That's what keeps a stray B press in the lobby from
 # reading as "the game exited".
 func _on_back_pressed() -> void:
@@ -985,7 +985,7 @@ func _on_back_pressed() -> void:
 		_leave_to_free_play()
 		return
 	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
-			tr(&"LOBBY_LEAVE_HOST_NOTE") if NetworkManager.is_host else "")
+			tr(&"LOBBY_LEAVE_HOST_NOTE") if GameManager.party.leads_others() else "")
 
 
 # The session stays as it is, and the replay viewer comes back to it
@@ -1005,4 +1005,4 @@ func _leave_to_free_play() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	GameManager.return_to_free_play()
+	GameManager.leave_for_free_play()

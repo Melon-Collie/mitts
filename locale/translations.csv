@@ -1027,6 +1027,7 @@ PAUSE_MENU_LEAVE,Leave Game,Dejar el partido
 POSITION_PAUSED,Unpause the game to change spots.,Reanuda el partido para cambiar de plaza.
 POSITION_FULL,Every spot is taken right now.,Ahora mismo no queda ninguna plaza libre.
 LEAVE_LOBBY_LINE,Ends this game and goes back to its lobby.,Termina el partido y vuelve a su sala.
+LEAVE_FREE_PLAY_TOGETHER_LINE,Ends this game and takes everyone back to free play.,Termina el partido y lleva a todos de vuelta al juego libre.
 LEAVE_FREE_PLAY_LINE,Leaves this game to skate on your own.,Deja el partido para patinar por tu cuenta.
 LEAVE_EXIT_LINE,Closes Mitts.,Cierra Mitts.
 PAUSE_CARD_BY_HOST,by %s,por %s
@@ -1053,7 +1054,7 @@ LOBBY_PICK_TEAM,Choose a team,Elige un equipo
 LOBBY_PICK_NOTE,"No players are on this side, so the host picks its team.","No hay jugadores en este lado, así que el anfitrión elige su equipo."
 LOBBY_KICK_CONFIRM,Remove %s from the lobby?,¿Quitar a %s de la sala?
 LOBBY_LEAVE,Leave this lobby?,¿Salir de esta sala?
-LOBBY_LEAVE_HOST_NOTE,It closes for everyone.,Se cierra para todos.
+LOBBY_LEAVE_HOST_NOTE,Everyone goes back to free play with you.,Todos vuelven contigo al juego libre.
 LOBBY_LEAVE_YES,Leave,Salir
 LOBBY_OFFLINE,Offline,Sin conexión
 LOBBY_FRIENDS,Friends,Amigos
@@ -1335,3 +1336,22 @@ TACTICS_HYBRID,Hybrid,Híbrida
 TACTICS_MAN,Man to man,Al hombre
 TACTICS_BOX,Box and one,Caja y uno
 TACTICS_UMBRELLA,Umbrella,Paraguas
+MENU_PARTY,Party,Grupo
+PARTY_COUNT,%d here,%d aquí
+PARTY_NOTE,"Skate together here, then start a game with everyone.","Patinad juntos aquí y empezad un partido con todos."
+PARTY_NEEDS_STEAM,Inviting friends needs Steam.,Para invitar amigos necesitas Steam.
+PARTY_INVITE,Invite friends,Invitar amigos
+PARTY_INVITE_LINE,They join you on this ice.,Se unen a ti en este hielo.
+PARTY_LEADER,Leader,Líder
+PARTY_YOU,You,Tú
+PARTY_REMOVE_LINE,Press to remove from the party.,Pulsa para quitar del grupo.
+PARTY_REMOVE_CONFIRM,Remove %s from the party?,¿Quitar a %s del grupo?
+PARTY_REMOVED,The leader removed you from the party.,El líder te quitó del grupo.
+PARTY_LEAVE,Leave party,Salir del grupo
+PARTY_LEAVE_LINE,Back to free play on your own.,Vuelve al juego libre por tu cuenta.
+PARTY_LEAVE_LEADER_LINE,It ends for everyone.,Se termina para todos.
+PARTY_LEAVE_CONFIRM,Leave the party?,¿Salir del grupo?
+PARTY_LEADER_PICKS,The leader picks the game,El líder elige el partido
+PARTY_PLAYER_LOCKED,Leave the party to change your player.,Sal del grupo para cambiar tu jugador.
+PARTY_ENDED,The party ended.,El grupo se terminó.
+PLAY_PARTY_NOTE,Leave your party to join another game.,Sal de tu grupo para unirte a otro partido.

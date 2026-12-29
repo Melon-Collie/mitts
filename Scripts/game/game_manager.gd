@@ -463,6 +463,8 @@ var _net_session_reporter: NetworkSessionReporter = null
 # rematch reset (each game posts its own row).
 var _net_session_reported: bool = false
 var _trophies: TrophyService = null
+# The party this session is, or was before its lobby (built in _ready).
+var party: PartySession = null
 # The tournament or season this session is playing, if any, and their saves. The
 # lobby and the menus read it; its games are otherwise ordinary matches.
 var tournament: TournamentCoordinator = TournamentCoordinator.new(
@@ -624,6 +626,7 @@ func _ready() -> void:
 	_trophies = TrophyService.new(_stat_recorder.totals)
 	_trophies.puck_earned.connect(game_puck_earned.emit)
 	NetworkManager.session_reset.connect(tournament.end_session)
+	party = PartySession.new(_build_lobby_roster_array, _leave_scene_for_party)
 	_match_pause = MatchPause.new(get_tree())
 	_match_pause.changed.connect(_on_match_pause_changed)
 	_match_pause.resuming.connect(_on_match_resuming)
@@ -5936,6 +5939,15 @@ func return_to_lobby() -> void:
 	NetworkManager.send_return_to_lobby_to_all(_build_lobby_roster_array())
 
 
+# A party going back to free play ends the tournament its lobby was playing.
+func _leave_scene_for_party() -> void:
+	_match_pause.resume()
+	if NetworkManager.is_host:
+		tournament.end_session()
+	on_scene_exit()
+	NetworkSimManager.clear_pending()
+
+
 func _on_return_to_lobby(_roster: Array) -> void:
 	on_scene_exit()
 	NetworkSimManager.clear_pending()
@@ -6028,7 +6040,7 @@ func _on_local_attributes_changed(attrs: PlayerAttributes) -> void:
 	# fires from the free-play picker Apply, where the game-over sweep never runs).
 	if _trophies != null:
 		_trophies.on_build_edited()
-	if NetworkManager.is_in_online_match():
+	if NetworkManager.is_in_online_match() and not NetworkManager.connected_peer_ids().is_empty():
 		return
 	if record.controller != null:
 		(record.controller as SkaterController).apply_attributes(attrs)
@@ -6171,6 +6183,14 @@ func return_to_free_play() -> void:
 	NetworkManager.reset()
 	NetworkManager.start_free_play()
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
+
+
+# Out of a lobby or a match: a host takes whoever is with it along.
+func leave_for_free_play() -> void:
+	if party.leads_others():
+		party.bring_back()
+	else:
+		return_to_free_play()
 
 
 # From the replay viewer back to where `watched` was opened from: the lobby of

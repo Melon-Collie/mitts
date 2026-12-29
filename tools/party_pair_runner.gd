@@ -1,0 +1,207 @@
+extends Node
+
+# The `party` scenario of tools/net_pair.gd: a leader and a friend, each its own
+# process, walked through everything a party does over loopback. The friend joins
+# the leader's free play, they go to a custom lobby together, play its match,
+# come back to free play together, and the leader ends the party. Each side
+# prints where it is at every stop, and the friend skates at both free-play ones,
+# so the two copies of him can be compared.
+
+const _LOG: String = "[net-pair] %s"
+const _TIMEOUT_S: float = 40.0
+# Both sides are at a stop within this long of the first one there.
+const _SETTLE_S: float = 2.5
+const _SKATE_S: float = 2.0
+
+var _role: String = ""
+
+
+func begin(role: String, port: int, _opts: Dictionary) -> void:
+	_role = role
+	if role == "host":
+		await _lead(port)
+	else:
+		await _follow(port)
+	get_tree().quit()
+
+
+func _lead(port: int) -> void:
+	NetworkManager.start_free_play()
+	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
+	if not await _until("free play", func() -> bool: return _on_ice()):
+		return
+	var peer := ENetMultiplayerPeer.new()
+	var err: Error = peer.create_server(port, GameRules.MAX_CONNECTIONS)
+	if err != OK:
+		return _fail("could not listen on %d: %s" % [port, error_string(err)])
+	NetworkManager.attach_host_transport(peer)
+	print(_LOG % "listening")
+	if not await _until("a friend", func() -> bool: return GameManager.party.members().size() == 2):
+		return
+	_say("joined")
+	if not await _friend_skated():
+		return
+
+	GameManager.party.take_to_lobby()
+	if not await _until("the lobby", func() -> bool: return _lobby() != null):
+		return
+	await _wait(_SETTLE_S)
+	_say("lobby")
+	await _wait(_SETTLE_S)
+	_lobby().call("_on_start_pressed")
+	if not await _until("the match", func() -> bool: return _in_match()):
+		return
+	await _wait(_SETTLE_S)
+	_say("match")
+	await _wait(_SETTLE_S)
+
+	GameManager.leave_for_free_play()
+	if not await _until("free play again", func() -> bool:
+			return _on_ice() and GameManager.party.members().size() == 2):
+		return
+	_say("back")
+	if not await _friend_skated():
+		return
+	GameManager.return_to_free_play()
+	await _until("the end", func() -> bool: return _on_ice() and not GameManager.party.is_open())
+	await _wait(_SETTLE_S)
+	_say("ended")
+
+
+func _follow(port: int) -> void:
+	var peer := ENetMultiplayerPeer.new()
+	var err: Error = peer.create_client("127.0.0.1", port)
+	if err != OK:
+		return _fail("could not connect to %d: %s" % [port, error_string(err)])
+	NetworkManager.join_in_progress.connect(func(config: Dictionary) -> void:
+		NetworkManager.pending_game_config = config
+		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY), CONNECT_ONE_SHOT)
+	NetworkManager.disconnected_from_server.connect(func() -> void:
+		print(_LOG % ("client: told '%s'" % NetworkManager.pending_error)))
+	NetworkManager.start_client_transport(peer)
+	if not await _until("the leader's ice", func() -> bool:
+			return _on_ice() and NetworkManager.is_clock_ready()):
+		return
+	await _wait(_SETTLE_S)
+	_say("joined")
+	await _skate()
+	if not await _until("the lobby", func() -> bool: return _lobby() != null):
+		return
+	await _wait(_SETTLE_S)
+	_say("lobby")
+	if not await _until("the match", func() -> bool: return _in_match()):
+		return
+	await _wait(_SETTLE_S)
+	_say("match")
+	if not await _until("free play again", func() -> bool: return _on_ice()):
+		return
+	await _wait(_SETTLE_S)
+	_say("back")
+	await _skate()
+	if not await _until("the end", func() -> bool:
+			return _on_ice() and not GameManager.party.is_open()):
+		return
+	await _wait(_SETTLE_S)
+	_say("ended")
+
+
+# Waits until the friend has skated off his spot and stopped: he has loaded, and
+# the leader's copy of him went where his own did.
+func _friend_skated() -> bool:
+	var friend: Skater = null
+	for record: PlayerRecord in GameManager.get_players().values():
+		if not record.is_local:
+			friend = record.skater
+	var from: Vector3 = friend.global_position
+	if not await _until("the friend's skate", func() -> bool:
+			return friend.global_position.distance_to(from) > 5.0 and friend.velocity.length() < 0.3):
+		return false
+	print(_LOG % ("host: saw him skate %.1f m" % friend.global_position.distance_to(from)))
+	await _wait(1.0)
+	return true
+
+
+func _skate() -> void:
+	var record: PlayerRecord = GameManager.get_local_player()
+	var from: Vector3 = record.skater.global_position
+	(record.controller as LocalController).input_source = func() -> InputState:
+		var input := InputState.new()
+		input.move_vector = Vector2(0.0, -signf(from.z))
+		input.mouse_world_pos = record.skater.global_position + Vector3(0.0, 0.0, -signf(from.z))
+		return input
+	await _wait(_SKATE_S)
+	(record.controller as LocalController).input_source = func() -> InputState:
+		var input := InputState.new()
+		input.brake = true
+		return input
+	await _wait(1.0)
+	print(_LOG % ("client: skated %.1f m" % record.skater.global_position.distance_to(from)))
+
+
+# Where this side is: its scene, its mode, and who it has where.
+func _say(stop: String) -> void:
+	var seats: PackedStringArray = PackedStringArray()
+	var lobby: LobbyManager = _lobby()
+	if lobby != null:
+		var slots: Dictionary = lobby.get("_lobby_slots")
+		var keys: Array = slots.keys()
+		keys.sort()
+		for key: int in keys:
+			seats.append("%d/%d" % [LobbySlotKey.team_id(key), LobbySlotKey.slot(key)])
+	else:
+		for record: PlayerRecord in GameManager.get_players().values():
+			seats.append("%d/%d" % [record.team.team_id, record.team_slot])
+		seats.sort()
+	print(_LOG % ("%-6s %-6s scene=%s free_play=%s online=%s party=%s lead=%s seats=%s size=%d game=%s" % [
+			_role, stop, get_tree().current_scene.name, NetworkManager.is_free_play_mode,
+			not NetworkManager.is_offline_mode, GameManager.party.is_open(),
+			GameManager.party.is_leader(), ",".join(seats),
+			NetworkManager.pending_team_size if lobby != null else GameManager.get_team_size(),
+			GameManager.get_game_id().left(8)]))
+
+
+func _on_ice() -> bool:
+	return _in_scene(Constants.SCENE_HOCKEY) and NetworkManager.is_free_play_mode \
+			and GameManager.get_local_player() != null
+
+
+func _in_match() -> bool:
+	return _in_scene(Constants.SCENE_HOCKEY) and not NetworkManager.is_free_play_mode \
+			and GameManager.get_local_player() != null and not GameManager.is_movement_locked()
+
+
+func _lobby() -> LobbyManager:
+	return _find_lobby(get_tree().current_scene) if _in_scene(Constants.SCENE_LOBBY) else null
+
+
+func _find_lobby(n: Node) -> LobbyManager:
+	if n is LobbyManager:
+		return n as LobbyManager
+	for c: Node in n.get_children():
+		var found: LobbyManager = _find_lobby(c)
+		if found != null:
+			return found
+	return null
+
+
+func _in_scene(path: String) -> bool:
+	var scene: Node = get_tree().current_scene
+	return scene != null and scene.scene_file_path == path
+
+
+func _until(what: String, condition: Callable) -> bool:
+	var deadline_ms: int = Time.get_ticks_msec() + int(_TIMEOUT_S * 1000.0)
+	while not condition.call():
+		await get_tree().process_frame
+		if Time.get_ticks_msec() > deadline_ms:
+			_fail("never reached %s" % what)
+			return false
+	return true
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _fail(why: String) -> void:
+	print(_LOG % JSON.stringify({"role": _role, "error": why}))
