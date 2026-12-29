@@ -29,6 +29,11 @@ and every opponent is a team of bots with its own roster and systems.
 | Saves | **Its own**, beside the tournament's, so both can be under way. |
 | An abandoned game | **Unplayed, not lost**, as in a tournament. |
 | The Cup Winner puck | **Either cup earns it.** |
+| Stats in simulated games | **Only the credit is simulated.** The score stays an even coin; `SimulatedBox` then shares it out among the two clubs' rosters, each lineup slot getting what its bot gets in a match the bots play. |
+| Who leads the league | **A form a player, a season.** The bots share one skill, so each is given a scoring touch for the season (`SimulatedBox.FORM_SPREAD`), and the leaders are not simply the centers. |
+| Playoff stats | **A book of their own**, as in the league. |
+| What a guest sees | **The same tabs, turned on their own**, drawn from the host's season. Starting the game is the host's; a guest readies up. |
+| Saves from before stats | **Their simulated games get numbers** as they load; the games the player played have only their score. |
 
 ## How it is put together
 
@@ -42,11 +47,21 @@ and every opponent is a team of bots with its own roster and systems.
   `season` is null in a plain tournament.
 - `LobbySeasonMode` extends `LobbyTournamentMode`, and hands back to it once the
   playoffs begin.
+- The lobby of a season is a `SeasonHub`: tabs for its home (the next game, the
+  leaders, the last round), the table, the stats, the schedule, the bracket once
+  there is one, and the lobby's own rosters. The bar below stays up on every tab,
+  and its button starts the next game by name.
+- `SeasonState.stats` and `playoff_stats` are `SeasonStatBook`s: a
+  `SeasonStatLine` a player, by a key that outlives his name (a bot's club and
+  name, a friend's Steam ID, the save's owner). Everything shown is worked out
+  from those counts in `SeasonStatRules`; a team's line is the sum of its men's,
+  with its shots and goals off its goalie's, who plays every minute.
+- A game played gives its lines through `SeasonBox`, a simulated one through
+  `SimulatedBox`. Its rates are measured: `rate-clubs.sh`'s logs through
+  `tools/box_rate_report.py`.
 
 ## Not in the first version
 
-- **Player stats and leaders over a season.** Each game posts its usual row to
-  the career screen; nothing totals a season's.
 - **Clubs of different strength**, for the reasons in `docs/tournament-plan.md`.
 - **Playoff series**, and a playoff field of another size.
 - **Skipping or simulating one of the player's own games.**

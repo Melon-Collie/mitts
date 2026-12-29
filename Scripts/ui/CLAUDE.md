@@ -229,9 +229,15 @@ match, and a section there; the lobby's own screen gets nothing.
 **The bracket is laid out by hand.** `BracketPanel` places every `BracketLine` from
 its column and middle tables and draws the ways between them itself, the two halves
 meeting at the `CupEmblem`; `BracketOverlay` is the full screen around it, over the
-tournament lobby. A season's table is `StandingsPanel` in `StandingsOverlay`; both
-screens are a `ClubScreenOverlay`, and the lobby opens whichever its mode's `boards()`
-lists first.
+tournament lobby, which opens whatever its mode's `boards()` lists first.
+
+**A season's lobby is tabs, not an overlay.** `LobbyTournamentMode.frame` lets a mode
+put the lobby's rosters inside something of its own; `LobbySeasonMode` returns a
+`SeasonHub`, whose last tab they are. Each page (`SeasonHomePage`, `StandingsPanel`,
+`SeasonStatsPage`, `SeasonSchedulePage`, the bracket) is built from the
+`SeasonState` and signals nothing back: the lobby is rebuilt after every game, so
+no page refreshes itself, and the only way on is the `LobbyBar`. Every table is
+`LeagueTableLine`s, which own the column widths.
 
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and
@@ -239,7 +245,8 @@ tab is up; `CareerTotalsTab`, `CareerGamesTab` and
 themselves why they are empty. A past game is read once, into a `CareerGame`
 (backend row, replay file or both), and drawn from that by a `CareerGameCard`.
 
-**The lobby's UI keeps the middle of the ice clear.** `LobbyManager` owns the
+**The lobby's UI keeps the middle of the ice clear** (a season's other tabs cover it;
+its lineup tab does not). `LobbyManager` owns the
 session (seats, votes, readiness) and tells its parts what to draw: a
 `LobbyRosterColumn` down each side, on the half its team skates; the `LobbyBar`
 along the bottom; `LobbySettingsPopup` and `ClubPickerPopup` on demand. A row is

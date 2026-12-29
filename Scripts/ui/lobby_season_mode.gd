@@ -1,14 +1,15 @@
 class_name LobbySeasonMode
 extends LobbyTournamentMode
 ## LobbyTournamentMode for a season: its schedule picks the two clubs until the
-## playoffs, and from then on the bracket does as in any tournament.
+## playoffs, and from then on the bracket does as in any tournament. Its boards are
+## the SeasonHub the lobby's rosters are a tab of.
 
 var _season: SeasonState = null
 # The regular-season game this lobby is for. A season that ended short of the
 # playoffs keeps showing its last one.
 var _season_game: int = SeasonRules.NO_GAME
 var _in_playoffs: bool = false
-var _standings: StandingsOverlay = null
+var _hub: SeasonHub = null
 
 
 static func for_season(season: SeasonState) -> LobbySeasonMode:
@@ -21,12 +22,6 @@ static func for_season(season: SeasonState) -> LobbySeasonMode:
 			not in [SeasonRules.Status.REGULAR, SeasonRules.Status.MISSED]
 	mode._take_state(season.cup)
 	return mode
-
-
-func _ready() -> void:
-	super()
-	_standings = StandingsOverlay.new()
-	add_child(_standings)
 
 
 func is_over() -> bool:
@@ -65,21 +60,25 @@ func options_note() -> String:
 
 
 func boards() -> Dictionary[StringName, Callable]:
-	var made: Dictionary[StringName, Callable] = {&"SEASON_STANDINGS": open_standings}
-	if not _state.clubs_by_seed.is_empty():
-		made[&"TOURNAMENT_BRACKET"] = open_bracket
-	return made
+	return {}
 
 
-func open_first_board(background: Control) -> void:
-	if _in_playoffs:
-		open_bracket(background)
-	else:
-		open_standings(background)
+func open_first_board(_background: Control) -> void:
+	pass
 
 
-func open_standings(background: Control) -> void:
-	_standings.open(_season, background)
+func frame(rosters: Control) -> Control:
+	_hub = SeasonHub.new(_season, SeasonBox.local_key(), rosters)
+	return _hub
+
+
+func show_ready(ready_count: int, guests: int) -> void:
+	_hub.show_ready(ready_count, guests)
+
+
+func start_text() -> String:
+	var next: SeasonGame = SeasonSchedule.next_game(_season)
+	return super() if next == null else SeasonCopy.play_text(next)
 
 
 func _lobby_data_key() -> String:

@@ -96,19 +96,53 @@ static func is_over(state: SeasonState) -> bool:
 # round. The last round's results fill the playoff field, and a player who
 # missed it has the playoffs played out too. Refused, changing nothing, when the
 # regular season is over or the score is level or negative: overtime runs until
-# somebody scores.
-static func record(state: SeasonState, home_score: int, away_score: int, overtime: bool) -> bool:
+# somebody scores. `lines` is what everybody in the player's game did.
+static func record(state: SeasonState, home_score: int, away_score: int, overtime: bool,
+		lines: Array[SeasonStatLine] = []) -> bool:
 	var game: int = player_game(state)
 	if game == NO_GAME or home_score < 0 or away_score < 0 or home_score == away_score:
 		return false
 	state.set_result(game, home_score, away_score, overtime)
+	state.stats.add_game(lines)
 	var first: int = round_of(state, game) * state.games_a_round()
 	for other: int in range(first, first + state.games_a_round()):
 		if other != game:
 			_simulate_game(state, other)
+			state.stats.add_game(_simulated_lines(state, other))
 	if rounds_played(state) == state.length:
 		_fill_playoffs(state)
 	return true
+
+
+# Records the player's next playoff game and plays out what it decides: the rest
+# of its round, and the rest of the bracket once their club is out. Refused as
+# TournamentRules.record refuses.
+static func record_playoff(state: SeasonState, home_score: int, away_score: int, overtime: bool,
+		lines: Array[SeasonStatLine] = []) -> bool:
+	var played: Array[bool] = _cup_games_played(state)
+	var game: int = TournamentRules.player_game(state.cup)
+	if not TournamentRules.record_and_play_on(state.cup, home_score, away_score, overtime):
+		return false
+	state.playoff_stats.add_game(lines)
+	played[game] = true
+	_add_cup_lines(state, played)
+	return true
+
+
+# Fills the books of a season stored before it kept any: every game but the
+# player's own is simulated, and its numbers with it. Nobody kept what was done in
+# those.
+static func rebuild_stats(state: SeasonState) -> void:
+	state.stats = SeasonStatBook.new()
+	state.playoff_stats = SeasonStatBook.new()
+	for game: int in rounds_played(state) * state.games_a_round():
+		if state.cup.player_club not in [home_club(state, game), away_club(state, game)]:
+			state.stats.add_game(_simulated_lines(state, game))
+	var players_own: Array[bool] = []
+	for game: int in TournamentState.GAME_COUNT:
+		players_own.append(state.cup.player_club in [TournamentRules.home_club(state.cup, game),
+				TournamentRules.away_club(state.cup, game)])
+	_add_cup_lines(state, players_own)
 
 
 # The table, best first: points, then wins, goal difference, goals scored, and
@@ -184,7 +218,9 @@ static func _fill_playoffs(state: SeasonState) -> void:
 	state.cup.rng_seed = state.rng_seed
 	state.cup.clubs_by_seed = _playoff_field(state)
 	if status(state) == Status.MISSED:
+		var played: Array[bool] = _cup_games_played(state)
 		TournamentRules.simulate_to_end(state.cup)
+		_add_cup_lines(state, played)
 
 
 # The circle method: one club stands still and the rest turn round it, a place a
@@ -215,3 +251,28 @@ static func _simulate_game(state: SeasonState, game: int) -> void:
 	var score: Vector3i = TournamentRules.simulated_score(rng, state.cup)
 	state.set_result(game, score.x if home_wins else score.y, score.y if home_wins else score.x,
 			score.z == 1)
+
+
+static func _simulated_lines(state: SeasonState, game: int) -> Array[SeasonStatLine]:
+	return SimulatedBox.lines(hash([state.rng_seed, "season box", game]), state.rng_seed, state.cup,
+			home_club(state, game), away_club(state, game),
+			Vector2i(state.home_score(game), state.away_score(game)), state.went_to_overtime(game))
+
+
+static func _cup_games_played(state: SeasonState) -> Array[bool]:
+	var played: Array[bool] = []
+	for game: int in TournamentState.GAME_COUNT:
+		played.append(state.cup.is_played(game))
+	return played
+
+
+# The numbers of every playoff game played and not `counted` already.
+static func _add_cup_lines(state: SeasonState, counted: Array[bool]) -> void:
+	for game: int in TournamentState.GAME_COUNT:
+		if counted[game] or not state.cup.is_played(game):
+			continue
+		state.playoff_stats.add_game(SimulatedBox.lines(hash([state.rng_seed, "cup box", game]),
+				state.rng_seed, state.cup, TournamentRules.home_club(state.cup, game),
+				TournamentRules.away_club(state.cup, game),
+				Vector2i(state.cup.home_score(game), state.cup.away_score(game)),
+				state.cup.went_to_overtime(game)))

@@ -206,7 +206,7 @@ camera following it, printing `PuckSpinRig`'s spin, tilt and tumble per frame
 
 **To see a SCREEN, render it.** `.claude/hooks/render-ui.sh [shots]` drives the
 real menus and HUD (title card, each Options tab, the free-play HUD and every
-side-menu overlay, the tutorial HUD, the lobby, a tournament's lobby and bracket, a season's table,
+side-menu overlay, the tutorial HUD, the lobby, a tournament's lobby and bracket, each tab of a season's lobby,
 a 3v3 against bots a few seconds in, the view from each penalty box, a smart ping's bubble and markers) and writes PNGs to `.preview/ui/`. Shot list in `tools/ui_preview_runner.gd`;
 `--list` prints it. Each run gets a throwaway user data directory, so it shows
 first-run defaults and never touches your prefs. The UI comes out faithful but the 3D behind it does not (software
@@ -307,7 +307,8 @@ spread them that far, and what the spread is worth in wins
 (`tools/club_rate_runner.gd`, `tools/club_rate_report.py`; logs to
 `.preview/club_rate/`). Hours for a full run, with the native kernels built; it
 carries on from the matches already there, so delete them after a change to the
-bots.
+bots. `tools/box_rate_report.py` reads the same logs for what each lineup slot does
+a minute, which is what `SimulatedBox` deals a season's simulated games out by.
 
 **To see how many saves and hits a period make a highlight, measure it.**
 `.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side

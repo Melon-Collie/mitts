@@ -664,3 +664,7 @@ here whenever you bump, in the same format.
 #      tournament. A v120 client would read it as no tournament and offer seats
 #      and votes the host refuses. No RPC changed; mixed builds must be refused.
 #      Replay FORMAT_VERSION unchanged.
+# v122: a season's dict in sync_tournament carries its stat books, and the season
+#      lobby's guests draw their own screens from them. A v121 client would show
+#      the old table screen and none of the stats. No RPC changed; mixed builds
+#      must be refused. Replay FORMAT_VERSION unchanged.

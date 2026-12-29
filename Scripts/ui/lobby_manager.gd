@@ -249,7 +249,7 @@ func _build_ui() -> void:
 	ice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
 		ice.add_theme_constant_override(side, _EDGE_PX)
-	stack.add_child(ice)
+	stack.add_child(ice if _tournament == null else _tournament.frame(ice))
 	ice.add_child(_build_heading())
 	var sides := HBoxContainer.new()
 	sides.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -652,12 +652,22 @@ func _broadcast_confirm(peer_id: int, team_id: int, slot: int) -> void:
 func _update_main_btn() -> void:
 	if _bar == null:
 		return
+	if _tournament != null:
+		_show_who_is_ready()
 	if not NetworkManager.is_host:
 		_bar.show_main(tr(&"LOBBY_UNREADY") if _local_is_ready else tr(&"LOBBY_READY"), true,
 				not _is_watching(NetworkManager.local_peer_id()))
 		return
-	var over: bool = _tournament != null and _tournament.is_over()
-	_bar.show_main(tr(&"TOURNAMENT_FINISH") if over else tr(&"LOBBY_START"), _all_ready())
+	_bar.show_main(tr(&"LOBBY_START") if _tournament == null else _tournament.start_text(),
+			_all_ready())
+
+
+func _show_who_is_ready() -> void:
+	var guests: Array[int] = []
+	guests.assign(_ready_states.keys().filter(func(peer_id: int) -> bool:
+		return not _is_watching(peer_id)))
+	_tournament.show_ready(guests.filter(func(peer_id: int) -> bool:
+		return _ready_states[peer_id]).size(), guests.size())
 
 
 func _all_ready() -> bool:

@@ -103,6 +103,21 @@ func open_first_board(background: Control) -> void:
 	open_bracket(background)
 
 
+# What the lobby puts over its bar: its rosters, as they are or as part of more.
+func frame(rosters: Control) -> Control:
+	return rosters
+
+
+# How many of the guests who will skate are ready.
+func show_ready(_ready_count: int, _guests: int) -> void:
+	pass
+
+
+# What the host's one loud button does.
+func start_text() -> String:
+	return tr(&"TOURNAMENT_FINISH") if is_over() else tr(&"LOBBY_START")
+
+
 func open_bracket(background: Control) -> void:
 	_overlay.open(_state, background)
 
