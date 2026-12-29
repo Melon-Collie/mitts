@@ -79,9 +79,8 @@ var _clip_end_ts: float = 0.0
 var _goal_ts: float = 0.0
 var _slowmo_start_ts: float = 0.0
 var _slowmo_end_ts: float = INF
-# Peer id of the man the hard cam goes to for a hit; -1 otherwise.
-var _hit_peer: int = -1
-var _hit_man: Skater = null
+# The save or hit airing; null for a goal.
+var _play: Highlight = null
 var _virtual_clock: float = 0.0
 var _stage: Stage = Stage.IDLE
 var _outro_elapsed: float = 0.0
@@ -101,6 +100,7 @@ var _stinger_secondary: Color = Color.WHITE
 # within GoalReplayRules.NET_CAM_CUT_RANGE. The driver owns make_current() for
 # both and restores _saved_prev_camera itself.
 var _hard_cam: SpectatorCamera = null
+var _shot: HighlightShot = null
 var _net_cam: SpectatorCamera = null
 var _saved_prev_camera: Camera3D = null
 var _has_cut_to_net_cam: bool = false
@@ -222,7 +222,7 @@ func _frame_goal(clip: Dictionary) -> void:
 			_events, _goal_ts, _scoring_team, _defending_goal_z))
 	_slowmo_start_ts = GoalReplayRules.slowmo_start_ts(touch_ts, _goal_ts)
 	_slowmo_end_ts = INF
-	_hit_peer = -1
+	_play = null
 
 
 func _frame_play(play: Highlight) -> void:
@@ -233,7 +233,7 @@ func _frame_play(play: Highlight) -> void:
 	var slowmo: Array[float] = HighlightCinematicRules.slowmo_span(play)
 	_slowmo_start_ts = slowmo[0]
 	_slowmo_end_ts = slowmo[1]
-	_hit_peer = play.on_peer if play.type == Highlight.Type.HIT else -1
+	_play = play
 
 
 # Stands the net cam across from the shot: the last touch of `shooting_team` by
@@ -264,11 +264,9 @@ func _take_over() -> void:
 	add_child(_hard_cam)
 	# Not _puck: stop() clears it, and a freed camera still draws out its frame.
 	var puck: Puck = _puck
-	# Looked up only now: taking_over can stand up another roster.
-	var hit_record: PlayerRecord = _records.get(_hit_peer)
-	_hit_man = hit_record.skater if hit_record != null else null
-	_hard_cam.setup(func() -> Vector3:
-		return _hit_man.global_position if _hit_zoom() > 0.0 else puck.global_position)
+	_shot = HighlightShot.new(_records, puck,
+			func() -> Highlight: return _play, func() -> float: return _virtual_clock)
+	_shot.aim(_hard_cam)
 
 	if _defending_goal_z != 0.0:
 		_net_cam = SpectatorCamera.new()
@@ -327,7 +325,6 @@ func stop() -> void:
 	_next_event_idx = 0
 	_codec = null
 	_records = {}
-	_hit_man = null
 	_puck = null
 	_goalies = []
 	_goalie_controllers = []
@@ -420,8 +417,6 @@ func _pose(sim_delta: float) -> void:
 			replay_frame_changed.emit(gs,
 					_team_of(int(snap.get("carrier_peer_id", -1))))
 
-	if _hard_cam != null:
-		_hard_cam.close_in(HighlightCinematicRules.HIT_FRAME_M, _hit_zoom())
 	# One-way cut to the net cam for the finish; it holds through the outro.
 	if not _has_cut_to_net_cam and _net_cam != null \
 			and _virtual_clock >= _slowmo_start_ts \
@@ -429,12 +424,6 @@ func _pose(sim_delta: float) -> void:
 		_net_cam.snap_to_position()
 		_net_cam.make_current()
 		_has_cut_to_net_cam = true
-
-
-func _hit_zoom() -> float:
-	if not is_instance_valid(_hit_man):
-		return 0.0
-	return HighlightCinematicRules.hit_zoom(_goal_ts, _virtual_clock)
 
 
 # Walk events whose timestamps have passed the virtual clock and fire each

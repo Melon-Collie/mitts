@@ -9,9 +9,8 @@ const SAVE_SLOWMO_AFTER_S: float = 0.5
 # The last stride in, and the man landing.
 const HIT_SLOWMO_BEFORE_S: float = 0.35
 const HIT_SLOWMO_AFTER_S: float = 0.8
-# The hard cam leaves the puck for the man about to be hit this long before it:
-# the puck can be yards away by the time a check lands.
-const HIT_FOLLOW_BEFORE_S: float = 1.0
+# The hard cam starts closing in on the man about to be hit this long before it.
+const HIT_CLOSE_IN_BEFORE_S: float = 1.0
 # Metres of ice the frame is tall on him by the contact: two men and the fall.
 const HIT_FRAME_M: float = 6.0
 
@@ -25,7 +24,7 @@ static func slowmo_span(h: Highlight) -> Array[float]:
 
 # How far the hard cam has closed in on the man hit, 0 to 1, at `clock`.
 static func hit_zoom(hit_ts: float, clock: float) -> float:
-	return smoothstep(hit_ts - HIT_FOLLOW_BEFORE_S, hit_ts, clock)
+	return smoothstep(hit_ts - HIT_CLOSE_IN_BEFORE_S, hit_ts, clock)
 
 
 # The goal line of the net a save was made at; 0 for a hit, which has none. Team 0

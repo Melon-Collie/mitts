@@ -8,24 +8,29 @@ class_name HighlightRules
 const SAVE_MIN_XG: float = 0.14
 # A save on a shot likelier in than not is as good as they come.
 const SAVE_TOP_XG: float = 0.5
+# The impact force (HitRules' scale) from which a hit he rode out is a highlight:
+# an average man at top speed (GameRules.DEFAULT_SKATER_MAX_SPEED_M_S) into one
+# standing still.
+const HIT_MIN_FORCE: float = 10.0
 # As hard as two bodies meet (HitRules: a head-on mutual collision, 12 to 14).
 const HIT_TOP_FORCE: float = 14.0
 
 # Seconds shown either side of the moment: the shot's build-up, and the man
-# landing.
+# landing, not play going on without him.
 const SAVE_BEFORE_S: float = 3.5
 const SAVE_AFTER_S: float = 1.5
 const HIT_BEFORE_S: float = 2.5
-const HIT_AFTER_S: float = 2.0
+const HIT_AFTER_S: float = 1.0
 
 
 static func save_counts(xg: float) -> bool:
 	return xg >= SAVE_MIN_XG
 
 
-# He went down, or it was hard enough to have put him there.
-static func hit_counts(force: float, down: bool) -> bool:
-	return down or force >= HitRules.KNOCKDOWN_IMPULSE
+# He was laid out, or it was as hard as checks come. A stumble to a knee is
+# neither: an ordinary timed check does that.
+static func hit_counts(force: float, flat: bool) -> bool:
+	return flat or force >= HIT_MIN_FORCE
 
 
 static func counts(h: Highlight) -> bool:
@@ -33,20 +38,21 @@ static func counts(h: Highlight) -> bool:
 		Highlight.Type.SAVE:
 			return save_counts(h.xg)
 		Highlight.Type.HIT:
-			return hit_counts(h.force, h.down)
+			return hit_counts(h.force, h.flat)
 	return true
 
 
 # Saves and hits on one scale: 1 at the bar, 3 for the best there is. A hit that
-# put its man down runs 2 to 3 and one that did not 1 to 2, so the first always
+# laid its man out runs 2 to 3 and one that did not 1 to 2, so the first always
 # ranks above the second. A goal is above the scale.
 static func rank(h: Highlight) -> float:
 	match h.type:
 		Highlight.Type.SAVE:
 			return 1.0 + 2.0 * clampf(inverse_lerp(SAVE_MIN_XG, SAVE_TOP_XG, h.xg), 0.0, 1.0)
 		Highlight.Type.HIT:
-			return (2.0 if h.down else 1.0) + clampf(
-					inverse_lerp(HitRules.KNOCKDOWN_IMPULSE, HIT_TOP_FORCE, h.force), 0.0, 1.0)
+			var least: float = HitRules.KNOCKDOWN_IMPULSE if h.flat else HIT_MIN_FORCE
+			return (2.0 if h.flat else 1.0) + clampf(
+					inverse_lerp(least, HIT_TOP_FORCE, h.force), 0.0, 1.0)
 	return INF
 
 

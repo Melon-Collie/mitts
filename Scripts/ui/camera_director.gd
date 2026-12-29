@@ -16,6 +16,7 @@ enum Mode { BROADCAST, CHASE, POV, FREE }
 const _MODE_COUNT: int = 4
 
 var _broadcast: SpectatorCamera = null
+var _shot: HighlightShot = null
 var _chase: ChaseCamera = null
 var _pov: PovCamera = null
 var _free: FreeCamera = null
@@ -60,6 +61,12 @@ func setup(puck_getter: Callable, skaters_getter: Callable) -> void:
 
 	_free = FreeCamera.new()
 	add_child(_free)
+
+
+# Puts the broadcast camera on a highlight's subject instead of the bare puck.
+func aim_broadcast(shot: HighlightShot) -> void:
+	_shot = shot
+	shot.aim(_broadcast)
 
 
 # Names the skater CHASE / POV should open on — the replay viewer points this
