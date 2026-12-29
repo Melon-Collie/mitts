@@ -4,13 +4,21 @@ extends Node
 # spectating) in which every shot a goalie faced is printed as one line of JSON:
 # the play that led to it, where he was and what he was doing as it left the
 # stick, the save he chose and its margin, what of him it met and where it
-# crossed the line. tools/goalie_hunt_report.py adds the matches up.
+# crossed the line. tools/goalie_hunt_report.py adds the matches up. With each
+# goes a CLIP line, the play of the CLIP_S before it a tick at a time, which
+# tests/instruments/keeper/test_live_shots_replay.gd plays again to him.
 
 const _START_TIMEOUT_FRAMES: int = 6000
 const _PERIOD_SEC: float = 36000.0
 # How long before a shot the puck's place is kept, for how far it had come.
 const _LOOK_BACK_S: float = 0.5
 
+const CLIP_S: float = 3.0
+
+# The last CLIP_S of play, a frame a tick, and the frames up to the shot each
+# goalie is facing.
+var _frames: Array[Array] = []
+var _clips: Array[Array] = [[], []]
 var _live_ticks: int = 0
 var _shots: Array[Dictionary] = [{}, {}]
 var _ages: Array[float] = [-1.0, -1.0]
@@ -43,8 +51,28 @@ func _physics_process(_delta: float) -> void:
 	_trail.append(GameManager.puck.global_position)
 	if _trail.size() > 360:
 		_trail = _trail.slice(180)
+	_frames.append(_frame())
+	if _frames.size() > int(2.0 * CLIP_S * Engine.physics_ticks_per_second):
+		_frames = _frames.slice(int(CLIP_S * Engine.physics_ticks_per_second))
 	for gc: GoalieController in GameManager.goalie_controllers:
 		_watch(gc as KeeperController)
+
+
+# The puck (place and velocity on the ice), the skater who has it (-1 none), and
+# each skater: team, place, velocity, shot state, ghost.
+func _frame() -> Array:
+	var puck: Puck = GameManager.puck
+	var carrier: int = -1
+	var skaters: Array[Array] = []
+	for s: Skater in (GameManager.get("_registry") as PlayerRegistry).skaters():
+		if puck.get_carrier() == s:
+			carrier = skaters.size()
+		skaters.append([s.get_team_id(), snappedf(s.global_position.x, 0.001), snappedf(s.global_position.z, 0.001),
+				snappedf(s.velocity.x, 0.001), snappedf(s.velocity.z, 0.001), s.current_shot_state, 1 if s.is_ghost else 0])
+	var v: Vector3 = puck.get_puck_velocity()
+	return [snappedf(puck.global_position.x, 0.001), snappedf(puck.global_position.y, 0.001),
+			snappedf(puck.global_position.z, 0.001), snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001),
+			carrier, skaters]
 
 
 # A read begun since the last tick opens a new record of him; one under way
@@ -58,6 +86,8 @@ func _watch(keeper: KeeperController) -> void:
 	if keeper.read.reading() and (was < 0.0 or now < was):
 		# A tip keeps the shot's own opening, and says it was one.
 		var before: Dictionary = _shots[keeper.team_id]
+		if was < 0.0:
+			_clips[keeper.team_id] = _frames.slice(-int(CLIP_S * Engine.physics_ticks_per_second))
 		_shots[keeper.team_id] = _opened(keeper)
 		_shots[keeper.team_id]["restarted"] = was >= 0.0
 		if was >= 0.0:
@@ -129,6 +159,11 @@ func _on_shot(event: ShotEvent) -> void:
 	shot["ended"] = _xyz(GameManager.puck.global_position)
 	shot["touched"] = _touches - int(shot.get("touches", _touches))
 	print("[goalie-hunt] SHOT %s" % JSON.stringify(shot))
+	var defends: int = 1 - event.team_id
+	for gc: GoalieController in GameManager.goalie_controllers:
+		if gc.team_id == defends and not _clips[defends].is_empty():
+			print("[goalie-hunt] CLIP %s" % JSON.stringify({"team": defends, "z": gc.get("_goal_line_z"),
+					"at": shot.get("puck", []), "v": shot.get("v", []), "outcome": shot["outcome"], "frames": _clips[defends]}))
 
 
 func _start_match(team_size: int, difficulty: int, goalie: int) -> void:

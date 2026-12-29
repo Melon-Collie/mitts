@@ -316,7 +316,10 @@ the play that made it (carried, off a pass, one-timer, tip, screen, rebound), th
 range and what he was doing, and why each goal beat him; `GOALIE_TIER` and
 `BOT_TIER` pick the difficulties (`tools/goalie_hunt_runner.gd`,
 `tools/goalie_hunt_report.py`; logs to `.preview/goalie/`). Read it over a hundred
-shots or more.
+shots or more. Two versions of him compare on the same shots instead with
+`GOALIE_CLIPS=<those logs> .claude/hooks/run-gut.sh
+-gdir=res://tests/instruments/keeper -gselect=test_live_shots_replay`, which plays
+each shot's last seconds to him again, then that shot and five neutral ones.
 
 **To see how many saves and hits a period make a highlight, measure it.**
 `.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side
