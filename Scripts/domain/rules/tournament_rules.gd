@@ -168,6 +168,19 @@ static func record(state: TournamentState, game: int, home_score: int, away_scor
 	return true
 
 
+# Records the player's next game, then plays out the rest of its round, and the
+# rest of the bracket once their club is out. Refused as `record` refuses.
+static func record_and_play_on(state: TournamentState, home_score: int, away_score: int,
+		overtime: bool) -> bool:
+	var game: int = player_game(state)
+	if not record(state, game, home_score, away_score, overtime):
+		return false
+	simulate_round(state, round_of(game))
+	if status(state) == Status.ELIMINATED:
+		simulate_to_end(state)
+	return true
+
+
 # Plays out every game of one round that has both clubs and no result, except the
 # player's own, which is never simulated.
 static func simulate_round(state: TournamentState, round_index: int) -> void:
@@ -242,23 +255,23 @@ static func simulated_score(rng: RandomNumberGenerator, settings: TournamentStat
 	var goals_per_minute: float = SIM_GOALS_PER_MINUTE_5V5 if settings.team_size >= 5 \
 			else SIM_GOALS_PER_MINUTE_3V3
 	var expected_goals: float = goals_per_minute * regulation_minutes
-	var one_side: int = _goals_scored(rng, expected_goals)
-	var other_side: int = _goals_scored(rng, expected_goals)
+	var one_side: int = poisson(rng, expected_goals)
+	var other_side: int = poisson(rng, expected_goals)
 	if one_side == other_side:
 		return Vector3i(one_side + 1, other_side, 1)
 	return Vector3i(maxi(one_side, other_side), mini(one_side, other_side), 0)
 
 
-# A Poisson draw (Knuth's): how many goals come in a game that averages
-# `expected_goals`.
-static func _goals_scored(rng: RandomNumberGenerator, expected_goals: float) -> int:
-	var none_scored: float = exp(-expected_goals)
-	var goals: int = 0
+# A Poisson draw (Knuth's): how many of something come in a game that averages
+# `expected` of them.
+static func poisson(rng: RandomNumberGenerator, expected: float) -> int:
+	var none: float = exp(-expected)
+	var count: int = 0
 	var chance: float = rng.randf()
-	while chance > none_scored:
-		goals += 1
+	while chance > none:
+		count += 1
 		chance *= rng.randf()
-	return goals
+	return count
 
 
 # Fisher-Yates on the caller's RNG; Array.shuffle draws from the global one and

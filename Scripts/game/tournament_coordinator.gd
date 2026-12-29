@@ -62,8 +62,13 @@ func saved() -> TournamentState:
 
 # As `saved`, for the season.
 func saved_season() -> SeasonState:
-	var state: SeasonState = SeasonState.from_variant(_load_season.call())
-	return state if SeasonRules.is_valid(state) else null
+	var stored: Variant = _load_season.call()
+	var state: SeasonState = SeasonState.from_variant(stored)
+	if not SeasonRules.is_valid(state):
+		return null
+	if not SeasonState.has_stats(stored):
+		SeasonRules.rebuild_stats(state)
+	return state
 
 
 # Draws a bracket for `draft` (its player_club and match settings are the
@@ -177,27 +182,25 @@ func begin_match() -> bool:
 
 # The final score of the game `begin_match` started, home being side 0. Plays
 # out the rest of the round, and the rest of the bracket once the player's club
-# is out, then stores the lot.
-func record_result(home_score: int, away_score: int, overtime: bool) -> bool:
+# is out, then stores the lot. A season keeps `lines`, what everybody in it did.
+func record_result(home_score: int, away_score: int, overtime: bool,
+		lines: Array[SeasonStatLine] = []) -> bool:
 	if active == null or not _awaiting_result:
 		return false
-	if _in_regular_season():
-		if not SeasonRules.record(season, home_score, away_score, overtime):
-			return false
-		_awaiting_result = false
-		_store()
-		changed.emit()
-		return true
-	var game: int = TournamentRules.player_game(active)
-	if not TournamentRules.record(active, game, home_score, away_score, overtime):
+	var in_cup: bool = not _in_regular_season()
+	var recorded: bool = false
+	if not in_cup:
+		recorded = SeasonRules.record(season, home_score, away_score, overtime, lines)
+	elif season != null:
+		recorded = SeasonRules.record_playoff(season, home_score, away_score, overtime, lines)
+	else:
+		recorded = TournamentRules.record_and_play_on(active, home_score, away_score, overtime)
+	if not recorded:
 		return false
 	_awaiting_result = false
-	TournamentRules.simulate_round(active, TournamentRules.round_of(game))
-	if TournamentRules.status(active) == TournamentRules.Status.ELIMINATED:
-		TournamentRules.simulate_to_end(active)
 	_store()
 	changed.emit()
-	if TournamentRules.status(active) == TournamentRules.Status.CHAMPION:
+	if in_cup and TournamentRules.status(active) == TournamentRules.Status.CHAMPION:
 		cup_won.emit()
 	return true
 

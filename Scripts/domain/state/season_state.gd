@@ -1,8 +1,9 @@
 class_name SeasonState
 extends RefCounted
 ## One season's stored facts: the league, how many games each club plays, and
-## the score of every one played. The table and who is through are read off the
-## results by SeasonRules and never stored. `to_dict` is both the save format and
+## the score of every one played, with every player's numbers added up. The table
+## and who is through are read off the results by SeasonRules and never stored.
+## `to_dict` is both the save format and
 ## the wire format.
 
 const VERSION: int = 1
@@ -21,6 +22,9 @@ var length: int = 0
 # The playoffs. It holds the player's club and the match settings from the day
 # the season is created; its field stays empty until the regular season is over.
 var cup := TournamentState.new()
+# Every player's numbers, the regular season's and the playoffs'.
+var stats := SeasonStatBook.new()
+var playoff_stats := SeasonStatBook.new()
 
 # A season runs to hundreds of games, so scores are packed: every one of them is
 # in each save and in each copy sent to a client.
@@ -75,6 +79,8 @@ func to_dict() -> Dictionary:
 		"length": length,
 		"results": _results.duplicate(),
 		"cup": cup.to_dict(),
+		"stats": stats.to_array(),
+		"playoff_stats": playoff_stats.to_array(),
 	}
 
 
@@ -82,6 +88,12 @@ func to_dict() -> Dictionary:
 # tournament.
 static func is_season(value: Variant) -> bool:
 	return value is Dictionary and (value as Dictionary).has("season_version")
+
+
+# Whether a season's dictionary holds its players' numbers. One stored before a
+# season kept any reads as a season with empty books.
+static func has_stats(value: Variant) -> bool:
+	return is_season(value) and (value as Dictionary).has("stats")
 
 
 # Null for anything that is not a season of this version and shape; whether the
@@ -108,7 +120,11 @@ static func from_variant(value: Variant) -> SeasonState:
 	state._results = (raw_results as PackedByteArray).duplicate()
 	state.rng_seed = int(raw.get("rng_seed", 0))
 	state.cup = TournamentState.from_variant(raw.get("cup"))
-	return state if state.cup != null else null
+	state.stats = SeasonStatBook.from_variant(raw.get("stats", []))
+	state.playoff_stats = SeasonStatBook.from_variant(raw.get("playoff_stats", []))
+	if state.cup == null or state.stats == null or state.playoff_stats == null:
+		return null
+	return state
 
 
 static func _is_number(value: Variant) -> bool:

@@ -79,6 +79,10 @@ into the game-start config, and the host hands the final score back at
   the tactics from the first game, and an empty field until the table fills it.
   Read `season` before treating `active` as a bracket. The two modes have a save
   each. Design: `docs/season-plan.md`.
+- **A season's result comes with its stats.** `GameManager` reads them off the
+  registry at `GAME_OVER` (`SeasonBox`) and `record_result` takes both at once, so
+  a game is never in the table and missing from the stats. A `SeasonStatLine`'s
+  key is saved: change how one is made and a save's players split in two.
 - **`active` ends with the session.** `NetworkManager.reset()` emits
   `session_reset`, and that ends it, so any match played while `active` is set
   was started from a tournament's lobby. Start a tournament AFTER the reset

@@ -5428,7 +5428,7 @@ func _on_game_over() -> void:
 			_penalties.end_game(_state_machine.period_duration, _state_machine.team_size)
 		# Side 0 is the game's home club. A no-op outside a tournament or season.
 		tournament.record_result(_state_machine.scores[0], _state_machine.scores[1],
-				_state_machine.is_overtime())
+				_state_machine.is_overtime(), _season_lines())
 		# The host's own counters ARE the authority — nothing is in flight, so its
 		# sweep runs now. Clients get those same counters as one reliable packet
 		# that doubles as their cue to run theirs.
@@ -5440,6 +5440,16 @@ func _on_game_over() -> void:
 	# the game may still be in flight. Wait for the host's final stats rather than
 	# sweeping stale ones; the timer is only the safety net for never getting them.
 	_arm_final_stats_fallback()
+
+
+# What the season keeps of the match; empty outside one.
+func _season_lines() -> Array[SeasonStatLine]:
+	if tournament.season == null or _registry == null or teams.size() != 2:
+		return []
+	var records: Array[PlayerRecord] = []
+	records.assign(_registry.all().values())
+	return SeasonBox.lines(records, teams, [_goalie_identity(0), _goalie_identity(1)],
+			_state_machine.scores, _state_machine.team_shots, _state_machine.is_overtime())
 
 
 # Host: push the settled counters to every client, superseding any pending

@@ -94,11 +94,18 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_lobby", "stage": _STAGE_TOURNAMENT, "open": "_close_tournament_bracket"},
 	{"name": "tournament_after_a_win", "stage": _STAGE_TOURNAMENT, "open": "_open_tournament_bracket_after", "arg": 1},
 	{"name": "tournament_won", "stage": _STAGE_TOURNAMENT, "open": "_open_tournament_bracket_after", "arg": 2},
-	# A season's lobby opens on its table; in order, as the tournament's do.
-	{"name": "season_start", "stage": _STAGE_SEASON, "open": "_open_nothing"},
-	{"name": "season_lobby", "stage": _STAGE_SEASON, "open": "_close_tournament_bracket"},
-	{"name": "season_standings", "stage": _STAGE_SEASON, "open": "_open_standings_after", "arg": 9},
-	{"name": "season_playoffs", "stage": _STAGE_SEASON, "open": "_open_standings_after", "arg": 2},
+	# A season's lobby, tab by tab, on its first day, nine games in and in the
+	# playoffs; in order, as each plays on from the last.
+	{"name": "season_start", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.HOME},
+	{"name": "season_lobby", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.LINEUP},
+	{"name": "season_home", "stage": _STAGE_SEASON, "open": "_open_season_after", "arg": 9},
+	{"name": "season_standings", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.STANDINGS},
+	{"name": "season_stats", "stage": _STAGE_SEASON, "open": "_open_season_stats", "arg": SeasonStatsPage.View.SKATERS},
+	{"name": "season_stats_goalies", "stage": _STAGE_SEASON, "open": "_open_season_stats", "arg": SeasonStatsPage.View.GOALIES},
+	{"name": "season_stats_teams", "stage": _STAGE_SEASON, "open": "_open_season_stats", "arg": SeasonStatsPage.View.TEAMS},
+	{"name": "season_schedule", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.SCHEDULE},
+	{"name": "season_playoffs", "stage": _STAGE_SEASON, "open": "_open_season_after", "arg": 3},
+	{"name": "season_bracket", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.BRACKET},
 	# A tournament's final, from its matchup intro to the screen that wins the cup.
 	{"name": "tournament_intro", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_nothing"},
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
@@ -458,12 +465,8 @@ func _overlay_open() -> bool:
 					BracketOverlay) as BracketOverlay
 			return bracket != null and bracket.visible
 		_STAGE_SEASON:
-			var standings: StandingsOverlay = _find(get_tree().current_scene,
-					StandingsOverlay) as StandingsOverlay
-			var playoffs: BracketOverlay = _find(get_tree().current_scene,
-					BracketOverlay) as BracketOverlay
-			return (standings != null and standings.visible) \
-					or (playoffs != null and playoffs.visible)
+			var hub: SeasonHub = _season_hub()
+			return hub != null and hub.get("_page") != SeasonHub.Page.HOME
 	return false
 
 
@@ -891,31 +894,53 @@ func _close_tournament_bracket() -> void:
 		_fail("the tournament lobby has no BracketOverlay")
 		return
 	bracket.close()
-	var standings: StandingsOverlay = _find(get_tree().current_scene,
-			StandingsOverlay) as StandingsOverlay
-	if standings != null:
-		standings.close()
 
 
-# The table after `games` more, of which the player's club wins one in three, or
-# the bracket once they have filled it.
-func _open_standings_after(games: int) -> void:
+func _season_hub() -> SeasonHub:
+	return _find(get_tree().current_scene, SeasonHub) as SeasonHub
+
+
+func _open_season_tab(page: int) -> void:
+	_season_hub().open(page as SeasonHub.Page)
+
+
+func _open_season_stats(view: int) -> void:
+	_open_season_tab(SeasonHub.Page.STATS)
+	(_find(_season_hub(), SeasonStatsPage) as SeasonStatsPage).show_view(
+			view as SeasonStatsPage.View)
+
+
+# The season's home after `games` more, two in three of them won, back in the
+# lobby they lead to.
+func _open_season_after(games: int) -> void:
 	var coordinator: TournamentCoordinator = GameManager.tournament
 	for i: int in games:
-		var at_home: bool = SeasonRules.home_club(coordinator.season,
-				SeasonRules.player_game(coordinator.season)) == coordinator.active.player_club
+		var next: SeasonGame = SeasonSchedule.next_game(coordinator.season)
+		var score := Vector2i(2, 3) if (next.home == coordinator.active.player_club) == (i % 3 == 1) \
+				else Vector2i(4, 2)
 		coordinator.begin_match()
-		if not coordinator.record_result(3 if at_home == (i % 3 == 0) else 1, 2, i % 4 == 1):
+		if not coordinator.record_result(score.x, score.y, i % 4 == 1, _season_box(next, score, i)):
 			_fail("the preview season had no game to play")
 			return
-	var mode: LobbySeasonMode = _find(get_tree().current_scene, LobbySeasonMode) as LobbySeasonMode
-	if mode == null:
-		_fail("the lobby is not in season mode")
-		return
-	if coordinator.active.clubs_by_seed.is_empty():
-		mode.open_standings(null)
-	else:
-		mode.open_bracket(null)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(Constants.SCENE_LOBBY)
+	await tree.process_frame
+	while _season_hub() == null:
+		await tree.process_frame
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+# A game's box with the player at center for their club.
+func _season_box(game: SeasonGame, score: Vector2i, game_seed: int) -> Array[SeasonStatLine]:
+	var season: SeasonState = GameManager.tournament.season
+	var box: Array[SeasonStatLine] = SimulatedBox.lines(game_seed, season.rng_seed, season.cup,
+			game.home, game.away, score, game_seed % 4 == 1)
+	for line: SeasonStatLine in box:
+		if line.club == season.cup.player_club and line.position == PlayerRules.position_name(0):
+			line.key = SeasonStatLine.OWNER_KEY
+			line.player_name = NetworkManager.local_player_name
+			line.is_human = true
+	return box
 
 
 # The bracket after the player's club has won `wins` more games.
