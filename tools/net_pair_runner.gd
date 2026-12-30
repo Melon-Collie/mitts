@@ -250,8 +250,9 @@ func _host_paused_join(port: int) -> void:
 		return _fail("no client joined")
 	var client_id: int = joined[0]
 	await _play(_PAUSE_HOLD_S)
-	print(_LOG % ("host: paused %s through the join, client is %s" % [tree.paused,
-			"a spectator" if GameManager.is_spectator_peer(client_id) else "a player"]))
+	print(_LOG % ("host: paused %s through the join, client is %s, game %s" % [tree.paused,
+			"a spectator" if GameManager.is_spectator_peer(client_id) else "a player",
+			GameManager.get_game_id()]))
 	GameManager.set_match_paused(false)
 	await GameManager.match_pause_changed
 	if not GameManager.get_players().has(client_id):
@@ -727,7 +728,7 @@ func _client(port: int) -> void:
 		return _fail("no local controller")
 	_skater = local.skater
 	var controller: LocalController = local.controller as LocalController
-	print(_LOG % "live")
+	print(_LOG % ("live, client in game %s" % GameManager.get_game_id()))
 	if _opts.scenario == _BREAK:
 		await _watch_break()
 		return

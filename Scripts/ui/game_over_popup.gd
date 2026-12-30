@@ -175,10 +175,8 @@ func _build_footer() -> PanelContainer:
 
 	# "Return to Lobby" is the second flavor of the same play-again vote (see
 	# RematchVoteRules): once the pool is unanimous, any lobby vote routes the
-	# whole group to the shared lobby instead of an instant rematch. Shown
-	# unconditionally — every real match starts from the unified lobby (offline
-	# included), and game over never fires in the lobby-less modes (free play,
-	# tutorial, drills). Offline the voter pool is just the host, so the vote
+	# whole group to the shared lobby instead of an instant rematch (a standard
+	# game's group to its party's free play). Offline the voter pool is just the host, so the vote
 	# resolves on the click; a host who wants to force the lobby without
 	# waiting on the vote still has the pause menu's instant Return to Lobby.
 	_lobby_btn = _action_button(tr(&"GAME_OVER_RETURN_LOBBY"))
@@ -412,7 +410,10 @@ func set_tournament(in_tournament: bool, outcome: String,
 # tournament or a spectator has no rematch.
 func _refresh_actions() -> void:
 	_rematch_btn.visible = not _is_spectator and not _in_tournament
-	_lobby_btn.visible = not _is_spectator
+	# A standard game's way on is the party's free play, so alone there is only the
+	# button that goes there.
+	_lobby_btn.visible = not _is_spectator and not (NetworkManager.is_standard_game
+			and NetworkManager.connected_peer_ids().is_empty())
 	_vote_label.visible = not _is_spectator
 	if _rematch_btn.visible:
 		_set_primary(_rematch_btn)
@@ -449,7 +450,10 @@ func _refresh_vote_texts() -> void:
 func _lobby_button_text(local_vote: int) -> String:
 	if local_vote == RematchVoteRules.Choice.LOBBY:
 		return tr(&"GAME_OVER_UNVOTE")
-	return tr(&"GAME_OVER_CONTINUE") if _in_tournament else tr(&"GAME_OVER_RETURN_LOBBY")
+	if _in_tournament:
+		return tr(&"GAME_OVER_CONTINUE")
+	return tr(&"GAME_OVER_BACK_TO_PARTY") if NetworkManager.is_standard_game \
+			else tr(&"GAME_OVER_RETURN_LOBBY")
 
 
 # Shown when the match has a play to save and GIF export is built in; disabled
@@ -478,8 +482,10 @@ func update_votes(votes: Dictionary[int, int], total_voters: int, local_vote: in
 	var count: int = RematchVoteRules.count_voted(votes)
 	# One key per phrasing rather than a suffix appended to the tally: the
 	# clause does not attach at the end in every language.
-	var key: StringName = &"GAME_OVER_VOTE_TALLY_LOBBY" \
-			if RematchVoteRules.has_lobby_vote(votes) else &"GAME_OVER_VOTE_TALLY"
+	var key: StringName = &"GAME_OVER_VOTE_TALLY"
+	if RematchVoteRules.has_lobby_vote(votes):
+		key = &"GAME_OVER_VOTE_TALLY_PARTY" if NetworkManager.is_standard_game \
+				else &"GAME_OVER_VOTE_TALLY_LOBBY"
 	_vote_label.text = tr(key) % [count, total_voters]
 
 

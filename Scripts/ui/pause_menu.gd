@@ -215,15 +215,14 @@ func _on_lobby_picked() -> void:
 
 
 # Offline this just leaves; an online client disconnects alone, and an online host
-# takes the server down with them, so the question says so.
+# ends the match and takes everyone along, so the question says so.
 func _on_free_play_picked() -> void:
 	_ask(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"),
 			_leave_popup.focus_root(), func() -> void:
 		if _leaving:
 			return
 		_leaving = true
-		await NetworkManager.announce_match_end()
-		GameManager.return_to_free_play(),
+		GameManager.leave_for_free_play(),
 		_ends_for_all_note())
 
 

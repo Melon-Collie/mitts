@@ -38,6 +38,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
 	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
+	{"name": "side_play_bots", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_bots_pressed"},
 	{"name": "side_play_games", "stage": _STAGE_FREE_PLAY, "open": "_open_play_with_games"},
 	{"name": "side_replace_cup", "stage": _STAGE_FREE_PLAY, "open": "_ask_to_replace_cup"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},
@@ -56,6 +57,10 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_career_trophies", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 2},
 	{"name": "side_tutorials", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tutorial_pressed"},
 	{"name": "side_drills", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_drills_pressed"},
+	{"name": "side_party", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_party_pressed"},
+	{"name": "side_party_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": ""},
+	{"name": "side_party_leading", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": "_on_party_pressed"},
+	{"name": "side_party_play", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": "_on_play_pressed"},
 	{"name": "side_options", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_options_pressed"},
 	{"name": "side_exit", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_exit_pressed"},
 	{"name": "bug_report", "stage": _STAGE_FREE_PLAY, "open": "_open_bug_report", "arg": ""},
@@ -1030,6 +1035,26 @@ func _open_play_with_games() -> void:
 			{"name": "Cup Run", "members": 2, "max": 6, "lobby_id": 3, "tournament_round": "1"}])
 	var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
 	list.call("_light", list.get_child(1))
+
+
+# The menu as a leader with two friends in has it. Nobody is connected, so what
+# says otherwise is put back once the menu has read it.
+func _open_with_party(handler: String) -> void:
+	var party: PartySession = GameManager.party
+	var roster: Callable = party.get("_roster")
+	party.set("_roster", func() -> Array: return [
+			[1, 0, 0, "Mango", true, 19], [77, 1, 0, "Dangles", false, 9],
+			[78, 0, 1, "Snipes", true, 88]])
+	NetworkManager.is_offline_mode = false
+	NetworkManager.set("_peer_ids_cache", PackedInt32Array([77, 78]))
+	NetworkManager.set("_peer_ids_cache_valid", true)
+	SteamManager.is_available = true
+	_open_side_menu(handler)
+	(_find(get_tree().current_scene, SideMenu) as SideMenu).call("_refresh_party")
+	SteamManager.is_available = false
+	NetworkManager.is_offline_mode = true
+	NetworkManager.call("_invalidate_peer_cache")
+	party.set("_roster", roster)
 
 
 func _ask_to_replace_cup() -> void:

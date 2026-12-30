@@ -1,13 +1,13 @@
 class_name PlayPopup
 extends MenuModal
 
-# The single entry point for playing a match: Start Game opens the unified
-# lobby (offline until the host flips its visibility selector to Friends /
-# Public), and the browser below joins someone else's open game. Start Game
-# never needs Steam — with Steam down, only browsing/joining is unavailable.
+# The single entry point for playing a match: a standard game against bots, a
+# custom game's lobby (offline until the host flips its visibility selector to
+# Friends / Public), a season or a tournament, and the browser below to join
+# someone else's open game. With Steam down only the browser is unavailable.
 
-# Start Game pressed — the menu tears down the current session and enters the
-# lobby scene as an offline host.
+signal bots_pressed
+# A custom game's lobby.
 signal start_pressed
 # Emitted with the Steam lobby id of the game the player chose to join.
 signal join_pressed(lobby_id: int)
@@ -25,6 +25,7 @@ const _EMBLEM_PX: float = 128.0
 const _EMBLEM_IN_PX: float = 26.0
 const _LEAGUE_GAP_PX: int = 6
 
+var _bots_btn: PlayTile = null
 var _start_btn: PlayTile = null
 var _list_area: Control = null
 var _list_box: MenuPlateList = null
@@ -42,22 +43,36 @@ func _init() -> void:
 	_title.text = tr(&"MENU_PLAY")
 	_body.custom_minimum_size.x = _WIDTH
 
-	var tiles := HBoxContainer.new()
-	tiles.add_theme_constant_override(&"separation", 14)
-	_body.add_child(tiles)
-	_start_btn = PlayTile.new(tr(&"LOBBY_START"))
-	_start_btn.set_line(tr(&"PLAY_START_NOTE"))
-	_start_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
+	var games: HBoxContainer = _add_tiles()
+	_bots_btn = PlayTile.new(tr(&"PLAY_BOTS"))
+	_bots_btn.set_line(tr(&"PLAY_BOTS_NOTE"))
+	_bots_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
+	_bots_btn.pressed.connect(bots_pressed.emit)
+	games.add_child(_bots_btn)
+	_start_btn = PlayTile.new(tr(&"PLAY_CUSTOM"))
+	_start_btn.set_line(tr(&"PLAY_CUSTOM_NOTE"))
+	var plain := ColorRect.new()
+	plain.color = MenuStyle.SURFACE_ELEV
+	plain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_start_btn.set_ground(plain, MenuStyle.TEXT_TITLE)
 	_start_btn.pressed.connect(func() -> void:
 		close()
 		start_pressed.emit())
-	tiles.add_child(_start_btn)
+	games.add_child(_start_btn)
+	var tiles: HBoxContainer = _add_tiles()
 	_season_run = _add_run(tiles, tr(&"SEASON_TITLE"), tr(&"SEASON_NEW"),
 			season_continue_pressed, season_new_pressed)
 	_tournament_run = _add_run(tiles, tr(&"TOURNAMENT_TITLE"), tr(&"TOURNAMENT_NEW"),
 			tournament_continue_pressed, tournament_new_pressed)
 
 	_build_browser()
+
+
+func _add_tiles() -> HBoxContainer:
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override(&"separation", 14)
+	_body.add_child(tiles)
+	return tiles
 
 
 func _add_run(tiles: HBoxContainer, title: String, new_text: String, continues: Signal,
@@ -80,14 +95,19 @@ func _ready() -> void:
 func open(background: Control) -> void:
 	_refresh_runs()
 	_list_box.clear()
-	_show_browser(SteamManager.is_available)
-	if SteamManager.is_available:
+	# Joining another game would leave the party behind.
+	var with_party: bool = GameManager.party.has_others()
+	_show_browser(SteamManager.is_available and not with_party)
+	if with_party:
+		_steam_label.text = ""
+		_set_status(tr(&"PLAY_PARTY_NOTE"))
+	elif SteamManager.is_available:
 		_steam_label.text = tr(&"PLAY_STEAM_AS") % SteamManager.persona_name
 		_refresh_lobbies()
 	else:
 		_steam_label.text = tr(&"PLAY_STEAM_OFF")
 		_set_status(tr(&"PLAY_STEAM_OFF_NOTE"))
-	_show_over(background, _start_btn)
+	_show_over(background, _bots_btn)
 
 
 # The open games on Steam, under a line naming who is signed in.

@@ -219,3 +219,4 @@ func commit(since: PlayerDraft) -> void:
 		PlayerPrefs.pose_code = pose_code()
 		NetworkManager.apply_local_poses(pose_code())
 	PlayerPrefs.save()
+	NetworkManager.share_local_look()

@@ -123,7 +123,7 @@ func stop() -> void:
 
 	if _cam != null:
 		_cam.deactivate()
-		_cam.queue_free()
+		_cam.retire()
 		_cam = null
 
 	if use_shared_replay_mode:

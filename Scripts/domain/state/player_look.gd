@@ -50,6 +50,31 @@ func figure_key() -> String:
 			skin_tone, tape_code, gear_style_code]
 
 
+# Every number in the look, as an edit made in a party is sent; the name and the
+# title travel beside it.
+func picks() -> PackedInt32Array:
+	return PackedInt32Array([jersey_number, int(is_left_handed), attributes.height,
+			attributes.weight, attributes.profile, attributes.curve, attributes.flex,
+			attributes.length, skin_tone, tape_code, gear_style_code, pose_code])
+
+
+# Null for a set of picks that is not one; anything out of range is coerced.
+static func from_picks(name: String, title: String, sent: PackedInt32Array) -> PlayerLook:
+	var look := PlayerLook.new()
+	if sent.size() != look.picks().size():
+		return null
+	look.player_name = name
+	look.title_id = Titles.coerce(title)
+	look.jersey_number = clampi(sent[0], 0, 99)
+	look.is_left_handed = sent[1] != 0
+	look.attributes = PlayerAttributes.new(sent[2], sent[3], sent[4], sent[5], sent[6], sent[7])
+	look.skin_tone = SkinToneRegistry.clamp_index(sent[8])
+	look.tape_code = StickTapeConfig.from_code(sent[9]).to_code()
+	look.gear_style_code = GearStyleConfig.from_code(sent[10]).to_code()
+	look.pose_code = FigurePoses.coerce(sent[11])
+	return look
+
+
 # The build and cosmetics, as a lobby roster entry carries them after the
 # name, hand and number it already had.
 func cosmetics_to_wire() -> Array:

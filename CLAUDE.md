@@ -258,6 +258,22 @@ adds CPU render time and draw calls. No playtest needed, so it is the A/B for
 CPU-side performance work: compare runs on the same machine, never a run here
 against a number from someone else's machine.
 
+**To see whether the HOST runs with nobody on it, probe it.**
+`.claude/hooks/probe-headless-host.sh [--server] [--team-size=3] [--max-fps=30]`
+plays a whole bot match headless and prints whether it reached `GAME_OVER`, each
+phase with the tick rate held in it, what the main thread spent in live play
+(the process step a frame and the tick, apart), the cores and peak memory of the
+process and every engine error it logged, with where each script error was
+raised (`tools/headless_host_probe_runner.gd`). `--free=Hud,RinkArena/ArenaStands`
+frees those nodes before the match plays, which is how to see what one costs. `--server` hosts it as a dedicated
+server (`NetworkManager.start_server()`: no seat, no camera, no lobby); without
+it the host is a player's machine seated as a spectator. The match runs in real
+time, so a run takes as long as the match. It is the check for a change to the
+host path (`docs/dedicated-server-plan.md`): one that quietly needs a local
+player shows up here as a script error or a phase that never ends.
+`.claude/hooks/run-server-match.sh [config.json]` is the launch a container
+makes, through `Boot`: it reports the exit code and the server's result line.
+
 **To check the bots for own goals, stage them.** `.claude/hooks/stage-own-goals.sh
 [sizes]` plays an all-bot match headless and stages a loose puck behind and
 beside a net again and again (every puck spot, the defenseman's approach and
@@ -364,7 +380,11 @@ runs it across values of the forward prediction's intent fade. `stage-net.sh pau
 and reports the client's clock and its own skater against the host's each side
 of it; `stage-net.sh join-pause <preset>` joins the client into a match
 already paused; `stage-net.sh break <preset>` calls saves and hits in a short
-period and prints the break after it as each side has it, clip by clip. Two processes because
+period and prints the break after it as each side has it, clip by clip;
+`stage-net.sh party` walks a party round (joining a friend's free play, a custom
+lobby, its match, back to free play, a standard game against bots, the party ending) and prints where each side
+is at every stop (`tools/party_pair_runner.gd`), and `party-cup` and `party-season`
+take the party through a tournament's or a season's game and back to continue it. Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.
