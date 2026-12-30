@@ -6664,6 +6664,11 @@ func is_host() -> bool:
 	return NetworkManager.is_host
 
 
+# False on a client whose scene is up and whose host has not seated him yet.
+func is_world_up() -> bool:
+	return _state_machine != null
+
+
 func is_movement_locked() -> bool:
 	if _state_machine == null:
 		return false

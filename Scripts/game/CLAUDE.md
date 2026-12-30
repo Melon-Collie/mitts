@@ -247,6 +247,14 @@ for any other. Anything that moves the clock meanwhile calls the wipe's seek off
 A clock put between two stretches goes on to the next when playing, and holds
 still while paused or dragged.
 
+## A client's rink is covered until its game starts
+
+A joiner's rink is up seconds before anyone tells it what is in it: first no
+camera, then its own skater alone at the dot, then everyone moved to their benches
+for the intro. `ArrivalScreen` (`Scripts/ui/arrival_screen.gd`) covers that, and
+clears on whichever comes first of the game's first faceoff, live play, a pause or
+three seconds.
+
 ## The goal cinematic takes the world over at full cover
 
 The incoming wipe sweeps over live play, never a frozen frame:

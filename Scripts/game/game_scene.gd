@@ -13,6 +13,8 @@ func _ready() -> void:
 		var tutorial := preload("res://Scripts/game/tutorial_manager.gd").new(id)
 		add_child(tutorial)
 		if tutorial.screen() != null:
+	if not NetworkManager.is_host:
+		add_child(ArrivalScreen.new())
 			_hud().enter_practice(tutorial.screen(), tutorial.restart_step, tutorial.skip_step)
 	if not NetworkManager.drill_id.is_empty():
 		var manager_path: String = DrillRegistry.get_manager_path(NetworkManager.drill_id)
