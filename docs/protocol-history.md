@@ -676,3 +676,7 @@ here whenever you bump, in the same format.
 # v124: a player can be changed in a party's free play. request_player_look (client
 #      to host) and notify_player_look (host to clients) are new. Mixed builds
 #      must be refused. Replay FORMAT_VERSION unchanged.
+# v125: a party goes to a server and back. go_to_server (leader to members),
+#      request_party_home (client to server) and go_home (server to clients) are
+#      new, which shifts every RPC index after them. Mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.

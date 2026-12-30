@@ -45,6 +45,14 @@ jobs:
     name: GUT Unit Tests
     uses: ./.github/workflows/test.yml
 
+  # The server this build's clients ask for. Not something the upload waits on:
+  # without it their matches are hosted by a player.
+  server:
+    name: Dedicated server
+    needs: test
+    uses: ./.github/workflows/server.yml
+    secrets: inherit
+
   steam:
     name: Build and upload to Steam
     needs: test

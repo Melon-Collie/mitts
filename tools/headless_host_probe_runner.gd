@@ -183,6 +183,7 @@ func _open_as_server(team_size: int, period_s: float, periods: int, overtime: bo
 		"ot_enabled": overtime,
 		"fill_bots": true,
 	})
+	DedicatedServer.set_up(config)
 	DedicatedServer.start_match(config)
 
 

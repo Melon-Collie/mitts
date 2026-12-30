@@ -2,7 +2,7 @@ extends Node
 
 func _ready() -> void:
 	# A server has no window, and its frame cap is not the player's
-	# (DedicatedServer.start_match).
+	# (DedicatedServer.set_up).
 	if not NetworkManager.is_dedicated_server:
 		PlayerPrefs.apply_video()
 	NetworkManager.on_game_scene_ready()

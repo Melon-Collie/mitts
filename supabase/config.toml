@@ -1,0 +1,4 @@
+# Read by `supabase functions deploy`. The game calls with the publishable key,
+# which is not a JWT, so the gateway's check would refuse every client.
+[functions.match]
+verify_jwt = false

@@ -1,8 +1,9 @@
 # Dedicated servers — design plan
 
 Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
-match config (§8), and parties: free play, the custom lobby and standard games
-against bots (§9). The rest is not.** The rows under *Proposed, not confirmed* were put forward in that chat
+match config (§8), parties: free play, the custom lobby and standard games
+against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11), which has
+not run on Edgegap itself yet. The rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
 and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
@@ -198,10 +199,11 @@ Each step is playable on its own and the next is built on it.
       The transport is there (`NetworkManager.attach_host_transport`,
       `start_client_transport`, ENet over loopback in `stage-net.sh`). The party
       keeps its Steam lobby while its connection moves to the server and back.
-   b. The server's telemetry row.
-   c. The container image, built and pushed by CI.
+      **Built, §10.**
+   b. The server's telemetry row. **Built, §10.**
+   c. The container image, built and pushed by CI. **Built, §11.**
    d. The Supabase function that asks Edgegap for a match. The leader's client
-      asks it, and falls back to player-hosted.
+      asks it, and falls back to player-hosted. **Built, §11.**
 4. **Identity.** Steam auth tickets; the server posts career rows.
 5. **The vs-humans queue.** The matchmaker, queue tickets, seating.
 6. **Hosted custom matches.** The lobby's hand-off, the leader role, late
@@ -384,10 +386,7 @@ tick a frame), the replay file (none), and the crash reporter (off on any
 headless run; its guard read a feature tag `--headless` never sets). It draws
 no skater: `SkaterCameraCull.nobody_watching`.
 
-A seat the config gives a SteamID stays empty for now and the match starts
-without him. Holding the faceoff for the players a config names, seating each
-by SteamID and leaving when the last one has gone all need a joiner, so they
-are 1c's.
+A config that names players is waited on: §10.
 
 Checked 2026-11-22: `run-server-match.sh` launched a 3v3 through `Boot` and it
 exited 0 with its result line; a bad config, a missing file and no config each
@@ -435,3 +434,79 @@ standard game beside the leader and came back, and was told when the party ended
 distance skated within 0.1 m. **Not run over Steam**: the invite, the overlay and
 the relay need two accounts.
 
+## 10. A game on a server, as built
+
+**The server is a door with a list** (`DedicatedServer`, `ServerAttendance`). It
+listens before it loads anything (`--port=`, `MITTS_PORT`, 24600), takes only
+the SteamIDs its config seats, and starts the match the way a lobby does once
+they are all there. Whoever has not come 20 s after the first arrival is played
+without, and his seat is held; with nobody at all it gives up after two minutes.
+It never needed the reservations made ahead that §2 expected: those only cover
+who is late.
+
+A seat belongs to its player for the whole match, so one who drops can be back at
+any time, even before the server has noticed the old connection die. An empty
+match waits a minute for that. Rematches are played on the same server, each a
+game with its own id and rows. It ends when the last player has gone, when the
+end-of-game vote goes home, when that screen has sat for five minutes, or when
+the leader leaves (`leader` in the config), which takes everyone home. Then it
+asks Edgegap to stop its container, because the restart policy could start an
+exited one again, and exits:
+
+| code | |
+|---|---|
+| 0 | a game was finished |
+| 2 | a config it cannot use |
+| 3 | the match scene never came up |
+| 4 | the port was taken |
+| 5 | nobody came |
+| 6 | everyone left before a game was finished |
+
+**The party makes a trip** (`PartyTrip`). The leader sends everyone the address
+and each connects on his own, keeping the Steam lobby (`reset_keeping_lobby`). An
+address is given out before the game behind it has booted, so they knock for a
+minute. A connection lost mid-game is retried for 15 s and then the trip turns
+home. Home is whoever Steam now says owns the lobby: he listens again once his
+rink is up, and the rest knock until he does. A member who leaves by himself
+leaves the party, as he does from a match on the leader's machine. A friend who
+accepts an invite meanwhile is told they are in a game.
+
+**Telemetry.** The server files a `server` row, named for its city and
+deployment, and `match_health` reads it where it would read a host's. It also
+uploads the shot log, which only the simulating machine has; each player's own
+sharing choice still decides his shots. A server run from source uploads nothing.
+
+Checked 2026-12-30 over loopback, three processes (`stage-net.sh server`), with
+and without simulated lag: the trip there, a dropped connection back into its
+seat, a game finished, a rematch, and home. **Not run over Steam or Edgegap.**
+
+## 11. Edgegap, as built
+
+How to turn it on, off and run it at home: `server/README.md`.
+
+A standard game asks for a server first (`PartySession.start_standard` →
+`MatchServers`), through a Supabase function, because the key to Edgegap cannot
+ship in a client (`supabase/functions/match`). The function checks what it is
+asked for, refuses past `MAX_SERVERS`, and passes the `MatchConfig` on as an
+environment variable. The client then asks where the server is until it is up,
+for 90 s, with the party still skating and the leader free to cancel. Nobody can
+join the party meanwhile, because the server takes only the players it was asked
+for with.
+
+**Every way of not getting one is the same**: full, off, unreachable, too slow, a
+player without a SteamID, a version with no server. The game starts on the
+leader's machine as it did before. A server that comes up for nobody closes
+itself after two minutes.
+
+**A client asks for the server of its own version.** *Deploy to Steam* builds both
+from one commit, and the version's name on Edgegap is the game's. Two are kept,
+which is what the free tier holds, so an older client hosts its own.
+
+**It is placed by the leader's address**, or in Dallas when there is none.
+
+Checked 2026-12-30: the image from its real Dockerfile plays a match of bots and
+exits 0, and `stage-net.sh server-ask` runs the chain with the real function and a
+stand-in for Edgegap. The release script passes against a fake API. **Nothing has
+run on Edgegap, Supabase or Steam**, so what to look for first is where their
+answers differ from their reference: the app's empty `image`, whether the
+version check can pull with the registry pair, and `x-forwarded-for`.

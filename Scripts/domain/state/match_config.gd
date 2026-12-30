@@ -47,6 +47,8 @@ var goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var seats: Array[Seat] = []
+# The player who may end the match for everyone, by SteamID; 0 for nobody.
+var leader: int = 0
 
 # What is wrong with the source this was read from; "" when nothing is.
 var _problem: String = ""
@@ -69,6 +71,7 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	c.rule_set = c._named(d, "rule_set", _RULE_SETS, c.rule_set)
 	c.bot_difficulty = c._named(d, "bot_difficulty", _DIFFICULTIES, c.bot_difficulty)
 	c.goalie_difficulty = c._named(d, "goalie_difficulty", _DIFFICULTIES, c.goalie_difficulty)
+	c.leader = str(d.get("leader", "0")).to_int()
 	var listed: Variant = d.get("seats", [])
 	if listed is Array:
 		for entry: Variant in listed as Array:
@@ -76,7 +79,7 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	else:
 		c._note("seats is not a list")
 	if bool(d.get("fill_bots", false)):
-		c._fill_open_seats_with_bots()
+		c.fill_with_bots()
 	c._check()
 	return c
 
@@ -116,6 +119,31 @@ func human_seats() -> Array[Seat]:
 	return out
 
 
+func seat_player(team_id: int, team_slot: int, steam_id: int) -> void:
+	if steam_id <= 0:
+		_note("seat %d/%d has no SteamID" % [team_id, team_slot])
+		return
+	var seat := Seat.new()
+	seat.team_id = team_id
+	seat.team_slot = team_slot
+	seat.steam_id = steam_id
+	seats.append(seat)
+
+
+func fill_with_bots() -> void:
+	var taken: Dictionary[int, bool] = {}
+	for seat: Seat in seats:
+		taken[seat.slot_key()] = true
+	for team_id: int in 2:
+		for team_slot: int in clampi(team_size, 0, PlayerRules.MAX_PER_TEAM):
+			if taken.has(LobbySlotKey.encode(team_id, team_slot)):
+				continue
+			var seat := Seat.new()
+			seat.team_id = team_id
+			seat.team_slot = team_slot
+			seats.append(seat)
+
+
 # The dictionary a match start carries (NetworkManager.send_game_start).
 func to_game_start() -> Dictionary:
 	return {
@@ -130,6 +158,26 @@ func to_game_start() -> Dictionary:
 		"fighting": fighting,
 		"game_id": game_id,
 	}
+
+
+# What from_dict reads back into the same match. A bot's seat is written out, so
+# `fill_bots` is never needed.
+func to_dict() -> Dictionary:
+	var listed: Array[Dictionary] = []
+	for seat: Seat in seats:
+		var entry: Dictionary = {"team": seat.team_id, "slot": seat.team_slot}
+		if seat.is_bot():
+			entry["bot"] = true
+		else:
+			entry["steam_id"] = str(seat.steam_id)
+		listed.append(entry)
+	var d: Dictionary = to_game_start()
+	d["rule_set"] = _RULE_SETS.find_key(rule_set)
+	d["bot_difficulty"] = _DIFFICULTIES.find_key(bot_difficulty)
+	d["goalie_difficulty"] = _DIFFICULTIES.find_key(goalie_difficulty)
+	d["leader"] = str(leader)
+	d["seats"] = listed
+	return d
 
 
 func _named(d: Dictionary, key: String, names: Dictionary[String, int], fallback: int) -> int:
@@ -163,20 +211,6 @@ func _read_seat(entry: Variant) -> void:
 	seats.append(seat)
 
 
-func _fill_open_seats_with_bots() -> void:
-	var taken: Dictionary[int, bool] = {}
-	for seat: Seat in seats:
-		taken[seat.slot_key()] = true
-	for team_id: int in 2:
-		for team_slot: int in clampi(team_size, 0, PlayerRules.MAX_PER_TEAM):
-			if taken.has(LobbySlotKey.encode(team_id, team_slot)):
-				continue
-			var seat := Seat.new()
-			seat.team_id = team_id
-			seat.team_slot = team_slot
-			seats.append(seat)
-
-
 func _check() -> void:
 	if not team_size in GameRules.TEAM_SIZE_OPTIONS:
 		_note("team_size %d is not one of %s" % [team_size, GameRules.TEAM_SIZE_OPTIONS])
@@ -202,6 +236,8 @@ func _check() -> void:
 		if seen_players.has(seat.steam_id):
 			_note("SteamID %d holds two seats" % seat.steam_id)
 		seen_players[seat.steam_id] = true
+	if leader != 0 and not seen_players.has(leader):
+		_note("the leader %d holds no seat" % leader)
 
 
 # Keeps the first problem: the later ones usually follow from it.

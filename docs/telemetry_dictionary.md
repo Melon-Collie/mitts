@@ -17,7 +17,7 @@ moves there, move it here.
 | Column | Meaning |
 |---|---|
 | `steam_id`, `player_name`, `platform`, `game_version` | Who/where/what build. |
-| `role` | `host` or `client`. **Read metrics through this**: several fold structural zeros on the role they don't apply to (see per-metric notes). |
+| `role` | `host`, `client`, or `server` for a dedicated server, which simulates as a host does (`player_name` is then its city and Edgegap deployment). **Read metrics through this**: several fold structural zeros on the role they don't apply to (see per-metric notes). |
 | `net_sim_active` | `true` = dev session with artificial lag (NetworkSimManager) — excluded from the analysis views. |
 | `duration_sec` | Seconds of folded telemetry. Rows under 30 s are never posted. |
 | `felt_lag_count` | Times the tester pressed F4 ("this feels laggy right now"). The subjective signal to correlate against everything else. |

@@ -39,6 +39,13 @@
 #                                               together; where each side is at every stop
 #       party-cup | party-season                the same into a tournament or a season:
 #                                               its game, free play, and continuing it
+#       server                                  a party to a dedicated server, a third
+#                                               process, and home again; one of them
+#                                               drops out and gets his seat back
+#       server-ask                              the same trip, the server asked for as a
+#                                               player's game asks: the real backend
+#                                               function, a stand-in for Edgegap, the
+#                                               image in Docker (server/README.md)
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each
@@ -96,6 +103,30 @@ side() {
   rm -rf "$data"
 }
 
+# The server scenario's third process, launched as a container launches it.
+SERVER_PID=""
+if [ "$SCENARIO" = "server" ]; then
+  SERVER_DATA="$(mktemp -d)"
+  (
+    XDG_DATA_HOME="$SERVER_DATA" APPDATA="$SERVER_DATA" MITTS_PORT="$((PORT + 1))" \
+      MITTS_MATCH_CONFIG='{"team_size": 3, "num_periods": 1, "period_duration": 15, "ot_enabled": false,
+        "fill_bots": true, "leader": "76561197960265729", "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"},
+        {"team": 0, "slot": 2, "steam_id": "76561197960265730"}]}' \
+      "$GODOT" --headless --path "$PROJECT_DIR" --audio-driver Dummy -- --server > "$OUT/server.log" 2>&1
+    echo "[server] exit code $?" >> "$OUT/server.log"
+    rm -rf "$SERVER_DATA"
+  ) &
+  SERVER_PID=$!
+fi
+# The chain a player's request goes through, with the server in its container.
+FAKE_PID=""
+if [ "$SCENARIO" = "server-ask" ]; then
+  export MITTS_SERVER_VERSION="0.1.1"
+  node --experimental-strip-types "$POSIX_DIR/server/fake_edgegap.mjs" "$((PORT + 1))" \
+    "${SERVER_IMAGE:-mitts-server:test}" > "$OUT/edgegap.log" 2>&1 &
+  FAKE_PID=$!
+fi
+
 side host &
 HOST_PID=$!
 for _ in $(seq 1 120); do
@@ -104,7 +135,16 @@ for _ in $(seq 1 120); do
 done
 side client &
 CLIENT_PID=$!
-wait "$HOST_PID" "$CLIENT_PID"
+wait "$HOST_PID" "$CLIENT_PID" $SERVER_PID
+if [ -n "$FAKE_PID" ]; then
+  # Killing the container is the last thing it is asked for.
+  sleep 3
+  kill "$FAKE_PID" 2>/dev/null
+  cat "$OUT/edgegap.log"
+fi
+if [ -n "$SERVER_PID" ]; then
+  grep "^\[server\]" "$OUT/server.log"
+fi
 grep -h "\[net-pair\]" "$OUT/host.log" "$OUT/client.log" || true
 if [ -f "$OUT/host.jsonl" ] && [ -f "$OUT/client.jsonl" ]; then
   python3 "$POSIX_DIR/tools/net_pair_report.py" "$OUT/host.jsonl" "$OUT/client.jsonl"

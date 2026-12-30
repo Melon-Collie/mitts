@@ -57,6 +57,10 @@ signal disconnected_from_server
 # reason instead of a generic timeout.
 signal join_rejected(reason: String)
 signal peer_joined(peer_id: int)
+signal sent_to_server(host: String, port: int)   # client: the party is off to a server
+signal party_home_requested(peer_id: int)        # server: a player asks to end it for all
+signal sent_party_home                           # server: everyone has been told
+signal called_home                               # client: the server is done with us
 signal peer_disconnected(peer_id: int)
 signal world_state_received(data: PackedByteArray)
 # Client: the goalies' whole sim states a snapshot carried (KeeperWireTail),
@@ -272,6 +276,8 @@ var match_config: MatchConfig = null
 # The simulating machine seats nobody: no skater, no spectator seat, no vote.
 # Peer 1 is then the server and never a player (docs/dedicated-server-plan.md).
 var is_dedicated_server: bool = false
+# Host: (peer_id, steam_id) -> why this joiner is refused, "" to let him in.
+var join_gate: Callable = Callable()
 var pending_home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var pending_away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var pending_color_votes: Dictionary = {}  # peer_id → color_slot (int; host authoritative; all peers mirror)
@@ -791,9 +797,12 @@ func start_client_lobby(lobby_id: int) -> void:
 	SteamManager.lobby_join_failed.connect(_on_steam_lobby_join_failed, CONNECT_ONE_SHOT)
 	SteamManager.join_lobby(lobby_id)
 
-func _on_steam_lobby_joined(_lobby_id: int, owner_steam_id: int) -> void:
+func _on_steam_lobby_joined(lobby_id: int, owner_steam_id: int) -> void:
 	if SteamManager.lobby_join_failed.is_connected(_on_steam_lobby_join_failed):
 		SteamManager.lobby_join_failed.disconnect(_on_steam_lobby_join_failed)
+	if SteamManager.is_party_away(lobby_id):
+		client_lobby_failed.emit(tr(&"PARTY_AWAY"))
+		return
 	var peer := SteamMultiplayerPeer.new()
 	var error := peer.create_client(owner_steam_id, 0)
 	if error != OK:
@@ -818,6 +827,24 @@ func _install_client_peer(peer: MultiplayerPeer) -> void:
 	# Arm the handshake timeout only now that the peer exists, so a slow lobby
 	# join can't false-trip it.
 	_connect_timer = 0.0
+
+# The two ends of a party's Steam connection, for a lobby already joined. Null
+# when Steam refuses.
+func steam_host_peer() -> MultiplayerPeer:
+	var peer := SteamMultiplayerPeer.new()
+	if peer.create_host(0) != OK:
+		return null
+	_disable_nagle(peer)
+	return peer
+
+
+func steam_client_peer(owner_steam_id: int) -> MultiplayerPeer:
+	var peer := SteamMultiplayerPeer.new()
+	if peer.create_client(owner_steam_id, 0) != OK:
+		return null
+	_disable_nagle(peer)
+	return peer
+
 
 # Disable Steam's Nagle batching so each send flushes immediately instead of
 # being coalesced up to the Nagle timer (~ms scale). Steam's default coalescing
@@ -971,6 +998,8 @@ func _hold_saved_look() -> void:
 
 func _on_connection_failed() -> void:
 	push_error("Connection failed")
+	if GameManager.party.trip.take_loss():
+		return
 	pending_error = tr(&"ERROR_CONNECTION_FAILED")
 	GameManager.return_to_free_play()
 
@@ -980,6 +1009,10 @@ func _on_server_disconnected() -> void:
 	# more specific handler (match ended, kicked) already claimed the session.
 	if pending_session_end_reason.is_empty():
 		pending_session_end_reason = "host_lost"
+	if GameManager.party.trip.is_away():
+		disconnected_from_server.emit()
+		GameManager.party.trip.take_loss()
+		return
 	# Keep a more specific reason (host ended the match, kicked) if one
 	# arrived just before the transport closed.
 	if pending_error.is_empty():
@@ -999,9 +1032,13 @@ func _on_server_disconnected() -> void:
 func _exit_tree() -> void:
 	_close()
 
-func _close() -> void:
+func _close_peer() -> void:
 	if multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 		multiplayer.multiplayer_peer.close()
+
+
+func _close() -> void:
+	_close_peer()
 	# Close P2P sessions (above) before leaving the lobby that owns them.
 	# Idempotent — a no-op in offline/free-play/tutorial where no lobby exists.
 	# Every teardown path (reset, _exit_tree, return_to_free_play, join-cancel)
@@ -1045,6 +1082,17 @@ func prepare_for_new_game() -> void:
 
 func reset() -> void:
 	_close()
+	_reset_session()
+
+
+# For a party changing what it is connected to: its Steam lobby outlives the
+# connection.
+func reset_keeping_lobby() -> void:
+	_close_peer()
+	_reset_session()
+
+
+func _reset_session() -> void:
 	# Pending Steam lobby one-shots from an aborted host/join attempt must not
 	# survive the reset — a late lobby callback would otherwise assign a stale
 	# SteamMultiplayerPeer into whatever session comes next.
@@ -1065,6 +1113,7 @@ func reset() -> void:
 	is_offline_mode = false
 	is_free_play_mode = false
 	is_dedicated_server = false
+	join_gate = Callable()
 	is_standard_game = false
 	match_config = null
 	is_tutorial_mode = false
@@ -1206,8 +1255,9 @@ func _process(delta: float) -> void:
 		_connect_timer += capped_delta
 		if _connect_timer >= CONNECT_TIMEOUT:
 			push_error("Connection timed out after %ds" % CONNECT_TIMEOUT)
-			pending_error = tr(&"ERROR_CONNECTION_TIMED_OUT")
-			GameManager.return_to_free_play()
+			if not GameManager.party.trip.take_loss():
+				pending_error = tr(&"ERROR_CONNECTION_TIMED_OUT")
+				GameManager.return_to_free_play()
 
 	if not is_host and _clock_sync != null:
 		if _clock_sync.tick(capped_delta):
@@ -1421,6 +1471,11 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	if _peer_names.has(sender_id):
 		return
 	_pending_handshake.erase(sender_id)
+	if join_gate.is_valid():
+		var refusal: String = join_gate.call(sender_id, steam_id)
+		if not refusal.is_empty():
+			kick_peer(sender_id, refusal)
+			return
 	_peer_handedness[sender_id] = is_left_handed
 	_peer_steam_ids[sender_id] = steam_id
 	_peer_names[sender_id] = _legal_name(player_name)
@@ -1472,6 +1527,16 @@ func kick_peer(peer_id: int, reason: String) -> void:
 	get_tree().create_timer(_KICK_FLUSH_DELAY_S).timeout.connect(func() -> void:
 		if multiplayer.multiplayer_peer != null and peer_id in multiplayer.get_peers():
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id))
+
+
+# Drops a connection whose player is already back on another one, without
+# waiting for a far end that is gone to answer. The engine emits no
+# peer_disconnected for this, so the bookkeeping is called here.
+func drop_replaced_peer(peer_id: int) -> void:
+	if not peer_id in multiplayer.get_peers():
+		return
+	(multiplayer as SceneMultiplayer).disconnect_peer(peer_id)
+	_on_peer_disconnected(peer_id)
 
 
 # Host announces the match is over before tearing the session down, so clients
@@ -3823,3 +3888,41 @@ func _smart_ping_allowed(peer_id: int) -> bool:
 		return false
 	_last_smart_ping_ms[peer_id] = now_ms
 	return true
+
+
+# ── A party at a server ───────────────────────────────────────────────────────
+# Leader to members: everyone connects to the server at this address.
+func send_party_to_server(host: String, port: int) -> void:
+	for peer_id: int in connected_peer_ids():
+		go_to_server.rpc_id(peer_id, host, port)
+
+
+@rpc("authority", "reliable")
+func go_to_server(host: String, port: int) -> void:
+	sent_to_server.emit(host, port)
+
+
+# Client of a server: ends the match for the whole party, if the server's config
+# says this player may.
+func ask_party_home() -> void:
+	request_party_home.rpc_id(1)
+
+
+@rpc("any_peer", "reliable")
+func request_party_home() -> void:
+	if not is_host:
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(peer_id):
+		party_home_requested.emit(peer_id)
+
+
+func send_party_home() -> void:
+	for peer_id: int in connected_peer_ids():
+		go_home.rpc_id(peer_id)
+	sent_party_home.emit()
+
+
+@rpc("authority", "reliable")
+func go_home() -> void:
+	called_home.emit()

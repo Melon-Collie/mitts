@@ -20,7 +20,7 @@ const DUMP_DIR: String = "user://net_sessions"
 const DUMP_KEEP: int = 10
 
 
-# `role` is "host" / "client"; `net_sim_active` flags dev sessions running
+# `role` is "host" / "client" / "server" (a dedicated one); `net_sim_active` flags dev sessions running
 # artificial lag (NetworkSimManager) so they can be excluded from analysis.
 # `game_id` is the cross-peer match UUID (GameManager mints it and ships it to
 # every peer — the same id career_stats rows carry), so the host row and its
@@ -42,7 +42,7 @@ func report(summary: NetworkSessionSummary, role: String, net_sim_active: bool,
 		game_id_value = game_id
 	var body: Dictionary = {
 		"steam_id": SteamManager.steam_id,
-		"player_name": PlayerPrefs.player_name,
+		"player_name": DedicatedServer.where_it_runs() if role == "server" else PlayerPrefs.player_name,
 		"game_version": BuildInfo.VERSION,
 		"platform": OS.get_name(),
 		"role": role,
