@@ -107,7 +107,7 @@ var bot_shuffle: bool = false
 # BOT-ONLY, runtime, NOT serialized. A bot faces and turns by a cursor placed
 # near its body (SkaterAgentStateMachine._face_ring_point), which a human's
 # near cursor never means: his is a blade placed, and behind him on his top
-# hand's side it reaches back without turning him
+# hand's side it reaches back without turning him unless he skates backward
 # (SkaterController.reach_behind_for). A bot's keeps the turn: AIController
 # sets this on every decision it applies.
 var bot_cursor_turns: bool = false

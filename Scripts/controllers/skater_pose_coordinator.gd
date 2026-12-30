@@ -393,10 +393,12 @@ var _reaching_rules: FacingRules.Config = FacingRules.Config.new()
 # An empty stick's facing rules under this input: the controller's, their
 # backhand edge out by as much of the wider swing behind as its cursor asks
 # for (SkaterController.reach_behind_for), so the hips pivot where that blade
-# stops. A caller-owned scratch when it differs.
+# stops. Not while he skates backward: behind him is then where he is going, and
+# a cursor there turns him forward. A caller-owned scratch when it differs.
 func _empty_stick_rules(input: InputState) -> FacingRules.Config:
 	var behind: float = _controller.reach_behind_for(input)
-	if behind <= 0.0:
+	var backward: bool = facing.dot(Vector2(_skater.velocity.x, _skater.velocity.z)) < 0.0
+	if behind <= 0.0 or backward:
 		return _controller.facing_rules
 	_reaching_rules.assign(_controller.facing_rules)
 	_reaching_rules.backhand_edge_rad += behind * deg_to_rad(
