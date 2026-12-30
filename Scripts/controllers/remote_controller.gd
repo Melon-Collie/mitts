@@ -50,6 +50,12 @@ func one_timer_window_lag_grace() -> float:
 @export var position_smooth_time: float = 0.05
 
 var _input_queue: Array[InputState] = []
+# The newest stamp a client's input has arrived with, played or not.
+var _newest_received_ts: float = 0.0
+# The newest stamp a fallback tick was counted as (_stand_in_for_due_input).
+var _stood_in_to_ts: float = -INF
+# The presses of inputs that landed after a fallback had stood in for them.
+var _late_presses: InputState = InputState.new()
 # Stamp set for the input dedupe, hoisted out of receive_input_batch (90 batches/s
 # per client). Built lazily — see there — and never escapes the call.
 var _input_dedupe_scratch: Dictionary = {}
@@ -212,7 +218,9 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 	var seen_built: bool = false
 	var out_of_order: bool = false
 	for state: InputState in batch:
-		if state.host_timestamp <= last_processed_host_timestamp:
+		if state.host_timestamp <= maxf(last_processed_host_timestamp,
+				_stood_in_to_ts + _SAME_STAMP_S):
+			_keep_late_presses(state, now)
 			continue
 		if state.host_timestamp <= newest_queued:
 			if not seen_built:
@@ -228,6 +236,7 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 		if state.host_timestamp < now - PAST_SLACK_S or state.host_timestamp > now + FUTURE_SLACK_S:
 			continue
 		_input_queue.append(state)
+		_newest_received_ts = maxf(_newest_received_ts, state.host_timestamp)
 		if seen_built:
 			seen[state.host_timestamp] = true
 		if state.host_timestamp > newest_queued:
@@ -241,22 +250,43 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 	var MAX_QUEUE_DEPTH: int = Constants.PHYSICS_TICK / 2  # ~0.5 s
 	while _input_queue.size() > MAX_QUEUE_DEPTH:
 		_input_queue.pop_front()
-	if _input_queue.is_empty():
-		return last_processed_host_timestamp
-	return maxf(last_processed_host_timestamp, _input_queue.back().host_timestamp)
+	# Never the ack: a stand-in moves it past inputs that have not arrived, and
+	# their presses are still wanted.
+	return _newest_received_ts
+
+
+# An input already played, or whose tick has been. The second kind is met once,
+# and only its presses are left to play.
+func _keep_late_presses(late: InputState, now: float) -> void:
+	if late.host_timestamp <= _newest_received_ts:
+		return
+	_newest_received_ts = late.host_timestamp
+	if now - late.host_timestamp <= _DRAIN_STALE_SOLO_S:
+		_late_presses.fold_edges_from(late)
+
+
+# Counts this tick's fallback as the input that was due and has not come. The
+# client made one for this instant: played as well when it lands, it would skate
+# him a tick the client never did, and play every input after it a tick later
+# than its stamp.
+func _stand_in_for_due_input(now: float) -> void:
+	var due: float = last_processed_host_timestamp + Constants.TICK_DURATION
+	if last_processed_host_timestamp <= 0.0 or due > now:
+		return
+	if not _input_queue.is_empty() \
+			and _input_queue.front().host_timestamp <= due + _SAME_STAMP_S:
+		return
+	last_processed_host_timestamp = due
+	_stood_in_to_ts = due
 
 # Backlog drain thresholds. Consumption is one input per tick and production is
-# one per tick, so the queue can never catch up on its own: an upstream jitter
-# burst that empties the queue for N ticks (fallback fires, consumption pauses,
-# production continues) leaves the queue N deep PERMANENTLY once the delayed
-# inputs land — every subsequent input applied ~N ticks stale, ratcheting up
-# with each burst until the 0.5 s cap. The drain bounds that: when the front
-# input is overdue past the trigger, stale inputs are acked-without-applying
-# (the same philosophy as the movement-locked drain) down to the target, with
-# edge flags (presses) folded into the next applied input so a press inside the
-# dropped span still fires once. The client sees one reconcile correction for
-# the dropped span — the honest cost of inputs the network delivered too late —
-# instead of a session of staleness.
+# one per tick, so a queue that has slipped behind its stamps never catches up on
+# its own. The client's stamps slewing back as its lead shrinks slip it a little
+# a tick, and so does an input played after its fallback (which is why
+# _stand_in_for_due_input drops it). Past the trigger, stale inputs are
+# acked-without-applying down to the target, with edge flags (presses) folded
+# into the next applied input so a press inside the dropped span still fires
+# once. The client sees one reconcile correction for the dropped span.
 #
 # SIZING (measured on a 3-peer 5v5 host): the front pops ~12 ms overdue in
 # steady state on a healthy queue. That is not lateness: when the host renders
@@ -280,6 +310,11 @@ const _DRAIN_TARGET_S: float = 0.017  # drained back to, clear of the ~12 ms flo
 # (fallback covers the tick) instead of applying seconds-old held state. Its
 # presses are equally stale actions and are deliberately NOT carried.
 const _DRAIN_STALE_SOLO_S: float = 0.25
+# While movement is locked nobody skates, so a drain costs no correction and the
+# queue is brought right up to date.
+const _DRAIN_LOCKED_S: float = Constants.TICK_DURATION
+# Stamps are a tick apart, so two this close name one input.
+const _SAME_STAMP_S: float = 0.5 * Constants.TICK_DURATION
 # Drains counted in telemetry only at jitter scale — a phase-resume flush is a
 # designed catch-up, and counting it buried the ratchet-fix signal the metric
 # exists to show.
@@ -299,9 +334,10 @@ func _drain_backlog(now: float, live: bool = true) -> void:
 		return
 	if _input_queue.size() <= 1:
 		return
-	if now - _input_queue.front().host_timestamp <= _DRAIN_TRIGGER_S:
+	if now - _input_queue.front().host_timestamp \
+			<= (_DRAIN_TRIGGER_S if live else _DRAIN_LOCKED_S):
 		return
-	var target: float = now - _DRAIN_TARGET_S
+	var target: float = now - (_DRAIN_TARGET_S if live else _DRAIN_LOCKED_S)
 	while _input_queue.size() > 1 and _input_queue.front().host_timestamp < target:
 		var stale: InputState = _input_queue.pop_front()
 		var overdue: float = now - stale.host_timestamp
@@ -346,6 +382,8 @@ func _drive_from_input(delta: float) -> void:
 	if input_due:
 		var input: InputState = _input_queue.pop_front()
 		last_processed_host_timestamp = input.host_timestamp
+		input.fold_edges_from(_late_presses)
+		_late_presses.clear_edges()
 		if not _movement_locked():
 			# Recorded for LIVE pops only: locked-phase pops (faceoff prep,
 			# celebrations) measure phase cadence, not link health, and would skew
@@ -387,6 +425,8 @@ func _drive_from_input(delta: float) -> void:
 		# Empty, or the front not due yet: either way no input for this tick, the
 		# fallback runs, and the client may pay a reconcile for it.
 		NetworkTelemetry.record_input_starvation()
+		if NetworkManager.is_clock_ready():
+			_stand_in_for_due_input(NetworkManager.sim_time())
 		_process_input(_fallback_input, delta)
 
 

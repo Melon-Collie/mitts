@@ -158,12 +158,17 @@ func test_watermark_reports_the_newest_queued_stamp() -> void:
 			"the watermark covers everything queued")
 
 
-func test_watermark_falls_back_to_last_processed_on_an_empty_queue() -> void:
+func test_watermark_stays_behind_a_tick_that_was_stood_in_for() -> void:
+	# The ack has moved past an input that has not arrived. Skipped by the decoder
+	# when it does, its presses would be lost.
 	var rc: RemoteController = _controller()
-	rc.last_processed_host_timestamp = 5.0
-	# Every stamp here is already processed, so nothing queues.
-	var wm: float = rc.receive_input_batch([_stamped(1.0), _stamped(2.0)])
-	assert_eq(wm, 5.0, "an empty queue still reports what was already consumed")
+	var now: float = NetworkManager.estimated_host_time() + 0.05
+	rc.receive_input_batch([_stamped(now)])
+	rc._input_queue.clear()
+	rc.last_processed_host_timestamp = now
+	rc._stand_in_for_due_input(now + Constants.TICK_DURATION)
+	assert_gt(rc.last_processed_host_timestamp, now, "the fallback was counted")
+	assert_almost_eq(rc.receive_input_batch([_stamped(now)]), now, 0.000001)
 
 
 func test_watermark_skip_does_not_drop_a_frame_the_queue_never_saw() -> void:

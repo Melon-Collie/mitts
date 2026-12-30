@@ -151,3 +151,18 @@ func _standing_input(tick: int) -> InputState:
 	i.delta = DT
 	i.mouse_world_pos = Vector3(0.4, 0.0, 10.8)
 	return i
+
+
+# The host counts a tick it had no input for as the client's, so through a stall
+# here its ack can name one this client has not played. There is no prediction of
+# that tick, and the live body is not it.
+func test_an_ack_past_the_newest_prediction_corrects_nothing() -> void:
+	for tick: int in WARMUP_TICKS:
+		_tick(_client, _input_at(tick), true)
+	var ahead := SkaterNetworkState.new()
+	_client.fill_network_state(ahead)
+	ahead.position += Vector3(0.0, 0.0, -0.5)
+	ahead.last_processed_host_timestamp = 1.0 + float(WARMUP_TICKS + 4) * DT
+	var before: Vector3 = _client.skater.global_position
+	_client.reconcile(ahead)
+	assert_eq(_client.skater.global_position, before)

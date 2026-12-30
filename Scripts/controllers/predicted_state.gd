@@ -82,6 +82,20 @@ func adopt_tick_state(skater: Skater) -> void:
 			blade_lift_blend, commit_lift_blend, check_lead)
 
 
+# The stamp in `history` that `ts` names: the nearest within half a tick, or `ts`
+# itself when there is none. The host counts a tick it had no input for as the
+# last stamp plus a tick, which the slewed clock here can sit a little off.
+static func stamp_named(history: Array[PredictedState], ts: float) -> float:
+	var nearest: float = ts
+	var best: float = 0.5 * Constants.TICK_DURATION
+	for entry: PredictedState in history:
+		var off: float = absf(entry.host_timestamp - ts)
+		if off < best:
+			best = off
+			nearest = entry.host_timestamp
+	return nearest
+
+
 # Binary search for the snapshot at exactly target_ts. Returns null when the
 # timestamp is outside the buffered range (cap overflow, cleared after teleport,
 # session-boundary effects). The history must be append-ordered (chronological

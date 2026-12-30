@@ -577,7 +577,8 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# (1ms) is far below the 11.1 ms input spacing, so it can never trim an
 	# unacked input. find_at below uses the pure ack (its own epsilon match
 	# handles the grid error symmetrically).
-	var ack_ts: float = server_state.last_processed_host_timestamp
+	var ack_ts: float = PredictedState.stamp_named(
+			_prediction_history, server_state.last_processed_host_timestamp)
 	# Stale-ack gate: consecutive broadcasts routinely repeat the same ack (the
 	# host advances it only when it pops a due input). The first reconcile at ack
 	# T matches its prediction and then trims it away below, so a repeat would
@@ -615,6 +616,10 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 		elif reason == ReconciliationRules.MatchMiss.NEWER:
 			gap_ms = (ack_ts - _prediction_history[-1].host_timestamp) * 1000.0
 		NetworkTelemetry.record_reconcile_miss(reason, gap_ms)
+		# The host has played on past a stall here, and there is nothing to hold it
+		# against until this client's own ticks get there.
+		if reason == ReconciliationRules.MatchMiss.NEWER:
+			return
 	var divergence_position: Vector3 = predicted.position if predicted != null else skater.global_position
 	var divergence_velocity: Vector3 = predicted.velocity if predicted != null else skater.velocity
 	var divergence_upper_body: float = predicted.upper_body_rotation_y if predicted != null else skater.get_upper_body_rotation()
