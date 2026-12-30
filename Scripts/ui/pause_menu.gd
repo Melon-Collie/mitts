@@ -214,8 +214,7 @@ func _on_lobby_picked() -> void:
 			func() -> void: GameManager.return_to_lobby(), _ends_for_all_note())
 
 
-# Offline this just leaves; an online client disconnects alone, and an online host
-# ends the match and takes everyone along, so the question says so.
+# Whoever leads others takes them along, so the question says so.
 func _on_free_play_picked() -> void:
 	_ask(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"),
 			_leave_popup.focus_root(), func() -> void:
@@ -223,7 +222,7 @@ func _on_free_play_picked() -> void:
 			return
 		_leaving = true
 		GameManager.leave_for_free_play(),
-		_ends_for_all_note())
+		tr(&"CONFIRM_ENDS_FOR_ALL") if GameManager.party.leads_others() else "")
 
 
 func _on_exit_picked() -> void:

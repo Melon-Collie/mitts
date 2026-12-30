@@ -26,6 +26,7 @@ Deep detail lives next to the code it describes and loads on demand.
 | Skater collaborators (rig seam, render clock, why the API is wide) | `Scripts/actors/CLAUDE.md` |
 | Arena bowl collaborators (spec seam, tiers, build order) | `Scripts/actors/arena/CLAUDE.md` |
 | Test suite conventions | `tests/CLAUDE.md` |
+| The dedicated server's image, releasing it, turning it on | `server/README.md` |
 | Native C++ kernels (GDExtension build, parity gates) | `native/README.md` |
 | Class boundaries, subsystem decisions, invariants | `ARCHITECTURE.md` |
 | Feature design records | `docs/*-plan.md` |
@@ -384,7 +385,12 @@ period and prints the break after it as each side has it, clip by clip;
 `stage-net.sh party` walks a party round (joining a friend's free play, a custom
 lobby, its match, back to free play, a standard game against bots, the party ending) and prints where each side
 is at every stop (`tools/party_pair_runner.gd`), and `party-cup` and `party-season`
-take the party through a tournament's or a season's game and back to continue it. Two processes because
+take the party through a tournament's or a season's game and back to continue it;
+`stage-net.sh server` adds a dedicated server as a third process and takes the party
+there and home again, one of them dropping out and getting his seat back
+(`tools/server_trip_runner.gd`), and `server-ask` has the leader find it as a player
+does, with the server's image in Docker and a stand-in for Edgegap (`server/README.md`).
+Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.

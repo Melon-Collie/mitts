@@ -1885,9 +1885,21 @@ func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> void:
 		"token": token,
 	}
 	_state_machine.reserve_slot(team_id, team_slot)
+	# Nobody else may join a server's match, so there is no one to free it for.
+	if NetworkManager.is_dedicated_server:
+		return
 	# Off while paused: a pause is where a dropped player is waited for.
 	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S, false)
 	timer.timeout.connect(_expire_reservation.bind(steam_id, token))
+
+
+# Server: keeps a seat for a player its config names who is not here yet. He
+# joins into it as one who dropped comes back.
+func hold_seat(steam_id: int, team_id: int, team_slot: int) -> void:
+	_reservation_token += 1
+	_reserved_slots[steam_id] = {"team_id": team_id, "team_slot": team_slot,
+			"token": _reservation_token}
+	_state_machine.reserve_slot(team_id, team_slot)
 
 
 # Reconnect window lapsed — free the held slot for real (the next joiner can
@@ -1914,9 +1926,11 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 	# Free the domain hold; _spawn_player_and_broadcast re-registers the peer into
 	# the same slot via register_remote_assigned_player.
 	_state_machine.release_reserved(team_id, team_slot)
+	var was_here: bool = res.has("peer_id")
 	# Re-lock the attributes the player held at their original join so a drop +
 	# prefs edit + rejoin can't swap builds.
-	NetworkManager.set_peer_attributes(peer_id, res.attributes)
+	if was_here:
+		NetworkManager.set_peer_attributes(peer_id, res.attributes)
 	NetworkManager.send_join_in_progress(peer_id, config)
 	NetworkManager.send_sync_existing_players(peer_id, _collect_existing_player_data())
 	_send_penalty_ledger_to(peer_id)
@@ -1925,6 +1939,8 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 			NetworkManager.get_peer_name(peer_id),
 			NetworkManager.get_peer_number(peer_id),
 			false)
+	if not was_here:
+		return
 	# Carry the pre-drop stats forward onto the fresh record; the next world-state
 	# broadcast propagates them to all clients.
 	var rec: PlayerRecord = _registry.get_record(peer_id)
@@ -5572,12 +5588,16 @@ func _finalize_game_stats() -> void:
 	# The Career screen's history reads from that backend data, so it stays empty by
 	# the player's choice (see PlayerPrefs.share_gameplay_stats). Local replays and
 	# Steam achievements/stats above are unaffected — they never touch the backend.
-	if not PlayerPrefs.share_gameplay_stats:
+	if not _uploads_stats():
 		return
 	# Network-quality row: online only — an offline match has no link to measure.
 	# (The helper re-checks its own gates.)
 	if not NetworkManager.is_offline_mode:
 		_report_net_session("completed")
+	# A server plays nobody, but it is the one machine with the match's shots.
+	if NetworkManager.is_dedicated_server:
+		_report_shots()
+		return
 	if local == null or local.team == null:
 		return
 	# Every backend row keys on steam_id. Online sessions always have one; an
@@ -5602,11 +5622,26 @@ func _finalize_game_stats() -> void:
 	# local player IS the host, so bot games log their shots too (which is what
 	# fills the career heatmap). The share gate above is the host's own; each
 	# other player's shots go only if that player shares too.
-	if NetworkManager.is_host and _advanced_stats_tracker != null:
-		_career_reporter.report_shot_events(
-				_advanced_stats_tracker.get_shot_events(), _game_id,
-				NetworkManager.get_peer_steam_id, _state_machine.team_size,
-				NetworkManager.peer_shares_stats)
+	if NetworkManager.is_host:
+		_report_shots()
+
+
+func _report_shots() -> void:
+	if _advanced_stats_tracker == null:
+		return
+	_career_reporter.report_shot_events(
+			_advanced_stats_tracker.get_shot_events(), _game_id,
+			NetworkManager.get_peer_steam_id, _state_machine.team_size,
+			NetworkManager.peer_shares_stats)
+
+
+# A server's rows name nobody who has not agreed to it (_report_shots asks each
+# player), and it has no preference of its own to read. One run from source is a
+# test of the server and not a match.
+func _uploads_stats() -> bool:
+	if NetworkManager.is_dedicated_server:
+		return BuildInfo.VERSION != "dev"
+	return PlayerPrefs.share_gameplay_stats
 
 
 # One network-quality row per game, guarded so the game-over and scene-exit
@@ -5618,10 +5653,12 @@ func _finalize_game_stats() -> void:
 func _report_net_session(end_reason: String) -> void:
 	if _net_session_reported or _telemetry == null or _net_session_reporter == null:
 		return
-	if NetworkManager.is_offline_mode or not PlayerPrefs.share_gameplay_stats:
+	if NetworkManager.is_offline_mode or not _uploads_stats():
 		return
 	_net_session_reported = true
-	var role: String = "host" if NetworkManager.is_host else "client"
+	var role: String = "client"
+	if NetworkManager.is_host:
+		role = "server" if NetworkManager.is_dedicated_server else "host"
 	_net_session_reporter.report(_telemetry.session, role, NetworkSimManager.enabled,
 			_game_id, end_reason)
 
@@ -5916,6 +5953,9 @@ func _apply_reset() -> void:
 # ── Return to Lobby ──────────────────────────────────────────────────────────
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
+		return
+	if NetworkManager.is_dedicated_server:
+		NetworkManager.send_party_home()
 		return
 	if NetworkManager.is_standard_game:
 		leave_for_free_play()
@@ -6239,7 +6279,9 @@ func return_to_free_play() -> void:
 
 # Out of a lobby or a match: a host takes whoever is with it along.
 func leave_for_free_play() -> void:
-	if party.leads_others():
+	if party.trip.is_away():
+		party.trip.leave()
+	elif party.leads_others():
 		party.bring_back()
 	else:
 		return_to_free_play()

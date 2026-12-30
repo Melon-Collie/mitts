@@ -8,6 +8,9 @@ extends RefCounted
 
 signal changed
 
+# To a game on a server and back.
+var trip: PartyTrip = null
+
 var _roster: Callable = Callable()
 var _leave_scene: Callable = Callable()
 
@@ -17,6 +20,7 @@ var _leave_scene: Callable = Callable()
 func _init(roster: Callable, leave_scene: Callable) -> void:
 	_roster = roster
 	_leave_scene = leave_scene
+	trip = PartyTrip.new(leave_scene)
 	NetworkManager.host_lobby_ready.connect(changed.emit)
 	NetworkManager.peer_joined.connect(func(_id: int) -> void: changed.emit())
 	NetworkManager.peer_disconnected.connect(func(_id: int) -> void: changed.emit())
@@ -42,8 +46,10 @@ func has_others() -> bool:
 
 
 # In a lobby or a match too: whether this machine hosts anyone else, who then
-# goes where it goes.
+# goes where it goes. The leader of a party at a server still does.
 func leads_others() -> bool:
+	if trip.is_away():
+		return trip.leads_others()
 	return NetworkManager.is_host and not NetworkManager.connected_peer_ids().is_empty()
 
 
@@ -99,17 +105,44 @@ static func lobby_size(players: int, preferred: int, cup: TournamentState) -> in
 	return cup.team_size if cup != null else PartySeats.lobby_team_size(players, preferred)
 
 
-# From free play straight into a game against bots, with whoever is here.
+# From free play straight into a game against bots, with whoever is here: on a
+# server if there is one, and on this machine if not.
 func start_standard(team_size: int, difficulty: int) -> void:
-	if not NetworkManager.is_free_play_mode or not NetworkManager.is_host:
+	if not NetworkManager.is_free_play_mode or not NetworkManager.is_host \
+			or trip.stage != PartyTrip.Stage.HOME:
 		return
-	var seats: Dictionary[int, Vector2i] = _seats(team_size, StandardGame.PARTY_SIDES)
-	var config: MatchConfig = StandardGame.config(team_size, difficulty,
+	var hosted: MatchConfig = _standard_config(team_size, difficulty)
+	_give_seats_to_players(hosted)
+	if MatchServers.can_host(hosted) and await trip.go_to_a_server(hosted):
+		return
+	# Someone may have joined, left or taken everyone elsewhere while it asked.
+	if NetworkManager.is_free_play_mode and NetworkManager.is_host and not trip.is_away():
+		_play_standard_here(_standard_config(team_size, difficulty))
+
+
+func _standard_config(team_size: int, difficulty: int) -> MatchConfig:
+	return StandardGame.config(team_size, difficulty,
 			NetworkManager.pending_home_color_slot, NetworkManager.pending_away_color_slot,
 			PlayerPrefs.generate_uuid())
+
+
+# By SteamID, for a server. A player without one leaves the config unusable, so
+# the game stays here.
+func _give_seats_to_players(config: MatchConfig) -> void:
+	var seats: Dictionary[int, Vector2i] = _seats(config.team_size, StandardGame.PARTY_SIDES)
+	for peer_id: int in seats:
+		config.seat_player(seats[peer_id].x, seats[peer_id].y, SteamManager.steam_id
+				if peer_id == NetworkManager.local_peer_id()
+				else NetworkManager.get_peer_steam_id(peer_id))
+	config.leader = SteamManager.steam_id
+	config.fill_with_bots()
+
+
+func _play_standard_here(config: MatchConfig) -> void:
+	var seats: Dictionary[int, Vector2i] = _seats(config.team_size, StandardGame.PARTY_SIDES)
 	NetworkManager.match_config = config
 	NetworkManager.pending_lobby_slots = _slots(seats)
-	for key: int in StandardGame.bot_seats(seats.values(), team_size):
+	for key: int in StandardGame.bot_seats(seats.values(), config.team_size):
 		NetworkManager.send_bot_slot(key, true)
 	NetworkManager.send_game_start(config.to_game_start(), true)
 
@@ -139,18 +172,22 @@ func _on_game_started(config: Dictionary) -> void:
 	(Engine.get_main_loop() as SceneTree).change_scene_to_file(Constants.SCENE_HOCKEY)
 
 
-# As pending_lobby_slots holds them.
 func _slots(seats: Dictionary[int, Vector2i]) -> Dictionary:
 	var slots: Dictionary = {}
 	for peer_id: int in seats:
-		slots[peer_id] = {
-			"team_id": seats[peer_id].x,
-			"team_slot": seats[peer_id].y,
-			"player_name": NetworkManager.get_peer_name(peer_id),
-			"is_left_handed": NetworkManager.get_peer_handedness(peer_id),
-			"jersey_number": NetworkManager.get_peer_number(peer_id),
-		}
+		slots[peer_id] = slot_row(peer_id, seats[peer_id].x, seats[peer_id].y)
 	return slots
+
+
+# A connected player's entry in NetworkManager.pending_lobby_slots.
+static func slot_row(peer_id: int, team_id: int, team_slot: int) -> Dictionary:
+	return {
+		"team_id": team_id,
+		"team_slot": team_slot,
+		"player_name": NetworkManager.get_peer_name(peer_id),
+		"is_left_handed": NetworkManager.get_peer_handedness(peer_id),
+		"jersey_number": NetworkManager.get_peer_number(peer_id),
+	}
 
 
 func _seats(team_size: int,

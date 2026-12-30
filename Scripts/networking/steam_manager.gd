@@ -28,6 +28,8 @@ const LOBBY_OP_TIMEOUT: float = 12.0
 const LOBBY_KEY_TOURNAMENT_ROUND: String = "tournament_round"
 # The same for a season's lobby (SeasonCopy.browser_tag).
 const LOBBY_KEY_SEASON: String = "season"
+# Set while a party is at a game on a server, with nobody hosting its lobby.
+const LOBBY_KEY_AWAY: String = "away"
 
 # ── Availability ────────────────────────────────────────────────────────────
 var is_available: bool = false   # true iff Steam initialised successfully
@@ -234,6 +236,15 @@ func set_lobby_data(key: String, value: String) -> void:
 	Steam.setLobbyData(current_lobby_id, key, value)
 
 
+# 0 with no lobby. Steam passes a lobby on when its owner leaves it.
+func lobby_owner() -> int:
+	return Steam.getLobbyOwner(current_lobby_id) if is_available and current_lobby_id != 0 else 0
+
+
+func is_party_away(lobby_id: int) -> bool:
+	return is_available and not Steam.getLobbyData(lobby_id, LOBBY_KEY_AWAY).is_empty()
+
+
 func _on_lobby_created(connect_result: int, lobby_id: int) -> void:
 	if _pending_op != 1:
 		return
@@ -281,8 +292,7 @@ func _on_lobby_joined(lobby_id: int, _permissions: int, _locked: bool, response:
 		return
 	current_lobby_id = lobby_id
 	_advertise_joinable(lobby_id)
-	var lobby_owner: int = Steam.getLobbyOwner(lobby_id)
-	lobby_joined.emit(lobby_id, lobby_owner)
+	lobby_joined.emit(lobby_id, lobby_owner())
 
 
 # ── Public lobby browser ────────────────────────────────────────────────────

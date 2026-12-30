@@ -7,6 +7,9 @@ that needs it and nobody pastes SQL into the dashboard.
 
 ```
 supabase/
+  functions/      Edge Functions, deployed by CI: `match` asks Edgegap for a server
+                  (server/README.md)
+  config.toml     read when a function is deployed
   migrations/     applied in filename order by `supabase db push` (CI)
   ci/             CI-only helpers — never run against the hosted project
   dump_schema.sql tool: reconstruct the whole public schema as ordered DDL
@@ -17,6 +20,7 @@ supabase/
 | `…_shot_events.sql` | `shot_events` table, `shot_heatmap` view | `CareerStatsReporter`, `PostGameAnalytics`, `CareerTotalsTab` |
 | `…_career_stats.sql` | `career_stats` table, `career_totals` view, `career_totals_for()` + `recent_games_for()` RPCs | `CareerStatsReporter`, `CareerTotalsTab`, `CareerGamesTab` |
 | `…_bug_reports.sql` | `bug_reports` table | `BugReporter` / `BugReportDialog` |
+| `…_match_health_counts_servers.sql` | `match_health`, reading a dedicated server's row as the host's | analysis |
 | `…_network_sessions.sql` | `network_sessions` table, `network_session_health` + `match_health` views | `NetworkSessionReporter`; analysis via the views |
 
 Order matters: `recent_games_for()` counts rows in `shot_events`, so the

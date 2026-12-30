@@ -128,3 +128,23 @@ func test_text_that_is_not_an_object_is_a_problem() -> void:
 
 func test_an_unusable_config_says_why() -> void:
 	assert_eq(MatchConfig.unusable("no file at x").problem(), "no file at x")
+
+
+func test_a_config_reads_back_what_it_wrote() -> void:
+	var sent: MatchConfig = MatchConfig.from_dict({"team_size": 5, "rule_set": "nhl",
+			"bot_difficulty": "hard", "goalie_difficulty": "easy", "game_id": "g",
+			"leader": "76561198012345679", "fill_bots": true, "seats": [
+			{"team": 0, "slot": 3, "steam_id": "76561198012345679"}]})
+	assert_eq(sent.problem(), "")
+	var read: MatchConfig = MatchConfig.from_json(JSON.stringify(sent.to_dict()))
+	assert_eq(read.problem(), "")
+	assert_eq(read.to_dict(), sent.to_dict())
+	assert_eq(read.leader, 76561198012345679)
+	assert_eq(read.human_seats()[0].team_slot, 3)
+	assert_eq(read.bot_seats().size(), 9)
+
+
+func test_a_leader_who_is_not_playing_is_a_problem() -> void:
+	var config: MatchConfig = MatchConfig.from_dict({"leader": "7", "seats": [
+			{"team": 0, "slot": 0, "steam_id": "8"}]})
+	assert_string_contains(config.problem(), "leader")

@@ -1047,7 +1047,7 @@ func _on_vote_resolved(choice: int) -> void:
 # To free play, with everyone along for an online host, so the confirm spells out
 # that it ends the match for them.
 func _on_game_over_free_play() -> void:
-	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	var ends_for_all: bool = GameManager.party.leads_others()
 	_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
 		GameManager.leave_for_free_play(),
 		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")

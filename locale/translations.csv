@@ -1354,6 +1354,14 @@ PARTY_LEAVE_LEADER_LINE,It ends for everyone.,Se termina para todos.
 PARTY_LEAVE_CONFIRM,Leave the party?,¿Salir del grupo?
 PARTY_LEADER_PICKS,The leader picks the game,El líder elige el partido
 PARTY_ENDED,The party ended.,El grupo se terminó.
+PARTY_AWAY,They are in a game. Try again when it is over.,Están en un partido. Inténtalo cuando termine.
+PARTY_TRIP_GAME,To the game,Al partido
+PARTY_TRIP_HOME,Back to the party,De vuelta al grupo
+PARTY_TRIP_FINDING,Finding a server,Buscando un servidor
+PARTY_TRIP_CONNECTING,Connecting,Conectando
+PARTY_TRIP_WAITING,Waiting for everyone,Esperando a todos
+PARTY_TRIP_SERVER_GONE,The game's server could not be reached.,No se pudo conectar con el servidor del partido.
+PARTY_TRIP_LOST,Your party could not be reached.,No se pudo conectar con tu grupo.
 PLAY_PARTY_NOTE,Leave your party to join another game.,Sal de tu grupo para unirte a otro partido.
 PLAY_BOTS,Play Bots,Contra bots
 PLAY_BOTS_NOTE,"You, your party and bots, straight to the ice","Tú, tu grupo y bots, directos al hielo"

@@ -1,0 +1,77 @@
+// The backend function (supabase/functions/match/index.ts, the real one, with
+// Deno's two calls stood in for) in front of a fake Edgegap that runs the
+// server's image on this machine. stage-net.sh server-ask starts it.
+//
+//   node --experimental-strip-types server/fake_edgegap.mjs <port> <image tag>
+//
+// The fake answers as Edgegap's API reference says it does; that the reference
+// is right only a real deployment shows.
+
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+
+const [port, image] = [Number(process.argv[2]), process.argv[3]];
+const docker = (...args) => execFileSync("docker", args, { encoding: "utf8" }).trim();
+const asked = {}; // deployment id -> times its status was asked for
+const say = (what) => console.log(`[edgegap] ${what}`);
+
+function edgegap(method, path, body) {
+  const id = path.split("/").pop();
+  if (path.startsWith("/v1/deployments")) {
+    const running = docker("ps", "-q", "--filter", "label=mitts-fake-edgegap");
+    return [200, { total_count: running ? running.split("\n").length : 0, data: [] }];
+  }
+  if (method === "POST" && path === "/v2/deployments") {
+    const env = body.environment_variables.flatMap((e) => ["-e", `${e.key}=${e.value}`]);
+    const made = Math.random().toString(16).slice(2, 14).padEnd(12, "0");
+    docker("run", "-d", "--name", made, "--label", "mitts-fake-edgegap", "--cpus", "1", "--memory", "2g",
+      "-p", "24600/udp", "--add-host", "host.docker.internal:host-gateway",
+      "-e", `ARBITRIUM_REQUEST_ID=${made}`,
+      "-e", `ARBITRIUM_DELETE_URL=http://host.docker.internal:${port}/self/stop/${made}`,
+      "-e", "ARBITRIUM_DELETE_TOKEN=stop-token", ...env, image);
+    asked[made] = 0;
+    say(`deployed ${made}, version ${body.version}, placed by ${body.users[0].user_type}`);
+    return [202, { request_id: made }];
+  }
+  if (path.startsWith("/v1/status/")) {
+    if (!(id in asked)) return [404, { message: "not found" }];
+    // Pulling, then up: no real one is ready the first time it is asked after.
+    if (++asked[id] < 3) return [200, { running: false, error: false, fqdn: "", ports: {} }];
+    const external = Number(docker("port", id, "24600/udp").split("\n")[0].split(":").pop());
+    return [200, { running: true, error: false, fqdn: "127.0.0.1",
+      ports: { gameport: { external, internal: 24600, protocol: "UDP" } } }];
+  }
+  return [404, { message: `no ${method} ${path}` }];
+}
+
+let handler;
+globalThis.Deno = {
+  env: { get: (name) => ({ EDGEGAP_API_TOKEN: "token key", ...process.env })[name] },
+  serve: (h) => (handler = h),
+};
+globalThis.fetch = async (url, init = {}) => {
+  if (init.headers.Authorization !== "token key") return Response.json({}, { status: 401 });
+  const [status, answer] = edgegap(init.method ?? "GET", new URL(url).pathname,
+    init.body && JSON.parse(init.body));
+  return Response.json(answer, { status });
+};
+await import("../supabase/functions/match/index.ts");
+
+createServer(async (request, response) => {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  if (request.url.startsWith("/self/stop/")) {
+    const id = request.url.split("/").pop();
+    say(`${id} asked to be stopped, ${request.headers.authorization === "stop-token" ? "with" : "WITHOUT"} its token`);
+    response.end("{}");
+    say(`its log:\n${docker("logs", id).split("\n").filter((l) => /^\[server\]|ERROR/.test(l)).join("\n")}`);
+    docker("rm", "-f", id);
+    return;
+  }
+  const answer = await handler(new Request(`http://127.0.0.1:${port}${request.url}`, {
+    method: request.method, headers: { "x-forwarded-for": "203.0.113.9" }, body: body || undefined }));
+  const text = await answer.text();
+  say(`${request.method} -> ${answer.status} ${text}`);
+  response.writeHead(answer.status, { "Content-Type": "application/json" });
+  response.end(text);
+}).listen(port, "0.0.0.0", () => say("up"));

@@ -61,7 +61,8 @@ func _publish() -> void:
 func _refresh_voter_total() -> void:
 	if not NetworkManager.is_host:
 		return
-	var total: int = NetworkManager.connected_peer_ids().size() + 1 \
+	var local_voters: int = 0 if NetworkManager.is_dedicated_server else 1
+	var total: int = NetworkManager.connected_peer_ids().size() + local_voters \
 			- GameManager.spectator_peer_count()
 	if total == _total:
 		return
@@ -75,4 +76,8 @@ func _check_unanimous() -> void:
 		return
 	var choice: int = RematchVoteRules.resolve(_votes, _total)
 	if choice != RematchVoteRules.Choice.NONE:
+		# Spent, or the next player to drop would make what is left unanimous again
+		# and restart the game under way.
+		_votes.clear()
+		_local_vote = RematchVoteRules.Choice.NONE
 		resolved.emit(choice)
