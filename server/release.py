@@ -25,10 +25,11 @@ IMAGE = "mitts-server"
 VERSIONS_KEPT = 2
 
 VERSION = {
-    # One whole vCPU, and the least memory a server is measured to need is 600 MB
-    # (docs/dedicated-server-plan.md, §7).
-    "req_cpu": 1024,
-    "req_memory": 2048,
+    # The free tier's most. A 5v5 on one vCPU spends its share and is paused for
+    # tens of ms at a time (docs/dedicated-server-plan.md, §11). Edgegap gives
+    # memory at two to one; a server needs about 600 MB.
+    "req_cpu": 1536,
+    "req_memory": 3072,
     # A longer game with rematches ends here; the server stops itself long before.
     "max_duration": 240,
     # "always" would start another match in the container of a finished one.

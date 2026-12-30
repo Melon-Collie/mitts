@@ -28,7 +28,7 @@ function edgegap(method, path, body) {
       errors: { [`environment_variables.${bare}.is_hidden`]: "'is_hidden' is a required property" } }];
     const env = body.environment_variables.flatMap((e) => ["-e", `${e.key}=${e.value}`]);
     const made = Math.random().toString(16).slice(2, 14).padEnd(12, "0");
-    docker("run", "-d", "--name", made, "--label", "mitts-fake-edgegap", "--cpus", "1", "--memory", "2g",
+    docker("run", "-d", "--name", made, "--label", "mitts-fake-edgegap", "--cpus", "1.5", "--memory", "3g",
       "-p", "24600/udp", "--add-host", "host.docker.internal:host-gateway",
       "-e", `ARBITRIUM_REQUEST_ID=${made}`,
       "-e", `ARBITRIUM_DELETE_URL=http://host.docker.internal:${port}/self/stop/${made}`,

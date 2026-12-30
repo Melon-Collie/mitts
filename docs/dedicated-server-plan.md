@@ -2,8 +2,8 @@
 
 Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
 match config (§8), parties: free play, the custom lobby and standard games
-against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11), where
-no server has started yet. The rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
+against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11). The
+rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
 and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
@@ -507,5 +507,29 @@ which is what the free tier holds, so an older client hosts its own.
 Checked 2026-12-30: the image from its real Dockerfile plays a match of bots and
 exits 0, and `stage-net.sh server-ask` runs the chain with the real function and a
 stand-in for Edgegap. The release has run for real: the image is on Edgegap with
-its version, and the function is deployed and Edgegap takes its key. **No server
-has started there yet.**
+its version, and the function is deployed and Edgegap takes its key. A server
+asked for with nobody to play on it was up in 6 s and closed itself after two
+minutes, and a first 5v5 with one player on it was played the same day.
+
+**One vCPU is too little for a 5v5 there.** That first match reached the player at
+31 snapshots a second instead of 45, 13% of them more than 64 ms after the last,
+on a link of 59 ms that lost nothing. On the 2.3 GHz container of §7 the release
+image, joined by one client and held to a share of a core, does this:
+
+| match | held to | cores used | snapshots a second | gaps over 64 ms |
+|---|---|---|---|---|
+| 5v5 | 0.53 of a core | 0.53 | 34 | 32% |
+| 5v5 | 0.8 | 0.77 | 45 | 2% |
+| 5v5 | 1.06 | 0.74 | 45 | 0% |
+| 3v3 | 0.53 | 0.53 | 45 | 19% |
+| 3v3 | 0.8 | 0.65 | 45 | 0% |
+
+Left alone the 5v5 used 0.84 of a core, 1.08 in its worst second. A slow core would
+stretch every gap. Most gaps staying normal with long ones between them is a
+process paused for spending its share, so one vCPU there does about what half a
+core does here. A version asks for 1.5, the free tier's most, which should be
+smooth for a 3v3 and nearly so for a 5v5; a 5v5 wants two, which needs a paid
+account. That is an inference until a match is played on it.
+
+Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
+frame, and about 1 ms of the frame is effects, sounds and HUD nobody sees.
