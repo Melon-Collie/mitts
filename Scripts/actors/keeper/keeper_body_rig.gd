@@ -29,7 +29,7 @@ func _init() -> void:
 	for d: int in KeeperJerseyMesh.DEFORM_COUNT:
 		add_bone(KeeperJerseyMesh.Deform.keys()[d])
 	for f: int in KeeperTrapper.FOLD_COUNT:
-		add_bone("TRAPPER_" + String(KeeperTrapper.Fold.keys()[f]))
+		add_bone("TRAPPER_%d" % f)
 
 
 # The first of the trapper's folds' bones: after a bone per gear piece and the

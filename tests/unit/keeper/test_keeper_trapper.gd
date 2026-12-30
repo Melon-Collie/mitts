@@ -1,8 +1,8 @@
 extends GutTest
 
 # His trapper (KeeperTrapper): open, it is drawn inside the box the puck meets;
-# shut, its leather comes past a puck in the pocket on both sides without going
-# through it, a right-catcher's the mirror of a left-catcher's; and it shuts on
+# shut, its lips meet ahead of a puck in the pocket and no leather goes through
+# it, a right-catcher's the mirror of a left-catcher's; and it shuts on
 # a catch over SHUT_S and opens again after.
 
 const FOLDS: int = KeeperTrapper.FOLD_COUNT
@@ -63,7 +63,8 @@ func test_shut_it_holds_a_puck_in_the_pocket() -> void:
 			thumb = maxf(thumb, v.x)
 		elif v.z < at.z:
 			fingers = minf(fingers, v.x)
-	assert_lt(fingers - thumb, 2.0 * r, "the mouth is narrower than the puck: it cannot fall out")
+	assert_lt(fingers - thumb, r * 0.5, "its lips all but meet ahead of the puck")
+	assert_gt(fingers - thumb, -TOUCH_M, "and do not pass through each other")
 
 
 func test_a_right_catchers_shuts_as_the_mirror() -> void:
