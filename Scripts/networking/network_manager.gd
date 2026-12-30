@@ -715,6 +715,16 @@ func is_drill_mode() -> bool:
 func local_time() -> float:
 	return (SimClock.ticks_usec() - _session_start_us) / 1000000.0
 
+
+# The tick clock starts over with the session's. Left on the last session's time
+# (every player starts in free play), it runs ahead of this one's at half speed
+# until the wall catches up, and a host refuses inputs stamped in its future.
+func _restart_clocks(session_start_us: int) -> void:
+	_session_start_us = session_start_us
+	_sim_started = false
+	_sim_resync_pending = false
+
+
 # Lobby-phase transport attach: turns the running offline host session into an
 # online one. Every hosted session now starts via start_offline (the unified
 # Play flow) and goes online only when the lobby's visibility selector leaves
@@ -726,7 +736,7 @@ func local_time() -> float:
 # Host is still peer id 1, so all downstream RPC / slot / spawn code is
 # unchanged.
 func attach_online(public: bool) -> void:
-	_session_start_us = SimClock.ticks_usec()
+	_restart_clocks(SimClock.ticks_usec())
 	SteamManager.lobby_created.connect(_on_steam_lobby_created, CONNECT_ONE_SHOT)
 	SteamManager.lobby_create_failed.connect(_on_steam_lobby_create_failed, CONNECT_ONE_SHOT)
 	SteamManager.create_lobby(GameRules.MAX_CONNECTIONS, public)
@@ -750,7 +760,7 @@ func detach_online() -> void:
 	_invalidate_peer_cache()
 	SteamManager.leave_lobby()
 	is_offline_mode = true
-	_session_start_us = 0
+	_restart_clocks(0)
 
 func _on_steam_lobby_created(_lobby_id: int) -> void:
 	if SteamManager.lobby_create_failed.is_connected(_on_steam_lobby_create_failed):
@@ -771,7 +781,7 @@ func _on_steam_lobby_created(_lobby_id: int) -> void:
 # place of the Steam one attach_online creates. Same preconditions as
 # attach_online. The loopback harness's way in: Steam does not run headless.
 func attach_host_transport(peer: MultiplayerPeer) -> void:
-	_session_start_us = SimClock.ticks_usec()
+	_restart_clocks(SimClock.ticks_usec())
 	_install_host_peer(peer)
 
 
@@ -959,7 +969,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_connect_timer = -1.0
-	_session_start_us = SimClock.ticks_usec()
+	_restart_clocks(SimClock.ticks_usec())
 	_clock_sync = _ClockSyncScript.new()
 	_clock_sync.init_session(_session_start_us)
 	_hold_saved_look()
@@ -1171,7 +1181,7 @@ func _reset_session() -> void:
 	_last_broadcast_us = 0
 	_connect_timer = -1.0
 	_clock_sync = null
-	_session_start_us = 0
+	_restart_clocks(0)
 	_last_ws_seq_received = -1
 	_replay_mode = false
 	_replay_clock = 0.0
