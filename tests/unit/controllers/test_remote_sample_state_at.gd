@@ -1,21 +1,9 @@
 extends GutTest
 
-# RemoteController.sample_state_at — the geometry the local player's reconcile
-# replay re-resolves body checks against (LocalController._replay_resolve_body_
-# checks → GameManager._sample_historical_others).
-#
-# It is queried at an INPUT STAMP (`now + input lead`), which is always past the
-# newest buffered snapshot, so the extrapolating branch is the steady state for
-# replay — not an edge case. It used to FREEZE there. Once the live render gained
-# stage-3 forward prediction that left replay as the only party still in the past:
-# the live step collides against a ~host-present body, the host's own hit-claim
-# rewind reconstructs a forward-predicted body, and replay re-resolved the same
-# contact against a snapshot `one_way + broadcast_interval/2` older — enough, at
-# skating speed against a 0.7 m contact diameter, to flip overlap, the aggressor
-# gate, and the contact normal.
-#
-# These pin that the sample now tracks the requested instant, and that the freeze
-# survives only as the deep-loss fallback.
+# RemoteController.sample_state_at: where the keeper's prediction has a remote
+# skater at the tick it plays (GameKeeperWorld). Those ticks run past the newest
+# buffered snapshot, so the extrapolating branch is the steady state: the sample
+# tracks the requested instant, and freezes only as the deep-loss fallback.
 
 const TICK: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 
@@ -171,18 +159,12 @@ func test_an_earlier_request_restarts_the_projection() -> void:
 
 
 func test_interpolating_takes_the_newer_endpoints_discrete_fields() -> void:
-	# The host's rewind and this client's render both take discrete fields from
-	# the newer snapshot; the replay's sample must too, or the three resolve one
-	# contact with two different braces / ghosts / stances.
 	var rc := _controller()
 	_buffer(rc, 10.0, Vector3.ZERO, Vector3(0.0, 0.0, 6.0))
 	_buffer(rc, 10.0 + TICK * 2.0, Vector3(0.0, 0.0, 0.13), Vector3(0.0, 0.0, 6.0))
 	var newer: SkaterNetworkState = rc._state_buffer[1].state
-	newer.brake_intent = true
-	newer.hit_committed = true
 	newer.is_ghost = true
-	newer.stance_active = true
-	newer.move_intent = Vector2(1.0, 0.0)
+	newer.shot_state = 2
 	var s: SkaterNetworkState = rc.sample_state_at(10.0 + TICK * 0.5)
-	assert_true(s.brake_intent and s.hit_committed and s.is_ghost and s.stance_active)
-	assert_eq(s.move_intent, Vector2(1.0, 0.0))
+	assert_true(s.is_ghost)
+	assert_eq(s.shot_state, 2)

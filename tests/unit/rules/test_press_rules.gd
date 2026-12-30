@@ -170,15 +170,10 @@ func test_the_passive_share_is_the_uncommitted_bumps() -> void:
 	skater.free()
 
 
-func test_touching_is_the_slack_widened_by_a_reader_timing() -> void:
+func test_bodies_a_slack_apart_touch() -> void:
 	var slack: float = PressRules.CONTACT_SLACK_M
-	assert_true(PressRules.touching(slack - 0.001, 0.0, 0.0))
-	assert_false(PressRules.touching(slack, 6.0, 0.0), "a reader with the bodies: the slack alone")
-	var timing: float = 0.01
-	assert_true(PressRules.touching(slack + 6.0 * timing - 0.001, 6.0, timing))
-	assert_true(PressRules.touching(slack + 6.0 * timing - 0.001, -6.0, timing),
-			"his travel either way")
-	assert_false(PressRules.touching(slack + 6.0 * timing + 0.001, 6.0, timing))
+	assert_true(PressRules.touching(slack - 0.001))
+	assert_false(PressRules.touching(slack))
 
 
 # ── The lean's grip ──────────────────────────────────────────────────────────
