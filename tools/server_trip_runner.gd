@@ -7,8 +7,8 @@ extends "res://tools/party_pair_runner.gd"
 # vote a rematch, and the leader takes everyone home, where both are on his ice
 # again. As `server-ask` the leader picks a standard game instead and finds the
 # server as a player does (MatchServers), from the stand-in for Edgegap that
-# server/fake_edgegap.mjs is, and they come home without playing it out: a
-# standard game is an hour. The Steam lobby they would keep is stood in for by a loopback port.
+# server/fake_edgegap.mjs is, and they come home without playing its twelve
+# minutes out. The Steam lobby they would keep is stood in for by a loopback port.
 
 const LEADER_ID: int = 76561197960265729
 const FRIEND_ID: int = 76561197960265730
