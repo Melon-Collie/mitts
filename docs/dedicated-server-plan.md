@@ -2,8 +2,8 @@
 
 Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
 match config (§8), parties: free play, the custom lobby and standard games
-against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11), which has
-not run on Edgegap itself yet. The rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
+against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11), where
+no server has started yet. The rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
 and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
@@ -506,7 +506,6 @@ which is what the free tier holds, so an older client hosts its own.
 
 Checked 2026-12-30: the image from its real Dockerfile plays a match of bots and
 exits 0, and `stage-net.sh server-ask` runs the chain with the real function and a
-stand-in for Edgegap. The release script passes against a fake API. **Nothing has
-run on Edgegap, Supabase or Steam**, so what to look for first is where their
-answers differ from their reference: the app's empty `image`, whether the
-version check can pull with the registry pair, and `x-forwarded-for`.
+stand-in for Edgegap. The release has run for real: the image is on Edgegap with
+its version, and the function is deployed and Edgegap takes its key. **No server
+has started there yet.**

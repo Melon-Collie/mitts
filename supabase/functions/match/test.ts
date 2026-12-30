@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callerIp, deployment, place, readAsk } from "./match.ts";
+import { callerIp, deployment, place, readAsk, refusedPlace } from "./match.ts";
 
 const CONFIG = {
   team_size: 3,
@@ -40,6 +40,16 @@ test("the server is placed by the caller's address, or in Dallas", () => {
   assert.equal(callerIp(null), null);
   assert.equal(deployment(ask, "203.0.113.9").users[0].user_type, "ip_address");
   assert.equal(deployment(ask, null).users[0].user_type, "geo_coordinates");
+});
+
+test("the config goes with every property Edgegap insists on", () => {
+  const [sent] = deployment({ version: "0.1.1", config: "{}" }, null).environment_variables;
+  assert.deepEqual(sent, { key: "MITTS_MATCH_CONFIG", value: "{}", is_hidden: false });
+});
+
+test("a server Edgegap does not know has failed, and a busy Edgegap has said nothing", () => {
+  for (const code of [400, 403, 404, 410]) assert.equal(refusedPlace(code).state, "failed");
+  for (const code of [429, 500, 503]) assert.equal(refusedPlace(code).state, "starting");
 });
 
 test("a status is an address only once the server is up", () => {

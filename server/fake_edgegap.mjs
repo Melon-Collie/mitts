@@ -4,8 +4,9 @@
 //
 //   node --experimental-strip-types server/fake_edgegap.mjs <port> <image tag>
 //
-// The fake answers as Edgegap's API reference says it does; that the reference
-// is right only a real deployment shows.
+// The fake answers as Edgegap's API reference says it does, and refuses what the
+// real one has been seen to. What else the reference has wrong only a real
+// deployment shows.
 
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -22,6 +23,9 @@ function edgegap(method, path, body) {
     return [200, { total_count: running ? running.split("\n").length : 0, data: [] }];
   }
   if (method === "POST" && path === "/v2/deployments") {
+    const bare = body.environment_variables.findIndex((e) => typeof e.is_hidden !== "boolean");
+    if (bare >= 0) return [400, { message: "Input payload validation failed",
+      errors: { [`environment_variables.${bare}.is_hidden`]: "'is_hidden' is a required property" } }];
     const env = body.environment_variables.flatMap((e) => ["-e", `${e.key}=${e.value}`]);
     const made = Math.random().toString(16).slice(2, 14).padEnd(12, "0");
     docker("run", "-d", "--name", made, "--label", "mitts-fake-edgegap", "--cpus", "1", "--memory", "2g",
