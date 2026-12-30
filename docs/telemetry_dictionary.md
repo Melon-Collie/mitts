@@ -74,6 +74,26 @@ below.
 | `recon_pos_offset_ticks` | ticks | ≈ ±1 benign | Same-timestamp position offset in ticks-of-travel, signed lead(+)/lag(−). A clean ±1 = one-tick capture/integration phase offset; noisy/large = real non-determinism. |
 | `recon_post_replay_residual_m` | m | ≈ 0 | Distance from server *after* snap+replay. Persistent value = the replay never converges, so the error rebuilds every cycle. |
 
+### `corrections` — what he was doing when he was corrected
+
+One nested object rather than a per-second metric: a session's corrections by
+what the local skater was doing at the instant the host checked
+(`CorrectionTally`). Client rows only; a host's is empty. Each instant is filed
+under the first that applies: `unmatched` (no prediction was held for the ack),
+`contact` (another skater within half a metre of touching him), `boundary` (held
+off the boards, the net or the goalie), `shot` (winding up, following through or
+blocking), `carry`, `skate`. A situation that never came up is left out.
+
+| Key | Meaning |
+|---|---|
+| `checked` | New acks compared with the prediction for them. The denominator: read `corrected / checked`, or skating for most of the game makes `skate` look like the culprit. |
+| `corrected` | Of those, how many corrected him. |
+| `fresh` | Corrections of a prediction the live tick made, so the first sign of a disagreement. The rest hit a prediction an earlier correction's replay had re-recorded. |
+| `position` / `velocity` / `twist` | Which channel was past its threshold; one correction can count in several. |
+| `stick_jumps` | Corrections that also count in `blade_jumps_total`. |
+
+`metrics->'corrections'->'contact'->>'corrected'` reads one out of a row.
+
 ## Interpolation / render health (verdict-drivers)
 
 | Key | Unit | Healthy | Meaning |
@@ -89,7 +109,7 @@ below.
 | Key | Meaning |
 |---|---|
 | `puck_hard_snaps_total` | Loose-puck render smoother hard snaps on a MOVING target (`PuckHandoffRules.needs_hard_snap` — cross-track error ≥2 m, or along-track beyond the velocity budget). Genuine prediction divergence only; at-rest snaps (faceoff/goal resets) aren't counted. Firing on every shot = prediction bug. Client only. |
-| `blade_jumps_total` | Reconcile-induced blade teleports >5 cm (normal fast stickhandling is excluded). Client only. |
+| `blade_jumps_total` | Reconciles that moved the **drawn** stick >5 cm in one frame. The body's correction is eased and carries the stick with it, so that part is not counted; normal fast stickhandling isn't either. In a row without `corrections` (below) it counts the stick's move in the world instead, before the body eases, so don't compare the two. Client only. |
 | `reconcile_miss_empty_total` / `reconcile_miss_older_total` | Match-miss attribution (client only). `EMPTY` = prediction history was empty, `OLDER` = ack preceded the oldest kept prediction. Both are the **benign post-clear transient** — a teleport / dead-puck freeze wipes the history and resets the ack, so the next ~RTT of broadcasts ack pre-clear inputs. Expected in small numbers around every faceoff/goal. |
 | `reconcile_miss_newer_total` / `reconcile_miss_gap_total` | The **bug** buckets. `NEWER` = ack ran past the newest prediction (shouldn't happen in steady play). `GAP` = ack fell *between* two kept predictions by >1 ms — a real hole in the history (an input that never got a snapshot, or over-aggressive trimming). A large `GAP` total is the thing to chase when `reconcile_match_avg` is low. Client only. |
 | `reconcile_miss_gap_ms_peak` | Worst ack-vs-nearest-history-bound distance on a miss (ms). Large ⇒ clear-related (ack far behind history); near the 1 ms epsilon ⇒ an off-by-one / quantization edge. Client only. |

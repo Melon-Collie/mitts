@@ -51,6 +51,12 @@ var hold_ease: Vector2
 # smoother from the host's blade at the ack moving at this, since the wire
 # carries the blade's place but not its motion.
 var blade_dangle_vel: Vector3
+# From the blade he held after this input to the one the smoother was tracking
+# (SkaterIKCoordinator.record_smoother), for the same seed: the boards, the
+# hands' reach and the check's stance all hold the stick off the smoother's spot.
+var blade_smoother_offset: Vector3
+# What he was doing at this input, for the session report's corrections.
+var situation: CorrectionTally.Situation
 # What this live tick read of the world it does not simulate, recorded live only
 # and played back at this input by the replay (LocalController._replay_view),
 # which otherwise reads the puck and goalie an unacked window later: the puck as

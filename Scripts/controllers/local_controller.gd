@@ -511,7 +511,12 @@ func _append_prediction_snapshot() -> void:
 	snap.carry_side_smoothed = skater.carry_read_side()
 	snap.carry_hop = skater.carry_read_hop()
 	snap.hold_ease = _ik.hold.state()
-	snap.blade_dangle_vel = _ik.blade_dangle_velocity()
+	_ik.record_smoother(snap)
+	var state: State = _sm.get_state()
+	snap.situation = CorrectionTally.classify(
+			_near_another_skater(), skater.is_touching_boundary(),
+			state != State.SKATING_WITH_PUCK and state != State.SKATING_WITHOUT_PUCK,
+			has_puck)
 	snap.puck_position = _tick_puck_view.position
 	snap.puck_velocity = _tick_puck_view.velocity
 	snap.goalie_boxes = _tick_goalie_boxes
@@ -522,6 +527,18 @@ func _append_prediction_snapshot() -> void:
 	_prediction_history.append(snap)
 	if _prediction_history.size() > _PREDICTION_HISTORY_CAP:
 		_prediction_history.pop_front()
+
+
+func _near_another_skater() -> bool:
+	for other: Skater in skater.contact_others():
+		if other == skater:
+			continue
+		var gap: float = skater.collision_radius() + other.collision_radius() \
+				+ CorrectionTally.CONTACT_MARGIN_M
+		var apart: Vector3 = other.global_position - skater.global_position
+		if apart.x * apart.x + apart.z * apart.z < gap * gap:
+			return true
+	return false
 
 
 func reconcile(server_state: SkaterNetworkState) -> void:
@@ -580,6 +597,9 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# (history capped, post-teleport, dead-puck gap, session warmup).
 	var predicted: PredictedState = PredictedState.find_at(_prediction_history, ack_ts)
 	NetworkTelemetry.record_reconcile_match(predicted != null)
+	var situation: CorrectionTally.Situation = predicted.situation if predicted != null \
+			else CorrectionTally.Situation.UNMATCHED
+	NetworkTelemetry.record_correction_check(situation)
 	# On a miss, attribute WHERE the ack fell relative to the kept history — a miss
 	# forces the prediction-lead fallback below (divergence_position = live), which
 	# trips a spurious position snap, so the miss cause is the residual-churn signal.
@@ -619,11 +639,14 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# Attribute which channel tripped the snap (diagnostic): at rest the position
 	# and velocity channels are ~zero, so a non-zero "rot" count isolates
 	# pose/aim (upper-body) divergence firing reconciles, vs a position desync.
-	NetworkTelemetry.record_reconcile_cause(
-		divergence_position.distance_to(server_state.position) >= reconcile_position_threshold,
-		divergence_velocity.distance_to(server_state.velocity) >= reconcile_velocity_threshold,
-		reconcile_upper_body_rotation_threshold > 0.0 and absf(angle_difference(
-				divergence_upper_body, server_state.upper_body_rotation_y)) >= reconcile_upper_body_rotation_threshold)
+	var position_off: bool = divergence_position.distance_to(server_state.position) \
+			>= reconcile_position_threshold
+	var velocity_off: bool = divergence_velocity.distance_to(server_state.velocity) \
+			>= reconcile_velocity_threshold
+	var twist_off: bool = reconcile_upper_body_rotation_threshold > 0.0 \
+			and absf(angle_difference(divergence_upper_body, server_state.upper_body_rotation_y)) \
+				>= reconcile_upper_body_rotation_threshold
+	NetworkTelemetry.record_reconcile_cause(position_off, velocity_off, twist_off)
 	# Diagnostic: express the same-timestamp position offset in units of one tick
 	# of travel, signed +/- by whether the prediction leads or lags the server
 	# along the velocity. ~+1.0 = predicted is one integration step AHEAD of the
@@ -737,13 +760,13 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# The host's frame yaw at the ack, with the tracked angle and twist spring
 	# rebuilt under it — the replay's first tick reads the blade in this frame.
 	_pose.adopt_wire_twist(server_state.upper_body_rotation_y, predicted)
-	# The blade smoother starts where the host's blade was at the ack, moving as
-	# this client's was then. A carrier's blade is speed-capped and trails the
-	# cursor, so restarting it on the first input's target snapped it onto the
-	# cursor, and the twist that follows it went up to 0.2 rad off the live one.
+	# The blade smoother starts where the host's blade was at the ack, as far off
+	# it and moving as this client's was then. A carrier's blade is speed-capped
+	# and trails the cursor, so a restart on the first input's target would snap it
+	# onto the cursor and turn the twist up to 0.2 rad off the live one.
 	if predicted != null:
-		_ik.seed_blade_smoothing(skater.upper_body_to_global(server_state.blade_position),
-				predicted.blade_dangle_vel)
+		_ik.seed_blade_smoothing(skater.upper_body_to_global(server_state.blade_position)
+				+ predicted.blade_smoother_offset, predicted.blade_dangle_vel)
 	else:
 		_ik.reset_blade_smoothing()
 	# Replay under the ACK-TIME baseline: the host evolved these same inputs
@@ -836,6 +859,7 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 			replay_snap.shot_state = _sm.get_state() as int
 			_pose.record_twist(replay_snap)
 			replay_snap.record_tick_state(skater)
+			_ik.record_smoother(replay_snap)
 			replay_snap.was_replay_rerecorded = true
 			carry_from = replay_snap
 			replay_hist_i += 1
@@ -936,11 +960,17 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 			elif not is_celebrating():
 				_ik.apply_blade_from_mouse(_current_input, 0.0)
 	_apply_down_pose()
+	skater.visual_offset = pre_reconcile_visual_pos - skater.global_position
+	# Measured with the body's correction eased (visual_offset carries the stick
+	# with it), so what is left is the stick's own jump on screen.
 	var blade_reconcile_delta: float = skater.get_blade_contact_global().distance_to(pre_reconcile_blade)
 	NetworkTelemetry.record_blade_reconcile(blade_reconcile_delta)
-	if blade_reconcile_delta > _BLADE_JUMP_THRESHOLD:
+	var stick_jumped: bool = blade_reconcile_delta > _BLADE_JUMP_THRESHOLD
+	if stick_jumped:
 		NetworkTelemetry.record_blade_jump(blade_reconcile_delta)
-	skater.visual_offset = pre_reconcile_visual_pos - skater.global_position
+	NetworkTelemetry.record_correction(situation,
+			predicted != null and not predicted.was_replay_rerecorded,
+			position_off, velocity_off, twist_off, stick_jumped)
 	if OS.is_debug_build() and skater.visual_offset.length() > 0.05:
 		push_warning("Reconcile: %.3fm snap applied (inputs replayed: %d)" \
 				% [skater.visual_offset.length(), _input_history.size()])
