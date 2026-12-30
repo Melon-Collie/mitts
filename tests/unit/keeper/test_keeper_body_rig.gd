@@ -2,8 +2,9 @@ extends GutTest
 
 # The keeper draws as one skinned mesh (KeeperBodyRig): a bone per gear piece
 # posed on its save box, so what is drawn stays what saves, the jersey's deform
-# bones, then the jersey tail's flap bones; every vertex of the gear rides its
-# own piece's bone alone (the jersey's are blended, test_keeper_jersey.gd); and
+# bones and the trapper's folds, then the jersey tail's flap bones; every vertex
+# of the gear rides its own piece's bone alone (the jersey's are blended,
+# test_keeper_jersey.gd, and the trapper's, test_keeper_trapper.gd); and
 # the pieces' surfaces are merged down to one per material.
 
 var _keeper: Keeper = null
@@ -45,10 +46,13 @@ func test_every_vertex_of_the_gear_rides_one_bone() -> void:
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var zones: Variant = arrays[Mesh.ARRAY_TEX_UV2]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		assert_eq(weights.size(), verts.size() * 4, "surface %d is skinned" % s)
 		for i: int in verts.size():
 			if zones != null and roundi((zones as PackedVector2Array)[i].x) in [
 					KeeperJerseyMesh.ZONE_TORSO, KeeperJerseyMesh.ZONE_SLEEVE]:
+				continue
+			if bones[i * 4] == KeeperGear.Part.GLOVE:
 				continue
 			if not is_equal_approx(weights[i * 4], 1.0):
 				fail_test("surface %d vertex %d is not rigid to one bone" % [s, i])

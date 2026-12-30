@@ -32,6 +32,9 @@ const _SWEEP_WRITE_EPSILON: float = 0.01
 # Velocity change in one tick that only a contact makes (m/s). Gravity is
 # 0.11 a tick at 90 Hz and ice friction a twentieth of that.
 var impact_min_dv: float = 1.0
+# An airborne puck slower than this (m/s) is held, by a glove or a chest: gravity
+# has a free one moving faster within a tick.
+var held_speed: float = 0.05
 # Share of the gap between the observed velocity and the impact reference
 # closed each tick, so a contact smoothed across a few ticks (a client
 # correction) still reads as one change rather than several small ones.
@@ -191,6 +194,9 @@ func _step_loose(dt: float, airborne: bool) -> void:
 		else:
 			_vel_ref = _vel_ref.lerp(_vel, impact_ref_follow)
 	if airborne:
+		if _vel_valid and _vel.length() < held_speed:
+			spin = 0.0
+			tumble_rate = 0.0
 		return
 	if _tumble_angle != 0.0 or tumble_rate != 0.0:
 		_land_tumble()

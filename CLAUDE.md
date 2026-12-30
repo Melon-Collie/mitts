@@ -141,7 +141,8 @@ the mouth as a straight-on shot sees him (seams red), save boxes overlaid, to
 a baseline recorded with `--baseline`. No taught stance raises an arm, so
 `KEEPER_CAPTURE_STANCES` also takes its reaches (`reach_glove_high`,
 `reach_glove_out`, `reach_both_high`: a hand put where a save takes it), which
-is where his sleeves' hang shows. `.claude/hooks/render-keeper-strip.sh`
+is where his sleeves' hang shows; `KEEPER_CAPTURE_SHUT=1` shuts his trapper on
+a puck, best seen with `KEEPER_CAPTURE_FOCUS=GLOVE`. `.claude/hooks/render-keeper-strip.sh`
 draws his moves (the T-push, the shuffle, the C-cuts, the drop, rise and recovery, the sink into the low ready and the drop from it, the butterfly slide and the rotation on his knees, the RVH's ways in and out and the push off the post, a whole sequence of them through `KeeperMotor`, goals given to it with the moves `KeeperRoute` picks, the first brain tracking a puck round the zone, his saves against a shot read as in a match, a puck dribbling in to his feet covered, a pad out through a slide it leads, his knee shuffle's steps, and a rim stopped behind his net) frame by frame (`tools/keeper_strip.gd`).
 
 **To see the BODY's skin, render it.** `.claude/hooks/render-body.sh

@@ -115,10 +115,10 @@ static func jersey_length_m() -> float:
 	return 2.0 * KeeperGear.half_extents(KeeperGear.Part.CHEST).y + length_m()
 
 
-# The first of the flaps' bones in his body rig: after a bone per gear piece and
-# the jersey's deform bones.
+# The first of the flaps' bones in his body rig: after a bone per gear piece,
+# the jersey's deform bones and the trapper's folds.
 static func first_flap_bone() -> int:
-	return KeeperGear.PART_COUNT + KeeperJerseyMesh.DEFORM_COUNT
+	return KeeperBodyRig.first_fold_bone() + KeeperTrapper.FOLD_COUNT
 
 
 # Hangs it on `rig` (its child) as a left- or right-catcher wears it: the flap
