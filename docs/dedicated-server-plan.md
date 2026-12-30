@@ -255,7 +255,7 @@ probe passes over all of them, because its host keeps a viewport and a seat:
 3. **The probe's host holds a spectator seat** (`_spectator_peers[1]`), one of
    `MAX_SPECTATORS`. A server holds none.
 4. **The host builds its camera, its HUD and the arena.** A server needs none
-   of it. What it costs was not measured.
+   of it (§8 has what it costs; the HUD is gone, the arena stays).
 5. **The host's own preferences set the bots** (§2).
 
 ## 8. Phase 1 as built
@@ -302,6 +302,13 @@ Runs of one configuration differ by up to 0.4 ms, so the arena costs nothing
 that shows and the HUD at most half a millisecond a frame. Memory does not move,
 though freeing a node after the scene has loaded cannot show what never loading
 it would save. Neither is worth a server-only scene.
+
+Never building them is worth more. A server's scene drops its HUD and its crowd
+sounds before they enter the tree (`game_scene.gd`), and no skater, goalie or puck
+on it gets effects or a sound controller. The same 5v5 of bots, three runs each way,
+2026-12-30: 11.4 ms a frame against 12.6 on the GDScript kernels, runs of one kind
+up to 1.8 ms apart, the tick unmoved, and 655 MB at peak against 720. The arena
+stays: it costs nothing that shows.
 
 **What the table does show is where a server's frame goes: the skaters' own
 per-frame step.** 18 ms a frame for ten bots on the GDScript kernels;
@@ -536,4 +543,5 @@ against 76 in the 5v5 on one vCPU. A 5v5 has not been played on 1.5; the table s
 it nearly fits, and wants two, which needs a paid account.
 
 Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
-frame, and about 1 ms of the frame is effects, sounds and HUD nobody sees.
+frame, and about 1 ms of the frame was effects, sounds and HUD nobody sees, which a
+server no longer builds (§8).

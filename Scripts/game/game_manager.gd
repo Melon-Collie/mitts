@@ -2319,7 +2319,9 @@ func _wire_subsystems() -> void:
 				func(_state: HighlightClipExporter.State) -> void: highlight_gif_saving_changed.emit())
 		_highlight_clip_exporter.set_goal_label_provider(
 				func() -> String: return String(_pending_clip_meta.get("scorer_name", "")))
-	_highlight_clip_exporter.setup(_goal_replay_driver)
+	# A server has no picture to capture.
+	_highlight_clip_exporter.setup(
+			null if NetworkManager.is_dedicated_server else _goal_replay_driver)
 
 	_codec = WorldStateCodec.new()
 	_codec.setup(_registry, _state_machine,
@@ -2456,11 +2458,6 @@ func _wire_subsystems() -> void:
 		var goal_frame: PackedByteArray = _codec.encode_world_state()
 		if goal_frame.is_empty():
 			return
-		# Host stamps with session-relative local_time(); clients with
-		# estimated_host_time() so the goal frame's timestamp lines up
-		# with the host_ts of surrounding broadcast frames in the file.
-		var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
-				else NetworkManager.estimated_host_time()
 		_recorder.record_frame(goal_frame, ts)
 		# Also enqueue to the .mreplay file so the puck-in-net moment lands
 		# in the recording deterministically — see ReplayFileRecorder
@@ -3879,9 +3876,10 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 			func(v: Skater, _f: float, _d: Vector3) -> void:
 				_on_skater_contact_for_offside(pid, v)
 		)
-	var snd := SkaterSoundController.new()
-	record.skater.add_child(snd)
-	snd.setup(record.skater, record.controller)
+	if not NetworkManager.is_dedicated_server:
+		var snd := SkaterSoundController.new()
+		record.skater.add_child(snd)
+		snd.setup(record.skater, record.controller)
 	if _penalties != null:
 		_penalties.seat_late_arrival(record)
 
