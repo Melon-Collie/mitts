@@ -527,9 +527,13 @@ image, joined by one client and held to a share of a core, does this:
 Left alone the 5v5 used 0.84 of a core, 1.08 in its worst second. A slow core would
 stretch every gap. Most gaps staying normal with long ones between them is a
 process paused for spending its share, so one vCPU there does about what half a
-core does here. A version asks for 1.5, the free tier's most, which should be
-smooth for a 3v3 and nearly so for a 5v5; a 5v5 wants two, which needs a paid
-account. That is an inference until a match is played on it.
+core does here. A version asks for 1.5, the free tier's most.
+
+**On 1.5 a 3v3 is smooth.** A whole game with one player, the same day: over 17
+minutes the server held 90.0 ticks a second (85.5 in its worst), its snapshots'
+95th percentile gap averaged 21.9 ms, and the client's arrival jitter averaged 7 ms,
+against 76 in the 5v5 on one vCPU. A 5v5 has not been played on 1.5; the table says
+it nearly fits, and wants two, which needs a paid account.
 
 Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
 frame, and about 1 ms of the frame is effects, sounds and HUD nobody sees.
