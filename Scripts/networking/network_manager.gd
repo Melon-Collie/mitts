@@ -76,7 +76,7 @@ signal carrier_puck_dropped
 signal remote_carrier_changed(new_carrier_peer_id: int)
 signal ghost_state_received(peer_id: int, is_ghost: bool)
 signal offside_state_received(peer_id: int, must_tag_up: bool)
-signal goal_received(scoring_team_id: int, score0: int, score1: int, scorer_name: String, assist1_name: String, assist2_name: String)
+signal goal_received(scoring_team_id: int, score0: int, score1: int, scorer_name: String, assist1_name: String, assist2_name: String, goal_ts: float)
 signal puck_out_of_play_received
 signal icing_called_received
 signal icing_race_received(icing_team_id: int, waved_off: bool)
@@ -2730,9 +2730,10 @@ func notify_puck_stolen(event_seq: int, forced_lift_ms: int) -> void:
 				local_puck_stolen.emit(ms / 1000.0),
 		[event_seq, forced_lift_ms], true)
 
-func notify_goal_to_all(scoring_team_id: int, score0: int, score1: int, scorer_name: String, assist1_name: String, assist2_name: String) -> void:
+# `goal_ts`: when the puck crossed the line, on the host's clock.
+func notify_goal_to_all(scoring_team_id: int, score0: int, score1: int, scorer_name: String, assist1_name: String, assist2_name: String, goal_ts: float) -> void:
 	for peer_id in connected_peer_ids():
-		notify_goal.rpc_id(peer_id, scoring_team_id, score0, score1, scorer_name, assist1_name, assist2_name)
+		notify_goal.rpc_id(peer_id, scoring_team_id, score0, score1, scorer_name, assist1_name, assist2_name, goal_ts)
 
 func send_feat(peer_id: int, puck_id: String) -> void:
 	if is_offline_mode or not is_real_peer(peer_id):
@@ -2781,11 +2782,11 @@ func notify_player_disconnected(peer_id: int) -> void:
 	peer_disconnected.emit(peer_id)
 
 @rpc("authority", "reliable")
-func notify_goal(scoring_team_id: int, score0: int, score1: int, scorer_name: String, assist1_name: String, assist2_name: String) -> void:
+func notify_goal(scoring_team_id: int, score0: int, score1: int, scorer_name: String, assist1_name: String, assist2_name: String, goal_ts: float) -> void:
 	NetworkSimManager.send(
-		func(tid: int, s0: int, s1: int, sn: String, a1: String, a2: String) -> void:
-			goal_received.emit(tid, s0, s1, sn, a1, a2),
-		[scoring_team_id, score0, score1, scorer_name, assist1_name, assist2_name], true)
+		func(tid: int, s0: int, s1: int, sn: String, a1: String, a2: String, ts: float) -> void:
+			goal_received.emit(tid, s0, s1, sn, a1, a2, ts),
+		[scoring_team_id, score0, score1, scorer_name, assist1_name, assist2_name, goal_ts], true)
 
 func notify_puck_out_of_play_to_all() -> void:
 	for peer_id: int in connected_peer_ids():

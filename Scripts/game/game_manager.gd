@@ -2449,12 +2449,10 @@ func _wire_subsystems() -> void:
 	_hit_claim.setup(_registry, _state_buffer_manager, _hit_tracker, _get_puck_controller)
 
 	_phase_coord = PhaseCoordinator.new()
-	# Every peer captures a goal frame of its own POV at goal time —
-	# host-authoritative on the host; client-interpolated on clients.
-	# Without the client side, client .mreplay files waited for the next
-	# dead-puck broadcast (up to 200 ms back when dead-puck phases
-	# broadcast at 5 Hz).
-	var force_record: Callable = func() -> void:
+	# The last snapshot broadcast can be a period older than the goal, so the host
+	# captures one of its own at it. A client cannot build one, and its recording
+	# has the broadcasts either side.
+	var record_goal_frame: Callable = func(ts: float) -> void:
 		var goal_frame: PackedByteArray = _codec.encode_world_state()
 		if goal_frame.is_empty():
 			return
@@ -2464,7 +2462,6 @@ func _wire_subsystems() -> void:
 		var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
 				else NetworkManager.estimated_host_time()
 		_recorder.record_frame(goal_frame, ts)
-		_recorder.mark_goal(ts)
 		# Also enqueue to the .mreplay file so the puck-in-net moment lands
 		# in the recording deterministically — see ReplayFileRecorder
 		# .force_frame for what the throttled path would capture instead.
@@ -2472,7 +2469,7 @@ func _wire_subsystems() -> void:
 	_phase_coord.setup(_state_machine, _registry, teams,
 			get_puck, _get_goalie_controllers, _shot_tracker, _drop_puck_if_carried,
 			_recorder, _goal_replay_driver, _codec,
-			get_tree(), NetworkManager.is_host, force_record,
+			get_tree(), NetworkManager.is_host, record_goal_frame,
 			_is_pregame_intro_faceoff)
 	_phase_coord.goal_scored.connect(goal_scored.emit)
 	_phase_coord.goal_credited.connect(_on_goal_credited)
@@ -2669,7 +2666,8 @@ func _wire_sound_signals() -> void:
 	NetworkManager.local_puck_pickup_confirmed.connect(_on_local_pickup_sound)
 	NetworkManager.remote_carrier_changed.connect(_on_remote_carrier_sound)
 	NetworkManager.goal_received.connect(
-		func(team_id: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
+		func(team_id: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String,
+				_ts: float) -> void:
 			if CrowdReactionRules.sounds_horn(team_id):
 				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	NetworkManager.board_hit_received.connect(
@@ -3227,7 +3225,7 @@ func _on_intermission_reel_stopped() -> void:
 
 
 # Recorder-recording gate. The goal clip runs GoalReplayRules.POST_GOAL_TAIL
-# past the goal-moment frame (PhaseCoordinator._capture_goal_moment_frame) so
+# past the goal-moment frame (PhaseCoordinator._mark_goal_moment) so
 # the replay's slow motion lands on the puck in the net; the rest of
 # GOAL_CELEBRATION is live play that doesn't belong in the clip.
 func _recorder_closed(ts: float) -> bool:
@@ -4919,11 +4917,11 @@ func on_local_player_puck_stolen(forced_lift_s: float = 0.0) -> void:
 
 # ── Goal received (client-side RPC) ──────────────────────────────────────────
 func _on_goal_received(scoring_team_id: int, score0: int, score1: int,
-		scorer_name: String, assist1_name: String, assist2_name: String) -> void:
+		scorer_name: String, assist1_name: String, assist2_name: String, goal_ts: float) -> void:
 	if _phase_coord == null:
 		return
 	_phase_coord.on_goal_received(scoring_team_id, score0, score1,
-			scorer_name, assist1_name, assist2_name)
+			scorer_name, assist1_name, assist2_name, goal_ts)
 
 
 func _on_faceoff_positions_received(positions: Array, preroll: float) -> void:

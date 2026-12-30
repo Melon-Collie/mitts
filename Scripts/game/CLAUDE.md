@@ -269,6 +269,12 @@ frame either harvests a finished batch or reuses last frame's decision, so bots
 coast on retained intent rather than stalling the tick.
 
 Two structural rules replace locks. Every host-raised brain mutation — pings,
+**The goal's time comes from the host, in `notify_goal`.** The slow motion, the
+net cam and the clip's end are timed off `ReplayRecorder.goal_ts`, on the host's
+clock, which is the clock a client's recording is stamped in. Unmarked, the clip's
+last frame stands in for the goal, and on a client that is the celebration seconds
+later. Only the host adds a snapshot of the goal itself; a client cannot build one.
+
 carrier-flip re-ticks, tutorial spawn and despawn — is queued and applied *by the
 main thread* in the idle window before the next kick. And the two brain fields
 main reads every frame (the ping-elected chaser, and the possession / coverage
