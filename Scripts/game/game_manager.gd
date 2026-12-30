@@ -5061,7 +5061,9 @@ func _observe_telemetry() -> void:
 		extrapolating = extrapolating or gc.is_extrapolating
 	if puck_controller != null:
 		extrapolating = extrapolating or puck_controller.is_extrapolating
-	_telemetry.observe_actors(skater_buf, puck_buf, goalie_buf, extrapolating)
+	# A replay parks the interpolators with whatever each last said.
+	_telemetry.observe_actors(skater_buf, puck_buf, goalie_buf,
+			extrapolating and not NetworkManager.is_replay_mode())
 	# Host-stall attribution context (see NetworkTelemetry.current_phase). Phase
 	# name resolves only on a transition — GamePhase.Phase.keys() allocates, so the
 	# dirty check keeps it off the per-frame path. Actor count is a cached size.

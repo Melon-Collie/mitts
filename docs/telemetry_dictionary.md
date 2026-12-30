@@ -224,6 +224,9 @@ of the keys above at that instant, plus `buffer_depth_skater`,
 the same mechanism fired by objective tripwires, so rare bugs land with a
 timestamp even when nobody pressed F4. Each has a `trigger` naming the
 tripwire — `puck_hard_snaps` (≥2 in a window), `reconcile_storm` (≥5/s),
+`reconcile_snap` (one snap ≥2 m, with its length as `snap_m` and the inputs the
+host had yet to run as `unacked_inputs`; a second's worth is 90, and many says
+his inputs were not arriving),
 `extrapolation` (≥60% of frames), `host_stall` (tick gap ≥66 ms),
 `input_starvation` (≥5/s), `broadcast_gap` (broadcast p95 ≥500 ms) and
 `input_backlog` (mean input lead ≥500 ms) — most thresholds mirror the F3
