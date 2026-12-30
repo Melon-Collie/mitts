@@ -25,6 +25,7 @@ const WARMUP_TICKS: int = 30
 # Half the jump the session report counts (LocalController._BLADE_JUMP_THRESHOLD).
 const STICK_HELD_M: float = 0.025
 const FLICK_PERIOD_S: float = 1.0
+const BODY_OFF_M: float = 0.1
 
 
 var _host: LocalController = null
@@ -111,36 +112,42 @@ func test_a_correction_in_agreement_leaves_the_stick_alone() -> void:
 	assert_lt(worst, STICK_HELD_M, "the stick moved up to %.3f m" % worst)
 
 
-# The report's count is of what is drawn: the body eases into its correction and
-# takes the stick with it, so a stick that only came along has not jumped.
-func test_a_stick_carried_by_the_body_is_not_a_jump() -> void:
+# Client and host a step apart, each with his stick on the one cursor: the body's
+# correction is eased on screen, and the stick stays on the cursor through it, off
+# only by what the two bodies' own sticks are. The report counts what is drawn, so
+# it has a correction and no stick jump.
+func test_a_moved_body_leaves_the_stick_on_the_cursor() -> void:
 	var telemetry := NetworkTelemetry.new()
 	var was: NetworkTelemetry = NetworkTelemetry.instance
 	NetworkTelemetry.instance = telemetry
+	_host.teleport_to(Vector3(BODY_OFF_M, 0.0, 12.0), Vector2(0.0, -1.0))
 	for tick: int in 60:
-		_tick(_client, _still_input(tick), true)
+		_tick(_host, _standing_input(tick), false)
+		_tick(_client, _standing_input(tick), true)
 	var s := SkaterNetworkState.new()
-	_client.fill_network_state(s)
-	s.shot_state = _client._sm.get_state() as int
-	s.last_processed_host_timestamp = _still_input(59).host_timestamp
-	s.position += Vector3(0.3, 0.0, 0.0)
-	var drawn_body: Vector3 = _client.skater.global_position
+	_host.fill_network_state(s)
+	s.shot_state = _host._sm.get_state() as int
+	s.last_processed_host_timestamp = _standing_input(59).host_timestamp
+	var stick_was: Vector3 = _client.skater.get_blade_contact_global()
+	var sticks_apart: float = stick_was.distance_to(_host.skater.get_blade_contact_global())
+	var body_was: float = _client.skater.global_position.x
 	_client.reconcile(s)
 	NetworkTelemetry.instance = was
+	assert_almost_eq(_client.skater.global_position.x - body_was, BODY_OFF_M, 0.01,
+			"the body was corrected")
+	assert_lt(stick_was.distance_to(_client.skater.get_blade_contact_global()),
+			sticks_apart + 0.01)
 	var row: Dictionary = telemetry.session.corrections.to_dict()["skate"]
 	assert_eq(row["corrected"], 1)
 	assert_eq(row["position"], 1)
 	assert_eq(row["fresh"], 1)
-	assert_almost_eq(_client.skater.global_position.x - drawn_body.x, 0.3, 0.01,
-			"the body went where the host has him")
 	assert_eq(row["stick_jumps"], 0)
 
 
-# Standing, the cursor far enough ahead that the stick is held out at his reach
-# whichever side of the correction he is.
-func _still_input(tick: int) -> InputState:
+# Standing, the cursor well inside his reach.
+func _standing_input(tick: int) -> InputState:
 	var i := InputState.new()
 	i.host_timestamp = 1.0 + float(tick) * DT
 	i.delta = DT
-	i.mouse_world_pos = Vector3(0.0, 0.0, -40.0)
+	i.mouse_world_pos = Vector3(0.4, 0.0, 10.8)
 	return i

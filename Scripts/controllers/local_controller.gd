@@ -937,6 +937,10 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# persistently non-zero value means the replay itself leaves the body
 	# off-server, so the offset rebuilds every cycle instead of settling.
 	NetworkTelemetry.record_post_replay_residual(skater.global_position.distance_to(server_state.position))
+	# Ease the body's correction before the blade is laid, never after: the offset
+	# moves the frame the blade hangs in, so a blade laid first is dragged off the
+	# cursor with it until the next tick puts it back.
+	skater.visual_offset = pre_reconcile_visual_pos - skater.global_position
 	# Re-apply the blade in the final replayed frame, by state and then the down pose
 	# over it, as the tick does: the mouse IK alone pops it to the cursor on every
 	# reconcile (off a slapper wind-up, or a diver's laid-out stick).
@@ -960,9 +964,8 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 			elif not is_celebrating():
 				_ik.apply_blade_from_mouse(_current_input, 0.0)
 	_apply_down_pose()
-	skater.visual_offset = pre_reconcile_visual_pos - skater.global_position
-	# Measured with the body's correction eased (visual_offset carries the stick
-	# with it), so what is left is the stick's own jump on screen.
+	# Measured under the body's eased correction, so this is the stick's jump on
+	# screen.
 	var blade_reconcile_delta: float = skater.get_blade_contact_global().distance_to(pre_reconcile_blade)
 	NetworkTelemetry.record_blade_reconcile(blade_reconcile_delta)
 	var stick_jumped: bool = blade_reconcile_delta > _BLADE_JUMP_THRESHOLD
