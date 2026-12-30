@@ -47,7 +47,9 @@ export function deployment(ask: Ask, ip: string | null) {
         ? { user_type: "ip_address", user_data: { ip_address: ip } }
         : { user_type: "geo_coordinates", user_data: { latitude: 32.78, longitude: -96.8 } },
     ],
-    environment_variables: [{ key: "MITTS_MATCH_CONFIG", value: ask.config }],
+    // Edgegap refuses the request without is_hidden, though its reference calls
+    // it optional.
+    environment_variables: [{ key: "MITTS_MATCH_CONFIG", value: ask.config, is_hidden: false }],
     tags: ["match"],
   };
 }
@@ -56,6 +58,12 @@ export type Place =
   | { state: "starting" }
   | { state: "ready"; host: string; port: number }
   | { state: "failed" };
+
+// What a refusal of GET /v1/status/{id} says of the server. Edgegap busy or
+// broken says nothing, so the client asks again; any other means it has none.
+export function refusedPlace(code: number): Place {
+  return { state: code === 429 || code >= 500 ? "starting" : "failed" };
+}
 
 // From GET /v1/status/{id}.
 export function place(status: Record<string, unknown>): Place {

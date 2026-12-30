@@ -7,7 +7,7 @@
 // Secrets: EDGEGAP_API_TOKEN. Settings: HOSTED ("off" plays every match on a
 // player's machine, with no client update) and MAX_SERVERS (3).
 
-import { callerIp, deployment, place, readAsk } from "./match.ts";
+import { callerIp, deployment, place, readAsk, refusedPlace } from "./match.ts";
 
 const API = "https://api.edgegap.com";
 // The dashboard hands it out with the word "token" in front.
@@ -53,9 +53,7 @@ async function start(request: Request): Promise<Response> {
 async function where(id: string): Promise<Response> {
   if (!/^[0-9a-f]{6,32}$/.test(id)) return answer({ error: "no such server" }, 400);
   const status = await edgegap(`/v1/status/${id}`);
-  if (status.status === 404) return answer({ state: "failed" });
-  // Edgegap hiccuping is not the server failing; the client asks again.
-  if (!status.ok) return answer({ state: "starting" });
+  if (!status.ok) return answer(refusedPlace(status.status));
   return answer(place(await status.json()));
 }
 
