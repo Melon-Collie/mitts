@@ -262,9 +262,7 @@ func _take_over() -> void:
 
 	_hard_cam = SpectatorCamera.new()
 	add_child(_hard_cam)
-	# Not _puck: stop() clears it, and a freed camera still draws out its frame.
-	var puck: Puck = _puck
-	_shot = HighlightShot.new(_records, puck,
+	_shot = HighlightShot.new(_records, _puck,
 			func() -> Highlight: return _play, func() -> float: return _virtual_clock)
 	_shot.aim(_hard_cam)
 
@@ -273,7 +271,7 @@ func _take_over() -> void:
 		add_child(_net_cam)
 		var goal_z: float = _defending_goal_z
 		_net_cam.setup(func() -> Vector3:
-			return GoalReplayRules.net_cam_look_target(puck.global_position, goal_z))
+			return GoalReplayRules.net_cam_look_target(_puck.global_position, goal_z))
 		_net_cam.set_booth(_net_cam_position, 55.0, 0.15)
 
 
@@ -299,10 +297,10 @@ func stop() -> void:
 		_saved_prev_camera.make_current()
 	_saved_prev_camera = null
 	if _hard_cam != null:
-		_hard_cam.queue_free()
+		_hard_cam.retire()
 		_hard_cam = null
 	if _net_cam != null:
-		_net_cam.queue_free()
+		_net_cam.retire()
 		_net_cam = null
 	_has_cut_to_net_cam = false
 

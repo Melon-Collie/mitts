@@ -4,7 +4,7 @@ extends Button
 # One of the Play popup's big choices: a title over a line about it, on whatever
 # ground it is given. Framed while the pointer is on it.
 
-const _HEIGHT: float = 216.0
+const _HEIGHT: float = 172.0
 const _FRAME_PX: int = 3
 const _LEFT_PX: float = 24.0
 # Clears the art at the right end of the ground.

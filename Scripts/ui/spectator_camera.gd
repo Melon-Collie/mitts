@@ -147,6 +147,14 @@ func deactivate() -> void:
 	_prev_camera = null
 
 
+# Frees the camera, and stops it reading its target now rather than at the end of
+# the frame: when a match is left mid-replay its own camera and puck go first, and
+# this one is current again until then.
+func retire() -> void:
+	set_process(false)
+	queue_free()
+
+
 func _process(delta: float) -> void:
 	if not current or not _target_getter.is_valid():
 		return

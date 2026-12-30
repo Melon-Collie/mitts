@@ -107,6 +107,8 @@ signal color_votes_synced(votes: Dictionary)
 signal team_colors_changed(home_slot: int, away_slot: int)
 signal lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool)
 signal return_to_lobby_received(roster: Array)
+# The party is on its way to free play together (PartySession.bring_back).
+signal party_free_play_received
 signal player_ready_changed(peer_id: int, is_ready: bool)
 # Lobby per-slot bot toggle. Slot keys follow LobbyManager._slot_key (team*3+slot).
 # Host authoritative; clients mirror. Phase 1 only emits on host-driven changes.
@@ -222,12 +224,14 @@ signal local_title_changed(title_id: String)
 # Fires after a local pose pick lands in the peer map (apply_local_poses).
 signal local_poses_changed(pose_code: int)
 
-# Local player picked a different attribute spread (Speed/Agility/Size/Skill).
-# Fires after the new picks land in PlayerPrefs and _peer_attributes[1] is
-# updated. GameManager listens and re-applies the multipliers to the local
-# skater's controller. Only emitted in offline play — online matches lock
-# attributes at join time.
+# Local player picked a different build. Fires after it lands in PlayerPrefs and
+# the peer map; GameManager re-applies the multipliers to the local skater's
+# controller, except in an online match, where the build is locked.
 signal local_attributes_changed(attributes: PlayerAttributes)
+
+# Another player in the party changed theirs, or the host refused a change of
+# ours: held_look(peer_id) is what he is now.
+signal player_look_changed(peer_id: int)
 
 # Local player picked a different favorite team palette. Fired by
 # apply_preferred_color (which writes PlayerPrefs.preferred_color_slot).
@@ -260,6 +264,14 @@ var tutorial_id: String = ""
 # Boot and by return-to-free-play; cleared by reset() and whenever any other
 # activity (host, client, lobby-with-bots, tutorial) is started.
 var is_free_play_mode: bool = false
+# A StandardGame, started out of free play: it has no lobby to go back to.
+var is_standard_game: bool = false
+# Host: what the match was started from when no lobby set it up, else null. The
+# match reads its difficulties here and not from this machine's preferences.
+var match_config: MatchConfig = null
+# The simulating machine seats nobody: no skater, no spectator seat, no vote.
+# Peer 1 is then the server and never a player (docs/dedicated-server-plan.md).
+var is_dedicated_server: bool = false
 var pending_home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var pending_away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var pending_color_votes: Dictionary = {}  # peer_id → color_slot (int; host authoritative; all peers mirror)
@@ -550,6 +562,7 @@ func _ready() -> void:
 func _on_cloud_prefs_adopted() -> void:
 	apply_local_identity(PlayerPrefs.player_name, PlayerPrefs.jersey_number,
 			PlayerPrefs.is_left_handed)
+	share_local_look()
 
 
 # ── Connection ────────────────────────────────────────────────────────────────
@@ -578,6 +591,15 @@ func start_offline() -> void:
 			"team_size": GameRules.DEFAULT_TEAM_SIZE}
 
 
+# A host that plays nobody. It carries no transport of its own: the session is
+# offline until one is attached.
+func start_server() -> void:
+	is_host = true
+	game_initiated = true
+	is_offline_mode = true
+	is_dedicated_server = true
+
+
 # Entry point that wraps start_offline with the free-play-specific seeding:
 # home color = the player's saved favorite (or DEFAULT_HOME_SLOT if none picked
 # yet), away color = a random non-home slot from the registry, and the
@@ -590,10 +612,16 @@ func start_free_play() -> void:
 	pending_away_color_slot = _pick_random_away_slot(pending_home_color_slot)
 	pending_lobby_slots[1] = {"team_id": 0, "team_slot": 0}
 	start_offline()
-	# Free play is a casual warmup/practice mode — no infraction whistles getting
-	# in the way. OFF disables offside + crease protection (icing is already off
-	# in the default ARCADE set). Overrides the rule_set start_offline seeded.
-	pending_game_config["rule_set"] = GameRules.RuleSet.OFF
+	_arm_free_play()
+
+
+# Free play is a casual warmup/practice mode, so nothing whistles (OFF disables
+# offside and crease protection) and nothing runs out. Both sides take a full
+# 5v5, which is the room a party has on the ice.
+func _arm_free_play() -> void:
+	pending_game_config = {"num_periods": 1, "period_duration": 0.0, "ot_enabled": false,
+			"ot_duration": 0.0, "rule_set": GameRules.RuleSet.OFF,
+			"team_size": PlayerRules.MAX_PER_TEAM}
 	is_free_play_mode = true
 
 
@@ -603,10 +631,14 @@ func start_free_play() -> void:
 func apply_preferred_color(color_slot: int) -> void:
 	PlayerPrefs.preferred_color_slot = color_slot
 	PlayerPrefs.save()
+	# A friend's ice wears its leader's clubs.
+	if not is_host:
+		return
 	pending_home_color_slot = color_slot
 	if pending_away_color_slot == color_slot:
 		pending_away_color_slot = _pick_random_away_slot(color_slot)
 	local_preferred_color_changed.emit(pending_home_color_slot, pending_away_color_slot)
+	send_team_colors(pending_home_color_slot, pending_away_color_slot)
 
 
 func _resolve_preferred_home_slot() -> int:
@@ -640,9 +672,9 @@ func apply_local_identity(p_name: String, p_number: int, p_is_left: bool) -> voi
 	local_player_name = p_name
 	local_jersey_number = p_number
 	local_is_left_handed = p_is_left
-	_peer_names[1] = p_name
-	_peer_numbers[1] = p_number
-	_peer_handedness[1] = p_is_left
+	_peer_names[local_peer_id()] = p_name
+	_peer_numbers[local_peer_id()] = p_number
+	_peer_handedness[local_peer_id()] = p_is_left
 	local_identity_changed.emit(p_name, p_number, p_is_left)
 
 
@@ -903,19 +935,8 @@ func _on_connected_to_server() -> void:
 	_session_start_us = SimClock.ticks_usec()
 	_clock_sync = _ClockSyncScript.new()
 	_clock_sync.init_session(_session_start_us)
-	var local_attrs: PlayerAttributes = PlayerPrefs.get_player_attributes()
-	# Stamp the local peer's OWN entry, not [1] (which is the host from a
-	# client's view): on_slot_assigned spawns the local skater via
-	# get_peer_attributes(local_peer_id()), so keying at 1 silently falls back to
-	# all-medium. Valid here — the unique id is assigned before
-	# connected_to_server.
-	_peer_attributes[local_peer_id()] = local_attrs
-	_peer_tape_codes[local_peer_id()] = PlayerPrefs.worn_tape_code()
-	_peer_skin_tones[local_peer_id()] = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
-	_peer_gear_styles[local_peer_id()] = PlayerPrefs.worn_gear_style_code()
-	_peer_titles[local_peer_id()] = Titles.coerce(PlayerPrefs.equipped_title)
-	_peer_poses[local_peer_id()] = PlayerPrefs.worn_pose_code()
-	_peer_positions[local_peer_id()] = PlayerPrefs.preferred_position
+	_hold_saved_look()
+	var local_attrs: PlayerAttributes = get_peer_attributes(local_peer_id())
 	request_join.rpc_id(1, local_is_left_handed, local_player_name, local_jersey_number,
 			local_attrs.height, local_attrs.weight, local_attrs.profile,
 			local_attrs.curve, local_attrs.flex, local_attrs.length,
@@ -926,6 +947,27 @@ func _on_connected_to_server() -> void:
 			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats,
 			PlayerPrefs.worn_pose_code())
 	client_connected.emit()
+
+# Client: the saved player into the local peer's OWN entry, not [1], which is the
+# host from here: on_slot_assigned spawns the local skater from this one. The
+# unique id is assigned before connected_to_server.
+func _hold_saved_look() -> void:
+	local_player_name = PlayerPrefs.player_name
+	local_jersey_number = PlayerPrefs.jersey_number
+	local_is_left_handed = PlayerPrefs.is_left_handed
+	var look := PlayerLook.new()
+	look.player_name = local_player_name
+	look.jersey_number = local_jersey_number
+	look.is_left_handed = local_is_left_handed
+	look.attributes = PlayerPrefs.get_player_attributes()
+	look.skin_tone = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
+	look.tape_code = PlayerPrefs.worn_tape_code()
+	look.gear_style_code = PlayerPrefs.worn_gear_style_code()
+	look.title_id = Titles.coerce(PlayerPrefs.equipped_title)
+	look.pose_code = PlayerPrefs.worn_pose_code()
+	hold_look(local_peer_id(), look)
+	_hold_position(local_peer_id(), PlayerPrefs.preferred_position)
+
 
 func _on_connection_failed() -> void:
 	push_error("Connection failed")
@@ -944,7 +986,10 @@ func _on_server_disconnected() -> void:
 		# Genuine, unexpected loss — offer a reconnect into the same lobby instead
 		# of a toast. The host's reservation window may still be holding our slot.
 		# Captured before reset()/_close() leaves the lobby and clears the id.
-		if not is_host and SteamManager.current_lobby_id != 0:
+		if is_free_play_mode:
+			# A party holds no seat to come back to.
+			pending_error = tr(&"PARTY_ENDED")
+		elif not is_host and SteamManager.current_lobby_id != 0:
 			pending_reconnect_lobby_id = SteamManager.current_lobby_id
 		else:
 			pending_error = tr(&"ERROR_CONNECTION_LOST")
@@ -1019,6 +1064,9 @@ func reset() -> void:
 	pending_session_end_reason = ""
 	is_offline_mode = false
 	is_free_play_mode = false
+	is_dedicated_server = false
+	is_standard_game = false
+	match_config = null
 	is_tutorial_mode = false
 	drill_id = ""
 	tutorial_id = ""
@@ -1375,8 +1423,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	_pending_handshake.erase(sender_id)
 	_peer_handedness[sender_id] = is_left_handed
 	_peer_steam_ids[sender_id] = steam_id
-	var sanitized_name: String = player_name.strip_edges().left(NameFilter.MAX_LENGTH)
-	_peer_names[sender_id] = sanitized_name if NameFilter.is_alphanumeric(sanitized_name) and NameFilter.is_clean(sanitized_name) else "Player"
+	_peer_names[sender_id] = _legal_name(player_name)
 	_peer_numbers[sender_id] = clampi(jersey_number, 0, 99)
 	# v4 builds have no power economy to validate — every axis is lateral, so
 	# validation is pure coercion: the constructor clamps height/gear into range
@@ -1397,8 +1444,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	# anti-cheat"); an id this build does not know wears none.
 	_peer_titles[sender_id] = Titles.coerce(title_id)
 	_peer_poses[sender_id] = FigurePoses.coerce(pose_code)
-	_peer_positions[sender_id] = clampi(preferred_position, 0,
-			PlayerRules.POSITION_NAMES.size() - 1)
+	_hold_position(sender_id, preferred_position)
 	_note_stat_sharing(sender_id, shares_stats)
 	# Seed the host-measured RTT immediately instead of waiting up to a full
 	# _PING_INTERVAL (2 s): until the first sample lands, claim-stamp
@@ -1528,11 +1574,9 @@ func set_peer_title(peer_id: int, title_id: String) -> void:
 	_peer_titles[peer_id] = Titles.coerce(title_id)
 
 
-# Live title pick, the same local-only contract as the gear style: remote peers
-# keep the title from this session's join handshake.
+# Live title pick; share_local_look tells a party.
 func apply_local_title(title_id: String) -> void:
 	var coerced: String = Titles.coerce(title_id)
-	_peer_titles[1] = coerced
 	_peer_titles[local_peer_id()] = coerced
 	local_title_changed.emit(coerced)
 
@@ -1545,10 +1589,9 @@ func set_peer_poses(peer_id: int, pose_code: int) -> void:
 	_peer_poses[peer_id] = FigurePoses.coerce(pose_code)
 
 
-# Live pose pick, local-only as the title is.
+# Live pose pick, as the title.
 func apply_local_poses(pose_code: int) -> void:
 	var coerced: int = FigurePoses.coerce(pose_code)
-	_peer_poses[1] = coerced
 	_peer_poses[local_peer_id()] = coerced
 	local_poses_changed.emit(coerced)
 
@@ -1563,7 +1606,6 @@ func get_peer_position(peer_id: int) -> int:
 # (lobby join / re-seat), never live.
 func apply_local_position(position: int) -> void:
 	var coerced: int = clampi(position, 0, PlayerRules.POSITION_NAMES.size() - 1)
-	_peer_positions[1] = coerced
 	_peer_positions[local_peer_id()] = coerced
 
 # Client-side stash of a roster-synced peer's tape code (the host's own path
@@ -1573,29 +1615,23 @@ func set_peer_tape_code(peer_id: int, tape_code: int) -> void:
 
 # Single entry point for in-session tape edits, mirroring apply_local_identity:
 # writes the local peer's map entry and lets GameManager repaint the live
-# skater. Cosmetic-only, so there is no runtime peer-broadcast — other peers
-# pick the new job up at the next session's join handshake.
+# skater. share_local_look tells a party.
 func apply_local_tape(tape_code: int) -> void:
 	var coerced: int = StickTapeConfig.from_code(tape_code).to_code()
-	_peer_tape_codes[1] = coerced
 	_peer_tape_codes[local_peer_id()] = coerced
 	local_tape_changed.emit(coerced)
 
 
-# Live skin-tone edit, mirroring apply_local_tape: cosmetic and local-only —
-# remote peers keep rendering the tone from this session's join handshake.
+# Live skin-tone edit, mirroring apply_local_tape.
 func apply_local_skin(skin_tone: int) -> void:
 	var coerced: int = SkinToneRegistry.clamp_index(skin_tone)
-	_peer_skin_tones[1] = coerced
 	_peer_skin_tones[local_peer_id()] = coerced
 	local_skin_changed.emit(coerced)
 
 
-# Live gear-style edit (skate/glove color), same cosmetic-and-local-only
-# contract as the tape and skin paths above.
+# Live gear-style edit (skate/glove color), as the tape and skin above.
 func apply_local_gear_style(gear_style_code: int) -> void:
 	var coerced: int = GearStyleConfig.from_code(gear_style_code).to_code()
-	_peer_gear_styles[1] = coerced
 	_peer_gear_styles[local_peer_id()] = coerced
 	local_gear_style_changed.emit(coerced)
 
@@ -1606,12 +1642,10 @@ func set_peer_attributes(peer_id: int, attrs: PlayerAttributes) -> void:
 	if attrs != null:
 		_peer_attributes[peer_id] = attrs
 
-# True only during an active online match. Attributes lock at join time there,
-# so all peers simulate the same numbers without a runtime attribute-change
-# RPC; GameManager's local_attributes_changed handler checks this before
-# re-applying a build.
+# Where builds are locked: every peer simulates the numbers the match began with.
+# A party's free play is not a match.
 func is_in_online_match() -> bool:
-	return game_initiated and not is_offline_mode
+	return game_initiated and not is_offline_mode and not is_free_play_mode
 
 # Single entry point for in-session attribute edits, mirroring
 # apply_local_identity. The player screen opens from the free-play side menu
@@ -1619,8 +1653,110 @@ func is_in_online_match() -> bool:
 func apply_local_attributes(attrs: PlayerAttributes) -> void:
 	if attrs == null:
 		return
-	_peer_attributes[1] = attrs
+	_peer_attributes[local_peer_id()] = attrs
 	local_attributes_changed.emit(attrs)
+
+
+# ── A player changed in a party ───────────────────────────────────────────────
+# Free play is no game, so anyone in a party may change his player. The machine
+# he changed on applies it at once; this tells the host, who tells the others.
+
+func held_look(peer_id: int) -> PlayerLook:
+	var look := PlayerLook.new()
+	look.player_name = get_peer_name(peer_id)
+	look.jersey_number = get_peer_number(peer_id)
+	look.is_left_handed = get_peer_handedness(peer_id)
+	look.attributes = get_peer_attributes(peer_id)
+	look.skin_tone = get_peer_skin_tone(peer_id)
+	look.tape_code = get_peer_tape_code(peer_id)
+	look.gear_style_code = get_peer_gear_style(peer_id)
+	look.title_id = get_peer_title(peer_id)
+	look.pose_code = get_peer_poses(peer_id)
+	return look
+
+
+func hold_look(peer_id: int, look: PlayerLook) -> void:
+	_peer_names[peer_id] = look.player_name
+	_peer_numbers[peer_id] = look.jersey_number
+	_peer_handedness[peer_id] = look.is_left_handed
+	_peer_attributes[peer_id] = look.attributes
+	_peer_skin_tones[peer_id] = look.skin_tone
+	_peer_tape_codes[peer_id] = look.tape_code
+	_peer_gear_styles[peer_id] = look.gear_style_code
+	_peer_titles[peer_id] = look.title_id
+	_peer_poses[peer_id] = look.pose_code
+
+
+# After the apply_local_* calls of one edit. Alone, there is nobody to tell.
+func share_local_look() -> void:
+	if not is_free_play_mode or connected_peer_ids().is_empty():
+		return
+	var look: PlayerLook = held_look(local_peer_id())
+	if is_host:
+		_tell_look(local_peer_id(), connected_peer_ids())
+	else:
+		request_player_look.rpc_id(1, look.player_name, look.title_id, look.picks(),
+				get_peer_position(local_peer_id()))
+
+
+@rpc("any_peer", "reliable")
+func request_player_look(player_name: String, title_id: String, picks: PackedInt32Array,
+		preferred_position: int) -> void:
+	if is_host:
+		_take_look(multiplayer.get_remote_sender_id(), player_name, title_id, picks,
+				preferred_position)
+
+
+# Host. A change that arrives once a game has started is refused, by sending back
+# the player this machine is simulating.
+func _take_look(peer_id: int, player_name: String, title_id: String, picks: PackedInt32Array,
+		preferred_position: int) -> void:
+	if not _peer_names.has(peer_id) or not _request_ok(peer_id):
+		return
+	var look: PlayerLook = PlayerLook.from_picks(_legal_name(player_name), title_id, picks)
+	if look == null:
+		return
+	if not is_free_play_mode:
+		_tell_look(peer_id, PackedInt32Array([peer_id]))
+		return
+	hold_look(peer_id, look)
+	_hold_position(peer_id, preferred_position)
+	var others: PackedInt32Array = connected_peer_ids().duplicate()
+	others.erase(peer_id)
+	_tell_look(peer_id, others)
+	player_look_changed.emit(peer_id)
+
+
+func _tell_look(peer_id: int, to: PackedInt32Array) -> void:
+	var look: PlayerLook = held_look(peer_id)
+	for remote_id: int in to:
+		if remote_id in connected_peer_ids():
+			notify_player_look.rpc_id(remote_id, peer_id, look.player_name, look.title_id,
+					look.picks())
+
+
+@rpc("authority", "reliable")
+func notify_player_look(peer_id: int, player_name: String, title_id: String,
+		picks: PackedInt32Array) -> void:
+	var look: PlayerLook = PlayerLook.from_picks(player_name, title_id, picks)
+	if look == null:
+		return
+	hold_look(peer_id, look)
+	if peer_id == local_peer_id():
+		local_player_name = look.player_name
+		local_jersey_number = look.jersey_number
+		local_is_left_handed = look.is_left_handed
+	player_look_changed.emit(peer_id)
+
+
+func _legal_name(player_name: String) -> String:
+	var trimmed: String = player_name.strip_edges().left(NameFilter.MAX_LENGTH)
+	return trimmed if NameFilter.is_alphanumeric(trimmed) and NameFilter.is_clean(trimmed) \
+			else "Player"
+
+
+func _hold_position(peer_id: int, position: int) -> void:
+	_peer_positions[peer_id] = clampi(position, 0, PlayerRules.POSITION_NAMES.size() - 1)
 
 
 # u16 downstream loss, u8 count, u8 has-ack, u16 newest rebuilt snapshot; then
@@ -2919,7 +3055,9 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = []) -> void:
+		p_goalies: Array = [], p_free_play: bool = false, p_standard: bool = false) -> void:
+	is_free_play_mode = p_free_play
+	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
@@ -2953,7 +3091,7 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
 		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-		_goalies_of(hslot, aslot))
+		_goalies_of(hslot, aslot), is_free_play_mode, is_standard_game)
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -2964,7 +3102,8 @@ func notify_game_start(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = []) -> void:
+		p_goalies: Array = [], p_standard: bool = false) -> void:
+	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
 	pending_rule_set = p_rule_set
@@ -3002,7 +3141,8 @@ func _grant_load_grace(peer_id: int) -> void:
 				local_time() + _PEER_LOAD_GRACE_S)
 
 
-func send_game_start(config: Dictionary) -> void:
+func send_game_start(config: Dictionary, standard: bool = false) -> void:
+	is_standard_game = standard
 	var hslot: int = int(config.get("home_color_slot", TeamColorRegistry.DEFAULT_HOME_SLOT))
 	var aslot: int = int(config.get("away_color_slot", TeamColorRegistry.DEFAULT_AWAY_SLOT))
 	var rs: int = config.get("rule_set", GameRules.DEFAULT_RULE_SET)
@@ -3019,7 +3159,7 @@ func send_game_start(config: Dictionary) -> void:
 		notify_game_start.rpc_id(peer_id,
 			config.num_periods, config.period_duration,
 			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-			_goalies_of(hslot, aslot))
+			_goalies_of(hslot, aslot), standard)
 	game_started.emit(config)
 
 # The goalie of `team_id`, playing as the club in `color_slot`: { name, number }.
@@ -3253,6 +3393,7 @@ func send_tournament_to_all(data: Dictionary) -> void:
 
 @rpc("authority", "reliable")
 func notify_return_to_lobby(roster: Array) -> void:
+	is_free_play_mode = false
 	pending_lobby_roster = roster
 	return_to_lobby_received.emit(roster)
 
@@ -3260,8 +3401,42 @@ func send_return_to_lobby_to_all(roster: Array) -> void:
 	for peer_id: int in connected_peer_ids():
 		_grant_load_grace(peer_id)
 		notify_return_to_lobby.rpc_id(peer_id, roster)
+	is_free_play_mode = false
 	pending_lobby_roster = roster
 	return_to_lobby_received.emit(roster)
+
+@rpc("authority", "reliable")
+func notify_party_free_play(home_color_slot: int, away_color_slot: int, goalies: Array) -> void:
+	pending_goalies = goalies
+	# Slot and roster RPCs that land before the new scene's _ready are stashed.
+	scene_swap_pending = true
+	_enter_party_free_play(home_color_slot, away_color_slot)
+	# A change the last game's start refused is allowed again.
+	_hold_saved_look()
+	share_local_look()
+
+# Host: `slots` is where each peer skates, as pending_lobby_slots holds it.
+func send_party_free_play(slots: Dictionary) -> void:
+	var home: int = _resolve_preferred_home_slot()
+	var away: int = _pick_random_away_slot(home)
+	for peer_id: int in connected_peer_ids():
+		_grant_load_grace(peer_id)
+		notify_party_free_play.rpc_id(peer_id, home, away, _goalies_of(home, away))
+	pending_lobby_slots = slots
+	_enter_party_free_play(home, away)
+
+# What the lobby or match being left had set up goes with it.
+func _enter_party_free_play(home_color_slot: int, away_color_slot: int) -> void:
+	pending_home_color_slot = home_color_slot
+	pending_away_color_slot = away_color_slot
+	pending_color_votes = {}
+	pending_bot_slots.clear()
+	pending_bot_identities.clear()
+	pending_team_options = []
+	is_standard_game = false
+	match_config = null
+	_arm_free_play()
+	party_free_play_received.emit()
 
 func get_jitter_p95() -> float:
 	if _jitter_samples.is_empty():

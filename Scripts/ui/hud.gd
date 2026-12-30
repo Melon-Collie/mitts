@@ -152,7 +152,11 @@ func _ready() -> void:
 		_prompts.build_menu_hint(_scale_root)
 		_side_menu.opened.connect(_prompts.hide_menu_hint)
 		_side_menu.closed.connect(_prompts.show_menu_hint)
-		_side_menu.open()
+		# A guest in a party has come to skate, not to pick something to play.
+		if NetworkManager.is_host:
+			_side_menu.open()
+		else:
+			_prompts.show_menu_hint()
 	_confirm_dialog = ConfirmDialog.new()
 	_confirm_dialog.confirmed.connect(_on_confirm_dialog_confirmed)
 	_confirm_dialog.cancelled.connect(_on_confirm_dialog_cancelled)
@@ -1040,13 +1044,12 @@ func _on_vote_resolved(choice: int) -> void:
 		RematchVoteRules.Choice.LOBBY:
 			GameManager.return_to_lobby()
 
-# Drop to solo free play. For an online host this tears down the server, so the
-# confirm spells out that it ends the match for everyone.
+# To free play, with everyone along for an online host, so the confirm spells out
+# that it ends the match for them.
 func _on_game_over_free_play() -> void:
 	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
 	_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
-		await NetworkManager.announce_match_end()
-		GameManager.return_to_free_play(),
+		GameManager.leave_for_free_play(),
 		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")
 
 # Opens the post-game analytics views (shot map / tale of the tape)

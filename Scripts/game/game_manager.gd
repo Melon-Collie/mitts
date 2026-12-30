@@ -252,6 +252,9 @@ var _pending_existing_players: Array = []
 # this the skaters were silently dropped and never appeared on this client —
 # there is no later re-sync.
 var _pending_remote_spawns: Array[Array] = []
+# Changes to a player that landed in the same window, by peer id. The queued
+# spawns carry him as he was before them.
+var _pending_looks: Dictionary[int, PlayerLook] = {}
 # Wall-clock timestamp of the previous host physics tick. Used to record the
 # inter-tick gap into NetworkTelemetry so F3 can surface host stalls.
 var _last_phys_tick_us: int = 0
@@ -463,6 +466,8 @@ var _net_session_reporter: NetworkSessionReporter = null
 # rematch reset (each game posts its own row).
 var _net_session_reported: bool = false
 var _trophies: TrophyService = null
+# The party this session is, or was before its lobby (built in _ready).
+var party: PartySession = null
 # The tournament or season this session is playing, if any, and their saves. The
 # lobby and the menus read it; its games are otherwise ordinary matches.
 var tournament: TournamentCoordinator = TournamentCoordinator.new(
@@ -624,6 +629,7 @@ func _ready() -> void:
 	_trophies = TrophyService.new(_stat_recorder.totals)
 	_trophies.puck_earned.connect(game_puck_earned.emit)
 	NetworkManager.session_reset.connect(tournament.end_session)
+	party = PartySession.new(_build_lobby_roster_array, _leave_scene_for_party)
 	_match_pause = MatchPause.new(get_tree())
 	_match_pause.changed.connect(_on_match_pause_changed)
 	_match_pause.resuming.connect(_on_match_resuming)
@@ -705,7 +711,9 @@ func _wire_network_signals() -> void:
 	NetworkManager.local_gear_style_changed.connect(_on_local_gear_style_changed)
 	NetworkManager.local_title_changed.connect(_on_local_title_changed)
 	NetworkManager.local_poses_changed.connect(_on_local_poses_changed)
-	NetworkManager.local_preferred_color_changed.connect(_on_local_preferred_color_changed)
+	NetworkManager.player_look_changed.connect(_on_player_look_changed)
+	NetworkManager.local_preferred_color_changed.connect(_wear_club_colors)
+	NetworkManager.team_colors_changed.connect(_on_team_colors_changed)
 	NetworkManager.pickup_claim_received.connect(_on_pickup_claim_received)
 	NetworkManager.pickup_claim_rejected_received.connect(_on_pickup_claim_rejected)
 	NetworkManager.poke_claim_received.connect(_on_poke_claim_received)
@@ -1653,6 +1661,10 @@ func on_host_started() -> void:
 	if tournament.is_active():
 		bot_diff = tournament.active.bot_difficulty
 		goalie_diff = tournament.active.goalie_difficulty
+	if NetworkManager.match_config != null:
+		bot_diff = NetworkManager.match_config.bot_difficulty
+		goalie_diff = NetworkManager.match_config.goalie_difficulty
+	SkaterCameraCull.nobody_watching = NetworkManager.is_dedicated_server
 	bot_skill_profile = BotSkillProfile.for_difficulty(bot_diff)
 	goalie_skill_profile = GoalieSkillProfile.for_difficulty(goalie_diff)
 	# Sync the bots' shot model to the tier — otherwise they score their shots
@@ -1666,7 +1678,9 @@ func on_host_started() -> void:
 	HostCostProbe.reset()
 	_carrier_belief.reset()
 	_spawn_world()
-	if not NetworkManager.pending_lobby_slots.is_empty():
+	if NetworkManager.is_dedicated_server:
+		_push_lobby_assignments_to_clients()
+	elif not NetworkManager.pending_lobby_slots.is_empty():
 		var my_slot: Dictionary = NetworkManager.pending_lobby_slots.get(1, {})
 		var team_id: int = my_slot.get("team_id", 0)
 		var team_slot: int = my_slot.get("team_slot", 0)
@@ -1745,12 +1759,16 @@ func _flush_pending_player_syncs() -> void:
 		_pending_remote_spawns = []
 		for args: Array in spawns:
 			callv("spawn_remote_skater", args)
+	var looks: Dictionary[int, PlayerLook] = _pending_looks
+	_pending_looks = {}
+	for peer_id: int in looks:
+		NetworkManager.hold_look(peer_id, looks[peer_id])
+		_wear_look(peer_id, looks[peer_id])
 
 
-func on_player_connected(peer_id: int) -> void:
-	if not NetworkManager.is_host or _state_machine == null:
-		return
-	var config: Dictionary = {
+# The match under way, as a joiner is told it: what its start told everyone else.
+func _join_config() -> Dictionary:
+	return {
 		"num_periods": _state_machine.num_periods,
 		"period_duration": _state_machine.period_duration,
 		"ot_enabled": _state_machine.ot_enabled,
@@ -1760,7 +1778,14 @@ func on_player_connected(peer_id: int) -> void:
 		"rule_set": _state_machine.rule_set,
 		"team_size": _state_machine.team_size,
 		"fighting": _state_machine.fighting_enabled,
+		"game_id": _game_id,
 	}
+
+
+func on_player_connected(peer_id: int) -> void:
+	if not NetworkManager.is_host or _state_machine == null:
+		return
+	var config: Dictionary = _join_config()
 	# Reconnect branch: a peer whose Steam ID matches a live reservation reclaims
 	# its held team/slot/stats instead of going through fresh auto-balance.
 	var steam_id: int = NetworkManager.get_peer_steam_id(peer_id)
@@ -3261,6 +3286,17 @@ func get_game_id() -> String:
 	return _game_id
 
 
+# The match as it stands, for a server to report when it ends.
+func match_result() -> Dictionary:
+	var result: Dictionary = {"game_id": _game_id, "version": BuildInfo.VERSION}
+	if _state_machine != null:
+		result["score"] = _state_machine.scores
+		result["periods_played"] = _state_machine.current_period
+		result["overtime"] = _state_machine.is_overtime()
+		result["team_size"] = _state_machine.team_size
+	return result
+
+
 # Host-only accurate. Clients hold only the peers they saw demoted, so callers
 # iterating peer IDs should be host-gated.
 func is_spectator_peer(peer_id: int) -> bool:
@@ -3474,7 +3510,8 @@ func _on_remote_skip_replay_vote(current: int, total: int) -> void:
 
 
 func _total_skip_voters() -> int:
-	return 1 + NetworkManager.connected_peer_ids().size()
+	var local_voters: int = 0 if NetworkManager.is_dedicated_server else 1
+	return local_voters + NetworkManager.connected_peer_ids().size()
 
 
 # ── Replay file recording ────────────────────────────────────────────────────
@@ -3482,6 +3519,9 @@ func _total_skip_voters() -> int:
 # file's CONTENT — the header, the footer and the event payloads, all built from
 # the roster, the state machine and the shot log this file owns.
 func _open_replay_file_writer() -> void:
+	# A server's disk goes when its match does.
+	if NetworkManager.is_dedicated_server:
+		return
 	_replay_file.open(_game_id, _build_replay_header(), tournament.kept_game_ids())
 
 
@@ -5678,6 +5718,7 @@ func on_scene_exit() -> void:
 	# the next on_slot_assigned and spawn the wrong roster.
 	_pending_existing_players = []
 	_pending_remote_spawns = []
+	_pending_looks = {}
 	_reserved_slots.clear()
 	_last_ghost_state.clear()
 	_tag_up_peers.clear()
@@ -5876,6 +5917,9 @@ func _apply_reset() -> void:
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
 		return
+	if NetworkManager.is_standard_game:
+		leave_for_free_play()
+		return
 	_match_pause.resume()
 	_drop_puck_if_carried()
 	# Rebuild pending_bot_slots from registry's bot records so the lobby
@@ -5913,16 +5957,58 @@ func return_to_lobby() -> void:
 	NetworkManager.send_return_to_lobby_to_all(_build_lobby_roster_array())
 
 
+# A party going back to free play ends the tournament its lobby was playing.
+func _leave_scene_for_party() -> void:
+	_match_pause.resume()
+	if NetworkManager.is_host:
+		tournament.end_session()
+	on_scene_exit()
+	NetworkSimManager.clear_pending()
+
+
 func _on_return_to_lobby(_roster: Array) -> void:
 	on_scene_exit()
 	NetworkSimManager.clear_pending()
 	get_tree().change_scene_to_file(Constants.SCENE_LOBBY)
 
 
+# Another peer's player changed, or this one's change was refused.
+func _on_player_look_changed(peer_id: int) -> void:
+	var look: PlayerLook = NetworkManager.held_look(peer_id)
+	if _state_machine == null and not NetworkManager.is_host:
+		_pending_looks[peer_id] = look
+	else:
+		_wear_look(peer_id, look)
+
+
+# The live half of PlayerRegistry.spawn's dressing, in its order: the hand before
+# the build, whose reach is cut to it, and tape and gear before the lettering.
+func _wear_look(peer_id: int, look: PlayerLook) -> void:
+	var record: PlayerRecord = _registry.get_record(peer_id) if _registry != null else null
+	if record == null:
+		return
+	record.player_name = look.player_name
+	record.jersey_number = look.jersey_number
+	record.is_left_handed = look.is_left_handed
+	record.attributes = look.attributes
+	record.tape_code = look.tape_code
+	record.gear_style_code = look.gear_style_code
+	record.skin_tone = look.skin_tone
+	record.title_id = look.title_id
+	record.pose_code = look.pose_code
+	var skater: Skater = record.skater
+	skater.is_left_handed = look.is_left_handed
+	record.controller.apply_attributes(look.attributes)
+	_registry.refresh_caps(peer_id)
+	skater.set_player_name(look.player_name)
+	skater.set_tape_config(StickTapeConfig.from_code(look.tape_code))
+	skater.set_gear_style(GearStyleConfig.from_code(look.gear_style_code))
+	skater.set_skin_tone(look.skin_tone)
+	skater.set_jersey_info(look.player_name, look.jersey_number)
+
+
 # Live-update the local skater + record when the player edits their identity
-# via the SideMenu's player card. Only safe in offline contexts (free play);
-# online identity changes would also need an RPC for peers to mirror, which
-# is out of scope for the current free-play work.
+# via the SideMenu's player card.
 func _on_local_identity_changed(p_name: String, p_number: int, p_is_left: bool) -> void:
 	if _registry == null:
 		return
@@ -5938,8 +6024,7 @@ func _on_local_identity_changed(p_name: String, p_number: int, p_is_left: bool) 
 		record.skater.is_left_handed = p_is_left
 
 
-# Repaints the local skater's tape job live. Cosmetic and local-only — remote
-# peers keep rendering the tape code from this session's join handshake.
+# Repaints the local skater's tape job live.
 func _on_local_tape_changed(tape_code: int) -> void:
 	if _registry == null:
 		return
@@ -5951,8 +6036,7 @@ func _on_local_tape_changed(tape_code: int) -> void:
 		record.skater.set_tape_config(StickTapeConfig.from_code(tape_code))
 
 
-# Repaints the local skater's skin live. Same cosmetic-and-local-only contract
-# as the tape handler above.
+# Repaints the local skater's skin live.
 func _on_local_skin_changed(skin_tone: int) -> void:
 	if _registry == null:
 		return
@@ -5976,8 +6060,7 @@ func _on_local_poses_changed(pose_code: int) -> void:
 		record.pose_code = pose_code
 
 
-# Repaints the local skater's gear (skate/glove color) live. Same
-# cosmetic-and-local-only contract as the tape and skin handlers above.
+# Repaints the local skater's gear (skate/glove color) live.
 func _on_local_gear_style_changed(gear_style_code: int) -> void:
 	if _registry == null:
 		return
@@ -5991,9 +6074,8 @@ func _on_local_gear_style_changed(gear_style_code: int) -> void:
 
 # Pushes new attribute multipliers into the live local controller. Always
 # updates the record (so the next respawn lands the new values), but only
-# touches the running controller when we're not in an active online match —
-# online play locks attributes at join time to keep both peers simulating
-# the same numbers.
+# touches the running controller when we're not in an active online match,
+# where every peer simulates the numbers it began with.
 func _on_local_attributes_changed(attrs: PlayerAttributes) -> void:
 	if _registry == null or attrs == null:
 		return
@@ -6005,7 +6087,7 @@ func _on_local_attributes_changed(attrs: PlayerAttributes) -> void:
 	# fires from the free-play picker Apply, where the game-over sweep never runs).
 	if _trophies != null:
 		_trophies.on_build_edited()
-	if NetworkManager.is_in_online_match():
+	if NetworkManager.is_in_online_match() and not NetworkManager.connected_peer_ids().is_empty():
 		return
 	if record.controller != null:
 		(record.controller as SkaterController).apply_attributes(attrs)
@@ -6013,12 +6095,17 @@ func _on_local_attributes_changed(attrs: PlayerAttributes) -> void:
 		_registry.refresh_caps(record.peer_id)
 
 
-# Re-tint home (and possibly away) when the local player picks a new
-# favorite team palette from the SideMenu's player card. The local skater
-# is always on the home team in free play, so we re-skin its uniform and
-# the home goalie. If apply_preferred_color also re-rolled the away color
-# to avoid a collision, the away goalie gets re-tinted too.
-func _on_local_preferred_color_changed(home_color_slot: int, away_color_slot: int) -> void:
+# The leader changed the clubs of the free play this machine is a guest in. In a
+# lobby the same notice is the lobby's.
+func _on_team_colors_changed(home_color_slot: int, away_color_slot: int) -> void:
+	if NetworkManager.is_free_play_mode:
+		_wear_club_colors(home_color_slot, away_color_slot)
+
+
+# Re-tints free play when its host picks a new favorite club from the SideMenu's
+# player card: everyone on the home side and its goalie, and the away side too
+# when apply_preferred_color re-rolled it to avoid a collision.
+func _wear_club_colors(home_color_slot: int, away_color_slot: int) -> void:
 	if teams.size() < 2:
 		return
 	var home_changed: bool = teams[0].color_slot != home_color_slot
@@ -6148,6 +6235,14 @@ func return_to_free_play() -> void:
 	NetworkManager.reset()
 	NetworkManager.start_free_play()
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
+
+
+# Out of a lobby or a match: a host takes whoever is with it along.
+func leave_for_free_play() -> void:
+	if party.leads_others():
+		party.bring_back()
+	else:
+		return_to_free_play()
 
 
 # From the replay viewer back to where `watched` was opened from: the lobby of
