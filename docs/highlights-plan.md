@@ -88,24 +88,25 @@ reels and the viewer:
 - **A save** ranks by the shot's xG. `ShotEvent.xg` is already priced at release
   against the real goalie's position, so it says how likely that shot was to go
   in. Puck speed does not: a hard shot from the point is routine.
-- **A hit** ranks by its force, with one that put the man down above one that did
-  not.
+- **A hit** ranks by its force, with one that laid the man out above one that did
+  not. A stumble to a knee is not being laid out.
 - **A goal** always counts.
 - **One play is one highlight.** A save or hit inside a goal's clip is dropped,
   and overlapping ones keep the higher ranked.
 
 The two bars are set by measuring all-bot matches at 3v3 and 5v5, aiming at about
-two saves and one or two hits a period, then by playtest. Measured over nine
+two saves a period and only the odd hit, then by playtest. Measured over nine
 periods, before the "one play" rule: a save counts from an xG of 0.14 (2.3 a
-period at 3v3, 1.5 at 5v5), a hit from the force HitRules expects to floor a man,
-or any that did (1.2 and 1.5). `.claude/hooks/measure-highlights.sh` counts them.
+period at 3v3, 1.5 at 5v5), a hit from the force of a man at top speed into one
+standing still (`HighlightRules.HIT_MIN_FORCE`), or any that laid its man out.
+`.claude/hooks/measure-highlights.sh` counts them.
 
 **The record** is a `highlight` replay event carrying its type, who, the team and
 the xG or force. The host raises it as the save or hit happens, through
 `GameManager._record_replay_audio_event`, which already puts an event in the
 host's recorder and file and mirrors it to every peer's. No new RPC. A save whose
 rebound goes in is not retracted; the "one play" rule drops it on reading. A hit
-is recorded up to 0.25 s late, once it is known whether he went down, and carries
+is recorded up to 0.25 s late, once it is known whether he was laid out, and carries
 how long ago the contact was.
 
 **Tests.** Ranking, both bars, the overlap rules, and the event's round trip
@@ -116,11 +117,12 @@ through a file.
 **Capture.** `HighlightStore` holds goals, saves and hits. On a `highlight` event
 each peer waits for the tail, then cuts the clip from its own recorder
 (`HighlightCapture`): a save from 3.5 s before to 1.5 s after, a hit from 2.5 s
-before to 2 s after (long enough to see him land). A whistle, horn or goal closes the clip early
+before to 1 s after (long enough to see him land). A whistle, horn or goal closes the clip early
 with what it has. When the store is full, the lowest-ranked save or hit goes
 first and goals last.
 
-**Presentation.** Clips play in game order on the reel's hard cam. The caption
+**Presentation.** Clips play in game order on the reel's hard cam, which is on the man hit for a
+hit and on the puck otherwise (`HighlightShot`). The caption
 names the goalie and the shooter for a save, the hitter and the man hit for a hit.
 The strings go through the locale file.
 
@@ -173,7 +175,7 @@ The picker lists highlights rather than goals, on the post-game screen and in th
 viewer. `GoalReplayDriver` needs a version of its cinematic for a play with no
 goal: slow motion around the save or the contact, on the hard cam for a hit and
 the net cam for a save. Files are named for the type (`goal_`, `save_`, `hit_`).
-The slow motion and the net are `HighlightCinematicRules`; a hit's hard cam goes to
+The slow motion and the net are `HighlightCinematicRules`; a hit's hard cam is on
 the man hit and closes in on him, since the puck can be yards away by the contact and
 from the hard cam's usual width a check is too small to read in a GIF.
 

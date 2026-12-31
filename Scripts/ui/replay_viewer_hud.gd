@@ -134,7 +134,8 @@ func _build_chrome() -> void:
 
 
 func _build_menu() -> void:
-	_menu = ReplayMenu.new(_saver != null, _reel != null)
+	_menu = ReplayMenu.new(_saver != null, _reel != null, &"REPLAY_BACK_TO_REPLAYS"
+			if GameManager.tournament.season == null else &"REPLAY_BACK_TO_SEASON")
 	_menu.closed.connect(_on_menu_closed)
 	_menu.start_over_pressed.connect(func() -> void:
 		_driver.seek(_driver.get_start_ts())

@@ -78,8 +78,8 @@ func test_a_whistle_or_a_faceoff_bounds_a_stretch() -> void:
 
 func test_an_older_recording_shows_its_big_hits_and_its_goals() -> void:
 	_record(0.0, 40.0, GamePhase.Phase.PLAYING)
-	_check(10.0, HitRules.KNOCKDOWN_IMPULSE + 1.0)
-	_check(20.0, HitRules.KNOCKDOWN_IMPULSE - 1.0)
+	_check(10.0, HighlightRules.HIT_MIN_FORCE + 1.0)
+	_check(20.0, HighlightRules.HIT_MIN_FORCE - 1.0)
 	_goal(35.0)
 	var found: Array[Highlight] = _find()
 	assert_eq(found.size(), 2)
@@ -90,7 +90,7 @@ func test_an_older_recording_shows_its_big_hits_and_its_goals() -> void:
 
 func test_a_recordings_own_highlights_are_not_doubled_by_its_checks() -> void:
 	_record(0.0, 40.0, GamePhase.Phase.PLAYING)
-	_check(10.0, 9.0)
+	_check(10.0, HighlightRules.HIT_TOP_FORCE)
 	_spot(Highlight.save(30.0, 0, 3, 0.4))
 	assert_eq(_find().size(), 1)
 

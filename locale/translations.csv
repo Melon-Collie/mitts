@@ -162,9 +162,9 @@ GEAR_TUCK_LEFT,Left corner,Esquina izquierda
 GEAR_TUCK_RIGHT,Right corner,Esquina derecha
 GEAR_TUCK_FULL,Full tuck,Por dentro
 GEAR_TONGUE_LABEL,Tongue,Lengüeta
+GEAR_TONGUE_STANDARD,Standard,Normal
+GEAR_TONGUE_FLOPPED,Flopped,Doblada
 GEAR_TONGUE_TUCKED,Tucked,Metida
-GEAR_TONGUE_OUT,Out,Por fuera
-GEAR_TONGUE_UNDER,Under sock,Bajo la media
 PLAYER_HAIR_LABEL,Hair,Pelo
 PLAYER_BEARD_LABEL,Beard,Barba
 PLAYER_HAIR_COLOR_LABEL,Hair color,Color de pelo
@@ -344,6 +344,7 @@ TOAST_FIGHT,"FIGHT · %s AND %s","PELEA · %s Y %s"
 TOAST_FIGHT_CONTROLS,"AIM TO PUNCH · HOLD %s TO GRAB · %s TO SWAP HANDS","APUNTA PARA GOLPEAR · MANTÉN %s PARA AGARRAR · %s PARA CAMBIAR DE MANO"
 BUBBLE_FIGHT_CHALLENGE,Let's go!,¡Vamos!
 SPECTATING,SPECTATING,ESPECTADOR
+SPECTATING_UNTIL_WHISTLE,YOU'RE IN AT THE NEXT WHISTLE,ENTRAS EN LA PRÓXIMA PARADA
 REPORT_BUG,Report Bug,Reportar error
 SPECTATOR_HINT_MOUSE,C: camera  ·  ↑↓: player  ·  RMB drag: look,C: cámara  ·  ↑↓: jugador  ·  Arrastrar clic dcho.: mirar
 SPECTATOR_HINT_PAD,%s: camera  ·  ↑↓: player  ·  Right-stick: look,%s: cámara  ·  ↑↓: jugador  ·  Stick derecho: mirar
@@ -378,6 +379,7 @@ CONFIRM_REMATCH_NOTE,This game ends here and the score goes back to 0.,El partid
 CONFIRM_RETURN_LOBBY,Return to the lobby?,¿Volver a la sala?
 CONFIRM_RETURN_FREE_PLAY,Return to free play?,¿Volver al juego libre?
 CONFIRM_ENDS_FOR_ALL,This ends the match for everyone.,Esto termina el partido para todos.
+CONFIRM_PARTY_LEAVES,Your party leaves with you. Anyone else plays on.,Tu grupo se va contigo. Los demás siguen jugando.
 CONFIRM_LEAVE_MATCH,Leave Match,Salir del partido
 PAUSE_KICK_CONFIRM,Remove %s from the game?,¿Quitar a %s del partido?
 DISPLAY_REVERT_ASK,Keep these display settings?,¿Mantener esta configuración de pantalla?
@@ -390,8 +392,11 @@ TUTORIAL_EXIT_YES,Exit,Salir
 TUTORIAL_EXIT_NO,Keep Learning,Seguir aprendiendo
 CONFIRM_EXIT_GAME,Exit game?,¿Salir del juego?
 GAME_OVER_ANALYTICS,Game Analytics,Analíticas del partido
+GAME_OVER_NEXT_GAME,Next game in %d,Próximo partido en %d
 GAME_OVER_REMATCH,Rematch,Revancha
 GAME_OVER_RETURN_LOBBY,Return to Lobby,Volver a la sala
+GAME_OVER_BACK_TO_PARTY,Back to Party,Volver al grupo
+GAME_OVER_VOTE_TALLY_PARTY,%d / %d voted · back to the party,%d / %d han votado · de vuelta al grupo
 GAME_OVER_RETURN_FREE_PLAY,Return to Free Play,Volver al juego libre
 GAME_OVER_EXIT,Exit Game,Salir del juego
 GAME_OVER_UNVOTE,Unvote,Quitar voto
@@ -439,6 +444,7 @@ CONTROLS_STICK_LIFT,Stick Lift / Tie,Levantar / trabar palo
 CONTROLS_HIT,Hit / Brace,Cargar / afirmarse
 CONTROLS_FIGHT,Fight,Pelear
 LOBBY_FIGHTING,Fighting,Peleas
+LOBBY_DROP_IN,Late joiners,Incorporaciones
 CONTROLS_DEFLECT,Deflect,Desviar
 TOAST_PUCK_FROZEN,PUCK FROZEN ON THE BOARDS,DISCO CONGELADO EN LA BANDA
 TOAST_PENALTY_CALLED,"DELAYED PENALTY · %s, %s","PENALIZACIÓN RETARDADA · %s, %s"
@@ -900,8 +906,62 @@ SEASON_COL_LOSSES,L,P
 SEASON_COL_OT_LOSSES,OTL,PPR
 SEASON_COL_DIFFERENCE,DIFF,DIF
 SEASON_COL_POINTS,PTS,PTS
+SEASON_COL_GOALS_FOR,GF,GF
+SEASON_COL_GOALS_AGAINST,GA,GC
+SEASON_TAB_HOME,Home,Inicio
+SEASON_TAB_STATS,Stats,Estadísticas
+SEASON_TAB_SCHEDULE,Schedule,Calendario
+SEASON_TAB_LINEUP,Lineup,Alineación
+SEASON_NEXT,NEXT,SIGUIENTE
+SEASON_WATCH_ONLINE,Set the lobby to Offline to watch replays,Pon la sala sin conexión para ver repeticiones
+SEASON_NEXT_GAME,Next: %s,Siguiente: %s
+SEASON_PLAY_GAME,Play Game %d,Jugar partido %d
+SEASON_PLAY_ROUND,Play %s,Jugar %s
+SEASON_HOME,Home,Local
+SEASON_AWAY,Away,Visitante
+SEASON_CHAMPIONS,Champions,Campeones
+SEASON_YOUR_NUMBERS,Your numbers,Tus números
+SEASON_YOUR_PLAYOFFS,Your playoff numbers,Tus números en los playoffs
+SEASON_AROUND,Around the league,En la liga
+SEASON_NO_RESULTS,No games played yet.,Aún no se ha jugado ningún partido.
+SEASON_OT,OT,PR
+SEASON_LEADERS,League leaders,Líderes de la liga
+SEASON_LEADERS_PLAYOFFS,Playoff leaders,Líderes de los playoffs
+SEASON_LEADERS_POINTS,Points,Puntos
+SEASON_LEADERS_GOALS,Goals,Goles
+SEASON_LEADERS_SAVES,Save percentage,Porcentaje de paradas
+SEASON_STATS_SKATERS,Skaters,Jugadores
+SEASON_STATS_GOALIES,Goalies,Porteros
+SEASON_STATS_TEAMS,Teams,Equipos
+SEASON_STATS_LEAGUE,Whole League,Toda la liga
+SEASON_STATS_OWN_CLUB,Your Club,Tu club
+SEASON_STATS_REGULAR,Regular Season,Temporada regular
+SEASON_STATS_PLAYOFFS,Playoffs,Playoffs
+SEASON_STATS_EMPTY,The stats start with the first game.,Las estadísticas empiezan con el primer partido.
+SEASON_STAT_GAMES,GP,PJ
+SEASON_STAT_GOALS,G,G
+SEASON_STAT_ASSISTS,A,A
+SEASON_STAT_POINTS,PTS,PTS
+SEASON_STAT_SHOTS,SOG,TAP
+SEASON_STAT_SHOOTING,S%,%T
+SEASON_STAT_HITS,HITS,CARGAS
+SEASON_STAT_BLOCKS,BLK,BLQ
+SEASON_STAT_TAKEAWAYS,TKA,ROB
+SEASON_STAT_WINS,W,G
+SEASON_STAT_LOSSES,L,P
+SEASON_STAT_OVERTIME_LOSSES,OTL,PPR
+SEASON_STAT_SHOTS_AGAINST,SA,TC
+SEASON_STAT_SAVES,SV,PAR
+SEASON_STAT_SAVE_SHARE,SV%,%PAR
+SEASON_STAT_GOALS_AGAINST_AVERAGE,GAA,PGC
+SEASON_STAT_SHUTOUTS,SO,PC
+SEASON_STAT_GOALS_A_GAME,GF/GP,GF/PJ
+SEASON_STAT_GOALS_AGAINST_A_GAME,GA/GP,GC/PJ
+SEASON_STAT_SHOTS_A_GAME,SF/GP,TF/PJ
+SEASON_STAT_SHOTS_AGAINST_A_GAME,SA/GP,TC/PJ
+SEASON_STAT_HITS_A_GAME,HITS/GP,CAR/PJ
+SEASON_STAT_BLOCKS_A_GAME,BLK/GP,BLQ/PJ
 SEASON_RESULTS,Latest results,Últimos resultados
-SEASON_AT,AT,EN
 SEASON_HOSTED,vs %s,contra %s
 SEASON_VISITED,at %s,en casa de %s
 SEASON_WON_SCORE,W %d-%d,G %d-%d
@@ -958,6 +1018,7 @@ REPLAY_HIT,Hit,Carga
 REPLAY_PLAY_ON,%s  ·  %s on %s,%s  ·  %s a %s
 REPLAY_BOX_SCORE,Box Score,Estadísticas
 REPLAY_BACK_TO_REPLAYS,Back to Replays,Volver a repeticiones
+REPLAY_BACK_TO_SEASON,Back to Season,Volver a la temporada
 REPLAY_PENALTY_LINE,%s  ·  %s  ·  %s,%s  ·  %s  ·  %s
 PENALTY_MINOR_SECONDS,%d SECOND MINOR,PENALIZACIÓN MENOR DE %d SEGUNDOS
 PENALTY_MINOR_MINUTES,%d MINUTE MINOR,PENALIZACIÓN MENOR DE %d MINUTOS
@@ -970,8 +1031,11 @@ PAUSE_MENU_LIVE,The game is still on,El partido sigue
 PAUSE_MENU_POSITION,Change Position,Cambiar de posición
 PAUSE_MENU_LEAVE,Leave Game,Dejar el partido
 POSITION_PAUSED,Unpause the game to change spots.,Reanuda el partido para cambiar de plaza.
+POSITION_NOTE,A bot hands its spot over at the next whistle.,Un bot cede su plaza en la próxima pausa del juego.
+POSITION_WAITING,"%s hands you their spot at the next whistle. Press it again to stay put.","%s te cede su plaza en la próxima pausa. Púlsala otra vez para quedarte donde estás."
 POSITION_FULL,Every spot is taken right now.,Ahora mismo no queda ninguna plaza libre.
 LEAVE_LOBBY_LINE,Ends this game and goes back to its lobby.,Termina el partido y vuelve a su sala.
+LEAVE_FREE_PLAY_TOGETHER_LINE,Ends this game and takes everyone back to free play.,Termina el partido y lleva a todos de vuelta al juego libre.
 LEAVE_FREE_PLAY_LINE,Leaves this game to skate on your own.,Deja el partido para patinar por tu cuenta.
 LEAVE_EXIT_LINE,Closes Mitts.,Cierra Mitts.
 PAUSE_CARD_BY_HOST,by %s,por %s
@@ -998,11 +1062,14 @@ LOBBY_PICK_TEAM,Choose a team,Elige un equipo
 LOBBY_PICK_NOTE,"No players are on this side, so the host picks its team.","No hay jugadores en este lado, así que el anfitrión elige su equipo."
 LOBBY_KICK_CONFIRM,Remove %s from the lobby?,¿Quitar a %s de la sala?
 LOBBY_LEAVE,Leave this lobby?,¿Salir de esta sala?
-LOBBY_LEAVE_HOST_NOTE,It closes for everyone.,Se cierra para todos.
+LOBBY_LEAVE_HOST_NOTE,Everyone goes back to free play with you.,Todos vuelven contigo al juego libre.
 LOBBY_LEAVE_YES,Leave,Salir
 LOBBY_OFFLINE,Offline,Sin conexión
 LOBBY_FRIENDS,Friends,Amigos
 LOBBY_PUBLIC,Public,Pública
+LOBBY_ON_SERVER,On a server,En un servidor
+LOBBY_ON_MINE,On my computer,En mi ordenador
+LOBBY_HOST_NOTE,"Where the game is played. If no server is free it is played on your computer.","Dónde se juega. Si no hay ningún servidor libre, se juega en tu ordenador."
 LOBBY_HINT_NO_STEAM,Steam isn't running. Offline only.,Steam no está abierto. Solo sin conexión.
 LOBBY_HINT_CONNECTED,Remove connected players to go offline.,Quita a los jugadores conectados para jugar sin conexión.
 LOBBY_HINT_CREATING,Creating Steam lobby…,Creando la sala de Steam…
@@ -1019,16 +1086,27 @@ MENU_EDIT_PLAYER,Edit,Editar
 MENU_SHOOTS_LEFT,Shoots left,Zurdo
 MENU_SHOOTS_RIGHT,Shoots right,Diestro
 MENU_FIRST_RUN,"New here? Set your name, number and look","¿Primera vez? Elige tu nombre, número y aspecto"
-PLAY_START_NOTE,"Bots, friends or an open lobby","Bots, amigos o una sala abierta"
 PLAY_TOURNAMENT_NOTE,"Eight clubs, one cup","Ocho clubes, una copa"
 PLAY_OPEN_GAMES,Open Games,Partidas abiertas
 PLAY_REFRESH,Refresh,Actualizar
 PLAY_SEARCHING,Searching for games…,Buscando partidas…
 PLAY_NO_GAMES,No open games right now. Start one and set it to Public.,No hay partidas abiertas. Empieza una y hazla pública.
 PLAY_UNNAMED_GAME,Game,Partida
-PLAY_STEAM_AS,on Steam as %s,en Steam como %s
-PLAY_STEAM_OFF,Steam is not running,Steam no está abierto
-PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Start Game still works.,Para unirte a partidas online necesitas Steam. Empezar partido sigue funcionando.
+PLAY_STEAM_AS,On Steam as %s,En Steam como %s
+PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Everything above still works.,Para unirte a partidas online necesitas Steam. Todo lo de arriba sigue funcionando.
+PLAY_OPEN_GAMES_NOTE,Public games to join or watch,Partidas públicas para unirte o mirar
+PLAY_GAMES_COUNT,Open now: %d,Abiertas ahora: %d
+PLAY_GAMES_NONE,None right now,Ninguna ahora mismo
+OPEN_GAME_LOBBY,In the lobby,En la sala
+OPEN_GAME_OVER,Final,Final
+OPEN_GAME_SCORE,%s  ·  %d–%d,%s  ·  %d–%d
+OPEN_GAME_PLAYERS,%d of %d players,%d de %d jugadores
+OPEN_GAME_PING,%d ms,%d ms
+OPEN_GAME_JOIN,Join,Unirse
+OPEN_GAME_WATCH,Watch,Mirar
+OPEN_GAME_FULL,Full,Llena
+OPEN_GAME_NO_ROOM,No room,Sin sitio
+OPEN_GAMES_OTHER_VERSIONS,Games on another version of Mitts: %d,Partidas en otra versión de Mitts: %d
 JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
 JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
 JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj
@@ -1100,6 +1178,7 @@ LOBBY_OVERTIME_NOTE,A tied game plays on until someone scores. With this off it 
 LOBBY_RULES,Rules,Reglas
 LOBBY_RULES_NOTE,"Arcade: an offside player cannot touch the puck until they are back onside, and there is no icing and no penalties. NHL: whistles for offside and icing, and penalties. Off: none of it.","Arcade: quien está en fuera de juego no puede tocar el disco hasta volver a estar en regla, y no hay icing ni penalizaciones. NHL: silbato por fuera de juego e icing, y penalizaciones. No: nada de eso."
 LOBBY_FIGHTING_NOTE,Two players can drop the gloves if both agree to it. There are no fights with the rules off.,Dos jugadores pueden pelearse si ambos aceptan. Sin reglas no hay peleas.
+LOBBY_DROP_IN_NOTE,Someone who joins once the game has started takes a bot's seat at the next whistle. When this is off they can only watch.,Quien se una con el partido empezado ocupa el lugar de un bot en la próxima parada. Si está desactivado solo puede mirar.
 LOBBY_BOTS,Bot Difficulty,Nivel de los bots
 LOBBY_BOTS_NOTE,"How well the computer skaters play, on both teams.","Lo bien que juegan los patinadores de la máquina, en ambos equipos."
 LOBBY_GOALIES,Goalie Difficulty,Nivel del portero
@@ -1280,3 +1359,40 @@ TACTICS_HYBRID,Hybrid,Híbrida
 TACTICS_MAN,Man to man,Al hombre
 TACTICS_BOX,Box and one,Caja y uno
 TACTICS_UMBRELLA,Umbrella,Paraguas
+MENU_PARTY,Party,Grupo
+PARTY_COUNT,%d here,%d aquí
+PARTY_NOTE,"Skate together here, then start a game with everyone.","Patinad juntos aquí y empezad un partido con todos."
+PARTY_NEEDS_STEAM,Inviting friends needs Steam.,Para invitar amigos necesitas Steam.
+PARTY_INVITE,Invite friends,Invitar amigos
+PARTY_INVITE_LINE,They join you on this ice.,Se unen a ti en este hielo.
+PARTY_LEADER,Leader,Líder
+PARTY_YOU,You,Tú
+PARTY_REMOVE_LINE,Press to remove from the party.,Pulsa para quitar del grupo.
+PARTY_REMOVE_CONFIRM,Remove %s from the party?,¿Quitar a %s del grupo?
+PARTY_REMOVED,The leader removed you from the party.,El líder te quitó del grupo.
+PARTY_LEAVE,Leave party,Salir del grupo
+PARTY_LEAVE_LINE,Back to free play on your own.,Vuelve al juego libre por tu cuenta.
+PARTY_LEAVE_LEADER_LINE,It ends for everyone.,Se termina para todos.
+PARTY_LEAVE_CONFIRM,Leave the party?,¿Salir del grupo?
+PARTY_LEADER_PICKS,The leader picks the game,El líder elige el partido
+PARTY_ENDED,The party ended.,El grupo se terminó.
+PARTY_AWAY,They are in a game. Try again when it is over.,Están en un partido. Inténtalo cuando termine.
+PARTY_TRIP_GAME,To the game,Al partido
+PARTY_TRIP_HOME,Back to the party,De vuelta al grupo
+PARTY_TRIP_LOOKING,Looking for a game,Buscando un partido
+PARTY_TRIP_FINDING,Finding a server,Buscando un servidor
+PARTY_TRIP_CONNECTING,Connecting,Conectando
+PARTY_TRIP_WAITING,Waiting for everyone,Esperando a todos
+PARTY_TRIP_SERVER_GONE,The game's server could not be reached.,No se pudo conectar con el servidor del partido.
+PARTY_TRIP_LOST,Your party could not be reached.,No se pudo conectar con tu grupo.
+PLAY_PARTY_NOTE,Public games to join with your party,Partidas públicas para unirte con tu grupo
+QUICK_PLAY,Quick Play,Partido rápido
+QUICK_PLAY_NOTE,"Into a game that fits you and your party, or a new one","A un partido para ti y tu grupo, o a uno nuevo"
+QUICK_PLAY_ANY_SIZE,Either,Cualquiera
+QUICK_PLAY_LEVEL,Bot difficulty,Nivel de los bots
+QUICK_PLAY_LEVEL_NOTE,For a new game. One you join has its own.,Para un partido nuevo. Si te unes a otro ya tiene el suyo.
+QUICK_PLAY_START,Drop the puck,A jugar
+QUICK_PLAY_LINE,"NHL rules. Bots fill every empty place, and anyone can join.","Reglas NHL. Los bots ocupan los puestos libres y cualquiera puede unirse."
+QUICK_PLAY_TOO_MANY,Too many of you for one side. Play a custom game.,Sois demasiados para un equipo. Jugad un partido a medida.
+PLAY_CUSTOM,Custom Game,A medida
+PLAY_CUSTOM_NOTE,"Your own rules, sides and bots, for friends or anyone","Tus reglas, equipos y bots, para amigos o para cualquiera"

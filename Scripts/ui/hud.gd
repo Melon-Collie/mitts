@@ -39,6 +39,7 @@ var _flash_overlay: FlashOverlay = null
 var _confirm_dialog: ConfirmDialog = null
 var _confirm_callback: Callable = Callable()
 var _spectator_banner: PanelContainer = null
+var _spectator_label: Label = null
 var _spectator_wrapper: Control = null
 # Parent of all scalable HUD chrome — see _update_hud_scale.
 var _scale_root: Control = null
@@ -100,6 +101,8 @@ func _ready() -> void:
 	_game_over_popup.lobby_vote_toggled.connect(_on_lobby_vote_pressed)
 	_game_over_popup.free_play_pressed.connect(_on_game_over_free_play)
 	_game_over_popup.exit_pressed.connect(_on_game_over_exit)
+	# The host's to do, and nobody else's.
+	_game_over_popup.next_game_due.connect(GameManager.reset_game)
 	_game_over_popup.analytics_pressed.connect(_on_game_over_analytics)
 	_game_over_popup.ui_hidden.connect(func(hidden: bool) -> void: _scale_root.visible = not hidden)
 	add_child(_game_over_popup)
@@ -152,7 +155,11 @@ func _ready() -> void:
 		_prompts.build_menu_hint(_scale_root)
 		_side_menu.opened.connect(_prompts.hide_menu_hint)
 		_side_menu.closed.connect(_prompts.show_menu_hint)
-		_side_menu.open()
+		# A guest in a party has come to skate, not to pick something to play.
+		if NetworkManager.is_host:
+			_side_menu.open()
+		else:
+			_prompts.show_menu_hint()
 	_confirm_dialog = ConfirmDialog.new()
 	_confirm_dialog.confirmed.connect(_on_confirm_dialog_confirmed)
 	_confirm_dialog.cancelled.connect(_on_confirm_dialog_cancelled)
@@ -366,7 +373,8 @@ func _build_spectator_banner() -> void:
 
 	_spectator_banner = PanelContainer.new()
 	_spectator_banner.add_theme_stylebox_override("panel", style)
-	_spectator_banner.add_child(HudChrome.lbl(tr(&"SPECTATING"), 20, MenuStyle.GOLD))
+	_spectator_label = HudChrome.lbl("", 20, MenuStyle.GOLD)
+	_spectator_banner.add_child(_spectator_label)
 	_spectator_wrapper = MenuStyle.wrap_drop_shadow(_spectator_banner, Vector2(3, 3))
 
 	# Centered horizontally, anchored to the top.
@@ -394,6 +402,8 @@ func _apply_spectator_chrome() -> void:
 		_build_spectator_banner()
 	if _spectator_wrapper != null:
 		_spectator_wrapper.visible = is_spec
+		_spectator_label.text = tr(&"SPECTATING_UNTIL_WHISTLE"
+				if NetworkManager.is_waiting_for_seat else &"SPECTATING")
 	if _game_over_popup != null:
 		_game_over_popup.set_spectator(is_spec)
 	if _pause_menu != null:
@@ -1040,13 +1050,12 @@ func _on_vote_resolved(choice: int) -> void:
 		RematchVoteRules.Choice.LOBBY:
 			GameManager.return_to_lobby()
 
-# Drop to solo free play. For an online host this tears down the server, so the
-# confirm spells out that it ends the match for everyone.
+# To free play, with everyone along for an online host, so the confirm spells out
+# that it ends the match for them.
 func _on_game_over_free_play() -> void:
-	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
+	var ends_for_all: bool = GameManager.party.leads_others()
 	_show_confirm(tr(&"CONFIRM_RETURN_FREE_PLAY"), tr(&"CONFIRM_LEAVE_MATCH"), func() -> void:
-		await NetworkManager.announce_match_end()
-		GameManager.return_to_free_play(),
+		GameManager.leave_for_free_play(),
 		tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else "")
 
 # Opens the post-game analytics views (shot map / tale of the tape)

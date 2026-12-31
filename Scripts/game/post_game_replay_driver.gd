@@ -6,7 +6,8 @@ extends Node
 # drive the LIVE actors (skater / puck / goalie nodes) off recorded snapshots,
 # but where GoalReplayDriver plays one clip with cinematic camera cuts + slow-mo
 # + re-fired audio, this plays a PLAYLIST at normal speed on a single broadcast
-# ("hard") cam with no audio — an ambient highlight reel, not a money shot.
+# ("hard") cam (HighlightShot says what it is on) with no audio — an ambient
+# highlight reel, not a money shot.
 #
 # Source is HighlightStore, filled clip-by-clip during the game (the ~18 s
 # recorder ring can't hold a whole game). Two configurations, one engine:
@@ -66,6 +67,7 @@ var _cursor := ReplayFrameCursor.new()
 var _last_fed_snap: Dictionary = {}
 
 var _cam: SpectatorCamera = null
+var _shot: HighlightShot = null
 var _sim_hold := ReplayLiveSimHold.new()
 
 
@@ -92,12 +94,12 @@ func start(clips: Array[Dictionary]) -> void:
 	_active = true
 	_sim_hold.grab(_puck, _goalie_controllers, _registry.skaters())
 
-	# Single broadcast hard cam, following the puck along the rail. activate()
-	# saves the current camera and restores it in deactivate() on stop().
-	var puck_pos_getter: Callable = func() -> Vector3: return _puck.global_position
+	# activate() saves the current camera and restores it in deactivate() on stop().
 	_cam = SpectatorCamera.new()
 	add_child(_cam)
-	_cam.setup(puck_pos_getter)
+	_shot = HighlightShot.new(_registry.all(), _puck, _play_on,
+			func() -> float: return _virtual_clock)
+	_shot.aim(_cam)
 	_cam.activate()
 
 	# Replay mode: either mirrored to clients (intermission — the host stops
@@ -121,7 +123,7 @@ func stop() -> void:
 
 	if _cam != null:
 		_cam.deactivate()
-		_cam.queue_free()
+		_cam.retire()
 		_cam = null
 
 	if use_shared_replay_mode:
@@ -144,6 +146,10 @@ func is_active() -> bool:
 	return _active
 
 
+func _play_on() -> Highlight:
+	return _clips[_clip_idx].get("highlight") if _clip_idx >= 0 else null
+
+
 func _begin_clip(idx: int) -> void:
 	_clip_idx = idx
 	var clip: Dictionary = _clips[idx]
@@ -153,9 +159,9 @@ func _begin_clip(idx: int) -> void:
 	_clip_end_ts = float(clip.end_ts)
 	_cursor.reset()
 	_gap_elapsed = -1.0
-	# Re-anchor the cam so the puck teleporting to the next clip's start doesn't
+	# Re-anchor the cam so the play teleporting to the next clip's start doesn't
 	# whip the broadcast framing across the ice — on the new clip's first frame,
-	# or it would seed on the puck where the last clip left it.
+	# or it would seed on where the last clip left everybody.
 	_pose(0.0)
 	if _cam != null:
 		_cam.snap_to_position()

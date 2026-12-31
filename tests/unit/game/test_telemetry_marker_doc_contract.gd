@@ -57,6 +57,7 @@ func _assert_documented(trigger: String, expected: float) -> void:
 
 func test_documented_tripwires_match_the_shared_bands() -> void:
 	_assert_documented("reconcile_storm", NetworkTelemetry.RECONCILE_BAD_PER_SEC)
+	_assert_documented("reconcile_snap", NetworkTelemetry.RECONCILE_SNAP_MARKER_M)
 	_assert_documented("extrapolation", NetworkTelemetry.EXTRAPOLATION_BAD_PCT)
 	_assert_documented("host_stall", NetworkTelemetry.STALL_BAD_MS)
 	_assert_documented("input_starvation", NetworkTelemetry.STARVATION_BAD_PER_SEC)

@@ -908,7 +908,7 @@ func _press(s: SimSkater) -> void:
 			continue
 		var gap: float = Vector2(o.start_pos.x - s.start_pos.x, o.start_pos.z - s.start_pos.z) \
 				.length() - 2.0 * r
-		if PressRules.touching(gap, 0.0, 0.0) and gap < best_gap:
+		if PressRules.touching(gap) and gap < best_gap:
 			best_gap = gap
 			p = o
 	if p == null:

@@ -5,7 +5,7 @@ const _PhysicsConstants: GDScript = preload("res://Scripts/game/constants.gd")
 
 # Shadows the host's world-state broadcast into a fixed-size in-memory
 # circular buffer so GoalReplayDriver can extract the last N seconds on demand.
-# Lives on the host only; created alongside WorldStateCodec in game_scene.gd.
+# Every peer has one: the host records what it broadcasts, a client what it receives.
 #
 # Also shadows transient game events (puck collisions, pickups, shots, body
 # checks) into a parallel buffer so GoalReplayDriver can re-fire sounds + VFX

@@ -310,11 +310,9 @@ released stick eases back to the carry rest as it does without RB.
 
 Every machine reads a press partner at the tick's start: the host from what his
 skater latched at the end of the last tick, so controller order never changes a
-press; a client from its buffered sample at the input's stamp, in its live step
-and its replay alike, counting him touching within the travel its timing
-allows (`PressRules.touching`, `LocalController.PRESS_READ_TIMING_S`). A
-carried man reaches 6 m/s, where a client a tick off with the bare slack lost
-him on most ticks (`test_press_reads_one_instant.gd`).
+press; a client from the partner's forecast, which is run forward with the local
+skater and takes its own share of the press, in its live step and its replay
+alike (`ContactForecast`, `Scripts/networking/CLAUDE.md`).
 
 ## Phase 4 — in the battle or out of it (built)
 

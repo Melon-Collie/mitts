@@ -4,9 +4,10 @@ extends RefCounted
 # The goalie's stance as the wire carries it (GoalieNetworkState.state_enum)
 # and the bots and the pad sounds read it. The keeper sets it from his rest
 # (KeeperController._stance): READY on his feet, BUTTERFLY down, RVH_* on a
-# post. The rest are the old goalie's, kept because the numeric values ride
-# the wire as a u8, so states are only ever APPENDED — reordering silently
-# re-labels every goalie on every client.
+# post, CATCHING and CATCHING_DOWN with a puck held in his glove. The rest are
+# the old goalie's, kept because the numeric values ride the wire as a u8, so
+# states are only ever APPENDED — reordering silently re-labels every goalie on
+# every client.
 enum State {
 	STANDING, BUTTERFLY, RECOVERING, RVH_LEFT, RVH_RIGHT, READY, SLIDING, COILING,
 	VH_LEFT, VH_RIGHT, COVERING, PLAYING_PUCK, CATCHING, CATCHING_DOWN,
@@ -27,6 +28,11 @@ static func pads_on_ice(state: State) -> int:
 		State.HALF_BUTTERFLY_LEFT, State.HALF_BUTTERFLY_RIGHT:
 			return 1
 	return 0
+
+
+# With a puck he caught in his glove.
+static func holds_in_glove(state: State) -> bool:
+	return state == State.CATCHING or state == State.CATCHING_DOWN
 
 
 # On his feet, set to make a save from: STANDING or READY.

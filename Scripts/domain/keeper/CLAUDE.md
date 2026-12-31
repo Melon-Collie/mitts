@@ -45,8 +45,9 @@ old one's place.
 | `controllers/keeper_controller.gd` | him in a match, in the goalie's seat (below) |
 | `actors/keeper/keeper.gd` | the node: solves a pose on the tick, draws it at render rate when it moved |
 | `actors/keeper/keeper_gear_meshes.gd` | each gear piece's mesh, built inside its save box |
+| `actors/keeper/keeper_trapper.gd` | the trapper's mesh and how it shuts: one cupped shell skinned across the glove's bone and a chain of links each side of its spine, which roll the thumb side and the finger side round a puck in the pocket until their lips meet ahead of it (`KeeperGear.GLOVE_POCKET`); `Keeper.shut` works it at render rate from `holds_in_glove`, which every peer sets from the stance (`CATCHING`, `CATCHING_DOWN`), so nothing more goes on the wire |
 | `actors/keeper/keeper_gear_view.gd`, `keeper_box_view.gd` | the gear drawn on the bones and painted from the team kit; the boxes drawn for debugging |
-| `actors/keeper/keeper_body_rig.gd` | the gear drawn as one skinned mesh, a bone per piece posed on its save box and a deform bone at each shoulder and elbow: the plain slots and the jersey one surface (BodyZonePaint), each kit-shader material one more, its pieces' box-frame places in CUSTOM0 since skinning moves VERTEX |
+| `actors/keeper/keeper_body_rig.gd` | the gear drawn as one skinned mesh, a bone per piece posed on its save box and a deform bone at each shoulder and elbow and the trapper's folds: the plain slots and the jersey one surface (BodyZonePaint), each kit-shader material one more, its pieces' box-frame places in CUSTOM0 since skinning moves VERTEX |
 | `actors/keeper/keeper_jersey_mesh.gd` | the jersey as one connected skin, as the skaters' is (`SkaterConnectedMesh`): the body over the protector with an armhole each side, each sleeve grown from it over the floater and the pads into the glove's cuff, blended across the shoulder and the elbow through their deform bones and hung from the chest under the arm, as the skater's is (`SleeveHang`, `Scripts/actors/CLAUDE.md`); the armhole no wider than the chest's side, since past its corners the body's faces beside the seam lie folded and turn inside out when the arm lifts; authored in a symmetric bind in the chest box's frame, so a right-catcher wears the same mesh with his arms' binds on the other hand's bones; painted by the skaters' decals, the body and tail by a `JerseyDecal` laid out for his size (`lay_out`), the sleeves by `SleeveDecal` |
 | `Assets/Shaders/keeper_kit.gdshader` | the kit on the pants (its stripes down the side, as the skaters' are) and the socks (round them) |
 | `actors/keeper/keeper_knee_break.gd` | the break above each knee, lofted between the knee stack and the thigh rise |
@@ -62,12 +63,14 @@ scene boxes are switched off, a `Keeper` child draws him, the node is placed on
 him every tick, and one box per piece of his gear (`KeeperGear.box`) is seated
 under the part body that names its material for the puck
 (`Goalie.set_stand_in`, `add_save_box`, `seat_save_box`). Each part's first box
-also places that part body, so the node's getters (glove position for the catch
-pin, the pads and hands the bots read through `fill_state`) read his gear. The
+also places that part body, so the node's getters (the glove and blocker
+positions, the pads and hands the bots read through `fill_state`) read his gear. The
 controller fills the seat `GoalieController` holds: the tick, the reset, the
 stance the bots read and the puck handlers: a release read and saved (below), a
-tip read again, a contact only timed, a glove catch held and covered for the
-whistle, and a loose puck he can reach covered (below); where no whistle
+tip read again, a contact only timed, a glove catch taken into the glove's
+pocket (`INTO_POCKET_M_S`), the trapper shut on it, and covered for the
+whistle, and a loose puck he can reach covered where it lies on the ice
+(below); where no whistle
 comes (`GameRules.whistles_a_cover`, Off only) he sets it down out from his
 glove side as he is turned and sweeps it on, out of his reach, turned ahead as
 far as it takes to head away from his net and set down clear in front of his

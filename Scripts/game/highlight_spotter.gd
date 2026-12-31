@@ -6,10 +6,10 @@ extends RefCounted
 
 signal spotted(highlight: Highlight, pos: Vector3)
 
-# How long a check is watched for its man going down. A client's claim on its own
+# How long a check is watched for its man being laid out. A client's claim on its own
 # check can reach the host before the host's sim has the two bodies meet, and the
 # knockdown comes with that contact.
-const DOWN_WAIT_S: float = 0.25
+const FLAT_WAIT_S: float = 0.25
 
 
 class Check:
@@ -53,7 +53,7 @@ func on_check(hitter_peer: int, victim_peer: int, force: float, _hit_dir: Vector
 	check.force = force
 	check.at = _now.call()
 	check.pos = victim.global_position
-	if not _announce_if_down(check):
+	if not _announce_if_flat(check):
 		_watched.append(check)
 
 
@@ -63,26 +63,27 @@ func tick() -> void:
 	var now: float = _now.call()
 	for i: int in range(_watched.size() - 1, -1, -1):
 		var check: Check = _watched[i]
-		if _announce_if_down(check):
+		if _announce_if_flat(check):
 			_watched.remove_at(i)
-		elif now - check.at >= DOWN_WAIT_S:
+		elif now - check.at >= FLAT_WAIT_S:
 			_watched.remove_at(i)
 			if HighlightRules.hit_counts(check.force, false):
 				_announce(check, false)
 
 
-func _announce_if_down(check: Check) -> bool:
+func _announce_if_flat(check: Check) -> bool:
 	var victim: Skater = _skater_of(check.victim_peer)
-	# A diver is down by his own doing.
-	if victim == null or not victim.is_knocked_down or victim.is_diving:
+	# A diver is down by his own doing, and a stumbling man only on a knee.
+	if victim == null or not victim.is_knocked_down or victim.is_diving \
+			or victim.is_stumbling:
 		return false
 	_announce(check, true)
 	return true
 
 
-func _announce(check: Check, down: bool) -> void:
+func _announce(check: Check, flat: bool) -> void:
 	spotted.emit(Highlight.hit(check.at, _registry.resolve_team_id_for_peer(check.hitter_peer),
-			check.hitter_peer, check.victim_peer, check.force, down), check.pos)
+			check.hitter_peer, check.victim_peer, check.force, flat), check.pos)
 
 
 func _skater_of(peer_id: int) -> Skater:

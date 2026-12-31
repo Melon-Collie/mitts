@@ -1,9 +1,23 @@
 extends Node
 
+
+# Before the children build themselves: nobody sees or hears a server.
+func _enter_tree() -> void:
+	if NetworkManager.is_dedicated_server:
+		for unwatched: String in ["Hud", "CrowdAudio"]:
+			get_node(unwatched).free()
+
+
 func _ready() -> void:
-	PlayerPrefs.apply_video()
+	# A server has no window, and its frame cap is not the player's
+	# (DedicatedServer.set_up).
+	if not NetworkManager.is_dedicated_server:
+		PlayerPrefs.apply_video()
+	if not NetworkManager.is_host:
+		add_child(ArrivalScreen.new())
 	NetworkManager.on_game_scene_ready()
-	if not NetworkManager.is_tutorial_mode and not NetworkManager.is_drill_mode():
+	if not NetworkManager.is_tutorial_mode and not NetworkManager.is_drill_mode() \
+			and not NetworkManager.is_dedicated_server:
 		add_child(ArenaOrgan.new())
 	if NetworkManager.is_tutorial_mode:
 		var id: String = NetworkManager.tutorial_id if not NetworkManager.tutorial_id.is_empty() else TutorialRegistry.MOVEMENT_ID

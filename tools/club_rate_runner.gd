@@ -37,7 +37,7 @@ func begin(opts: Dictionary) -> void:
 		"team_size": opts["team-size"], "difficulty": opts["difficulty"], "rules": opts["rules"],
 		"live_min": int(opts["seconds"]) / 60.0,
 		"goals": _goals, "shots": _shots, "xg": _xg,
-		"players": _players(), "tactics": tactics,
+		"players": _players(), "tactics": tactics, "box": _box(),
 		"wall_s": (Time.get_ticks_msec() - started_ms) / 1000.0,
 	}))
 	get_tree().quit()
@@ -54,6 +54,15 @@ func _players() -> Array[Array]:
 	for record: PlayerRecord in GameManager.get_players().values():
 		if record.team != null and record.is_bot:
 			out[record.team.team_id].append(record.player_name)
+	return out
+
+
+# Each side's counting stats by lineup slot, for tools/box_rate_report.py.
+func _box() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [{}, {}]
+	for record: PlayerRecord in GameManager.get_players().values():
+		if record.team != null and record.is_bot:
+			out[record.team.team_id][str(record.team_slot)] = record.stats.to_dict()
 	return out
 
 

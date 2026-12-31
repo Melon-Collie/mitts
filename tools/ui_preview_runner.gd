@@ -38,7 +38,10 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
 	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
+	{"name": "side_quick_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_quick_play_pressed"},
 	{"name": "side_play_games", "stage": _STAGE_FREE_PLAY, "open": "_open_play_with_games"},
+	{"name": "side_open_games", "stage": _STAGE_FREE_PLAY, "open": "_open_games", "arg": true},
+	{"name": "side_open_games_none", "stage": _STAGE_FREE_PLAY, "open": "_open_games", "arg": false},
 	{"name": "side_replace_cup", "stage": _STAGE_FREE_PLAY, "open": "_ask_to_replace_cup"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},
 	{"name": "side_player_body", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.BODY},
@@ -56,6 +59,10 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_career_trophies", "stage": _STAGE_FREE_PLAY, "open": "_open_career", "arg": 2},
 	{"name": "side_tutorials", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_tutorial_pressed"},
 	{"name": "side_drills", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_drills_pressed"},
+	{"name": "side_party", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_party_pressed"},
+	{"name": "side_party_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": ""},
+	{"name": "side_party_leading", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": "_on_party_pressed"},
+	{"name": "side_party_play", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": "_on_play_pressed"},
 	{"name": "side_options", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_options_pressed"},
 	{"name": "side_exit", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_exit_pressed"},
 	{"name": "bug_report", "stage": _STAGE_FREE_PLAY, "open": "_open_bug_report", "arg": ""},
@@ -73,6 +80,8 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
 	{"name": "hud_ping_answered", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_defensive_arrow", "stage": _STAGE_FREE_PLAY, "open": "_show_defensive_arrow"},
+	# Last of all: he has no skater of his own after it.
+	{"name": "hud_waiting_for_seat", "stage": _STAGE_FREE_PLAY, "open": "_show_waiting_for_seat"},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
 	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
@@ -84,6 +93,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "drill_results", "stage": _STAGE_DRILL, "open": "_open_drill_results"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
 	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
+	{"name": "lobby_public", "stage": _STAGE_LOBBY, "open": "_open_public_lobby"},
 	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
 	{"name": "lobby_settings", "stage": _STAGE_LOBBY, "open": "_open_lobby_settings"},
 	{"name": "lobby_clubs", "stage": _STAGE_LOBBY, "open": "_open_lobby_clubs"},
@@ -94,17 +104,25 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "tournament_lobby", "stage": _STAGE_TOURNAMENT, "open": "_close_tournament_bracket"},
 	{"name": "tournament_after_a_win", "stage": _STAGE_TOURNAMENT, "open": "_open_tournament_bracket_after", "arg": 1},
 	{"name": "tournament_won", "stage": _STAGE_TOURNAMENT, "open": "_open_tournament_bracket_after", "arg": 2},
-	# A season's lobby opens on its table; in order, as the tournament's do.
-	{"name": "season_start", "stage": _STAGE_SEASON, "open": "_open_nothing"},
-	{"name": "season_lobby", "stage": _STAGE_SEASON, "open": "_close_tournament_bracket"},
-	{"name": "season_standings", "stage": _STAGE_SEASON, "open": "_open_standings_after", "arg": 9},
-	{"name": "season_playoffs", "stage": _STAGE_SEASON, "open": "_open_standings_after", "arg": 2},
+	# A season's lobby, tab by tab, on its first day, nine games in and in the
+	# playoffs; in order, as each plays on from the last.
+	{"name": "season_start", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.HOME},
+	{"name": "season_lobby", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.LINEUP},
+	{"name": "season_home", "stage": _STAGE_SEASON, "open": "_open_season_after", "arg": 9},
+	{"name": "season_standings", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.STANDINGS},
+	{"name": "season_stats", "stage": _STAGE_SEASON, "open": "_open_season_stats", "arg": SeasonStatsPage.View.SKATERS},
+	{"name": "season_stats_goalies", "stage": _STAGE_SEASON, "open": "_open_season_stats", "arg": SeasonStatsPage.View.GOALIES},
+	{"name": "season_stats_teams", "stage": _STAGE_SEASON, "open": "_open_season_stats", "arg": SeasonStatsPage.View.TEAMS},
+	{"name": "season_schedule", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.SCHEDULE},
+	{"name": "season_playoffs", "stage": _STAGE_SEASON, "open": "_open_season_after", "arg": 3},
+	{"name": "season_bracket", "stage": _STAGE_SEASON, "open": "_open_season_tab", "arg": SeasonHub.Page.BRACKET},
 	# A tournament's final, from its matchup intro to the screen that wins the cup.
 	{"name": "tournament_intro", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_nothing"},
 	{"name": "tournament_champion", "stage": _STAGE_TOURNAMENT_FINAL, "open": "_open_tournament_champion"},
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
 	{"name": "pause_menu_position", "stage": _STAGE_MATCH, "open": "_open_pause_position"},
+	{"name": "pause_menu_position_asked", "stage": _STAGE_MATCH, "open": "_open_pause_position_asked"},
 	{"name": "pause_menu_leave", "stage": _STAGE_MATCH, "open": "_open_pause_leave"},
 	{"name": "pause_menu_rematch", "stage": _STAGE_MATCH, "open": "_open_pause_rematch"},
 	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
@@ -458,12 +476,8 @@ func _overlay_open() -> bool:
 					BracketOverlay) as BracketOverlay
 			return bracket != null and bracket.visible
 		_STAGE_SEASON:
-			var standings: StandingsOverlay = _find(get_tree().current_scene,
-					StandingsOverlay) as StandingsOverlay
-			var playoffs: BracketOverlay = _find(get_tree().current_scene,
-					BracketOverlay) as BracketOverlay
-			return (standings != null and standings.visible) \
-					or (playoffs != null and playoffs.visible)
+			var hub: SeasonHub = _season_hub()
+			return hub != null and hub.get("_page") != SeasonHub.Page.HOME
 	return false
 
 
@@ -505,6 +519,17 @@ func _open_nothing() -> void:
 
 
 # 5v5 with a bot in every open slot, once each portrait has come on.
+# As with a Steam lobby attached, in a build that has a server.
+func _open_public_lobby() -> void:
+	OS.set_environment(MatchServers.VERSION_ENV, "0.1.1")
+	NetworkManager.is_offline_mode = false
+	SteamManager.is_lobby_public = true
+	var picker: LobbyVisibilityPicker = _find(get_tree().current_scene,
+			LobbyVisibilityPicker) as LobbyVisibilityPicker
+	(picker.get("_picker") as OptionButton).select(LobbyVisibilityPicker.Access.PUBLIC)
+	picker.changed.emit()
+
+
 func _open_full_lobby() -> void:
 	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
 	var settings: LobbySettingsPanel = _find(lobby, LobbySettingsPanel) as LobbySettingsPanel
@@ -654,6 +679,14 @@ func _open_paused_menu() -> void:
 # Changing position, the match running.
 func _open_pause_position() -> void:
 	_open_pause_popup(false, "_position_popup")
+
+
+# A bot's seat picked, and his until the next whistle.
+func _open_pause_position_asked() -> void:
+	_open_pause_position()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get("_position_popup") as PositionPopup).call("_on_seat_pressed", 1, 1)
 
 
 func _open_pause_leave() -> void:
@@ -891,31 +924,67 @@ func _close_tournament_bracket() -> void:
 		_fail("the tournament lobby has no BracketOverlay")
 		return
 	bracket.close()
-	var standings: StandingsOverlay = _find(get_tree().current_scene,
-			StandingsOverlay) as StandingsOverlay
-	if standings != null:
-		standings.close()
 
 
-# The table after `games` more, of which the player's club wins one in three, or
-# the bracket once they have filled it.
-func _open_standings_after(games: int) -> void:
+func _season_hub() -> SeasonHub:
+	return _find(get_tree().current_scene, SeasonHub) as SeasonHub
+
+
+func _open_season_tab(page: int) -> void:
+	_season_hub().open(page as SeasonHub.Page)
+
+
+func _open_season_stats(view: int) -> void:
+	_open_season_tab(SeasonHub.Page.STATS)
+	(_find(_season_hub(), SeasonStatsPage) as SeasonStatsPage).show_view(
+			view as SeasonStatsPage.View)
+
+
+# The season's home after `games` more, two in three of them won, back in the
+# lobby they lead to.
+func _open_season_after(games: int) -> void:
 	var coordinator: TournamentCoordinator = GameManager.tournament
 	for i: int in games:
-		var at_home: bool = SeasonRules.home_club(coordinator.season,
-				SeasonRules.player_game(coordinator.season)) == coordinator.active.player_club
+		var next: SeasonGame = SeasonSchedule.next_game(coordinator.season)
+		var score := Vector2i(2, 3) if (next.home == coordinator.active.player_club) == (i % 3 == 1) \
+				else Vector2i(4, 2)
 		coordinator.begin_match()
-		if not coordinator.record_result(3 if at_home == (i % 3 == 0) else 1, 2, i % 4 == 1):
+		if not coordinator.record_result(score.x, score.y, i % 4 == 1, _season_box(next, score, i),
+				_stand_in_replay(i)):
 			_fail("the preview season had no game to play")
 			return
-	var mode: LobbySeasonMode = _find(get_tree().current_scene, LobbySeasonMode) as LobbySeasonMode
-	if mode == null:
-		_fail("the lobby is not in season mode")
-		return
-	if coordinator.active.clubs_by_seed.is_empty():
-		mode.open_standings(null)
-	else:
-		mode.open_bracket(null)
+	var tree: SceneTree = get_tree()
+	tree.change_scene_to_file(Constants.SCENE_LOBBY)
+	await tree.process_frame
+	while _season_hub() == null:
+		await tree.process_frame
+	await _settle(_STAGE_SETTLE_FRAMES, _STAGE_SETTLE_SEC)
+
+
+# Enough of a replay file for the schedule to offer it, for all but every fourth
+# game. The game's id.
+func _stand_in_replay(played: int) -> String:
+	var id: String = PlayerPrefs.generate_uuid()
+	if played % 4 != 3:
+		DirAccess.make_dir_recursive_absolute(ReplayFileIndex.REPLAY_DIR)
+		var file: FileAccess = FileAccess.open(ReplayFileIndex.path_of(id), FileAccess.WRITE)
+		file.store_buffer(ReplayFileWriter.MAGIC)
+		file.store_8(ReplayFileWriter.FORMAT_VERSION)
+		file.close()
+	return id
+
+
+# A game's box with the player at center for their club.
+func _season_box(game: SeasonGame, score: Vector2i, game_seed: int) -> Array[SeasonStatLine]:
+	var season: SeasonState = GameManager.tournament.season
+	var box: Array[SeasonStatLine] = SimulatedBox.lines(game_seed, season.rng_seed, season.cup,
+			game.home, game.away, score, game_seed % 4 == 1)
+	for line: SeasonStatLine in box:
+		if line.club == season.cup.player_club and line.position == PlayerRules.position_name(0):
+			line.key = SeasonStatLine.OWNER_KEY
+			line.player_name = NetworkManager.local_player_name
+			line.is_human = true
+	return box
 
 
 # The bracket after the player's club has won `wins` more games.
@@ -979,18 +1048,71 @@ func _open_side_menu(handler: String) -> void:
 		_invoke(side, handler)
 
 
-# The Play popup with a cup under way and three open games, the second pointed at.
+# The Play popup with a cup under way and four open games.
 func _open_play_with_games() -> void:
 	_save_a_tournament()
 	_open_side_menu("_on_play_pressed")
 	var popup: PlayPopup = _find(get_tree().current_scene, PlayPopup) as PlayPopup
-	popup.call("_show_browser", true)
-	popup.call("_on_lobby_list", [
-			{"name": "Friday Night Shinny", "members": 4, "max": 6, "lobby_id": 1},
-			{"name": "Beer League", "members": 7, "max": 10, "lobby_id": 2},
-			{"name": "Cup Run", "members": 2, "max": 6, "lobby_id": 3, "tournament_round": "1"}])
-	var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
-	list.call("_light", list.get_child(1))
+	popup.call("_offer_games", true, tr(&"PLAY_OPEN_GAMES_NOTE"))
+	popup.call("_on_lobby_list", _some_games(), 0)
+
+
+# The Open Games screen, the second game pointed at, or with only a game on
+# another version.
+func _open_games(any: bool) -> void:
+	_open_side_menu("_on_play_pressed")
+	_invoke(_find(get_tree().current_scene, SideMenu), "_on_games_pressed")
+	var popup: OpenGamesPopup = _find(get_tree().current_scene, OpenGamesPopup) as OpenGamesPopup
+	var none: Array[OpenGame] = []
+	popup.call("_on_lobby_list", _some_games() if any else none, 1)
+	if any:
+		var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
+		list.call("_light", list.get_child(1))
+
+
+func _some_games() -> Array[OpenGame]:
+	var games: Array[OpenGame] = []
+	for row: Array in [
+			["Jack's game", 3, GameRules.RuleSet.NHL, OpenGame.Stage.PLAYING, 2, 3, 1, 2, 4, 4, 45],
+			["Friday Night Shinny's game", 5, GameRules.RuleSet.ARCADE, OpenGame.Stage.LOBBY,
+					1, 0, 0, 7, 3, 4, 112],
+			["Mango's game", 3, GameRules.RuleSet.OFF, OpenGame.Stage.PLAYING, 4, 2, 2, 6, 0, 3, 28],
+			["Beer League's game", 3, GameRules.RuleSet.NHL, OpenGame.Stage.OVER, 3, 6, 5, 6, 0, 0,
+					OpenGame.UNKNOWN_PING]]:
+		var game := OpenGame.new()
+		game.name = row[0]
+		game.team_size = row[1]
+		game.rule_set = row[2]
+		game.stage = row[3]
+		game.period = row[4]
+		game.home_score = row[5]
+		game.away_score = row[6]
+		game.humans = row[7]
+		game.open_seats = row[8]
+		game.watch_seats = row[9]
+		game.ping_ms = row[10]
+		games.append(game)
+	return games
+
+
+# The menu as a leader with two friends in has it. Nobody is connected, so what
+# says otherwise is put back once the menu has read it.
+func _open_with_party(handler: String) -> void:
+	var party: PartySession = GameManager.party
+	var roster: Callable = party.get("_roster")
+	party.set("_roster", func() -> Array: return [
+			[1, 0, 0, "Mango", true, 19], [77, 1, 0, "Dangles", false, 9],
+			[78, 0, 1, "Snipes", true, 88]])
+	NetworkManager.is_offline_mode = false
+	NetworkManager.set("_peer_ids_cache", PackedInt32Array([77, 78]))
+	NetworkManager.set("_peer_ids_cache_valid", true)
+	SteamManager.is_available = true
+	_open_side_menu(handler)
+	(_find(get_tree().current_scene, SideMenu) as SideMenu).call("_refresh_party")
+	SteamManager.is_available = false
+	NetworkManager.is_offline_mode = true
+	NetworkManager.call("_invalidate_peer_cache")
+	party.set("_roster", roster)
 
 
 func _ask_to_replace_cup() -> void:
@@ -1200,6 +1322,14 @@ func _leave_the_box_seat() -> void:
 		_box_seat.deactivate()
 		_box_seat.queue_free()
 		_box_seat = null
+
+
+# Somebody who joined a match full of bots, before the whistle that seats him.
+func _show_waiting_for_seat() -> void:
+	_close_side_menu()
+	_leave_the_box_seat()
+	NetworkManager.is_waiting_for_seat = true
+	GameManager.call("_demote_player_to_spectator", NetworkManager.local_peer_id())
 
 
 # The ping key held down: the wheel of calls.

@@ -40,7 +40,8 @@ var _reporter: BugReporter = null
 
 func _ready() -> void:
 	# Dedicated headless / CI runs neither crash-report nor litter user:// state.
-	if OS.has_feature("headless"):
+	# Read off the display server: --headless sets no feature tag.
+	if DisplayServer.get_name() == "headless":
 		return
 	# A `-s` tool run under a display compiles this script before the autoloads
 	# ahead of it have registered, and GameManager is null: not a game to watch.

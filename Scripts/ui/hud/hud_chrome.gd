@@ -70,7 +70,10 @@ static func tr_key(key: StringName) -> String:
 	return String(TranslationServer.translate(key))
 
 static func period_ordinal(p: int) -> String:
-	var n: int = GameManager.get_num_periods()
+	return period_name(p, GameManager.get_num_periods())
+
+# Period `p` of a game of `n`.
+static func period_name(p: int, n: int) -> String:
 	if p > n:
 		return tr_key(&"PERIOD_ORD_OT_N") % (p - n)
 	match p:

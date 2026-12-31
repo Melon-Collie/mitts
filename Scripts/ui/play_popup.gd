@@ -1,16 +1,15 @@
 class_name PlayPopup
 extends MenuModal
 
-# The single entry point for playing a match: Start Game opens the unified
-# lobby (offline until the host flips its visibility selector to Friends /
-# Public), and the browser below joins someone else's open game. Start Game
-# never needs Steam — with Steam down, only browsing/joining is unavailable.
+# The single entry point for playing a match: a standard game against bots, a
+# custom game's lobby (offline until the host flips its visibility selector to
+# Friends / Public), a season or a tournament, and the way to the open games of
+# others (OpenGamesPopup), which is all that needs Steam.
 
-# Start Game pressed — the menu tears down the current session and enters the
-# lobby scene as an offline host.
+signal quick_play_pressed
+# A custom game's lobby.
 signal start_pressed
-# Emitted with the Steam lobby id of the game the player chose to join.
-signal join_pressed(lobby_id: int)
+signal games_pressed
 # The saved tournament's or season's next game, and the setup for a new one.
 signal tournament_continue_pressed
 signal tournament_new_pressed
@@ -18,19 +17,14 @@ signal season_continue_pressed
 signal season_new_pressed
 
 const _WIDTH: float = 1400.0
-const _LIST_HEIGHT: float = 252.0
-# With no Steam there is only a line saying so.
-const _NO_LIST_HEIGHT: float = 56.0
+const _SHUT_ALPHA: float = 0.55
 const _EMBLEM_PX: float = 128.0
 const _EMBLEM_IN_PX: float = 26.0
 const _LEAGUE_GAP_PX: int = 6
 
+var _quick_btn: PlayTile = null
 var _start_btn: PlayTile = null
-var _list_area: Control = null
-var _list_box: MenuPlateList = null
-var _status_label: Label = null
-var _refresh_btn: Button = null
-var _steam_label: Label = null
+var _games_plate: MenuPlate = null
 var _tournament_run: PlayRunTile = null
 var _season_run: PlayRunTile = null
 
@@ -42,22 +36,40 @@ func _init() -> void:
 	_title.text = tr(&"MENU_PLAY")
 	_body.custom_minimum_size.x = _WIDTH
 
-	var tiles := HBoxContainer.new()
-	tiles.add_theme_constant_override(&"separation", 14)
-	_body.add_child(tiles)
-	_start_btn = PlayTile.new(tr(&"LOBBY_START"))
-	_start_btn.set_line(tr(&"PLAY_START_NOTE"))
-	_start_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
+	var games: HBoxContainer = _add_tiles()
+	_quick_btn = PlayTile.new(tr(&"QUICK_PLAY"))
+	_quick_btn.set_line(tr(&"QUICK_PLAY_NOTE"))
+	_quick_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
+	_quick_btn.pressed.connect(quick_play_pressed.emit)
+	games.add_child(_quick_btn)
+	_start_btn = PlayTile.new(tr(&"PLAY_CUSTOM"))
+	_start_btn.set_line(tr(&"PLAY_CUSTOM_NOTE"))
+	var plain := ColorRect.new()
+	plain.color = MenuStyle.SURFACE_ELEV
+	plain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_start_btn.set_ground(plain, MenuStyle.TEXT_TITLE)
 	_start_btn.pressed.connect(func() -> void:
 		close()
 		start_pressed.emit())
-	tiles.add_child(_start_btn)
+	games.add_child(_start_btn)
+	var tiles: HBoxContainer = _add_tiles()
 	_season_run = _add_run(tiles, tr(&"SEASON_TITLE"), tr(&"SEASON_NEW"),
 			season_continue_pressed, season_new_pressed)
 	_tournament_run = _add_run(tiles, tr(&"TOURNAMENT_TITLE"), tr(&"TOURNAMENT_NEW"),
 			tournament_continue_pressed, tournament_new_pressed)
 
-	_build_browser()
+	_games_plate = MenuPlate.new("", tr(&"PLAY_OPEN_GAMES"), tr(&"PLAY_OPEN_GAMES_NOTE"))
+	_games_plate.pressed.connect(games_pressed.emit)
+	var games_list := MenuPlateList.new()
+	games_list.add_plate(_games_plate)
+	_body.add_child(games_list)
+
+
+func _add_tiles() -> HBoxContainer:
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override(&"separation", 14)
+	_body.add_child(tiles)
+	return tiles
 
 
 func _add_run(tiles: HBoxContainer, title: String, new_text: String, continues: Signal,
@@ -79,54 +91,33 @@ func _ready() -> void:
 
 func open(background: Control) -> void:
 	_refresh_runs()
-	_list_box.clear()
-	_show_browser(SteamManager.is_available)
-	if SteamManager.is_available:
-		_steam_label.text = tr(&"PLAY_STEAM_AS") % SteamManager.persona_name
-		_refresh_lobbies()
+	_show_over(background, _quick_btn)
+	_refresh_games()
+
+
+func _refresh_games() -> void:
+	_games_plate.set_note("")
+	if not SteamManager.is_available:
+		_offer_games(false, tr(&"PLAY_STEAM_OFF_NOTE"))
 	else:
-		_steam_label.text = tr(&"PLAY_STEAM_OFF")
-		_set_status(tr(&"PLAY_STEAM_OFF_NOTE"))
-	_show_over(background, _start_btn)
+		_offer_games(true, tr(&"PLAY_PARTY_NOTE" if GameManager.party.has_others()
+				else &"PLAY_OPEN_GAMES_NOTE"))
+		SteamManager.request_lobby_list()
 
 
-# The open games on Steam, under a line naming who is signed in.
-func _build_browser() -> void:
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override(&"separation", 14)
-	_body.add_child(header)
-	var heading := Label.new()
-	heading.text = tr(&"PLAY_OPEN_GAMES")
-	MenuStyle.apply_heading(heading, 26)
-	header.add_child(heading)
-	_steam_label = LobbyRosterRow.label(14, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
-	_steam_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_steam_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	header.add_child(_steam_label)
-	_refresh_btn = small_button(tr(&"PLAY_REFRESH"))
-	_refresh_btn.pressed.connect(_refresh_lobbies)
-	header.add_child(_refresh_btn)
-
-	# The status sits where the games would, so the panel keeps its size.
-	_list_area = Control.new()
-	_body.add_child(_list_area)
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	_list_area.add_child(scroll)
-	_list_box = MenuPlateList.new()
-	scroll.add_child(_list_box)
-	_status_label = LobbyRosterRow.label(16, MenuStyle.TEXT_DIM, MenuStyle.UI_FONT)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_list_area.add_child(_status_label)
+func _offer_games(offered: bool, line: String) -> void:
+	_games_plate.set_line(line)
+	_games_plate.disabled = not offered
+	_games_plate.focus_mode = Control.FOCUS_ALL if offered else Control.FOCUS_NONE
+	_games_plate.mouse_filter = Control.MOUSE_FILTER_STOP if offered \
+			else Control.MOUSE_FILTER_IGNORE
+	_games_plate.modulate.a = 1.0 if offered else _SHUT_ALPHA
 
 
-func _show_browser(on_steam: bool) -> void:
-	_refresh_btn.visible = on_steam
-	_list_area.custom_minimum_size.y = _LIST_HEIGHT if on_steam else _NO_LIST_HEIGHT
+func _on_lobby_list(games: Array[OpenGame], _other_versions: int) -> void:
+	if visible and not _games_plate.disabled:
+		_games_plate.set_note(tr(&"PLAY_GAMES_NONE") if games.is_empty()
+				else tr(&"PLAY_GAMES_COUNT") % games.size())
 
 
 # Each tile continues what is under way and sets up a new one otherwise; its line
@@ -160,46 +151,6 @@ static func _league_emblem() -> Control:
 	for club: int in TeamColorRegistry.get_all_slots().slice(0, 4):
 		grid.add_child(ClubCrest.new((_EMBLEM_PX - _LEAGUE_GAP_PX) * 0.5, club))
 	return grid
-
-
-func _refresh_lobbies() -> void:
-	_list_box.clear()
-	_set_status(tr(&"PLAY_SEARCHING"))
-	SteamManager.request_lobby_list()
-
-
-func _on_lobby_list(lobbies: Array) -> void:
-	if not visible:
-		return
-	_list_box.clear()
-	_set_status(tr(&"PLAY_NO_GAMES") if lobbies.is_empty() else "")
-	for lobby: Dictionary in lobbies:
-		_list_box.add_plate(_lobby_plate(lobby))
-
-
-# Pressing the plate joins that game.
-func _lobby_plate(lobby: Dictionary) -> MenuPlate:
-	var lobby_name: String = lobby.get("name", "")
-	if lobby_name.is_empty():
-		lobby_name = tr(&"PLAY_UNNAMED_GAME")
-	var note: String = "%d / %d" % [int(lobby.get("members", 0)), int(lobby.get("max", 0))]
-	var round_tag: String = lobby.get("tournament_round", "")
-	if round_tag.is_valid_int():
-		note = "%s   %s" % [tr(&"TOURNAMENT_LOBBY_TITLE")
-				% TournamentCopy.round_name(round_tag.to_int()), note]
-	var season_note: String = SeasonCopy.browser_note(lobby.get("season", ""))
-	if not season_note.is_empty():
-		note = "%s   %s" % [season_note, note]
-	var plate := MenuPlate.new("", lobby_name, "", note)
-	var lobby_id: int = int(lobby.get("lobby_id", 0))
-	plate.pressed.connect(func() -> void:
-		close()
-		join_pressed.emit(lobby_id))
-	return plate
-
-
-func _set_status(text: String) -> void:
-	_status_label.text = text
 
 
 static func small_button(text: String) -> Button:

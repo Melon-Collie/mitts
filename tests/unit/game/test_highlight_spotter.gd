@@ -1,7 +1,7 @@
 extends GutTest
 
-# HighlightSpotter — the saves and checks it announces, and that a man who goes
-# down a moment after the check was called still counts as put down by it.
+# HighlightSpotter — the saves and checks it announces, and that a man who is
+# laid out a moment after the check was called still counts as put there by it.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const _HITTER: int = 1
@@ -68,33 +68,33 @@ func test_a_routine_save_and_a_shot_not_saved_are_nothing() -> void:
 	assert_eq(_spotted.size(), 0)
 
 
-func test_a_man_put_down_is_announced_at_once() -> void:
+func test_a_man_laid_out_is_announced_at_once() -> void:
 	_victim().is_knocked_down = true
 	_check(4.0)
 	assert_eq(_spotted.size(), 1)
-	assert_true(_spotted[0].down)
+	assert_true(_spotted[0].flat)
 	assert_eq(_spotted[0].team_id, 0)
 	_wait(1.0)
 	assert_eq(_spotted.size(), 1, "once")
 
 
-func test_a_man_going_down_just_after_was_put_down_by_it() -> void:
+func test_a_man_laid_out_just_after_was_put_there_by_it() -> void:
 	_check(4.0)
 	assert_eq(_spotted.size(), 0)
 	_victim().is_knocked_down = true
 	_wait(0.1)
 	assert_eq(_spotted.size(), 1)
-	assert_true(_spotted[0].down)
+	assert_true(_spotted[0].flat)
 	assert_eq(_spotted[0].ts, 100.0, "the contact's moment")
 
 
 func test_a_hard_hit_he_rode_out_is_announced_once_the_wait_is_over() -> void:
-	_check(8.0)
-	_wait(HighlightSpotter.DOWN_WAIT_S * 0.5)
+	_check(HighlightRules.HIT_MIN_FORCE)
+	_wait(HighlightSpotter.FLAT_WAIT_S * 0.5)
 	assert_eq(_spotted.size(), 0)
-	_wait(HighlightSpotter.DOWN_WAIT_S)
+	_wait(HighlightSpotter.FLAT_WAIT_S)
 	assert_eq(_spotted.size(), 1)
-	assert_false(_spotted[0].down)
+	assert_false(_spotted[0].flat)
 	assert_eq(_spotted[0].ts, 100.0)
 
 
@@ -102,6 +102,14 @@ func test_a_soft_hit_he_rode_out_is_nothing() -> void:
 	_check(4.0)
 	_wait(1.0)
 	_victim().is_knocked_down = true
+	_wait(1.0)
+	assert_eq(_spotted.size(), 0)
+
+
+func test_a_stumble_to_a_knee_is_nothing_on_its_own() -> void:
+	_victim().is_knocked_down = true
+	_victim().is_stumbling = true
+	_check(HitRules.KNOCKDOWN_IMPULSE)
 	_wait(1.0)
 	assert_eq(_spotted.size(), 0)
 
@@ -115,8 +123,8 @@ func test_a_man_down_in_his_own_dive_was_not_put_there() -> void:
 
 
 func test_a_man_who_leaves_while_watched_is_not_down() -> void:
-	_check(8.0)
+	_check(HighlightRules.HIT_MIN_FORCE)
 	_registry._players.erase(_VICTIM)
 	_wait(1.0)
 	assert_eq(_spotted.size(), 1)
-	assert_false(_spotted[0].down)
+	assert_false(_spotted[0].flat)

@@ -47,6 +47,7 @@ var _team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var _bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var _goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var _fighting: bool = GameRules.FIGHTING_ENABLED
+var _drop_in: bool = true
 
 # Team color presets used as placeholders in the lobby.
 # Real per-team colors are resolved from votes at game start.
@@ -63,6 +64,7 @@ func _ready() -> void:
 	_tournament = LobbyTournamentMode.for_session()
 	if _tournament != null:
 		add_child(_tournament)
+		_tournament.watch_pressed.connect(_watch_replay)
 	_home_color_slot = NetworkManager.pending_home_color_slot
 	_away_color_slot = NetworkManager.pending_away_color_slot
 	_num_periods = NetworkManager.pending_num_periods
@@ -71,6 +73,7 @@ func _ready() -> void:
 	_rule_set = NetworkManager.pending_rule_set
 	_team_size = NetworkManager.pending_team_size
 	_fighting = NetworkManager.pending_fighting
+	_drop_in = NetworkManager.pending_drop_in
 	# Host: the difficulty dropdowns show (and edit) the host's own prefs.
 	# Client: show whatever the host last synced.
 	if NetworkManager.is_host:
@@ -91,6 +94,7 @@ func _ready() -> void:
 	_leave_confirm = ConfirmDialog.new()
 	_leave_confirm.confirmed.connect(_leave_to_free_play)
 	add_child(_leave_confirm)
+	NetworkManager.host_lobby_ready.connect(_refresh_board)
 	NetworkManager.peer_joined.connect(_on_peer_joined)
 	NetworkManager.peer_disconnected.connect(_on_peer_disconnected)
 	NetworkManager.slot_swap_requested.connect(_on_slot_swap_requested)
@@ -126,6 +130,7 @@ func _ready() -> void:
 		_broadcast_confirm(1, host_side, host_slot)
 	if _tournament != null and NetworkManager.is_host:
 		_seat_for_tournament()
+	_keep_full()
 	_update_main_btn()
 
 	# The pad's first press does what the player came here to do; the rosters are
@@ -152,7 +157,7 @@ func _adopt_tournament_settings() -> void:
 	if NetworkManager.is_host:
 		NetworkManager.send_team_colors(_home_color_slot, _away_color_slot)
 		NetworkManager.send_lobby_settings(_num_periods, _period_duration, _ot_enabled, _rule_set,
-				_team_size, _bot_difficulty, _goalie_difficulty, _fighting)
+				_team_size, _bot_difficulty, _goalie_difficulty, _fighting, _drop_in)
 
 
 # Host. The player's club changes sides between games, so every seated human is
@@ -184,7 +189,6 @@ func _seat_for_tournament() -> void:
 		NetworkManager.send_bot_slots_to(peer_id, NetworkManager.pending_bot_slots,
 				NetworkManager.pending_bot_identities)
 		NetworkManager.send_lobby_roster(peer_id, roster)
-	_tournament.advertise()
 
 
 # The tournament is over. Ends tournament mode and reopens this lobby as an
@@ -192,7 +196,6 @@ func _seat_for_tournament() -> void:
 func _finish_tournament() -> void:
 	_leaving = true
 	GameManager.tournament.end_session()
-	_tournament.stop_advertising()
 	NetworkManager.pending_bot_slots = {}
 	NetworkManager.pending_bot_identities = {}
 	NetworkManager.pending_team_options = []
@@ -249,7 +252,7 @@ func _build_ui() -> void:
 	ice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
 		ice.add_theme_constant_override(side, _EDGE_PX)
-	stack.add_child(ice)
+	stack.add_child(ice if _tournament == null else _tournament.frame(ice))
 	ice.add_child(_build_heading())
 	var sides := HBoxContainer.new()
 	sides.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -269,17 +272,24 @@ func _build_ui() -> void:
 	sides.add_child(open_ice)
 	sides.add_child(_rosters[1])
 
-	_bar = LobbyBar.new(NetworkManager.is_host, NetworkManager.is_host and _tournament == null)
+	_bar = LobbyBar.new(NetworkManager.is_host, _tournament == null)
 	_bar.back_pressed.connect(_on_back_pressed)
 	_bar.settings_pressed.connect(func() -> void: _settings_popup.open(_board))
 	_bar.spectate_pressed.connect(_on_spectate_pressed)
 	_bar.fill_pressed.connect(_fill_open_slots_with_bots)
 	_bar.main_pressed.connect(_on_start_pressed if NetworkManager.is_host else _on_ready_pressed)
 	if _bar.visibility_picker != null:
-		_bar.visibility_picker.changed.connect(_refresh_board)
-		if _tournament != null:
-			_bar.visibility_picker.came_online.connect(_tournament.advertise)
+		_bar.visibility_picker.changed.connect(func() -> void:
+			_keep_full()
+			_refresh_board())
 	stack.add_child(_bar)
+
+	# Why a game on a server came to nothing, back in the lobby it was started from.
+	if not NetworkManager.pending_error.is_empty():
+		var toasts := ToastStack.new()
+		_board.add_child(toasts)
+		toasts.push(NetworkManager.pending_error, MenuStyle.DANGER)
+		NetworkManager.pending_error = ""
 
 	_build_settings_popup()
 	_club_picker = ClubPickerPopup.new()
@@ -325,7 +335,7 @@ func _build_heading() -> HBoxContainer:
 func _build_settings_popup() -> void:
 	_settings_panel = LobbySettingsPanel.new(_num_periods, _period_duration, _ot_enabled, _rule_set,
 			NetworkManager.is_host and _tournament == null, _team_size, _bot_difficulty,
-			_goalie_difficulty, _fighting, _tournament != null)
+			_goalie_difficulty, _fighting, _tournament != null, _drop_in)
 	_settings_panel.settings_changed.connect(_on_settings_panel_changed)
 	var note: String = ""
 	if _tournament != null:
@@ -334,16 +344,6 @@ func _build_settings_popup() -> void:
 		note = tr(&"LOBBY_SETTINGS_HOST_ONLY")
 	_settings_popup = LobbySettingsPopup.new(_settings_panel, note)
 	add_child(_settings_popup)
-
-
-# The match in one line.
-func _summary() -> String:
-	var mode: String = GameRules.TEAM_SIZE_NAMES[
-			maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0)]
-	var rules: String = tr(&"LOBBY_RULES_OFF") if _rule_set == GameRules.RuleSet.OFF \
-			else GameRules.RULE_SET_NAMES[_rule_set]
-	return tr(&"LOBBY_SUMMARY") % [mode, _num_periods, int(_period_duration / 60.0), rules,
-			LobbySettingsPanel.difficulty_name(_bot_difficulty)]
 
 
 # A fielded seat nobody has, human or bot.
@@ -371,6 +371,18 @@ func _fill_open_slots_with_bots() -> void:
 			NetworkManager.send_bot_slot(key, true)
 
 
+# Host, after anything that can empty a seat: bots into it, in a tournament or a
+# game open to anyone.
+func _keep_full() -> void:
+	if _tournament != null or _is_public():
+		_fill_open_slots_with_bots()
+
+
+func _is_public() -> bool:
+	return NetworkManager.is_host and not NetworkManager.is_offline_mode \
+			and SteamManager.is_lobby_public
+
+
 # ── The board ─────────────────────────────────────────────────────────────────
 
 func _refresh_board() -> void:
@@ -390,18 +402,43 @@ func _refresh_board() -> void:
 			seats[slot] = _seat_at(team_id, slot)
 		_rosters[team_id].show_seats(seats, _team_size)
 		_rosters[team_id].show_options(_team_options.is_changed(team_id))
+	if _tournament != null:
+		_tournament.offer_replays(NetworkManager.is_offline_mode)
 	if _bar.visibility_picker != null:
 		_bar.visibility_picker.refresh()
-	_bar.show_summary(_summary())
+	if _bar.host_picker != null:
+		_bar.host_picker.refresh()
+	_bar.show_summary(LobbySettingsPanel.summary(_team_size, _num_periods, _period_duration,
+			_rule_set, _bot_difficulty))
 	_bar.show_can_fill(_has_open_seat())
 	_refresh_spectators()
 	_update_main_btn()
+	if NetworkManager.is_host and _tournament == null:
+		SteamManager.publish_game(_listing())
+
+
+# Host: this lobby on the Open Games screen. A bot's seat is a joiner's to take.
+func _listing() -> OpenGame:
+	var game := OpenGame.new()
+	game.team_size = _team_size
+	game.rule_set = _rule_set
+	game.num_periods = _num_periods
+	game.period_duration = _period_duration
+	game.bot_difficulty = _bot_difficulty
+	game.watch_seats = GameRules.MAX_SPECTATORS
+	for key: int in _lobby_slots:
+		if LobbySlotKey.is_spectator(key):
+			game.watch_seats -= 1
+		else:
+			game.humans += 1
+	game.open_seats = game.seats() - game.humans
+	return game
 
 
 func _seat_at(team_id: int, slot: int) -> LobbySeat:
 	var key: int = LobbySlotKey.encode(team_id, slot)
 	var seat := LobbySeat.new()
-	var edits_bots: bool = NetworkManager.is_host and _tournament == null
+	var edits_bots: bool = NetworkManager.is_host and _tournament == null and not _is_public()
 	if _lobby_slots.has(key):
 		var entry: Dictionary = _lobby_slots[key]
 		seat.kind = LobbySeat.Kind.HUMAN
@@ -652,12 +689,22 @@ func _broadcast_confirm(peer_id: int, team_id: int, slot: int) -> void:
 func _update_main_btn() -> void:
 	if _bar == null:
 		return
+	if _tournament != null:
+		_show_who_is_ready()
 	if not NetworkManager.is_host:
 		_bar.show_main(tr(&"LOBBY_UNREADY") if _local_is_ready else tr(&"LOBBY_READY"), true,
 				not _is_watching(NetworkManager.local_peer_id()))
 		return
-	var over: bool = _tournament != null and _tournament.is_over()
-	_bar.show_main(tr(&"TOURNAMENT_FINISH") if over else tr(&"LOBBY_START"), _all_ready())
+	_bar.show_main(tr(&"LOBBY_START") if _tournament == null else _tournament.start_text(),
+			_all_ready())
+
+
+func _show_who_is_ready() -> void:
+	var guests: Array[int] = []
+	guests.assign(_ready_states.keys().filter(func(peer_id: int) -> bool:
+		return not _is_watching(peer_id)))
+	_tournament.show_ready(guests.filter(func(peer_id: int) -> bool:
+		return _ready_states[peer_id]).size(), guests.size())
 
 
 func _all_ready() -> bool:
@@ -692,7 +739,7 @@ func _on_peer_joined(peer_id: int) -> void:
 	NetworkManager.send_team_colors_to(peer_id, _home_color_slot, _away_color_slot)
 	NetworkManager.send_team_options_to(peer_id)
 	NetworkManager.send_lobby_settings_to(peer_id, _num_periods, _period_duration, _ot_enabled,
-			_rule_set, _team_size, _bot_difficulty, _goalie_difficulty, _fighting)
+			_rule_set, _team_size, _bot_difficulty, _goalie_difficulty, _fighting, _drop_in)
 	NetworkManager.send_bot_slots_to(peer_id, NetworkManager.pending_bot_slots, NetworkManager.pending_bot_identities)
 	_broadcast_confirm(peer_id, target[0], target[1])
 	_refresh_board()
@@ -704,8 +751,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 			break
 	_ready_states.erase(peer_id)
 	_color_votes.erase(peer_id)
-	if _tournament != null and NetworkManager.is_host:
-		_fill_open_slots_with_bots()
+	_keep_full()
 	_refresh_board()
 
 func _on_seat_pressed(slot: int, team_id: int) -> void:
@@ -766,9 +812,7 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 	_assign_slot(peer_id, new_team_id, new_slot,
 			identity.player_name, identity.is_left_handed, identity.jersey_number)
 	_broadcast_confirm(peer_id, new_team_id, new_slot)
-	# The seat just left goes to a bot: a tournament's rosters are always full.
-	if _tournament != null:
-		_fill_open_slots_with_bots()
+	_keep_full()
 	_refresh_board()
 
 func _on_slot_swap_confirmed(peer_id: int, _old_team_id: int, _old_slot: int,
@@ -835,7 +879,8 @@ func _on_bot_slots_synced(_bot_slots: Dictionary) -> void:
 	_refresh_board()
 
 func _on_lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool) -> void:
 	_num_periods = num_periods
 	_period_duration = period_duration
 	_ot_enabled = ot_enabled
@@ -843,13 +888,15 @@ func _on_lobby_settings_synced(num_periods: int, period_duration: float, ot_enab
 	_bot_difficulty = bot_difficulty
 	_goalie_difficulty = goalie_difficulty
 	_fighting = fighting
+	_drop_in = drop_in
 	_apply_team_size(team_size)
 	if _settings_panel != null:
 		_settings_panel.apply_settings(num_periods, period_duration, ot_enabled, rule_set, team_size,
-				bot_difficulty, goalie_difficulty, fighting)
+				bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool) -> void:
 	_num_periods = num_periods
 	_period_duration = period_duration
 	_ot_enabled = ot_enabled
@@ -857,6 +904,7 @@ func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_ena
 	_bot_difficulty = bot_difficulty
 	_goalie_difficulty = goalie_difficulty
 	_fighting = fighting
+	_drop_in = drop_in
 	_apply_team_size(team_size)
 	# Remember the mode and rule set across sessions — an authored HOST pick
 	# only, which this local-panel path is (the synced receive path
@@ -869,7 +917,7 @@ func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_ena
 		PlayerPrefs.preferred_rule_set = rule_set
 		PlayerPrefs.save()
 	NetworkManager.send_lobby_settings(num_periods, period_duration, ot_enabled, rule_set, team_size,
-			bot_difficulty, goalie_difficulty, fighting)
+			bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 # Applies a mode (team size) change to the live lobby: resizes the visible
 # grid and — host only — evicts anything seated in a slot the new size no
@@ -902,9 +950,13 @@ func _apply_team_size(team_size: int) -> void:
 		_assign_slot(entry.peer_id, seat[0], seat[1],
 				entry.player_name, entry.is_left_handed, entry.jersey_number)
 		_broadcast_confirm(entry.peer_id, seat[0], seat[1])
+	_keep_full()
 	_refresh_board()
 
 func _on_game_started(config: Dictionary) -> void:
+	# A server's match, which PartyTrip brings up.
+	if GameManager.party.trip.is_away():
+		return
 	NetworkManager.pending_game_config = config
 	NetworkManager.pending_lobby_slots = _build_pending_slots()
 	# The match is on its way in: a Back press during the scene-change window
@@ -936,6 +988,49 @@ func _on_start_pressed() -> void:
 	if _tournament != null and _tournament.is_over():
 		_finish_tournament()
 		return
+	if GameManager.party.trip.stage != PartyTrip.Stage.HOME:
+		return
+	if _goes_to_a_server():
+		if await GameManager.party.go_to_a_server(_server_config()):
+			return
+		# Whoever was here may have gone while it was asked for.
+		if _leaving or not NetworkManager.is_host:
+			return
+	NetworkManager.send_game_start(_match_settings())
+
+
+func _goes_to_a_server() -> bool:
+	return _bar.host_picker.wants_server()
+
+
+# This lobby's match, for a server: the same settings, and everyone by SteamID.
+func _server_config() -> MatchConfig:
+	var config := MatchConfig.new()
+	config.take_settings(_match_settings())
+	config.bot_difficulty = _bot_difficulty
+	config.goalie_difficulty = _goalie_difficulty
+	config.open = _is_public()
+	if not config.open:
+		config.invite_code = Crypto.new().generate_random_bytes(16).hex_encode()
+	config.late_joiners = _drop_in
+	config.cup = _tournament != null
+	config.team_options = NetworkManager.pending_team_options
+	config.leader = SteamManager.steam_id
+	for key: int in _lobby_slots:
+		var peer_id: int = _lobby_slots[key].peer_id
+		var steam_id: int = SteamManager.steam_id if peer_id == NetworkManager.local_peer_id() \
+				else NetworkManager.get_peer_steam_id(peer_id)
+		if LobbySlotKey.is_spectator(key):
+			config.add_watcher(steam_id)
+		else:
+			config.seat_player(LobbySlotKey.team_id(key), LobbySlotKey.slot(key), steam_id)
+	for key: int in NetworkManager.pending_bot_slots:
+		if NetworkManager.pending_bot_slots[key] and not _lobby_slots.has(key):
+			config.seat_bot(LobbySlotKey.team_id(key), LobbySlotKey.slot(key))
+	return config
+
+
+func _match_settings() -> Dictionary:
 	# _home_color_slot / _away_color_slot already reflect the live vote tally —
 	# every vote and slot change has been folded in by _refresh_board →
 	# _recompute_resolved_colors. Just ship the current values.
@@ -958,11 +1053,11 @@ func _on_start_pressed() -> void:
 		_fill_open_slots_with_bots()
 		_tournament.apply_to_config(config)
 		GameManager.tournament.begin_match()
-	NetworkManager.send_game_start(config)
+	return config
 
 # Back / B / Escape. Offline the lobby is the local player's own, so leaving is
-# instant. Online it disconnects them — and for the host it closes the lobby for
-# everyone — so it goes through a confirm first, the same bar PauseMenu holds
+# instant. Online it disconnects them — and a host takes everyone along to free
+# play — so it goes through a confirm first, the same bar PauseMenu holds
 # "Return to Free Play" to. That's what keeps a stray B press in the lobby from
 # reading as "the game exited".
 func _on_back_pressed() -> void:
@@ -972,11 +1067,24 @@ func _on_back_pressed() -> void:
 		_leave_to_free_play()
 		return
 	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
-			tr(&"LOBBY_LEAVE_HOST_NOTE") if NetworkManager.is_host else "")
+			tr(&"LOBBY_LEAVE_HOST_NOTE") if GameManager.party.leads_others() else "")
+
+
+# The session stays as it is, and the replay viewer comes back to it
+# (GameManager.return_to_replays).
+func _watch_replay(path: String) -> void:
+	if _leaving or not NetworkManager.is_offline_mode:
+		return
+	_leaving = true
+	# Drops a Steam lobby still being made, which would open with nobody in it.
+	NetworkManager.detach_online()
+	NetworkManager.pending_replay_path = path
+	GameManager.on_scene_exit()
+	get_tree().change_scene_to_file(Constants.SCENE_REPLAY_VIEWER)
 
 
 func _leave_to_free_play() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	GameManager.return_to_free_play()
+	GameManager.leave_for_free_play()

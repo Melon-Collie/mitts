@@ -13,7 +13,8 @@ extends SceneTree
 # KEEPER_CAPTURE_FOCUS names a KeeperGear part (MASK, BLOCKER...) to look at up
 # close from the same directions; KEEPER_CAPTURE_TEAM picks the team slot whose kit
 # he wears (KEEPER_CAPTURE_AWAY for its away kit); KEEPER_CAPTURE_RIGHT=1 draws a
-# right-catcher.
+# right-catcher; KEEPER_CAPTURE_SHUT (0 to 1) shuts his trapper that far on a
+# puck in its pocket.
 #
 # `-- --baseline` records each sheet as the baseline (user://, per machine, per
 # combination of those settings); a plain run diffs every sheet against it and
@@ -46,6 +47,8 @@ var _views: Array = []
 var _stances: Array = []
 var _focus: int = KeeperGear.Part.keys().find(OS.get_environment("KEEPER_CAPTURE_FOCUS"))
 var _record_baseline: bool = OS.get_cmdline_user_args().has("--baseline")
+var _shut: String = OS.get_environment("KEEPER_CAPTURE_SHUT")
+var _puck: Node3D = null
 var _right: bool = OS.get_environment("KEEPER_CAPTURE_RIGHT") == "1"
 
 
@@ -96,10 +99,12 @@ func _init() -> void:
 	_keeper.skeleton.mirrored = _right
 	_skel.mirrored = _right
 	root.add_child(_keeper)
-	_keeper.set_process(false)
+	# Once ready, which turns a node's processing on.
+	_keeper.ready.connect(_keeper.set_process.bind(false))
 	var team: int = OS.get_environment("KEEPER_CAPTURE_TEAM").to_int()
 	_keeper.apply_uniform(TeamColorRegistry.get_colors(team, 1 if OS.has_environment("KEEPER_CAPTURE_AWAY") else 0))
 	_keeper.apply_jersey_info("Mitts", 31)
+	_hold_a_puck()
 	_views = [
 		["front", Vector3(0.0, 1.0, -4.2)],
 		["side", Vector3(-4.2, 1.0, 0.0)],
@@ -167,6 +172,19 @@ static func _reach(p: KeeperPose, glove: Vector3, blocker: Vector3) -> void:
 		p.blocker_grip = blocker
 
 
+func _hold_a_puck() -> void:
+	if _shut.is_empty():
+		return
+	_keeper.shut = _shut.to_float()
+	_puck = Node3D.new()
+	var disc := MeshInstance3D.new()
+	disc.name = "MeshInstance3D"
+	_puck.add_child(disc)
+	PuckMeshBuilder.apply_puck(_puck)
+	_puck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_keeper.add_child(_puck)
+
+
 var _shots: Array[Image] = []
 var _fronts: Array[Image] = []
 var _stance_i: int = 0
@@ -185,6 +203,8 @@ func _process(_delta: float) -> bool:
 		(s[1] as Callable).call(_pose)
 		_keeper.apply_pose(_pose)
 		_keeper.draw_now()
+		if _puck != null:
+			_puck.position = KeeperGear.box(_keeper.skeleton, KeeperGear.Part.GLOVE) * KeeperGear.GLOVE_POCKET
 		_keeper.acceleration = Vector3.ZERO
 		for i: int in KeeperJerseyTail.SETTLE_STEPS:
 			_keeper.step_cloth(1.0 / 60.0, i == KeeperJerseyTail.SETTLE_STEPS - 1)
@@ -317,8 +337,10 @@ func _check_baseline(sheet: Image, name: String) -> void:
 # The settings a sheet was drawn with, so a baseline is only ever compared with
 # a sheet drawn the same way.
 static func _settings_key() -> String:
-	return "focus-%s_team-%s%s%s_boxes-%s_scale-%s" % [
+	var shut: String = OS.get_environment("KEEPER_CAPTURE_SHUT")
+	return "focus-%s_team-%s%s%s_boxes-%s_scale-%s%s" % [
 		OS.get_environment("KEEPER_CAPTURE_FOCUS"), OS.get_environment("KEEPER_CAPTURE_TEAM"),
 		"_away" if OS.has_environment("KEEPER_CAPTURE_AWAY") else "",
 		"_right" if OS.get_environment("KEEPER_CAPTURE_RIGHT") == "1" else "",
-		OS.get_environment("KEEPER_CAPTURE_BOXES"), OS.get_environment("KEEPER_CAPTURE_SCALE")]
+		OS.get_environment("KEEPER_CAPTURE_BOXES"), OS.get_environment("KEEPER_CAPTURE_SCALE"),
+		"" if shut.is_empty() else "_shut-" + shut]

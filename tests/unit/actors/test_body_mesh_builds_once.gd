@@ -8,12 +8,12 @@ func test_a_change_of_tuck_and_tongue_builds_one_mesh() -> void:
 	var skeleton: Skeleton3D = SkaterBodySkeleton.new_body_skeleton()
 	add_child_autofree(skeleton)
 	var rig := SkaterConnectedRig.new()
-	rig.build(skeleton, null, GearModelRegistry.TUCK_NONE, GearModelRegistry.TONGUE_TUCKED, false)
+	rig.build(skeleton, null, GearModelRegistry.TUCK_NONE, GearModelRegistry.TONGUE_STANDARD, false)
 	var before: int = SkaterBodyMesh._cache.size()
-	rig.set_gear(GearModelRegistry.TUCK_FULL, GearModelRegistry.TONGUE_OUT)
+	rig.set_gear(GearModelRegistry.TUCK_FULL, GearModelRegistry.TONGUE_FLOPPED)
 	assert_lte(SkaterBodyMesh._cache.size() - before, 1, "meshes built by one change of gear")
 	assert_same(rig._mesh.mesh, SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_FULL, false,
-			GearModelRegistry.TONGUE_OUT), "wears the gear it was given, in his own gloves")
+			GearModelRegistry.TONGUE_FLOPPED), "wears the gear it was given, in his own gloves")
 
 
 func test_a_right_handed_skater_is_built_in_his_own_gloves() -> void:

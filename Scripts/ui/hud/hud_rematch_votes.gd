@@ -20,8 +20,10 @@ func reset() -> void:
 	_votes.clear()
 	_local_vote = RematchVoteRules.Choice.NONE
 	# Zeroing forces the host's refresh below to see a change and broadcast a
-	# fresh total (clients just zeroed their mirror and are waiting on it).
-	_total = 0
+	# fresh total. A client keeps the one it has: the host's can land before the
+	# game over that calls this.
+	if NetworkManager.is_host:
+		_total = 0
 	_publish()
 
 # The two vote buttons toggle their own flavor and steal from the other:
@@ -50,7 +52,7 @@ func _publish() -> void:
 	# Client fallback until the host's total lands: everyone connected. It can
 	# overcount (unreplicated from-lobby spectators) for at most the RPC gap.
 	var total: int = _total if _total > 0 \
-			else NetworkManager.connected_peer_ids().size() + 1
+			else GameManager.party.other_players() + 1
 	tally_changed.emit(_votes, total, _local_vote)
 
 # Host-side: recompute the voter pool and broadcast it when it moves. Spectators
@@ -61,7 +63,8 @@ func _publish() -> void:
 func _refresh_voter_total() -> void:
 	if not NetworkManager.is_host:
 		return
-	var total: int = NetworkManager.connected_peer_ids().size() + 1 \
+	var local_voters: int = 0 if NetworkManager.is_dedicated_server else 1
+	var total: int = NetworkManager.connected_peer_ids().size() + local_voters \
 			- GameManager.spectator_peer_count()
 	if total == _total:
 		return
@@ -75,4 +78,8 @@ func _check_unanimous() -> void:
 		return
 	var choice: int = RematchVoteRules.resolve(_votes, _total)
 	if choice != RematchVoteRules.Choice.NONE:
+		# Spent, or the next player to drop would make what is left unanimous again
+		# and restart the game under way.
+		_votes.clear()
+		_local_vote = RematchVoteRules.Choice.NONE
 		resolved.emit(choice)

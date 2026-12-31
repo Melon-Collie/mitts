@@ -5,7 +5,11 @@ reporters. Networking invariants live in `Scripts/networking/CLAUDE.md`.
 
 ## Launch modes
 
-All start paths go through `Boot.tscn` (title card): `boot.gd` threaded-loads `Hockey.tscn`, then drops the player into free play via `NetworkManager.start_free_play()` (a boot where the player has never touched the tutorial course routes into its first part via `start_tutorial()` instead — finishing or exiting any part counts as touched, so the course is seen once but never nagged; it's catalogued in `TutorialRegistry`, lives on in the **Tutorial** menu (drills are a separate **Drills** menu, catalogued in `DrillRegistry`), and `PlayerPrefs.TUTORIAL_COURSE_VERSION` wipes saved completion when the course is restructured so everyone passes the gate again). From there the HUD's `SideMenu` drives session changes through one **Play** popup — Start Game runs `start_offline()` and enters the unified lobby (instant, no Steam needed), and the open-games browser joins via `start_client_lobby(lobby_id)`. `NetworkManager._ready()` does nothing. **Hosting is a lobby-phase state, not a menu path**: the lobby's host-only visibility selector (Offline / Friends / Public) attaches the Steam transport via `NetworkManager.attach_online(public)` — safe because it only runs with zero peers, and the offline session already runs the full host simulation (the `is_offline_mode` gates only stop broadcast/ping/upload) — and `detach_online()` returns to Offline (locked out while human peers are connected; the host kicks via the slot grid first). Friends ↔ Public is a live `SteamManager.set_lobby_visibility` (`Steam.setLobbyType`) flip. A match's online-ness is fixed at puck drop. **Backend career uploads are NOT gated on it** — every real match (offline vs bots included) posts a `career_stats` row, gated only on `_achievements_active()` (not free play / tutorial / drills), `PlayerPrefs.share_gameplay_stats` (off until the player says yes to the title card's question, `Boot._ask_about_sharing`; it gates the network-quality and crash rows too), and a signed-in Steam identity; the session type rides along as data (`is_online`, plus `human_players` — the peak human headcount, a count rather than a "ranked" flag since Mitts has no ranked mode) so a human-only filter stays possible later without having discarded offline play. Network-quality rows (`network_sessions`) remain online-only — an offline match has no link to measure. Online transport is **Steam P2P via `SteamMultiplayerPeer`** (GodotSteam GDExtension), a drop-in `MultiplayerPeer`, so all RPCs/prediction/reconcile/lag-comp are transport-agnostic and unchanged. Unlike ENet's instant `create_server`/`create_client`, Steam lobby create/join are **async**: `attach_online()` waits for `SteamManager.lobby_created` then emits `host_lobby_ready` (the visibility selector shows a busy state until it lands); `start_client_lobby()` waits for `lobby_joined`, reads the lobby owner's Steam ID, then the normal `connected_to_server` handshake runs unchanged. `Hockey.tscn`'s root node runs `game_scene.gd`, whose `_ready()` calls `NetworkManager.on_game_scene_ready()`, which emits `host_ready` on hosts; `GameManager` listens and calls `on_host_started`. Client world spawn is triggered by the `client_connected` signal from `_on_connected_to_server()`.
+All start paths go through `Boot.tscn` (title card): `boot.gd` threaded-loads `Hockey.tscn`, then drops the player into free play via `NetworkManager.start_free_play()` (a boot where the player has never touched the tutorial course routes into its first part via `start_tutorial()` instead — finishing or exiting any part counts as touched, so the course is seen once but never nagged; it's catalogued in `TutorialRegistry`, lives on in the **Tutorial** menu (drills are a separate **Drills** menu, catalogued in `DrillRegistry`), and `PlayerPrefs.TUTORIAL_COURSE_VERSION` wipes saved completion when the course is restructured so everyone passes the gate again). From there the HUD's `SideMenu` drives session changes through one **Play** popup — Quick Play joins an open game that fits or starts one (`QuickPlaySearch`, `PartySession.start_standard`), Custom Game runs `start_offline()` and enters the unified lobby (instant, no Steam needed), and the Open Games screen joins via `start_client_lobby(lobby_id)`. `NetworkManager._ready()` does nothing. **Hosting is a lobby-phase state, not a menu path**: the lobby's host-only visibility selector (Offline / Friends / Public, the last for custom games only) attaches the Steam transport via `NetworkManager.attach_online(public)` — safe because it only runs with zero peers, and the offline session already runs the full host simulation (the `is_offline_mode` gates only stop broadcast/ping/upload) — and `detach_online()` returns to Offline (locked out while human peers are connected; the host kicks via the slot grid first). Friends ↔ Public is a live `SteamManager.set_lobby_visibility` (`Steam.setLobbyType`) flip. What a public game says of itself there is an `OpenGame`, written by `LobbyManager` and then `MatchListing` (`docs/open-games-plan.md`). A match's online-ness is fixed at puck drop. **Backend career uploads are NOT gated on it** — every real match (offline vs bots included) posts a `career_stats` row, gated only on `_achievements_active()` (not free play / tutorial / drills), `PlayerPrefs.share_gameplay_stats` (off until the player says yes to the title card's question, `Boot._ask_about_sharing`; it gates the network-quality and crash rows too), and a signed-in Steam identity; the session type rides along as data (`is_online`, plus `human_players` — the peak human headcount, a count rather than a "ranked" flag since Mitts has no ranked mode) so a human-only filter stays possible later without having discarded offline play. Network-quality rows (`network_sessions`) remain online-only — an offline match has no link to measure. Online transport is **Steam P2P via `SteamMultiplayerPeer`** (GodotSteam GDExtension), a drop-in `MultiplayerPeer`, so all RPCs/prediction/reconcile/lag-comp are transport-agnostic and unchanged. Unlike ENet's instant `create_server`/`create_client`, Steam lobby create/join are **async**: `attach_online()` waits for `SteamManager.lobby_created` then emits `host_lobby_ready` (the visibility selector shows a busy state until it lands); `start_client_lobby()` waits for `lobby_joined`, reads the lobby owner's Steam ID, then the normal `connected_to_server` handshake runs unchanged. `Hockey.tscn`'s root node runs `game_scene.gd`, whose `_ready()` calls `NetworkManager.on_game_scene_ready()`, which emits `host_ready` on hosts; `GameManager` listens and calls `on_host_started`. Client world spawn is triggered by the `client_connected` signal from `_on_connected_to_server()`.
+
+**A dedicated server is a host with nobody on it** (`docs/dedicated-server-plan.md`). Launched with `-- --server` and a `MatchConfig` (`--match-config=<file.json>`, or JSON in `MITTS_MATCH_CONFIG`), `Boot` adds a `DedicatedServer` in place of the title card. It starts the config's match (`DedicatedServer.start_match`: `NetworkManager.start_server()`, the bot seats, the difficulties, the game start, then `Hockey.tscn`, with no lobby), prints a `[server] result` line three seconds after `GAME_OVER` and quits: 0 for a match played, 2 for a config it could not use, 3 for a match scene that never came up. The machine simulates and seats no skater, takes no spectator seat, mounts no camera, casts no vote, writes no replay file and applies no video settings; it draws no skater and builds no effects (`SkaterCameraCull.nobody_watching`), plays no sound, drops its scene's HUD before it is built (`game_scene.gd`), and runs about a tick a frame. Every `is_host` gate that means "this machine simulates" is already right on a server. What is not right is host code that assumes its own player exists: peer 1 is then the server and never a player, `get_local_player()` is null and there is no camera to hand a cinematic back to. `.claude/hooks/probe-headless-host.sh --server` plays a whole bot match that way and is the check for a change to the host path; `.claude/hooks/run-server-match.sh` is the launch itself, through `Boot`, and reports the exit code. A match whose config says `open` also takes anyone who comes once it is on, and is listed by its players, since a server has no Steam (`docs/open-games-plan.md` §3; `stage-net.sh server-open`).
+
+**A party is free play with its Steam lobby open to friends** (`PartySession`, `GameManager.party`; `docs/dedicated-server-plan.md` §4 and §9). The first invite runs `attach_online(false)` inside the leader's running free play, a friend comes in through the ordinary mid-match join (`notify_join_in_progress` says it is free play), and the transport then outlives scenes. Only the leader moves it: `take_to_lobby` sends everyone to the custom lobby, or to a tournament's or season's, and `bring_back` returns them to free play from a lobby or a match. So a host leaving with others connected takes them along (`GameManager.leave_for_free_play`, the one way out of a lobby or match), and only `return_to_free_play` ends the session. `SideMenu` starts a lobby through `_enter_lobby`; never `reset()` there with a party open, or the friends are dropped. Anyone in it may change his player (`PlayerDraft.commit`, then `NetworkManager.share_local_look`); a build is locked only once a game starts, and the host answers a change that arrives too late with the player it is simulating. `start_standard` begins a game against bots straight out of free play (`StandardGame`: NHL rules, the party on the home side), with no lobby before it or after it (`NetworkManager.is_standard_game`). A match no lobby set up, that one or a server's, reads its difficulties from `NetworkManager.match_config`, never from `PlayerPrefs`. `.claude/hooks/stage-net.sh party` walks two processes through all of it.
 
 NetworkManager → GameManager communication is signal-based: every RPC / ENet callback emits a typed signal, and GameManager wires all connections once in `_ready()` via `_wire_network_signals()`. The only downward data flows are `NetworkManager.set_world_state_provider(Callable)` and `set_keeper_wire_provider(Callable)`, which appends the goalies' sim states to an outgoing snapshot.
 
@@ -79,6 +83,15 @@ into the game-start config, and the host hands the final score back at
   the tactics from the first game, and an empty field until the table fills it.
   Read `season` before treating `active` as a bracket. The two modes have a save
   each. Design: `docs/season-plan.md`.
+- **A season's result comes with its stats.** `GameManager` reads them off the
+  registry at `GAME_OVER` (`SeasonBox`) and `record_result` takes both at once, so
+  a game is never in the table and missing from the stats. A `SeasonStatLine`'s
+  key is saved: change how one is made and a save's players split in two.
+- **A season remembers each of the player's games by its session game id**, handed
+  over with the result. It is the replay's filename on every machine that recorded
+  the game, so a guest's copy finds the guest's own file. The id may be a host's:
+  turn it into a path only through `ReplayFileIndex.playable`. The same ids spare the
+  saved season's replays from the purge (`kept_game_ids`).
 - **`active` ends with the session.** `NetworkManager.reset()` emits
   `session_reset`, and that ends it, so any match played while `active` is set
   was started from a tournament's lobby. Start a tournament AFTER the reset
@@ -94,6 +107,10 @@ into the game-start config, and the host hands the final score back at
   whole bracket or season to a joiner (ahead of the lobby roster, so the client's lobby
   opens knowing) and to everyone on each change. A client's copy is never
   stored and never recorded into.
+- **On a server its leader owns it** (`docs/open-games-plan.md` §8). He hands the
+  save over as he connects, the server plays and records into that copy and never
+  stores it (`play_for_leader`), and his machine stores what is synced back. Ask
+  `is_ours()` for whose save it is, not `is_host`.
 - **Humans sit only on the player's side**, in the lobby and mid-match
   (`TournamentCoordinator.may_seat`). After re-seating, the host sends clients
   the whole roster and bot table rather than the individual moves: a client
@@ -125,8 +142,14 @@ any other event.
 - **The event says a play cleared its bar, not that it will be shown.** A save
   whose rebound goes in stays recorded. Whoever builds a list of highlights makes
   the goals ones too and passes the lot through `HighlightRules.one_a_play`.
+- **A hit counts for laying its man out flat, or for being as hard as checks come**
+  (`HighlightRules.HIT_MIN_FORCE`). A stumble to a knee is a down window too
+  (`Skater.is_stumbling`), and an ordinary check causes one, so it does not count.
+- **`HighlightShot` aims the hard cam wherever a highlight airs** (both reels, the
+  GIF cinematic, the file viewer's highlights): on the man hit for the whole of a
+  hit, closing in on him, and on the puck otherwise.
 - **Time it by `Highlight.ts`, not the event's stamp**: a hit is recorded after
-  the wait to see whether its man went down.
+  the wait to see whether its man was laid out.
 - **A goal's stretch starts where its play did** (`GoalReplayRules.clip_start_ts`),
   so set `from_ts` from the play's events before asking for one a play.
 - **In a match, every peer keeps its own clips** (`HighlightStore`): goals from
@@ -200,8 +223,7 @@ frames, so a slow motion slows it and a pause holds it.
 `HighlightClipExporter` airs a stored highlight again on `GoalReplayDriver` and
 captures it. A goal re-derives the cinematic it had. A save or a hit airs its whole
 stretch with the slow motion of `HighlightCinematicRules`, which comes back out: a
-save cuts to the net cam behind its goalie, a hit stays on the hard cam, which goes to
-the man about to be hit and closes in on him.
+save cuts to the net cam behind its goalie, a hit stays on the hard cam (`HighlightShot`).
 
 ## A highlight saved from the file viewer
 
@@ -229,6 +251,14 @@ for any other. Anything that moves the clock meanwhile calls the wipe's seek off
 A clock put between two stretches goes on to the next when playing, and holds
 still while paused or dragged.
 
+## A client's rink is covered until its game starts
+
+A joiner's rink is up seconds before anyone tells it what is in it: first no
+camera, then its own skater alone at the dot, then everyone moved to their benches
+for the intro. `ArrivalScreen` (`Scripts/ui/arrival_screen.gd`) covers that, and
+clears on whichever comes first of the game's first faceoff, live play, a pause or
+three seconds.
+
 ## The goal cinematic takes the world over at full cover
 
 The incoming wipe sweeps over live play, never a frozen frame:
@@ -242,6 +272,12 @@ starts its own cinematic off that byte (`GameManager._on_remote_phase_changed`)
 starts the client's cinematic only when every packet carrying the byte was
 lost. `stop()` mirrors the stop to clients even from under the incoming wipe,
 since a client may already be running one.
+
+**The goal's time comes from the host, in `notify_goal`.** The slow motion, the
+net cam and the clip's end are timed off `ReplayRecorder.goal_ts`, on the host's
+clock, which is the clock a client's recording is stamped in. Unmarked, the clip's
+last frame stands in for the goal, and on a client that is the celebration seconds
+later. Only the host adds a snapshot of the goal itself; a client cannot build one.
 
 ## Bot AI decides on a worker thread
 

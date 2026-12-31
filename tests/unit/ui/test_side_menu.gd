@@ -111,17 +111,6 @@ func test_the_card_shows_the_player() -> void:
 	assert_eq((card.get("_number") as Label).text, "12")
 
 
-func test_joining_an_open_game_closes_the_popup_and_says_which() -> void:
-	var popup: PlayPopup = PlayPopup.new()
-	add_child_autofree(popup)
-	watch_signals(popup)
-	popup.open(null)
-	popup.call("_on_lobby_list", [{"name": "Rink", "members": 2, "max": 6, "lobby_id": 77}])
-	((popup.get("_list_box") as VBoxContainer).get_child(0) as Button).pressed.emit()
-	assert_false(popup.visible)
-	assert_signal_emitted_with_parameters(popup, "join_pressed", [77])
-
-
 func test_every_practice_part_has_a_line_about_it() -> void:
 	var keys: Array[String] = []
 	for id: String in TutorialRegistry.ALL_IDS:

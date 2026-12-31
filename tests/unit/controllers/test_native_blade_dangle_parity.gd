@@ -249,10 +249,17 @@ func test_reset_and_seed_match() -> void:
 		if not _step(_cursor(i + 67, center), DELTA, "post-seed"):
 			return
 	# Reconcile-entry seed: the host's blade, moving as the client's was at the ack.
-	var vel_err: float = (_ref._ik.blade_dangle_velocity() - _nat._ik.blade_dangle_velocity()).length()
-	if vel_err > TOLERANCE:
+	var ref_record := PredictedState.new()
+	var nat_record := PredictedState.new()
+	_ref._ik.record_smoother(ref_record)
+	_nat._ik.record_smoother(nat_record)
+	if ref_record.blade_dangle_vel.distance_to(nat_record.blade_dangle_vel) > TOLERANCE:
 		fail_test("dangle velocity diverged: gd=%s native=%s" % [
-				_ref._ik.blade_dangle_velocity(), _nat._ik.blade_dangle_velocity()])
+				ref_record.blade_dangle_vel, nat_record.blade_dangle_vel])
+		return
+	if ref_record.blade_smoother_offset.distance_to(nat_record.blade_smoother_offset) > TOLERANCE:
+		fail_test("smoother offset diverged: gd=%s native=%s" % [
+				ref_record.blade_smoother_offset, nat_record.blade_smoother_offset])
 		return
 	var moving := Vector3(2.4, 0.0, -1.3)
 	_ref._ik.seed_blade_smoothing(seed_pos, moving)

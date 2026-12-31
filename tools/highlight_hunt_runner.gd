@@ -62,15 +62,21 @@ func _on_shot(event: ShotEvent) -> void:
 		_say("save %.3f %s" % [event.xg, event.type_key()])
 
 
-func _on_check(_hitter: int, _victim: int, force: float, _dir: Vector3) -> void:
+# Said once it is known what it did to him.
+func _on_check(_hitter: int, victim_peer: int, force: float, _dir: Vector3) -> void:
 	_checks += 1
-	_say("check %.2f" % force)
+	await get_tree().create_timer(HighlightSpotter.FLAT_WAIT_S, false, true).timeout
+	var record: PlayerRecord = GameManager.get("_registry").get_record(victim_peer)
+	var outcome: String = "up"
+	if record != null and record.skater != null and record.skater.is_knocked_down:
+		outcome = "stumbled" if record.skater.is_stumbling else "flat"
+	_say("check %.2f %s" % [force, outcome])
 
 
 func _on_spotted(h: Highlight, _pos: Vector3) -> void:
 	_plays.append(h)
 	_say("highlight %s, rank %.2f" % ["save %.3f" % h.xg if h.type == Highlight.Type.SAVE
-			else "hit %.2f %s" % [h.force, "down" if h.down else "up"], HighlightRules.rank(h)])
+			else "hit %.2f %s" % [h.force, "flat" if h.flat else "up"], HighlightRules.rank(h)])
 
 
 func _on_goal(scoring_team: Team, _scorer: String, _a1: String, _a2: String) -> void:

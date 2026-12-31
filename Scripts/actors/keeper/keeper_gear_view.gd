@@ -112,10 +112,11 @@ func apply_jersey_info(p_name: String, number: int) -> void:
 	_letter()
 
 
-func update(skel: KeeperSkeleton) -> void:
+# The gear on `skel`, the trapper `shut` of the way closed.
+func update(skel: KeeperSkeleton, shut: float) -> void:
 	if skel.mirrored != _mirrored:
 		_set_mirrored(skel.mirrored)
-	_rig.update(skel)
+	_rig.update(skel, shut)
 	for knee: KeeperKneeBreak in _knees:
 		knee.update(skel)
 

@@ -70,7 +70,7 @@ func test_a_highlight_event_round_trips() -> void:
 	assert_almost_eq(read.ts, hit.ts, 0.001)
 	assert_eq([read.team_id, read.by_peer, read.on_peer], [1, 4, 9])
 	assert_almost_eq(read.force, 8.5, 0.001)
-	assert_true(read.down)
+	assert_true(read.flat)
 
 
 func test_empty_payload_round_trips() -> void:

@@ -172,6 +172,7 @@ lighting, slide and footer; `SideMenu` (free play), `PauseMenu` (a match) and
 The pause menu's top is the `PauseScoreCard`, whose status line says whether the game
 has stopped, since opening the menu stops nothing. Its Change Position
 (`PositionPopup`) draws the lobby's own `LobbyRosterColumn`s from the match's roster,
+stays open on a bot's seat until the whistle that hands it over,
 and `LeavePopup` holds the ways out.
 
 **Tutorials and drills share their screen.** `PracticeCard` (top right, on layer 10 so
@@ -199,6 +200,12 @@ picks the one that is lit. A lit row fills with the player's club colors. What a
 row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), a heading on a band in
 the player's club colors over choices that are `MenuPlate`s in a `MenuPlateList`, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
+
+**The Open Games screen shows what hosts say about themselves.** `OpenGamesPopup`
+lists the `OpenGame`s Steam returns, one `OpenGamePlate` each, and a plate offers only
+what the host's listing says there is room for. A new fact on a row is a field on
+`OpenGame`, filled in by both writers: `LobbyManager` and `MatchListing`
+(`docs/open-games-plan.md`).
 
 **A full screen about the player wears their club.** `PlayerBanner` (number, name,
 crest, ×) across the top and `MenuTabs` under it, both told the club to wear: the
@@ -229,9 +236,18 @@ match, and a section there; the lobby's own screen gets nothing.
 **The bracket is laid out by hand.** `BracketPanel` places every `BracketLine` from
 its column and middle tables and draws the ways between them itself, the two halves
 meeting at the `CupEmblem`; `BracketOverlay` is the full screen around it, over the
-tournament lobby. A season's table is `StandingsPanel` in `StandingsOverlay`; both
-screens are a `ClubScreenOverlay`, and the lobby opens whichever its mode's `boards()`
-lists first.
+tournament lobby, which opens whatever its mode's `boards()` lists first.
+
+**A season's lobby is tabs, not an overlay.** `LobbyTournamentMode.frame` lets a mode
+put the lobby's rosters inside something of its own; `LobbySeasonMode` returns a
+`SeasonHub`, whose last tab they are. Each page (`SeasonHomePage`, `StandingsPanel`,
+`SeasonStatsPage`, `SeasonSchedulePage`, the bracket) is built from the
+`SeasonState`: the lobby is rebuilt after every game, so no page refreshes itself,
+and the only way on is the `LobbyBar`. The one thing a page signals back is a replay
+picked on the schedule (`watch_pressed`), which `LobbyManager` leaves for and the
+viewer comes back from (`GameManager.return_to_replays`) with the session still
+standing. That is offered only while the lobby is offline: leaving an online one
+would strand its guests. Every table is `LeagueTableLine`s, which own the column widths.
 
 **The career screen is a shell over three tabs.** `CareerStatsScreen` owns which
 tab is up; `CareerTotalsTab`, `CareerGamesTab` and
@@ -239,7 +255,8 @@ tab is up; `CareerTotalsTab`, `CareerGamesTab` and
 themselves why they are empty. A past game is read once, into a `CareerGame`
 (backend row, replay file or both), and drawn from that by a `CareerGameCard`.
 
-**The lobby's UI keeps the middle of the ice clear.** `LobbyManager` owns the
+**The lobby's UI keeps the middle of the ice clear** (a season's other tabs cover it;
+its lineup tab does not). `LobbyManager` owns the
 session (seats, votes, readiness) and tells its parts what to draw: a
 `LobbyRosterColumn` down each side, on the half its team skates; the `LobbyBar`
 along the bottom; `LobbySettingsPopup` and `ClubPickerPopup` on demand. A row is

@@ -306,17 +306,17 @@ static func _knee(side: float) -> Vector3:
 
 # One per GearModelRegistry TUCK_* option, like the rig's upper mesh: the tuck
 # moves the jersey's tail and stands the pants' top out for it.
-static func shared_mesh(tuck: int) -> ArrayMesh:
+static func shared_mesh(tuck: int, sock_over: bool = false) -> ArrayMesh:
 	if not GearModelRegistry.is_valid_tuck(tuck):
 		tuck = GearModelRegistry.TUCK_NONE
 	var pants_only: bool = preview_pants_only
-	return _shared("body_%d_%s" % [tuck, pants_only], func() -> ArrayMesh:
+	return _shared("body_%d_%s_%s" % [tuck, sock_over, pants_only], func() -> ArrayMesh:
 		var b := ConnectedSkinBuilder.new()
 		if not pants_only:
 			var armholes: Array[PackedInt32Array] = _build_torso(b, tuck)
 			for i: int in 2:
 				_build_sleeve(b, -1.0 if i == 0 else 1.0, armholes[i])
-		SkaterConnectedPants.build(b, tuck)
+		SkaterConnectedPants.build(b, tuck, sock_over)
 		return b.commit())
 
 

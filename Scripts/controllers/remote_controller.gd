@@ -50,6 +50,12 @@ func one_timer_window_lag_grace() -> float:
 @export var position_smooth_time: float = 0.05
 
 var _input_queue: Array[InputState] = []
+# The newest stamp a client's input has arrived with, played or not.
+var _newest_received_ts: float = 0.0
+# The newest stamp a fallback tick was counted as (_stand_in_for_due_input).
+var _stood_in_to_ts: float = -INF
+# The presses of inputs that landed after a fallback had stood in for them.
+var _late_presses: InputState = InputState.new()
 # Stamp set for the input dedupe, hoisted out of receive_input_batch (90 batches/s
 # per client). Built lazily — see there — and never escapes the call.
 var _input_dedupe_scratch: Dictionary = {}
@@ -85,6 +91,11 @@ const _SMOOTH_SNAP_DIST: float = 2.0  # teleport/faceoff jump → snap, don't sl
 func get_buffer_depth() -> int:
 	return _state_buffer.size()
 
+# Whether the player is asking to skate, as of the last input played.
+func is_steering() -> bool:
+	return not _fallback_input.move_vector.is_zero_approx()
+
+
 func get_queue_depth() -> int:
 	return _input_queue.size()
 
@@ -98,7 +109,7 @@ func apply_ghost_rpc(is_ghost: bool) -> void:
 # interpolation) and for a zero/degenerate hit direction.
 func start_knockback_lead(hit_dir: Vector3, intensity: float) -> void:
 	# A hit the local skater made is already drawn, by its own contact.
-	if _is_host or not _knock.is_empty():
+	if _is_host or (forecast != null and forecast.was_just_hit()):
 		return
 	var flat := Vector3(hit_dir.x, 0.0, hit_dir.z)
 	if flat.length_squared() < 0.0001:
@@ -106,20 +117,43 @@ func start_knockback_lead(hit_dir: Vector3, intensity: float) -> void:
 	_knockback_lead_offset = flat.normalized() * (_KNOCKBACK_LEAD_MAX_M * clampf(intensity, 0.0, 1.0))
 	_knockback_lead_elapsed = 0.0
 
-# The local skater's contacts on this body that its snapshots do not carry yet.
-var _knock: PredictedKnock = PredictedKnock.new()
+# This body near the local skater, on a client; null on the host.
+var forecast: ContactForecast = null
 
 
 func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> void:
 	super(assigned_skater, assigned_puck, game_state)
 	if not _is_host:
-		skater.contact_predicted.connect(_on_contact_predicted)
+		forecast = ContactForecast.new(self)
+		skater.contact_predicted.connect(forecast.take_contact)
 
 
-# Stamped half a tick past the local tick that resolved it, so that tick's
-# replay samples the body it met and the next one the body it left.
-func _on_contact_predicted(sep: Vector3, dvel: Vector3) -> void:
-	_knock.add(_shared_render_time() + 0.5 * Constants.TICK_DURATION, sep, dvel)
+func newest_snapshot() -> SkaterNetworkState:
+	return _state_buffer[-1].state
+
+
+# Whether his snapshots still come: past a gap this long a forecast is a guess.
+func can_forecast() -> bool:
+	return not _state_buffer.is_empty() and NetworkManager.estimated_host_time() \
+			- _state_buffer[-1].timestamp < _FORECAST_MAX_GAP_S
+
+
+# His velocity after tick `tick` past `snap`, from `velocity`: his own stride,
+# or the slide of a body that is down.
+func stride_from(snap: SkaterNetworkState, velocity: Vector3, tick: int) -> Vector3:
+	if snap.knockdown_timer <= 0.0:
+		_integrate_from(snap, Vector3.ZERO, velocity, tick, 1)
+		return _fp_result.velocity
+	var left: float = snap.knockdown_timer - float(tick) * Constants.TICK_DURATION
+	if left <= 0.0:
+		return velocity
+	return velocity.move_toward(Vector3.ZERO, Constants.TICK_DURATION
+			* KnockdownFallRules.slide_friction(left, knockdown_getup_seconds, snap.stumbling,
+					knockdown_friction, knockdown_getup_friction))
+
+
+func pressed_velocity(body: PressBody, other: PressBody, velocity: Vector3) -> Vector3:
+	return PressRules.press(body, other, velocity, _body_check_config(), Constants.TICK_DURATION)
 
 
 # The instant the local player's own body occupies: where every remote is drawn.
@@ -212,7 +246,9 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 	var seen_built: bool = false
 	var out_of_order: bool = false
 	for state: InputState in batch:
-		if state.host_timestamp <= last_processed_host_timestamp:
+		if state.host_timestamp <= maxf(last_processed_host_timestamp,
+				_stood_in_to_ts + _SAME_STAMP_S):
+			_keep_late_presses(state, now)
 			continue
 		if state.host_timestamp <= newest_queued:
 			if not seen_built:
@@ -228,6 +264,7 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 		if state.host_timestamp < now - PAST_SLACK_S or state.host_timestamp > now + FUTURE_SLACK_S:
 			continue
 		_input_queue.append(state)
+		_newest_received_ts = maxf(_newest_received_ts, state.host_timestamp)
 		if seen_built:
 			seen[state.host_timestamp] = true
 		if state.host_timestamp > newest_queued:
@@ -241,22 +278,43 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 	var MAX_QUEUE_DEPTH: int = Constants.PHYSICS_TICK / 2  # ~0.5 s
 	while _input_queue.size() > MAX_QUEUE_DEPTH:
 		_input_queue.pop_front()
-	if _input_queue.is_empty():
-		return last_processed_host_timestamp
-	return maxf(last_processed_host_timestamp, _input_queue.back().host_timestamp)
+	# Never the ack: a stand-in moves it past inputs that have not arrived, and
+	# their presses are still wanted.
+	return _newest_received_ts
+
+
+# An input already played, or whose tick has been. The second kind is met once,
+# and only its presses are left to play.
+func _keep_late_presses(late: InputState, now: float) -> void:
+	if late.host_timestamp <= _newest_received_ts:
+		return
+	_newest_received_ts = late.host_timestamp
+	if now - late.host_timestamp <= _DRAIN_STALE_SOLO_S:
+		_late_presses.fold_edges_from(late)
+
+
+# Counts this tick's fallback as the input that was due and has not come. The
+# client made one for this instant: played as well when it lands, it would skate
+# him a tick the client never did, and play every input after it a tick later
+# than its stamp.
+func _stand_in_for_due_input(now: float) -> void:
+	var due: float = last_processed_host_timestamp + Constants.TICK_DURATION
+	if last_processed_host_timestamp <= 0.0 or due > now:
+		return
+	if not _input_queue.is_empty() \
+			and _input_queue.front().host_timestamp <= due + _SAME_STAMP_S:
+		return
+	last_processed_host_timestamp = due
+	_stood_in_to_ts = due
 
 # Backlog drain thresholds. Consumption is one input per tick and production is
-# one per tick, so the queue can never catch up on its own: an upstream jitter
-# burst that empties the queue for N ticks (fallback fires, consumption pauses,
-# production continues) leaves the queue N deep PERMANENTLY once the delayed
-# inputs land — every subsequent input applied ~N ticks stale, ratcheting up
-# with each burst until the 0.5 s cap. The drain bounds that: when the front
-# input is overdue past the trigger, stale inputs are acked-without-applying
-# (the same philosophy as the movement-locked drain) down to the target, with
-# edge flags (presses) folded into the next applied input so a press inside the
-# dropped span still fires once. The client sees one reconcile correction for
-# the dropped span — the honest cost of inputs the network delivered too late —
-# instead of a session of staleness.
+# one per tick, so a queue that has slipped behind its stamps never catches up on
+# its own. The client's stamps slewing back as its lead shrinks slip it a little
+# a tick, and so does an input played after its fallback (which is why
+# _stand_in_for_due_input drops it). Past the trigger, stale inputs are
+# acked-without-applying down to the target, with edge flags (presses) folded
+# into the next applied input so a press inside the dropped span still fires
+# once. The client sees one reconcile correction for the dropped span.
 #
 # SIZING (measured on a 3-peer 5v5 host): the front pops ~12 ms overdue in
 # steady state on a healthy queue. That is not lateness: when the host renders
@@ -280,6 +338,11 @@ const _DRAIN_TARGET_S: float = 0.017  # drained back to, clear of the ~12 ms flo
 # (fallback covers the tick) instead of applying seconds-old held state. Its
 # presses are equally stale actions and are deliberately NOT carried.
 const _DRAIN_STALE_SOLO_S: float = 0.25
+# While movement is locked nobody skates, so a drain costs no correction and the
+# queue is brought right up to date.
+const _DRAIN_LOCKED_S: float = Constants.TICK_DURATION
+# Stamps are a tick apart, so two this close name one input.
+const _SAME_STAMP_S: float = 0.5 * Constants.TICK_DURATION
 # Drains counted in telemetry only at jitter scale — a phase-resume flush is a
 # designed catch-up, and counting it buried the ratchet-fix signal the metric
 # exists to show.
@@ -299,9 +362,10 @@ func _drain_backlog(now: float, live: bool = true) -> void:
 		return
 	if _input_queue.size() <= 1:
 		return
-	if now - _input_queue.front().host_timestamp <= _DRAIN_TRIGGER_S:
+	if now - _input_queue.front().host_timestamp \
+			<= (_DRAIN_TRIGGER_S if live else _DRAIN_LOCKED_S):
 		return
-	var target: float = now - _DRAIN_TARGET_S
+	var target: float = now - (_DRAIN_TARGET_S if live else _DRAIN_LOCKED_S)
 	while _input_queue.size() > 1 and _input_queue.front().host_timestamp < target:
 		var stale: InputState = _input_queue.pop_front()
 		var overdue: float = now - stale.host_timestamp
@@ -346,6 +410,8 @@ func _drive_from_input(delta: float) -> void:
 	if input_due:
 		var input: InputState = _input_queue.pop_front()
 		last_processed_host_timestamp = input.host_timestamp
+		input.fold_edges_from(_late_presses)
+		_late_presses.clear_edges()
 		if not _movement_locked():
 			# Recorded for LIVE pops only: locked-phase pops (faceoff prep,
 			# celebrations) measure phase cadence, not link health, and would skew
@@ -387,6 +453,8 @@ func _drive_from_input(delta: float) -> void:
 		# Empty, or the front not due yet: either way no input for this tick, the
 		# fallback runs, and the client may pay a reconcile for it.
 		NetworkTelemetry.record_input_starvation()
+		if NetworkManager.is_clock_ready():
+			_stand_in_for_due_input(NetworkManager.sim_time())
 		_process_input(_fallback_input, delta)
 
 
@@ -413,14 +481,11 @@ func apply_network_state(state: SkaterNetworkState, host_ts: float) -> void:
 	_state_buffer.append(buffered)
 
 
-# Where the HOST had this skater at host_time, from the interpolation buffer. The
-# local player's reconcile replay samples every OTHER skater here to re-resolve
-# body checks against the host's authoritative positions rather than replaying a
-# stale recorded impulse, so replay matches host authority. Returns a
-# shared scratch (read it before the next call) with position / velocity /
-# brake_intent and what a press reads, or null when the buffer can't bracket the time (warmup / gap), in
-# which case the caller skips the pair. Separate bracket scratch from _interpolate
-# so a reconcile-time sample can't clobber the live render bracket.
+# Where the HOST had this skater at host_time, from the interpolation buffer: what
+# the keeper's prediction plays its ticks against (GameKeeperWorld). Returns a
+# shared scratch (read it before the next call), or null when the buffer can't
+# bracket the time (warmup / gap). Separate bracket scratch from _interpolate so
+# a sample can't clobber the live render bracket.
 var _sample_bracket: BufferedStateInterpolator.BracketResult = BufferedStateInterpolator.BracketResult.new()
 var _sample_scratch: SkaterNetworkState = SkaterNetworkState.new()
 
@@ -432,40 +497,15 @@ func sample_state_at(host_time: float) -> SkaterNetworkState:
 	if bracket == null:
 		return null
 	if bracket.is_extrapolating:
-		# `host_time` here is an INPUT STAMP (`now + input lead`), so it is always
-		# past the newest buffered snapshot — this branch is the steady state for
-		# reconcile replay, not an edge case.
-		#
-		# Intent-integrate the newest snapshot forward to the requested instant,
-		# which is what this function's contract already promised ("where the HOST
-		# had this skater at host_time"): the host resolves the input stamped T
-		# against its live bodies at T, so that is the geometry replay must
-		# reproduce. It is also the SAME primitive, decay constant and has_puck
-		# convention the live render (`_interpolate`) and the host's own hit-claim
-		# rewind (`LagCompRewind.forward_predict_skater`) use.
-		#
-		# Never freeze at the newest sample here (except past
-		# _SAMPLE_PREDICT_MAX_S): the live step collides against a body rendered
-		# at host-present + input lead, so a frozen replay re-resolves the same contact against one
-		# `one_way + broadcast_interval/2` older and can flip overlap, the aggressor
-		# gate, and the contact normal against both the screen AND the host.
+		# The keeper's ticks run ahead of the snapshots, so this is the steady
+		# state. Never freeze at the newest sample here (except past
+		# _SAMPLE_PREDICT_MAX_S): the keeper would read a man a trip and more behind
+		# the puck beside him.
 		var newest: SkaterNetworkState = bracket.to_state
 		_sample_scratch.position = newest.position
 		_sample_scratch.velocity = newest.velocity
-		_sample_scratch.brake_intent = newest.brake_intent
-		_sample_scratch.hit_committed = newest.hit_committed
-		_sample_scratch.check_drive_phase = newest.check_drive_phase
 		_sample_scratch.shot_state = newest.shot_state
-		# Ghost gate for the reconcile replay's body-check re-resolution — left
-		# unset the scratch holds the constructor default (false) and replay
-		# resolves contacts against ghosted skaters the host skipped, a reconcile
-		# snap-loop for as long as the overlap persists.
 		_sample_scratch.is_ghost = newest.is_ghost
-		# What a press against him reads (SkaterController._apply_press).
-		_sample_scratch.facing = newest.facing
-		_sample_scratch.move_intent = newest.move_intent
-		_sample_scratch.stance_active = newest.stance_active
-		_sample_scratch.stagger_timer = newest.stagger_timer
 		_predict_sample_forward(newest, bracket.extrapolation_dt)
 	else:
 		var f: SkaterNetworkState = bracket.from_state
@@ -473,63 +513,29 @@ func sample_state_at(host_time: float) -> SkaterNetworkState:
 		_sample_scratch.position = BufferedStateInterpolator.hermite(
 				f.position, f.velocity, to.position, to.velocity, bracket.t, bracket.bracket_dt)
 		_sample_scratch.velocity = f.velocity.lerp(to.velocity, bracket.t)
-		# Discrete fields from the newer endpoint and the facing on its hermite,
-		# exactly as the host's rewind (StateBufferManager._interpolate_skater)
-		# and this client's render take them: the three resolve one contact, and
-		# an older endpoint here replayed a brace, a ghost or a stance the other
-		# two had already moved past.
-		_sample_scratch.brake_intent = to.brake_intent
-		_sample_scratch.hit_committed = to.hit_committed
-		_sample_scratch.check_drive_phase = to.check_drive_phase
+		# Discrete fields from the newer endpoint, as the host's rewind
+		# (StateBufferManager._interpolate_skater) and this client's render take them.
 		_sample_scratch.shot_state = to.shot_state
 		_sample_scratch.is_ghost = to.is_ghost
-		var fa: float = BufferedStateInterpolator.hermite_angle(
-				atan2(f.facing.x, f.facing.y), f.facing_angular_velocity,
-				atan2(to.facing.x, to.facing.y), to.facing_angular_velocity,
-				bracket.t, bracket.bracket_dt)
-		_sample_scratch.facing = Vector2(sin(fa), cos(fa))
-		_sample_scratch.move_intent = to.move_intent
-		_sample_scratch.stance_active = to.stance_active
-		_sample_scratch.stagger_timer = to.stagger_timer
-	if not _knock.is_empty():
-		_add_knock(_sample_scratch, bracket, host_time, host_time)
 	return _sample_scratch
-
-
-# Lays on `state`, built from `bracket` at `base_time` and carried to `at`,
-# the local skater's contacts its snapshots do not carry.
-func _add_knock(state: SkaterNetworkState, bracket: BufferedStateInterpolator.BracketResult,
-		base_time: float, at: float) -> void:
-	var from_ts: float = base_time - bracket.extrapolation_dt
-	var to_ts: float = from_ts
-	var t: float = 0.0
-	if not bracket.is_extrapolating:
-		t = bracket.t
-		from_ts = base_time - t * bracket.bracket_dt
-		to_ts = from_ts + bracket.bracket_dt
-	# The newest snapshot is the first word of a fall: it lands a one-way trip
-	# after the hit, well before the drawn base reaches it.
-	var newest: SkaterNetworkState = _state_buffer[_state_buffer.size() - 1].state
-	_knock.sum(from_ts, to_ts, t, at,
-			knockdown_friction if newest.knockdown_timer > 0.0 else 0.0)
-	state.position += _knock.position
-	state.velocity += _knock.velocity
 
 
 # Beyond this the buffer is too stale to project honestly and the sample freezes
 # at the newest snapshot instead — the deep-loss fallback. The steady gap is the
 # input lead plus the snapshot's one-way trip plus up to a broadcast interval, so
 # the cap is that on the slowest link the lead covers, with one more broadcast
-# for a lost packet: under it a slow link's every replay would freeze.
+# for a lost packet: under it a slow link's every sample would freeze.
 const _ClockSyncScript: GDScript = preload("res://Scripts/networking/clock_sync.gd")
 const _SAMPLE_PREDICT_MAX_S: float = _ClockSyncScript.MAX_INPUT_LEAD_SEC \
 		+ _ClockSyncScript.MAX_ONE_WAY_S + 2.0 / Constants.STATE_RATE
+# Snapshots leave every broadcast interval and take the trip here to arrive.
+const _FORECAST_MAX_GAP_S: float = _ClockSyncScript.MAX_ONE_WAY_S + 4.0 / Constants.STATE_RATE
 
 
 # The last projection `_predict_sample_forward` made: the snapshot and config it
-# ran from, how many ticks it covered, and where it ended. A reconcile replay asks
-# for the same snapshot one tick further per replayed input, so the next request
-# resumes here instead of re-integrating from the snapshot. Holding the snapshot
+# ran from, how many ticks it covered, and where it ended. The keeper's replay
+# asks for the same snapshot one tick further per replayed tick, so the next
+# request resumes here instead of re-integrating from the snapshot. Holding the snapshot
 # keeps it alive, so identity cannot alias a newer one.
 var _fwd_from: SkaterNetworkState = null
 var _fwd_cfg: SkaterMovementRules.MovementConfig = null
@@ -541,7 +547,7 @@ var _fwd_velocity: Vector3 = Vector3.ZERO
 # Advances `_sample_scratch` from `newest` by `dt` using the shared movement
 # integration — the same primitive/decay/has_puck=false convention as
 # `_interpolate`'s stage-3 lead and `LagCompRewind.forward_predict_skater`, so all
-# three reconstruct a remote body identically. Facing is held (matching both), and
+# three reconstruct a free remote body identically. Facing is held (matching both), and
 # the intent fields come from the snapshot the wire already quantized, so no
 # re-quantization is needed here (unlike the host-side helper, which reads raw
 # analog bot intent).
@@ -559,26 +565,7 @@ func _predict_sample_forward(newest: SkaterNetworkState, dt: float) -> void:
 		first_tick = _fwd_ticks
 		pos = _fwd_position
 		vel = _fwd_velocity
-	var heading: float = atan2(newest.facing.x, newest.facing.y)
-	var nm: RefCounted = native_movement()
-	if nm != null:
-		nm.integrate_forward(
-				pos, vel, newest.move_intent,
-				heading, false, newest.brake_intent,
-				SkaterMovementRules.posture_of(newest.stance_active, newest.hit_committed),
-				1.0 / float(Constants.PHYSICS_TICK), ticks - first_tick,
-				Constants.FORWARD_PREDICT_INTENT_DECAY_TICKS, newest.stagger_timer, true,
-				first_tick)
-		_fp_result.position = nm.get_forward_position()
-		_fp_result.velocity = nm.get_forward_velocity()
-	else:
-		SkaterMovementRules.integrate_forward(
-				pos, vel, newest.move_intent,
-				heading, false, newest.brake_intent,
-				SkaterMovementRules.posture_of(newest.stance_active, newest.hit_committed),
-				cfg, 1.0 / float(Constants.PHYSICS_TICK), ticks - first_tick,
-				Constants.FORWARD_PREDICT_INTENT_DECAY_TICKS, _fp_result,
-				newest.stagger_timer, _body_check_config(), first_tick)
+	_integrate_from(newest, pos, vel, first_tick, ticks - first_tick)
 	# The cache holds the raw integration, so a resumed run continues from it; the
 	# downed slide is a correction to each window's result, not part of the state.
 	_fwd_from = newest
@@ -589,6 +576,27 @@ func _predict_sample_forward(newest: SkaterNetworkState, dt: float) -> void:
 	_correct_forward(newest, float(ticks) / float(Constants.PHYSICS_TICK))
 	_sample_scratch.position = _fp_result.position
 	_sample_scratch.velocity = _fp_result.velocity
+
+
+# Fills _fp_result with `ticks` ticks of `snap`'s stride from `pos` and `vel`, the
+# first of them `first_tick` past the snapshot.
+func _integrate_from(snap: SkaterNetworkState, pos: Vector3, vel: Vector3, first_tick: int,
+		ticks: int) -> void:
+	var heading: float = atan2(snap.facing.x, snap.facing.y)
+	var posture: SkaterMovementRules.Posture = SkaterMovementRules.posture_of(
+			snap.stance_active, snap.hit_committed)
+	var nm: RefCounted = native_movement()
+	if nm != null:
+		nm.integrate_forward(pos, vel, snap.move_intent, heading, false, snap.brake_intent, posture,
+				Constants.TICK_DURATION, ticks, Constants.FORWARD_PREDICT_INTENT_DECAY_TICKS,
+				snap.stagger_timer, true, first_tick)
+		_fp_result.position = nm.get_forward_position()
+		_fp_result.velocity = nm.get_forward_velocity()
+	else:
+		SkaterMovementRules.integrate_forward(pos, vel, snap.move_intent, heading, false,
+				snap.brake_intent, posture, _movement_config(), Constants.TICK_DURATION, ticks,
+				Constants.FORWARD_PREDICT_INTENT_DECAY_TICKS, _fp_result, snap.stagger_timer,
+				_body_check_config(), first_tick)
 
 
 # A snapshot's downed slide over a forward window, on _fp_result — the
@@ -751,10 +759,9 @@ func _interpolate(delta: float) -> void:
 		_correct_forward(interpolated, float(fp_ticks) / float(Constants.PHYSICS_TICK))
 		interpolated.position = _fp_result.position
 		interpolated.velocity = _fp_result.velocity
-	if not _knock.is_empty():
-		_add_knock(interpolated, bracket, render_time, _shared_render_time())
-		_knock.prune(render_time - bracket.extrapolation_dt - bracket.t * bracket.bracket_dt,
-				render_time)
+	if forecast != null and forecast.active:
+		interpolated.position = forecast.position_before_move()
+		interpolated.velocity = forecast.velocity
 	# Forward-prediction quality: the pre-damp error the smoother is about to
 	# absorb on this body (fp error + correction pressure). Teleport-scale
 	# distances (faceoff/goal resets — anything the snap guard hard-snaps) are
@@ -777,7 +784,8 @@ func _interpolate(delta: float) -> void:
 		_smooth_pos = target_pos
 		_smooth_vel = Vector3.ZERO
 		_smooth_initialized = true
-		_knock.clear()
+		if forecast != null:
+			forecast.forget_contacts()
 	else:
 		_smooth_pos += interpolated.velocity * delta
 		_smooth_pos = _smooth_damp(_smooth_pos, target_pos, position_smooth_time, delta)

@@ -40,7 +40,7 @@ class_name BotIdentityRegistry
 #     "lace_color" (TapeColorRegistry), "stick_model" (StickModelRegistry pattern, in its default colours),
 #     "helmet_face" (GearModelRegistry FACE_*: 0 bare / 1 visor / 2 cage /
 #     3 fishbowl), "jersey_tuck" (TUCK_*: 0 loose / 1 left / 2 right / 3 full),
-#     "skate_tongue" (TONGUE_*: 0 tucked / 1 out / 2 under the sock);
+#     "skate_tongue" (TONGUE_*: 0 standard / 1 flopped / 2 tucked);
 #   hair     — "hair_style" (HairStyleRegistry HAIR_*: 0 short / 1 medium /
 #     3 bald / 4 mullet / 5 buzz / 6 shaggy; 2, the retired long, is worn as
 #     shaggy), "facial_hair" (FACIAL_*: 0 none / 1 stubble / 2 mustache /
@@ -143,13 +143,13 @@ const _FB_TUCK: Array[int] = [GearModelRegistry.TUCK_NONE, GearModelRegistry.TUC
 		GearModelRegistry.TUCK_NONE, GearModelRegistry.TUCK_NONE,
 		GearModelRegistry.TUCK_LEFT, GearModelRegistry.TUCK_NONE,
 		GearModelRegistry.TUCK_NONE, GearModelRegistry.TUCK_FULL]
-# Most of a bench tucks its tongues; about one in four wears them out over the
-# laces, and the odd one under the sock.
-const _FB_TONGUE: Array[int] = [GearModelRegistry.TONGUE_TUCKED,
-		GearModelRegistry.TONGUE_TUCKED, GearModelRegistry.TONGUE_OUT,
-		GearModelRegistry.TONGUE_TUCKED, GearModelRegistry.TONGUE_UNDER,
-		GearModelRegistry.TONGUE_TUCKED, GearModelRegistry.TONGUE_OUT,
-		GearModelRegistry.TONGUE_TUCKED]
+# Most of a bench wears its tongues standard; about one in four flops them over
+# the laces, and the odd one tucks them.
+const _FB_TONGUE: Array[int] = [GearModelRegistry.TONGUE_STANDARD,
+		GearModelRegistry.TONGUE_STANDARD, GearModelRegistry.TONGUE_FLOPPED,
+		GearModelRegistry.TONGUE_STANDARD, GearModelRegistry.TONGUE_TUCKED,
+		GearModelRegistry.TONGUE_STANDARD, GearModelRegistry.TONGUE_FLOPPED,
+		GearModelRegistry.TONGUE_STANDARD]
 
 # The goalie of a club neither file has one for.
 const GENERIC_GOALIE: Dictionary = {"name": "Goalie", "number": 30}
@@ -385,7 +385,7 @@ static func normalize_entry(entry: Dictionary) -> Dictionary:
 					int(entry.get("helmet_face", GearModelRegistry.FACE_NONE)),
 					gear.hair_style, gear.facial_hair, gear.hair_color,
 					int(entry.get("jersey_tuck", GearModelRegistry.TUCK_NONE)),
-					int(entry.get("skate_tongue", GearModelRegistry.TONGUE_TUCKED)))
+					int(entry.get("skate_tongue", GearModelRegistry.TONGUE_STANDARD)))
 		if pins_hair:
 			gear = GearStyleConfig.new(gear.skate_model, gear.glove_model, gear.lace_color,
 					gear.stick_model, gear.helmet_face,

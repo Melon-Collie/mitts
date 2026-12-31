@@ -51,7 +51,7 @@ func before_each() -> void:
 			null, null, null,                  # recorder, goal_replay_driver, codec
 			null,                              # scene_tree
 			false,                             # is_host
-			Callable())                        # force_record_goal_frame
+			Callable())                        # record_goal_frame
 	watch_signals(coord)
 
 
@@ -231,12 +231,28 @@ func test_tutorial_mode_short_circuits_goal() -> void:
 func test_on_goal_received_applies_score_and_emits() -> void:
 	_add_player(10, 0)
 	sm.current_phase = GamePhase.Phase.PLAYING
-	coord.on_goal_received(0, 3, 2, "Scorer", "A1", "")
+	coord.on_goal_received(0, 3, 2, "Scorer", "A1", "", 12.5)
 	assert_eq(sm.scores[0], 3)
 	assert_eq(sm.scores[1], 2)
 	assert_signal_emitted_with_parameters(coord, "goal_scored", [teams[0], "Scorer", "A1", ""])
 	assert_signal_emitted_with_parameters(coord, "score_changed", [3, 2])
 	assert_signal_emitted_with_parameters(coord, "phase_changed", [GamePhase.Phase.GOAL_CELEBRATION])
+
+
+# A client's goal replay is timed off the goal, which only the host saw.
+func test_a_client_s_recording_is_marked_with_the_host_s_goal() -> void:
+	var recorder := ReplayRecorder.new()
+	recorder.setup()
+	var frames: Array[float] = []
+	coord.setup(sm, registry, teams, Callable(), Callable(self, "_empty_goalies"), tracker,
+			Callable(self, "_fake_drop"), recorder, null, null, null, false,
+			func(ts: float) -> void: frames.append(ts))
+	sm.current_phase = GamePhase.Phase.PLAYING
+	coord.on_goal_received(0, 1, 0, "Scorer", "", "", 12.5)
+	assert_eq(recorder.goal_ts(), 12.5)
+	assert_true(recorder.past_goal_tail(12.6 + GoalReplayRules.POST_GOAL_TAIL),
+			"and it closes on the tail, as the host's does")
+	assert_eq(frames, [] as Array[float], "a snapshot of the goal is the host's to build")
 
 
 # ── on_faceoff_positions: client faceoff-prep entry + guard ──────────────────

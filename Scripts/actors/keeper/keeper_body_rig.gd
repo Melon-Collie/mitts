@@ -6,7 +6,8 @@ extends Skeleton3D
 # material instead of one each. The plain slots are zones of one surface that
 # BodyZonePaint draws (zone = slot), and the jersey (KeeperJerseyMesh), a skin
 # blended across the chest's and the arms' bones and a deform bone at each
-# shoulder and elbow, joins that surface in zones of its own. A surface the kit
+# shoulder and elbow, joins that surface in zones of its own. The trapper is
+# skinned across its own bone and its folds' (KeeperTrapper). A surface the kit
 # shader paints (the pants and socks) keeps its material on a surface of its
 # own, each vertex carrying its place in its piece's box frame in CUSTOM0: the
 # shader paints by that, and skinning moves VERTEX. A
@@ -27,6 +28,14 @@ func _init() -> void:
 		add_bone(KeeperGear.Part.keys()[part])
 	for d: int in KeeperJerseyMesh.DEFORM_COUNT:
 		add_bone(KeeperJerseyMesh.Deform.keys()[d])
+	for f: int in KeeperTrapper.FOLD_COUNT:
+		add_bone("TRAPPER_%d" % f)
+
+
+# The first of the trapper's folds' bones: after a bone per gear piece and the
+# jersey's deform bones.
+static func first_fold_bone() -> int:
+	return KeeperGear.PART_COUNT + KeeperJerseyMesh.DEFORM_COUNT
 
 
 # Builds the body from the zones' material records (`slots`, the plain slots
@@ -45,6 +54,10 @@ func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: b
 		for s: int in piece_slots.size():
 			var arrays: Array = piece.surface_get_arrays(s)
 			var kit: ShaderMaterial = kit_material.call(part, piece_slots[s]) as ShaderMaterial
+			if part == KeeperGear.Part.GLOVE:
+				_bind_trapper(arrays)
+				zones.add(arrays, piece_slots[s], -1, turn)
+				continue
 			if kit == null:
 				zones.add(arrays, piece_slots[s], part, turn)
 				continue
@@ -74,6 +87,8 @@ func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: b
 	var rests: Array[Transform3D] = KeeperJerseyMesh.bind_rests()
 	for i: int in KeeperJerseyMesh.BIND_COUNT:
 		skin.add_bind(jersey_bones[i], rests[i].affine_inverse())
+	for f: int in KeeperTrapper.FOLD_COUNT:
+		skin.add_bind(first_fold_bone() + f, Transform3D.IDENTITY)
 	if _mesh != null:
 		_mesh.free()
 	_mesh = MeshInstance3D.new()
@@ -88,11 +103,28 @@ func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: b
 	_mesh.skeleton = NodePath("..")
 
 
-func update(skel: KeeperSkeleton) -> void:
+# The trapper's surface skinned across its bone and its folds' binds, which
+# follow the jersey's.
+static func _bind_trapper(arrays: Array) -> void:
+	var h: Vector3 = KeeperGear.half_extents(KeeperGear.Part.GLOVE)
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		KeeperTrapper.bind(v, h, KeeperGear.Part.GLOVE, KeeperGear.PART_COUNT + KeeperJerseyMesh.BIND_COUNT,
+				bones, weights)
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+
+
+# On `skel`, the trapper `shut` of the way closed.
+func update(skel: KeeperSkeleton, shut: float = 0.0) -> void:
 	for part: int in KeeperGear.PART_COUNT:
 		set_bone_pose(part, KeeperGear.box(skel, part))
 	for d: int in KeeperJerseyMesh.DEFORM_COUNT:
 		set_bone_pose(KeeperJerseyMesh.deform_bone(d), KeeperJerseyMesh.deform_pose(skel, d))
+	var glove: Transform3D = KeeperGear.box(skel, KeeperGear.Part.GLOVE)
+	for f: int in KeeperTrapper.FOLD_COUNT:
+		set_bone_pose(first_fold_bone() + f, glove * KeeperTrapper.fold(f, shut, skel.mirrored))
 
 
 func body_mesh() -> MeshInstance3D:

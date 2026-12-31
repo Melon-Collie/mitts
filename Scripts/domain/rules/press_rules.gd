@@ -65,13 +65,9 @@ const SLIDE_LEAK_M_S: float = 0.75
 const REST_SPEED: float = 0.01
 
 
-# Whether two bodies `gap` apart (edge to edge, m) touch, for a reader that
-# places the other body only to within `timing_s` of the instant it reads him
-# at, while he moves at `speed_along` (m/s) along the line between them: the
-# slack, plus that much of his travel either way. A reader with the bodies
-# themselves passes 0.
-static func touching(gap: float, speed_along: float, timing_s: float) -> bool:
-	return gap < CONTACT_SLACK_M + absf(speed_along) * timing_s
+# Whether two bodies `gap` apart (edge to edge, m) touch.
+static func touching(gap: float) -> bool:
+	return gap < CONTACT_SLACK_M
 
 
 # The acceleration (m/s²) body X's legs push along `n` with: his whole stride
@@ -213,3 +209,79 @@ static func pair_accel(mass_a: float, drive_a: float, hold_a: float,
 	if signf(u + a * delta) != signf(u) and absf(f) <= h:
 		return -u / delta
 	return a
+
+
+# `body`'s velocity after a tick pressed against `other`: laid over `velocity`,
+# what his own movement made of the tick he started at body.velocity. Both
+# bodies of a pair get theirs from this one function, on every machine.
+static func press(body: PressBody, other: PressBody, velocity: Vector3,
+		bc: BodyCheckRules.Config, delta: float) -> Vector3:
+	var d: Vector3 = other.position - body.position
+	d.y = 0.0
+	var dist: float = d.length()
+	if dist < 0.0001 or delta <= 0.0:
+		return velocity
+	var n3: Vector3 = d / dist
+	var n := Vector2(n3.x, n3.z)
+	var u: float = body.velocity.dot(n3)
+	var drive_body: float = _drive_of(body, n, u, bc)
+	var drive_other: float = _drive_of(other, -n, -u, bc)
+	var pressed: bool = pressing(drive_body, drive_other)
+	var out: Vector3 = velocity
+	if pressed:
+		var u_new: float = _pair_speed(body, other, n, u, drive_body, drive_other, bc, delta)
+		out += n3 * (u_new - out.dot(n3))
+		# Pressed into the boards he is held against them (BoardWallRules): what
+		# presses him in, less what he pushes back with, grips his slide along the
+		# wall, so he gets out by unloading it.
+		var pressed_in: float = (other.weight * drive_other - body.weight * drive_body) \
+				/ maxf(body.weight, 0.001)
+		var wall_out: Vector2 = BoardWallRules.wall_normal(body.position, body.radius,
+				BoardWallRules.SQUEEZE_MARGIN_M)
+		var squeeze: float = BoardWallRules.squeeze_grip(pressed_in, -n, wall_out)
+		out = BoardWallRules.gripped(out, wall_out, squeeze * delta)
+		# The boards' squeeze is the hold on a pair it has: its grip counts the man
+		# leaning on him already (BoardWallRules.SQUEEZE_GRIP).
+		if squeeze > 0.0 or _is_squeezed(other, n, -pressed_in * body.weight):
+			return out
+	# The lean is the drive from rest: a pair the push has got moving is leaned
+	# on as hard as a still one.
+	var grip: float = grip_force(body.weight, _drive_of(body, n, 0.0, bc), body.is_committed(),
+			other.weight, _drive_of(other, -n, 0.0, bc), other.is_committed(),
+			body.stagger > 0.0 or other.stagger > 0.0)
+	if grip <= 0.0:
+		return out
+	# Against the partner as the tick found him: a held pair's velocities then
+	# trail each other by half a tick of stride, which is a creep of centimetres
+	# a second and never a phantom push from a stride something else stopped.
+	var w := Vector2(out.x - other.velocity.x, out.z - other.velocity.z)
+	var dv: Vector2 = grip_on(body.weight, other.weight, w, n, pressed, grip, delta)
+	return out + Vector3(dv.x, 0.0, dv.y)
+
+
+# The pair's speed along the normal after the tick. A press fades out at a walk
+# (MAX_SPEED_M_S); a pair already moving faster is never sped up by it.
+static func _pair_speed(body: PressBody, other: PressBody, n: Vector2, u: float,
+		drive_body: float, drive_other: float, bc: BodyCheckRules.Config, delta: float) -> float:
+	var u_new: float = u + delta * pair_accel(body.weight, drive_body, _hold_of(body, n, u, bc),
+			other.weight, drive_other, _hold_of(other, n, u, bc), u, delta)
+	if absf(u_new) > absf(u):
+		u_new = clampf(u_new, -maxf(other.cfg.max_speed, absf(u)), maxf(body.cfg.max_speed, absf(u)))
+	return u_new
+
+
+static func _is_squeezed(body: PressBody, into: Vector2, pressed_in_force: float) -> bool:
+	var wall_out: Vector2 = BoardWallRules.wall_normal(body.position, body.radius,
+			BoardWallRules.SQUEEZE_MARGIN_M)
+	return BoardWallRules.squeeze_grip(pressed_in_force / maxf(body.weight, 0.001), into,
+			wall_out) > 0.0
+
+
+static func _drive_of(body: PressBody, n: Vector2, u: float, bc: BodyCheckRules.Config) -> float:
+	return drive(body.cfg, body.thrust, body.posture, body.braking, body.planted,
+			BodyCheckRules.thrust_mult(body.stagger, bc), body.facing, body.intent, n, u)
+
+
+static func _hold_of(body: PressBody, n: Vector2, u: float, bc: BodyCheckRules.Config) -> float:
+	return hold(body.cfg, body.hold_decel, body.posture, body.braking, body.planted,
+			BodyCheckRules.grip_mult(body.stagger, bc), body.facing, n, u)

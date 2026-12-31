@@ -98,3 +98,31 @@ func test_a_record_reports_its_look() -> void:
 	assert_eq(look.gear_style_code, record.gear_style_code)
 	assert_eq(look.title_id, "iron_man")
 	assert_eq(look.pose_code, record.pose_code)
+
+
+func test_picks_round_trip() -> void:
+	var sent := PlayerLook.new()
+	sent.player_name = "Rae"
+	sent.jersey_number = 41
+	sent.is_left_handed = true
+	sent.attributes = PlayerAttributes.new(PlayerAttributes.HEIGHT_MAX, 230, 0, 2, 0, 2)
+	sent.skin_tone = SkinToneRegistry.TONES.size() - 1
+	sent.tape_code = StickTapeConfig.from_code(12345).to_code()
+	sent.gear_style_code = GearStyleConfig.from_code(98765).to_code()
+	sent.title_id = "power_forward"
+	sent.pose_code = FigurePoses.pack(FigurePoses.Pose.ANTHEM, FigurePoses.Pose.OVERHEAD)
+	var got: PlayerLook = PlayerLook.from_picks(sent.player_name, sent.title_id, sent.picks())
+	assert_eq(got.figure_key(), sent.figure_key())
+	assert_eq(got.title_id, sent.title_id)
+	assert_eq(got.pose_code, sent.pose_code)
+
+
+func test_forged_picks_land_on_a_legal_look() -> void:
+	assert_null(PlayerLook.from_picks("Rae", "", PackedInt32Array([1, 2])), "not a set of picks")
+	var forged: PackedInt32Array = PlayerLook.new().picks()
+	forged.fill(9999)
+	var got: PlayerLook = PlayerLook.from_picks("Rae", "grand_poobah", forged)
+	assert_eq(got.jersey_number, 99)
+	assert_eq(got.attributes.height, PlayerAttributes.coerce_height(9999))
+	assert_eq(got.skin_tone, SkinToneRegistry.clamp_index(9999))
+	assert_eq(got.title_id, "")

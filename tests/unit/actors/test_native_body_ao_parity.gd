@@ -6,7 +6,7 @@ extends GutTest
 
 func _alphas(bare: bool, native: bool) -> PackedFloat32Array:
 	var arrays: Array = SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_NONE, true,
-			GearModelRegistry.TONGUE_OUT, bare).surface_get_arrays(0)
+			GearModelRegistry.TONGUE_FLOPPED, bare).surface_get_arrays(0)
 	BodyAmbientOcclusion.bake(arrays, Callable(SkaterBodyMesh, "_is_arm_zone"),
 			Callable(SkaterBodyMesh, "_is_unshaded_zone"), native)
 	var out := PackedFloat32Array()

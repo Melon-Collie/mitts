@@ -500,9 +500,9 @@ var stick_knob_mesh: MeshInstance3D = null
 
 signal body_checked_player(victim: Skater, impact_force: float, hit_direction: Vector3)
 signal body_check_impulse_applied(impulse: Vector3)
-# Fired on a remote body a client's own skater has just resolved a contact
-# against: the push-out (m) and velocity step (m/s, world space) the host gives
-# him for it, which this machine does not apply.
+# Fired on a remote body a client has just resolved a contact of with its own
+# skater, whichever of the two drove it: the push-out (m) and velocity step
+# (m/s, world space) the host gives him for it, which his node here does not keep.
 signal contact_predicted(sep: Vector3, dvel: Vector3)
 # Fired on each body of a contact, where this machine owns it, with the Δv
 # (m/s, world space) it just absorbed — its magnitude and direction for the
@@ -1125,7 +1125,7 @@ func _ready() -> void:
 	_connected.setup(self)
 	_connected.build(body, _paint.material,
 			gear_style.jersey_tuck if gear_style != null else GearModelRegistry.TUCK_NONE,
-			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_TUCKED,
+			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_STANDARD,
 			is_left_handed)
 	_shadow.build(body, stick_mesh, blade.get_node_or_null("MeshInstance3D") as MeshInstance3D)
 
@@ -1138,9 +1138,10 @@ func _ready() -> void:
 	_appearance = SkaterAppearanceCoordinator.new()
 	_appearance.setup(self)
 
-	var vfx := SkaterVFX.new()
-	vfx.name = "VFX"
-	add_child(vfx)
+	if not SkaterCameraCull.nobody_watching:
+		var vfx := SkaterVFX.new()
+		vfx.name = "VFX"
+		add_child(vfx)
 
 
 func _process(frame_delta: float) -> void:
@@ -1377,6 +1378,8 @@ func _resolve_player_collisions() -> void:
 		my_pos = global_position
 		var self_delta: Vector3 = _collision_result.dvel_a
 		velocity += self_delta
+		if other.is_local_skater and not is_host_machine:
+			contact_predicted.emit(_collision_result.sep_a, self_delta)
 		# Both bodies take their own outcome (body_check_received) where this
 		# machine owns them: the host owns all, a client only its local predicted
 		# skater.

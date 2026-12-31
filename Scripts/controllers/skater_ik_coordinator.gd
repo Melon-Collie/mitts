@@ -131,8 +131,8 @@ var _rigid_result := TopHandIK.Result.new()
 var _native_top: RefCounted = null
 # Native blade-dangle smoother (null = extension absent, GDScript fallback).
 # In native mode it OWNS the cross-tick smoothing state (_prev_skater_pos,
-# _blade_dangle_vel, the init flag) — only _smoothed_blade_world is mirrored
-# back, because the hand solve below the block reads it.
+# _blade_dangle_vel, the init flag); _smoothed_blade_world and _prev_skater_pos
+# are mirrored back for the hand solve below the block and record_smoother.
 var _native_dangle: RefCounted = null
 # The tie state the dangle config was last synced for (the blade cap follows it).
 var _dangle_synced_tied: bool = false
@@ -335,9 +335,22 @@ func seed_blade_smoothing(world_pos: Vector3, velocity: Vector3 = Vector3.ZERO) 
 		_native_dangle.seed_moving(world_pos, _skater.global_position, velocity)
 
 
-# The dangle's velocity after the last solve — what a reconcile seeds back from.
-func blade_dangle_velocity() -> Vector3:
-	return _native_dangle.get_dangle_velocity() if _native_dangle != null else _blade_dangle_vel
+# The smoother after the last solve — what a reconcile seeds it back from. The
+# offset takes each blade about the body where it stood for that blade: after the
+# tick's move the body has gone on and taken the held blade with it. It is zero
+# while the smoother has nothing to step from.
+func record_smoother(snap: PredictedState) -> void:
+	snap.blade_dangle_vel = _native_dangle.get_dangle_velocity() \
+			if _native_dangle != null else _blade_dangle_vel
+	snap.blade_smoother_offset = Vector3.ZERO
+	if not _smoothed_blade_initialized:
+		return
+	var held: Vector3 = _skater.upper_body_to_global(_skater.get_blade_position())
+	var offset: Vector3 = (_smoothed_blade_world - _prev_skater_pos) \
+			- (held - _skater.global_position)
+	offset.y = 0.0
+	snap.blade_smoother_offset = offset
+
 
 # ── Blade From Mouse (Top-Hand IK) ────────────────────────────────────────────
 # Input is treated as a desired blade position. The top hand is solved as a
@@ -468,6 +481,7 @@ func apply_blade_toward(target_world: Vector3, delta: float, hold_blade: bool = 
 		# because the hand solve below reads _smoothed_blade_world.
 		_smoothed_blade_world = _native_dangle.advance(
 				target_blade_world, skater_pos, delta, _winding_wrister())
+		_prev_skater_pos = skater_pos
 		_smoothed_blade_initialized = true
 	else:
 		if not _smoothed_blade_initialized:
@@ -774,6 +788,7 @@ func _native_blade_toward(target_world: Vector3, delta: float, hold_blade: bool,
 	last_target_blade_world = _native_pass.get_last_target()
 	reach_purpose = _native_pass.get_reach_purpose()
 	_smoothed_blade_world = _native_pass.get_smoothed_blade()
+	_prev_skater_pos = Vector3(_skater.global_position.x, 0.0, _skater.global_position.z)
 	_smoothed_blade_initialized = true
 	_skater.set_blade_wall_normal(_native_pass.get_wall_normal())
 	while _native_pass.get_pending():

@@ -389,6 +389,8 @@ func _mount_highlights() -> void:
 	_reel = ReplayHighlightReel.new()
 	add_child(_reel)
 	_reel.setup(_driver, highlights, names, team_colors)
+	_camera_director.aim_broadcast(HighlightShot.new(
+			_records, _puck, _reel.playing, _driver.get_virtual_clock))
 	_highlight_saver = ReplayHighlightSaver.new()
 	add_child(_highlight_saver)
 	_highlight_saver.setup(_driver, _codec, _records, _puck, _goalie_controllers,

@@ -1,11 +1,13 @@
 name: Supabase
 
-# Schema CI for the Supabase backend. Three jobs:
+# CI for the Supabase backend. Four jobs:
 #   verify — every push/PR touching supabase/: build a database from the
 #            migrations in a throwaway Postgres container and exercise it. No
 #            secrets, so it runs on forks and on a repo with nothing configured.
 #   push   — merges to main only: apply pending migrations to the hosted project.
 #            Inert until SUPABASE_DB_URL exists; it reports and exits 0.
+#   functions — merges to main only: deploy supabase/functions/. Inert until
+#            SUPABASE_ACCESS_TOKEN exists.
 #   drift  — weekly: rebuild from the migrations and diff that schema against the
 #            live one, catching anything applied by hand in the SQL editor.
 #
@@ -69,6 +71,13 @@ jobs:
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb  # v1.7.3
         with:
           version: 2.122.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the functions
+        run: node --test --experimental-strip-types supabase/functions/match/test.ts
 
       - name: Install psql
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
@@ -195,6 +204,40 @@ jobs:
           else
             supabase db push --db-url "$DB_URL" --yes
           fi
+
+  functions:
+    name: Deploy the functions
+    needs: verify
+    # main only, as `push` is.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.dry_run) || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      EDGEGAP_API_TOKEN: ${{ secrets.EDGEGAP_API_TOKEN }}
+      PROJECT: bxzaqnkeneelwdjqxflt  # SupabaseConfig.URL's
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb  # v1.7.3
+        with:
+          version: 2.122.1
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::notice title=Supabase::SUPABASE_ACCESS_TOKEN is not set, so no function was deployed and every match is hosted by a player. See server/README.md."
+            exit 0
+          fi
+          # From a file, so that the key is not in the process list.
+          if [ -n "$EDGEGAP_API_TOKEN" ]; then
+            printf 'EDGEGAP_API_TOKEN=%s\n' "$EDGEGAP_API_TOKEN" > "$RUNNER_TEMP/function.env"
+            supabase secrets set --env-file "$RUNNER_TEMP/function.env" --project-ref "$PROJECT"
+            rm "$RUNNER_TEMP/function.env"
+          fi
+          supabase functions deploy match --use-api --project-ref "$PROJECT"
 
   drift:
     name: Live schema matches the migrations

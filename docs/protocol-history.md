@@ -664,3 +664,30 @@ here whenever you bump, in the same format.
 #      tournament. A v120 client would read it as no tournament and offer seats
 #      and votes the host refuses. No RPC changed; mixed builds must be refused.
 #      Replay FORMAT_VERSION unchanged.
+# v122: a season's dict in sync_tournament carries its stat books, and the season
+#      lobby's guests draw their own screens from them. A v121 client would show
+#      the old table screen and none of the stats. No RPC changed; mixed builds
+#      must be refused. Replay FORMAT_VERSION unchanged.
+# v123: parties. notify_join_in_progress grew a free_play arg, so a joiner of a
+#      friend's free play comes up in it, and it and notify_game_start grew a
+#      standard arg, for a game with no lobby to go back to.
+#      notify_party_free_play is new: the host takes everyone connected back to
+#      free play. Mixed builds must be refused. Replay FORMAT_VERSION unchanged.
+# v124: a player can be changed in a party's free play. request_player_look (client
+#      to host) and notify_player_look (host to clients) are new. Mixed builds
+#      must be refused. Replay FORMAT_VERSION unchanged.
+# v125: a party goes to a server and back. go_to_server (leader to members),
+#      request_party_home (client to server) and go_home (server to clients) are
+#      new, which shifts every RPC index after them. Mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.
+# v126: a client learns when a goal was scored. notify_goal grew goal_ts, the
+#      instant the puck crossed the line on the host's clock, which a client's
+#      goal replay times its slow motion and its cuts off. Mixed builds must be
+#      refused. Replay FORMAT_VERSION unchanged.
+# v127: public games, and parties that travel to them. request_join carries the
+#      joiner's party, its size and an invite code, and go_to_server the first two.
+#      notify_lobby_settings grew drop_in, notify_join_in_progress waiting (for a
+#      bot's seat) and goes_on, and notify_game_start goes_on. go_to_lobby (leader to
+#      members), take_listing (server to clients), request_removal (client to server)
+#      and take_tournament (client to server) are new, which shifts every RPC index
+#      after them. Mixed builds must be refused. Replay FORMAT_VERSION unchanged.

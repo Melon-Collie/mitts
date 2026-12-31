@@ -1,6 +1,6 @@
 extends GutTest
 
-# GoalReplayDriver airing a hit: which man the hard cam goes to, and when.
+# GoalReplayDriver airing a hit: which man the hard cam is on, and how closely.
 
 const _SKATER: PackedScene = preload("res://Scenes/Skater.tscn")
 const _PUCK: PackedScene = preload("res://Scenes/Puck.tscn")
@@ -57,9 +57,9 @@ func test_the_hard_cam_goes_to_the_man_stood_up_at_the_takeover() -> void:
 	_driver.taking_over.connect(_stand_up_the_victim)
 	_start()
 	(_driver.get("_stinger") as ReplayStinger).covered.emit()
-	assert_eq(_watched(), _puck.global_position, "the puck until the check is near")
-	_driver.set("_virtual_clock", _HIT_TS)
 	var victim: Skater = (_records[_VICTIM] as PlayerRecord).skater
+	assert_eq(_watched(), victim.global_position, "from the start, not the puck")
+	_driver.set("_virtual_clock", _HIT_TS)
 	assert_eq(_watched(), victim.global_position)
 	assert_null(_driver.get("_net_cam"))
 
@@ -68,9 +68,9 @@ func test_a_closed_in_camera_frames_the_height_it_was_given() -> void:
 	var cam := SpectatorCamera.new()
 	add_child_autofree(cam)
 	var wide: float = cam._broadcast_fov(22.0)
-	cam.close_in(6.0, 1.0)
+	cam.close_in(6.0, func() -> float: return 1.0)
 	assert_almost_eq(2.0 * 22.0 * tan(deg_to_rad(cam._broadcast_fov(22.0)) / 2.0), 6.0, 0.001)
-	cam.close_in(6.0, 0.0)
+	cam.close_in(6.0, func() -> float: return 0.0)
 	assert_eq(cam._broadcast_fov(22.0), wide)
 
 

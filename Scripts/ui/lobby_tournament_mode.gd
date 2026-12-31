@@ -5,6 +5,10 @@ extends Node
 ## player's side, and the opponent is always a full team of bots. LobbyManager
 ## asks; this never touches the lobby's own state.
 
+# A replay to watch, picked on one of the session's boards.
+@warning_ignore("unused_signal")
+signal watch_pressed(path: String)
+
 var _state: TournamentState = null
 # The game this lobby is for: the player's next, or their last once it is over.
 var _game: int = TournamentRules.NO_GAME
@@ -70,27 +74,6 @@ func header_text() -> String:
 	return tr(&"TOURNAMENT_LOBBY_TITLE") % TournamentCopy.round_name(TournamentRules.round_of(_game))
 
 
-# Host: tells the public game browser which round this lobby is playing. A
-# no-op until the lobby is online.
-func advertise() -> void:
-	if not NetworkManager.is_host:
-		return
-	SteamManager.set_lobby_data(_lobby_data_key(), "" if is_over() else _tag())
-
-
-func stop_advertising() -> void:
-	if NetworkManager.is_host:
-		SteamManager.set_lobby_data(_lobby_data_key(), "")
-
-
-func _lobby_data_key() -> String:
-	return SteamManager.LOBBY_KEY_TOURNAMENT_ROUND
-
-
-func _tag() -> String:
-	return str(TournamentRules.round_of(_game))
-
-
 # What there is to look at from the lobby: each one's name, and what opens it
 # over the control it is given.
 func boards() -> Dictionary[StringName, Callable]:
@@ -101,6 +84,26 @@ func boards() -> Dictionary[StringName, Callable]:
 # after that.
 func open_first_board(background: Control) -> void:
 	open_bracket(background)
+
+
+# What the lobby puts over its bar: its rosters, as they are or as part of more.
+func frame(rosters: Control) -> Control:
+	return rosters
+
+
+# How many of the guests who will skate are ready.
+func show_ready(_ready_count: int, _guests: int) -> void:
+	pass
+
+
+# Whether the lobby can be left for a replay as it stands.
+func offer_replays(_offered: bool) -> void:
+	pass
+
+
+# What the host's one loud button does.
+func start_text() -> String:
+	return tr(&"TOURNAMENT_FINISH") if is_over() else tr(&"LOBBY_START")
 
 
 func open_bracket(background: Control) -> void:
