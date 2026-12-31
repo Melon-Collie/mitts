@@ -27,3 +27,10 @@ static func needs_hard_snap(error: Vector3, vel: Vector3, snap_dist: float,
 	if cross.length() > snap_dist:
 		return true
 	return absf(along) > maxf(snap_dist, speed * along_snap_time)
+
+
+# Whether a puck moving at `vel` is on the shot that left at `shot`: going its way
+# with at least half its pace. The feed it was struck from, or the puck held still
+# for it, is not.
+static func shows_the_shot(vel: Vector3, shot: Vector3) -> bool:
+	return vel.dot(shot) >= 0.5 * shot.length_squared()

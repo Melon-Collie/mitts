@@ -38,12 +38,14 @@ var slapper_setup_done: bool = true
 # set-up's end; ZERO while the aim is free. Saved/restored with the set-up flag.
 var slapper_stance_line: Vector2 = Vector2.ZERO
 var one_timer_window_timer: float = 0.0
-# Seconds left in the one-timer's committed catch-and-load hold. Counts down in
-# ONE_TIMER_RETENTION only; the shot fires when it reaches zero. Saved/restored
-# across reconcile like the other shot timers — the retention handler ticks it
-# inside the replay loop, so without that it would drain O(N) per broadcast and
-# fire the shot early.
+# Seconds until a committed one-timer's blade lands, and how long the whole swing
+# was given. Saved/restored across reconcile like the other shot timers: the
+# replay loop ticks the first.
 var one_timer_retention_timer: float = 0.0
+var one_timer_swing_s: float = 0.0
+# Where the swing is going to meet a loose feed, in the skater's frame like the
+# strike spot; not finite for a swing that meets nothing. Saved/restored with it.
+var one_timer_contact_local: Vector2 = Vector2.INF
 
 # ── Wrister ───────────────────────────────────────────────────────────────────
 
@@ -84,6 +86,8 @@ func reset_slapper() -> void:
 	slapper_stance_line = Vector2.ZERO
 	one_timer_window_timer = 0.0
 	one_timer_retention_timer = 0.0
+	one_timer_swing_s = 0.0
+	one_timer_contact_local = Vector2.INF
 
 
 func tick_slapper(delta: float) -> void:

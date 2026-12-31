@@ -57,9 +57,10 @@ func _make_callbacks() -> SkaterStateMachine.Callbacks:
 		_slapper_releases += 1
 		_sm.set_state(SkaterStateMachine.State.FOLLOW_THROUGH)
 		_sm.follow_through_timer = 0.5
-	cb.enter_one_timer_retention = func() -> void:
+	cb.enter_one_timer_retention = func(_i: Variant) -> void:
 		_retention_entries += 1
 		_aiming.one_timer_retention_timer = RETENTION_S
+	cb.track_one_timer_feed = noop_2
 	cb.release_retained_one_timer = func(_i: Variant) -> Dictionary:
 		_retained_releases += 1
 		return {

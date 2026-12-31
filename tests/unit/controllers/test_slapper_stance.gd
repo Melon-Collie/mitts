@@ -206,6 +206,7 @@ func test_the_bots_default_slapshot_is_the_default_skaters() -> void:
 	assert_almost_eq(caps.slapper_max_charge_s, _controller.max_slapper_charge_time, 0.0001)
 	assert_almost_eq(caps.one_timer_min_windup_s, _controller.one_timer_min_windup_time, 0.0001)
 	assert_almost_eq(caps.one_timer_feed_grip, _controller.one_timer_feed_grip, 0.0001)
+	assert_almost_eq(caps.one_timer_swing_s, _controller.slapper_downswing_time, 0.0001)
 
 
 # The stick turns as one piece through the swing (Skater._swing_rigid): from the

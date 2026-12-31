@@ -10,6 +10,11 @@ As built, Phase 1 differs from the design below:
   one.
 - A feed caught in the circle is pinned at the strike spot, not where this
   machine's puck happens to be, so host and client pin the same point.
+- The one-timer's release is timed to the feed and strikes the puck where it is
+  (`OneTimerSwingRules`, `docs/gameplay-design.md`), rather than holding the
+  loaded pose for a fixed beat and striking from the spot.
+- Waiting on a feed the stance turns slowly after the cursor and the stick walks
+  the shooter with no brake held, where Phases 3 and 4 hold both.
 - The hips pivot into the stance at a steady `slapper_stance_turn_deg_s` (450°/s,
   a 90° set-up in a fifth of a second) rather than the facing drag's ease, whose
   tail made a large turn take over half a second.

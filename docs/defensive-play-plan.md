@@ -176,7 +176,7 @@ PRESSURE chooses between the poke jab and a lift by what the bot can actually se
   - the catch (`should_receive`), the loose-puck pickup and the provisional pin;
   - the deliberate deflect, which loses its aim: a FLAT redirect damped by
     `TIE_BOBBLE_DAMP`, so the puck dies at the victim's feet, with no RNG;
-  - the one-timer connect (`ShotReleaseRules.one_timer_connects`).
+  - the one-timer connect (`SkaterController._try_one_timer_release`).
 
   The tied player also can't poke or stick-check, because their stick is occupied.
 - **Cost to the defender.** Their stick is spent too: no poke, no interception, no

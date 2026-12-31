@@ -367,6 +367,11 @@ func apply_facing(input: InputState, delta: float) -> void:
 # wherever the press found them to the stance for the locked line at a steady
 # rate, under the wind-up every other turn obeys — never in one tick.
 func _turn_to_slapper_stance(delta: float) -> void:
+	if _controller.has_trapped_feed():
+		# The puck lies on the ice against the swing; hips still turning would
+		# carry its spot round without it.
+		facing_turn_rate = 0.0
+		return
 	var prev_angle: float = _skater.rotation.y
 	var stance: Vector2 = _controller.slapper_stance_facing()
 	var step: float = deg_to_rad(_controller.slapper_stance_turn_deg_s) * delta
@@ -482,10 +487,7 @@ func apply_upper_body(delta: float) -> void:
 		return
 
 	var charge_state: SkaterStateMachine.State = _sm.get_state()
-	# ONE_TIMER_RETENTION rides this branch too: the wind-up charge timer is
-	# frozen through the hold, so the coil simply holds at its apex — loaded and
-	# still — instead of unwinding to the generic tracking pose for a beat.
-	if _is_slapper_charge(charge_state):
+	if _is_slapper_charge(charge_state) and charge_state != State.ONE_TIMER_RETENTION:
 		# The shoulders ride the open hips — the stance already points the top
 		# hand's shoulder down the shot line — and coil back toward the stick side
 		# as the wind-up fills.
@@ -507,12 +509,13 @@ func apply_upper_body(delta: float) -> void:
 		_apply_lean()
 		return
 
-	if charge_state == State.FOLLOW_THROUGH:
+	if charge_state == State.FOLLOW_THROUGH or charge_state == State.ONE_TIMER_RETENTION:
 		# Rotate the shoulders THROUGH the shot: the torso squares to the shot
 		# line and uncoils past it (opposite sign to the wind-up coil — the back
 		# shoulder comes through) on the blade's envelope, so the body snaps
 		# through the release, holds the finish and relaxes out of it — a
-		# slapper's shoulders come through over its downswing. The
+		# slapper's shoulders come through over its downswing, which for a
+		# one-timer is the hold before the shot leaves. The
 		# trunk also drives forward over the front foot. Both targets decay to
 		# the neutral aim pose by the end of the timer, handing the generic
 		# blade-tracking branch a torso it can pick up without a pop. Whiffed
@@ -525,8 +528,8 @@ func apply_upper_body(delta: float) -> void:
 		if dir_world.length_squared() <= 0.0001 and _sm.follow_through_is_slapper:
 			dir_world = Vector3(_sm.locked_slapper_dir.x, 0.0, _sm.locked_slapper_dir.y)
 		if dir_world.length_squared() > 0.0001:
-			var total: float = maxf(_sm.follow_through_duration_total, 0.001)
-			var t: float = clampf(1.0 - _sm.follow_through_timer / total, 0.0, 1.0)
+			var total: float = _controller.slap_finish_total()
+			var t: float = _controller.slap_finish_t()
 			var attack_s: float = _controller.slapper_downswing_time \
 					if _sm.follow_through_is_slapper else _controller.whip_attack_time
 			var env: float = SkaterShotPoseCoordinator.finish_envelope(t, total, attack_s,
@@ -577,7 +580,9 @@ func apply_upper_body(delta: float) -> void:
 			var ft_lean_target := Vector2.ZERO
 			if lean_dir.length_squared() > 0.0001:
 				lean_dir = lean_dir.normalized()
-				var ft_lean_mag: float = deg_to_rad(_controller.follow_through_lean_deg) * env
+				var ft_lean_mag: float = deg_to_rad(
+						_controller.slapper_follow_through_lean_deg if _sm.follow_through_is_slapper
+						else _controller.follow_through_lean_deg) * env
 				ft_lean_target = Vector2(ft_lean_mag * lean_dir.y, -ft_lean_mag * lean_dir.x)
 			upper_body_lean = lerpf(upper_body_lean, ft_lean_target.x,
 					_controller.follow_through_twist_lerp_speed * delta)

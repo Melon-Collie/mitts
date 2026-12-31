@@ -65,6 +65,9 @@
 #                                               it and goes home when the leader does
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
+#       onetimer | onetimer-late                a feed slid through his circle, the swing
+#                                               let go a downswing ahead of it or as it
+#                                               gets there
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each
 #                                               preset, to .preview/net_pair_all.md
 #       presets 0 (off) to 6, NetworkSimManager.PRESETS; 4 is ~100 ms RTT

@@ -3926,9 +3926,13 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 			remote_ctrl.set_puck_history_provider(_sample_puck_at)
 			remote_ctrl.one_timer_release_requested.connect(
 					_on_remote_derived_one_timer.bind(record.skater, record.peer_id))
+			remote_ctrl.one_timer_trap_requested.connect(
+					_on_one_timer_trap_requested.bind(record.skater))
 	if record.is_local or record.is_bot:
 		record.controller.one_timer_release_requested.connect(
 				_on_one_timer_release_requested.bind(record.skater))
+		record.controller.one_timer_trap_requested.connect(
+				_on_one_timer_trap_requested.bind(record.skater))
 	var pid: int = record.peer_id
 	record.skater.body_checked_player.connect(
 		func(v: Skater, f: float, d: Vector3) -> void: _on_hit_landed(pid, v, f, d)
@@ -4582,7 +4586,34 @@ func _play_nudge_cue(pos: Vector3) -> void:
 		puck.fire_stick_lift_vfx()
 
 
+# A committed one-timer's feed got there before the blade: hold the loose puck
+# against it. No touch, no possession: the shot is what plays it, and until then
+# anyone in reach can still take it away.
+func _on_one_timer_trap_requested(position: Vector3, skater: Skater) -> void:
+	if puck == null or skater == null:
+		return
+	var riding := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
+	if not NetworkManager.is_host:
+		if puck_controller != null:
+			puck_controller.notify_local_trap(position, riding)
+		return
+	if _one_timer_blocked(skater):
+		return
+	puck.set_puck_position(position)
+	puck.set_puck_velocity(riding)
+
+
+# The gates an ordinary corral would apply, since a one-timer takes the puck
+# without one.
+func _one_timer_blocked(skater: Skater) -> bool:
+	return ShotReleaseRules.one_timer_claim_blocked(
+			puck.carrier != null, puck.pickup_locked, is_movement_locked(),
+			skater.is_ghost, puck.is_on_cooldown(skater))
+
+
 func _on_one_timer_release_requested(direction: Vector3, power: float, skater: Skater) -> void:
+	if NetworkManager.is_host and _one_timer_blocked(skater):
+		return
 	# One-timers are always slappers (release_slapper at full charge); record the
 	# shot sound + replay event here so the goal-replay driver can find the last
 	# "shot" event when scanning the clip — otherwise the slo-mo trims back to
@@ -4605,14 +4636,11 @@ func _on_one_timer_release_requested(direction: Vector3, power: float, skater: S
 
 # Host-authoritative remote ONE-TIMER, the possession-less sibling of
 # _on_remote_derived_release. The host's RemoteController ran the shooter's
-# retention hold off the replayed input stream, judged the contact against the
-# puck THEY saw (RemoteController.sample_shooter_puck_view rewinds one input
-# lead), and emitted this — so direction and power are already host-derived from
+# swing off the replayed input stream, judged the contact against the
+# puck THEY saw (RemoteController.sample_shooter_puck_view), and emitted this — so direction and power are already host-derived from
 # the host's own sim of that swing. Nothing here is client-supplied.
 #
-# The eligibility gates are the ones an ordinary corral would apply, because a
-# one-timer teleports the puck onto the shooter's strike spot to fire it.
-# `is_on_cooldown` is the double-fire guard: host and client can disagree about
+# Of the gates (_one_timer_blocked), `is_on_cooldown` is the double-fire guard: host and client can disagree about
 # whether the swing had the puck (the host's own pickup detection may grant the
 # feed DURING the hold), and if the host resolved the same swing as a carried
 # slapshot through _on_remote_derived_release, that release left carrier == null
@@ -4625,9 +4653,7 @@ func _on_remote_derived_one_timer(direction: Vector3, power: float,
 	var record: PlayerRecord = _registry.get_record(shooter_peer_id)
 	if record == null or record.controller == null:
 		return
-	if ShotReleaseRules.one_timer_claim_blocked(
-			puck.carrier != null, puck.pickup_locked, is_movement_locked(),
-			skater.is_ghost, puck.is_on_cooldown(skater)):
+	if _one_timer_blocked(skater):
 		return
 	# The instant the SHOOTER perceived this release at: they applied the input
 	# one lead before the host replays it. The staleness check is anchored there
@@ -4690,6 +4716,8 @@ func _host_release_one_timer(direction: Vector3, power: float, skater: Skater) -
 	_shot_tracker.on_shot_started(pid, true)  # one-timer tag → One-Timer achievement
 	_shot_tracker.note_release_style(skater.elevation_level, false)
 	_loose_puck_released_by = pid
+	# A claim still waiting out its contest window would take the shot back.
+	_pickup_claim.clear_for_grant(pid)
 	puck.set_carrier(skater)
 	puck.release(direction, power)
 	_note_shot_trajectory()

@@ -166,6 +166,17 @@ def worst_jump(client_rows, t0, t1, speed):
     return worst
 
 
+def worst_backstep(client_rows, t0, t1):
+    """Largest frame-to-frame move against the way the puck was going at t0."""
+    rows = [r for r in client_rows if t0 <= r["t"] <= t1]
+    if len(rows) < 3:
+        return 0.0
+    dx, dz = rows[2]["x"] - rows[0]["x"], rows[2]["z"] - rows[0]["z"]
+    n = math.hypot(dx, dz) or 1.0
+    return max(0.0, *(-((b["x"] - a["x"]) * dx + (b["z"] - a["z"]) * dz) / n
+                      for a, b in zip(rows, rows[1:])))
+
+
 def first_after(rows, t, test):
     return next((r["t"] for r in rows if r["t"] >= t and test(r)), None)
 
@@ -444,6 +455,33 @@ def shots(host_rows, host_events, client_rows):
         print("agreed 0/%d" % fired)
 
 
+def one_timers(host_events, client_rows, client_events):
+    """Per feed: the swing on each side, the furthest the client's drawn puck went
+    back the way it came by the frame it was shot, and its worst jump after."""
+    feeds = [e for e in host_events if e["ev"] == "feed"]
+    print("| trial | host shot after (s) | client late (ms) | pace, host / client (m/s) "
+          "| furthest back up the feed at the shot (cm) | worst jump after it (cm) |")
+    print("|---|---|---|---|---|---|")
+    agreed = 0
+    for i, f in enumerate(feeds):
+        t1 = feeds[i + 1]["t"] - STAGE_MARGIN_S if i + 1 < len(feeds) else f["t"] + 4.0
+        h, c = (next((e for e in evs if e["ev"] == "swing" and f["t"] < e["t"] < t1), None)
+                for evs in (host_events, client_events))
+        if h is None or c is None:
+            print("| %d | %s | %s | - | - | - |" % (
+                i, "never" if h is None else "%.2f" % (h["t"] - f["t"]),
+                "never" if c is None else "drew one"))
+            continue
+        agreed += 1
+        into = worst_backstep(client_rows, f["t"] + 0.2, c["t"] + 0.02)
+        after = worst_jump(client_rows, c["t"], c["t"] + 0.4, c["power"])
+        print("| %d | %.2f | %.0f | %.1f / %.1f | %s | %s |" % (
+            i, h["t"] - f["t"], (c["t"] - h["t"]) * 1000.0, h["power"], c["power"],
+            cm(max(into, 0.0)), cm(max(after, 0.0))))
+    print()
+    print("agreed %d/%d" % (agreed, len(feeds)))
+
+
 def goalie(host_rows, client_rows):
     """The far goalie as the client draws him against the host's, over the run."""
     if not host_rows or "gx" not in host_rows[0] or not client_rows or "gx" not in client_rows[0]:
@@ -560,6 +598,9 @@ def main():
         kind = "shot"
         shots(host_rows, host_events, client_rows)
         goalie(host_rows, client_rows)
+    elif start["scenario"].startswith("onetimer"):
+        kind = "onetimer"
+        one_timers(host_events, client_rows, client_events)
     elif any(e["ev"] == "grant" for e in host_events):
         kind = "poke"
         pokes(host_rows, host_events, client_rows)

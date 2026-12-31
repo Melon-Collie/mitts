@@ -70,3 +70,11 @@ func test_low_speed_falls_back_to_distance_check() -> void:
 			Vector3(1.5, 0.0, 0.0), Vector3.ZERO,
 			SNAP_DIST, ALONG_TIME, MIN_SPEED),
 			"below min_speed, distance under snap_dist → no snap")
+
+
+func test_only_a_puck_on_the_shot_shows_it() -> void:
+	var shot := Vector3(3.0, 1.0, -40.0)
+	assert_true(PuckHandoffRules.shows_the_shot(shot * 0.95, shot), "the shot, slowed by the ice")
+	assert_false(PuckHandoffRules.shows_the_shot(Vector3.ZERO, shot), "the puck held for the blade")
+	assert_false(PuckHandoffRules.shows_the_shot(Vector3(-20.0, 0.0, -4.0), shot), "the feed")
+	assert_false(PuckHandoffRules.shows_the_shot(-shot, shot), "a puck come back off something")

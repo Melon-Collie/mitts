@@ -26,8 +26,8 @@ static func server_applies(server: State, live: State, replayed: State,
 					or server == State.SLAPPER_CHARGE_WITHOUT_PUCK \
 					or server == State.ONE_TIMER_RETENTION:
 				return false
-		# Client-owned outright: the hold self-terminates within
-		# one_timer_retention_time.
+		# Client-owned outright: the swing self-terminates within
+		# one_timer_early_time.
 		State.ONE_TIMER_RETENTION:
 			return false
 		# The shoot press is in flight to the host. Gated on the puck so a steal

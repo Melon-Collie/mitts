@@ -3,7 +3,7 @@ extends RefCounted
 
 # The shuffle is the brake held with a stick, slow (SkaterMovementRules
 # .is_shuffle); the movement model and the gait skate it from the plain stick
-# and brake. Two things about it shape the input, here, before anything records
+# and brake. Three things about it shape the input, here, before anything records
 # or sends it, so the host, the reconcile replay and every remote see an
 # ordinary stick and brake and nothing about a step rides the wire. It steers
 # off the local skater's own predicted state, which the host reproduces from
@@ -19,6 +19,9 @@ extends RefCounted
 #   than slowing into a shuffle forward. A key across or against the travel
 #   held through a stop flows into the shuffle, and so does any key pressed
 #   once braking.
+#
+# - Waiting on a feed with the stick up (`waiting`), a stick at shuffling speed is
+#   a shuffle without the brake: the legs have no stride to give it instead.
 #
 # Bots drive the same stick and brake through the same movement model and are
 # never shaped.
@@ -56,12 +59,15 @@ func reset() -> void:
 # Rewrites `input.move_vector` and `input.brake` in place. `velocity` is the
 # skater's at the start of this tick; `stop_decel` is the brake the movement
 # model stops it with, and `distance` the ground a step-together covers.
-func shape(input: InputState, velocity: Vector3, distance: float, stop_decel: float) -> void:
+func shape(input: InputState, velocity: Vector3, distance: float, stop_decel: float,
+		waiting: bool = false) -> void:
 	var raw: Vector2 = input.move_vector
 	var was_pressed: bool = _pressed
 	_pressed = raw.length() > (RELEASE if was_pressed else PRESS)
 	var vel := Vector2(velocity.x, velocity.z)
 	var speed: float = vel.length()
+	if waiting and _pressed and speed <= SkaterMovementRules.SHUFFLE_MAX_SPEED:
+		input.brake = true
 	if input.brake and not _braked and _pressed \
 			and speed > SkaterMovementRules.SHUFFLE_MAX_SPEED \
 			and raw.normalized().dot(vel / speed) >= SkaterMovementRules.SHUFFLE_AHEAD_COS:

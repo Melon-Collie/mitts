@@ -50,12 +50,10 @@ func test_the_host_judges_its_live_puck() -> void:
 
 
 func test_the_stale_velocity_whiffs_a_swing_the_feed_connects() -> void:
-	# A feed 1.2 m short of the zone, inside the leniency window at 20 m/s.
+	# A feed 1.2 m short of the spot, inside the early window at 20 m/s.
 	var zone := Vector2.ZERO
 	var puck_xz := Vector2(1.2, 0.0)
-	var back: float = 0.08
-	var fwd: float = 0.08
-	assert_true(ShotReleaseRules.one_timer_connects(zone, 0.5, puck_xz,
-			Vector2(FEED.x, FEED.z), false, back, fwd), "the host's verdict")
-	assert_false(ShotReleaseRules.one_timer_connects(zone, 0.5, puck_xz,
-			Vector2(STALE.x, STALE.z), false, back, fwd), "what the stale read said")
+	assert_true(OneTimerSwingRules.meets(zone, puck_xz, Vector2(FEED.x, FEED.z),
+			false, 0.5, 1.0, 0.1), "the host's verdict")
+	assert_false(OneTimerSwingRules.meets(zone, puck_xz, Vector2(STALE.x, STALE.z),
+			false, 0.5, 1.0, 0.1), "what the stale read said")

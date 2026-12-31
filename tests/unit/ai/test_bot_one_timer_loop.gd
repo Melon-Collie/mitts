@@ -6,9 +6,8 @@ extends GutTest
 # the circle is on the pass's line when it gets there is a question of the
 # body, which a dispatch against a frozen snapshot cannot answer.
 #
-# The puck flies straight at constant pace and is caught the way the host
-# catches it: by the slapper circle during a puckless wind-up, by the blade
-# otherwise.
+# The puck flies straight at constant pace, is caught by the blade the way the
+# host catches it, and is stopped by a swing whose feed beat it there.
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const PUCK_SCENE: PackedScene = preload("res://Scenes/Puck.tscn")
@@ -42,13 +41,14 @@ var _brain: TeamBrain = null
 var _snap: WorldSnapshot = null
 var _shots: Array[Vector3] = []
 var _host_t: float = 0.0
-# Where the puck left from: the pin once it is carried, the circle otherwise.
+# Where the puck left from: its pin.
 var _release_from := Vector3.ZERO
+var _loose_shot: bool = false
 
 
 class Outcome:
 	var pressed: bool = false
-	var caught_in_circle: bool = false
+	var struck_loose: bool = false
 	var fired: bool = false
 	var shot := Vector3.ZERO
 	# Where the shot crosses the goal line, metres off centre (INF: never).
@@ -78,7 +78,13 @@ func before_each() -> void:
 				_shots.append(direction * power))
 	_controller.one_timer_release_requested.connect(
 			func(direction: Vector3, power: float) -> void:
+				_loose_shot = true
 				_shots.append(direction * power))
+	_controller.one_timer_trap_requested.connect(
+			func(position: Vector3) -> void:
+				_puck.global_position = position
+				_puck.linear_velocity = _skater.velocity)
+	_loose_shot = false
 	_brain = TeamBrain.new(0, _team_map)
 	_agent = SkaterAgent.new()
 	_agent.setup(FINISHER_ID, 0, _brain, _team_map, _skater.is_left_handed)
@@ -140,14 +146,17 @@ func _feed(spot: Vector3, facing: Vector2, target: Vector3) -> Outcome:
 	var caught: bool = false
 	for tick: int in 240:
 		if not caught:
-			pos += dir * PASS_SPEED * DT
+			if _controller.has_trapped_feed():
+				pos = _puck.global_position + _skater.velocity * DT
+			else:
+				pos += dir * PASS_SPEED * DT
 			_snap.puck_state.position = pos
 			_snap.puck_state.velocity = dir * PASS_SPEED
 			_snap.real_puck_carrier_peer_id = -1
 			_snap.puck_state.carrier_peer_id = CARRIER_ID if tick < DEBOUNCE_TICKS else -1
 			_puck.global_position = pos
 			_puck.linear_velocity = dir * PASS_SPEED
-			caught = _try_catch(pos, dir * PASS_SPEED, out)
+			caught = _try_catch(pos, dir * PASS_SPEED)
 		else:
 			_snap.puck_state.position = _skater.get_carry_target_global()
 			_snap.puck_state.velocity = _skater.velocity
@@ -156,7 +165,7 @@ func _feed(spot: Vector3, facing: Vector2, target: Vector3) -> Outcome:
 		_step()
 		if _skater.current_shot_state == SlapState.SLAPPER_CHARGE_WITHOUT_PUCK:
 			out.pressed = true
-		_release_from = _skater.get_carry_target_global() if caught else pos
+		_release_from = _skater.get_carry_target_global()
 		if _skater.current_shot_state != SlapState.SKATING_WITHOUT_PUCK \
 				and _skater.current_shot_state != SlapState.SKATING_WITH_PUCK:
 			var d: Vector2 = _controller._sm.locked_slapper_dir
@@ -171,6 +180,7 @@ func _feed(spot: Vector3, facing: Vector2, target: Vector3) -> Outcome:
 			break
 	if not _shots.is_empty():
 		out.fired = true
+		out.struck_loose = _loose_shot
 		out.shot = _shots[0]
 		var from: Vector3 = _release_from
 		if out.shot.z < -0.01:
@@ -178,16 +188,14 @@ func _feed(spot: Vector3, facing: Vector2, target: Vector3) -> Outcome:
 	return out
 
 
-# The host's catch: the circle during a puckless wind-up, the blade otherwise.
-func _try_catch(pos: Vector3, vel: Vector3, out: Outcome) -> bool:
-	var winding: bool = _skater.current_shot_state == SlapState.SLAPPER_CHARGE_WITHOUT_PUCK \
-			or _skater.current_shot_state == SlapState.ONE_TIMER_RETENTION
-	var at: Vector3 = _skater.get_slapper_zone_global_position() if winding \
-			else _skater.get_blade_contact_global()
-	var radius: float = _controller.slapper_zone_radius if winding else CATCH_RADIUS_M
-	if Vector2(pos.x - at.x, pos.z - at.z).length() > radius:
+# The host's catch: a blade within reach of the puck, up or down, and none
+# through a committed swing (PuckController._stick_plays_loose).
+func _try_catch(pos: Vector3, vel: Vector3) -> bool:
+	if _skater.current_shot_state == SlapState.ONE_TIMER_RETENTION \
+			or _skater.current_shot_state == SlapState.FOLLOW_THROUGH:
 		return false
-	out.caught_in_circle = winding
+	if pos.distance_to(_skater.get_blade_contact_global()) > CATCH_RADIUS_M:
+		return false
 	_puck.set_carrier(_skater)
 	_snap.real_puck_carrier_peer_id = FINISHER_ID
 	_snap.puck_state.carrier_peer_id = FINISHER_ID
@@ -210,8 +218,8 @@ func _argmax_spot() -> Vector3:
 
 
 func _describe(o: Outcome) -> String:
-	return "pressed %s, circle %s, fired %s at %.2f m off centre, aimed %.2f (%.1f m/s)" % [
-			o.pressed, o.caught_in_circle, o.fired, o.at_goal_x, o.aimed_x, o.shot.length()]
+	return "pressed %s, loose %s, fired %s at %.2f m off centre, aimed %.2f (%.1f m/s)" % [
+			o.pressed, o.struck_loose, o.fired, o.at_goal_x, o.aimed_x, o.shot.length()]
 
 
 func _to_net(spot: Vector3) -> Vector2:
@@ -225,7 +233,7 @@ func _beside(spot: Vector3, off: float) -> Vector3:
 
 
 func _one_timed(o: Outcome) -> bool:
-	return o.pressed and o.caught_in_circle and o.fired
+	return o.pressed and o.struck_loose
 
 
 func _on_net(o: Outcome) -> bool:
