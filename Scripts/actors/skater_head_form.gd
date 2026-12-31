@@ -23,27 +23,23 @@ const _Shape = FaceStyleRegistry.Shape
 # so one shell a hair style does for every head.
 const ENVELOPE: int = -1
 
-# Column azimuths off dead front (degrees), mirrored. Broad enough that a cheek
-# or a jaw is a few planes; the last ones are the head ball's own.
-const _COLUMNS_DEG: Array[float] = [
-	0.0, 13.0, 26.0, 39.0, 53.0, 67.0, 84.0, 108.0, 144.0, 180.0]
+# Column azimuths off dead front (degrees), mirrored: one broad plane across the
+# front, a cheek and a side, then the head ball's own. As few as the neck and the
+# helmet have, or the head reads as another model's.
+const _COLUMNS_DEG: Array[float] = [26.0, 62.0, 108.0, 144.0, 180.0]
 # The face's cross-section by height, crown down: (height, depth to the front,
-# half width, squareness). Above the first row it is the ball alone.
+# half width, squareness). The brow, the sockets, the cheekbones, under the lip,
+# the chin and beneath it. Above the first row it is the ball alone.
 const _PROFILE: Array[Vector4] = [
-	Vector4(0.0417, 0.1265, 0.1284, 2.0),
-	Vector4(0.027, 0.1215, 0.1275, 2.2),
-	Vector4(0.010, 0.1180, 0.1262, 2.3),
-	Vector4(-0.006, 0.1180, 0.1250, 2.3),
-	Vector4(-0.022, 0.1195, 0.1220, 2.3),
-	Vector4(-0.040, 0.1190, 0.1150, 2.3),
-	Vector4(-0.057, 0.1205, 0.1060, 2.3),
-	Vector4(-0.074, 0.1155, 0.0950, 2.2),
-	Vector4(-0.092, 0.1185, 0.0810, 2.1),
-	Vector4(-0.109, 0.1080, 0.0660, 2.0),
+	Vector4(0.0417, 0.1265, 0.1284, 2.2),
+	Vector4(0.010, 0.1200, 0.1262, 2.3),
+	Vector4(-0.022, 0.1215, 0.1230, 2.3),
+	Vector4(-0.072, 0.1190, 0.0980, 2.2),
+	Vector4(-0.106, 0.1160, 0.0700, 2.1),
 	Vector4(-0.120, 0.0860, 0.0520, 2.0),
 ]
-# Rows above the face: the ball's own ring and one between it and the brow.
-const _CROWN_ROWS: Array[float] = [0.135, 0.1092, 0.075, 0.055]
+# Rows above the face: the ball's own.
+const _CROWN_ROWS: Array[float] = [0.135, 0.1092]
 # Below the mouth, where a long or a short chin starts to differ.
 const _CHIN_FROM_Y: float = -0.067
 # The underside closes to the axis here.
@@ -70,9 +66,6 @@ const _CHEEKBONES: Array[float] = [0.003, 0.004, 0.001, 0.003, 0.006, 0.002]
 const EYE_CENTRE := Vector2(0.038, 0.009)
 const _SOCKET_SPREAD := Vector2(0.020, 0.013)
 const _SOCKET_DEPTH: float = 0.0075
-
-# A cell's own normal against each neighbour's one.
-const _OWN_NORMAL_SHARE: float = 1.6
 
 static var _cache: Dictionary[int, SkaterHeadForm] = {}
 
@@ -138,6 +131,18 @@ func cell_point(column: int, row: int, u: float, v: float) -> Vector3:
 			else c + (d - c) * (1.0 - u) + (b - c) * (1.0 - v)
 
 
+# How far across a cell, `down` it, its facets are at `x`. They bend at the
+# cell's diagonal, so x is not linear across it.
+func across_for_x(column: int, row: int, x: float, down: float) -> float:
+	var bend: float = down if splits_ac(column, row) else 1.0 - down
+	var from: float = cell_point(column, row, 0.0, down).x
+	var middle: float = cell_point(column, row, bend, down).x
+	if x >= middle:
+		return bend * clampf(inverse_lerp(from, middle, x), 0.0, 1.0) if bend > 0.0 else 0.0
+	var to: float = cell_point(column, row, 1.0, down).x
+	return lerpf(bend, 1.0, clampf(inverse_lerp(middle, to, x), 0.0, 1.0))
+
+
 # Whether a cell is split from its top-left corner to its bottom-right: along
 # whichever diagonal stands further out, so no crease folds in.
 func splits_ac(column: int, row: int) -> bool:
@@ -146,18 +151,9 @@ func splits_ac(column: int, row: int) -> bool:
 	return Vector2(ac.x, ac.z).length_squared() >= Vector2(bd.x, bd.z).length_squared()
 
 
-# The one normal a cell is lit by, outward: its own eased toward its
-# neighbours', or a face this finely cut reads as a quilt.
+# The one normal a cell is lit by, outward.
 func cell_normal(column: int, row: int) -> Vector3:
 	return _normals[row * column_count() + column]
-
-
-func _eased_normal(column: int, row: int) -> Vector3:
-	var sum: Vector3 = _flat_normal(column, row) * _OWN_NORMAL_SHARE
-	for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		sum += _flat_normal(posmod(column + step.x, column_count()),
-				clampi(row + step.y, 0, rows.size() - 2))
-	return sum.normalized()
 
 
 func _flat_normal(column: int, row: int) -> Vector3:
@@ -199,8 +195,8 @@ static func ball_radius(y: float) -> float:
 func _build(shape: int) -> void:
 	for i: int in range(_COLUMNS_DEG.size() - 1, -1, -1):
 		thetas.append(PI - deg_to_rad(_COLUMNS_DEG[i]))
-	for i: int in range(1, _COLUMNS_DEG.size()):
-		thetas.append(PI + deg_to_rad(_COLUMNS_DEG[i]))
+	for deg: float in _COLUMNS_DEG:
+		thetas.append(PI + deg_to_rad(deg))
 	var drop: float = 0.0 if shape == ENVELOPE else _SHAPES[shape].w
 	rows.append_array(_CROWN_ROWS)
 	for p: Vector4 in _PROFILE:
@@ -217,7 +213,7 @@ func _build(shape: int) -> void:
 			_verts.append(Vector3(sin(theta) * r, rows[j], cos(theta) * r))
 	for j: int in rows.size() - 1:
 		for column: int in column_count():
-			_normals.append(_eased_normal(column, j))
+			_normals.append(_flat_normal(column, j))
 
 
 # A height below the mouth, moved with the chin.
@@ -245,7 +241,7 @@ static func _face_reach(shape: int, i: int, off: float) -> float:
 	var across: float = absf(sin(off)) / (p.z * lerpf(1.0, own.x, w))
 	var ahead: float = maxf(cos(off), 0.0) / (p.y * lerpf(1.0, own.y, w))
 	var reach: float = pow(pow(across, n) + pow(ahead, n), -1.0 / n)
-	reach += _CHEEKBONES[shape] * _bump((deg - 42.0) / 15.0, (p.x + 0.012) / 0.014)
+	reach += _CHEEKBONES[shape] * _bump((deg - 55.0) / 20.0, (p.x + 0.020) / 0.016)
 	reach -= _SOCKET_DEPTH * _bump((absf(sin(off)) * reach - EYE_CENTRE.x) / _SOCKET_SPREAD.x,
 			(p.x - EYE_CENTRE.y) / _SOCKET_SPREAD.y)
 	return lerpf(reach, ball_radius(p.x), ball)

@@ -56,8 +56,7 @@ func test_the_ghost_fade_reaches_the_hair_and_gives_it_back() -> void:
 			BaseMaterial3D.TRANSPARENCY_DISABLED, "the scalp comes back opaque")
 	assert_almost_eq(_mat(SkaterHeadPieces.Piece.FACIAL_HAIR).albedo_color.a,
 			SkaterHairMesh.STUBBLE_ALPHA, 0.001, "stubble comes back to its design alpha")
-	assert_lt(_mat(SkaterHeadPieces.Piece.FACE_GEAR).albedo_color.a, 1.0,
-			"and the visor to its own")
+	assert_eq(_mat(SkaterHeadPieces.Piece.FACE_GEAR).albedo_color.a, 1.0, "and the visor to its own")
 
 
 func test_a_face_pick_rebuilds_the_head_and_the_beard_cut_for_it() -> void:

@@ -172,7 +172,7 @@ const FACE_NAME_KEYS: Array[StringName] = [
 const _FACE_COLORS: Array[Color] = [
 	Color(0, 0, 0, 0),                    # FACE_NONE — no piece
 	Color(0.10, 0.11, 0.13, 0.42),        # visor — smoked polycarbonate
-	Color(0.13, 0.13, 0.14, 1.0),         # cage — dark welded steel
+	Color(0.86, 0.88, 0.91, 1.0),         # cage — bright steel, to read over any skin
 	Color(0.85, 0.92, 0.97, 0.18),        # fishbowl — near-clear full shield
 ]
 

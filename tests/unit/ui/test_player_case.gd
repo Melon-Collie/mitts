@@ -168,9 +168,9 @@ func test_face_gear_dresses_the_helmet() -> void:
 	var piece: MeshInstance3D = _head_piece(SkaterHeadPieces.Piece.FACE_GEAR)
 	assert_not_null(piece.mesh, "the picked visor is in the helmet")
 	var mat: StandardMaterial3D = piece.material_override as StandardMaterial3D
-	assert_lt(mat.albedo_color.a, 1.0, "the visor preview is translucent")
+	assert_eq(mat.transparency, BaseMaterial3D.TRANSPARENCY_ALPHA, "the visor preview is translucent")
 	_open(_face(GearModelRegistry.FACE_CAGE))
-	assert_eq(piece.mesh, SkaterMeshBuilder.shared_face_gear(GearModelRegistry.FACE_CAGE))
+	assert_eq(piece.mesh, SkaterFaceGear.shared(GearModelRegistry.FACE_CAGE))
 	_open(_face(GearModelRegistry.FACE_NONE))
 	assert_null(piece.mesh, "bare leaves the helmet open")
 

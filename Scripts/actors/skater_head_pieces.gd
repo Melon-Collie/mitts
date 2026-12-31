@@ -17,7 +17,7 @@ static func mesh(piece: Piece, face: FaceConfig, gear: GearStyleConfig,
 			return SkaterFaceMesh.shared_head(face, gear.hair_color,
 					SkaterHairMesh.shows_ears(gear.hair_style), not bare_headed)
 		Piece.FACE_GEAR:
-			return null if bare_headed else SkaterMeshBuilder.shared_face_gear(gear.helmet_face)
+			return null if bare_headed else SkaterFaceGear.shared(gear.helmet_face)
 		Piece.SCALP:
 			return SkaterHairMesh.shared_hair(gear.hair_style, bare_headed)
 		Piece.FACIAL_HAIR:
@@ -31,7 +31,7 @@ static func material(piece: Piece, gear: GearStyleConfig) -> StandardMaterial3D:
 		Piece.HEAD:
 			return SkaterFaceMesh.make_material()
 		Piece.FACE_GEAR:
-			return SkaterMeshBuilder.make_face_gear_material(gear.helmet_face)
+			return SkaterFaceGear.make_material(gear.helmet_face)
 		Piece.SCALP:
 			return SkaterHairMesh.make_material(gear.hair_color,
 					SkaterHairMesh.is_scalp_translucent(gear.hair_style))

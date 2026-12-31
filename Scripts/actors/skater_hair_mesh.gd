@@ -27,9 +27,9 @@ extends RefCounted
 # Azimuth: θ = 0 is +Z (the back), increasing toward +X, as _build_ball and
 # _build_helmet sample it. Facial keys are measured from dead front instead.
 # Largest azimuth (rad) and height (m) step between grid lines.
-const _MAX_TH_STEP: float = TAU / 30.0
-const _FACIAL_ROW_M: float = 0.006
-const _SCALP_ROW_M: float = 0.01
+const _MAX_TH_STEP: float = TAU / 18.0
+const _FACIAL_ROW_M: float = 0.012
+const _SCALP_ROW_M: float = 0.02
 
 # Lift an edge tapers down to; the facial sheet tapers over this share of its
 # reach, the scalp over this far from its hairline.

@@ -3,21 +3,25 @@ extends SceneTree
 # Dev visualizer: a sheet of heads as the rink draws them (SkaterFaceMesh, the
 # hair and beard shells, the helmet), so a face can be SEEN without launching the
 # game. A row a feature, a column an option, the rest of the face stock; plus the
-# presets, and a sheet of random looks.
+# presets, a sheet of random looks, and the face gear from round about.
 #
 #   .claude/hooks/render-face.sh [sheets]      # comma list: features, marks,
-#                                              # presets, random, hair, tones
+#                                              # presets, random, hair, tones,
+#                                              # gear
 #
 # FACE_PREVIEW_OUT (default user://face_preview), FACE_PREVIEW_BARE=1 takes the
 # helmets off, FACE_PREVIEW_YAW (degrees off facing the camera, default 25),
 # FACE_PREVIEW_PITCH (default 0), MITTS_SKIN, MITTS_HAIR_COLOR and MITTS_FACE (a
 # GearModelRegistry FACE_* index) dress every head the same.
 
-const _SHEETS: Array[String] = ["features", "marks", "presets", "random", "hair", "tones"]
+const _SHEETS: Array[String] = ["features", "marks", "presets", "random", "hair", "tones", "gear"]
 const _CELL_M := Vector2(0.36, 0.44)
 const _CELL_PX := Vector2i(270, 330)
 const _HELMET := Color(0.12, 0.20, 0.45)
 const _FRAMES_A_SHEET: int = 5
+# (yaw, pitch) in degrees the gear sheet is seen from; the last is the play camera's.
+const _GEAR_TURNS: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(30.0, 0.0), Vector2(85.0, 0.0),
+		Vector2(150.0, 0.0), Vector2(20.0, 50.0)]
 const _RANDOM_SEED: int = 7
 
 var _out_dir: String = "user://face_preview"
@@ -129,6 +133,19 @@ func _rows_of(sheet: String) -> Array[Array]:
 				row.append(_head({&"skin_tone": i, &"mouth": row.size() % 5},
 						{&"hair_color": row.size()}, "tone %d" % i))
 			rows = [row.slice(0, 6), row.slice(6)]
+		"gear":
+			for option: int in range(1, GearModelRegistry.face_count()):
+				var row: Array = []
+				for turn: Vector2 in _GEAR_TURNS:
+					var one: Array = _head({}, {&"helmet_face": option},
+							str(GearModelRegistry.FACE_NAME_KEYS[option]))
+					one.append(turn)
+					row.append(one)
+				var bearded: Array = _head({&"shape": FaceStyleRegistry.Shape.HEAVY},
+						{&"helmet_face": option, &"facial_hair": HairStyleRegistry.FACIAL_BEARD,
+						&"hair_style": HairStyleRegistry.HAIR_SHAGGY}, "")
+				row.append(bearded)
+				rows.append(row)
 	return rows
 
 
@@ -165,8 +182,11 @@ func _place(at: Vector3, one: Array) -> void:
 	var gear: GearStyleConfig = one[1]
 	var head := Node3D.new()
 	head.position = at
-	head.basis = Basis(Vector3.RIGHT, deg_to_rad(_env_int("FACE_PREVIEW_PITCH", 0))) \
-			* Basis(Vector3.UP, PI + deg_to_rad(_env_int("FACE_PREVIEW_YAW", 25)))
+	var turn := Vector2(_env_int("FACE_PREVIEW_YAW", 25), _env_int("FACE_PREVIEW_PITCH", 0))
+	if one.size() > 3:
+		turn = one[3]
+	head.basis = Basis(Vector3.RIGHT, deg_to_rad(turn.y)) \
+			* Basis(Vector3.UP, PI + deg_to_rad(turn.x))
 	_stage.add_child(head)
 	var body := MeshInstance3D.new()
 	body.mesh = SkaterMeshBuilder.shared_helmet_assembly()

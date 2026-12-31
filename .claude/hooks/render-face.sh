@@ -1,6 +1,6 @@
 #!/bin/bash
 # Renders sheets of heads (every option of every feature, the marks, the presets,
-# random looks, the hair and beards, the skin tones) into .preview/face/. Wraps
+# random looks, the hair and beards, the skin tones, the face gear) into .preview/face/. Wraps
 # tools/face_capture.gd; see that file for the knobs.
 #
 #   .claude/hooks/render-face.sh                        # every sheet, helmeted

@@ -136,10 +136,10 @@ const _NOSE_STRIP_X: float = 0.024
 const _NOSTRIL := Color(0.62, 0.50, 0.48)
 
 # The chin strap down the +x side, mirrored: (degrees off dead front, height),
-# from under the shell's rim in front of the ear to under the chin.
+# from under the shell's rim in front of the ear to the front of the chin.
 const _STRAP: Array[Vector2] = [
-	Vector2(79.0, 0.012), Vector2(75.0, -0.020), Vector2(67.0, -0.050),
-	Vector2(53.0, -0.078), Vector2(36.0, -0.098), Vector2(18.0, -0.109), Vector2(0.0, -0.112)]
+	Vector2(79.0, 0.012), Vector2(74.0, -0.022), Vector2(62.0, -0.058),
+	Vector2(44.0, -0.085), Vector2(26.0, -0.099), Vector2(0.0, -0.101)]
 const _STRAP_HALF_M: float = 0.0055
 const _STRAP_LIFT: float = 0.006
 const _STRAP_COLOR := Color(0.07, 0.07, 0.08)
@@ -162,8 +162,8 @@ const _CACHE_MAX: int = 48
 const _EDGE_STEP_M: float = 0.004
 # Clipping runs in cell units, and Geometry2D rounds to its own fixed grid.
 const _CLIP_SCALE: float = 100.0
-# Grid columns either side of the middle that a feature can reach.
-const _FACE_COLUMNS: int = 5
+# Grid columns either side of the front one that a feature can reach.
+const _FACE_COLUMNS: int = 2
 
 static var _cache: Dictionary[String, ArrayMesh] = {}
 
@@ -632,21 +632,16 @@ static func _stepped(outline: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
-# A face point as (column + fraction, row + fraction). The front columns run
-# toward −X as they go up, and x falls steadily across them.
+# A face point as (column + fraction, row + fraction). The columns run toward −X
+# as they go up, and x falls steadily across the front ones.
 func _cell_of(p: Vector2) -> Vector2:
 	var row: Vector2 = _form.locate_row(p.y)
 	var j: int = int(row.x)
-	var k: int = _form.column_count() / 2
-	var step: int = -1 if p.x > 0.0 else 1
-	var near: float = _form.vertex(k, j).lerp(_form.vertex(k, j + 1), row.y).x
-	for _i: int in _FACE_COLUMNS:
-		var far: float = _form.vertex(k + step, j).lerp(_form.vertex(k + step, j + 1), row.y).x
-		if absf(far) >= absf(p.x):
-			return Vector2(k + step * (p.x - near) / (far - near), j + row.y)
-		k += step
-		near = far
-	return Vector2(k, j + row.y)
+	var k: int = _form.column_count() / 2 - _FACE_COLUMNS
+	while k < _form.column_count() / 2 + _FACE_COLUMNS \
+			and _form.cell_point(k, j, 1.0, row.y).x > p.x:
+		k += 1
+	return Vector2(k + _form.across_for_x(k, j, p.x, row.y), j + row.y)
 
 
 # ── Triangles ────────────────────────────────────────────────────────────────

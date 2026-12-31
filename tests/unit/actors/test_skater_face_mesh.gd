@@ -17,7 +17,7 @@ func _least_room(mesh: ArrayMesh) -> float:
 	for v: Vector3 in _verts(mesh):
 		var out := Vector3(v.x, 0.0, v.z + SkaterMeshBuilder.HEAD_FORWARD_M).normalized()
 		if out.z < 0.0:
-			least = minf(least, SkaterMeshBuilder.face_gear_room(v, out))
+			least = minf(least, SkaterFaceGear.room(v, out))
 	return least
 
 

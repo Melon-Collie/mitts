@@ -162,7 +162,8 @@ check for a change to the body's shader.
 
 **To see a FACE, render it.** `.claude/hooks/render-face.sh [sheets]` draws sheets of
 heads (`features`: every face shape, eyes, brows, nose and mouth; `marks`,
-`presets`, `random`, `hair`, `tones`) to `.preview/face/`
+`presets`, `random`, `hair`, `tones`, `gear`: the visor, cage and fishbowl from
+round about) to `.preview/face/`
 (`tools/face_capture.gd`); `FACE_PREVIEW_BARE=1` takes the helmets off.
 
 **To see HAIR, render it.** `.claude/hooks/render-hair.sh [shots]` draws every

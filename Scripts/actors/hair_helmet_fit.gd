@@ -26,7 +26,7 @@ const _CLEAR_REACH_DEG: float = 40.0
 # How far `at` may stand off along `dir` and stay inside the helmet shell and the
 # face gear; INF where neither is over it.
 static func room(shell: PackedVector3Array, at: Vector3, dir: Vector3) -> float:
-	return minf(_shell_room(shell, at, dir), SkaterMeshBuilder.face_gear_room(at, dir)) - _GAP_M
+	return minf(_shell_room(shell, at, dir), SkaterFaceGear.room(at, dir)) - _GAP_M
 
 
 # One column of a scalp, crown down, hung and then kicked out. Each point is

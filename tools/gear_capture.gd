@@ -218,8 +218,8 @@ func _build_face(holder: Node3D, option: int) -> void:
 	holder.add_child(helmet)
 
 	var piece := MeshInstance3D.new()
-	piece.mesh = SkaterMeshBuilder.shared_face_gear(option)
-	piece.material_override = SkaterMeshBuilder.make_face_gear_material(option)
+	piece.mesh = SkaterFaceGear.shared(option)
+	piece.material_override = SkaterFaceGear.make_material(option)
 	piece.transform = helmet_at
 	holder.add_child(piece)
 

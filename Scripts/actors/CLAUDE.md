@@ -194,8 +194,8 @@ says which mesh and material each piece is, for the rink and the locker alike.
   the envelope of the shapes, so one build fits every head.
 - **Every colour is baked into the head's vertices**: one draw a head, whatever is
   on it. So a pick is a new mesh (cached by its code), never a repaint.
-- **The face lives under the gear.** The visor, cage and fishbowl stand about a
-  centimetre off it, let down over the chin (`_over_chin`). A deeper feature has
+- **The face lives under the gear.** The visor, cage and fishbowl (`SkaterFaceGear`) stand about a
+  centimetre off it, let down over the chin. A deeper feature has
   to pass `test_skater_face_mesh.gd` and `test_skater_hair_mesh.gd`, which try
   every shape.
 - **The helmet comes off in the locker** (`bare_headed`): the body drops its shell,
