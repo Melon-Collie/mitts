@@ -334,7 +334,8 @@ func _step_tick(delta: float) -> void:
 	if NetworkManager.is_clock_ready():
 		gathered.host_timestamp = NetworkManager.estimated_input_stamp_time()
 	var input: InputState = gathered
-	_shuffle_steps.shape(input, skater.velocity, shuffle_step_distance, stop_decel)
+	_shuffle_steps.shape(input, skater.velocity, shuffle_step_distance, stop_decel,
+			_sm.get_state() == State.SLAPPER_CHARGE_WITHOUT_PUCK)
 	_current_input = input
 	_input_history.append(_current_input)
 	if _input_history.size() > input_history_cap(NetworkManager.get_latest_rtt_ms()):
@@ -368,9 +369,9 @@ func _step_tick(delta: float) -> void:
 		var view_carrier_pid: int = pctrl.get_client_carrier_peer_id() if pctrl != null else -1
 		var view_carrier: Skater = pctrl.get_client_carrier_skater() if pctrl != null else null
 		if view_carrier_pid == -1:
-			# A puckless one-timer wind-up takes the feed as a catch into the
-			# shot; the host's pickup brings it.
-			if pctrl != null and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK:
+			# A one-timer meets the feed with its swing, never a catch
+			# (SkaterStateMachine.state_loads_one_timer).
+			if pctrl != null and not SkaterStateMachine.state_loads_one_timer(_sm.get_state()):
 				pctrl.own_blade_skater = skater
 			# Loose puck — speculative pickup claim. Host validates with rewind.
 			# Edge-triggered: fire the instant the puck enters blade range so a fast
@@ -390,13 +391,13 @@ func _step_tick(delta: float) -> void:
 			# without the puck) is NOT a pickup — suppress the speculative claim +
 			# optimistic pin so we don't predict a catch the host will resolve as a
 			# deflect or a hit (which would roll back). Either comes back
-			# authoritatively through the puck sync. A puckless
-			# one-timer wind-up (SLAPPER_CHARGE_WITHOUT_PUCK) is suppressed for the same
-			# reason: it's a redirect, not a corral. Front-running it would pin the puck
-			# to the raised wind-up blade (snapping it overhead for a frame) until the
-			# host confirm re-pinned it to the ice zone — the host catches the feed and
-			# it arrives through the puck sync.
-			if in_range and not skater.deflect_intent and not skater.hit_intent and _sm.get_state() != State.SLAPPER_CHARGE_WITHOUT_PUCK \
+			# authoritatively through the puck sync. A one-timer's wind-up and swing
+			# are suppressed for the same reason: front-running a catch would pin the
+			# puck to the raised blade (snapping it overhead for a frame). A finish
+			# claims nothing: the puck by the blade on its first tick is the shot.
+			if in_range and not skater.deflect_intent and not skater.hit_intent \
+					and not SkaterStateMachine.state_loads_one_timer(_sm.get_state()) \
+					and _sm.get_state() != State.FOLLOW_THROUGH \
 					and not skater.stick_tied \
 					and not skater.is_knocked_down \
 					and not StickCheckRules.is_stick_busy(skater.stick_check_phase) \
@@ -702,8 +703,11 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	var pre_one_timer_window_timer: float = _aiming.one_timer_window_timer
 	# Same rail as the charge timer: _state_one_timer_retention counts this down
 	# inside the replay loop, so without save/restore each reconcile drains the
-	# unconfirmed window again and the one-timer fires ahead of its own hold.
+	# unconfirmed window again and the one-timer fires ahead of its own swing. A
+	# replay that re-commits the swing re-times it, too.
 	var pre_one_timer_retention_timer: float = _aiming.one_timer_retention_timer
+	var pre_one_timer_swing_s: float = _aiming.one_timer_swing_s
+	var pre_one_timer_contact_local: Vector2 = _aiming.one_timer_contact_local
 	# slapper_charge_timer ticks inside _update_slapper_charge during replay; without
 	# save/restore each reconcile re-ticks the unconfirmed inputs and the timer
 	# inflates O(N) per broadcast, popping the blade above slapper_wind_up_height.
@@ -771,6 +775,7 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	# so the replay must start from the server's facing to reproduce the trajectory.
 	_pose.facing = server_state.facing
 	_pose.facing_turn_rate = -server_state.facing_angular_velocity
+	_pose.hip_flip = server_state.hip_flip
 	skater.set_facing(_pose.facing)
 	_sync_dive_layout()
 	_pose.lower_body_lag = 0.0
@@ -901,6 +906,8 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	_sm.aim_finish(pre_shot_dir, pre_finish_facing_dir, pre_finish_stick_dir)
 	_aiming.one_timer_window_timer = pre_one_timer_window_timer
 	_aiming.one_timer_retention_timer = pre_one_timer_retention_timer
+	_aiming.one_timer_swing_s = pre_one_timer_swing_s
+	_aiming.one_timer_contact_local = pre_one_timer_contact_local
 	_aiming.slapper_charge_timer = pre_slapper_charge_timer
 	_aiming.slapper_setup_done = pre_slapper_setup_done
 	_aiming.slapper_stance_line = pre_slapper_stance_line
@@ -968,9 +975,10 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	# over it, as the tick does: the mouse IK alone pops it to the cursor on every
 	# reconcile (off a slapper wind-up, or a diver's laid-out stick).
 	match _sm.get_state():
-		State.SLAPPER_CHARGE_WITH_PUCK, State.SLAPPER_CHARGE_WITHOUT_PUCK, \
-		State.ONE_TIMER_RETENTION:
+		State.SLAPPER_CHARGE_WITH_PUCK, State.SLAPPER_CHARGE_WITHOUT_PUCK:
 			_shot_pose.apply_slapper_blade_position()
+		State.ONE_TIMER_RETENTION:
+			_shot_pose.apply_slapper_follow_through()
 		State.FOLLOW_THROUGH:
 			if _sm.follow_through_is_slapper:
 				_shot_pose.apply_slapper_follow_through()

@@ -41,6 +41,7 @@ Use the in-game **Report Bug** button (bottom-right corner) — it attaches your
 | **Q (tap, with puck)** | Nudge / self-pass |
 | **Shift (hold)** | Stance — drop low and dig your edges in for tight cuts; choppier, slower strides while held |
 | **Space** | Hockey stop |
+| **X** | Hip flip — turn from skating forward to backward, or back, without braking |
 | **Ctrl (hold)** | Commit a body check — full hit, stick off the ice, weaker edges while held |
 | **C (hold)** | Shot-block stance — drop to a knee in the lane |
 | **The other shot button (during a wind-up)** | Cancel the shot — bail a wrister or slapshot wind-up without firing |

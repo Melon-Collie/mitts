@@ -47,6 +47,8 @@ var _prev_upper_body_angle: float = 0.0
 # The rate apply_facing turned the body at last tick (rad/s, Vector2.angle_to's
 # sense — the wire's bearing rate negated): FacingRules.turn_rate's state.
 var facing_turn_rate: float = 0.0
+# The hip flip under way (FacingRules.step_flip's state).
+var hip_flip: FacingRules.Flip = FacingRules.Flip.NONE
 
 # ── References ────────────────────────────────────────────────────────────────
 var _skater: Skater = null
@@ -307,19 +309,25 @@ func apply_facing(input: InputState, delta: float) -> void:
 				Vector2(_skater.velocity.x, _skater.velocity.z).length(), input.brake,
 				input.move_vector.length() > _controller.move_deadzone):
 			facing_turn_rate = 0.0
+			hip_flip = FacingRules.Flip.NONE
 		elif to_mouse.length() > _controller.move_deadzone:
 			var cursor_dir: Vector2 = to_mouse.normalized()
 			if s == State.FOLLOW_THROUGH:
 				cursor_dir = _finish_facing_dir(cursor_dir)
 			var lefty: bool = _skater.is_left_handed
+			var velocity_xz := Vector2(_skater.velocity.x, _skater.velocity.z)
+			var squares_up: bool = _controller.stance_active or _controller.is_fighting()
+			hip_flip = FacingRules.step_flip(hip_flip, input.hip_flip_pressed, facing, cursor_dir,
+					velocity_xz, input.brake, squares_up, lefty,
+					_controller.carry_facing_rules if _controller.has_puck \
+					else _controller.facing_rules)
 			var rules: FacingRules.Config = _empty_stick_rules(input)
 			# A carrier's hips pivot where its blade stops on the backhand, and
 			# yield to the puck before it stops on the forehand. A fighter squares
 			# up to the cursor the way the stance does.
 			FacingRules.solve(_facing_rule, facing, cursor_dir,
-					Vector2(_skater.velocity.x, _skater.velocity.z), input.brake,
-					_controller.stance_active or _controller.is_fighting(), lefty,
-					_controller.carry_facing_rules if _controller.has_puck else rules)
+					velocity_xz, input.brake, squares_up, lefty,
+					_controller.carry_facing_rules if _controller.has_puck else rules, hip_flip)
 			var facing_target: Vector2 = _facing_rule.target
 			var drag: float = _controller.facing_drag_speed_braking if input.brake else _controller.facing_drag_speed
 			# Re-square hard through the follow-through: the coil left facing stale
@@ -356,9 +364,11 @@ func apply_facing(input: InputState, delta: float) -> void:
 			-deg_to_rad(_controller.lower_body_lag_max_deg),
 			deg_to_rad(_controller.lower_body_lag_max_deg))
 	elif _is_slapper_charge(s) and _controller.knockdown_timer <= 0.0:
+		hip_flip = FacingRules.Flip.NONE
 		_turn_to_slapper_stance(delta)
 	else:
 		facing_turn_rate = 0.0
+		hip_flip = FacingRules.Flip.NONE
 
 	apply_lower_body_yaw(delta)
 
@@ -367,6 +377,11 @@ func apply_facing(input: InputState, delta: float) -> void:
 # wherever the press found them to the stance for the locked line at a steady
 # rate, under the wind-up every other turn obeys — never in one tick.
 func _turn_to_slapper_stance(delta: float) -> void:
+	if _controller.has_trapped_feed():
+		# The puck lies on the ice against the swing; hips still turning would
+		# carry its spot round without it.
+		facing_turn_rate = 0.0
+		return
 	var prev_angle: float = _skater.rotation.y
 	var stance: Vector2 = _controller.slapper_stance_facing()
 	var step: float = deg_to_rad(_controller.slapper_stance_turn_deg_s) * delta
@@ -398,10 +413,13 @@ var _reaching_rules: FacingRules.Config = FacingRules.Config.new()
 # An empty stick's facing rules under this input: the controller's, their
 # backhand edge out by as much of the wider swing behind as its cursor asks
 # for (SkaterController.reach_behind_for), so the hips pivot where that blade
-# stops. A caller-owned scratch when it differs.
+# stops. Not while he skates backward: behind him is then where he is going, and
+# a cursor there turns him forward. Nor through a flip, whose reach was judged at
+# the edge without it. A caller-owned scratch when it differs.
 func _empty_stick_rules(input: InputState) -> FacingRules.Config:
 	var behind: float = _controller.reach_behind_for(input)
-	if behind <= 0.0:
+	var backward: bool = facing.dot(Vector2(_skater.velocity.x, _skater.velocity.z)) < 0.0
+	if behind <= 0.0 or backward or hip_flip != FacingRules.Flip.NONE:
 		return _controller.facing_rules
 	_reaching_rules.assign(_controller.facing_rules)
 	_reaching_rules.backhand_edge_rad += behind * deg_to_rad(
@@ -482,10 +500,7 @@ func apply_upper_body(delta: float) -> void:
 		return
 
 	var charge_state: SkaterStateMachine.State = _sm.get_state()
-	# ONE_TIMER_RETENTION rides this branch too: the wind-up charge timer is
-	# frozen through the hold, so the coil simply holds at its apex — loaded and
-	# still — instead of unwinding to the generic tracking pose for a beat.
-	if _is_slapper_charge(charge_state):
+	if _is_slapper_charge(charge_state) and charge_state != State.ONE_TIMER_RETENTION:
 		# The shoulders ride the open hips — the stance already points the top
 		# hand's shoulder down the shot line — and coil back toward the stick side
 		# as the wind-up fills.
@@ -507,12 +522,13 @@ func apply_upper_body(delta: float) -> void:
 		_apply_lean()
 		return
 
-	if charge_state == State.FOLLOW_THROUGH:
+	if charge_state == State.FOLLOW_THROUGH or charge_state == State.ONE_TIMER_RETENTION:
 		# Rotate the shoulders THROUGH the shot: the torso squares to the shot
 		# line and uncoils past it (opposite sign to the wind-up coil — the back
 		# shoulder comes through) on the blade's envelope, so the body snaps
 		# through the release, holds the finish and relaxes out of it — a
-		# slapper's shoulders come through over its downswing. The
+		# slapper's shoulders come through over its downswing, which for a
+		# one-timer is the hold before the shot leaves. The
 		# trunk also drives forward over the front foot. Both targets decay to
 		# the neutral aim pose by the end of the timer, handing the generic
 		# blade-tracking branch a torso it can pick up without a pop. Whiffed
@@ -525,8 +541,8 @@ func apply_upper_body(delta: float) -> void:
 		if dir_world.length_squared() <= 0.0001 and _sm.follow_through_is_slapper:
 			dir_world = Vector3(_sm.locked_slapper_dir.x, 0.0, _sm.locked_slapper_dir.y)
 		if dir_world.length_squared() > 0.0001:
-			var total: float = maxf(_sm.follow_through_duration_total, 0.001)
-			var t: float = clampf(1.0 - _sm.follow_through_timer / total, 0.0, 1.0)
+			var total: float = _controller.slap_finish_total()
+			var t: float = _controller.slap_finish_t()
 			var attack_s: float = _controller.slapper_downswing_time \
 					if _sm.follow_through_is_slapper else _controller.whip_attack_time
 			var env: float = SkaterShotPoseCoordinator.finish_envelope(t, total, attack_s,
@@ -577,7 +593,9 @@ func apply_upper_body(delta: float) -> void:
 			var ft_lean_target := Vector2.ZERO
 			if lean_dir.length_squared() > 0.0001:
 				lean_dir = lean_dir.normalized()
-				var ft_lean_mag: float = deg_to_rad(_controller.follow_through_lean_deg) * env
+				var ft_lean_mag: float = deg_to_rad(
+						_controller.slapper_follow_through_lean_deg if _sm.follow_through_is_slapper
+						else _controller.follow_through_lean_deg) * env
 				ft_lean_target = Vector2(ft_lean_mag * lean_dir.y, -ft_lean_mag * lean_dir.x)
 			upper_body_lean = lerpf(upper_body_lean, ft_lean_target.x,
 					_controller.follow_through_twist_lerp_speed * delta)
@@ -749,5 +767,6 @@ func reset_lean_and_lag() -> void:
 	velocity_lean_x = 0.0
 	lower_body_lag = 0.0
 	facing_turn_rate = 0.0
+	hip_flip = FacingRules.Flip.NONE
 	_twist_follow = 0.0
 	_twist_follow_vel = 0.0

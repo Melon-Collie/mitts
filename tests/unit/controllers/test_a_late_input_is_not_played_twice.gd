@@ -14,12 +14,14 @@ const PHASE_S: float = 0.003
 class Recorder extends RemoteController:
 	var played: int = 0
 	var shots: int = 0
+	var stamp: float = 0.0
 
 	func _movement_locked() -> bool:
 		return false
 
 	func _process_input(input: InputState, _delta: float) -> void:
 		played += 1
+		stamp = input.host_timestamp
 		shots += int(input.shoot_pressed)
 
 
@@ -77,6 +79,15 @@ func test_a_burst_of_late_inputs_leaves_the_host_on_the_clients_ticks() -> void:
 	assert_eq(_rc.played, TICKS, "a tick played for each the client made")
 	assert_eq(_rc.get_queue_depth(), 0, "and nothing left waiting behind them")
 	assert_eq(_rc.shots, 1, "the late press still fires, once")
+
+
+# What a tick reads by its input's stamp (the puck the shooter saw, a settle's
+# deadline) has to move on through a gap: a one-timer swinging in one would wait
+# on a feed that never came.
+func test_a_stood_in_tick_is_stamped_as_the_input_it_stands_for() -> void:
+	for tick: int in TICKS:
+		_host_tick(tick, [tick] if tick < 10 else [])
+		assert_almost_eq(_rc.stamp, _stamp(tick), 1e-6, "tick %d" % tick)
 
 
 func test_a_late_input_repeated_in_later_batches_presses_once() -> void:

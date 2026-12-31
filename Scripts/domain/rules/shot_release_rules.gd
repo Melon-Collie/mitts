@@ -133,50 +133,15 @@ static func one_timer_window_grace(peer_rtt_ms: float, input_lead_s: float,
 			0.0, ONE_TIMER_WINDOW_GRACE_MAX_S)
 
 
-# One-timer contact test: did this swing actually meet the puck?
-#
-# The blade sweeps the slapper zone at ice level at the END of the retention
-# hold, so the question is whether the PUCK'S OWN PATH carried it through that
-# zone within the swing's timing tolerance. `back_time` is how far behind the
-# strike instant the path still counts (the retention hold — the puck has
-# already travelled that far since the player committed — plus the human timing
-# window); `forward_time` is that same window ahead. Distances come out of the
-# puck's velocity, so the tolerance is measured ALONG ITS LINE: lateral reach
-# stays `zone_radius` no matter how hard the feed was.
-#
-# That directionality is the whole point. The gate this replaced inflated the
-# ring isotropically (`zone_radius + speed * time`), which on a 25 m/s feed
-# turned a 0.5 m zone into a ~5 m disc — a puck sailing metres WIDE of the
-# shooter, never reachable at any timing, connected. Timing slop is the thing
-# a one-timer window is supposed to forgive; position slop is not.
-#
-# `puck_airborne` is the same blade-plane gate every other stick interaction
-# uses (PuckReceptionRules.blade_can_interact with a grounded blade): a slapper
-# comes down onto the ice, so a puck still in the air is swung under.
-static func one_timer_connects(zone_xz: Vector2, zone_radius: float,
-		puck_xz: Vector2, puck_vel_xz: Vector2, puck_airborne: bool,
-		back_time: float, forward_time: float) -> bool:
-	if not PuckReceptionRules.blade_can_interact(false, puck_airborne):
-		return false
-	var from: Vector2 = puck_xz - puck_vel_xz * back_time
-	var to: Vector2 = puck_xz + puck_vel_xz * forward_time
-	var seg: Vector2 = to - from
-	var len_sq: float = seg.length_squared()
-	var t: float = 0.0
-	if len_sq > 1e-10:
-		t = clampf((zone_xz - from).dot(seg) / len_sq, 0.0, 1.0)
-	return zone_xz.distance_squared_to(from + seg * t) <= zone_radius * zone_radius
-
-
 # One-timer power: max slapper power scaled by a center-proximity bonus — a puck
 # struck dead-center in the slapper zone gets +center_bonus, one at the edge gets
 # -center_bonus, lerping linearly through 0 at half-radius. Both one-timer
-# release paths — the leniency redirect and the caught-and-pinned slapshot —
+# release paths — the loose feed and the caught-and-pinned slapshot —
 # grade the bonus through here, so how centred the catch was pays the same
 # either way.
 static func one_timer_power(base_power: float, center_bonus: float,
-		zone_xz: Vector2, puck_xz: Vector2, zone_radius: float) -> float:
+		off_centre_m: float, zone_radius: float) -> float:
 	if zone_radius <= 0.0:
 		return base_power
-	var proximity: float = clampf(1.0 - zone_xz.distance_to(puck_xz) / zone_radius, 0.0, 1.0)
+	var proximity: float = clampf(1.0 - off_centre_m / zone_radius, 0.0, 1.0)
 	return base_power * (1.0 + center_bonus * (2.0 * proximity - 1.0))

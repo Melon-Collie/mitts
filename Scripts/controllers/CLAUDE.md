@@ -725,7 +725,9 @@ hips pivot between the two skating lines where the blade stops
 that side, reaches back without turning him, and a far one there still turns
 him round at the old edge. Never widen the blade's range without the edge, or
 the edge without the cursor's distance: at 177° flat, a backward skater who
-flicks the cursor ahead on that side never turns. A bot turns by a cursor
+flicks the cursor ahead on that side never turns. Skating backward the edge
+does not go out at all, however near the cursor: behind him is where he is
+going, so a cursor there turns him forward. A bot turns by a cursor
 placed near its body, so its input opts out (`InputState.bot_cursor_turns`,
 set by `AIController`) and its turning is unchanged.
 `test_top_hand_reaches_its_rim.gd`, `test_facing_follows_travel.gd`.

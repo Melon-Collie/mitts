@@ -4,7 +4,7 @@ extends GaitLayer
 # The shot's legs, driven from the replicated current_shot_state and
 # shot_charge exactly like the stick flex. The wrister load tracks the
 # drag-charge through WRISTER_AIM, the slapper load tracks the wind-up through
-# the charge states. Entering FOLLOW_THROUGH latches the smoothed load as the
+# the charge states. Entering FOLLOW_THROUGH (or a one-timer's downswing) latches the smoothed load as the
 # release kick's power (floored by the min pop so an uncharged snap still reads
 # and a short-wind slap still commits), with the kick's amplitude set picked by
 # which charge it came from — a quick-shot pass (no charge state at all) rides
@@ -64,9 +64,8 @@ func is_quiet() -> bool:
 			and s == _prev_state and _kick_t < 0.0
 
 
-# The one-timer's retention hold is the loaded tail of the wind-up, so the legs
-# stay in the slapper load through it — and the follow-through it hands off to
-# is a slap kick, not a wrister's.
+# The one-timer's retention hold is its downswing: the weight comes off the back
+# leg through it, and the follow-through it hands off to is the same slap kick.
 static func _is_slap_charge(state: int) -> bool:
 	return state == State.SLAPPER_CHARGE_WITH_PUCK \
 			or state == State.SLAPPER_CHARGE_WITHOUT_PUCK \
@@ -76,7 +75,10 @@ static func _is_slap_charge(state: int) -> bool:
 func advance(delta: float) -> bool:
 	var state: int = _skater.current_shot_state
 	if state != _prev_state:
-		if state == State.FOLLOW_THROUGH:
+		if state == State.FOLLOW_THROUGH and _prev_state == State.ONE_TIMER_RETENTION:
+			# The kick came on with the swing; the finish starts at contact.
+			_kick_t = _kick_attack
+		elif state == State.FOLLOW_THROUGH or state == State.ONE_TIMER_RETENTION:
 			_kick_t = 0.0
 			_kick_is_slap = _is_slap_charge(_prev_state)
 			_size_kick(_skater.shot_charge)
@@ -104,12 +106,14 @@ func advance(delta: float) -> bool:
 	# progress; sqrt-eased to match the torso coil's front-loaded snap
 	# (SkaterPoseCoordinator.apply_upper_body).
 	var slap_target: float = 0.0
-	if _is_slap_charge(state):
+	if _is_slap_charge(state) and state != State.ONE_TIMER_RETENTION:
 		slap_target = sqrt(clampf(_skater.shot_charge, 0.0, 1.0))
 	_slap_load = lerpf(_slap_load, slap_target, blend)
 	var finish: float = 0.0
 	if _kick_t >= 0.0:
 		_kick_t += delta
+		if state == State.ONE_TIMER_RETENTION:
+			_kick_t = minf(_kick_t, _kick_attack)
 		var kt: float = _kick_t / maxf(_kick_total, 0.001)
 		if kt >= 1.0:
 			_kick_t = -1.0

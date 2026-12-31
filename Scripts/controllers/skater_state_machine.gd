@@ -28,7 +28,7 @@ static func state_has_puck(state: int) -> bool:
 			or state == State.SLAPPER_CHARGE_WITH_PUCK
 
 # States whose body is committed to a shot — a wind-up, a wrister's load, a
-# follow-through, a one-timer's hold — so a hit catches him off balance
+# follow-through, a slapshot's downswing — so a hit catches him off balance
 # (BodyBalanceRules.Posture.VULNERABLE). Pure, like state_has_puck, so the host,
 # the local victim's prediction and the bots read it alike.
 static func state_off_balance(state: int) -> bool:
@@ -39,8 +39,8 @@ static func state_off_balance(state: int) -> bool:
 			or state == State.ONE_TIMER_RETENTION
 
 # States in which the puck is RIGIDLY PINNED to the carrier's body rather than
-# riding a live, sweeping blade — the shot wind-ups plus the one-timer retention
-# hold, which keeps the wind-up's pin while the shaft loads. WRISTER_AIM freezes the
+# riding a live, sweeping blade — the shot wind-ups plus the slapshot's downswing,
+# which keeps the pin while the blade comes down to it. WRISTER_AIM freezes the
 # blade at its body-local pose (SkaterIKCoordinator.apply_blade_from_mouse under
 # hold_blade, which also carries the smoothed blade along with skater
 # translation); SLAPPER_CHARGE_WITH_PUCK pins to a skater-local spot
@@ -73,7 +73,7 @@ static func state_loads_one_timer(state: int) -> bool:
 			or state == State.ONE_TIMER_RETENTION
 
 # A shot or pass whose aim is being chosen or has just been committed: the
-# wrister's charge, the carried slapper's wind-up, and the one-timer's swing. The
+# wrister's charge, the carried slapper's wind-up, and a slapshot's downswing. The
 # puckless one-timer wind-up is not one — it is still waiting on the feed.
 static func state_aims_shot(state: int) -> bool:
 	return state == State.WRISTER_AIM \
@@ -101,12 +101,13 @@ class Callbacks:
 	# Shot releases
 	var release_wrister: Callable                 # (input: InputState)
 	var fire_quick_pass: Callable                 # (input: InputState) — instant quick pass
-	var release_slapper: Callable                 # (input: InputState)
-	# One-timer retention: the swing commits, the shaft loads for one beat, THEN
-	# the shot leaves. `enter` arms the hold timer; `release` fires whichever
-	# one-timer path applies once it expires and returns
-	# { fired: bool, direction: Vector3, follow_through_duration: float }.
-	var enter_one_timer_retention: Callable       # ()
+	# A slapshot's downswing: the swing commits, the blade comes down, THEN the shot
+	# leaves. `enter` times the swing; `track` stops a feed that beats the blade
+	# there; `release` fires the carried shot or the one-timer at contact and
+	# returns { fired: bool, direction: Vector3, follow_through_duration: float,
+	# follow_through_left: float }, the finish's length and what is left of it.
+	var enter_one_timer_retention: Callable       # (input: InputState)
+	var track_one_timer_feed: Callable            # (input: InputState, delta: float)
 	var release_retained_one_timer: Callable      # (input: InputState) -> Dictionary
 	# Per-frame updates that need @export params from SkaterController
 	var update_wrister_charge: Callable           # (input: InputState)
@@ -249,12 +250,7 @@ func _state_slapper_charge_with_puck(_skater: Skater, input: InputState, delta: 
 			_cancel_slapper_internal(input)
 			return
 		if not input.slap_held:
-			# A one-timer does not leave on the button edge: the swing commits
-			# into the retention hold (puck stays pinned, shaft loads) and the
-			# shot fires at the end of it. A plain carried slapshot — no window
-			# armed — still releases immediately below.
-			_cb.enter_one_timer_retention.call()
-			_state = State.ONE_TIMER_RETENTION
+			_commit_slap_swing(input)
 			return
 
 	_cb.update_slapper_aim.call(input)
@@ -262,7 +258,7 @@ func _state_slapper_charge_with_puck(_skater: Skater, input: InputState, delta: 
 	_cb.apply_slapper_blade_position.call()
 
 	if not input.slap_held:
-		_cb.release_slapper.call(input)
+		_commit_slap_swing(input)
 
 
 func _state_slapper_charge_without_puck(_skater: Skater, input: InputState, delta: float, _has_puck: bool, _is_movement_locked: bool) -> void:
@@ -277,40 +273,37 @@ func _state_slapper_charge_without_puck(_skater: Skater, input: InputState, delt
 	_cb.apply_slapper_blade_position.call()
 
 	if not input.slap_held:
-		# The swing commits here but the puck does NOT leave yet — the blade has
-		# to travel down to it. ONE_TIMER_RETENTION holds that beat; the range
-		# check and the shot itself run at the end of it (see
-		# _state_one_timer_retention).
-		_cb.enter_one_timer_retention.call()
-		_state = State.ONE_TIMER_RETENTION
+		_commit_slap_swing(input)
 
 
-# The one-timer's catch-and-load beat. The swing is already committed — no input
-# is read here, not even a cancel — so the ONLY exit is the shot (or its whiff)
-# at the end of the hold. The blade holds its wind-up pose and the shaft loads
-# (Skater._update_stick_flex keys the bow off this state), which is the visible
-# "caught it, now it's loading" read.
-#
-# The range check and every downstream consequence (the lag-comped one-timer
-# claim, the host's authoritative fire, the local prediction seed) run at the END
-# of the hold, unchanged — retention shifts WHEN they run, not what they do.
+# Letting go commits the swing, but the puck does NOT leave yet — the blade has
+# to travel down to it. The shot itself runs as it lands
+# (_state_one_timer_retention).
+func _commit_slap_swing(input: InputState) -> void:
+	_cb.enter_one_timer_retention.call(input)
+	_state = State.ONE_TIMER_RETENTION
+
+
+# Every slapshot's downswing, the carried one's and the one-timer's. The swing is already committed — no input is read
+# here, not even a cancel — so the ONLY exit is the shot (or its whiff) on the
+# tick the blade lands. The pose is the finish's own downswing
+# (SkaterController.slap_finish_t), so the finish carries straight on from it.
 func _state_one_timer_retention(_skater: Skater, input: InputState, delta: float, _has_puck: bool, _is_movement_locked: bool) -> void:
-	_cb.apply_slapper_blade_position.call()
+	_cb.track_one_timer_feed.call(input, delta)
 	_aiming.tick_one_timer_retention(delta)
 	if _aiming.one_timer_retention_timer > 0.0:
+		_cb.apply_slapper_follow_through.call()
 		return
 	var result: Dictionary = _cb.release_retained_one_timer.call(input)
-	if result.get("fired", false):
-		aim_finish(result.direction)
-	else:
-		# Whiffed one-timer: the swing is already committed — play the full
-		# follow-through through empty air (shot_dir stays zero; the pose falls
-		# back to locked_slapper_dir) rather than snapping the wind-up away.
-		aim_finish(Vector3.ZERO)
+	# A whiff plays the full finish through empty air: the pose falls back to
+	# locked_slapper_dir.
+	aim_finish(result.direction if result.get("fired", false) else Vector3.ZERO)
 	follow_through_is_slapper = true
 	_state = State.FOLLOW_THROUGH
-	follow_through_timer = result.get("follow_through_duration", 0.5)
-	follow_through_duration_total = follow_through_timer
+	follow_through_duration_total = result.get("follow_through_duration", 0.5)
+	follow_through_timer = result.get("follow_through_left", follow_through_duration_total)
+	_cb.apply_slapper_follow_through.call()
+	follow_through_timer -= delta
 
 
 func _state_follow_through(_skater: Skater, _input: InputState, delta: float, _has_puck: bool, _is_movement_locked: bool) -> void:

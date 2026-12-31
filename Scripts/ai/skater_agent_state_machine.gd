@@ -2641,11 +2641,10 @@ func _state_pass_pressed(input: InputState, snapshot: WorldSnapshot, self_pos: V
 # FINISHER's feed is released (or the puck enters the one-timer zone).
 #
 # The real slapper one-timer (SkaterStateMachine.SLAPPER_CHARGE_WITHOUT_PUCK):
-# press slap and HOLD — the controller runs the visible wind-up and arms the
-# slapper pickup zone, and the feed's flight builds the charge. Dropping slap_held
-# fires through the controller's own paths: attached mid-charge → release_slapper
-# with the centre-timing bonus; at the zone but not attached →
-# try_one_timer_release's leniency buffer. Never use a wrister hold:
+# press slap and HOLD — the controller runs the visible wind-up, and the feed's
+# flight builds the charge. Dropping slap_held commits the swing, a downswing
+# ahead of the puck (SkaterAgentOneTimer.swing_is_due); a feed the blade caught
+# before it was up fires as the carried slapshot. Never use a wrister hold:
 # on_puck_picked_up_network forces SKATING_WITH_PUCK for every state except the
 # slapper charge, so the bot would silently catch the feed instead.
 func _state_one_timer_pressed(input: InputState, snapshot: WorldSnapshot, self_pos: Vector3, have_puck: bool) -> void:
@@ -2738,9 +2737,7 @@ func _state_one_timer_pressed(input: InputState, snapshot: WorldSnapshot, self_p
 		_set_state(State.CARRY)
 		return
 
-	if _one_timer.puck_at_zone(snapshot, self_pos, _attacking_goal_pos):
-		# On the centre beat but not attached: drop the button and let the
-		# controller's release buffer sweep the leniency zone.
+	if _one_timer.swing_is_due(snapshot, self_pos, _attacking_goal_pos):
 		input.slap_held = false
 		_one_timer_spent = true
 		_set_state(_post_puck_lost_state(snapshot))

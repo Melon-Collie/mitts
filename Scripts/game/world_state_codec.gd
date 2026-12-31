@@ -39,7 +39,8 @@ extends RefCounted
 #                      body state u8 (boxed[0] (v106) + diving[2] (v75)
 #                                     + slapshot_pinned[3] (v91)
 #                                     + fight_role[5:4] FightRules.Role (v100)
-#                                     + stumbling[6] (v104); bit 1 unused since v104),
+#                                     + stumbling[6] (v104)
+#                                     + hip flip under way[1] + to forward[7] (v129)),
 #                      check_drive u8 (phase[1:0] + ticks elapsed[7:2]) (v104),
 #                      fight u8 (grip[1:0] FightHoldRules.Grip + punch_side[2]
 #                                FightHoldRules.Side (v101) + rattle[7:3] @0.1 s
@@ -588,7 +589,9 @@ static func _write_skater_quantized(b: PackedByteArray, o: int, s: SkaterNetwork
 	b.encode_u8(o, StickCheckRules.pack(s.stick_check_phase, s.stick_check_elapsed)); o += 1
 	b.encode_u8(o, (0x01 if s.boxed else 0) | (0x04 if s.diving else 0)
 			| (0x08 if s.slapshot_pinned else 0)
-			| ((s.fight_role & 0x03) << 4) | (0x40 if s.stumbling else 0)); o += 1
+			| ((s.fight_role & 0x03) << 4) | (0x40 if s.stumbling else 0)
+			| (0x02 if s.hip_flip != FacingRules.Flip.NONE else 0)
+			| (0x80 if s.hip_flip == FacingRules.Flip.FORWARD else 0)); o += 1
 	b.encode_u8(o, CheckDriveRules.pack(s.check_drive_phase, s.check_drive_elapsed)); o += 1
 	b.encode_u8(o, (s.fight_grip & 0x03) | ((s.fight_punch_side & 0x01) << 2)
 			| (clampi(roundi(s.fight_rattle * 10.0), 0, 31) << 3)); o += 1
@@ -684,6 +687,8 @@ static func _decode_skater_quantized(b: PackedByteArray, offset: int = 0) -> Ska
 	var fight: int = (lock >> 4) & 0x03
 	s.fight_role = fight if fight <= FightRules.Role.FIGHTING else FightRules.Role.NONE
 	s.stumbling = (lock & 0x40) != 0
+	if (lock & 0x02) != 0:
+		s.hip_flip = FacingRules.Flip.FORWARD if (lock & 0x80) != 0 else FacingRules.Flip.BACKWARD
 	var check_drive: int = b.decode_u8(o); o += 1
 	s.check_drive_phase = CheckDriveRules.unpack_phase(check_drive)
 	s.check_drive_elapsed = CheckDriveRules.unpack_elapsed(check_drive)

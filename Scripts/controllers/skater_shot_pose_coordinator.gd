@@ -73,11 +73,15 @@ func apply_slapper_blade_position() -> void:
 
 
 # Where the blade meets the puck, upper-body-local, on the ice: the pinned puck
-# while there is one, else the strike spot. Both are fixed in the hips' frame,
-# so this turns against the shoulders as they coil.
+# while there is one, where a committed one-timer is to meet its feed, else the
+# strike spot. All are fixed in the hips' frame, so this turns against the
+# shoulders as they coil.
 func _contact_local() -> Vector3:
-	var spot: Vector2 = _skater.slapshot_pin_local() if _skater.is_slapshot_pinning() \
-			else _controller.slapper_strike_local()
+	var spot: Vector2 = _controller.slapper_strike_local()
+	if _skater.is_slapshot_pinning():
+		spot = _skater.slapshot_pin_local()
+	elif _aiming.one_timer_contact_local.is_finite():
+		spot = _aiming.one_timer_contact_local
 	var local: Vector3 = _skater.upper_body_to_local(_skater.to_global(Vector3(spot.x, 0.0, spot.y)))
 	local.y = _ik.blade_y_lean_corrected(local.x, local.z)
 	return local
@@ -312,8 +316,8 @@ func _apply_wrister_whip(t: float, aim_world: Vector3, stick_world: Vector3) -> 
 # the aim IK. The shot line is re-derived body-local each frame so the finish
 # stays on target while the torso rotates through the swing.
 func apply_slapper_follow_through() -> void:
-	var total: float = maxf(_sm.follow_through_duration_total, 0.001)
-	var t: float = clampf(1.0 - _sm.follow_through_timer / total, 0.0, 1.0)
+	var total: float = _controller.slap_finish_total()
+	var t: float = _controller.slap_finish_t()
 	var blade_side_sign: float = -1.0 if _skater.is_left_handed else 1.0
 	# Whiffed swings (shot never fired) follow the direction locked at charge.
 	var dir_world: Vector3 = _sm.shot_dir
@@ -329,7 +333,7 @@ func apply_slapper_follow_through() -> void:
 	var shoulder: Vector3 = _drawn_shoulder()
 	var hand_pos := Vector3(shoulder.x, _rest_hand_y(shoulder), shoulder.z)
 	var blade_pos: Vector3
-	var cf: float = clampf(_controller.slapper_downswing_time / total, 0.05, 0.9)
+	var cf: float = _controller.slap_contact_t(total)
 	if t < cf:
 		# Downswing: quadratic ease-in — the blade accelerates into the ice from
 		# wherever the wind-up was at release (an early release starts from the
