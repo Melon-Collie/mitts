@@ -543,13 +543,34 @@ image, joined by one client and held to a share of a core, does this:
 Left alone the 5v5 used 0.84 of a core, 1.08 in its worst second. A slow core would
 stretch every gap. Most gaps staying normal with long ones between them is a
 process paused for spending its share, so one vCPU there does about what half a
-core does here. A version asks for 1.5, the free tier's most.
+core does here.
 
 **On 1.5 a 3v3 is smooth.** A whole game with one player, the same day: over 17
 minutes the server held 90.0 ticks a second (85.5 in its worst), its snapshots'
 95th percentile gap averaged 21.9 ms, and the client's arrival jitter averaged 7 ms,
-against 76 in the 5v5 on one vCPU. A 5v5 has not been played on 1.5; the table says
-it nearly fits, and wants two, which needs a paid account.
+against 76 in the 5v5 on one vCPU.
+
+**A whole 5v5 on 1.5 mostly holds** (2026-12-31, 19 minutes, one player). Its ticks
+kept up, 90.0 a second and 82.8 in the worst, but twice for about a second each took
+10 to 11 ms with everything in it slow at once, against the 11.1 there is, and
+snapshots went out in clumps 70 to 105 ms apart.
+
+**A version asks for two**, which needs the paid plan (the free tier stops at 1.5).
+At its $0.00115 a vCPU a minute and $0.10 a GB sent, a 20 minute 5v5 is about 5 cents
+with one player and 8 with ten, whose traffic is ten times the 37 MB measured for one.
+
+**People for bots costs a server no more.** In a 5v5 on a 4-core container (debug
+build, 8 to 12 s of play each) one player and nine bots used 1.28 cores, four players
+and six bots 1.11: a bot's thinking goes, off the main thread, and the main thread's
+tick stays at 7.7 to 7.8 ms, because a connected player's step costs more than a bot's.
+
+**ENet's throttle is off** (`DedicatedServer.send_everything`). It drops unreliable
+packets at the sender after late acknowledgements, and a whistle's reliable messages
+are enough of those at once to stop nearly all of them. In that same match the player
+had a spike at a faceoff with half his snapshots lost, and no slow tick on the server.
+Played through a relay that delays packets by 120 ms for 1.5 s in 8 and loses none, a
+server with the throttle on delivered 2 of 47 snapshots in its worst second and lost
+4.9% overall; with it off, 1 of 1241.
 
 Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
 frame, and about 1 ms of the frame was effects, sounds and HUD nobody sees, which a

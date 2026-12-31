@@ -25,11 +25,11 @@ IMAGE = "mitts-server"
 VERSIONS_KEPT = 2
 
 VERSION = {
-    # The free tier's most. A 5v5 on one vCPU spends its share and is paused for
-    # tens of ms at a time (docs/dedicated-server-plan.md, §11). Edgegap gives
-    # memory at two to one; a server needs about 600 MB.
-    "req_cpu": 1536,
-    "req_memory": 3072,
+    # In 1024ths of a vCPU. Past 1.5 needs a paid plan. A 5v5 on less spends its
+    # share and is paused for tens of ms at a time (docs/dedicated-server-plan.md,
+    # §11). Edgegap gives memory at two to one; a server needs about 600 MB.
+    "req_cpu": 2048,
+    "req_memory": 4096,
     # A longer game with rematches ends here; the server stops itself long before.
     "max_duration": 240,
     # "always" would start another match in the container of a finished one.
