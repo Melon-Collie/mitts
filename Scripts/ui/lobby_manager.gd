@@ -274,6 +274,7 @@ func _build_ui() -> void:
 
 	_bar = LobbyBar.new(NetworkManager.is_host, _tournament == null)
 	_bar.back_pressed.connect(_on_back_pressed)
+	_bar.invite_pressed.connect(_on_invite_pressed)
 	_bar.settings_pressed.connect(func() -> void: _settings_popup.open(_board))
 	_bar.spectate_pressed.connect(_on_spectate_pressed)
 	_bar.fill_pressed.connect(_fill_open_slots_with_bots)
@@ -955,7 +956,7 @@ func _apply_team_size(team_size: int) -> void:
 
 func _on_game_started(config: Dictionary) -> void:
 	# A server's match, which PartyTrip brings up.
-	if GameManager.party.trip.is_away():
+	if GameManager.party.trip.is_at_a_server():
 		return
 	NetworkManager.pending_game_config = config
 	NetworkManager.pending_lobby_slots = _build_pending_slots()
@@ -1068,6 +1069,13 @@ func _on_back_pressed() -> void:
 		return
 	_leave_confirm.open(tr(&"LOBBY_LEAVE"), tr(&"LOBBY_LEAVE_YES"), _board,
 			tr(&"LOBBY_LEAVE_HOST_NOTE") if GameManager.party.leads_others() else "")
+
+
+# The host's first one takes an offline lobby online for it.
+func _on_invite_pressed() -> void:
+	var why: String = await GameManager.party.invite()
+	if not why.is_empty() and is_inside_tree() and _bar.visibility_picker != null:
+		_bar.visibility_picker.say(why)
 
 
 # The session stays as it is, and the replay viewer comes back to it

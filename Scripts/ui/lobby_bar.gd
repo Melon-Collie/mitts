@@ -1,11 +1,12 @@
 class_name LobbyBar
 extends PanelContainer
 
-# The strip along the bottom of the lobby: the way out, where the match is played
+# The strip along the bottom of the lobby: the way out, asking friends in, where the match is played
 # and who may come in, the match in one line (which opens its settings), who is
 # watching, and the one loud button, Start for the host and Ready for everyone else.
 
 signal back_pressed
+signal invite_pressed
 signal settings_pressed
 signal spectate_pressed
 signal fill_pressed
@@ -42,15 +43,24 @@ func _init(is_host: bool, custom: bool) -> void:
 	row.add_theme_constant_override(&"separation", 24)
 	add_child(row)
 
-	var left := _side(row, BoxContainer.ALIGNMENT_BEGIN)
+	var left_column := VBoxContainer.new()
+	left_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	left_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left_column)
+	var left := _side(left_column, BoxContainer.ALIGNMENT_BEGIN)
 	var back := _button(tr(&"LOBBY_BACK"))
 	back.pressed.connect(back_pressed.emit)
 	left.add_child(back)
+	var invite := _button(tr(&"LOBBY_INVITE"))
+	invite.disabled = not SteamManager.is_available
+	invite.pressed.connect(invite_pressed.emit)
+	left.add_child(invite)
 	if is_host:
 		host_picker = LobbyHostPicker.new(custom)
 		left.add_child(host_picker)
 		visibility_picker = LobbyVisibilityPicker.new(custom)
 		left.add_child(visibility_picker)
+		left_column.add_child(visibility_picker.hint)
 
 	row.add_child(_build_settings_button())
 
@@ -126,7 +136,7 @@ func _build_settings_button() -> Button:
 
 
 # Both sides stretch alike, which keeps the match line in the middle.
-static func _side(row: HBoxContainer, align: BoxContainer.AlignmentMode) -> HBoxContainer:
+static func _side(row: BoxContainer, align: BoxContainer.AlignmentMode) -> HBoxContainer:
 	var side := HBoxContainer.new()
 	side.alignment = align
 	side.add_theme_constant_override(&"separation", 14)

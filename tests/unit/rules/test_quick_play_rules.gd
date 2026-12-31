@@ -68,9 +68,9 @@ func test_nhl_rules_and_a_decent_ping() -> void:
 	assert_false(QuickPlayRules.fits(arcade, 1, 3))
 
 
-func test_not_a_server_that_just_turned_them_away() -> void:
+func test_not_a_game_that_just_turned_them_away() -> void:
 	var game: OpenGame = _game()
-	game.server = SERVER
+	game.address = SERVER
 	assert_eq(QuickPlayRules.pick([game], 1, 3), game)
 	assert_null(QuickPlayRules.pick([game], 1, 3, [SERVER]))
 	assert_not_null(QuickPlayRules.pick([game, _game(1)], 1, 3, [SERVER]))

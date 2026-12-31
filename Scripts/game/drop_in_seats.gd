@@ -162,10 +162,11 @@ func open_seats_on(team_id: int) -> int:
 
 
 # The side he is to share with those he came with; _NO_SIDE for one who came
-# alone, and for a party no side can take.
+# alone, for a party no side can take, and for the host's own friends, who may have
+# come to play against him.
 func _side_for_party_of(peer_id: int) -> int:
 	var party: int = NetworkManager.get_peer_party(peer_id)
-	if party == 0:
+	if party == 0 or not GameManager.party.is_visitor(peer_id):
 		return _NO_SIDE
 	var friends: Array[int] = [0, 0]
 	for other: int in _state.players:
