@@ -93,7 +93,8 @@ func test_every_row_lists_its_catalogue_with_the_saved_picks() -> void:
 	assert_eq(_paint().pattern_button().item_count, StickModelRegistry.listed().size())
 	assert_eq(_btn("_tuck_btn").item_count, GearModelRegistry.tuck_count())
 	assert_eq(_head_btn("_facial_btn").item_count, HairStyleRegistry.facial_count())
-	assert_eq(_head_btns("_helmet_btns").size(), GearModelRegistry.face_count())
+	assert_eq(_head_btns("_face_gear_btns").size(), GearModelRegistry.face_count())
+	assert_eq(_head_btns("_helmet_btns").size(), GearModelRegistry.helmet_count())
 	assert_eq(_head_btn("_hair_btn").item_count, HairStyleRegistry.pickable_hair().size())
 	assert_eq(_head_btn("_hair_btn").get_item_index(HairStyleRegistry.HAIR_LONG), -1,
 			"a retired style is not offered")
@@ -103,7 +104,7 @@ func test_every_row_lists_its_catalogue_with_the_saved_picks() -> void:
 	assert_eq(_btn("_glove_btn").selected, GearModelRegistry.GLOVE_CONTRAST)
 	assert_eq(_paint().pattern_button().selected,
 			StickModelRegistry.listed().find(StickModelRegistry.count() - 1))
-	assert_eq(_picked(_head_btns("_helmet_btns")), GearModelRegistry.FACE_VISOR)
+	assert_eq(_picked(_head_btns("_face_gear_btns")), GearModelRegistry.FACE_VISOR)
 
 
 # A reward is listed once its Game Puck is earned and never before; headless
@@ -321,7 +322,7 @@ func test_a_row_aims_the_case_at_its_own_piece() -> void:
 	var rows: Dictionary = {
 		_btn("_skate_btn"): F.SKATES,
 		_btn("_glove_btn"): F.GLOVES,
-		_head_btns("_helmet_btns")[0]: F.HELMET,
+		_head_btns("_face_gear_btns")[0]: F.HELMET,
 		(_gear_row(&"length").get("buttons") as Array)[0]: F.STICK,
 		(_gear_row(&"flex").get("buttons") as Array)[0]: F.STICK,
 		_paint().pattern_button(): F.STICK,
@@ -375,7 +376,7 @@ func test_every_row_control_is_pad_reachable() -> void:
 	for field: String in ["_shoots_btns", "_position_btns", "_tab_btns"]:
 		for b: Control in _buttons(field):
 			controls.append(b)
-	for field: String in ["_helmet_btns", "_hair_color_buttons", "_skin_buttons",
+	for field: String in ["_helmet_btns", "_face_gear_btns", "_hair_color_buttons", "_skin_buttons",
 			"_eye_color_buttons", "_mark_buttons"]:
 		for b: Control in _head_btns(field):
 			controls.append(b)

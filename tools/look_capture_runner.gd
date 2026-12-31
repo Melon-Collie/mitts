@@ -7,6 +7,9 @@ extends Node
 #
 # Each shot also prints what the ice, a skater's shadow and the crowd measure,
 # because "too grey" is a number.
+#
+# MITTS_FACE and MITTS_HELMET (GearModelRegistry FACE_* and HELMET_* indices)
+# dress every skater the same.
 
 const OUT_DEFAULT: String = "user://look"
 const DT: float = 1.0 / 90.0
@@ -225,6 +228,9 @@ func _place_skater(spec: Dictionary, puck: Puck) -> void:
 	var face_gear: String = OS.get_environment("MITTS_FACE")
 	if face_gear.is_valid_int():
 		gear.helmet_face = int(face_gear)
+	var helmet: String = OS.get_environment("MITTS_HELMET")
+	if helmet.is_valid_int():
+		gear.helmet_model = int(helmet)
 	skater.set_gear_style(gear)
 	skater.set_uniform(TeamColorRegistry.get_colors(HOME if home else AWAY, 0 if home else 1))
 	skater.set_jersey_info(spec["name"] as String, 10 + _skaters.size())

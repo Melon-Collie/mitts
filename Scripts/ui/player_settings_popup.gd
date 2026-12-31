@@ -440,6 +440,8 @@ func _build_body(page: VBoxContainer) -> void:
 
 
 func _build_head(page: VBoxContainer) -> void:
+	# The longest page: at the others' spacing its last row is scrolled off.
+	page.add_theme_constant_override("separation", 8)
 	_head_rows = PlayerHeadRows.new(
 			func(key: StringName, focus: int) -> VBoxContainer: return _row(page, key, false, focus),
 			_wire_reach, func() -> PlayerDraft: return _draft, _edited)

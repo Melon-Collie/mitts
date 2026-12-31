@@ -3,7 +3,7 @@ extends RefCounted
 
 # The player screen's HEAD page: a ready-made face or a random one, then every
 # feature of the head on its own (FaceConfig), the hair and beard, and last the
-# helmet, the one row the case shows with the helmet on. Edits go straight to the
+# helmet and its face gear, the rows the case shows with the helmet on. Edits go straight to the
 # screen's draft (PlayerDraft.set_face / set_gear).
 
 const _FACE: int = LockerMannequin.Focus.FACE
@@ -34,6 +34,7 @@ var _hair_btn: OptionButton = null
 var _facial_btn: OptionButton = null
 var _hair_color_buttons: Array[Button] = []
 var _helmet_btns: Array[Button] = []
+var _face_gear_btns: Array[Button] = []
 
 
 # The callables are StickPaintRows'.
@@ -46,9 +47,13 @@ func _init(make_row: Callable, reach: Callable, draft: Callable, edited: Callabl
 	_build_features()
 	_build_hair()
 	_helmet_btns = PlayerRowKit.segmented(make_row.call(&"PLAYER_HELMET_LABEL", _HELMET),
+			_names(GearModelRegistry.HELMET_NAME_KEYS),
+			func(i: int) -> void: _edit_gear(&"helmet_model", i))
+	reach.call(_helmet_btns, _HELMET)
+	_face_gear_btns = PlayerRowKit.segmented(make_row.call(&"PLAYER_FACE_GEAR_LABEL", _HELMET),
 			_names(GearModelRegistry.FACE_NAME_KEYS),
 			func(i: int) -> void: _edit_gear(&"helmet_face", i))
-	reach.call(_helmet_btns, _HELMET)
+	reach.call(_face_gear_btns, _HELMET)
 
 
 func _build_look() -> void:
@@ -136,7 +141,8 @@ func show(draft: PlayerDraft) -> void:
 	_hair_btn.select(_hair_btn.get_item_index(gear.hair_style))
 	_facial_btn.select(gear.facial_hair)
 	PlayerRowKit.select(_hair_color_buttons, gear.hair_color)
-	PlayerRowKit.select(_helmet_btns, gear.helmet_face)
+	PlayerRowKit.select(_helmet_btns, gear.helmet_model)
+	PlayerRowKit.select(_face_gear_btns, gear.helmet_face)
 
 
 func _edit_face(field: StringName, value: int) -> void:

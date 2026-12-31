@@ -356,11 +356,6 @@ const FIST_PART_FINGERS: int = 1
 const FIST_PART_THUMB: int = 2
 const HELMET_SURF_SHELL: int = 0
 const HELMET_SURF_SKIN: int = 1
-# The shell alone at a finer facet grid, for the body's own helmet
-# (SkaterRigidParts).
-static func shared_helmet_shell(lon: int, lat: int) -> ArrayMesh:
-	return _shared("helmet_%d_%d" % [lon, lat], func() -> ArrayMesh:
-		return _build_helmet(lon, lat))
 
 
 static func shared_helmet_assembly() -> ArrayMesh:
@@ -660,15 +655,15 @@ static func shared_skate_blade() -> ArrayMesh:
 # center — those closure faces hide inside the head ball, and closing keeps the
 # solid's winding testable. Same ring orientation as _build_ball, so the shared
 # quad ordering stays outward.
-# `lon` × `lat` facets; the rig's shell is the defaults, and everything fitted
-# under a helmet (hair, face gear) is fitted to that one.
-static func _build_helmet(lon: int = _HELMET_LON, lat: int = _HELMET_LAT) -> ArrayMesh:
+# It is what everything under a helmet is fitted to; the one a player is seen in
+# is SkaterHelmetForm's, laid over it.
+static func _build_helmet() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)  # flat shading — see class doc block
-	var rings: Array[PackedVector3Array] = _helmet_rings(lon, lat)
+	var rings: Array[PackedVector3Array] = _helmet_rings()
 	for j in rings.size() - 1:
-		for k in lon:
+		for k in _HELMET_LON:
 			var a: Vector3 = rings[j][k]
 			var b: Vector3 = rings[j][k + 1]
 			var c: Vector3 = rings[j + 1][k + 1]
@@ -713,15 +708,14 @@ static func _helmet_splits_ac(a: Vector3, b: Vector3, c: Vector3, d: Vector3) ->
 
 # The shell's rings from the crown down to the rim, each closed (its first
 # point repeated at the end).
-static func _helmet_rings(lon: int = _HELMET_LON, lat: int = _HELMET_LAT) \
-		-> Array[PackedVector3Array]:
+static func _helmet_rings() -> Array[PackedVector3Array]:
 	var rings: Array[PackedVector3Array] = []
-	for j in lat + 1:
+	for j in _HELMET_LAT + 1:
 		var ring := PackedVector3Array()
-		ring.resize(lon + 1)
-		for k in lon + 1:
-			var theta: float = TAU * float(k) / float(lon)
-			var v: float = _helmet_cut_v(theta) * float(j) / float(lat)
+		ring.resize(_HELMET_LON + 1)
+		for k in _HELMET_LON + 1:
+			var theta: float = TAU * float(k) / float(_HELMET_LON)
+			var v: float = _helmet_cut_v(theta) * float(j) / float(_HELMET_LAT)
 			var y: float = _HELMET_RADIUS * cos(PI * v)
 			var ring_r: float = _HELMET_RADIUS * sin(PI * v)
 			ring[k] = Vector3(sin(theta) * ring_r, y, cos(theta) * ring_r)

@@ -5,7 +5,8 @@ extends Node2D
 # colour, and the player's number on the front above the brow. The shell is
 # laid on it round the head (shell_uv): across by the angle round it, the
 # front in the middle and the back at both edges, which wrap, and down by
-# height; so the number is only ever on the front.
+# height; so the number is only ever on the front. The strip along the
+# bottom is the colour of what is not shell.
 
 const FONT: Font = preload("res://Assets/Fonts/BarlowSemiCondensed-ExtraBold.ttf")
 const SIZE := Vector2i(512, 256)
@@ -14,6 +15,11 @@ const SIZE := Vector2i(512, 256)
 const TOP_Y_M: float = 0.20
 const BOTTOM_Y_M: float = -0.15
 const GIRTH_RADIUS_M: float = 0.13
+# Below any rim: the strip painted for a shell's vents and liner, and a point in
+# the middle of it.
+const _TRIM_PX: int = 14
+const TRIM_UV := Vector2(0.5, 1.0 - 0.5 * _TRIM_PX / 256.0)
+const _TRIM := Color(0.045, 0.045, 0.055)
 const NUMBER_CENTER_Y_M: float = 0.095
 const NUMBER_EM_M: float = 0.065
 
@@ -24,6 +30,7 @@ var text_color: Color = Color.BLACK
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, SIZE), helmet_color, true)
+	draw_rect(Rect2(0.0, SIZE.y - _TRIM_PX, SIZE.x, _TRIM_PX), _TRIM, true)
 	var px_per_m := Vector2(SIZE.x / (TAU * GIRTH_RADIUS_M), SIZE.y / (TOP_Y_M - BOTTOM_Y_M))
 	var num_str: String = str(jersey_number)
 	# Set at the vertical texel density and stretched to the horizontal one, so

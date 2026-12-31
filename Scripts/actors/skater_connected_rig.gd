@@ -26,6 +26,7 @@ var _skeleton: Skeleton3D = null
 var _mesh: MeshInstance3D = null
 var _tuck: int = -1
 var _tongue: int = GearModelRegistry.TONGUE_STANDARD
+var _helmet: int = GearModelRegistry.HELMET_CLASSIC
 # Whether the gloves drawn are a right top hand and a left bottom one.
 var _top_right: bool = true
 # Whether the hands are drawn bare (the gloves off for a fight, Skater.gloves_off).
@@ -46,7 +47,8 @@ func setup(skater: Skater) -> void:
 # `top_right` is the pair of gloves pose() will ask for; a wrong guess builds a
 # mesh nobody draws.
 func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
-		tongue: int = GearModelRegistry.TONGUE_STANDARD, top_right: bool = true) -> void:
+		tongue: int = GearModelRegistry.TONGUE_STANDARD, top_right: bool = true,
+		helmet: int = GearModelRegistry.HELMET_CLASSIC) -> void:
 	_skeleton = skeleton
 	_rests = SkaterConnectedMesh.bind_rests()
 	_neck_foot_in_torso = _rests[SkaterConnectedMesh.Bind.TORSO].affine_inverse() \
@@ -58,17 +60,19 @@ func build(skeleton: Skeleton3D, body_material: Material, tuck: int,
 	_skeleton.add_child(_mesh)
 	_mesh.set_instance_shader_parameter(&"flat_from_position", 1.0)
 	_top_right = top_right
-	set_gear(tuck, tongue)
+	set_gear(tuck, tongue, helmet)
 	_mesh.set_surface_override_material(0, body_material)
 
 
-# Both at once: each mesh is built and shaded on first use (SkaterBodyMesh), so
+# All at once: each mesh is built and shaded on first use (SkaterBodyMesh), so
 # a step through the tuck alone would build one that is never drawn.
-func set_gear(tuck: int, tongue: int) -> void:
-	if _mesh == null or (tuck == _tuck and tongue == _tongue):
+func set_gear(tuck: int, tongue: int,
+		helmet: int = GearModelRegistry.HELMET_CLASSIC) -> void:
+	if _mesh == null or (tuck == _tuck and tongue == _tongue and helmet == _helmet):
 		return
 	_tuck = tuck
 	_tongue = tongue
+	_helmet = helmet
 	_remesh()
 
 
@@ -84,7 +88,7 @@ func _remesh() -> void:
 	var material: Material = _mesh.get_surface_override_material(0) \
 			if _mesh.mesh != null else null
 	_mesh.mesh = SkaterBodyMesh.shared_mesh(_tuck, _top_right, _tongue, _bare,
-			_bare_headed)
+			_bare_headed, _helmet)
 	if material != null:
 		_mesh.set_surface_override_material(0, material)
 

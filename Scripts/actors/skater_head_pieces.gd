@@ -1,9 +1,9 @@
 class_name SkaterHeadPieces
 extends RefCounted
 
-# A head's pieces and what each is drawn with, for the
-# rink's skater, the menus' figure and the capture tools alike: per-player meshes
-# riding the helmet bone, and the fixed look each wears whatever the kit.
+# A head's pieces and what each is drawn with, for the rink's skater, the menus'
+# figure and the capture tools alike: per-player meshes riding the helmet bone,
+# and the fixed look each wears whatever the kit.
 
 enum Piece { FACE_GEAR, SCALP, FACIAL_HAIR, HEAD }
 

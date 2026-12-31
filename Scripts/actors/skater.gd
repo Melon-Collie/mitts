@@ -1127,7 +1127,8 @@ func _ready() -> void:
 	_connected.build(body, _paint.material,
 			gear_style.jersey_tuck if gear_style != null else GearModelRegistry.TUCK_NONE,
 			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_STANDARD,
-			is_left_handed)
+			is_left_handed,
+			gear_style.helmet_model if gear_style != null else GearModelRegistry.HELMET_CLASSIC)
 	_shadow.build(body, stick_mesh, blade.get_node_or_null("MeshInstance3D") as MeshInstance3D)
 
 	_uniform = SkaterUniformCoordinator.new()
@@ -2002,14 +2003,14 @@ func set_tape_config(config: StickTapeConfig) -> void:
 		_uniform.refresh_tape()
 
 
-# Installs a new gear look (models, laces, face gear, hair, tuck, tongue) and repaints the
-# affected parts. Same live-cosmetic contract as set_tape_config.
+# Installs a new gear look (models, laces, helmet, face gear, hair, tuck, tongue) and
+# repaints the affected parts. Same live-cosmetic contract as set_tape_config.
 func set_gear_style(config: GearStyleConfig) -> void:
 	if config == null:
 		return
 	gear_style = config
 	_arms.apply_gear_meshes()
-	_connected.set_gear(config.jersey_tuck, config.skate_tongue)
+	_connected.set_gear(config.jersey_tuck, config.skate_tongue, config.helmet_model)
 	if _uniform != null:
 		_uniform.refresh_gear_style()
 

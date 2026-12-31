@@ -156,6 +156,9 @@ GEAR_FACE_NONE,None,Ninguna
 GEAR_FACE_VISOR,Visor,Visera
 GEAR_FACE_CAGE,Cage,Rejilla
 GEAR_FACE_FISHBOWL,Fishbowl,Burbuja
+GEAR_HELMET_CLASSIC,Classic,Clásico
+GEAR_HELMET_VENTED,Vented,Ventilado
+GEAR_HELMET_RETRO,Retro,Retro
 GEAR_TUCK_LABEL,Tuck,Metida
 GEAR_TUCK_NONE,Untucked,Por fuera
 GEAR_TUCK_LEFT,Left corner,Esquina izquierda
@@ -296,6 +299,7 @@ FRAME_SOLID,Solid frame,Complexión sólida
 FRAME_HEAVY,Heavy frame,Complexión pesada
 PLAYER_GLOVES_LABEL,Gloves,Guantes
 PLAYER_HELMET_LABEL,Helmet,Casco
+PLAYER_FACE_GEAR_LABEL,Face gear,Protección facial
 PLAYER_APPLY,Apply,Aplicar
 HINT_PROFILE_SHIFTY,Tight edges · quick first step · stance cuts that keep their speed · quickest with the puck for its top speed — lower top speed,Cantos cerrados · primer paso rápido · recortes en postura que conservan la velocidad · pierde menos con el disco — menos velocidad punta
 HINT_PROFILE_STABILITY,Strongest skating backward for gap control · holds its ground in a battle at the net or the boards — weaker crossovers,El mejor patinaje hacia atrás para cerrar espacios · aguanta su sitio en la lucha frente a la portería o en las vallas — cruces más débiles

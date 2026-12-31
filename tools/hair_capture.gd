@@ -138,6 +138,12 @@ func _place(at: Vector3, hair: int, facial: int) -> void:
 		shell.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		shell.albedo_color.a = 0.0
 	helmet.set_surface_override_material(SkaterMeshBuilder.HELMET_SURF_SHELL, shell)
+	if not _bare:
+		# The assembly's shell is inside the one worn, which is drawn over it.
+		var worn := MeshInstance3D.new()
+		worn.mesh = SkaterHelmetForm.shared(GearModelRegistry.HELMET_CLASSIC)
+		worn.material_override = shell
+		head.add_child(worn)
 	var skin := StandardMaterial3D.new()
 	skin.albedo_color = SkinToneRegistry.color_for(_skin)
 	skin.roughness = 0.85

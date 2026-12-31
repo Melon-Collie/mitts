@@ -202,6 +202,29 @@ static func face_roughness(option: int) -> float:
 	return _FACE_ROUGHNESS[option] if is_valid_face(option) else 0.0
 
 
+# ── Helmet ───────────────────────────────────────────────────────────────────
+# The shell itself (SkaterHelmetForm), painted the kit's helmet colour whichever
+# it is. Same wire rules as the face options. Cosmetic only.
+
+const HELMET_CLASSIC: int = 0
+const HELMET_VENTED: int = 1
+const HELMET_RETRO: int = 2
+
+const HELMET_NAME_KEYS: Array[StringName] = [
+	&"GEAR_HELMET_CLASSIC",
+	&"GEAR_HELMET_VENTED",
+	&"GEAR_HELMET_RETRO",
+]
+
+
+static func helmet_count() -> int:
+	return HELMET_NAME_KEYS.size()
+
+
+static func is_valid_helmet(model: int) -> bool:
+	return model >= 0 and model < HELMET_NAME_KEYS.size()
+
+
 # ── Jersey tuck ──────────────────────────────────────────────────────────────
 # How the sweater's tail is worn: loose over the pants (the stock look), the
 # back corner on one side pushed into them, or tucked all the way round. Sides

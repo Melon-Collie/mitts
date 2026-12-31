@@ -69,8 +69,8 @@ func pose_skin(top_side: int) -> void:
 	_skin.pose(top_side)
 
 
-# Paints every part, and puts on the jersey's tuck and the skates' tongues. After the pose: the shaft's
-# grip wrap is laid along the length the pose gave it.
+# Paints every part, and puts on the jersey's tuck, the skates' tongues and the
+# helmet. After the pose: the shaft's grip wrap is laid along the length the pose gave it.
 func dress(colors: Dictionary, gear: GearStyleConfig, tape: StickTapeConfig,
 		face_code: int, player_name: String, jersey_number: int) -> void:
 	_kit.apply_uniform(colors)
@@ -83,7 +83,7 @@ func dress(colors: Dictionary, gear: GearStyleConfig, tape: StickTapeConfig,
 		_tuck = gear.jersey_tuck
 		hem.set_tuck(_tuck)
 	_tongue = gear.skate_tongue
-	_skin.set_gear(_tuck, _tongue)
+	_skin.set_gear(_tuck, _tongue, gear.helmet_model)
 	_dress_head(_face, gear)
 	_paint_stick(gear, tape, colors)
 

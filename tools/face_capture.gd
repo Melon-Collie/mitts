@@ -3,18 +3,19 @@ extends SceneTree
 # Dev visualizer: a sheet of heads as the rink draws them (SkaterFaceMesh, the
 # hair and beard shells, the helmet), so a face can be SEEN without launching the
 # game. A row a feature, a column an option, the rest of the face stock; plus the
-# presets, a sheet of random looks, and the face gear from round about.
+# presets, a sheet of random looks, and the face gear and the helmets from round about.
 #
 #   .claude/hooks/render-face.sh [sheets]      # comma list: features, marks,
 #                                              # presets, random, hair, tones,
-#                                              # gear
+#                                              # gear, helmets
 #
 # FACE_PREVIEW_OUT (default user://face_preview), FACE_PREVIEW_BARE=1 takes the
 # helmets off, FACE_PREVIEW_YAW (degrees off facing the camera, default 25),
 # FACE_PREVIEW_PITCH (default 0), MITTS_SKIN, MITTS_HAIR_COLOR and MITTS_FACE (a
 # GearModelRegistry FACE_* index) dress every head the same.
 
-const _SHEETS: Array[String] = ["features", "marks", "presets", "random", "hair", "tones", "gear"]
+const _SHEETS: Array[String] = ["features", "marks", "presets", "random", "hair", "tones", "gear",
+		"helmets"]
 const _CELL_M := Vector2(0.36, 0.44)
 const _CELL_PX := Vector2i(270, 330)
 const _HELMET := Color(0.12, 0.20, 0.45)
@@ -146,6 +147,18 @@ func _rows_of(sheet: String) -> Array[Array]:
 						&"hair_style": HairStyleRegistry.HAIR_SHAGGY}, "")
 				row.append(bearded)
 				rows.append(row)
+		"helmets":
+			for model: int in GearModelRegistry.helmet_count():
+				var row: Array = []
+				for turn: Vector2 in _GEAR_TURNS:
+					var one: Array = _head({}, {&"helmet_model": model},
+							str(GearModelRegistry.HELMET_NAME_KEYS[model]))
+					one.append(turn)
+					row.append(one)
+				for option: int in range(1, GearModelRegistry.face_count()):
+					row.append(_head({}, {&"helmet_model": model, &"helmet_face": option,
+							&"hair_style": HairStyleRegistry.HAIR_FLOW}, ""))
+				rows.append(row)
 	return rows
 
 
@@ -190,12 +203,16 @@ func _place(at: Vector3, one: Array) -> void:
 	_stage.add_child(head)
 	var body := MeshInstance3D.new()
 	body.mesh = SkaterMeshBuilder.shared_helmet_assembly()
-	var shell := StandardMaterial3D.new()
-	shell.albedo_color = Color(_HELMET, 0.0 if _bare else 1.0)
-	shell.roughness = 0.4
-	if _bare:
-		shell.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	body.set_surface_override_material(SkaterMeshBuilder.HELMET_SURF_SHELL, shell)
+	# The assembly's shell is the one the head is fitted to, not the one worn.
+	var plain := StandardMaterial3D.new()
+	plain.albedo_color = Color.TRANSPARENT
+	plain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	body.set_surface_override_material(SkaterMeshBuilder.HELMET_SURF_SHELL, plain)
+	if not _bare:
+		var shell := MeshInstance3D.new()
+		shell.mesh = SkaterHelmetForm.shared(gear.helmet_model)
+		shell.material_override = HelmetDecal.shell_material(_helmet_paint())
+		head.add_child(shell)
 	var skin := StandardMaterial3D.new()
 	skin.albedo_color = SkinToneRegistry.color_for(face.skin_tone)
 	skin.roughness = 0.85
@@ -218,3 +235,13 @@ func _place(at: Vector3, one: Array) -> void:
 func _env_int(key: String, fallback: int) -> int:
 	var raw: String = OS.get_environment(key)
 	return int(raw) if raw.is_valid_int() else fallback
+
+
+# The shell's paint as a player's is (HelmetDecal), without his number: the
+# helmet's colour over its trim strip.
+func _helmet_paint() -> Texture2D:
+	var image := Image.create_empty(4, HelmetDecal.SIZE.y, false, Image.FORMAT_RGB8)
+	image.fill(_HELMET)
+	image.fill_rect(Rect2i(0, HelmetDecal.SIZE.y - HelmetDecal._TRIM_PX, 4, HelmetDecal._TRIM_PX),
+			HelmetDecal._TRIM)
+	return ImageTexture.create_from_image(image)

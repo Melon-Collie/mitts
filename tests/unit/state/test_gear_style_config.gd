@@ -21,6 +21,7 @@ func test_default_decodes_to_the_kit_look() -> void:
 	assert_eq(config.facial_hair, HairStyleRegistry.FACIAL_NONE, "and no facial hair")
 	assert_eq(config.hair_color, 0, "in the first palette colour")
 	assert_eq(config.jersey_tuck, GearModelRegistry.TUCK_NONE, "the jersey defaults loose")
+	assert_eq(config.helmet_model, GearModelRegistry.HELMET_CLASSIC, "the helmet defaults classic")
 	assert_eq(config.skate_tongue, GearModelRegistry.TONGUE_STANDARD, "the tongue defaults tucked")
 
 
@@ -101,6 +102,17 @@ func test_every_tongue_round_trips() -> void:
 				"the tongue field leaves the tuck alone")
 
 
+func test_every_helmet_round_trips() -> void:
+	for model: int in GearModelRegistry.helmet_count():
+		var config := GearStyleConfig.new()
+		config.helmet_model = model
+		config.skate_tongue = GearModelRegistry.TONGUE_TUCKED
+		var back: GearStyleConfig = GearStyleConfig.from_code(config.to_code())
+		assert_eq(back.helmet_model, model)
+		assert_eq(back.skate_tongue, GearModelRegistry.TONGUE_TUCKED,
+				"the helmet field leaves the tongue alone")
+
+
 # Codes saved before the tongue existed have zeros above the tuck: tucked.
 func test_a_pre_tongue_code_decodes_tucked() -> void:
 	var old_code: int = GearStyleConfig.new(GearModelRegistry.SKATE_RETRO, 0,
@@ -118,7 +130,8 @@ func test_the_fullest_code_survives_a_json_number() -> void:
 			StickModelRegistry.count() - 1, GearModelRegistry.FACE_FISHBOWL,
 			HairStyleRegistry.hair_count() - 1, HairStyleRegistry.facial_count() - 1,
 			HairStyleRegistry.color_count() - 1, GearModelRegistry.tuck_count() - 1,
-			GearModelRegistry.tongue_count() - 1)
+			GearModelRegistry.tongue_count() - 1, GearModelRegistry.helmet_count() - 1)
+	assert_lt(GearStyleConfig._HELMET_MASK << GearStyleConfig._HELMET_SHIFT, 1 << 53)
 	var code: int = config.to_code()
 	assert_eq(int(JSON.parse_string(JSON.stringify(code))), code)
 
@@ -146,6 +159,7 @@ func test_garbage_codes_coerce_to_legal_looks() -> void:
 		assert_true(HairStyleRegistry.is_valid_color(config.hair_color), "hair colour legal")
 		assert_true(GearModelRegistry.is_valid_tuck(config.jersey_tuck), "tuck option legal")
 		assert_true(GearModelRegistry.is_valid_tongue(config.skate_tongue), "tongue option legal")
+		assert_true(GearModelRegistry.is_valid_helmet(config.helmet_model), "helmet model legal")
 		# And the coerced look re-packs stably (idempotent coercion).
 		var code2: int = config.to_code()
 		assert_eq(GearStyleConfig.from_code(code2).to_code(), code2)

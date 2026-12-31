@@ -195,9 +195,16 @@ says which mesh and material each piece is, for the rink and the locker alike.
 - **Every colour is baked into the head's vertices**: one draw a head, whatever is
   on it. So a pick is a new mesh (cached by its code), never a repaint.
 - **The face lives under the gear.** The visor, cage and fishbowl (`SkaterFaceGear`) stand about a
-  centimetre off it, let down over the chin. A deeper feature has
+  centimetre off it, let down over the chin, and bolt to the outside of the
+  helmet at the brow. A deeper feature has
   to pass `test_skater_face_mesh.gd` and `test_skater_hair_mesh.gd`, which try
   every shape.
+- **Two helmets, one inside the other.** The plain shell
+  (`SkaterMeshBuilder.helmet_shell_triangles`) is never drawn on a skater: it is what the head and
+  every hair style are fitted inside. The one worn is a `SkaterHelmetForm` model,
+  a zone of the body laid over it, so a new model needs no hair refitted, only to
+  cover the plain shell and stay inside the face gear
+  (`test_skater_helmet_form.gd`).
 - **The helmet comes off in the locker** (`bare_headed`): the body drops its shell,
   the head its strap, and the hair stands at its loose height.
 

@@ -40,7 +40,7 @@ func test_nothing_reaches_inside_the_room_the_face_is_given() -> void:
 func test_every_piece_stays_on_the_front_of_the_helmet() -> void:
 	for option: int in _PIECES:
 		for v: Vector3 in _verts(option):
-			if v.z > 0.001 or v.y > 0.09 or SkaterFaceGear.on_sphere(v).length() > 0.17:
+			if v.z > 0.001 or v.y > 0.09 or Vector2(v.x, v.z).length() > 0.19:
 				fail_test("option %d has %s off the face" % [option, v])
 				return
 	pass_test("all three sit on the face")

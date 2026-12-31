@@ -213,6 +213,12 @@ func _build_face(holder: Node3D, option: int) -> void:
 	var helmet := MeshInstance3D.new()
 	helmet.mesh = SkaterMeshBuilder.shared_helmet_assembly()
 	helmet.transform = helmet_at
+	# The assembly's shell is inside the one worn, which is drawn over it.
+	var worn := MeshInstance3D.new()
+	worn.mesh = SkaterHelmetForm.shared(GearModelRegistry.HELMET_CLASSIC)
+	worn.transform = helmet_at
+	worn.material_override = _mat(_kit.uniform.helmet, 0.28)
+	holder.add_child(worn)
 	helmet.set_surface_override_material(SkaterMeshBuilder.HELMET_SURF_SHELL,
 			_mat(_kit.uniform.helmet, 0.28))
 	holder.add_child(helmet)

@@ -5,14 +5,18 @@ extends RefCounted
 # the helmet's frame (the face looks down −Z) so the piece rides the HELMET bone.
 #
 # Everything is laid out in shell coordinates: x the azimuth off dead front (rad,
-# + toward the wearer's left), y a height (m) on a sphere just proud of the
-# helmet, which `_at` lets down over the chin. One surface with every colour, and
+# + toward the wearer's left), y a height (m) on a sphere round the head, which
+# `_at` lets down over the chin and stands out to the shell's wall at the brow. One surface with every colour, and
 # the lens's alpha, baked into its vertices, so a piece is one draw. The lens is
 # laid down before the fittings on it: a transparent surface writes no depth, so
 # the order of its triangles is the order they blend in.
 
-const _RADIUS_M: float = 0.158  # proud of the helmet's 0.155
-# What a face, and the hair on it, must stay inside: the back of the cage's wire.
+const _RADIUS_M: float = 0.1585
+# How much further out than that a piece is where it bolts to the helmet, whose
+# wall stands 0.163 from its axis at the brow, and the heights it comes in between.
+const _BROW_OUT_M: float = 0.0085
+const _BROW_FADE_Y := Vector2(-0.070, 0.010)
+# What a face, and the hair on it, must stay inside: the back of a cage's bars.
 const _INNER_RADIUS_M: float = 0.157
 # The widest piece's reach round the face (rad) and down it (m, on the sphere).
 const _COVER_HALF_ARC: float = 1.35
@@ -27,8 +31,8 @@ const _CHIN_FORWARD: float = 0.12
 # How far round the face (y, rad) a piece reaches at each height (x, m), top to
 # bottom; mirrored. The cage's follows the jaw in to the chin.
 const _CAGE_SIDE: Array[Vector2] = [
-	Vector2(0.053, 1.10), Vector2(0.040, 1.19), Vector2(0.0, 1.22), Vector2(-0.028, 1.18),
-	Vector2(-0.052, 1.07), Vector2(-0.074, 0.92), Vector2(-0.092, 0.75), Vector2(-0.106, 0.54),
+	Vector2(0.053, 1.08), Vector2(0.030, 1.20), Vector2(-0.030, 1.18),
+	Vector2(-0.074, 0.90), Vector2(-0.104, 0.52),
 ]
 const _VISOR_SIDE: Array[Vector2] = [
 	Vector2(0.058, 1.17), Vector2(0.048, 1.28), Vector2(0.026, 1.31), Vector2(0.008, 1.24),
@@ -39,16 +43,21 @@ const _BOWL_SIDE: Array[Vector2] = [
 	Vector2(-0.056, 1.10), Vector2(-0.084, 0.88), Vector2(-0.104, 0.62), Vector2(-0.114, 0.36),
 ]
 
-# The cage's wire. The bars across stop short of the eyes, and the uprights
-# beside the nose start under them, so the eyes look out through one wide gap.
-const _WIRE_M: float = 0.0028
-const _FRAME_M: float = 0.0040
-const _CAGE_BARS_Y: Array[float] = [0.034, -0.008, -0.029, -0.050, -0.071, -0.090]
+# The cage's bars, square in section and as broad as they are few, to sit with the
+# head's planes. The upright over the nose starts under the eyes, which look out
+# through one wide gap. Sizes are half a bar's diagonal.
+const _BAR_M: float = 0.0056
+const _FRAME_M: float = 0.0074
+const _CAGE_BARS_Y: Array[float] = [-0.014, -0.046, -0.078]
 # (share of the cage's half width, the height it starts at)
-const _CAGE_UPRIGHTS: Array[Vector2] = [
-	Vector2(0.0, 0.053), Vector2(0.24, -0.008), Vector2(0.50, 0.053), Vector2(0.76, 0.053),
-]
-const _WIRE_SIDES: int = 6
+const _CAGE_UPRIGHTS: Array[Vector2] = [Vector2(0.0, -0.014), Vector2(0.52, 0.053)]
+# The longest straight step (rad) a bar takes round the face, and how much
+# further out its corners stand so the middle of one still clears the face.
+const _BAR_STEP: float = 0.40
+const _BAR_OUT_M: float = 0.0035
+const _BAR_SIDES: int = 4
+const _UPRIGHT_STEPS: int = 4
+const _MOUNT_HIGH_M: float = 0.0125
 
 # The longest straight step (rad) over the sphere an edge takes: longer, and its
 # chord cuts in toward the face.
@@ -58,7 +67,7 @@ const _LENS_COLUMNS: int = 18
 const _LENS_ROWS: int = 8
 # A lens is this much denser at its top edge and clearer at its bottom one.
 const _LENS_FADE := Vector2(1.35, 0.7)
-const _LENS_EDGE_M: float = 0.0014
+const _LENS_EDGE_M: float = 0.0030
 # The reflection across a lens: slanted bands (azimuth at the lens's middle,
 # half width), and how far a band leans (rad per m of height).
 const _GLARES: Array[Vector2] = [Vector2(0.46, 0.095), Vector2(0.66, 0.03)]
@@ -67,7 +76,6 @@ const _GLARE_LEAN: float = 3.2
 const _GLASS_EDGE := Color(0.86, 0.94, 1.0, 0.62)
 const _GLARE := Color(1.0, 1.0, 1.0, 0.24)
 const _PLASTIC := Color(0.055, 0.06, 0.07)
-const _SCREW := Color(0.70, 0.72, 0.75)
 
 static var _cache: Dictionary[int, ArrayMesh] = {}
 
@@ -143,49 +151,45 @@ func _build(option: int) -> ArrayMesh:
 
 func _add_visor() -> void:
 	_add_lens(_VISOR_SIDE, GearModelRegistry.face_color(GearModelRegistry.FACE_VISOR))
-	_add_tube(_outline(_VISOR_SIDE), _LENS_EDGE_M, _GLASS_EDGE, true)
-	for side: float in [-1.0, 1.0]:
-		_add_screw(Vector2(side * 0.98, 0.049), 0.0055)
-		_add_screw(Vector2(side * 1.20, 0.036), 0.0055)
+	_add_bar(_outline(_VISOR_SIDE, _MAX_STEP), _LENS_EDGE_M, _GLASS_EDGE, 0.0, true)
+	_add_mounts(1.10, 0.046)
 
 
 func _add_cage() -> void:
 	var steel: Color = GearModelRegistry.face_color(GearModelRegistry.FACE_CAGE)
 	for y: float in _CAGE_BARS_Y:
 		var half: float = _half_width(_CAGE_SIDE, y)
-		_add_tube(_run(Vector2(-half, y), Vector2(half, y), 14), _WIRE_M, steel)
+		_add_bar(_run(Vector2(-half, y), Vector2(half, y), ceili(2.0 * half / _BAR_STEP)),
+				_BAR_M, steel, _BAR_OUT_M)
 	for upright: Vector2 in _CAGE_UPRIGHTS:
 		for side: float in [-1.0, 1.0] if upright.x > 0.0 else [1.0]:
 			var path := PackedVector2Array()
 			var foot: float = _CAGE_SIDE[_CAGE_SIDE.size() - 1].x
-			for i: int in 11:
-				var y: float = lerpf(upright.y, foot, float(i) / 10.0)
+			for i: int in _UPRIGHT_STEPS + 1:
+				var y: float = lerpf(upright.y, foot, float(i) / _UPRIGHT_STEPS)
 				path.append(Vector2(side * upright.x * _half_width(_CAGE_SIDE, y), y))
-			_add_tube(path, _WIRE_M, steel)
-	_add_tube(_outline(_CAGE_SIDE), _FRAME_M, steel, true)
-	_add_chin_cup(_CAGE_SIDE, -0.088)
-	_add_clips()
+			_add_bar(path, _BAR_M, steel, _BAR_OUT_M)
+	_add_bar(_outline(_CAGE_SIDE, _BAR_STEP), _FRAME_M, steel, _BAR_OUT_M, true)
+	_add_chin_cup(_CAGE_SIDE, -0.086)
+	_add_mounts(0.52, 0.060)
 
 
 func _add_fishbowl() -> void:
 	_add_lens(_BOWL_SIDE, GearModelRegistry.face_color(GearModelRegistry.FACE_FISHBOWL))
 	# Breathing slots down each cheek.
 	for side: float in [-1.0, 1.0]:
-		for i: int in 3:
-			_add_patch(Vector2(side * 0.66, -0.050 - 0.0125 * i), Vector2(0.11 - 0.015 * i, 0.0028),
+		for i: int in 2:
+			_add_patch(Vector2(side * 0.66, -0.052 - 0.019 * i), Vector2(0.12 - 0.02 * i, 0.0048),
 					_RADIUS_M + 0.0004, _PLASTIC)
 	_add_chin_cup(_BOWL_SIDE, -0.093)
-	_add_tube(_outline(_BOWL_SIDE), 0.0021, _PLASTIC, true)
-	_add_clips()
+	_add_bar(_outline(_BOWL_SIDE, _MAX_STEP), 0.0044, _PLASTIC, 0.0, true)
+	_add_mounts(0.52, 0.060)
 
 
-# The plastic hooks a full face piece hangs from, over the brow and at the ears.
-func _add_clips() -> void:
+# The plain block either side that a piece hangs from, at `azimuth` and `y`.
+func _add_mounts(azimuth: float, y: float) -> void:
 	for side: float in [-1.0, 1.0]:
-		_add_block(Vector2(side * 0.46, 0.058), Vector2(0.050, 0.013), 0.0055, _PLASTIC)
-		_add_screw(Vector2(side * 0.46, 0.063), 0.0038, 0.0055)
-		_add_block(Vector2(side * 1.17, 0.030), Vector2(0.060, 0.010), 0.0055, _PLASTIC)
-		_add_screw(Vector2(side * 1.17, 0.030), 0.0038, 0.0055)
+		_add_block(Vector2(side * azimuth, y), Vector2(0.085, 0.015), _MOUNT_HIGH_M, _PLASTIC)
 
 
 # The padded cup across the bottom of a full piece, from `top` to its lower edge.
@@ -273,8 +277,8 @@ static func _widest(sides: Array[Vector2]) -> int:
 # ── Laying it out ────────────────────────────────────────────────────────────
 
 # A piece's edge, once round from its top corner: down the +x side, under the
-# chin, up the other and back across the brow.
-static func _outline(sides: Array[Vector2]) -> PackedVector2Array:
+# chin, up the other and back across the brow, in steps of `max_step` (rad) at most.
+static func _outline(sides: Array[Vector2], max_step: float) -> PackedVector2Array:
 	var corners := PackedVector2Array()
 	for s: Vector2 in sides:
 		corners.append(Vector2(s.y, s.x))
@@ -284,7 +288,7 @@ static func _outline(sides: Array[Vector2]) -> PackedVector2Array:
 	for i: int in corners.size():
 		var to: Vector2 = corners[(i + 1) % corners.size()]
 		var turn := Vector2(to.x - corners[i].x, (to.y - corners[i].y) / _RADIUS_M)
-		var steps: int = maxi(ceili(turn.length() / _MAX_STEP), 1)
+		var steps: int = maxi(ceili(turn.length() / max_step), 1)
 		out.append_array(_run(corners[i], to, steps).slice(0, steps))
 	return out
 
@@ -304,11 +308,13 @@ static func _half_width(sides: Array[Vector2], y: float) -> float:
 	return sides[sides.size() - 1].y
 
 
-# Where shell coordinates are in the helmet's frame, `radius` out.
+# Where shell coordinates are in the helmet's frame, `radius` out. Above the
+# equator a piece stands straight up, as the helmet's wall does.
 static func _at(p: Vector2, radius: float) -> Vector3:
-	var on: Vector3 = _out(p) * radius
-	if on.y >= 0.0:
-		return on
+	var out: float = radius + _BROW_OUT_M * smoothstep(_BROW_FADE_Y.x, _BROW_FADE_Y.y, p.y)
+	if p.y >= 0.0:
+		return Vector3(sin(PI + p.x) * out, p.y, cos(PI + p.x) * out)
+	var on: Vector3 = _out(p) * out
 	var y: float = on.y * _CHIN_DROP
 	return Vector3(on.x, y, on.z + y * _CHIN_FORWARD)
 
@@ -353,29 +359,14 @@ func _add_block(centre: Vector2, half: Vector2, high: float, color: Color) -> vo
 		_add_tri([foot[i], top[j], top[i]], [n, n, n], [color, color, color])
 
 
-# A domed screw head of radius `r` (m), its base `high` off the shell.
-func _add_screw(p: Vector2, r: float, high: float = 0.0) -> void:
-	var out: Vector3 = _out(p)
-	var across: Vector3 = Vector3.UP.cross(out).normalized()
-	var up: Vector3 = out.cross(across)
-	var base: Vector3 = _at(p, _RADIUS_M + high + 0.0004)
-	var top: Vector3 = base + out * r * 0.45
-	for k: int in 8:
-		var rim: Array[Vector3] = []
-		for e: int in 2:
-			var a: float = TAU * float(k + e) / 8.0
-			rim.append(across * cos(a) + up * sin(a))
-		_add_tri([base + rim[0] * r, base + rim[1] * r, top],
-				[(out + rim[0]).normalized(), (out + rim[1]).normalized(), out],
-				[_SCREW, _SCREW, _SCREW])
-
-
-# Round wire of radius `r` (m) lying on the shell along a path in its coordinates.
-func _add_tube(path: PackedVector2Array, r: float, color: Color, closed: bool = false) -> void:
+# A square bar along a path in shell coordinates, one face flat to the shell, each
+# face lit flat; `r` is half its diagonal and it stands `off` the shell (m).
+func _add_bar(path: PackedVector2Array, r: float, color: Color, off: float,
+		closed: bool = false) -> void:
 	var n: int = path.size()
 	var points := PackedVector3Array()
 	for p: Vector2 in path:
-		points.append(_at(p, _RADIUS_M + r))
+		points.append(_at(p, _RADIUS_M + off + r))
 	var rings: Array[PackedVector3Array] = []
 	for i: int in n:
 		var before: Vector3 = points[posmod(i - 1, n) if closed else maxi(i - 1, 0)]
@@ -384,21 +375,19 @@ func _add_tube(path: PackedVector2Array, r: float, color: Color, closed: bool = 
 		var side: Vector3 = along.cross(_out(path[i])).normalized()
 		var out: Vector3 = side.cross(along)
 		var ring := PackedVector3Array()
-		for k: int in _WIRE_SIDES:
-			var a: float = TAU * float(k) / _WIRE_SIDES
-			ring.append(out * cos(a) + side * sin(a))
+		for k: int in _BAR_SIDES:
+			var a: float = TAU * (float(k) + 0.5) / _BAR_SIDES
+			ring.append((out * cos(a) + side * sin(a)) * r)
 		rings.append(ring)
 	for i: int in n if closed else n - 1:
 		var j: int = (i + 1) % n
-		for k: int in _WIRE_SIDES:
-			var l: int = (k + 1) % _WIRE_SIDES
-			var normals: Array[Vector3] = [rings[i][k], rings[i][l], rings[j][l], rings[j][k]]
-			var at: Array[Vector3] = [points[i] + normals[0] * r, points[i] + normals[1] * r,
-					points[j] + normals[2] * r, points[j] + normals[3] * r]
-			_add_tri([at[0], at[1], at[2]], [normals[0], normals[1], normals[2]],
-					[color, color, color])
-			_add_tri([at[0], at[2], at[3]], [normals[0], normals[2], normals[3]],
-					[color, color, color])
+		for k: int in _BAR_SIDES:
+			var l: int = (k + 1) % _BAR_SIDES
+			var facing: Vector3 = (rings[i][k] + rings[i][l] + rings[j][k] + rings[j][l]).normalized()
+			var at: Array[Vector3] = [points[i] + rings[i][k], points[i] + rings[i][l],
+					points[j] + rings[j][l], points[j] + rings[j][k]]
+			_add_tri([at[0], at[1], at[2]], [facing, facing, facing], [color, color, color])
+			_add_tri([at[0], at[2], at[3]], [facing, facing, facing], [color, color, color])
 
 
 # Godot's front faces are clockwise; the winding follows the normals. A sliver
