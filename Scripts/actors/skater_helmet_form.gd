@@ -54,30 +54,19 @@ const _COLUMNS: Array[Array] = [
 		Vector2(162.0, -0.003)],
 ]
 # Per model, the vents on one side: corners in (column, row), each vent inside
-# one panel.
+# one panel. Few and broad: from the play camera a small one is a speck.
 const _VENTS: Array[Array] = [
+	# One slot either side of the strip.
 	[
-		[Vector2(1.25, -0.80), Vector2(1.60, -0.80), Vector2(1.60, -0.15), Vector2(1.25, -0.15)],
-		[Vector2(2.30, 0.25), Vector2(2.70, 0.25), Vector2(2.70, 0.80), Vector2(2.30, 0.80)],
-		[Vector2(7.35, -0.80), Vector2(7.70, -0.80), Vector2(7.70, -0.15), Vector2(7.35, -0.15)],
-		[Vector2(6.25, 1.25), Vector2(6.75, 1.25), Vector2(6.75, 1.75), Vector2(6.25, 1.75)],
+		[Vector2(1.25, -0.80), Vector2(1.75, -0.80), Vector2(1.75, -0.10), Vector2(1.25, -0.10)],
 	],
+	# A long slot down each rail, front and back.
 	[
-		[Vector2(1.20, -0.75), Vector2(1.80, -0.90), Vector2(1.80, -0.10), Vector2(1.20, -0.30)],
-		[Vector2(1.20, 0.10), Vector2(1.80, 0.15), Vector2(1.80, 0.85), Vector2(1.45, 0.60)],
-		[Vector2(3.15, 0.20), Vector2(3.50, 0.20), Vector2(3.80, 0.85), Vector2(3.40, 0.85)],
-		[Vector2(5.20, 0.25), Vector2(5.80, 0.25), Vector2(5.60, 0.85), Vector2(5.10, 0.85)],
-		[Vector2(7.20, -0.85), Vector2(7.80, -0.70), Vector2(7.80, -0.15), Vector2(7.20, -0.10)],
-		[Vector2(7.20, 0.15), Vector2(7.80, 0.15), Vector2(7.80, 0.85), Vector2(7.20, 0.70)],
+		[Vector2(1.18, -0.88), Vector2(1.82, -0.88), Vector2(1.82, -0.08), Vector2(1.18, -0.08)],
+		[Vector2(7.18, -0.88), Vector2(7.82, -0.88), Vector2(7.82, -0.08), Vector2(7.18, -0.08)],
 	],
-	[
-		[Vector2(0.30, -0.70), Vector2(0.55, -0.70), Vector2(0.55, -0.45), Vector2(0.30, -0.45)],
-		[Vector2(0.30, -0.35), Vector2(0.55, -0.35), Vector2(0.55, -0.10), Vector2(0.30, -0.10)],
-		[Vector2(1.25, 0.40), Vector2(1.42, 0.40), Vector2(1.42, 0.68), Vector2(1.25, 0.68)],
-		[Vector2(1.58, 0.40), Vector2(1.75, 0.40), Vector2(1.75, 0.68), Vector2(1.58, 0.68)],
-		[Vector2(6.45, -0.70), Vector2(6.70, -0.70), Vector2(6.70, -0.45), Vector2(6.45, -0.45)],
-		[Vector2(6.45, -0.35), Vector2(6.70, -0.35), Vector2(6.70, -0.10), Vector2(6.45, -0.10)],
-	],
+	# None: a lone pair of holes on so plain a shell reads as eyes from above.
+	[],
 ]
 const _VENT_LIFT_M: float = 0.0010
 const _VENT_PATCHES: int = 4
