@@ -29,12 +29,17 @@ const LOBBY_KEY_LISTING: String = "listing"
 const LOBBY_KEY_LOCATION: String = "location"
 # Steam's own default is 50, and the list holds other versions' games too.
 const _MAX_LISTED: int = 100
-# Set while a party is at a game on a server, with nobody hosting its lobby.
+# Its owner's SteamID, which Steam itself tells only the lobby's members.
+const LOBBY_KEY_HOST: String = "host"
+# Set while a party is at a game on a server or a stranger's machine, with nobody
+# hosting its lobby.
 const LOBBY_KEY_AWAY: String = "away"
-# "host:port" of the server that game is on, while it can be joined there, and what
-# it asks of a friend if it is not open to everyone (MatchConfig.invite_code).
+# The address of that game (OpenGame.game_address), while it can be joined there, and
+# what it asks of a friend if it is not open to everyone (MatchConfig.invite_code).
 const LOBBY_KEY_SERVER: String = "server"
 const LOBBY_KEY_INVITE: String = "invite"
+# The lobby of the friend its leader has taken everyone to.
+const LOBBY_KEY_SENT_ON: String = "sent_on"
 
 # ── Availability ────────────────────────────────────────────────────────────
 var is_available: bool = false   # true iff Steam initialised successfully
@@ -47,10 +52,9 @@ var current_lobby_id: int = 0    # 0 when not in a lobby
 # lobbies we merely joined.
 var is_lobby_public: bool = false
 var _pending_public: bool = false  # requested type of an in-flight create
-# Lobby id from an accepted invite that no UI was alive to handle: cold launch
-# via `+connect_lobby` fires during autoload init (Boot title card — no
-# SideMenu exists yet), and overlay accepts can land in the Lobby scene. The
-# SideMenu consumes this when it builds; emitting alone loses the invite.
+# Lobby id from an accepted invite that nobody could answer yet: cold launch via
+# `+connect_lobby` fires during autoload init, under Boot's title card. PartyInvites
+# takes it once there is ice to leave.
 var pending_invite_lobby_id: int = 0
 
 # ── Outbound signals (NetworkManager / menu listen) ─────────────────────────
@@ -159,7 +163,7 @@ func _check_launch_invite() -> void:
 
 
 # One-shot read of a stashed invite; clearing on read keeps a consumed invite
-# from re-firing every time the consumer (SideMenu) is rebuilt on scene load.
+# from re-firing on the next scene load.
 func consume_pending_invite() -> int:
 	var lobby_id: int = pending_invite_lobby_id
 	pending_invite_lobby_id = 0
@@ -249,6 +253,7 @@ func set_lobby_data(key: String, value: String) -> void:
 # lobby is on.
 func publish_game(game: OpenGame) -> void:
 	set_lobby_data(LOBBY_KEY_LISTING, game.to_text())
+	set_lobby_data(LOBBY_KEY_HOST, str(steam_id))
 	set_lobby_data(LOBBY_KEY_LOCATION, _location())
 
 
@@ -278,16 +283,9 @@ func lobby_owner() -> int:
 	return Steam.getLobbyOwner(current_lobby_id) if is_available and current_lobby_id != 0 else 0
 
 
-func is_party_away(lobby_id: int) -> bool:
-	return is_available and not Steam.getLobbyData(lobby_id, LOBBY_KEY_AWAY).is_empty()
-
-
-# Where the party's game can be joined and the invite it asks for, each "" if none.
-func party_server(lobby_id: int) -> PackedStringArray:
-	if not is_available:
-		return ["", ""]
-	return [OpenGame.server_address(Steam.getLobbyData(lobby_id, LOBBY_KEY_SERVER)),
-			Steam.getLobbyData(lobby_id, LOBBY_KEY_INVITE)]
+# "" when it has none. Only a lobby this machine is in, or has just listed, has any here.
+func lobby_data(lobby_id: int, key: String) -> String:
+	return Steam.getLobbyData(lobby_id, key) if is_available and lobby_id != 0 else ""
 
 
 func _on_lobby_created(connect_result: int, lobby_id: int) -> void:
@@ -320,6 +318,11 @@ func join_lobby(lobby_id: int) -> void:
 	_pending_op = 2
 	_op_timer = 0.0
 	Steam.joinLobby(lobby_id)
+
+
+# Whether one asked for is still being made or joined.
+func is_waiting_for_lobby() -> bool:
+	return _pending_op != 0
 
 
 func _on_lobby_joined(lobby_id: int, _permissions: int, _locked: bool, response: int) -> void:
@@ -366,9 +369,11 @@ func _on_lobby_match_list(lobbies: Array) -> void:
 		if game == null:
 			continue
 		game.lobby_id = id
-		game.server = party_server(id)[0]
-		# On its way to a server, with nobody to connect to yet.
-		if is_party_away(id) and game.server.is_empty():
+		game.address = OpenGame.game_address(lobby_data(id, LOBBY_KEY_SERVER)) \
+				if not lobby_data(id, LOBBY_KEY_AWAY).is_empty() \
+				else OpenGame.player_address(Steam.getLobbyData(id, LOBBY_KEY_HOST).to_int())
+		# On its way somewhere, with nobody to connect to yet.
+		if game.address.is_empty():
 			continue
 		game.name = OpenGame.clean_name(Steam.getLobbyData(id, "name"))
 		game.ping_ms = _ping_to(Steam.getLobbyData(id, LOBBY_KEY_LOCATION))
@@ -379,9 +384,7 @@ func _on_lobby_match_list(lobbies: Array) -> void:
 
 # ── Invites / overlay ───────────────────────────────────────────────────────
 func _on_join_requested(lobby_id: int, _friend_id: int) -> void:
-	# Stash as well as emit: if no SideMenu is alive to hear the signal (Lobby
-	# scene, mid-transition), the next one to build consumes the stash. The
-	# live handler consumes it too, so it never double-fires.
+	# Stash as well as emit: under Boot's title card nobody can answer it yet.
 	pending_invite_lobby_id = lobby_id
 	lobby_invite_accepted.emit(lobby_id)
 
@@ -391,11 +394,8 @@ func open_invite_overlay() -> void:
 		Steam.activateGameOverlayInviteDialog(current_lobby_id)
 
 
-# SteamID64s of every member currently in our lobby (including the local user).
-# Empty when Steam is unavailable or we're not in a lobby — so offline / free
-# play / headless CI simply report no roster. Used by the roster achievements
-# ("play a game with X"), which every machine can evaluate locally since the
-# lobby membership is visible to all members.
+# SteamID64s of every member currently in our lobby, the party (including the
+# local user). Empty when Steam is unavailable or we're not in a lobby.
 func lobby_member_steam_ids() -> Array[int]:
 	var ids: Array[int] = []
 	if not is_available or current_lobby_id == 0:

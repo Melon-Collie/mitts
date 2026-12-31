@@ -4,10 +4,6 @@ extends EdgeMenu
 # The free-play menu: the player's banner and the activities, each of which opens
 # its own popup over it.
 
-# For a party to be told where it is going before the connection it hears it on
-# closes.
-const _SEND_OFF_S: float = 0.5
-
 var _player_card: SideMenuPlayerCard = null
 var _callout: Control = null
 var _play_row: SideMenuRow = null
@@ -31,14 +27,12 @@ var _pending_start: Callable = Callable()
 var _career_screen: CareerStatsScreen = null
 var _options_panel: OptionsPanel = null
 var _exit_confirm: ConfirmDialog = null
-var _loading_screen: LoadingScreen = null
 
 
 func _ready() -> void:
 	_build_panel()
 	_build_popups()
 	_wire_focus_wall()
-	_maybe_offer_reconnect()
 	_maybe_reopen_games()
 
 
@@ -51,7 +45,6 @@ func _wire_focus_wall() -> void:
 		screen.visibility_changed.connect(_sync_nav_focus_wall)
 	for dialog: CanvasLayer in _dialogs():
 		dialog.visibility_changed.connect(_sync_nav_focus_wall)
-	_loading_screen.visibility_changed.connect(_sync_nav_focus_wall)
 
 
 func _screens() -> Array[Control]:
@@ -73,26 +66,8 @@ func _is_covered() -> bool:
 	return false
 
 
-# The loading screen is opaque and sits above everything (layer 100), so it walls
-# off the screens as well as the panel.
 func _sync_nav_focus_wall() -> void:
-	var loading: bool = _loading_screen.visible
-	for screen: Control in _screens():
-		ControllerNav.set_subtree_focusable(screen, not loading)
-	ControllerNav.set_subtree_focusable(_panel, not (loading or _is_covered()))
-
-
-# A mid-match connection loss returns the player to free play (rebuilding this
-# scene) and leaves a lobby id on NetworkManager. Surface a Reconnect prompt
-# over the fresh scene so they can rejoin and reclaim their held slot. Consumed
-# once — cleared here so a later host/join doesn't re-show it.
-func _maybe_offer_reconnect() -> void:
-	var lobby_id: int = NetworkManager.pending_reconnect_lobby_id
-	if lobby_id == 0:
-		return
-	NetworkManager.pending_reconnect_lobby_id = 0
-	_loading_screen.show_reconnect(tr(&"JOIN_CONNECTION_LOST"),
-			func() -> void: _on_join_pressed(lobby_id))
+	ControllerNav.set_subtree_focusable(_panel, not _is_covered())
 
 
 # Back from a replay: the list it was picked from, over the menu.
@@ -244,7 +219,7 @@ func _build_popups() -> void:
 	_games_popup = OpenGamesPopup.new()
 	_games_popup.join_pressed.connect(func(game: OpenGame) -> void:
 		_play_popup.close()
-		_join_open_game(game))
+		GameManager.party.trip.go(game.address, true))
 	add_child(_games_popup)
 	_quick_popup = QuickPlayPopup.new()
 	_quick_popup.start_pressed.connect(_on_quick_play_start_pressed)
@@ -278,11 +253,6 @@ func _build_popups() -> void:
 	_exit_confirm.confirmed.connect(func() -> void: get_tree().quit())
 	add_child(_exit_confirm)
 
-	# Steam overlay "Join Game" / accepted invite (and `+connect_lobby` launch)
-	# routes straight into the join flow.
-	SteamManager.lobby_invite_accepted.connect(_on_invite_accepted)
-	NetworkManager.sent_to_lobby.connect(_on_join_pressed)
-
 	_career_screen = CareerStatsScreen.new()
 	add_child(_career_screen)
 	_build_options()
@@ -290,25 +260,6 @@ func _build_popups() -> void:
 	# The dialogs hand focus back themselves.
 	for screen: Control in _screens():
 		screen.visibility_changed.connect(_on_child_popup_hidden.bind(screen))
-
-	_loading_screen = LoadingScreen.new()
-	_loading_screen.cancel_pressed.connect(_on_join_cancelled)
-	add_child(_loading_screen)
-
-	# An invite accepted while no SideMenu was alive to hear the signal —
-	# cold launch via `+connect_lobby` (Boot title card) or an overlay accept
-	# in the Lobby scene — was stashed by SteamManager. Deferred so the join
-	# teardown doesn't run inside this scene's _ready.
-	var stashed_invite: int = SteamManager.consume_pending_invite()
-	if stashed_invite != 0:
-		_on_join_pressed.call_deferred(stashed_invite)
-
-
-# Live overlay accept: consume the stash SteamManager set alongside the emit
-# so a later SideMenu rebuild can't replay this invite.
-func _on_invite_accepted(lobby_id: int) -> void:
-	SteamManager.consume_pending_invite()
-	_on_join_pressed(lobby_id)
 
 
 func _build_options() -> void:
@@ -347,7 +298,7 @@ func _on_quick_play_start_pressed(team_size: int, difficulty: int) -> void:
 	if not await GameManager.party.trip.look_for_a_game(search, team_size):
 		return
 	if search.found != null:
-		_join_open_game(search.found)
+		GameManager.party.trip.go(search.found.address, true)
 		return
 	var players: int = NetworkManager.connected_peer_ids().size() + 1
 	GameManager.party.start_standard(StandardGame.size_for(players)
@@ -395,29 +346,14 @@ func _on_party_pressed() -> void:
 	_party_popup.open(_panel)
 
 
-# The first invite opens the party; the overlay needs its lobby to exist.
+# The first invite opens the party, which takes Steam a moment.
 func _on_party_invite_pressed() -> void:
-	if GameManager.party.is_open():
-		SteamManager.open_invite_overlay()
-		return
-	if NetworkManager.host_lobby_ready.is_connected(_on_party_opened):
-		return
-	_party_popup.say(tr(&"LOBBY_HINT_CREATING"))
-	NetworkManager.host_lobby_ready.connect(_on_party_opened, CONNECT_ONE_SHOT)
-	NetworkManager.host_lobby_failed.connect(_on_party_failed, CONNECT_ONE_SHOT)
-	GameManager.party.open()
-
-
-func _on_party_opened() -> void:
-	NetworkManager.host_lobby_failed.disconnect(_on_party_failed)
-	_party_popup.say("")
-	_refresh_party()
-	SteamManager.open_invite_overlay()
-
-
-func _on_party_failed(reason: String) -> void:
-	NetworkManager.host_lobby_ready.disconnect(_on_party_opened)
-	_party_popup.say(reason)
+	if not GameManager.party.is_open():
+		_party_popup.say(tr(&"LOBBY_HINT_CREATING"))
+	var why: String = await GameManager.party.invite()
+	if is_inside_tree():
+		_party_popup.say(why)
+		_refresh_party()
 
 
 func _on_party_kick_picked(peer_id: int, player_name: String) -> void:
@@ -525,106 +461,3 @@ func _on_exit_pressed() -> void:
 	_exit_confirm.open(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), _panel)
 
 
-func _join_open_game(game: OpenGame) -> void:
-	if game.server.is_empty():
-		if GameManager.party.has_others():
-			NetworkManager.send_party_to_lobby(game.lobby_id)
-			await get_tree().create_timer(_SEND_OFF_S).timeout
-		_on_join_pressed(game.lobby_id)
-		return
-	GameManager.party.trip.visit(game.server.get_slice(":", 0),
-			game.server.get_slice(":", 1).to_int())
-
-
-# `lobby_id` comes from the public lobby browser or a Steam friend invite.
-func _on_join_pressed(lobby_id: int) -> void:
-	if not SteamManager.is_available:
-		_loading_screen.show_error(tr(&"JOIN_NEEDS_STEAM"))
-		return
-	GameManager.on_scene_exit()
-	NetworkSimManager.clear_pending()
-	_disconnect_join_signals()
-	NetworkManager.reset()
-	NetworkManager.start_client_lobby(lobby_id)
-	_loading_screen.show_joining_lobby()
-	# Lobby-join phase failure (Steam couldn't enter the lobby) surfaces here;
-	# the four signals after it are the unchanged post-connect handshake waits.
-	NetworkManager.client_lobby_failed.connect(_on_join_lobby_failed, CONNECT_ONE_SHOT)
-	NetworkManager.invited_to_server.connect(_on_invited_to_server, CONNECT_ONE_SHOT)
-	NetworkManager.join_rejected.connect(_on_join_rejected, CONNECT_ONE_SHOT)
-	NetworkManager.client_connected.connect(_on_loading_connected, CONNECT_ONE_SHOT)
-	NetworkManager.clock_ready.connect(_on_loading_clock_ready, CONNECT_ONE_SHOT)
-	NetworkManager.lobby_roster_synced.connect(_on_join_got_lobby, CONNECT_ONE_SHOT)
-	NetworkManager.join_in_progress.connect(_on_join_got_game, CONNECT_ONE_SHOT)
-
-
-# The party's trip takes it from here, on a screen of its own.
-func _on_invited_to_server(_host: String, _port: int) -> void:
-	_disconnect_join_signals()
-	_loading_screen.visible = false
-
-
-func _on_join_lobby_failed(reason: String) -> void:
-	_disconnect_join_signals()
-	NetworkManager.reset()
-	_loading_screen.show_error(reason)
-
-
-# Host refused our request_join (version mismatch, match full). Reset
-# immediately — closing our peer now means the host's follow-up disconnect
-# can't fire _on_server_disconnected and yank the error screen away.
-func _on_join_rejected(reason: String) -> void:
-	_disconnect_join_signals()
-	NetworkManager.reset()
-	_loading_screen.show_error(reason)
-
-
-func _on_join_cancelled() -> void:
-	# The join flow tears down the live world (GameManager.on_scene_exit in
-	# _on_join_pressed) before the async lobby op, so the scene behind the
-	# loading screen is half-dead — no phase coordinator, no host-side puck
-	# logic. Rebuild free play instead of just hiding the spinner; the
-	# spinner-only version stranded the player in that world.
-	_disconnect_join_signals()
-	_loading_screen.visible = false
-	GameManager.return_to_free_play()
-
-
-func _disconnect_join_signals() -> void:
-	if NetworkManager.client_lobby_failed.is_connected(_on_join_lobby_failed):
-		NetworkManager.client_lobby_failed.disconnect(_on_join_lobby_failed)
-	if NetworkManager.invited_to_server.is_connected(_on_invited_to_server):
-		NetworkManager.invited_to_server.disconnect(_on_invited_to_server)
-	if NetworkManager.join_rejected.is_connected(_on_join_rejected):
-		NetworkManager.join_rejected.disconnect(_on_join_rejected)
-	if NetworkManager.client_connected.is_connected(_on_loading_connected):
-		NetworkManager.client_connected.disconnect(_on_loading_connected)
-	if NetworkManager.clock_ready.is_connected(_on_loading_clock_ready):
-		NetworkManager.clock_ready.disconnect(_on_loading_clock_ready)
-	if NetworkManager.lobby_roster_synced.is_connected(_on_join_got_lobby):
-		NetworkManager.lobby_roster_synced.disconnect(_on_join_got_lobby)
-	if NetworkManager.join_in_progress.is_connected(_on_join_got_game):
-		NetworkManager.join_in_progress.disconnect(_on_join_got_game)
-
-
-func _on_loading_connected() -> void:
-	_loading_screen.set_status(tr(&"JOIN_SYNCING_CLOCK"))
-
-
-func _on_loading_clock_ready() -> void:
-	_loading_screen.set_status(tr(&"JOIN_LOADING"))
-
-
-func _on_join_got_lobby(_roster: Array) -> void:
-	if NetworkManager.join_in_progress.is_connected(_on_join_got_game):
-		NetworkManager.join_in_progress.disconnect(_on_join_got_game)
-	_loading_screen.close_when_ready(func() -> void:
-		get_tree().change_scene_to_file(Constants.SCENE_LOBBY))
-
-
-func _on_join_got_game(config: Dictionary) -> void:
-	if NetworkManager.lobby_roster_synced.is_connected(_on_join_got_lobby):
-		NetworkManager.lobby_roster_synced.disconnect(_on_join_got_lobby)
-	NetworkManager.pending_game_config = config
-	_loading_screen.close_when_ready(func() -> void:
-		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY))

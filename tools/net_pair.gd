@@ -5,10 +5,12 @@ extends SceneTree
 # singleton a process: one process is one side). Wraps
 # tools/net_pair_runner.gd; run both sides through .claude/hooks/stage-net.sh.
 #
-#   --role=host|client|friend  friend only in server-visit, which is three players
+#   --role=host|client|friend  friend only in the scenarios of three players
 #   --port=<n>       the loopback port (default 24565)
 #   --scenario=<s>   skate, a staged stick touch (net_pair_runner.gd lists them),
 #                    party, party-cup or party-season (party_pair_runner.gd),
+#                    party-handover, party-visit or party-invite
+#                      (party_moves_runner.gd),
 #                    drop-in (drop_in_runner.gd), or
 #                    server, server-ask (server_trip_runner.gd; the server, or the
 #                      stand-in it is asked of, is the next port), or
@@ -25,6 +27,7 @@ const RUNNER: String = "res://tools/net_pair_runner.gd"
 const PARTY_RUNNER: String = "res://tools/party_pair_runner.gd"
 const DROP_IN_RUNNER: String = "res://tools/drop_in_runner.gd"
 const OPEN_SERVER_RUNNER: String = "res://tools/open_server_runner.gd"
+const PARTY_MOVES_RUNNER: String = "res://tools/party_moves_runner.gd"
 const SERVER_RUNNER: String = "res://tools/server_trip_runner.gd"
 
 var _started: bool = false
@@ -60,6 +63,8 @@ func _on_frame() -> void:
 	var path: String = PARTY_RUNNER if (opts.scenario as String).begins_with("party") else RUNNER
 	if opts.scenario in ["server-open", "server-remove", "server-visit", "server-invite"]:
 		path = OPEN_SERVER_RUNNER
+	elif opts.scenario in ["party-handover", "party-visit", "party-invite"]:
+		path = PARTY_MOVES_RUNNER
 	elif (opts.scenario as String).begins_with("server"):
 		path = SERVER_RUNNER
 	elif opts.scenario == "drop-in":

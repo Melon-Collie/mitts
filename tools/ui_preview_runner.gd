@@ -62,6 +62,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_party", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_party_pressed"},
 	{"name": "side_party_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": ""},
 	{"name": "side_party_leading", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": "_on_party_pressed"},
+	{"name": "invite_question", "stage": _STAGE_FREE_PLAY, "open": "_open_invite_question"},
 	{"name": "side_party_play", "stage": _STAGE_FREE_PLAY, "open": "_open_with_party", "arg": "_on_play_pressed"},
 	{"name": "side_options", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_options_pressed"},
 	{"name": "side_exit", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_exit_pressed"},
@@ -1113,6 +1114,14 @@ func _open_with_party(handler: String) -> void:
 	NetworkManager.is_offline_mode = true
 	NetworkManager.call("_invalidate_peer_cache")
 	party.set("_roster", roster)
+
+
+# A leader who has accepted a friend's invite. It hangs off the scene here, and goes
+# with it; in the game it outlives one.
+func _open_invite_question() -> void:
+	var dialog := InviteDialog.new()
+	get_tree().current_scene.add_child(dialog)
+	dialog.ask(PartyInviteRules.Question.BRING_PARTY, false, Callable(), Callable())
 
 
 func _ask_to_replace_cup() -> void:

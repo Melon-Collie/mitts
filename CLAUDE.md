@@ -387,6 +387,8 @@ period and prints the break after it as each side has it, clip by clip;
 lobby, its match, back to free play, a standard game against bots, the party ending) and prints where each side
 is at every stop (`tools/party_pair_runner.gd`), and `party-cup` and `party-season`
 take the party through a tournament's or a season's game and back to continue it;
+`party-handover`, `party-visit` and `party-invite` are three players: a leader who crashes, a party at a
+stranger's game on his own machine, and one brought along to a friend's (`tools/party_moves_runner.gd`);
 `stage-net.sh server` adds a dedicated server as a third process and takes the party
 there and home again, one of them dropping out and getting his seat back
 (`tools/server_trip_runner.gd`), `server-open` and `server-remove` have a stranger join a server's open match from its listing, `server-visit` a party of two, and `server-invite` a friend join one that is not open by its invite (`tools/open_server_runner.gd`), `server-cup` and `server-season` play a tournament's or a season's game there from its lobby and
