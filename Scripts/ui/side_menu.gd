@@ -238,9 +238,9 @@ func _build_popups() -> void:
 	_play_popup.season_new_pressed.connect(_on_season_new_pressed)
 	add_child(_play_popup)
 	_games_popup = OpenGamesPopup.new()
-	_games_popup.join_pressed.connect(func(lobby_id: int) -> void:
+	_games_popup.join_pressed.connect(func(game: OpenGame) -> void:
 		_play_popup.close()
-		_on_join_pressed(lobby_id))
+		_join_open_game(game))
 	add_child(_games_popup)
 	_bots_popup = StandardGamePopup.new()
 	_bots_popup.start_pressed.connect(_on_bots_start_pressed)
@@ -332,11 +332,13 @@ func _on_bots_pressed() -> void:
 			NetworkManager.connected_peer_ids().size() + 1)
 
 
-func _on_bots_start_pressed(team_size: int, difficulty: int) -> void:
+func _on_bots_start_pressed(team_size: int, difficulty: int, to_all: bool) -> void:
 	PlayerPrefs.standard_team_size = team_size
 	PlayerPrefs.standard_difficulty = difficulty
+	PlayerPrefs.standard_open = to_all
 	PlayerPrefs.save()
-	GameManager.party.start_standard(team_size, difficulty)
+	GameManager.party.start_standard(team_size, difficulty,
+			to_all and SteamManager.is_available)
 
 
 func _on_start_game_pressed() -> void:
@@ -510,6 +512,14 @@ func _on_exit_pressed() -> void:
 	_exit_confirm.open(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), _panel)
 
 
+func _join_open_game(game: OpenGame) -> void:
+	if game.server.is_empty():
+		_on_join_pressed(game.lobby_id)
+		return
+	GameManager.party.trip.visit(game.server.get_slice(":", 0),
+			game.server.get_slice(":", 1).to_int())
+
+
 # `lobby_id` comes from the public lobby browser or a Steam friend invite.
 func _on_join_pressed(lobby_id: int) -> void:
 	if not SteamManager.is_available:
@@ -524,11 +534,18 @@ func _on_join_pressed(lobby_id: int) -> void:
 	# Lobby-join phase failure (Steam couldn't enter the lobby) surfaces here;
 	# the four signals after it are the unchanged post-connect handshake waits.
 	NetworkManager.client_lobby_failed.connect(_on_join_lobby_failed, CONNECT_ONE_SHOT)
+	NetworkManager.invited_to_server.connect(_on_invited_to_server, CONNECT_ONE_SHOT)
 	NetworkManager.join_rejected.connect(_on_join_rejected, CONNECT_ONE_SHOT)
 	NetworkManager.client_connected.connect(_on_loading_connected, CONNECT_ONE_SHOT)
 	NetworkManager.clock_ready.connect(_on_loading_clock_ready, CONNECT_ONE_SHOT)
 	NetworkManager.lobby_roster_synced.connect(_on_join_got_lobby, CONNECT_ONE_SHOT)
 	NetworkManager.join_in_progress.connect(_on_join_got_game, CONNECT_ONE_SHOT)
+
+
+# The party's trip takes it from here, on a screen of its own.
+func _on_invited_to_server(_host: String, _port: int) -> void:
+	_disconnect_join_signals()
+	_loading_screen.visible = false
 
 
 func _on_join_lobby_failed(reason: String) -> void:
@@ -560,6 +577,8 @@ func _on_join_cancelled() -> void:
 func _disconnect_join_signals() -> void:
 	if NetworkManager.client_lobby_failed.is_connected(_on_join_lobby_failed):
 		NetworkManager.client_lobby_failed.disconnect(_on_join_lobby_failed)
+	if NetworkManager.invited_to_server.is_connected(_on_invited_to_server):
+		NetworkManager.invited_to_server.disconnect(_on_invited_to_server)
 	if NetworkManager.join_rejected.is_connected(_on_join_rejected):
 		NetworkManager.join_rejected.disconnect(_on_join_rejected)
 	if NetworkManager.client_connected.is_connected(_on_loading_connected):

@@ -69,3 +69,11 @@ func test_the_games_to_play_in_come_first_then_the_fullest_then_the_nearest() ->
 	]
 	games.sort_custom(OpenGame.comes_before)
 	assert_eq(games.map(func(g: OpenGame) -> int: return g.lobby_id), [1, 2, 3, 4, 5, 6])
+
+
+func test_only_our_own_servers_can_be_joined_by_address() -> void:
+	assert_eq(OpenGame.server_address("a1b2c3d4e5f6.pr.edgegap.net:30123"),
+			"a1b2c3d4e5f6.pr.edgegap.net:30123")
+	for raw: String in ["", "10.0.0.1:24600", "evil.com:80", "a.edgegap.net.evil.com:80",
+			"edgegap.net:80", "a.edgegap.net", "a.edgegap.net:80:81", "a.edgegap.net:80\n"]:
+		assert_eq(OpenGame.server_address(raw), "", raw)

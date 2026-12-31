@@ -4,7 +4,7 @@ extends MenuModal
 # Setting up a game against bots: its size and how good they are. The rest is
 # StandardGame's. A size too small for the party is off.
 
-signal start_pressed(team_size: int, difficulty: int)
+signal start_pressed(team_size: int, difficulty: int, open: bool)
 
 const _CONTROL_PX: float = 360.0
 const _LABEL_PX: float = 226.0
@@ -14,6 +14,7 @@ var _team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var _difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var _sizes: PickStrip = null
 var _levels: PickStrip = null
+var _open_switch: OnOffSwitch = null
 var _start_btn: Button = null
 
 
@@ -35,6 +36,8 @@ func _init() -> void:
 	_levels = PickStrip.new(levels, _CONTROL_PX)
 	_levels.picked.connect(func(index: int) -> void: _difficulty = index)
 	rows.add_child(_row(&"PLAY_BOTS_LEVEL", _levels))
+	_open_switch = OnOffSwitch.new(true)
+	rows.add_child(_row(&"PLAY_BOTS_OPEN", _open_switch))
 	_start_btn = Button.new()
 	_start_btn.text = tr(&"PLAY_BOTS_START")
 	_start_btn.custom_minimum_size = _START_PX
@@ -42,7 +45,7 @@ func _init() -> void:
 	SoundManager.wire_button(_start_btn)
 	_start_btn.pressed.connect(func() -> void:
 		close()
-		start_pressed.emit(_team_size, _difficulty))
+		start_pressed.emit(_team_size, _difficulty, _open_switch.button_pressed))
 	_body.add_child(_start_btn)
 
 
@@ -60,6 +63,7 @@ func open(background: Control, players: int) -> void:
 	_start_btn.disabled = not any_fits
 	_sizes.select(GameRules.TEAM_SIZE_OPTIONS.find(_team_size))
 	_levels.select(_difficulty)
+	_open_switch.set_pressed_no_signal(PlayerPrefs.standard_open)
 	_note.text = tr(&"PLAY_BOTS_RULES") if any_fits else tr(&"PLAY_BOTS_TOO_MANY")
 	_show_over(background, _start_btn if any_fits else null)
 

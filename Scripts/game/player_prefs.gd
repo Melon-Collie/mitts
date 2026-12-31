@@ -230,6 +230,8 @@ var preferred_rule_set: int = GameRules.DEFAULT_RULE_SET
 # What the last standard game against bots was played at (StandardGamePopup).
 var standard_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var standard_difficulty: int = BotSkillProfile.Difficulty.NORMAL
+# Whether anyone else may join it.
+var standard_open: bool = true
 # Index into SkinToneRegistry.TONES — identity next to name/number, picked in
 # the edit-player popup and carried through the join handshake like the rest.
 var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
@@ -581,6 +583,7 @@ func save() -> void:
 	cfg.set_value("player", "preferred_rule_set", preferred_rule_set)
 	cfg.set_value("player", "standard_team_size", standard_team_size)
 	cfg.set_value("player", "standard_difficulty", standard_difficulty)
+	cfg.set_value("player", "standard_open", standard_open)
 	cfg.set_value("player", "preferred_color_slot", preferred_color_slot)
 	cfg.set_value("player", "stick_tape", stick_tape_code)
 	cfg.set_value("player", "gear_style", gear_style_code)
@@ -1228,6 +1231,7 @@ func _load() -> void:
 				else GameRules.DEFAULT_TEAM_SIZE
 		standard_difficulty = clampi(int(cfg.get_value("player", "standard_difficulty",
 				BotSkillProfile.Difficulty.NORMAL)), 0, BotSkillProfile.Difficulty.size() - 1)
+		standard_open = bool(cfg.get_value("player", "standard_open", true))
 		preferred_color_slot = int(cfg.get_value("player", "preferred_color_slot", -1))
 		# Round-trip through the config type so a hand-edited or future-version
 		# code coerces to a legal tape job instead of riding raw into the wire. A

@@ -34,9 +34,10 @@ func _words(plate: Node) -> String:
 
 func test_pressing_a_game_closes_the_screen_and_says_which() -> void:
 	watch_signals(_popup)
-	(_show([_game(77, 2, 4)])[0] as Button).pressed.emit()
+	var game: OpenGame = _game(77, 2, 4)
+	(_show([game])[0] as Button).pressed.emit()
 	assert_false(_popup.visible)
-	assert_signal_emitted_with_parameters(_popup, "join_pressed", [77])
+	assert_signal_emitted_with_parameters(_popup, "join_pressed", [game])
 
 
 func test_a_row_says_what_pressing_it_does() -> void:

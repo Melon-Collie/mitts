@@ -27,7 +27,7 @@ means simulated on a player's machine, as every online match is today.
 | Standard games | **Fixed rules, the party on one side.** Two queues: **vs AI**, whose one setting is bot difficulty, and **vs humans**, which has none. |
 | Standard rules | **`NHL`, three periods**, and the lobby's other defaults (2026-12-29). A custom lobby still opens on the host's last rules. |
 | Team size | **3v3 and 5v5 from day one**, in both queues. |
-| Where a custom match runs | **The leader chooses**: a Mitts server or their own machine. |
+| Where a custom match runs | A Public one on a Mitts server, a Friends only one on the leader's machine (`docs/open-games-plan.md`, §3). |
 | No server free | **Fall back to player-hosted.** |
 | Where a vs-AI match runs | **Hosted, while the game is in testing.** The test pool is under ten people and a hosted solo game is a full client session. Where each kind of match runs is a setting the backend holds, so it can move to the leader's machine later without a client update. |
 | A server's life | **One process a match.** It boots from a match config, plays the match, posts its results and exits. It never runs a lobby. |
@@ -41,7 +41,7 @@ means simulated on a player's machine, as every online match is today.
 | Bots in a vs-humans match | At least one human party a side; empty seats filled evenly by bots at one fixed difficulty. Ten humans at once is rare in a closed beta. How long the queue holds out for humans before filling is unset. |
 | Mode choice in a queue | One ticket says 3v3, 5v5 or either, so two modes do not halve a small pool. |
 | Seats in a queued 5v5 | In 5v5 the seat is the position. Party members hold distinct positions; the matchmaker seats strangers by the preferred position the join handshake carries, and teammates trade with the existing mid-match slot swap. |
-| A friend joining a hosted custom match late | The leader's client vouches for them to the server. |
+| A friend joining a hosted custom match late | Nobody vouches for them: a hosted custom match is open to anyone. |
 | Transport to a server | ENet, direct (§3). |
 
 ## 1. What "host" means today
@@ -207,7 +207,7 @@ Each step is playable on its own and the next is built on it.
 4. **Identity.** Steam auth tickets; the server posts career rows.
 5. **The vs-humans queue.** The matchmaker, queue tickets, seating.
 6. **Hosted custom matches.** The lobby's hand-off, the leader role, late
-   joiners. Next, ahead of 4 and 5 (`docs/open-games-plan.md`, step 3).
+   joiners. **Built**, ahead of 4 and 5 (`docs/open-games-plan.md`, §3).
 
 `ARCHITECTURE.md` → Decisions records "Authoritative host, no dedicated server".
 It is rewritten when step 3 lands.
@@ -393,7 +393,10 @@ tick a frame), the replay file (none), and the crash reporter (off on any
 headless run; its guard read a feature tag `--headless` never sets). It draws
 no skater: `SkaterCameraCull.nobody_watching`.
 
-A config that names players is waited on: §10.
+A config that names players is waited on: §10. With `"open": true` anyone else may
+join once the match is on, `"late_joiners": false` has them only watch, `watchers`
+lists the SteamIDs of those who came to, and `team_options` carries what the host
+changed about each side.
 
 Checked 2026-11-22: `run-server-match.sh` launched a 3v3 through `Boot` and it
 exited 0 with its result line; a bad config, a missing file and no config each
@@ -442,6 +445,9 @@ distance skated within 0.1 m. **Not run over Steam**: the invite, the overlay an
 the relay need two accounts.
 
 ## 10. A game on a server, as built
+
+This is a closed match; what an open one does differently is in
+`docs/open-games-plan.md`, §3.
 
 **The server is a door with a list** (`DedicatedServer`, `ServerAttendance`). It
 listens before it loads anything (`--port=`, `MITTS_PORT`, 24600), takes only

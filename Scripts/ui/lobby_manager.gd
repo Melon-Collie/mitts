@@ -962,6 +962,48 @@ func _on_start_pressed() -> void:
 	if _tournament != null and _tournament.is_over():
 		_finish_tournament()
 		return
+	if GameManager.party.trip.stage != PartyTrip.Stage.HOME:
+		return
+	if _goes_to_a_server():
+		if await GameManager.party.go_to_a_server(_server_config()):
+			return
+		# Whoever was here may have gone while it was asked for.
+		if _leaving or not NetworkManager.is_host:
+			return
+	NetworkManager.send_game_start(_match_settings())
+
+
+# A game anyone can see listed. A tournament's is its own people's.
+func _goes_to_a_server() -> bool:
+	return _tournament == null and not NetworkManager.is_offline_mode \
+			and SteamManager.is_lobby_public
+
+
+# This lobby's match, for a server: the same settings, and everyone by SteamID.
+func _server_config() -> MatchConfig:
+	var config := MatchConfig.new()
+	config.take_settings(_match_settings())
+	config.bot_difficulty = _bot_difficulty
+	config.goalie_difficulty = _goalie_difficulty
+	config.open = true
+	config.late_joiners = _drop_in
+	config.team_options = NetworkManager.pending_team_options
+	config.leader = SteamManager.steam_id
+	for key: int in _lobby_slots:
+		var peer_id: int = _lobby_slots[key].peer_id
+		var steam_id: int = SteamManager.steam_id if peer_id == NetworkManager.local_peer_id() \
+				else NetworkManager.get_peer_steam_id(peer_id)
+		if LobbySlotKey.is_spectator(key):
+			config.add_watcher(steam_id)
+		else:
+			config.seat_player(LobbySlotKey.team_id(key), LobbySlotKey.slot(key), steam_id)
+	for key: int in NetworkManager.pending_bot_slots:
+		if NetworkManager.pending_bot_slots[key] and not _lobby_slots.has(key):
+			config.seat_bot(LobbySlotKey.team_id(key), LobbySlotKey.slot(key))
+	return config
+
+
+func _match_settings() -> Dictionary:
 	# _home_color_slot / _away_color_slot already reflect the live vote tally —
 	# every vote and slot change has been folded in by _refresh_board →
 	# _recompute_resolved_colors. Just ship the current values.
@@ -984,7 +1026,7 @@ func _on_start_pressed() -> void:
 		_fill_open_slots_with_bots()
 		_tournament.apply_to_config(config)
 		GameManager.tournament.begin_match()
-	NetworkManager.send_game_start(config)
+	return config
 
 # Back / B / Escape. Offline the lobby is the local player's own, so leaving is
 # instant. Online it disconnects them — and a host takes everyone along to free

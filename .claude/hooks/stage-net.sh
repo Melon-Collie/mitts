@@ -49,6 +49,10 @@
 #                                               player's game asks: the real backend
 #                                               function, a stand-in for Edgegap, the
 #                                               image in Docker (server/README.md)
+#       server-open                             a leader alone at a server's open match,
+#                                               a stranger who joins it from its listing,
+#                                               and the leader going home without him
+#       server-remove                           the same, the leader putting him out
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each
@@ -108,13 +112,23 @@ side() {
 
 # The server scenario's third process, launched as a container launches it.
 SERVER_PID=""
-if [ "$SCENARIO" = "server" ]; then
+SERVER_CONFIG=""
+case "$SCENARIO" in
+  server)
+    SERVER_CONFIG='{"team_size": 3, "num_periods": 1, "period_duration": 15, "ot_enabled": false,
+      "fill_bots": true, "leader": "76561197960265729", "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"},
+      {"team": 0, "slot": 2, "steam_id": "76561197960265730"}]}' ;;
+  server-open | server-remove)
+    rm -f "$OUT/listing"
+    SERVER_CONFIG='{"team_size": 3, "num_periods": 3, "period_duration": 15, "ot_enabled": false,
+      "fill_bots": true, "open": true, "leader": "76561197960265729",
+      "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"}]}' ;;
+esac
+if [ -n "$SERVER_CONFIG" ]; then
   SERVER_DATA="$(mktemp -d)"
   (
     XDG_DATA_HOME="$SERVER_DATA" APPDATA="$SERVER_DATA" MITTS_PORT="$((PORT + 1))" \
-      MITTS_MATCH_CONFIG='{"team_size": 3, "num_periods": 1, "period_duration": 15, "ot_enabled": false,
-        "fill_bots": true, "leader": "76561197960265729", "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"},
-        {"team": 0, "slot": 2, "steam_id": "76561197960265730"}]}' \
+      MITTS_MATCH_CONFIG="$SERVER_CONFIG" \
       "$GODOT" --headless --path "$PROJECT_DIR" --audio-driver Dummy -- --server > "$OUT/server.log" 2>&1
     echo "[server] exit code $?" >> "$OUT/server.log"
     rm -rf "$SERVER_DATA"

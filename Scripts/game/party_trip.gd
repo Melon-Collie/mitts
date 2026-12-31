@@ -4,7 +4,8 @@ extends RefCounted
 # A party's trip to a game on a server and back (docs/dedicated-server-plan.md,
 # §10). Everyone keeps the party's Steam lobby and changes what they are
 # connected to: the leader's machine, then the server, then the leader's again.
-# A player alone makes the same trip with no lobby to come back to.
+# A player alone makes the same trip with no lobby to come back to, and so does
+# somebody who found the game on the Open Games screen (docs/open-games-plan.md).
 
 # FINDING is the leader's alone, still in free play with the others.
 enum Stage { HOME, FINDING, GOING, PLAYING, RETURNING }
@@ -32,13 +33,20 @@ var _give_up_ms: int = 0
 var _move: int = 0
 var _dropping: bool = false
 var _search: MatchServers = null
+# On the way to a game the party is already at, or that is somebody else's: not
+# getting in leaves nobody to go home with.
+var _comes_late: bool = false
+# Anyone may join the game this is at.
+var _is_open: bool = false
 
 
 # `leave_scene` tears the running world down and keeps the session.
 func _init(leave_scene: Callable) -> void:
 	_leave_scene = leave_scene
 	NetworkManager.sent_to_server.connect(_on_sent_to_server)
+	NetworkManager.invited_to_server.connect(_join_at)
 	NetworkManager.called_home.connect(_come_home)
+	NetworkManager.listing_received.connect(_on_listing)
 	NetworkManager.client_connected.connect(_on_connected)
 	NetworkManager.game_started.connect(_on_arrived)
 	NetworkManager.join_in_progress.connect(_on_arrived)
@@ -53,6 +61,16 @@ func is_away() -> bool:
 # At a server, as the one who may end the game for everybody.
 func leads_others() -> bool:
 	return _leads and stage == Stage.PLAYING and _others_here()
+
+
+# At a server, whether the match goes on for the others when the party leaves.
+func is_open_game() -> bool:
+	return _is_open and stage == Stage.PLAYING
+
+
+# At a server, as the one it takes this from.
+func may_remove_players() -> bool:
+	return _leads and stage == Stage.PLAYING
 
 
 # Leader, from free play: finds a server for `config` and takes everyone. False
@@ -95,6 +113,19 @@ func go(host: String, port: int) -> void:
 		if move != _move:
 			return
 	_connect_to(host, port, _FIND_SERVER_S)
+
+
+# From the Open Games screen: to somebody else's game, out of any party.
+func visit(host: String, port: int) -> void:
+	transport.leave()
+	_join_at(host, port)
+
+
+# To a game under way at this address.
+func _join_at(host: String, port: int) -> void:
+	_leads = false
+	_connect_to(host, port, _FIND_SERVER_AGAIN_S)
+	_comes_late = true
 
 
 # Out of the server's game: the leader takes everyone, a member goes alone and
@@ -168,14 +199,16 @@ func _try_again() -> void:
 func _come_home(why: String = "") -> void:
 	if not is_away():
 		return
+	var has_a_party: bool = transport.is_open() and not _comes_late
 	_leave_for(Stage.RETURNING)
 	if not why.is_empty():
 		NetworkManager.pending_error = why
-	if not transport.is_open():
+	if not has_a_party:
 		GameManager.return_to_free_play()
 		return
 	_show(&"PARTY_TRIP_HOME", &"PARTY_TRIP_CONNECTING")
 	if transport.is_leader():
+		transport.unlist()
 		_host_again()
 		return
 	_give_up_ms = Time.get_ticks_msec() + int(_FIND_LEADER_S * 1000.0)
@@ -211,15 +244,27 @@ func _on_arrived(config: Dictionary) -> void:
 	if stage != Stage.GOING and stage != Stage.RETURNING:
 		return
 	stage = Stage.PLAYING if stage == Stage.GOING else Stage.HOME
+	_comes_late = false
 	NetworkManager.pending_game_config = config
 	_load_rink()
 
 
 func _on_refused(why: String) -> void:
-	if stage == Stage.GOING or stage == Stage.PLAYING:
+	if stage == Stage.GOING:
 		_come_home(why)
+	elif stage == Stage.PLAYING:
+		# Put out by the leader, who is still there.
+		NetworkManager.pending_error = why
+		GameManager.return_to_free_play()
 	elif stage == Stage.RETURNING:
 		GameManager.return_to_free_play()
+
+
+func _on_listing(listing: String) -> void:
+	if stage != Stage.PLAYING:
+		return
+	_is_open = true
+	transport.list(listing, "%s:%d" % [_host, _port], _leads)
 
 
 # A leader who will not wait goes back to be there for the others; anyone else
@@ -258,6 +303,8 @@ func _leave_for(next: Stage) -> void:
 	_next_move()
 	_leave_scene.call()
 	_drop_connection()
+	_is_open = false
+	_comes_late = false
 	stage = next
 
 

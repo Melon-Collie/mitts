@@ -1,0 +1,71 @@
+extends GutTest
+
+# Who a dedicated server lets in (DedicatedServer), closed and open.
+
+const LEADER: int = 101
+const WATCHER: int = 102
+const STRANGER: int = 999
+
+var _server: DedicatedServer = null
+
+
+func after_each() -> void:
+	_server.free()
+	NetworkManager.reset()
+
+
+# Never in the tree, so it reads no launch config and listens to nobody.
+func _door(open: bool, stage: DedicatedServer.Stage) -> void:
+	var config: MatchConfig = MatchConfig.from_dict({"team_size": 3, "open": open,
+			"leader": str(LEADER), "watchers": [str(WATCHER)],
+			"seats": [{"team": 0, "slot": 0, "steam_id": str(LEADER)}]})
+	assert_eq(config.problem(), "")
+	_server = DedicatedServer.new()
+	_server.set("_config", config)
+	_server.set("_attendance", ServerAttendance.new(config, 0.0))
+	_server.set("_stage", stage)
+
+
+func _is_let_in(steam_id: int, peer_id: int = 20) -> bool:
+	return (_server.call("_refuse", peer_id, steam_id) as String).is_empty()
+
+
+func test_a_closed_match_is_for_those_it_names() -> void:
+	_door(false, DedicatedServer.Stage.PLAYING)
+	assert_true(_is_let_in(LEADER, 11))
+	assert_true(_is_let_in(WATCHER, 12))
+	assert_false(_is_let_in(STRANGER))
+
+
+func test_an_open_match_takes_anyone_once_it_is_on() -> void:
+	_door(true, DedicatedServer.Stage.PLAYING)
+	assert_true(_is_let_in(STRANGER))
+	assert_false(_is_let_in(0), "but he has to be somebody")
+
+
+func test_an_open_match_starts_with_those_it_names() -> void:
+	_door(true, DedicatedServer.Stage.WAITING)
+	assert_false(_is_let_in(STRANGER))
+	assert_true(_is_let_in(LEADER, 11))
+
+
+func test_nobody_comes_into_one_that_is_closing() -> void:
+	_door(true, DedicatedServer.Stage.CLOSING)
+	assert_false(_is_let_in(STRANGER))
+	assert_false(_is_let_in(LEADER, 11))
+
+
+func test_whoever_was_put_out_stays_out() -> void:
+	_door(true, DedicatedServer.Stage.PLAYING)
+	(_server.get("_removed") as Dictionary)[STRANGER] = true
+	assert_false(_is_let_in(STRANGER))
+
+
+# There is no HUD on a server to do it.
+func test_a_server_counts_the_end_of_game_votes() -> void:
+	_door(false, DedicatedServer.Stage.POSTGAME)
+	_server.call("_count_votes")
+	NetworkManager.rematch_vote_changed.emit(11, RematchVoteRules.Choice.REMATCH)
+	var votes: HudRematchVotes = _server.get("_votes")
+	assert_eq(votes.get("_votes"), {11: RematchVoteRules.Choice.REMATCH} as Dictionary[int, int])
+	assert_true(votes.resolved.is_connected(Callable(_server, "_on_vote_resolved")))

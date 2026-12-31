@@ -129,13 +129,15 @@ func test_a_party_of_six_is_sent_to_a_custom_game() -> void:
 func test_start_hands_over_what_is_picked() -> void:
 	PlayerPrefs.standard_team_size = 3
 	PlayerPrefs.standard_difficulty = BotSkillProfile.Difficulty.NORMAL
+	PlayerPrefs.standard_open = true
 	var popup: StandardGamePopup = _bots_popup_for(1)
 	# The menu would start the match.
 	popup.start_pressed.disconnect(_menu._on_bots_start_pressed)
 	watch_signals(popup)
 	(popup.get("_sizes") as PickStrip).segment(1).pressed.emit()
 	(popup.get("_levels") as PickStrip).segment(2).pressed.emit()
+	(popup.get("_open_switch") as OnOffSwitch).button_pressed = false
 	(popup.get("_start_btn") as Button).pressed.emit()
 	assert_signal_emitted_with_parameters(popup, "start_pressed",
-			[5, BotSkillProfile.Difficulty.HARD])
+			[5, BotSkillProfile.Difficulty.HARD, false])
 	assert_false(popup.visible)

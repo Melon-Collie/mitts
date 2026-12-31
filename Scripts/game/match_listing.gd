@@ -4,6 +4,7 @@ extends RefCounted
 # Host: keeps a match's row on the Open Games screen true while it is played.
 # The lobby writes its own (LobbyManager). A match nobody can see listed (a
 # party's, an offline one) writes to a lobby that is not in the list, or to none.
+# A server has no Steam, so an open match there tells its players (PartyTrip).
 
 var _state: GameStateMachine = null
 var _bot_difficulty: int = 0
@@ -61,7 +62,10 @@ func listing() -> OpenGame:
 
 func _publish() -> void:
 	_queued = false
-	SteamManager.publish_game(listing())
+	if not NetworkManager.is_dedicated_server:
+		SteamManager.publish_game(listing())
+	elif NetworkManager.match_config.open:
+		NetworkManager.send_listing(listing().to_text())
 
 
 func _on_player(_record: PlayerRecord) -> void:

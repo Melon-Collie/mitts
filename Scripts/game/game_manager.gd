@@ -1703,7 +1703,7 @@ func on_host_started() -> void:
 		_spawn_local(1, assignment.team_slot, teams[assignment.team_id])
 	_spawn_bots_from_lobby()
 	if not NetworkManager.is_drill_mode() and not NetworkManager.is_free_play_mode:
-		if not NetworkManager.is_dedicated_server:
+		if not _is_closed_server():
 			_open_drop_ins()
 		_match_listing = MatchListing.new(_state_machine, _registry, bot_diff, spectator_peer_count,
 				func() -> int: return _drop_ins.open_seats() if _drop_ins != null else 0)
@@ -1916,13 +1916,22 @@ func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> bool:
 		"token": token,
 	}
 	_state_machine.reserve_slot(team_id, team_slot)
-	# Nobody else may join a server's match, so there is no one to free it for.
-	if NetworkManager.is_dedicated_server:
-		return true
+	_time_reservation(steam_id, token)
+	return true
+
+
+func _time_reservation(steam_id: int, token: int) -> void:
+	# Nobody else may join, so there is no one to free it for.
+	if _is_closed_server():
+		return
 	# Off while paused: a pause is where a dropped player is waited for.
 	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S, false)
 	timer.timeout.connect(_expire_reservation.bind(steam_id, token))
-	return true
+
+
+# A server whose match is for the players it was started with and nobody else.
+func _is_closed_server() -> bool:
+	return NetworkManager.is_dedicated_server and not NetworkManager.match_config.open
 
 
 # Server: keeps a seat for a player its config names who is not here yet. He
@@ -1932,6 +1941,7 @@ func hold_seat(steam_id: int, team_id: int, team_slot: int) -> void:
 	_reserved_slots[steam_id] = {"team_id": team_id, "team_slot": team_slot,
 			"token": _reservation_token}
 	_state_machine.reserve_slot(team_id, team_slot)
+	_time_reservation(steam_id, _reservation_token)
 
 
 # Reconnect window lapsed — free the held slot for real (the next joiner can
@@ -3443,12 +3453,15 @@ func _start_at_bench(peer_id: int) -> void:
 
 func _open_drop_ins() -> void:
 	var sides: Array[int] = DropInSeats.BOTH_SIDES
+	var is_closed: bool = not NetworkManager.pending_drop_in
 	if tournament.is_active():
 		sides = []
-	elif NetworkManager.is_standard_game:
-		sides = StandardGame.PARTY_SIDES
-	_drop_ins = DropInSeats.new(_state_machine, sides, not NetworkManager.pending_drop_in
-			and not NetworkManager.is_standard_game and not tournament.is_active())
+		is_closed = false
+	elif NetworkManager.match_config != null:
+		is_closed = not NetworkManager.match_config.late_joiners
+		if not NetworkManager.match_config.open:
+			sides = StandardGame.PARTY_SIDES
+	_drop_ins = DropInSeats.new(_state_machine, sides, is_closed)
 	_drop_ins.is_held = func(peer_id: int) -> bool: return _penalties.holds_in_seat(peer_id)
 	_drop_ins.is_ready = NetworkManager.has_loaded_match
 	_drop_ins.remove_bot = NetworkManager.send_bot_left

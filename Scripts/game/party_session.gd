@@ -106,18 +106,58 @@ static func lobby_size(players: int, preferred: int, cup: TournamentState) -> in
 
 
 # From free play straight into a game against bots, with whoever is here: on a
-# server if there is one, and on this machine if not.
-func start_standard(team_size: int, difficulty: int) -> void:
+# server if there is one, and on this machine if not. `to_all`: anyone may join it.
+func start_standard(team_size: int, difficulty: int, to_all: bool = false) -> void:
 	if not NetworkManager.is_free_play_mode or not NetworkManager.is_host \
 			or trip.stage != PartyTrip.Stage.HOME:
 		return
 	var hosted: MatchConfig = _standard_config(team_size, difficulty)
 	_give_seats_to_players(hosted)
-	if MatchServers.can_host(hosted) and await trip.go_to_a_server(hosted):
+	hosted.open = to_all
+	if await go_to_a_server(hosted):
 		return
+	if to_all:
+		await _open_to_everyone()
 	# Someone may have joined, left or taken everyone elsewhere while it asked.
 	if NetworkManager.is_free_play_mode and NetworkManager.is_host and not trip.is_away():
-		_play_standard_here(_standard_config(team_size, difficulty))
+		var config: MatchConfig = _standard_config(team_size, difficulty)
+		config.open = to_all and SteamManager.is_lobby_public
+		_play_standard_here(config)
+
+
+# Leader: everyone to a server playing `config`. False when there is none, with
+# everybody where they were.
+func go_to_a_server(config: MatchConfig) -> bool:
+	return MatchServers.can_host(config) and await trip.go_to_a_server(config)
+
+
+# Leader: puts a player out of the party, or of the match.
+func remove(peer_id: int, why: String) -> void:
+	if trip.is_away():
+		NetworkManager.ask_to_remove(peer_id)
+	else:
+		NetworkManager.kick_peer(peer_id, why)
+
+
+func may_remove() -> bool:
+	return NetworkManager.is_host or trip.may_remove_players()
+
+
+# Leader, in free play: onto the public list, with a lobby made for it if there is
+# none. Without Steam it stays as it was.
+func _open_to_everyone() -> void:
+	if NetworkManager.is_offline_mode:
+		var refused: Array[bool] = [false]
+		var on_refused: Callable = func(_why: String) -> void: refused[0] = true
+		NetworkManager.host_lobby_failed.connect(on_refused, CONNECT_ONE_SHOT)
+		open()
+		while NetworkManager.is_free_play_mode and NetworkManager.is_offline_mode \
+				and not refused[0]:
+			await (Engine.get_main_loop() as SceneTree).process_frame
+		if NetworkManager.host_lobby_failed.is_connected(on_refused):
+			NetworkManager.host_lobby_failed.disconnect(on_refused)
+	if NetworkManager.is_free_play_mode and not NetworkManager.is_offline_mode:
+		SteamManager.set_lobby_visibility(true)
 
 
 func _standard_config(team_size: int, difficulty: int) -> MatchConfig:

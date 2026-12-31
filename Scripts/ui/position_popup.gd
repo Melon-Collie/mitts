@@ -72,7 +72,7 @@ func _seat_at(team_id: int, slot: int) -> LobbySeat:
 		var record: PlayerRecord = GameManager.get_players().get(seat.peer_id) as PlayerRecord
 		seat.kind = LobbySeat.Kind.BOT if record != null and record.is_bot \
 				else LobbySeat.Kind.HUMAN
-		if NetworkManager.is_host and not seat.is_local \
+		if GameManager.party.may_remove() and not seat.is_local \
 				and seat.peer_id in NetworkManager.connected_peer_ids():
 			seat.action = LobbySeat.Action.KICK
 		return seat

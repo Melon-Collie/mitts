@@ -5,6 +5,15 @@ extends RefCounted
 # Steam lobby it never left. The loopback harness swaps in one of its own
 # (PartyTrip.transport).
 
+# A listing and its server's address, waiting for a lobby to be listed under.
+var _unlisted: PackedStringArray = []
+
+
+func _init() -> void:
+	SteamManager.lobby_created.connect(_on_lobby_created)
+	SteamManager.lobby_create_failed.connect(_forget_listing.unbind(1))
+	NetworkManager.session_reset.connect(_forget_listing)
+
 
 # Whether there is a party to go back to; a player alone has no lobby.
 func is_open() -> bool:
@@ -24,6 +33,48 @@ func host() -> MultiplayerPeer:
 func join() -> MultiplayerPeer:
 	var leader: int = SteamManager.lobby_owner()
 	return NetworkManager.steam_client_peer(leader) if leader != 0 else null
+
+
+func leave() -> void:
+	SteamManager.leave_lobby()
+
+
+# Puts the game being played at `server` on the Open Games screen. Every player
+# there is told what to list, and only the lobby's owner can. A leader who came
+# alone has no lobby, so one is made.
+func list(listing: String, server: String, leads: bool) -> void:
+	if not is_open():
+		if leads:
+			var is_asked_for: bool = not _unlisted.is_empty()
+			_unlisted = [listing, server]
+			if not is_asked_for:
+				SteamManager.create_lobby(GameRules.MAX_CONNECTIONS, false)
+		return
+	var game: OpenGame = OpenGame.from_text(listing)
+	if game == null or not is_leader():
+		return
+	set_away(true)
+	SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_SERVER, server)
+	SteamManager.publish_game(game)
+	if not SteamManager.is_lobby_public:
+		SteamManager.set_lobby_visibility(true)
+
+
+func unlist() -> void:
+	SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_SERVER, "")
+	SteamManager.set_lobby_visibility(false)
+
+
+func _forget_listing() -> void:
+	_unlisted.clear()
+
+
+func _on_lobby_created(_lobby_id: int) -> void:
+	if _unlisted.is_empty():
+		return
+	var waiting: PackedStringArray = _unlisted.duplicate()
+	_unlisted.clear()
+	list(waiting[0], waiting[1], true)
 
 
 # Tells anyone who tries to join from outside that nobody is hosting.

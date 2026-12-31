@@ -31,6 +31,8 @@ const LOBBY_KEY_LOCATION: String = "location"
 const _MAX_LISTED: int = 100
 # Set while a party is at a game on a server, with nobody hosting its lobby.
 const LOBBY_KEY_AWAY: String = "away"
+# "host:port" of the server that game is on, while anyone may join it there.
+const LOBBY_KEY_SERVER: String = "server"
 
 # ── Availability ────────────────────────────────────────────────────────────
 var is_available: bool = false   # true iff Steam initialised successfully
@@ -278,6 +280,12 @@ func is_party_away(lobby_id: int) -> bool:
 	return is_available and not Steam.getLobbyData(lobby_id, LOBBY_KEY_AWAY).is_empty()
 
 
+# Where the party's game can be joined, or "".
+func party_server(lobby_id: int) -> String:
+	return OpenGame.server_address(Steam.getLobbyData(lobby_id, LOBBY_KEY_SERVER)) \
+			if is_available else ""
+
+
 func _on_lobby_created(connect_result: int, lobby_id: int) -> void:
 	if _pending_op != 1:
 		return
@@ -354,6 +362,10 @@ func _on_lobby_match_list(lobbies: Array) -> void:
 		if game == null:
 			continue
 		game.lobby_id = id
+		game.server = party_server(id)
+		# On its way to a server, with nobody to connect to yet.
+		if is_party_away(id) and game.server.is_empty():
+			continue
 		game.name = OpenGame.clean_name(Steam.getLobbyData(id, "name"))
 		game.ping_ms = _ping_to(Steam.getLobbyData(id, LOBBY_KEY_LOCATION))
 		games.append(game)

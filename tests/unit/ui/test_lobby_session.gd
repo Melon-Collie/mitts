@@ -115,3 +115,34 @@ func test_the_open_games_row_counts_a_bots_seat_as_open() -> void:
 	assert_eq([game.humans, game.open_seats, game.watch_seats], [1, 5, GameRules.MAX_SPECTATORS])
 	assert_eq(game.stage, OpenGame.Stage.LOBBY)
 	assert_not_null(OpenGame.from_text(game.to_text()), "a reader accepts it")
+
+
+# What a public game is started from on a server: everyone by SteamID.
+func test_a_servers_match_is_the_lobbys() -> void:
+	var was: int = SteamManager.steam_id
+	SteamManager.steam_id = 76561198012345679
+	NetworkManager._peer_steam_ids[77] = 76561198012345680
+	_lobby._assign_slot(77, GameRules.SPECTATOR_TEAM_ID, 0, "Watcher", true, 7)
+	var slot: int = _open_slot(1)
+	_roster(1).seat_acted.emit(slot)
+	_lobby.set("_drop_in", false)
+	var sent: MatchConfig = _lobby.call("_server_config")
+	SteamManager.steam_id = was
+	var config: MatchConfig = MatchConfig.from_json(JSON.stringify(sent.to_dict()))
+	assert_eq(config.problem(), "")
+	assert_true(config.open)
+	assert_false(config.late_joiners)
+	assert_eq(config.leader, 76561198012345679)
+	assert_eq(config.watchers, [76561198012345680] as Array[int])
+	assert_eq(config.human_seats().size(), 1)
+	assert_eq(Vector2i(config.human_seats()[0].team_id, config.human_seats()[0].team_slot),
+			_my_seat())
+	assert_eq(config.bot_seats().size(), 1, "an empty seat stays empty")
+	assert_eq(config.bot_seats()[0].slot_key(), LobbySlotKey.encode(1, slot))
+	assert_eq(config.to_game_start(), _with_id(_lobby.call("_match_settings"), config.game_id))
+
+
+# Each start mints its own.
+func _with_id(settings: Dictionary, game_id: String) -> Dictionary:
+	settings["game_id"] = game_id
+	return settings

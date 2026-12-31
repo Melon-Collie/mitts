@@ -379,6 +379,7 @@ CONFIRM_REMATCH_NOTE,This game ends here and the score goes back to 0.,El partid
 CONFIRM_RETURN_LOBBY,Return to the lobby?,¿Volver a la sala?
 CONFIRM_RETURN_FREE_PLAY,Return to free play?,¿Volver al juego libre?
 CONFIRM_ENDS_FOR_ALL,This ends the match for everyone.,Esto termina el partido para todos.
+CONFIRM_PARTY_LEAVES,Your party leaves with you. Anyone else plays on.,Tu grupo se va contigo. Los demás siguen jugando.
 CONFIRM_LEAVE_MATCH,Leave Match,Salir del partido
 PAUSE_KICK_CONFIRM,Remove %s from the game?,¿Quitar a %s del partido?
 DISPLAY_REVERT_ASK,Keep these display settings?,¿Mantener esta configuración de pantalla?
@@ -1381,6 +1382,8 @@ PLAY_BOTS,Play Bots,Contra bots
 PLAY_BOTS_NOTE,"You, your party and bots, straight to the ice","Tú, tu grupo y bots, directos al hielo"
 PLAY_BOTS_LEVEL,Difficulty,Nivel
 PLAY_BOTS_LEVEL_NOTE,How well every bot and both goalies play.,Lo bien que juegan todos los bots y los dos porteros.
+PLAY_BOTS_OPEN,Let others join,Abierto a otros
+PLAY_BOTS_OPEN_NOTE,Anyone can find the game in Open Games and take a bot's place on either side.,Cualquiera puede encontrar el partido en Partidas abiertas y ocupar el lugar de un bot en cualquiera de los dos equipos.
 PLAY_BOTS_START,Drop the puck,A jugar
 PLAY_BOTS_RULES,"NHL rules, three periods. Your party plays on one side.","Reglas NHL, tres períodos. Tu grupo juega en el mismo equipo."
 PLAY_BOTS_TOO_MANY,Too many of you for one side. Play a custom game.,Sois demasiados para un equipo. Jugad un partido a medida.

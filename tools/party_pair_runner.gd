@@ -356,8 +356,8 @@ func _in_scene(path: String) -> bool:
 	return scene != null and scene.scene_file_path == path
 
 
-func _until(what: String, condition: Callable) -> bool:
-	var deadline_ms: int = Time.get_ticks_msec() + int(_TIMEOUT_S * 1000.0)
+func _until(what: String, condition: Callable, within_s: float = _TIMEOUT_S) -> bool:
+	var deadline_ms: int = Time.get_ticks_msec() + int(within_s * 1000.0)
 	while not condition.call():
 		await get_tree().process_frame
 		if Time.get_ticks_msec() > deadline_ms:

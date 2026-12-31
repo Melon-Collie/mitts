@@ -148,3 +148,50 @@ func test_a_leader_who_is_not_playing_is_a_problem() -> void:
 	var config: MatchConfig = MatchConfig.from_dict({"leader": "7", "seats": [
 			{"team": 0, "slot": 0, "steam_id": "8"}]})
 	assert_string_contains(config.problem(), "leader")
+
+
+func test_an_open_match_survives_the_wire() -> void:
+	var sent := MatchConfig.new()
+	sent.open = true
+	sent.late_joiners = false
+	sent.leader = 76561198012345679
+	sent.add_watcher(76561198012345679)
+	sent.seat_player(0, 1, 76561198012345680)
+	sent.seat_bot(1, 2)
+	sent.team_options = [TeamOptions.of_club(3), TeamOptions.of_club(5)]
+	var got: MatchConfig = MatchConfig.from_json(JSON.stringify(sent.to_dict()))
+	assert_eq(got.problem(), "")
+	assert_true(got.open)
+	assert_false(got.late_joiners)
+	assert_eq(got.watchers, [76561198012345679] as Array[int])
+	assert_eq(got.human_seats().size(), 1)
+	assert_eq(got.bot_seats().size(), 1)
+	assert_eq(got.team_options.size(), 2)
+	assert_eq(got.team_options[1].to_dict(), sent.team_options[1].to_dict())
+
+
+func test_a_match_is_closed_unless_it_says_so() -> void:
+	assert_false(MatchConfig.from_dict({}).open)
+
+
+func test_nobody_both_plays_and_watches() -> void:
+	var c: MatchConfig = MatchConfig.from_dict({"watchers": ["76561198012345679"],
+			"seats": [{"team": 0, "slot": 0, "steam_id": "76561198012345679"}]})
+	assert_ne(c.problem(), "")
+
+
+func test_a_watcher_without_a_steam_id_keeps_the_match_off_a_server() -> void:
+	var c := MatchConfig.new()
+	c.add_watcher(0)
+	assert_ne(c.problem(), "")
+
+
+func test_the_settings_of_a_match_start_come_back_the_same() -> void:
+	var from := MatchConfig.new()
+	from.num_periods = 2
+	from.team_size = 5
+	from.fighting = not from.fighting
+	from.game_id = "a game"
+	var c := MatchConfig.new()
+	c.take_settings(from.to_game_start())
+	assert_eq(c.to_game_start(), from.to_game_start())

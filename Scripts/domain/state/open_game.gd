@@ -14,6 +14,9 @@ const _MAX_PERIODS: int = 9
 const _MAX_PERIOD_S: float = 3600.0
 # Past any score or overtime a match reaches.
 const _MAX_COUNT: int = 999
+# Every server is Edgegap's and is under this name. Without the check a listing
+# could send whoever joins it to any machine its writer likes.
+const _SERVER_ADDRESS: String = "^[a-z0-9.-]+\\.edgegap\\.net:[0-9]{1,5}\\z"
 
 var team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var rule_set: int = GameRules.DEFAULT_RULE_SET
@@ -34,6 +37,8 @@ var watch_seats: int = 0
 var lobby_id: int = 0
 var name: String = ""
 var ping_ms: int = UNKNOWN_PING
+# "host:port" of the server it is played on, or "" for its host's own machine.
+var server: String = ""
 
 
 func seats() -> int:
@@ -88,6 +93,11 @@ static func from_text(text: String) -> OpenGame:
 		if read < 0.0:
 			return null
 	return game
+
+
+# `raw` if it is the address of one of our servers, else "".
+static func server_address(raw: String) -> String:
+	return raw if RegEx.create_from_string(_SERVER_ADDRESS).search(raw) != null else ""
 
 
 # A name to set on one line, whatever its host called it.

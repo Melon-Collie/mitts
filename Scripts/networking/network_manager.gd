@@ -58,8 +58,12 @@ signal disconnected_from_server
 signal join_rejected(reason: String)
 signal peer_joined(peer_id: int)
 signal sent_to_server(host: String, port: int)   # client: the party is off to a server
+# Client: the party behind the invite is at a server that takes anyone.
+signal invited_to_server(host: String, port: int)
 signal party_home_requested(peer_id: int)        # server: a player asks to end it for all
 signal sent_party_home                           # server: everyone has been told
+signal removal_requested(by_peer_id: int, peer_id: int)  # server: to put a player out
+signal listing_received(listing: String)         # at a server: its row on Open Games
 signal called_home                               # client: the server is done with us
 signal peer_disconnected(peer_id: int)
 signal world_state_received(data: PackedByteArray)
@@ -815,7 +819,11 @@ func _on_steam_lobby_joined(lobby_id: int, owner_steam_id: int) -> void:
 	if SteamManager.lobby_join_failed.is_connected(_on_steam_lobby_join_failed):
 		SteamManager.lobby_join_failed.disconnect(_on_steam_lobby_join_failed)
 	if SteamManager.is_party_away(lobby_id):
-		client_lobby_failed.emit(tr(&"PARTY_AWAY"))
+		var server: String = SteamManager.party_server(lobby_id)
+		if server.is_empty():
+			client_lobby_failed.emit(tr(&"PARTY_AWAY"))
+		else:
+			invited_to_server.emit(server.get_slice(":", 0), server.get_slice(":", 1).to_int())
 		return
 	var peer := SteamMultiplayerPeer.new()
 	var error := peer.create_client(owner_steam_id, 0)
@@ -3957,11 +3965,44 @@ func request_party_home() -> void:
 
 
 func send_party_home() -> void:
-	for peer_id: int in connected_peer_ids():
-		go_home.rpc_id(peer_id)
+	var everyone: Array[int] = []
+	everyone.assign(connected_peer_ids())
+	send_home(everyone)
 	sent_party_home.emit()
+
+
+func send_home(peer_ids: Array[int]) -> void:
+	for peer_id: int in peer_ids:
+		go_home.rpc_id(peer_id)
 
 
 @rpc("authority", "reliable")
 func go_home() -> void:
 	called_home.emit()
+
+
+# Client of a server: puts a player out, if the server's config says this player
+# may.
+func ask_to_remove(peer_id: int) -> void:
+	request_removal.rpc_id(1, peer_id)
+
+
+@rpc("any_peer", "reliable")
+func request_removal(peer_id: int) -> void:
+	if not is_host:
+		return
+	var by_peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(by_peer_id) and peer_id in connected_peer_ids():
+		removal_requested.emit(by_peer_id, peer_id)
+
+
+# Server: the match as the Open Games screen is to show it, for whichever player
+# owns the Steam lobby it is listed under.
+func send_listing(listing: String) -> void:
+	for peer_id: int in connected_peer_ids():
+		take_listing.rpc_id(peer_id, listing)
+
+
+@rpc("authority", "reliable")
+func take_listing(listing: String) -> void:
+	listing_received.emit(listing)

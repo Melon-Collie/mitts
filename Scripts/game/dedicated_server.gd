@@ -8,9 +8,10 @@ extends Node
 #   godot --headless -- --server --match-config=<file.json> [--port=<n>]
 #   MITTS_MATCH_CONFIG='<json>' MITTS_PORT=<n> godot --headless -- --server
 #
-# A config that names players is waited on: the server listens, takes nobody
-# else, starts once they are there and quits once they have gone. One of nothing
-# but bots starts at once, listens to nobody and quits after GAME_OVER.
+# A config that names players is waited on: the server listens, starts once they
+# are there and quits once everyone has gone. It takes nobody else unless the
+# config is open, and then only once the match is on. A config of nothing but bots
+# starts at once, listens to nobody and quits after GAME_OVER.
 
 const LAUNCH_ARG: String = "--server"
 const CONFIG_ARG: String = "--match-config="
@@ -62,6 +63,8 @@ var _empty_since_s: float = -1.0
 var _games_played: int = 0
 # Counted by the HUD on a player's machine, which a server has none of.
 var _votes: HudRematchVotes = HudRematchVotes.new()
+# SteamIDs the leader has put out.
+var _removed: Dictionary[int, bool] = {}
 
 
 static func launch_requested() -> bool:
@@ -97,6 +100,7 @@ static func where_it_runs() -> String:
 static func set_up(config: MatchConfig) -> void:
 	NetworkManager.start_server()
 	NetworkManager.match_config = config
+	NetworkManager.pending_team_options = config.team_options
 	for seat: MatchConfig.Seat in config.bot_seats():
 		NetworkManager.send_bot_slot(seat.slot_key(), true)
 	# About a tick a frame. Slower, and the ticks a frame owes run back to back
@@ -123,10 +127,11 @@ func _ready() -> void:
 	print("[server] %s: %dv%d, %d bots, %d seats for players" % [
 			_config.game_id, _config.team_size, _config.team_size,
 			_config.bot_seats().size(), _config.human_seats().size()])
-	_attendance = ServerAttendance.new(_config.human_seats(), _now_s())
+	_attendance = ServerAttendance.new(_config, _now_s())
 	NetworkManager.host_ready.connect(_on_match_up, CONNECT_ONE_SHOT)
 	NetworkManager.peer_disconnected.connect(_on_peer_left)
 	NetworkManager.party_home_requested.connect(_on_party_home_requested)
+	NetworkManager.removal_requested.connect(_on_removal_requested)
 	NetworkManager.sent_party_home.connect(_enter.bind(Stage.CLOSING))
 	GameManager.game_over.connect(_on_game_over)
 	GameManager.game_reset.connect(_on_rematch)
@@ -184,13 +189,20 @@ func _listen() -> bool:
 
 # NetworkManager.join_gate, before the joiner is announced to anyone.
 func _refuse(peer_id: int, steam_id: int) -> String:
-	if _attendance.seat_of(steam_id) == null:
-		return "This game is for other players."
+	if _removed.has(steam_id):
+		return "You were removed from this game."
+	if not _attendance.is_named(steam_id):
+		if not _config.open or steam_id == 0:
+			return "This game is for other players."
+		if not _stage in [Stage.PLAYING, Stage.POSTGAME, Stage.CLOSING]:
+			return "This game is still starting."
 	if _stage == Stage.CLOSING:
 		return "This game is over."
 	var replaced: int = _attendance.arrive(steam_id, peer_id, _now_s())
-	print("[server] a player is here, %d of %d" % [
-			_attendance.present().size(), _config.human_seats().size()])
+	print("[server] a player is here, %d of the %d it was started for and %d more" % [
+			_attendance.named_peers().size(),
+			_config.human_seats().size() + _config.watchers.size(),
+			_attendance.guest_peers().size()])
 	if replaced != 0:
 		NetworkManager.drop_replaced_peer(replaced)
 	return ""
@@ -202,7 +214,9 @@ func _start() -> void:
 	for steam_id: int in _attendance.present():
 		var seat: MatchConfig.Seat = _attendance.seat_of(steam_id)
 		var peer_id: int = _attendance.present()[steam_id]
-		slots[peer_id] = PartySession.slot_row(peer_id, seat.team_id, seat.team_slot)
+		slots[peer_id] = PartySession.slot_row(peer_id, GameRules.SPECTATOR_TEAM_ID, 0) \
+				if seat == null \
+				else PartySession.slot_row(peer_id, seat.team_id, seat.team_slot)
 	NetworkManager.pending_lobby_slots = slots
 	start_match(_config)
 
@@ -217,12 +231,19 @@ func _on_match_up() -> void:
 		if not (GameManager.get_players()[peer_id] as PlayerRecord).is_bot and not peer_id in here:
 			GameManager.on_player_disconnected(peer_id)
 	_hold_open_seats()
-	for peer_id: int in _attendance.present().values():
-		if not GameManager.get_players().has(peer_id):
-			GameManager.on_player_connected(peer_id)
+	for steam_id: int in _attendance.present():
+		var peer_id: int = _attendance.present()[steam_id]
+		if GameManager.get_players().has(peer_id) or GameManager.is_spectator_peer(peer_id):
+			continue
+		if _attendance.seat_of(steam_id) == null:
+			# He came to watch, after the match had been dealt out.
+			NetworkManager.pending_lobby_slots[peer_id] = \
+					PartySession.slot_row(peer_id, GameRules.SPECTATOR_TEAM_ID, 0)
+		GameManager.on_player_connected(peer_id)
 
 
-# A seat nobody is skating in stays its player's all match.
+# For the players named here who are not in their seats: all match, or in an open
+# one for as long as a dropped player's is.
 func _hold_open_seats() -> void:
 	for seat: MatchConfig.Seat in _config.human_seats():
 		if not GameManager.get_players().has(_attendance.present().get(seat.steam_id, 0)):
@@ -233,9 +254,25 @@ func _on_peer_left(peer_id: int) -> void:
 	_attendance.leave(peer_id, _now_s())
 
 
+# Anyone who joined an open match on his own plays on.
 func _on_party_home_requested(peer_id: int) -> void:
-	if _config.leader != 0 and NetworkManager.get_peer_steam_id(peer_id) == _config.leader:
+	if not _is_leader(peer_id):
+		return
+	if _attendance.guest_peers().is_empty():
 		NetworkManager.send_party_home()
+	else:
+		NetworkManager.send_home(_attendance.named_peers())
+
+
+func _on_removal_requested(by_peer_id: int, peer_id: int) -> void:
+	if not _is_leader(by_peer_id) or by_peer_id == peer_id:
+		return
+	_removed[NetworkManager.get_peer_steam_id(peer_id)] = true
+	NetworkManager.kick_peer(peer_id, "You were removed from this game.")
+
+
+func _is_leader(peer_id: int) -> bool:
+	return _config.leader != 0 and NetworkManager.get_peer_steam_id(peer_id) == _config.leader
 
 
 func _on_game_over() -> void:
@@ -265,7 +302,9 @@ func _on_rematch() -> void:
 	if _stage == Stage.CLOSING:
 		return
 	_enter(Stage.PLAYING)
-	_hold_open_seats()
+	# In an open match somebody else has them by now.
+	if not _config.open:
+		_hold_open_seats()
 
 
 # Seconds since the last player left; 0 with one on, or for a match of bots.

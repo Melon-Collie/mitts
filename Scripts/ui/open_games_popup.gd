@@ -3,8 +3,7 @@ extends MenuModal
 
 # The public games anyone can join, over the Play popup. Pressing one joins it.
 
-# Emitted with the Steam lobby id of the game the player chose to join.
-signal join_pressed(lobby_id: int)
+signal join_pressed(game: OpenGame)
 
 const _WIDTH: float = 1400.0
 const _LIST_HEIGHT: float = 602.0
@@ -77,5 +76,5 @@ func _on_lobby_list(games: Array[OpenGame], other_versions: int) -> void:
 		var plate := OpenGamePlate.new(game)
 		plate.pressed.connect(func() -> void:
 			close()
-			join_pressed.emit(game.lobby_id))
+			join_pressed.emit(game))
 		_list_box.add_plate(plate)
