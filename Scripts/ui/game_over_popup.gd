@@ -413,7 +413,7 @@ func _refresh_actions() -> void:
 	# A standard game's way on is the party's free play, so alone there is only the
 	# button that goes there.
 	_lobby_btn.visible = not _is_spectator and not (NetworkManager.is_standard_game
-			and NetworkManager.connected_peer_ids().is_empty())
+			and GameManager.party.other_players() == 0)
 	_vote_label.visible = not _is_spectator
 	if _rematch_btn.visible:
 		_set_primary(_rematch_btn)

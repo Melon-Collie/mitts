@@ -139,6 +139,10 @@ func _find_and_play(path: String, is_removed: bool) -> void:
 					and GameManager.get("_state_machine").current_phase == GamePhase.Phase.GAME_OVER,
 			_GAME_S):
 		_say_seats("over")
+		await _say_end_screen()
+		NetworkManager.send_rematch_vote(RematchVoteRules.Choice.REMATCH)
+		if await _until("the rematch", func() -> bool: return _in_match()):
+			_say_seats("again")
 	GameManager.leave_for_free_play()
 	if await _until("free play", func() -> bool: return _on_ice()):
 		_say_seats("home")

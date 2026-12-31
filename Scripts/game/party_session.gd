@@ -45,6 +45,11 @@ func has_others() -> bool:
 	return is_open() and not NetworkManager.connected_peer_ids().is_empty()
 
 
+# How many other people are in this session. A server is a peer and not a person.
+func other_players() -> int:
+	return maxi(NetworkManager.connected_peer_ids().size() - (1 if trip.is_away() else 0), 0)
+
+
 # In a lobby or a match too: whether this machine hosts anyone else, who then
 # goes where it goes. The leader of a party at a server still does.
 func leads_others() -> bool:

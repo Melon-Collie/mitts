@@ -77,6 +77,7 @@ func _at_the_server(leads: bool) -> void:
 					and GameManager.get("_state_machine").current_phase == GamePhase.Phase.GAME_OVER):
 		return
 	_say_seats("over")
+	await _say_end_screen()
 	NetworkManager.send_rematch_vote(RematchVoteRules.Choice.REMATCH)
 	if not await _until("the rematch", func() -> bool: return _in_match()):
 		return
@@ -117,6 +118,17 @@ func _skate_when_free(game: String) -> void:
 
 func _trip_moving() -> bool:
 	return GameManager.party.trip.stage != PartyTrip.Stage.PLAYING
+
+
+# The vote as this player's screen has it.
+func _say_end_screen() -> void:
+	var popup: GameOverPopup = get_tree().root.find_children("*", "GameOverPopup", true, false)[0]
+	if not await _until("the end screen", func() -> bool: return popup.visible):
+		return
+	print(_LOG % ("%s end screen: '%s', rematch=%s, back=%s" % [_role,
+			(popup.get("_vote_label") as Label).text,
+			(popup.get("_rematch_btn") as Button).visible,
+			(popup.get("_lobby_btn") as Button).visible]))
 
 
 # Everyone who is no bot, by name, and where the trip is.
