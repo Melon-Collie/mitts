@@ -26,8 +26,7 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 3. **Public games on servers.** Built, below.
 4. **Joining as a party.** Built, below.
 5. **Quick Play.** Built, below.
-6. **Taking a bot's seat** in Change Position. It offers only empty seats, and a game full
-   of bots has none.
+6. **Taking a bot's seat** in Change Position. Built, below.
 7. **Where a custom game is played**, and open or closed, as two settings.
 8. **Seasons and tournaments on a server**, which knows nothing about either yet.
 
@@ -180,3 +179,19 @@ picked game is lost on the way there, the party is back in free play and has to 
 `stage-net.sh server-open` plays a game past its creator's leaving and into the next one,
 and `server-visit` seats a party of two. **Not run over Steam**: the search itself, which
 needs the real list.
+
+## 6. Taking a bot's seat, as built
+
+Change Position offers a bot's seat on either side next to the empty ones. An empty one
+is taken at once, a bot's at the next whistle, with the joiners' (`DropInSeats.ask_for`):
+the bot goes, the player moves, and a bot fills the seat he left unless a joiner is there
+to have it. Picking it again before the whistle takes it back. The screen stays open and
+says whose place is coming.
+
+- Whoever asks first gets it, and the other stays where he is.
+- He waits while the bot is in the penalty box, or while he is in it himself.
+- Somebody watching who picks a bot's seat gets that one, not the one he would be given.
+- A tournament or a season allows the club's own side only.
+
+It is every match's, not only an open one's. `stage-net.sh drop-in` moves a host and a
+client.

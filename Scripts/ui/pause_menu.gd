@@ -199,8 +199,10 @@ func _on_spectate_pressed() -> void:
 
 
 func _on_seat_picked(team_id: int, slot: int) -> void:
+	var is_empty: bool = not _position_popup.is_bots(team_id, slot)
 	NetworkManager.send_request_slot_swap(team_id, slot)
-	close()
+	if is_empty:
+		close()
 
 
 func _on_kick_requested(peer_id: int, player_name: String) -> void:

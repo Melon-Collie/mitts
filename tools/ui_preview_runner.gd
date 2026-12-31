@@ -121,6 +121,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
 	{"name": "pause_menu_position", "stage": _STAGE_MATCH, "open": "_open_pause_position"},
+	{"name": "pause_menu_position_asked", "stage": _STAGE_MATCH, "open": "_open_pause_position_asked"},
 	{"name": "pause_menu_leave", "stage": _STAGE_MATCH, "open": "_open_pause_leave"},
 	{"name": "pause_menu_rematch", "stage": _STAGE_MATCH, "open": "_open_pause_rematch"},
 	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
@@ -666,6 +667,14 @@ func _open_paused_menu() -> void:
 # Changing position, the match running.
 func _open_pause_position() -> void:
 	_open_pause_popup(false, "_position_popup")
+
+
+# A bot's seat picked, and his until the next whistle.
+func _open_pause_position_asked() -> void:
+	_open_pause_position()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get("_position_popup") as PositionPopup).call("_on_seat_pressed", 1, 1)
 
 
 func _open_pause_leave() -> void:

@@ -172,6 +172,7 @@ lighting, slide and footer; `SideMenu` (free play), `PauseMenu` (a match) and
 The pause menu's top is the `PauseScoreCard`, whose status line says whether the game
 has stopped, since opening the menu stops nothing. Its Change Position
 (`PositionPopup`) draws the lobby's own `LobbyRosterColumn`s from the match's roster,
+stays open on a bot's seat until the whistle that hands it over,
 and `LeavePopup` holds the ways out.
 
 **Tutorials and drills share their screen.** `PracticeCard` (top right, on layer 10 so

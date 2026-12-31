@@ -2,14 +2,18 @@ class_name PositionPopup
 extends MenuModal
 
 # Moving to another seat mid-match: both teams' rosters as the lobby shows them,
-# an open seat taken by pressing it. The host can remove a player here too.
+# an open seat taken by pressing it and a bot's at the next whistle. The host can
+# remove a player here too.
 
 signal seat_picked(team_id: int, slot: int)
 signal kick_requested(peer_id: int, player_name: String)
 
 const _GAP_PX: int = 24
+const _NO_SEAT := Vector2i(-1, -1)
 
 var _rosters: Array[LobbyRosterColumn] = []
+# The bot's seat asked for, as (team_id, slot).
+var _asked: Vector2i = _NO_SEAT
 
 
 func _init() -> void:
@@ -34,7 +38,14 @@ func open(background: Control) -> void:
 	_show_over(background, first if first != null else _rosters[1].open_seat())
 
 
+# A bot has the seat he picked until the next whistle.
+func is_waiting() -> bool:
+	return _asked != _NO_SEAT
+
+
 func refresh() -> void:
+	if is_waiting() and _seat_at(_asked.x, _asked.y).kind != LobbySeat.Kind.BOT:
+		_asked = _NO_SEAT
 	var size: int = GameManager.get_team_size()
 	var any_open: bool = false
 	for team_id: int in 2:
@@ -53,7 +64,13 @@ func refresh() -> void:
 func _note_text(any_open: bool) -> String:
 	if GameManager.is_match_paused():
 		return tr(&"POSITION_PAUSED")
-	return "" if any_open else tr(&"POSITION_FULL")
+	if is_waiting():
+		return tr(&"POSITION_WAITING") % _seat_at(_asked.x, _asked.y).player_name
+	return tr(&"POSITION_NOTE") if any_open else tr(&"POSITION_FULL")
+
+
+func is_bots(team_id: int, slot: int) -> bool:
+	return _seat_at(team_id, slot).kind == LobbySeat.Kind.BOT
 
 
 func _seat_at(team_id: int, slot: int) -> LobbySeat:
@@ -75,14 +92,19 @@ func _seat_at(team_id: int, slot: int) -> LobbySeat:
 		if GameManager.party.may_remove() and not seat.is_local \
 				and seat.peer_id in NetworkManager.connected_peer_ids():
 			seat.action = LobbySeat.Action.KICK
-		return seat
-	seat.can_take = not GameManager.is_match_paused() and GameManager.tournament.may_seat(team_id)
+	seat.can_take = seat.kind != LobbySeat.Kind.HUMAN and not GameManager.is_match_paused() \
+			and GameManager.tournament.may_seat(team_id)
 	return seat
 
 
 func _on_seat_pressed(slot: int, team_id: int) -> void:
-	if _seat_at(team_id, slot).can_take:
-		seat_picked.emit(team_id, slot)
+	var seat: LobbySeat = _seat_at(team_id, slot)
+	if not seat.can_take:
+		return
+	var picked := Vector2i(team_id, slot)
+	_asked = picked if seat.kind == LobbySeat.Kind.BOT and _asked != picked else _NO_SEAT
+	seat_picked.emit(team_id, slot)
+	refresh()
 
 
 func _on_seat_acted(slot: int, team_id: int) -> void:

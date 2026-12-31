@@ -45,6 +45,9 @@ func _drop_ins(sides: Array[int], is_closed: bool = false) -> DropInSeats:
 	made.seat_player = func(peer_id: int, team_id: int, slot: int) -> void:
 		_log.append("in %d at %d/%d" % [peer_id, team_id, slot])
 		_state.register_remote_assigned_player(peer_id, slot, team_id)
+	made.move_player = func(peer_id: int, team_id: int, slot: int) -> void:
+		_log.append("%d to %d/%d" % [peer_id, team_id, slot])
+		_state.try_swap_slot(peer_id, team_id, slot)
 	made.seat_bot = func(team_id: int, slot: int) -> void:
 		_log.append("bot at %d/%d" % [team_id, slot])
 		_state.register_remote_assigned_player(_bot(9), slot, team_id)
@@ -226,3 +229,73 @@ func test_the_seats_on_offer_by_side() -> void:
 		_seats.join_watching(300 + peer_id, 0)
 	assert_eq([_seats.open_seats_on(0), _seats.open_seats_on(1)], [1, 1],
 			"one is left, wherever the others go")
+
+
+func test_a_player_moves_to_the_bots_seat_he_picked() -> void:
+	_loading = [HOST]  # nothing says a host has loaded, and he is playing
+	assert_true(_seats.ask_for(HOST, Vector2i(1, 1)))
+	assert_eq(_log, [] as Array[String], "not before the whistle")
+	_seats.hand_over()
+	assert_eq(_log, ["out 3", "1 to 1/1", "bot at 0/0"] as Array[String])
+	_seats.hand_over()
+	assert_eq(_log.size(), 3, "once")
+
+
+func test_picking_it_again_takes_it_back() -> void:
+	_seats.ask_for(HOST, Vector2i(1, 1))
+	_seats.ask_for(HOST, Vector2i(1, 1))
+	_seats.hand_over()
+	assert_eq(_log, [] as Array[String])
+
+
+func test_an_empty_seat_is_not_asked_for() -> void:
+	_state.on_player_disconnected(_bot(3))
+	assert_false(_seats.ask_for(HOST, Vector2i(1, 1)))
+
+
+func test_he_waits_for_a_bot_in_the_box_and_out_of_it_himself() -> void:
+	for held: int in [_bot(3), HOST]:
+		_held = [held]
+		_seats.ask_for(HOST, Vector2i(1, 1))
+		_seats.hand_over()
+		assert_eq(_log, [] as Array[String])
+		_seats.ask_for(HOST, Vector2i(1, 1))
+	_seats.ask_for(HOST, Vector2i(1, 1))
+	_held.clear()
+	_seats.hand_over()
+	assert_eq(_log.size(), 3)
+
+
+func test_two_who_want_one_seat() -> void:
+	_state.register_remote_assigned_player(SECOND, 1, 0)
+	_state.on_player_disconnected(_bot(0))
+	_seats.ask_for(HOST, Vector2i(1, 1))
+	_seats.ask_for(SECOND, Vector2i(1, 1))
+	_seats.hand_over()
+	assert_eq(_log, ["out 3", "1 to 1/1", "bot at 0/0"] as Array[String])
+	_seats.hand_over()
+	assert_eq(_log.size(), 3, "the second is not kept waiting for it")
+
+
+func test_a_joiner_may_pick_which_bot() -> void:
+	_seats.join_watching(JOINER, 0)
+	_seats.ask_for(JOINER, Vector2i(0, 2))
+	_seats.hand_over()
+	assert_eq(_log, ["out 1", "in 77 at 0/2"] as Array[String])
+
+
+func test_a_joiner_can_have_the_seat_a_player_leaves_by_moving() -> void:
+	_seats.join_watching(JOINER, 0)
+	_seats.ask_for(HOST, Vector2i(1, 0))
+	_seats.hand_over()
+	assert_eq(_state.players[JOINER].team_id, 0)
+	assert_eq(_state.players.size(), 6, "every seat has somebody")
+
+
+func test_moving_to_a_seat_a_bot_was_to_fill_leaves_it_the_old_one() -> void:
+	_state.on_player_disconnected(_bot(3))
+	_seats.left_for_good(1, 1)
+	_state.try_swap_slot(HOST, 1, 1)
+	_seats.moved(HOST, Vector2i(0, 0), Vector2i(1, 1))
+	_seats.hand_over()
+	assert_eq(_log, ["bot at 0/0"] as Array[String])

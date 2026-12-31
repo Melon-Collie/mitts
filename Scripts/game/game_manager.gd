@@ -1703,8 +1703,7 @@ func on_host_started() -> void:
 		_spawn_local(1, assignment.team_slot, teams[assignment.team_id])
 	_spawn_bots_from_lobby()
 	if not NetworkManager.is_drill_mode() and not NetworkManager.is_free_play_mode:
-		if not _is_closed_server():
-			_open_drop_ins()
+		_open_drop_ins()
 		_match_listing = MatchListing.new(_state_machine, _registry, bot_diff, spectator_peer_count,
 				_drop_ins)
 	# Registry is fully populated by this point — capture roster + open file.
@@ -3466,6 +3465,7 @@ func _open_drop_ins() -> void:
 	_drop_ins.is_ready = NetworkManager.has_loaded_match
 	_drop_ins.remove_bot = NetworkManager.send_bot_left
 	_drop_ins.seat_player = _promote_spectator_to_player
+	_drop_ins.move_player = _move_player
 	_drop_ins.seat_bot = _seat_bot_for_leaver
 
 
@@ -5195,24 +5195,37 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 	# `try_swap_slot` won't validate this because the peer isn't in
 	# `_state_machine.players` yet, so we run a dedicated promotion path.
 	if _spectator_peers.has(peer_id):
-		if _drop_ins == null or _drop_ins.may_take_a_seat(peer_id):
+		if _drop_ins == null or (_drop_ins.may_take_a_seat(peer_id)
+				and not _drop_ins.ask_for(peer_id, Vector2i(new_team_id, new_slot))):
 			_promote_spectator_to_player(peer_id, new_team_id, new_slot)
 		return
-	var carrier: Skater = puck.carrier if puck != null else null
+	if _drop_ins != null and _drop_ins.ask_for(peer_id, Vector2i(new_team_id, new_slot)):
+		return
 	var resets_faceoff: bool = _swap_lands_in_a_faceoff_set_up()
 	if not _may_change_seats(peer_id, resets_faceoff):
 		return
-	var confirmation: Dictionary = _swap_coord.request_swap(peer_id, new_team_id, new_slot, carrier)
-	if confirmation.is_empty():
+	if not _move_player(peer_id, new_team_id, new_slot):
 		return
-	NetworkManager.send_confirm_slot_swap(peer_id,
-			confirmation.old_team_id, confirmation.old_slot,
-			confirmation.new_team_id, confirmation.new_slot,
-			confirmation.jersey, confirmation.helmet, confirmation.pants)
 	if resets_faceoff:
 		# Everyone is already cast into the spots for the seats as they were.
 		_phase_coord.reset_faceoff()
 		_faceoff_reset_for_a_swap = true
+
+
+# Host: a player into an empty seat, on every machine. False if he may not have it.
+func _move_player(peer_id: int, new_team_id: int, new_slot: int) -> bool:
+	var carrier: Skater = puck.carrier if puck != null else null
+	var confirmation: Dictionary = _swap_coord.request_swap(peer_id, new_team_id, new_slot, carrier)
+	if confirmation.is_empty():
+		return false
+	NetworkManager.send_confirm_slot_swap(peer_id,
+			confirmation.old_team_id, confirmation.old_slot,
+			confirmation.new_team_id, confirmation.new_slot,
+			confirmation.jersey, confirmation.helmet, confirmation.pants)
+	if _drop_ins != null:
+		_drop_ins.moved(peer_id, Vector2i(confirmation.old_team_id, confirmation.old_slot),
+				Vector2i(new_team_id, new_slot))
+	return true
 
 
 # Host: a faceoff is being set up from the ice (not a bench intro, whose hold

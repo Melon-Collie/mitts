@@ -2,9 +2,10 @@ extends Node
 
 # The `drop-in` scenario of tools/net_pair.gd: the host is some way into a 3v3
 # with bots in every other seat when the client joins it. The host whistles once
-# he has loaded, which is when he takes a bot's seat, and again after he has hung
-# up, which is when a bot takes it back. Each side prints who it has in which seat
-# at every step, and where it has the client's skater.
+# he has loaded, which is when he takes a bot's seat; again once each of them has
+# asked for another bot's, the client's across the ice; and again after he has hung
+# up, which is when a bot takes his back. Each side prints who it has in which seat
+# at every step, and where it has the two players' skaters.
 
 const _LOG: String = "[net-pair] %s"
 const _TIMEOUT_S: float = 30.0
@@ -58,6 +59,14 @@ func _host(port: int) -> void:
 	if not await _until("live play again", _is_live):
 		return
 	_say("plays")
+	_ask_for_a_bots_seat(0, 2)
+	await _wait(_SETTLE_S * 2.0)
+	_say("asked")
+	_whistle()
+	_say("moved")
+	if not await _until("live play once moved", _is_live):
+		return
+	_say("on")
 	if not await _until("him gone", func() -> bool:
 			return NetworkManager.connected_peer_ids().is_empty()):
 		return
@@ -90,7 +99,22 @@ func _client(port: int) -> void:
 			or not await _until("live play", _is_live):
 		return
 	_say("plays")
+	var side: int = GameManager.get_local_player().team.team_id
+	_ask_for_a_bots_seat(1 - side, 1)
+	if not await _until("the other side", func() -> bool:
+			return GameManager.get_local_player().team.team_id != side):
+		return
+	_say("moved")
+	if not await _until("the faceoff", func() -> bool: return GameManager.is_movement_locked()) \
+			or not await _until("live play once moved", _is_live):
+		return
+	_say("on")
 	await _wait(_SETTLE_S)
+
+
+# As picking it in Change Position does.
+func _ask_for_a_bots_seat(team_id: int, slot: int) -> void:
+	NetworkManager.send_request_slot_swap(team_id, slot)
 
 
 func _whistle() -> void:
@@ -109,9 +133,9 @@ func _say(step: String) -> void:
 		var is_bot: bool = NetworkManager.is_bot_peer(record.peer_id)
 		seats.append("%d/%d %s" % [record.team.team_id, record.team_slot,
 				record.player_name if is_bot else "HOST" if record.peer_id == 1 else "CLIENT"])
-		if not is_bot and record.peer_id != 1:
+		if not is_bot:
 			var at: Vector3 = record.skater.global_position
-			where = " client at (%.1f, %.1f)" % [at.x, at.z]
+			where += " %s at (%.1f, %.1f)" % ["host" if record.peer_id == 1 else "client", at.x, at.z]
 	seats.sort()
 	print(_LOG % ("%-6s %-8s %s | watching %s, waiting %s%s" % [_role, step, ", ".join(seats),
 			GameManager.is_local_spectator(), NetworkManager.is_waiting_for_seat, where]))
