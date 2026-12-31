@@ -676,3 +676,9 @@ here whenever you bump, in the same format.
 # v124: a player can be changed in a party's free play. request_player_look (client
 #      to host) and notify_player_look (host to clients) are new. Mixed builds
 #      must be refused. Replay FORMAT_VERSION unchanged.
+# v125: the hip flip. The input record's second flag byte carries
+#      hip_flip_pressed in bit 1, and the skater block's body state byte the flip
+#      under way: bit 1 that there is one, bit 7 that it is to forward. No size
+#      change, but a v124 host would never turn a client that predicts the
+#      turn; mixed builds must be refused. Replay FORMAT_VERSION unchanged:
+#      playback draws the facing and reads neither bit.

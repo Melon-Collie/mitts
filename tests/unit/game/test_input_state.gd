@@ -64,7 +64,7 @@ func test_array_length_sentinel() -> void:
 	# Field count sentinel — if someone adds a field without updating
 	# to_array/from_array, this catches the mismatch.
 	var s := InputState.new()
-	assert_eq(s.to_array().size(), 26)
+	assert_eq(s.to_array().size(), 27)
 
 
 func test_stick_lift_back_compat_defaults_false() -> void:
@@ -174,6 +174,23 @@ func test_the_fight_press_is_an_edge() -> void:
 	assert_true(next.fight_pressed, "a press in a drained frame still fires")
 	next.clear_edges()
 	assert_false(next.fight_pressed, "and a fallback does not re-fire it")
+
+
+func test_the_hip_flip_press_shares_the_byte_and_is_an_edge() -> void:
+	for bits: int in 4:
+		var s := InputState.new()
+		s.fight_pressed = bits & 1 != 0
+		s.hip_flip_pressed = bits & 2 != 0
+		for r: InputState in [InputState.from_bytes(s.to_bytes()), InputState.from_array(s.to_array())]:
+			assert_eq(r.fight_pressed, s.fight_pressed)
+			assert_eq(r.hip_flip_pressed, s.hip_flip_pressed)
+	var dropped := InputState.new()
+	dropped.hip_flip_pressed = true
+	var next := InputState.new()
+	next.fold_edges_from(dropped)
+	assert_true(next.hip_flip_pressed)
+	next.clear_edges()
+	assert_false(next.hip_flip_pressed)
 
 
 # ── Committed wrister power (gamepad) ────────────────────────────────────────

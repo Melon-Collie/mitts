@@ -28,6 +28,12 @@ class_name FacingRules
 const STANCE_SQUARE_BLEND_M_S: float = 0.5
 
 
+# A turn the player asked for with the flip button: which skating line the hips
+# are being taken to. NONE once they are on it, and the rule holds them there.
+# Tick state, on the wire (SkaterNetworkState.hip_flip).
+enum Flip { NONE, FORWARD, BACKWARD }
+
+
 class Config:
 	var engage_min_speed: float = 1.6
 	var engage_full_speed: float = 2.4
@@ -69,13 +75,18 @@ class Result:
 
 
 static func solve(out: Result, facing: Vector2, cursor_dir: Vector2, velocity: Vector2,
-		brake: bool, stance: bool, is_left_handed: bool, cfg: Config) -> void:
+		brake: bool, stance: bool, is_left_handed: bool, cfg: Config,
+		flip: Flip = Flip.NONE) -> void:
 	out.target = cursor_dir
 	out.pivoting = false
 	var speed: float = velocity.length()
 	if brake or speed < 0.001:
 		return
 	var travel: Vector2 = velocity / speed
+	if flip != Flip.NONE:
+		out.target = travel if flip == Flip.FORWARD else -travel
+		out.pivoting = facing.dot(out.target) < 0.0
+		return
 	var line: Vector2 = travel if facing.dot(travel) >= 0.0 else -travel
 	var share: float = _line_share(cfg, facing, line, cursor_dir, speed, stance)
 	var off_line: float = line.angle_to(cursor_dir)
@@ -92,6 +103,35 @@ static func solve(out: Result, facing: Vector2, cursor_dir: Vector2, velocity: V
 		return
 	out.pivoting = pivoting
 	out.target = cursor_dir.slerp(line, share)
+
+
+# The flip under way this tick. A press turns the hips to the line they are not
+# on or heading for, so a second one takes the first back. It counts only where
+# the hips hold a line in full, and only if the blade reaches the cursor off the
+# new one: past that edge the rule would pivot them straight back.
+static func step_flip(flip: Flip, pressed: bool, facing: Vector2, cursor_dir: Vector2,
+		velocity: Vector2, brake: bool, stance: bool, is_left_handed: bool, cfg: Config) -> Flip:
+	var speed: float = velocity.length()
+	if brake or speed < cfg.hold_min_speed:
+		return Flip.NONE
+	var travel: Vector2 = velocity / speed
+	var to: Flip = flip
+	if pressed and speed >= cfg.hold_full_speed \
+			and not (stance and speed < cfg.stance_square_max_speed):
+		var forward: bool = facing.dot(travel) >= 0.0 if flip == Flip.NONE \
+				else flip == Flip.FORWARD
+		to = Flip.BACKWARD if forward else Flip.FORWARD
+	if to == Flip.NONE:
+		return Flip.NONE
+	var line: Vector2 = travel if to == Flip.FORWARD else -travel
+	# On the line, and nearer it than the cursor: where the hold band keeps them.
+	if facing.dot(line) > 0.0 \
+			and absf(facing.angle_to(line)) <= absf(facing.angle_to(cursor_dir)):
+		return Flip.NONE
+	if absf(line.angle_to(cursor_dir)) \
+			> reach_edge(cfg, line, cursor_dir, is_left_handed) - cfg.pivot_commit_rad:
+		return Flip.NONE
+	return to
 
 
 # Where the body heads this tick, `turned`, turned on toward a cursor further

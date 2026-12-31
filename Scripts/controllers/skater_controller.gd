@@ -2623,6 +2623,7 @@ func fill_network_state(state: SkaterNetworkState) -> void:
 	state.upper_body_rotation_y = skater.get_upper_body_rotation()
 	state.facing = skater.get_facing()
 	state.facing_angular_velocity = _pose.facing_angular_velocity
+	state.hip_flip = _pose.hip_flip
 	state.upper_body_angular_velocity = _pose.upper_body_angular_velocity
 	state.last_processed_host_timestamp = last_processed_host_timestamp
 	state.is_ghost = skater.is_ghost

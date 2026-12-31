@@ -177,7 +177,7 @@ const AA_KEYS: Array[String] = [
 ]
 
 const REBINDABLE_ACTIONS: PackedStringArray = [
-	"move_up", "move_down", "move_left", "move_right", "stance", "brake",
+	"move_up", "move_down", "move_left", "move_right", "stance", "brake", "hip_flip",
 	"shoot", "quick_pass", "slapshot", "hit", "block", "elevation_up", "elevation_down",
 	"stick_lift", "stick_check", "smart_ping", "drop_gloves",
 ]
@@ -193,6 +193,7 @@ const REBINDABLE_ACTIONS: PackedStringArray = [
 const PAD_REBINDABLE_ACTIONS: PackedStringArray = [
 	"block", "brake", "hit", "stick_lift", "stick_check", "stance", "quick_pass",
 	"elevation_up", "elevation_down", "smart_ping", "drop_gloves",
+	"hip_flip",
 ]
 const PAD_DEFAULT_BUTTONS: Dictionary = {
 	"block": JOY_BUTTON_A,
@@ -203,6 +204,7 @@ const PAD_DEFAULT_BUTTONS: Dictionary = {
 	"stance": JOY_BUTTON_LEFT_SHOULDER,
 	"hit": JOY_BUTTON_RIGHT_SHOULDER,
 	"stick_check": JOY_BUTTON_X,
+	"hip_flip": JOY_BUTTON_Y,
 	"stick_lift": JOY_BUTTON_LEFT_STICK,
 	"quick_pass": JOY_BUTTON_RIGHT_STICK,
 	# Set before a play rather than inside one, so they can take the D-pad (menus

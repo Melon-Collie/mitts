@@ -15,6 +15,7 @@ const _ACTIONS: Array[Dictionary] = [
 	{"action": &"move_right", "label": &"CONTROLS_MOVE_RIGHT", "note": _MOVE_NOTE, "pad": Fixed.LEFT_STICK},
 	{"action": &"stance", "label": &"CONTROLS_STANCE"},
 	{"action": &"brake", "label": &"CONTROLS_BRAKE"},
+	{"action": &"hip_flip", "label": &"CONTROLS_HIP_FLIP"},
 	{"action": &"shoot", "label": &"CONTROLS_SHOOT", "pad": Fixed.RIGHT_TRIGGER},
 	{"action": &"slapshot", "label": &"CONTROLS_SLAPSHOT", "pad": Fixed.LEFT_TRIGGER},
 	{"action": &"quick_pass", "label": &"CONTROLS_QUICK_PASS"},
