@@ -76,6 +76,10 @@ static func _build(skin_mesh: ArrayMesh, top_right: bool, legs: ArrayMesh,
 	_append(out, legs.surface_get_arrays(0),
 			upper + SkaterMeshBuilder.UPPER_BONE_COUNT)
 	BodyAmbientOcclusion.bake(out, _is_arm_zone, _is_unshaded_zone)
+	# After the bake, which looks out from the faces as they lie.
+	SleeveHang.light_underarms(out, SkaterConnectedMesh.Bind.TORSO, {
+		SkaterConnectedMesh.zone(SkaterConnectedMesh.sleeve_surface(-1.0)): -1.0,
+		SkaterConnectedMesh.zone(SkaterConnectedMesh.sleeve_surface(1.0)): 1.0})
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {},
 			ConnectedSkinBuilder.FACET_FORMAT)

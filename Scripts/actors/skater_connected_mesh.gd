@@ -79,20 +79,17 @@ const BIND_SLEEVE_RADIUS_M: float = SkaterMeshBuilder.SLEEVE_RADIUS_M
 
 # The jersey has twice the torso stations' sides all the way down
 # (SkaterMeshBuilder.TORSO_SIDES, whose stations it runs through at the waist),
-# and SkaterHemFlaps drapes its tail below the belt in as many columns, on bones
-# of their own (SkaterBodySkeleton.column_bone).
+# and SkaterHemFlaps drapes its tail in as many (SkaterBodySkeleton.column_bone).
 const _CHEST_SIDES: int = 2 * SkaterMeshBuilder.TORSO_SIDES
 const TAIL_COLUMNS: int = _CHEST_SIDES
 const LIMB_SIDES: int = 12
 
-# The jersey above the belt, torso-local (y, radius, rear sway), every ring the
-# rig's own section (SkaterMeshBuilder.TORSO_XZ_SCALE, TORSO_DEPTH) at its own size: rings of one shape make planar
-# quads between them, and a skin shaded flat by its drawn faces shows every quad
-# that is not as a fold. Broad over the pads, in to the waist. Through the
-# waist the rig's own stations take over (`_RIG_STATIONS`, vertex for vertex the
-# rig's rings at every other column, so the jersey's tail and its tuck are the
-# rig's), with a ring between each two, and on down the tail to the hem. Rings
-# 1–3 are the armhole's top, middle and bottom.
+# The jersey above the belt, torso-local (y, radius, rear sway), every ring in
+# SkaterBodyPlanes' section: rings of one shape make planar quads between them,
+# and a skin shaded flat by its drawn faces shows every quad that is not as a
+# fold. Broad over the pads, in to the waist. Through the waist the rig's own
+# stations take over (`_RIG_STATIONS`), with a ring between each two, and on down
+# the tail to the hem. Rings 1–3 are the armhole's top, middle and bottom.
 const _CHEST: Array[Vector3] = [
 	Vector3(0.275, 0.115, 0.0),   # collar
 	Vector3(0.262, 0.200, 0.0),   # the shoulders' flat top: the armhole's top row
@@ -168,9 +165,10 @@ const _TRAP_GIRDLE: Array[float] = [0.05, 0.1, 0.15, 0.1, 0.05]
 const _CAP_REACH_M := Vector2(0.060, 0.012)
 const _CAP_OVER := Vector2(0.2, 0.8)
 const _CAP_GIRDLE: float = 0.8
+const _CAP_BROADER: float = 0.3   # than the seam's top, so two digits fit under it
 const _UPPER_RINGS: Array[Vector3] = [
-	Vector3(0.12, 0.100, 0.0), Vector3(0.17, 0.091, 0.0), Vector3(0.205, 0.086, 0.08),
-	Vector3(0.24, 0.084, 0.25), Vector3(0.275, 0.084, 0.5), Vector3(0.305, 0.085, 0.8),
+	Vector3(0.12, 0.100, 0.0), Vector3(0.17, 0.0964, 0.0), Vector3(0.205, 0.0939, 0.08),
+	Vector3(0.24, 0.0914, 0.25), Vector3(0.275, 0.0889, 0.5), Vector3(0.305, 0.0868, 0.8),
 ]
 const _ELBOW_RADIUS_M: float = 0.085
 # The pad under the sleeve, out the back of the bend: this much at the joint,
@@ -178,8 +176,8 @@ const _ELBOW_RADIUS_M: float = 0.085
 # a rounded swell over the bend rather than a point at it.
 const _ELBOW_PAD_M: float = 0.026
 const _FORE_RINGS: Array[Vector3] = [
-	Vector3(0.025, 0.084, 0.8), Vector3(0.055, 0.082, 0.5), Vector3(0.09, 0.079, 0.25),
-	Vector3(0.125, 0.075, 0.08), Vector3(0.17, 0.071, 0.0), Vector3(0.21, 0.065, 0.0),
+	Vector3(0.025, 0.0828, 0.8), Vector3(0.055, 0.0801, 0.5), Vector3(0.09, 0.0770, 0.25),
+	Vector3(0.125, 0.0739, 0.08), Vector3(0.17, 0.0698, 0.0), Vector3(0.21, 0.065, 0.0),
 	Vector3(0.26, 0.050, 0.0),
 ]
 const _FORE_END_M: float = 0.28
@@ -496,6 +494,12 @@ static func _chest_profile() -> Array[Vector3]:
 	return out
 
 
+# The stations the body's faces turn at (SkaterBodyPlanes).
+static func knot_stations() -> Array[Vector3]:
+	return [_CHEST[2], _rig_station(_RIG_STATIONS[0]), _rig_station(_BELT_STATION),
+			_rig_station(_LAST_TORSO_STATION)]
+
+
 # One of SkaterMeshBuilder's torso stations as (y, radius, sway), torso-local,
 # read off the rig's own ring.
 static func _rig_station(station: int) -> Vector3:
@@ -565,17 +569,16 @@ static func _side_v(y: float, y_top: float, span: float) -> float:
 	return 0.5 * (y_top - y) / span
 
 
-# A ring of the rig's section (SkaterMeshBuilder._ring's layout: `sides` + 1
-# points from `phase`, the last repeating the first) at (y, radius, sway), as
-# deep as the torso is there.
+# A ring of the body's section (SkaterBodyPlanes) at station (y, radius, sway), in
+# SkaterMeshBuilder._ring's layout: `sides` + 1 points from `phase`, the last
+# repeating the first.
 static func _lathe_ring(station: Vector3, sides: int, phase: float) -> PackedVector3Array:
-	var xz: Vector2 = SkaterMeshBuilder.PELVIS_XZ_SCALE \
-			* Vector2(1.0, SkaterMeshBuilder.torso_depth_at(station.x))
+	var half: Vector3 = SkaterBodyPlanes.half_sizes(station)
 	var pts := PackedVector3Array()
 	for j: int in sides + 1:
 		var theta: float = TAU * float(j) / float(sides) + phase
-		pts.append(Vector3(sin(theta) * station.y * xz.x, station.x,
-				station.z + cos(theta) * station.y * xz.y))
+		var at: Vector2 = SkaterBodyPlanes.section(theta)
+		pts.append(Vector3(at.x * half.x, station.x, half.z + at.y * half.y))
 	return pts
 
 
@@ -673,19 +676,20 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: float, hole: PackedInt3
 	var vs := PackedFloat32Array()
 	for r: Vector3 in _UPPER_RINGS:
 		var frame: Transform3D = round_elbow(frames, r.z * 0.5)
-		rings.append(limb_ring(b, frame, r.x - BIND_ARM_SEGMENT_M, r.y, _ELBOW_PAD_M * r.z,
-				upper_bind, elbow_bind, r.z))
+		rings.append(limb_ring(b, SkaterBodyPlanes.faced_out(frame, r.x),
+				r.x - BIND_ARM_SEGMENT_M, r.y, _ELBOW_PAD_M * r.z, upper_bind, elbow_bind, r.z, true))
 		axes.append(frame)
 		vs.append(SleevePaint.pos_of(r.x))
 	var under: PackedFloat32Array = SleeveHang.under_shares(b, rings[0], upper.basis.y)
 	SleeveHang.ride_shoulder(b, rings[0], under, shoulder_bind, upper_bind)
 	rings.append(limb_ring(b, frames[1], 0.0, _ELBOW_RADIUS_M, _ELBOW_PAD_M,
-			elbow_bind, elbow_bind, 1.0))
+			elbow_bind, elbow_bind, 1.0, true))
 	axes.append(frames[1])
 	vs.append(SleevePaint.pos_of(BIND_ARM_SEGMENT_M))
 	for r: Vector3 in _FORE_RINGS:
 		var frame: Transform3D = round_elbow(frames, 1.0 - r.z * 0.5)
-		rings.append(limb_ring(b, frame, r.x, r.y, _ELBOW_PAD_M * r.z, fore_bind, elbow_bind, r.z))
+		rings.append(limb_ring(b, frame, r.x, r.y, _ELBOW_PAD_M * r.z, fore_bind, elbow_bind, r.z,
+				true))
 		axes.append(frame)
 		vs.append(SleevePaint.pos_of(BIND_ARM_SEGMENT_M + r.x))
 
@@ -693,28 +697,33 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: float, hole: PackedInt3
 	# toward the shoulder's middle, so the turn between the chest and the arm
 	# bends over two bands, not one that stretches flat or turns inside out.
 	# Under the arm it is on the straight line joining them; over it, the cap.
-	var seam: PackedInt32Array = b.aligned(hole, rings[0])
+	var seam: PackedInt32Array = SkaterBodyPlanes.cap_over_number(hole, side, _ARMHOLE_HALF_WIDTH)
 	var girdle_bind: int = Bind.GIRDLE_L if left else Bind.GIRDLE_R
+	SkaterBodyPlanes.flatten_between(b, seam)
 	var between := PackedInt32Array()
-	var cap_reach := Vector3(side * _CAP_REACH_M.x, -_CAP_REACH_M.y, 0.0)
 	for m: int in LIMB_SIDES:
 		var at_seam: Vector3 = b.position(seam[m])
 		var over: float = smoothstep(_CAP_OVER.x, _CAP_OVER.y,
 				(at_seam.y - _ARMHOLE_CENTRE.y) / _ARMHOLE_RADII.y)
 		var girdle: float = lerpf(0.5, _CAP_GIRDLE, over)
+		var cap_reach := Vector3(side * _CAP_REACH_M.x, -_CAP_REACH_M.y, at_seam.z * _CAP_BROADER)
 		between.append(b.vertex(
 				at_seam.lerp(b.position(rings[0][m]), 0.5).lerp(at_seam + cap_reach, over),
 				[girdle_bind, shoulder_bind], [girdle, 1.0 - girdle]))
+	SkaterBodyPlanes.flatten_between(b, between)
 	var columns: Array[PackedInt32Array] = [seam, between]
 	columns.append_array(rings.slice(0, _UPPER_RINGS.size() + 1))
 	var elbow_shares := PackedFloat32Array([0.0, 0.0])
 	for r: Vector3 in _UPPER_RINGS:
 		elbow_shares.append(r.z)
-	SleeveHang.hang(b, columns, under, Bind.TORSO, upper_bind, elbow_bind, elbow_shares)
+	SleeveHang.hang(b, columns, under, Bind.TORSO, upper_bind, elbow_bind, elbow_shares,
+			SkaterBodyPlanes.SLEEVE_WHOLLY_UNDER, SkaterBodyPlanes.SLEEVE_CLING)
 	# The seam and the ring after it lie across the arm's root: V is how far
-	# each point is down the upper arm, never above the sleeve's top.
+	# each point is down the upper arm, never above the sleeve's top, and the
+	# first ring's own where they meet it, or the number's foot is drawn twice.
+	var first: Array = Array(rings[0]).map(b.position)
 	var uv: Callable = func(p: Vector3) -> Vector2:
-		return Vector2(_sleeve_u(p, upper), maxf(
+		return Vector2(_sleeve_u(p, upper), vs[0] if p in first else maxf(
 				SleevePaint.pos_of((p - arm[0]).dot(upper.basis.y)), SleeveDecal.TOP_V))
 	b.join(seam, between, sleeve_zone, uv, (b.centroid(seam) + b.centroid(between)) * 0.5)
 	b.join(between, rings[0], sleeve_zone, uv,
@@ -767,9 +776,10 @@ static func _sleeve_u(p: Vector3, frame: Transform3D) -> float:
 
 # A ring round a limb segment `s` down `frame`'s Y, `radius` across, with
 # `bulge` more at its +Z point falling off round it, riding `own` and
-# `elbow_share` of it on `elbow`.
+# `elbow_share` of it on `elbow`; `planed`, in SkaterBodyPlanes' faces.
 static func limb_ring(b: ConnectedSkinBuilder, frame: Transform3D, s: float, radius: float,
-		bulge: float, own: int, elbow: int, elbow_share: float) -> PackedInt32Array:
+		bulge: float, own: int, elbow: int, elbow_share: float,
+		planed: bool = false) -> PackedInt32Array:
 	var binds: Array = [own]
 	var weights: Array = [1.0]
 	if elbow_share >= 1.0:
@@ -777,9 +787,14 @@ static func limb_ring(b: ConnectedSkinBuilder, frame: Transform3D, s: float, rad
 	elif elbow_share > 0.0:
 		binds = [own, elbow]
 		weights = [1.0 - elbow_share, elbow_share]
-	var ids := PackedInt32Array()
+	var ring := PackedVector2Array()
 	for m: int in LIMB_SIDES:
 		var phi: float = TAU * float(m) / float(LIMB_SIDES)
-		var r: float = radius + bulge * maxf(cos(phi), 0.0) ** 2
-		ids.append(b.vertex(frame * Vector3(sin(phi) * r, s, cos(phi) * r), binds, weights))
+		var r: float = radius + (0.0 if planed else bulge * maxf(cos(phi), 0.0) ** 2)
+		ring.append(Vector2(sin(phi), cos(phi)) * r)
+	if planed:
+		ring = SkaterBodyPlanes.sleeve_ring(ring, bulge, elbow_share)
+	var ids := PackedInt32Array()
+	for p: Vector2 in ring:
+		ids.append(b.vertex(frame * Vector3(p.x, s, p.y), binds, weights))
 	return ids
