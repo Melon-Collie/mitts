@@ -54,7 +54,7 @@ func _make_controller(puck: Puck, state: Node) -> LocalController:
 	ctrl.setup(skater, puck, state)
 	ctrl.set_process(false)
 	ctrl.set_physics_process(false)
-	ctrl.teleport_to(Vector3(0.0, 0.0, 12.0), Vector2(0.0, -1.0))
+	ctrl.teleport_to(Vector3(0.0, GameRules.FACEOFF_SPAWN_HEIGHT, 12.0), Vector2(0.0, -1.0))
 	return ctrl
 
 

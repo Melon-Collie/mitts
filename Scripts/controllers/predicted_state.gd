@@ -33,6 +33,9 @@ var upper_body_rotation_y: float
 var twist_whip: float
 var twist_follow: float
 var twist_follow_vel: float
+# The frame's lean this input left it in (pitch, roll, and the pitch's share that
+# is posture): the host's blade at the ack is placed through it.
+var frame_lean: Vector3
 # Skater.step_tick_state's state after this input: the replay adopts the ack's
 # and steps it forward rather than reading the live, end-of-window values.
 var forced_lift_s: float
