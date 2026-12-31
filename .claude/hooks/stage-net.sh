@@ -49,6 +49,11 @@
 #                                               player's game asks: the real backend
 #                                               function, a stand-in for Edgegap, the
 #                                               image in Docker (server/README.md)
+#       server-cup | server-season              the same chain with this checkout's server
+#                                               for the image: Start in a tournament's or
+#                                               a season's lobby, its game to the end, and
+#                                               both back in the lobby with the result
+#       server-season-leave                     the leader leaves it for free play instead
 #       server-open                             a leader alone at a server's open match,
 #                                               a stranger who joins it from its listing,
 #                                               and the leader going home without him
@@ -148,10 +153,15 @@ if [ -n "$SERVER_CONFIG" ]; then
 fi
 # The chain a player's request goes through, with the server in its container.
 FAKE_PID=""
-if [ "$SCENARIO" = "server-ask" ]; then
+FAKE_IMAGE=""
+case "$SCENARIO" in
+  server-ask) FAKE_IMAGE="${SERVER_IMAGE:-mitts-server:test}" ;;
+  server-cup | server-season | server-season-leave) FAKE_IMAGE="local" ;;
+esac
+if [ -n "$FAKE_IMAGE" ]; then
   export MITTS_SERVER_VERSION="0.1.1"
-  node --experimental-strip-types "$POSIX_DIR/server/fake_edgegap.mjs" "$((PORT + 1))" \
-    "${SERVER_IMAGE:-mitts-server:test}" > "$OUT/edgegap.log" 2>&1 &
+  GODOT="$GODOT" node --experimental-strip-types "$POSIX_DIR/server/fake_edgegap.mjs" "$((PORT + 1))" \
+    "$FAKE_IMAGE" "$OUT/server.log" > "$OUT/edgegap.log" 2>&1 &
   FAKE_PID=$!
 fi
 

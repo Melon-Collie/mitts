@@ -6354,7 +6354,7 @@ func _on_cup_won() -> void:
 
 func _on_tournament_synced(data: Dictionary) -> void:
 	if not NetworkManager.is_host:
-		tournament.adopt_remote(data)
+		tournament.adopt_remote(data, party.trip.brings_a_cup())
 
 
 func return_to_free_play() -> void:

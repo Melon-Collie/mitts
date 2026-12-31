@@ -28,7 +28,7 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 5. **Quick Play.** Built, below.
 6. **Taking a bot's seat** in Change Position. Built, below.
 7. **Where a custom game is played**, and open or closed, as two settings. Built, below.
-8. **Seasons and tournaments on a server**, which knows nothing about either yet.
+8. **Seasons and tournaments on a server.** Built, below.
 
 A vs-humans queue can use the second step too: a seat a bot holds in a running
 game is a place for someone waiting.
@@ -82,8 +82,8 @@ the players it names and nobody else, with seats kept all match. Open lets anyon
 once it is under way, and §2 runs on it as it does on a player's machine.
 
 **What is open.** A Quick Play game and a custom game set to Public. A friends-only custom
-game on a server is closed, but lets in a friend with its invite (§7). A season or a
-tournament is played on the host's machine.
+game on a server is closed, but lets in a friend with its invite (§7), and so is a
+season's or a tournament's (§8).
 
 **The listing is written by a player.** A server has no Steam. It sends its players the
 `OpenGame` it would have published each time that changes (`NetworkManager.send_listing`),
@@ -233,3 +233,36 @@ does not say that somebody who has the lobby's id is kept from reading its data.
 
 `stage-net.sh server-invite` runs the invite over loopback with a real server process,
 with a file for the Steam lobby. **Not run over Steam.**
+
+## 8. Seasons and tournaments on a server, as built
+
+The season's or tournament's lobby has the same "On a server / On my computer" choice as
+a custom one, without Public. It remembers one answer for playing with friends, which
+starts out as a server, and one for playing alone, which starts out as his own computer.
+Offline, or with no server to be had, it is played on his computer.
+
+**The save stays the leader's.** A season is too big for a match config, and a server
+goes away, so the server only borrows it:
+
+| | |
+|---|---|
+| The config says `cup` | The server waits for its leader to bring the save, and sends everyone home if he does not within 30 s of the rest. |
+| The leader connects | He sends it (`NetworkManager.hand_over_tournament`). The server takes it from him alone, and once: if he drops and comes back, its copy may be ahead of his. |
+| The game is played | As a host plays it (`TournamentCoordinator.play_for_leader`), with everyone kept to the club's side and the result recorded with its stats. The server never stores it. |
+| Each change | Goes to everyone as a host's does (`sync_tournament`). The leader's machine stores it, if it is the one in his save. |
+
+**Afterwards the party is in its lobby**, at the next game, and not in free play. The
+leader's machine opens the lobby from his save and the others find it there
+(`PartyTrip._open_cup_lobby`). It is also where a trip that never reached its server ends.
+Return to Free Play still goes to free play, and a game left that way stays unplayed.
+
+**A friend invited during the game** gets in as in a custom one (§7), and watches: his
+seat is a lobby's to give.
+
+**What it does not do.** A result is lost if the leader has gone for good before it
+reaches him, and the game is played again.
+
+`stage-net.sh server-season` and `server-cup` play one from the lobby's Start to the next
+game's lobby over loopback, with the real backend function and a real server process.
+`server-season-leave` has the leader leave in the middle of it.
+**Not run over Steam or Edgegap.**

@@ -113,6 +113,7 @@ signal lobby_roster_synced(roster: Array)
 # Client: the host's tournament or season (TournamentCoordinator.to_wire), or an
 # empty dictionary when the session is not (or is no longer) one.
 signal tournament_synced(data: Dictionary)
+signal tournament_handed_over(peer_id: int, data: Dictionary)  # server: the leader's save
 signal color_vote_changed(peer_id: int, color_slot: int)
 signal color_votes_synced(votes: Dictionary)
 signal team_colors_changed(home_slot: int, away_slot: int)
@@ -3545,6 +3546,19 @@ func send_tournament_to(peer_id: int, data: Dictionary) -> void:
 func send_tournament_to_all(data: Dictionary) -> void:
 	for peer_id: int in connected_peer_ids():
 		sync_tournament.rpc_id(peer_id, data)
+
+# Client of a server: this machine's tournament or season, for the server to play
+# the next game of.
+func hand_over_tournament(data: Dictionary) -> void:
+	take_tournament.rpc_id(1, data)
+
+@rpc("any_peer", "reliable")
+func take_tournament(data: Dictionary) -> void:
+	if not is_dedicated_server:
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(peer_id):
+		tournament_handed_over.emit(peer_id, data)
 
 @rpc("authority", "reliable")
 func notify_return_to_lobby(roster: Array) -> void:

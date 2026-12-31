@@ -94,6 +94,7 @@ func _ready() -> void:
 	_leave_confirm = ConfirmDialog.new()
 	_leave_confirm.confirmed.connect(_leave_to_free_play)
 	add_child(_leave_confirm)
+	NetworkManager.host_lobby_ready.connect(_refresh_board)
 	NetworkManager.peer_joined.connect(_on_peer_joined)
 	NetworkManager.peer_disconnected.connect(_on_peer_disconnected)
 	NetworkManager.slot_swap_requested.connect(_on_slot_swap_requested)
@@ -282,6 +283,13 @@ func _build_ui() -> void:
 			_keep_full()
 			_refresh_board())
 	stack.add_child(_bar)
+
+	# Why a game on a server came to nothing, back in the lobby it was started from.
+	if not NetworkManager.pending_error.is_empty():
+		var toasts := ToastStack.new()
+		_board.add_child(toasts)
+		toasts.push(NetworkManager.pending_error, MenuStyle.DANGER)
+		NetworkManager.pending_error = ""
 
 	_build_settings_popup()
 	_club_picker = ClubPickerPopup.new()
@@ -946,6 +954,9 @@ func _apply_team_size(team_size: int) -> void:
 	_refresh_board()
 
 func _on_game_started(config: Dictionary) -> void:
+	# A server's match, which PartyTrip brings up.
+	if GameManager.party.trip.is_away():
+		return
 	NetworkManager.pending_game_config = config
 	NetworkManager.pending_lobby_slots = _build_pending_slots()
 	# The match is on its way in: a Back press during the scene-change window
@@ -989,7 +1000,7 @@ func _on_start_pressed() -> void:
 
 
 func _goes_to_a_server() -> bool:
-	return _bar.host_picker != null and _bar.host_picker.wants_server()
+	return _bar.host_picker.wants_server()
 
 
 # This lobby's match, for a server: the same settings, and everyone by SteamID.
@@ -1002,6 +1013,7 @@ func _server_config() -> MatchConfig:
 	if not config.open:
 		config.invite_code = Crypto.new().generate_random_bytes(16).hex_encode()
 	config.late_joiners = _drop_in
+	config.cup = _tournament != null
 	config.team_options = NetworkManager.pending_team_options
 	config.leader = SteamManager.steam_id
 	for key: int in _lobby_slots:

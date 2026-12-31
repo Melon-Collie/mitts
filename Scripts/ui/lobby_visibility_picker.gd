@@ -50,15 +50,17 @@ func _init(offers_public: bool) -> void:
 func _ready() -> void:
 	for access: int in Access.PUBLIC + (1 if _offers_public else 0):
 		_picker.add_item(tr(_NAME_KEYS[access]), access)
-	# A lobby reopened after a match has whatever the session already has.
-	if not NetworkManager.is_offline_mode:
-		_access = Access.PUBLIC if SteamManager.is_lobby_public else Access.FRIENDS
-	_picker.select(_access)
 	refresh()
 
 
-# Which choices are open now. Joins and leaves change it.
+# What the session has, and which choices are open now. Joins and leaves change it,
+# and so does a party that is back from a server.
 func refresh() -> void:
+	# While a lobby is being made the picker shows what was asked for.
+	if not _picker.disabled:
+		_access = Access.OFFLINE if NetworkManager.is_offline_mode \
+				else Access.PUBLIC if SteamManager.is_lobby_public else Access.FRIENDS
+		_picker.select(_access)
 	var steam_ok: bool = SteamManager.is_available
 	var humans_connected: bool = not NetworkManager.connected_peer_ids().is_empty()
 	_picker.set_item_disabled(Access.FRIENDS, not steam_ok)

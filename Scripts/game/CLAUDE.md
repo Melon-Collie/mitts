@@ -107,6 +107,10 @@ into the game-start config, and the host hands the final score back at
   whole bracket or season to a joiner (ahead of the lobby roster, so the client's lobby
   opens knowing) and to everyone on each change. A client's copy is never
   stored and never recorded into.
+- **On a server its leader owns it** (`docs/open-games-plan.md` §8). He hands the
+  save over as he connects, the server plays and records into that copy and never
+  stores it (`play_for_leader`), and his machine stores what is synced back. Ask
+  `is_ours()` for whose save it is, not `is_host`.
 - **Humans sit only on the player's side**, in the lobby and mid-match
   (`TournamentCoordinator.may_seat`). After re-seating, the host sends clients
   the whole roster and bot table rather than the individual moves: a client

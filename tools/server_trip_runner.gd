@@ -8,10 +8,15 @@ extends "res://tools/party_pair_runner.gd"
 # again. As `server-ask` the leader picks a standard game instead and finds the
 # server as a player does (MatchServers), from the stand-in for Edgegap that
 # server/fake_edgegap.mjs is, and they come home without playing its twelve
-# minutes out. The Steam lobby they would keep is stood in for by a loopback port.
+# minutes out. As `server-cup` and `server-season` he starts a tournament or a season
+# from his menu and its game from its lobby, which finds the server the same way; they
+# play it out, vote to continue, and are both in the lobby of the next one. As
+# `server-season-leave` he goes back to free play in the middle of it. The Steam lobby they would keep is stood in for by a loopback port.
 
 const LEADER_ID: int = 76561197960265729
 const FRIEND_ID: int = 76561197960265730
+# Overtime is sudden death, and as long as it takes.
+const _CUP_GAME_S: float = 420.0
 
 
 class LoopbackTransport extends PartyTransport:
@@ -45,7 +50,12 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 	GameManager.party.trip.transport = transport
 	var together: bool = await _open_party(port) if leads else await _join_party(port)
 	if together:
-		if opts.get("scenario", "") == "server-ask":
+		if opts.get("scenario", "") in ["server-cup", "server-season", "server-season-leave"]:
+			MatchServers.url = "http://127.0.0.1:%d/match" % (port + 1)
+			if leads:
+				_start_a_cup(opts.scenario != "server-cup")
+			await _play_a_cup_game(opts.scenario == "server-season-leave")
+		elif opts.get("scenario", "") == "server-ask":
 			MatchServers.url = "http://127.0.0.1:%d/match" % (port + 1)
 			if leads:
 				GameManager.party.start_standard(3, BotSkillProfile.Difficulty.NORMAL)
@@ -84,6 +94,71 @@ func _at_the_server(leads: bool) -> void:
 	_say_seats("again")
 	await _skate_when_free("rematch")
 	await _home_again(leads)
+
+
+func _start_a_cup(of_season: bool) -> void:
+	var draft := TournamentState.new()
+	draft.player_club = TeamColorRegistry.DEFAULT_AWAY_SLOT
+	draft.team_size = 3
+	draft.num_periods = 1
+	draft.period_duration = 20.0
+	var menu: SideMenu = _find(get_tree().current_scene, SideMenu) as SideMenu
+	if of_season:
+		menu.call("_start_season", draft, _SEASON_LENGTH)
+	else:
+		menu.call("_start_tournament", draft)
+
+
+func _play_a_cup_game(leaves: bool) -> void:
+	if not await _until("the lobby", func() -> bool: return _lobby() != null):
+		return
+	await _wait(_SETTLE_S * 2.0)
+	_say("lobby")
+	_say_cup("lobby")
+	if NetworkManager.is_host:
+		_lobby().call("_on_start_pressed")
+	if not await _until("the server's game", func() -> bool: return _in_match(), _CUP_GAME_S):
+		return
+	_say_seats("there")
+	_say_cup("there")
+	await _skate_when_free("cup")
+	if leaves:
+		await _home_again(NetworkManager.local_player_name == "Leader")
+		_say_cup("home")
+		return
+	if not await _until("the end of the game", func() -> bool:
+			return GameManager.get("_state_machine").current_phase == GamePhase.Phase.GAME_OVER,
+			_CUP_GAME_S):
+		return
+	await _say_end_screen()
+	_say_cup("over")
+	NetworkManager.send_rematch_vote(RematchVoteRules.Choice.LOBBY)
+	if not await _until("the lobby again", func() -> bool: return _lobby() != null):
+		return
+	await _wait(_SETTLE_S * 3.0)
+	_say("home")
+	_say_cup("home")
+	# Hanging up first would take him off the other's last roster.
+	await _wait(_SETTLE_S * 2.0)
+
+
+# The tournament or season as this side has it, and as it has it saved.
+func _say_cup(stop: String) -> void:
+	var cup: TournamentCoordinator = GameManager.tournament
+	var kept: SeasonState = cup.saved_season()
+	var kept_cup: TournamentState = cup.saved()
+	var mine: SeasonStatLine = null
+	if cup.season != null:
+		mine = cup.season.stats.line_of(SeasonBox.local_key())
+	print(_LOG % ("%-6s %-6s next=%s saved=%s ours=%s games=%d" % [_role, stop,
+			_next_game(cup.season, cup.active), _next_game(kept, kept_cup),
+			cup.is_ours(), mine.games if mine != null else 0]))
+
+
+func _next_game(season: SeasonState, cup: TournamentState) -> String:
+	if season != null:
+		return "season game %d" % SeasonRules.player_game(season)
+	return "cup game %d" % TournamentRules.player_game(cup) if cup != null else "none"
 
 
 func _at_a_server_asked_for(leads: bool) -> void:

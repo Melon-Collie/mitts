@@ -420,9 +420,9 @@ func _refresh_actions() -> void:
 	var is_voted_on: bool = not _is_spectator and not NetworkManager.goes_on
 	_rematch_btn.visible = is_voted_on and not _in_tournament
 	# A standard game's way on is the party's free play, so alone there is only the
-	# button that goes there.
-	_lobby_btn.visible = is_voted_on and not (NetworkManager.is_standard_game
-			and GameManager.party.other_players() == 0)
+	# button that goes there. A tournament's is its lobby, from a server too.
+	_lobby_btn.visible = is_voted_on and (_in_tournament or not NetworkManager.is_standard_game
+			or GameManager.party.other_players() > 0)
 	_vote_label.visible = is_voted_on or NetworkManager.goes_on
 	if _rematch_btn.visible:
 		_set_primary(_rematch_btn)
@@ -505,7 +505,8 @@ func update_votes(votes: Dictionary[int, int], total_voters: int, local_vote: in
 	# clause does not attach at the end in every language.
 	var key: StringName = &"GAME_OVER_VOTE_TALLY"
 	if RematchVoteRules.has_lobby_vote(votes):
-		key = &"GAME_OVER_VOTE_TALLY_PARTY" if NetworkManager.is_standard_game \
+		key = &"GAME_OVER_VOTE_TALLY_PARTY" \
+				if NetworkManager.is_standard_game and not _in_tournament \
 				else &"GAME_OVER_VOTE_TALLY_LOBBY"
 	_vote_label.text = tr(key) % [count, total_voters]
 

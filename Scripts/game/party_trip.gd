@@ -9,6 +9,8 @@ extends RefCounted
 
 # FINDING is the leader's alone, still in free play with the others.
 enum Stage { HOME, FINDING, GOING, PLAYING, RETURNING }
+# What the game is the next one of, out of the leader's own saves.
+enum Cup { NONE, TOURNAMENT, SEASON }
 
 # A server's address is handed out before the game on it has finished booting.
 const _FIND_SERVER_S: float = 60.0
@@ -45,6 +47,10 @@ var _visits: bool = false
 # What a friend invited into the leader's own game shows its server; "" if it takes
 # nobody more, or takes anyone.
 var _invite_code: String = ""
+# Leader: the server plays a copy of this, and the party comes home to its lobby
+# unless he said free play.
+var _cup: Cup = Cup.NONE
+var _wants_free_play: bool = false
 # This machine has the game on the list.
 var _lists: bool = false
 # Servers that would not have this party, or were not there.
@@ -61,6 +67,7 @@ func _init(leave_scene: Callable) -> void:
 	NetworkManager.client_connected.connect(_on_connected)
 	NetworkManager.game_started.connect(_on_arrived)
 	NetworkManager.join_in_progress.connect(_on_arrived)
+	NetworkManager.lobby_roster_synced.connect(_on_lobby_found.unbind(1))
 	NetworkManager.join_rejected.connect(_on_refused)
 	NetworkManager.session_reset.connect(_on_session_reset)
 
@@ -72,6 +79,11 @@ func is_away() -> bool:
 # At a server, as the one who may end the game for everybody.
 func leads_others() -> bool:
 	return _leads and stage == Stage.PLAYING and _others_here()
+
+
+# At a server, whether the tournament or season it plays is this machine's.
+func brings_a_cup() -> bool:
+	return _cup != Cup.NONE and is_away()
 
 
 # At a server, whether the match goes on for the others when the party leaves.
@@ -97,11 +109,14 @@ func look_for_a_game(search: QuickPlaySearch, team_size: int) -> bool:
 	return true
 
 
-# Leader, from free play: finds a server for `config` and takes everyone. False
+# Leader, from free play or a lobby: finds a server for `config` and takes everyone. False
 # when there is none, with everybody where they were.
 func go_to_a_server(config: MatchConfig) -> bool:
 	stage = Stage.FINDING
 	_invite_code = config.invite_code
+	_cup = Cup.NONE
+	if config.cup:
+		_cup = Cup.SEASON if GameManager.tournament.season != null else Cup.TOURNAMENT
 	# The server takes only the players it was asked for with.
 	transport.set_away(true)
 	_show(&"PARTY_TRIP_GAME", &"PARTY_TRIP_FINDING")
@@ -131,6 +146,9 @@ func go(host: String, port: int, visits: bool = false) -> void:
 		return
 	_leads = true
 	_visits = visits
+	_wants_free_play = false
+	if visits:
+		_cup = Cup.NONE
 	stage = Stage.GOING
 	transport.set_away(true)
 	if not NetworkManager.connected_peer_ids().is_empty():
@@ -156,6 +174,7 @@ func visit(host: String, port: int) -> void:
 # To a game under way at this address.
 func _join_at(host: String, port: int) -> void:
 	_leads = false
+	_cup = Cup.NONE
 	_visits = false
 	_connect_to(host, port, _FIND_SERVER_AGAIN_S)
 	_comes_late = true
@@ -168,6 +187,7 @@ func leave() -> void:
 		# Nobody at the server is his to send; his party sees him go.
 		_come_home()
 	elif _leads and stage == Stage.PLAYING:
+		_wants_free_play = true
 		NetworkManager.ask_party_home()
 	else:
 		GameManager.return_to_free_play()
@@ -189,6 +209,7 @@ func take_loss() -> bool:
 
 func _on_sent_to_server(host: String, port: int, visits: bool) -> void:
 	_leads = false
+	_cup = Cup.NONE
 	_visits = visits
 	_connect_to(host, port, _FIND_SERVER_AGAIN_S if visits else _FIND_SERVER_S)
 
@@ -243,7 +264,10 @@ func _come_home(why: String = "") -> void:
 	if not why.is_empty():
 		NetworkManager.pending_error = why
 	if not has_a_party:
-		GameManager.return_to_free_play()
+		if _cup != Cup.NONE and not _wants_free_play:
+			_open_cup_lobby()
+		else:
+			GameManager.return_to_free_play()
 		return
 	_show(&"PARTY_TRIP_HOME", &"PARTY_TRIP_CONNECTING")
 	_lists = false
@@ -255,13 +279,16 @@ func _come_home(why: String = "") -> void:
 	_try()
 
 
-# Listens only once the rink is up: a friend who joins ahead of it has nothing
-# to be spawned into.
+# Listens only once the rink or the lobby is up: a friend who joins ahead of it has
+# nothing to be put into.
 func _host_again() -> void:
-	NetworkManager.start_free_play()
 	var move: int = _move
-	_load_rink()
-	await NetworkManager.host_ready
+	if _cup != Cup.NONE and not _wants_free_play:
+		await _open_cup_lobby()
+	else:
+		NetworkManager.start_free_play()
+		_load_rink()
+		await NetworkManager.host_ready
 	if move != _move:
 		return
 	stage = Stage.HOME
@@ -274,8 +301,19 @@ func _host_again() -> void:
 	transport.set_away(false)
 
 
+# The one the game was started from, as its result left it.
+func _open_cup_lobby() -> void:
+	NetworkManager.start_offline()
+	GameManager.tournament.reopen(_cup == Cup.SEASON)
+	stage = Stage.HOME
+	await _load(Constants.SCENE_LOBBY)
+
+
 func _on_connected() -> void:
 	if stage == Stage.GOING:
+		if _cup != Cup.NONE:
+			NetworkManager.hand_over_tournament(
+					GameManager.tournament.saved_wire(_cup == Cup.SEASON))
 		_screen.set_status(tr(&"PARTY_TRIP_WAITING"))
 
 
@@ -291,6 +329,13 @@ func _on_arrived(config: Dictionary) -> void:
 		transport.let_friends_in("%s:%d" % [_host, _port], _invite_code)
 	if stage == Stage.PLAYING and _visits and not _leads and transport.is_open():
 		_follow_leader_home()
+
+
+# Home is the lobby of the leader's tournament or season.
+func _on_lobby_found() -> void:
+	if stage == Stage.RETURNING:
+		stage = Stage.HOME
+		_load(Constants.SCENE_LOBBY)
 
 
 # The leader's word reaches a lobby in its own time, so he has to have been seen
@@ -379,7 +424,11 @@ func _next_move() -> int:
 
 
 func _load_rink() -> void:
-	_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
+	_load(Constants.SCENE_HOCKEY)
+
+
+func _load(scene: String) -> void:
+	_tree().change_scene_to_file(scene)
 	await _tree().scene_changed
 	if _screen != null and stage != Stage.GOING and stage != Stage.RETURNING:
 		_screen.visible = false

@@ -55,6 +55,9 @@ var late_joiners: bool = true
 # What a friend of those named here has to show to join a match that is not open; ""
 # if nobody else may.
 var invite_code: String = ""
+# Whether this is the next game of the leader's tournament or season, which he
+# hands over once he is there (TournamentCoordinator.play_for_leader).
+var cup: bool = false
 # Whether the next game starts by itself when this one is over (Quick Play).
 var goes_on: bool = false
 # SteamIDs of those who came to watch.
@@ -87,6 +90,7 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	c.open = bool(d.get("open", c.open))
 	c.late_joiners = bool(d.get("late_joiners", c.late_joiners))
 	c.invite_code = str(d.get("invite_code", c.invite_code))
+	c.cup = bool(d.get("cup", c.cup))
 	c.goes_on = bool(d.get("goes_on", c.goes_on))
 	var watching: Variant = d.get("watchers", [])
 	if watching is Array:
@@ -108,6 +112,8 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	if bool(d.get("fill_bots", false)):
 		c.fill_with_bots()
 	c._check()
+	if c.cup and (c.leader == 0 or c.human_seats().is_empty()):
+		c._note("a cup game has no leader")
 	return c
 
 
@@ -235,6 +241,7 @@ func to_dict() -> Dictionary:
 	d["open"] = open
 	d["late_joiners"] = late_joiners
 	d["invite_code"] = invite_code
+	d["cup"] = cup
 	d["goes_on"] = goes_on
 	d["watchers"] = watchers.map(func(steam_id: int) -> String: return str(steam_id))
 	d["team_options"] = team_options.map(

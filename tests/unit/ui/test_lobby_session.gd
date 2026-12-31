@@ -6,6 +6,7 @@ extends GutTest
 var _lobby: LobbyManager = null
 var _team_size: int = PlayerPrefs.preferred_team_size
 var _on_server: bool = PlayerPrefs.custom_on_server
+var _cup_on_server: Array[bool] = [PlayerPrefs.cup_on_server, PlayerPrefs.cup_on_server_alone]
 
 
 func before_each() -> void:
@@ -22,6 +23,8 @@ func after_each() -> void:
 	NetworkManager.reset()
 	PlayerPrefs.preferred_team_size = _team_size
 	PlayerPrefs.custom_on_server = _on_server
+	PlayerPrefs.cup_on_server = _cup_on_server[0]
+	PlayerPrefs.cup_on_server_alone = _cup_on_server[1]
 	OS.unset_environment(MatchServers.VERSION_ENV)
 
 
@@ -201,3 +204,35 @@ func test_a_build_with_no_server_plays_on_the_hosts_machine() -> void:
 	_go_online(true)
 	assert_true(_bar().host_picker.disabled)
 	assert_eq(_bar().host_picker.selected, LobbyHostPicker.Where.MINE)
+
+
+func test_a_cup_is_played_on_a_server_with_friends_and_at_home_alone() -> void:
+	OS.set_environment(MatchServers.VERSION_ENV, "0.1.1")
+	PlayerPrefs.cup_on_server = true
+	PlayerPrefs.cup_on_server_alone = false
+	_go_online(false)
+	var picker := LobbyHostPicker.new(false)
+	add_child_autofree(picker)
+	assert_false(picker.wants_server())
+	NetworkManager.multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	NetworkManager.set("_peer_ids_cache", PackedInt32Array([77]))
+	NetworkManager.set("_peer_ids_cache_valid", true)
+	picker.refresh()
+	assert_true(picker.wants_server())
+
+
+func test_the_lobby_says_why_a_server_came_to_nothing() -> void:
+	NetworkManager.pending_error = "Gone"
+	var lobby: LobbyManager = (load(Constants.SCENE_LOBBY) as PackedScene).instantiate() as LobbyManager
+	add_child_autofree(lobby)
+	assert_eq(NetworkManager.pending_error, "")
+	assert_eq(lobby.find_children("*", "ToastStack", true, false).size(), 1)
+
+
+func test_a_match_on_a_server_is_not_the_lobbys_to_load() -> void:
+	var trip: PartyTrip = GameManager.party.trip
+	trip.stage = PartyTrip.Stage.PLAYING
+	_lobby.call("_on_game_started", {})
+	trip.stage = PartyTrip.Stage.HOME
+	assert_true(NetworkManager.pending_lobby_slots.is_empty())
+	assert_false(_lobby.get("_leaving"))

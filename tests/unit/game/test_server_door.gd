@@ -105,3 +105,36 @@ func test_a_friend_shows_the_invite_to_a_match_that_is_not_open() -> void:
 	assert_false(_is_let_in(STRANGER))
 	_server.set("_stage", DedicatedServer.Stage.WAITING)
 	assert_false(_is_let_in(STRANGER, 20, "a1"), "once it is on")
+
+
+# A closed door for the next game of `tournament`, with its leader there.
+func _cup_door() -> void:
+	_door(false, DedicatedServer.Stage.WAITING)
+	(_server.get("_config") as MatchConfig).cup = true
+	NetworkManager.is_dedicated_server = true
+	NetworkManager._peer_steam_ids[11] = LEADER
+	NetworkManager._peer_steam_ids[12] = WATCHER
+
+
+func _tournament() -> Dictionary:
+	var draft := TournamentState.new()
+	draft.player_club = 4
+	draft.rng_seed = 9
+	draft.clubs_by_seed = TournamentRules.draw(9, 4, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+	return draft.to_dict()
+
+
+func test_a_server_takes_the_tournament_from_its_leader_alone() -> void:
+	_cup_door()
+	_server.call("_on_cup_handed_over", 12, _tournament())
+	assert_false(GameManager.tournament.is_active())
+	_server.call("_on_cup_handed_over", 11, _tournament())
+	assert_true(GameManager.tournament.is_active())
+
+
+func test_a_leader_who_comes_back_does_not_undo_what_was_played() -> void:
+	_cup_door()
+	_server.call("_on_cup_handed_over", 11, _tournament())
+	var playing: TournamentState = GameManager.tournament.active
+	_server.call("_on_cup_handed_over", 11, _tournament())
+	assert_same(GameManager.tournament.active, playing)

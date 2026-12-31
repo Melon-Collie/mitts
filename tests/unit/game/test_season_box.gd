@@ -69,3 +69,17 @@ func test_each_goalie_faces_the_other_sides_shots() -> void:
 func test_a_loss_in_overtime_is_its_own_column() -> void:
 	var away: SeasonStatLine = _box(true)[4]
 	assert_eq([away.losses, away.overtime_losses], [0, 1])
+
+
+func test_on_a_server_the_leaders_line_is_the_owners() -> void:
+	NetworkManager.start_server()
+	NetworkManager.match_config = MatchConfig.new()
+	NetworkManager.match_config.leader = 501
+	NetworkManager._peer_steam_ids[21] = 501
+	NetworkManager._peer_steam_ids[22] = 502
+	var teams: Array[Team] = [_team(0, _HOME), _team(1, _AWAY)]
+	var goalies: Array[Dictionary] = [{"name": "Wall", "number": 31}, {"name": "Doyle", "number": 30}]
+	var box: Array[SeasonStatLine] = SeasonBox.lines([_record(21, 0, teams[0], "Leader"),
+			_record(22, 1, teams[0], "Friend")], teams, goalies, [2, 1], [9, 6], false)
+	NetworkManager.reset()
+	assert_eq([box[0].key, box[1].key], [SeasonStatLine.OWNER_KEY, "steam:502"])

@@ -143,7 +143,7 @@ Play menu say how the last one ended, until a new one replaces it.
 ## 4. Networking
 
 The host owns the bracket. Clients hold a mirror so their lobby and game-over
-screens can draw it.
+screens can draw it. On a server its leader owns it (`docs/open-games-plan.md` §8).
 
 - One new reliable host-to-client RPC, `sync_tournament(data: Dictionary)`,
   sent to a peer when they join and to everyone when a result lands. An empty
@@ -243,7 +243,8 @@ lobby, the bracket mid-run and the bracket finished.
   `changed` signal.
 - **A client's bracket is a mirror** (`TournamentCoordinator.adopt_remote`): it
   is never stored, and `record_result` does nothing with it. An empty or
-  impossible copy clears it.
+  impossible copy clears it. The one that is stored is a server's copy of this
+  machine's own save.
 - **The host sends whole pictures after re-seating**, not the moves. When the
   club changes sides the host re-seats the humans and carries the bots, then
   sends each client the full roster and the full bot table. A client still

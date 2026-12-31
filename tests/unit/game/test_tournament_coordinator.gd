@@ -422,3 +422,88 @@ func test_a_seasons_replays_are_kept_until_another_replaces_it() -> void:
 	assert_has(host.kept_game_ids(), "first", "with another mode being played")
 	host.begin_new_season(_draft(), _LENGTH, 10, _ALL_CLUBS)
 	assert_true(host.kept_game_ids().is_empty())
+
+
+# A save with a game to play, the leader's coordinator with nothing in session.
+func _leader_with(of_season: bool) -> TournamentCoordinator:
+	var leader: TournamentCoordinator = _coordinator()
+	if of_season:
+		leader.begin_new_season(_draft(), _LENGTH, 9, _ALL_CLUBS)
+	else:
+		leader.begin_new(_draft(), 9, _ALL_CLUBS)
+	leader.end_session()
+	return leader
+
+
+# What a server that has nothing saved plays of it.
+func _server_for(leader: TournamentCoordinator, of_season: bool) -> TournamentCoordinator:
+	var server := TournamentCoordinator.new(func() -> Variant: return null,
+			func(_save: Dictionary) -> void: fail_test("a server stores nothing"),
+			func() -> Variant: return null,
+			func(_save: Dictionary) -> void: fail_test("a server stores nothing"))
+	assert_true(server.play_for_leader(leader.saved_wire(of_season), 1))
+	return server
+
+
+func test_a_server_plays_the_leaders_game_and_he_stores_the_result() -> void:
+	var leader: TournamentCoordinator = _leader_with(false)
+	var server: TournamentCoordinator = _server_for(leader, false)
+	assert_true(server.may_seat(1))
+	assert_false(server.may_seat(0), "humans keep to the side they came on")
+	leader.adopt_remote(server.to_wire(), true)
+	assert_eq(TournamentRules.player_game(leader.saved()), TournamentRules.player_game(server.active))
+	assert_true(_play(server, true))
+	assert_false(server.record_result(3, 1, false), "one start, one result")
+	leader.adopt_remote(server.to_wire(), true)
+	assert_eq(leader.saved().to_dict(), server.active.to_dict())
+	leader.end_session()
+	assert_true(leader.resume(), "the next round is his to play anywhere")
+
+
+func test_a_season_on_a_server_is_the_same() -> void:
+	var leader: TournamentCoordinator = _leader_with(true)
+	var server: TournamentCoordinator = _server_for(leader, true)
+	var game: int = SeasonRules.player_game(server.season)
+	_play_season_game(server, true)
+	leader.adopt_remote(server.to_wire(), true)
+	assert_eq(leader.saved_season().to_dict(), server.season.to_dict())
+	assert_ne(SeasonRules.player_game(leader.saved_season()), game)
+
+
+func test_a_friend_at_the_server_stores_nothing() -> void:
+	var server: TournamentCoordinator = _server_for(_leader_with(false), false)
+	_play(server, true)
+	_stored = null
+	_coordinator().adopt_remote(server.to_wire())
+	assert_null(_stored)
+
+
+func test_only_the_saved_tournament_is_stored_over() -> void:
+	var leader: TournamentCoordinator = _leader_with(false)
+	var before: Dictionary = _stored
+	var other: TournamentCoordinator = TournamentCoordinator.new(func() -> Variant: return null,
+			func(_save: Dictionary) -> void: pass, func() -> Variant: return null,
+			func(_save: Dictionary) -> void: pass)
+	other.begin_new(_draft(), 10, _ALL_CLUBS)
+	leader.adopt_remote(other.to_wire(), true)
+	assert_eq(_stored, before)
+	leader.adopt_remote({}, true)
+	assert_eq(_stored, before)
+
+
+func test_a_server_turns_down_what_has_no_game_left() -> void:
+	var leader: TournamentCoordinator = _started()
+	_play(leader, false)
+	leader.end_session()
+	for data: Dictionary in [leader.saved_wire(false), {}]:
+		assert_false(_coordinator().play_for_leader(data, 0))
+
+
+func test_a_finished_tournament_reopens_for_its_lobby() -> void:
+	var leader: TournamentCoordinator = _started()
+	_play(leader, false)
+	leader.end_session()
+	assert_false(leader.resume())
+	assert_true(leader.reopen(false))
+	assert_false(leader.reopen(true), "there is no season")
+	assert_false(leader.is_active())

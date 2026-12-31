@@ -61,6 +61,15 @@ func test_alone_on_a_server_there_is_no_party_to_go_back_to() -> void:
 		assert_true((popup.get("_rematch_btn") as Button).visible)
 
 
+func test_a_tournament_on_a_server_goes_on_to_its_lobby_even_alone() -> void:
+	_join_a_server([] as Array[int])
+	var popup := GameOverPopup.new()
+	add_child_autofree(popup)
+	popup.set_tournament(true, "")
+	assert_true((popup.get("_lobby_btn") as Button).visible)
+	assert_false((popup.get("_rematch_btn") as Button).visible)
+
+
 func test_a_game_that_goes_on_counts_down_and_asks_nobody() -> void:
 	_join_a_server([77] as Array[int])
 	NetworkManager.goes_on = true

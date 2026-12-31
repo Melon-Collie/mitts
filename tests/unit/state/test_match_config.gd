@@ -156,6 +156,7 @@ func test_an_open_match_survives_the_wire() -> void:
 	sent.late_joiners = false
 	sent.goes_on = true
 	sent.invite_code = "a1"
+	sent.cup = true
 	sent.leader = 76561198012345679
 	sent.add_watcher(76561198012345679)
 	sent.seat_player(0, 1, 76561198012345680)
@@ -167,6 +168,7 @@ func test_an_open_match_survives_the_wire() -> void:
 	assert_false(got.late_joiners)
 	assert_true(got.goes_on)
 	assert_eq(got.invite_code, "a1")
+	assert_true(got.cup)
 	assert_eq(got.watchers, [76561198012345679] as Array[int])
 	assert_eq(got.human_seats().size(), 1)
 	assert_eq(got.bot_seats().size(), 1)
@@ -210,3 +212,10 @@ func test_who_a_match_lets_in_besides_those_it_names() -> void:
 	assert_false(config.lets_in("b2"))
 	config.open = true
 	assert_true(config.lets_in(""))
+
+
+func test_a_cup_game_needs_the_leader_whose_it_is() -> void:
+	var d: Dictionary = {"cup": true, "seats": [{"team": 0, "slot": 0, "steam_id": "7"}]}
+	assert_ne(MatchConfig.from_dict(d).problem(), "")
+	d["leader"] = "7"
+	assert_eq(MatchConfig.from_dict(d).problem(), "")

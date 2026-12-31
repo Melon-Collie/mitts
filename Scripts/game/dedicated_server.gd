@@ -55,6 +55,8 @@ const _IDLE_S: float = 300.0
 # How long everyone has to go once sent home.
 const _GOODBYE_S: float = 5.0
 const _STOP_REQUEST_S: float = 5.0
+# For a leader who is late with the tournament the match is a game of.
+const _CUP_WAIT_S: float = 30.0
 
 enum Stage { WAITING, LOADING, PLAYING, POSTGAME, CLOSING, QUITTING }
 
@@ -70,6 +72,8 @@ var _votes: HudRematchVotes = HudRematchVotes.new()
 var _skated_s: float = 0.0
 # The guest who keeps an open match on the list once its own players have left.
 var _lister: int = 0
+# Since when everyone has been here but the leader's tournament or season.
+var _no_cup_since_s: float = -1.0
 # SteamIDs the leader has put out.
 var _removed: Dictionary[int, bool] = {}
 
@@ -139,6 +143,7 @@ func _ready() -> void:
 	NetworkManager.peer_disconnected.connect(_on_peer_left)
 	NetworkManager.party_home_requested.connect(_on_party_home_requested)
 	NetworkManager.removal_requested.connect(_on_removal_requested)
+	NetworkManager.tournament_handed_over.connect(_on_cup_handed_over)
 	NetworkManager.sent_party_home.connect(_enter.bind(Stage.CLOSING))
 	GameManager.game_over.connect(_on_game_over)
 	GameManager.game_reset.connect(_on_rematch)
@@ -180,10 +185,25 @@ func _process(_delta: float) -> void:
 func _check_the_door() -> void:
 	match _attendance.step(_now_s()):
 		ServerAttendance.Step.START:
-			_start()
+			if not _config.cup or GameManager.tournament.is_active():
+				_start()
+			elif _no_cup_since_s < 0.0:
+				_no_cup_since_s = _now_s()
+			elif _now_s() - _no_cup_since_s >= _CUP_WAIT_S:
+				print("[server] nobody brought the tournament")
+				NetworkManager.send_party_home()
 		ServerAttendance.Step.GIVE_UP:
 			print("[server] nobody came")
 			_quit(EXIT_NOBODY_CAME)
+
+
+# He sends it again if he drops and comes back, when this copy may be ahead of his.
+func _on_cup_handed_over(peer_id: int, data: Dictionary) -> void:
+	if not _config.cup or not _is_leader(peer_id) or GameManager.tournament.is_active():
+		return
+	if not GameManager.tournament.play_for_leader(data, _config.human_seats()[0].team_id):
+		push_error("[server] the leader's tournament has no game to play")
+		NetworkManager.send_party_home()
 
 
 func _listen() -> bool:
@@ -336,7 +356,8 @@ func _count_votes() -> void:
 func _on_vote_resolved(choice: int) -> void:
 	if _stage != Stage.POSTGAME:
 		return
-	if choice == RematchVoteRules.Choice.REMATCH:
+	# A tournament game is played once.
+	if choice == RematchVoteRules.Choice.REMATCH and not _config.cup:
 		GameManager.reset_game()
 	else:
 		GameManager.return_to_lobby()
