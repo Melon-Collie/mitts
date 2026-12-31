@@ -684,3 +684,10 @@ here whenever you bump, in the same format.
 #      instant the puck crossed the line on the host's clock, which a client's
 #      goal replay times its slow motion and its cuts off. Mixed builds must be
 #      refused. Replay FORMAT_VERSION unchanged.
+# v127: public games, and parties that travel to them. request_join carries the
+#      joiner's party, its size and an invite code, and go_to_server the first two.
+#      notify_lobby_settings grew drop_in, notify_join_in_progress waiting (for a
+#      bot's seat) and goes_on, and notify_game_start goes_on. go_to_lobby (leader to
+#      members), take_listing (server to clients), request_removal (client to server)
+#      and take_tournament (client to server) are new, which shifts every RPC index
+#      after them. Mixed builds must be refused. Replay FORMAT_VERSION unchanged.
