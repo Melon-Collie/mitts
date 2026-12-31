@@ -1,0 +1,133 @@
+class_name DropInSeats
+extends RefCounted
+
+# Host: the seats of a match under way. Who joined it and is watching until a bot
+# gives them one, and which ones a player has left for good. Nothing changes hands
+# in live play: `hand_over` does all of it at a whistle, before anyone is placed
+# for the faceoff.
+
+const BOTH_SIDES: Array[int] = [0, 1]
+
+# What a hand-over does, each the owner's:
+# (peer_id) -> bool: this bot has to stay where he is
+var is_held: Callable = Callable()
+# (peer_id) -> bool: he has loaded the match
+var is_ready: Callable = Callable()
+# (peer_id)
+var remove_bot: Callable = Callable()
+# (peer_id, team_id, team_slot)
+var seat_player: Callable = Callable()
+# (team_id, team_slot)
+var seat_bot: Callable = Callable()
+
+var _state: GameStateMachine = null
+# The sides a joiner may wait for a seat on.
+var _sides: Array[int] = []
+var _is_closed: bool = false
+var _waiting: Array[int] = []
+var _left: Array[Vector2i] = []
+# Peers who joined a closed match, and the steam ids who may play in it anyway
+# because they already have.
+var _only_watching: Dictionary[int, bool] = {}
+var _has_played: Dictionary[int, bool] = {}
+
+
+# `is_closed`: whoever joins now only watches.
+func _init(state: GameStateMachine, sides: Array[int], is_closed: bool) -> void:
+	_state = state
+	_sides = sides
+	_is_closed = is_closed
+
+
+func admits(steam_id: int) -> bool:
+	return not _is_closed or _has_played.has(steam_id)
+
+
+# A joiner found no empty seat, or may not have one. True if he is to play from a
+# whistle on, false if he only watches.
+func join_watching(peer_id: int, steam_id: int) -> bool:
+	if not admits(steam_id):
+		_only_watching[peer_id] = true
+		return false
+	if _seats(true).size() <= _waiting.size():
+		return false
+	_waiting.append(peer_id)
+	return true
+
+
+# Whether a spectator may move into a seat of his own choosing.
+func may_take_a_seat(peer_id: int) -> bool:
+	return not _only_watching.has(peer_id)
+
+
+# He has a seat, or has gone.
+func forget(peer_id: int) -> void:
+	_waiting.erase(peer_id)
+	_only_watching.erase(peer_id)
+
+
+# A player has left this seat and it is not being kept for him. `steam_id` 0 for
+# one who may not play again.
+func left_for_good(team_id: int, team_slot: int, steam_id: int = 0) -> void:
+	_left.append(Vector2i(team_id, team_slot))
+	if steam_id != 0:
+		_has_played[steam_id] = true
+
+
+# How many people could join now and play.
+func open_seats() -> int:
+	return 0 if _is_closed else maxi(_seats(true).size() - _waiting.size(), 0)
+
+
+func hand_over() -> void:
+	for peer_id: int in _waiting.duplicate():
+		if not is_ready.call(peer_id):
+			continue
+		var seat: Vector2i = DropInRules.pick(_seats(false), _humans_on(0), _humans_on(1),
+				PlayerRules.preferred_slot(NetworkManager.get_peer_position(peer_id),
+						_state.team_size))
+		if seat == DropInRules.NONE:
+			break
+		var bot: int = _peer_in(seat)
+		if bot != 0:
+			remove_bot.call(bot)
+		_waiting.erase(peer_id)
+		seat_player.call(peer_id, seat.x, seat.y)
+	var left: Array[Vector2i] = _left
+	_left = []
+	for seat: Vector2i in left:
+		if _peer_in(seat) == 0 and not _state.is_slot_reserved(seat.x, seat.y):
+			seat_bot.call(seat.x, seat.y)
+
+
+# Every seat a joiner could have on his sides, empty or a bot's.
+func _seats(with_held: bool) -> Array[Vector2i]:
+	var seats: Array[Vector2i] = []
+	for team_id: int in _sides:
+		for slot: int in _state.team_size:
+			var seat := Vector2i(team_id, slot)
+			var peer_id: int = _peer_in(seat)
+			if peer_id == 0:
+				if not _state.is_slot_reserved(team_id, slot):
+					seats.append(seat)
+			elif NetworkManager.is_bot_peer(peer_id) \
+					and (with_held or not is_held.call(peer_id)):
+				seats.append(seat)
+	return seats
+
+
+# 0 when nobody is.
+func _peer_in(seat: Vector2i) -> int:
+	for peer_id: int in _state.players:
+		var player: Dictionary = _state.players[peer_id]
+		if player.team_id == seat.x and player.team_slot == seat.y:
+			return peer_id
+	return 0
+
+
+func _humans_on(team_id: int) -> int:
+	var count: int = 0
+	for peer_id: int in _state.players:
+		if _state.players[peer_id].team_id == team_id and not NetworkManager.is_bot_peer(peer_id):
+			count += 1
+	return count

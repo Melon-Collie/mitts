@@ -34,6 +34,9 @@
 #                                               hits in it, and the break after: its length, each
 #                                               clip of the reel and the next period, as
 #                                               each side has them
+#       drop-in                                 the client joins a match full of bots,
+#                                               takes a seat at the next whistle and
+#                                               leaves; who each side has in which seat
 #       party                                   the client joins the host's free play and
 #                                               they go to a lobby, its match and back
 #                                               together; where each side is at every stop

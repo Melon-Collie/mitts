@@ -9,14 +9,17 @@ var _state: GameStateMachine = null
 var _bot_difficulty: int = 0
 # () -> int
 var _spectator_count: Callable = Callable()
+# () -> int: how many people could join and play
+var _open_seats: Callable = Callable()
 var _queued: bool = false
 
 
 func _init(state: GameStateMachine, registry: PlayerRegistry, bot_difficulty: int,
-		spectator_count: Callable) -> void:
+		spectator_count: Callable, open_seats: Callable) -> void:
 	_state = state
 	_bot_difficulty = bot_difficulty
 	_spectator_count = spectator_count
+	_open_seats = open_seats
 	registry.player_added.connect(_on_player)
 	registry.player_removed.connect(_on_player)
 	NetworkManager.peer_joined.connect(_on_peer)
@@ -51,8 +54,7 @@ func listing() -> OpenGame:
 	for peer_id: int in _state.players:
 		if not NetworkManager.is_bot_peer(peer_id):
 			game.humans += 1
-	for team_id: int in 2:
-		game.open_seats += maxi(_state.team_size - _state.count_players_on_team(team_id), 0)
+	game.open_seats = _open_seats.call()
 	game.watch_seats = maxi(GameRules.MAX_SPECTATORS - int(_spectator_count.call()), 0)
 	return game
 

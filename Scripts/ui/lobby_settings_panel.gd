@@ -10,11 +10,13 @@ extends VBoxContainer
 # a client's panel only shows the host's.
 #
 # A tournament's panel (`for_tournament`) has no Overtime row, which an
-# elimination game always has, and its difficulties belong to the tournament
+# elimination game always has, nor the one on late joiners, who only watch one;
+# its difficulties belong to the tournament
 # being set up: they leave the preferences alone.
 
 signal settings_changed(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool)
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool)
 # The row the mouse or the pad came to.
 signal reached(row: OptionsRow)
 
@@ -38,6 +40,7 @@ var _team_size: int
 var _bot_difficulty: int
 var _goalie_difficulty: int
 var _fighting: bool
+var _drop_in: bool
 var _is_host: bool
 var _for_tournament: bool
 
@@ -53,6 +56,7 @@ var _longer: Button = null
 var _overtime: OnOffSwitch = null
 var _rules: PickStrip = null
 var _fighting_switch: OnOffSwitch = null
+var _drop_in_switch: OnOffSwitch = null
 var _bots: PickStrip = null
 var _goalies: PickStrip = null
 
@@ -62,20 +66,20 @@ func _init(num_periods: int, period_duration: float, ot_enabled: bool, rule_set:
 		bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL,
 		goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL,
 		fighting: bool = GameRules.FIGHTING_ENABLED,
-		for_tournament: bool = false) -> void:
+		for_tournament: bool = false, drop_in: bool = true) -> void:
 	_is_host = is_host
 	_for_tournament = for_tournament
 	add_theme_constant_override(&"separation", 3)
 	_build()
 	apply_settings(num_periods, period_duration, ot_enabled, rule_set, team_size, bot_difficulty,
-			goalie_difficulty, fighting)
+			goalie_difficulty, fighting, drop_in)
 
 
 func apply_settings(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
 		team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL,
 		goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL,
-		fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		fighting: bool = GameRules.FIGHTING_ENABLED, drop_in: bool = true) -> void:
 	_num_periods = num_periods
 	_period_duration = period_duration
 	_ot_enabled = ot_enabled
@@ -84,6 +88,7 @@ func apply_settings(num_periods: int, period_duration: float, ot_enabled: bool, 
 	_bot_difficulty = bot_difficulty
 	_goalie_difficulty = goalie_difficulty
 	_fighting = fighting
+	_drop_in = drop_in
 	_mode.select(maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0))
 	_periods.select(_num_periods - 1)
 	_show_length()
@@ -91,6 +96,8 @@ func apply_settings(num_periods: int, period_duration: float, ot_enabled: bool, 
 		_overtime.set_pressed_no_signal(_ot_enabled)
 	_rules.select(_rule_set)
 	_fighting_switch.set_pressed_no_signal(_fighting)
+	if _drop_in_switch != null:
+		_drop_in_switch.set_pressed_no_signal(_drop_in)
 	_bots.select(_bot_difficulty)
 	_goalies.select(_goalie_difficulty)
 
@@ -141,6 +148,8 @@ func _build() -> void:
 		levels.append(tr(key).to_upper())
 	_bots = _add_picks(&"LOBBY_BOTS", levels, _on_bot_difficulty_picked)
 	_goalies = _add_picks(&"LOBBY_GOALIES", levels, _on_goalie_difficulty_picked)
+	if not _for_tournament:
+		_drop_in_switch = _add_switch(&"LOBBY_DROP_IN", _on_drop_in_toggled)
 
 
 func _add_row(key: StringName, control: Control) -> void:
@@ -252,6 +261,11 @@ func _on_fighting_toggled(on: bool) -> void:
 	_emit_settings()
 
 
+func _on_drop_in_toggled(on: bool) -> void:
+	_drop_in = on
+	_emit_settings()
+
+
 func _on_bot_difficulty_picked(index: int) -> void:
 	_bot_difficulty = index
 	if not _for_tournament:
@@ -270,4 +284,4 @@ func _on_goalie_difficulty_picked(index: int) -> void:
 
 func _emit_settings() -> void:
 	settings_changed.emit(_num_periods, _period_duration, _ot_enabled, _rule_set, _team_size,
-			_bot_difficulty, _goalie_difficulty, _fighting)
+			_bot_difficulty, _goalie_difficulty, _fighting, _drop_in)

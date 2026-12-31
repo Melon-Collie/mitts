@@ -109,7 +109,7 @@ signal tournament_synced(data: Dictionary)
 signal color_vote_changed(peer_id: int, color_slot: int)
 signal color_votes_synced(votes: Dictionary)
 signal team_colors_changed(home_slot: int, away_slot: int)
-signal lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool)
+signal lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool, drop_in: bool)
 signal return_to_lobby_received(roster: Array)
 # The party is on its way to free play together (PartySession.bring_back).
 signal party_free_play_received
@@ -298,6 +298,10 @@ var pending_ot_enabled: bool = GameRules.OT_ENABLED
 var pending_rule_set: int = GameRules.DEFAULT_RULE_SET
 var pending_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var pending_fighting: bool = GameRules.FIGHTING_ENABLED
+# Whether whoever joins the match under way gets a seat in it (DropInSeats).
+var pending_drop_in: bool = true
+# Client: joined a match with every seat taken, and is in at a whistle.
+var is_waiting_for_seat: bool = false
 # Client: the match's two goalies, home then away, from the host's roster
 # (goalie_of); empty before a match and on the host.
 var pending_goalies: Array = []
@@ -1170,6 +1174,8 @@ func _reset_session() -> void:
 	pending_rule_set = GameRules.DEFAULT_RULE_SET
 	pending_team_size = GameRules.DEFAULT_TEAM_SIZE
 	pending_fighting = GameRules.FIGHTING_ENABLED
+	pending_drop_in = true
+	is_waiting_for_seat = false
 	pending_goalies = []
 	pending_team_options = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
@@ -1330,8 +1336,9 @@ func _process(delta: float) -> void:
 			receive_input_batch.rpc_id(1, WirePacking.pack(buf, WirePacking.INPUT_MODE))
 	# A spectator sends no input batches, so its snapshot ack (the host's delta
 	# baseline) rides its own message, often enough to stay well inside the
-	# host's baseline window.
-	elif not is_host and _delta_receiver.newest_seq >= 0:
+	# host's baseline window. Held until the match has loaded, so that a first one
+	# says it has (has_loaded_match).
+	elif not is_host and not scene_swap_pending and _delta_receiver.newest_seq >= 0:
 		_snapshot_ack_timer += capped_delta
 		if _snapshot_ack_timer >= _SNAPSHOT_ACK_INTERVAL_S:
 			_snapshot_ack_timer = 0.0
@@ -1913,6 +1920,11 @@ func _note_snapshot_ack(peer_id: int, seq: int) -> void:
 	var prev: int = _peer_snapshot_acks.get(peer_id, -1)
 	if prev < 0 or SnapshotDelta.seq_ahead(seq, prev) > 0:
 		_peer_snapshot_acks[peer_id] = seq
+
+
+# Host: whether a spectator who joined the match under way has it on screen.
+func has_loaded_match(peer_id: int) -> bool:
+	return _peer_snapshot_acks.has(peer_id)
 
 
 # The newest input stamp a peer's RemoteController has already processed or
@@ -2620,6 +2632,8 @@ func on_queue_depth_received(depth: int) -> void:
 
 @rpc("authority", "reliable")
 func assign_player_slot(team_slot: int, team_id: int, jersey_color: Color, helmet_color: Color, pants_color: Color) -> void:
+	if team_id != GameRules.SPECTATOR_TEAM_ID:
+		is_waiting_for_seat = false
 	var scene := get_tree().current_scene
 	if not is_host and (scene_swap_pending or scene == null or scene.scene_file_path != Constants.SCENE_HOCKEY):
 		pending_join_slot = { "team_slot": team_slot, "team_id": team_id,
@@ -2776,6 +2790,13 @@ func _dispatch_snapshot_event(type: int, arg: int, arg2: int) -> void:
 			local_puck_stolen.emit(arg / 1000.0)
 		SnapshotEventLog.EventType.DROPPED:
 			carrier_puck_dropped.emit()
+
+# Host: takes a bot off the ice on every machine, this one included.
+func send_bot_left(bot_peer_id: int) -> void:
+	for peer_id: int in connected_peer_ids():
+		notify_player_disconnected.rpc_id(peer_id, bot_peer_id)
+	peer_disconnected.emit(bot_peer_id)
+
 
 @rpc("authority", "reliable")
 func notify_player_disconnected(peer_id: int) -> void:
@@ -3131,7 +3152,9 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = [], p_free_play: bool = false, p_standard: bool = false) -> void:
+		p_goalies: Array = [], p_free_play: bool = false, p_standard: bool = false,
+		p_waiting: bool = false) -> void:
+	is_waiting_for_seat = p_waiting
 	is_free_play_mode = p_free_play
 	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
@@ -3156,7 +3179,8 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		"fighting": p_fighting,
 	})
 
-func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
+# `waiting`: he watches until a seat comes free at a whistle.
+func send_join_in_progress(peer_id: int, config: Dictionary, waiting: bool = false) -> void:
 	var hslot: int = int(config.get("home_color_slot", pending_home_color_slot))
 	var aslot: int = int(config.get("away_color_slot", pending_away_color_slot))
 	var rs: int = config.get("rule_set", pending_rule_set)
@@ -3167,7 +3191,7 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
 		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-		_goalies_of(hslot, aslot), is_free_play_mode, is_standard_game)
+		_goalies_of(hslot, aslot), is_free_play_mode, is_standard_game, waiting)
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -3179,6 +3203,7 @@ func notify_game_start(p_num_periods: int, p_period_duration: float,
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
 		p_goalies: Array = [], p_standard: bool = false) -> void:
+	is_waiting_for_seat = false
 	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
@@ -3424,7 +3449,7 @@ func notify_lobby_settings(num_periods: int, period_duration: float, ot_enabled:
 		team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL,
 		goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL,
-		fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		fighting: bool = GameRules.FIGHTING_ENABLED, drop_in: bool = true) -> void:
 	pending_num_periods = num_periods
 	pending_period_duration = period_duration
 	pending_ot_enabled = ot_enabled
@@ -3433,11 +3458,13 @@ func notify_lobby_settings(num_periods: int, period_duration: float, ot_enabled:
 	pending_bot_difficulty = bot_difficulty
 	pending_goalie_difficulty = goalie_difficulty
 	pending_fighting = fighting
+	pending_drop_in = drop_in
 	lobby_settings_synced.emit(num_periods, period_duration, ot_enabled, rule_set, team_size,
-			bot_difficulty, goalie_difficulty, fighting)
+			bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 func send_lobby_settings(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool) -> void:
 	pending_num_periods = num_periods
 	pending_period_duration = period_duration
 	pending_ot_enabled = ot_enabled
@@ -3446,15 +3473,16 @@ func send_lobby_settings(num_periods: int, period_duration: float, ot_enabled: b
 	pending_bot_difficulty = bot_difficulty
 	pending_goalie_difficulty = goalie_difficulty
 	pending_fighting = fighting
+	pending_drop_in = drop_in
 	for peer_id: int in connected_peer_ids():
 		notify_lobby_settings.rpc_id(peer_id, num_periods, period_duration, ot_enabled, rule_set,
-				team_size, bot_difficulty, goalie_difficulty, fighting)
+				team_size, bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 func send_lobby_settings_to(peer_id: int, num_periods: int, period_duration: float, ot_enabled: bool,
 		rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int,
-		fighting: bool) -> void:
+		fighting: bool, drop_in: bool) -> void:
 	notify_lobby_settings.rpc_id(peer_id, num_periods, period_duration, ot_enabled, rule_set,
-			team_size, bot_difficulty, goalie_difficulty, fighting)
+			team_size, bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 @rpc("authority", "reliable")
 func sync_tournament(data: Dictionary) -> void:

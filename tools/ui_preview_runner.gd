@@ -80,6 +80,8 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
 	{"name": "hud_ping_answered", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_defensive_arrow", "stage": _STAGE_FREE_PLAY, "open": "_show_defensive_arrow"},
+	# Last of all: he has no skater of his own after it.
+	{"name": "hud_waiting_for_seat", "stage": _STAGE_FREE_PLAY, "open": "_show_waiting_for_seat"},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
 	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
@@ -1299,6 +1301,14 @@ func _leave_the_box_seat() -> void:
 		_box_seat.deactivate()
 		_box_seat.queue_free()
 		_box_seat = null
+
+
+# Somebody who joined a match full of bots, before the whistle that seats him.
+func _show_waiting_for_seat() -> void:
+	_close_side_menu()
+	_leave_the_box_seat()
+	NetworkManager.is_waiting_for_seat = true
+	GameManager.call("_demote_player_to_spectator", NetworkManager.local_peer_id())
 
 
 # The ping key held down: the wheel of calls.

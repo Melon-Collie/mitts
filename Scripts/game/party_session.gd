@@ -95,7 +95,7 @@ func take_to_lobby(begin: Callable = Callable()) -> void:
 			NetworkManager.pending_period_duration, NetworkManager.pending_ot_enabled,
 			NetworkManager.pending_rule_set, NetworkManager.pending_team_size,
 			PlayerPrefs.bot_difficulty, PlayerPrefs.goalie_difficulty,
-			NetworkManager.pending_fighting)
+			NetworkManager.pending_fighting, NetworkManager.pending_drop_in)
 	NetworkManager.send_return_to_lobby_to_all(rows)
 
 

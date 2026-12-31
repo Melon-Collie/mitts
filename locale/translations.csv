@@ -344,6 +344,7 @@ TOAST_FIGHT,"FIGHT · %s AND %s","PELEA · %s Y %s"
 TOAST_FIGHT_CONTROLS,"AIM TO PUNCH · HOLD %s TO GRAB · %s TO SWAP HANDS","APUNTA PARA GOLPEAR · MANTÉN %s PARA AGARRAR · %s PARA CAMBIAR DE MANO"
 BUBBLE_FIGHT_CHALLENGE,Let's go!,¡Vamos!
 SPECTATING,SPECTATING,ESPECTADOR
+SPECTATING_UNTIL_WHISTLE,YOU'RE IN AT THE NEXT WHISTLE,ENTRAS EN LA PRÓXIMA PARADA
 REPORT_BUG,Report Bug,Reportar error
 SPECTATOR_HINT_MOUSE,C: camera  ·  ↑↓: player  ·  RMB drag: look,C: cámara  ·  ↑↓: jugador  ·  Arrastrar clic dcho.: mirar
 SPECTATOR_HINT_PAD,%s: camera  ·  ↑↓: player  ·  Right-stick: look,%s: cámara  ·  ↑↓: jugador  ·  Stick derecho: mirar
@@ -441,6 +442,7 @@ CONTROLS_STICK_LIFT,Stick Lift / Tie,Levantar / trabar palo
 CONTROLS_HIT,Hit / Brace,Cargar / afirmarse
 CONTROLS_FIGHT,Fight,Pelear
 LOBBY_FIGHTING,Fighting,Peleas
+LOBBY_DROP_IN,Late joiners,Incorporaciones
 CONTROLS_DEFLECT,Deflect,Desviar
 TOAST_PUCK_FROZEN,PUCK FROZEN ON THE BOARDS,DISCO CONGELADO EN LA BANDA
 TOAST_PENALTY_CALLED,"DELAYED PENALTY · %s, %s","PENALIZACIÓN RETARDADA · %s, %s"
@@ -1168,6 +1170,7 @@ LOBBY_OVERTIME_NOTE,A tied game plays on until someone scores. With this off it 
 LOBBY_RULES,Rules,Reglas
 LOBBY_RULES_NOTE,"Arcade: an offside player cannot touch the puck until they are back onside, and there is no icing and no penalties. NHL: whistles for offside and icing, and penalties. Off: none of it.","Arcade: quien está en fuera de juego no puede tocar el disco hasta volver a estar en regla, y no hay icing ni penalizaciones. NHL: silbato por fuera de juego e icing, y penalizaciones. No: nada de eso."
 LOBBY_FIGHTING_NOTE,Two players can drop the gloves if both agree to it. There are no fights with the rules off.,Dos jugadores pueden pelearse si ambos aceptan. Sin reglas no hay peleas.
+LOBBY_DROP_IN_NOTE,Someone who joins once the game has started takes a bot's seat at the next whistle. When this is off they can only watch.,Quien se una con el partido empezado ocupa el lugar de un bot en la próxima parada. Si está desactivado solo puede mirar.
 LOBBY_BOTS,Bot Difficulty,Nivel de los bots
 LOBBY_BOTS_NOTE,"How well the computer skaters play, on both teams.","Lo bien que juegan los patinadores de la máquina, en ambos equipos."
 LOBBY_GOALIES,Goalie Difficulty,Nivel del portero

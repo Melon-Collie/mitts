@@ -47,6 +47,7 @@ var _team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var _bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var _goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var _fighting: bool = GameRules.FIGHTING_ENABLED
+var _drop_in: bool = true
 
 # Team color presets used as placeholders in the lobby.
 # Real per-team colors are resolved from votes at game start.
@@ -72,6 +73,7 @@ func _ready() -> void:
 	_rule_set = NetworkManager.pending_rule_set
 	_team_size = NetworkManager.pending_team_size
 	_fighting = NetworkManager.pending_fighting
+	_drop_in = NetworkManager.pending_drop_in
 	# Host: the difficulty dropdowns show (and edit) the host's own prefs.
 	# Client: show whatever the host last synced.
 	if NetworkManager.is_host:
@@ -153,7 +155,7 @@ func _adopt_tournament_settings() -> void:
 	if NetworkManager.is_host:
 		NetworkManager.send_team_colors(_home_color_slot, _away_color_slot)
 		NetworkManager.send_lobby_settings(_num_periods, _period_duration, _ot_enabled, _rule_set,
-				_team_size, _bot_difficulty, _goalie_difficulty, _fighting)
+				_team_size, _bot_difficulty, _goalie_difficulty, _fighting, _drop_in)
 
 
 # Host. The player's club changes sides between games, so every seated human is
@@ -322,7 +324,7 @@ func _build_heading() -> HBoxContainer:
 func _build_settings_popup() -> void:
 	_settings_panel = LobbySettingsPanel.new(_num_periods, _period_duration, _ot_enabled, _rule_set,
 			NetworkManager.is_host and _tournament == null, _team_size, _bot_difficulty,
-			_goalie_difficulty, _fighting, _tournament != null)
+			_goalie_difficulty, _fighting, _tournament != null, _drop_in)
 	_settings_panel.settings_changed.connect(_on_settings_panel_changed)
 	var note: String = ""
 	if _tournament != null:
@@ -712,7 +714,7 @@ func _on_peer_joined(peer_id: int) -> void:
 	NetworkManager.send_team_colors_to(peer_id, _home_color_slot, _away_color_slot)
 	NetworkManager.send_team_options_to(peer_id)
 	NetworkManager.send_lobby_settings_to(peer_id, _num_periods, _period_duration, _ot_enabled,
-			_rule_set, _team_size, _bot_difficulty, _goalie_difficulty, _fighting)
+			_rule_set, _team_size, _bot_difficulty, _goalie_difficulty, _fighting, _drop_in)
 	NetworkManager.send_bot_slots_to(peer_id, NetworkManager.pending_bot_slots, NetworkManager.pending_bot_identities)
 	_broadcast_confirm(peer_id, target[0], target[1])
 	_refresh_board()
@@ -855,7 +857,8 @@ func _on_bot_slots_synced(_bot_slots: Dictionary) -> void:
 	_refresh_board()
 
 func _on_lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool) -> void:
 	_num_periods = num_periods
 	_period_duration = period_duration
 	_ot_enabled = ot_enabled
@@ -863,13 +866,15 @@ func _on_lobby_settings_synced(num_periods: int, period_duration: float, ot_enab
 	_bot_difficulty = bot_difficulty
 	_goalie_difficulty = goalie_difficulty
 	_fighting = fighting
+	_drop_in = drop_in
 	_apply_team_size(team_size)
 	if _settings_panel != null:
 		_settings_panel.apply_settings(num_periods, period_duration, ot_enabled, rule_set, team_size,
-				bot_difficulty, goalie_difficulty, fighting)
+				bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool) -> void:
 	_num_periods = num_periods
 	_period_duration = period_duration
 	_ot_enabled = ot_enabled
@@ -877,6 +882,7 @@ func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_ena
 	_bot_difficulty = bot_difficulty
 	_goalie_difficulty = goalie_difficulty
 	_fighting = fighting
+	_drop_in = drop_in
 	_apply_team_size(team_size)
 	# Remember the mode and rule set across sessions — an authored HOST pick
 	# only, which this local-panel path is (the synced receive path
@@ -889,7 +895,7 @@ func _on_settings_panel_changed(num_periods: int, period_duration: float, ot_ena
 		PlayerPrefs.preferred_rule_set = rule_set
 		PlayerPrefs.save()
 	NetworkManager.send_lobby_settings(num_periods, period_duration, ot_enabled, rule_set, team_size,
-			bot_difficulty, goalie_difficulty, fighting)
+			bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 # Applies a mode (team size) change to the live lobby: resizes the visible
 # grid and — host only — evicts anything seated in a slot the new size no
