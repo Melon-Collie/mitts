@@ -207,7 +207,7 @@ Each step is playable on its own and the next is built on it.
 4. **Identity.** Steam auth tickets; the server posts career rows.
 5. **The vs-humans queue.** The matchmaker, queue tickets, seating.
 6. **Hosted custom matches.** The lobby's hand-off, the leader role, late
-   joiners.
+   joiners. Next, ahead of 4 and 5 (`docs/open-games-plan.md`, step 3).
 
 `ARCHITECTURE.md` → Decisions records "Authoritative host, no dedicated server".
 It is rewritten when step 3 lands.

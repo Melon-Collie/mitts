@@ -1083,9 +1083,20 @@ PLAY_REFRESH,Refresh,Actualizar
 PLAY_SEARCHING,Searching for games…,Buscando partidas…
 PLAY_NO_GAMES,No open games right now. Start one and set it to Public.,No hay partidas abiertas. Empieza una y hazla pública.
 PLAY_UNNAMED_GAME,Game,Partida
-PLAY_STEAM_AS,on Steam as %s,en Steam como %s
-PLAY_STEAM_OFF,Steam is not running,Steam no está abierto
+PLAY_STEAM_AS,On Steam as %s,En Steam como %s
 PLAY_STEAM_OFF_NOTE,Joining online games needs Steam. Everything above still works.,Para unirte a partidas online necesitas Steam. Todo lo de arriba sigue funcionando.
+PLAY_OPEN_GAMES_NOTE,Public games to join or watch,Partidas públicas para unirte o mirar
+PLAY_GAMES_COUNT,Open now: %d,Abiertas ahora: %d
+PLAY_GAMES_NONE,None right now,Ninguna ahora mismo
+OPEN_GAME_LOBBY,In the lobby,En la sala
+OPEN_GAME_OVER,Final,Final
+OPEN_GAME_SCORE,%s  ·  %d–%d,%s  ·  %d–%d
+OPEN_GAME_PLAYERS,%d of %d players,%d de %d jugadores
+OPEN_GAME_PING,%d ms,%d ms
+OPEN_GAME_JOIN,Join,Unirse
+OPEN_GAME_WATCH,Watch,Mirar
+OPEN_GAME_FULL,Full,Llena
+OPEN_GAMES_OTHER_VERSIONS,Games on another version of Mitts: %d,Partidas en otra versión de Mitts: %d
 JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
 JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
 JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj

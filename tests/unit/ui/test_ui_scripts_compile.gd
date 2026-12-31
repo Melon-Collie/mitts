@@ -87,6 +87,8 @@ const _SCRIPTS: Array[String] = [
 	"res://Scripts/ui/player_row_kit.gd",
 	"res://Scripts/ui/build_stat_panel.gd",
 	"res://Scripts/ui/play_popup.gd",
+	"res://Scripts/ui/open_games_popup.gd",
+	"res://Scripts/ui/open_game_plate.gd",
 	"res://Scripts/ui/bug_report_dialog.gd",
 	"res://Scripts/ui/controller_keyboard.gd",
 ]

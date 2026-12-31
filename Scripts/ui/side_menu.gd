@@ -12,6 +12,7 @@ var _tutorial_row: SideMenuRow = null
 var _drills_row: SideMenuRow = null
 var _player_popup: PlayerSettingsPopup = null
 var _play_popup: PlayPopup = null
+var _games_popup: OpenGamesPopup = null
 var _bots_popup: StandardGamePopup = null
 var _party_popup: PartyPopup = null
 var _party_confirm: ConfirmDialog = null
@@ -54,7 +55,7 @@ func _screens() -> Array[Control]:
 
 
 func _dialogs() -> Array[CanvasLayer]:
-	return [_play_popup, _bots_popup, _party_popup, _practice, _replace_confirm, _exit_confirm,
+	return [_play_popup, _games_popup, _bots_popup, _party_popup, _practice, _replace_confirm, _exit_confirm,
 			_party_confirm]
 
 
@@ -127,6 +128,7 @@ func close() -> void:
 		return
 	_options_panel.close()
 	_bots_popup.close()
+	_games_popup.close()
 	_play_popup.close()
 	_party_popup.close()
 	_party_confirm.visible = false
@@ -229,12 +231,17 @@ func _build_popups() -> void:
 	_play_popup = PlayPopup.new()
 	_play_popup.bots_pressed.connect(_on_bots_pressed)
 	_play_popup.start_pressed.connect(_on_start_game_pressed)
-	_play_popup.join_pressed.connect(_on_join_pressed)
+	_play_popup.games_pressed.connect(_on_games_pressed)
 	_play_popup.tournament_continue_pressed.connect(_on_tournament_continue_pressed)
 	_play_popup.tournament_new_pressed.connect(_on_tournament_new_pressed)
 	_play_popup.season_continue_pressed.connect(_on_season_continue_pressed)
 	_play_popup.season_new_pressed.connect(_on_season_new_pressed)
 	add_child(_play_popup)
+	_games_popup = OpenGamesPopup.new()
+	_games_popup.join_pressed.connect(func(lobby_id: int) -> void:
+		_play_popup.close()
+		_on_join_pressed(lobby_id))
+	add_child(_games_popup)
 	_bots_popup = StandardGamePopup.new()
 	_bots_popup.start_pressed.connect(_on_bots_start_pressed)
 	add_child(_bots_popup)
@@ -314,6 +321,10 @@ func _on_player_card_pressed() -> void:
 
 func _on_play_pressed() -> void:
 	_play_popup.open(_panel)
+
+
+func _on_games_pressed() -> void:
+	_games_popup.open(_play_popup.focus_root())
 
 
 func _on_bots_pressed() -> void:

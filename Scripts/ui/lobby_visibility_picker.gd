@@ -5,11 +5,12 @@ extends HBoxContainer
 # with no Steam lobby and no peer; Friends and Public attach the Steam transport
 # (async) and differ only in Steam lobby type. Offline is locked out while human
 # peers are connected: the host removes them from the roster first, deliberately,
-# never as a side effect of this. The line beside the picker is empty unless there
-# is something to report: no Steam, a lobby being made, or why one was not.
+# never as a side effect of this. A season's or a tournament's lobby cannot be
+# made Public: strangers would fill the player's own club. The line beside the
+# picker is empty unless there is something to report: no Steam, a lobby being
+# made, or why one was not.
 
 signal changed
-signal came_online
 
 enum Access { OFFLINE, FRIENDS, PUBLIC }
 
@@ -20,11 +21,13 @@ const _NAME_KEYS: Array[StringName] = [
 var _access: Access = Access.OFFLINE
 # What was asked for while the Steam lobby is being made.
 var _wanted: Access = Access.OFFLINE
+var _offers_public: bool = false
 var _picker: OptionButton = null
 var _hint: Label = null
 
 
-func _init() -> void:
+func _init(offers_public: bool) -> void:
+	_offers_public = offers_public
 	add_theme_constant_override(&"separation", 14)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_picker = OptionButton.new()
@@ -45,7 +48,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	for access: int in _NAME_KEYS.size():
+	for access: int in Access.PUBLIC + (1 if _offers_public else 0):
 		_picker.add_item(tr(_NAME_KEYS[access]), access)
 	# A lobby reopened after a match has whatever the session already has.
 	if not NetworkManager.is_offline_mode:
@@ -59,7 +62,8 @@ func refresh() -> void:
 	var steam_ok: bool = SteamManager.is_available
 	var humans_connected: bool = not NetworkManager.connected_peer_ids().is_empty()
 	_picker.set_item_disabled(Access.FRIENDS, not steam_ok)
-	_picker.set_item_disabled(Access.PUBLIC, not steam_ok)
+	if _offers_public:
+		_picker.set_item_disabled(Access.PUBLIC, not steam_ok)
 	_picker.set_item_disabled(Access.OFFLINE, humans_connected)
 	_picker.set_item_tooltip(Access.OFFLINE,
 			tr(&"LOBBY_HINT_CONNECTED") if humans_connected else "")
@@ -106,7 +110,6 @@ func _on_attached() -> void:
 	_access = _wanted
 	_picker.disabled = false
 	refresh()
-	came_online.emit()
 	changed.emit()
 
 

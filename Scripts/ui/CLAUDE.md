@@ -200,6 +200,12 @@ row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), a heading on a band i
 the player's club colors over choices that are `MenuPlate`s in a `MenuPlateList`, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
 
+**The Open Games screen shows what hosts say about themselves.** `OpenGamesPopup`
+lists the `OpenGame`s Steam returns, one `OpenGamePlate` each, and a plate offers only
+what the host's listing says there is room for. A new fact on a row is a field on
+`OpenGame`, filled in by both writers: `LobbyManager` and `MatchListing`
+(`docs/open-games-plan.md`).
+
 **A full screen about the player wears their club.** `PlayerBanner` (number, name,
 crest, ×) across the top and `MenuTabs` under it, both told the club to wear: the
 career screen shows the saved player, the player screen its unsaved draft.

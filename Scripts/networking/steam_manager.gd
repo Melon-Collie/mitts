@@ -23,11 +23,12 @@ const APP_ID: int = 4892600
 # up and surfacing a failure (so the menu spinner can't hang forever if
 # run_callbacks never delivers the result).
 const LOBBY_OP_TIMEOUT: float = 12.0
-# Lobby metadata: the round (TournamentRules' index) a tournament lobby is
-# playing, empty for any other lobby.
-const LOBBY_KEY_TOURNAMENT_ROUND: String = "tournament_round"
-# The same for a season's lobby (SeasonCopy.browser_tag).
-const LOBBY_KEY_SEASON: String = "season"
+# Lobby metadata: the game as the Open Games screen shows it (OpenGame.to_text).
+const LOBBY_KEY_LISTING: String = "listing"
+# Where the host is, as Steam's relays measure it, for a reader to estimate a ping.
+const LOBBY_KEY_LOCATION: String = "location"
+# Steam's own default is 50, and the list holds other versions' games too.
+const _MAX_LISTED: int = 100
 # Set while a party is at a game on a server, with nobody hosting its lobby.
 const LOBBY_KEY_AWAY: String = "away"
 
@@ -54,7 +55,9 @@ signal lobby_created(lobby_id: int)
 signal lobby_create_failed(reason: String)
 signal lobby_joined(lobby_id: int, owner_steam_id: int)
 signal lobby_join_failed(reason: String)
-signal lobby_list_received(lobbies: Array)        # Array[Dictionary]
+# The public games this build can join, in the order to show them, and how many
+# more there are on other versions.
+signal lobby_list_received(games: Array[OpenGame], other_versions: int)
 signal lobby_invite_accepted(lobby_id: int)       # overlay "Join Game" / launch invite
 # Steam's Dynamic Cloud Sync pulled newer cloud files into the local cache
 # mid-session (Steam Deck suspend→resume). PlayerPrefs listens and re-reads.
@@ -110,6 +113,8 @@ func _try_init() -> void:
 		return
 
 	is_available = true
+	# Measures where this machine is, which takes a few seconds (_location).
+	Steam.initRelayNetworkAccess()
 	steam_id = Steam.getSteamID()
 	persona_name = Steam.getPersonaName()
 	# Prime the local achievement/stat cache from Steam's servers so the first
@@ -228,12 +233,40 @@ func get_app_build_id() -> int:
 	return Steam.getAppBuildId()
 
 
-# Host: one key of the current lobby's public metadata, which the game browser
-# reads back. A no-op with no lobby.
+# Host: one key of the current lobby's public metadata. A no-op with no lobby.
 func set_lobby_data(key: String, value: String) -> void:
 	if not is_available or current_lobby_id == 0:
 		return
-	Steam.setLobbyData(current_lobby_id, key, value)
+	if Steam.getLobbyData(current_lobby_id, key) != value:
+		Steam.setLobbyData(current_lobby_id, key, value)
+
+
+# Host: the current lobby's row on the Open Games screen, which only a public
+# lobby is on.
+func publish_game(game: OpenGame) -> void:
+	set_lobby_data(LOBBY_KEY_LISTING, game.to_text())
+	set_lobby_data(LOBBY_KEY_LOCATION, _location())
+
+
+# "" until Steam has measured it, a few seconds after launch.
+func _location() -> String:
+	if not is_available:
+		return ""
+	var here: Dictionary = Steam.getLocalPingLocation()
+	if float(here.get("age", -1.0)) < 0.0:
+		return ""
+	return Steam.convertPingLocationToString(here.get("location", PackedByteArray()))
+
+
+func _ping_to(location: String) -> int:
+	if location.is_empty():
+		return OpenGame.UNKNOWN_PING
+	var there: Dictionary = Steam.parsePingLocationString(location)
+	if not there.get("success", false):
+		return OpenGame.UNKNOWN_PING
+	# Steam's failures are negative too.
+	return maxi(Steam.estimatePingTimeFromLocalHost(
+			there.get("ping_location", PackedByteArray())), OpenGame.UNKNOWN_PING)
 
 
 # 0 with no lobby. Steam passes a lobby on when its owner leaves it.
@@ -258,7 +291,7 @@ func _on_lobby_created(connect_result: int, lobby_id: int) -> void:
 	# Advertise the host name so the public browser has something to show.
 	Steam.setLobbyData(lobby_id, "name", "%s's game" % Steam.getPersonaName())
 	Steam.setLobbyData(lobby_id, "game", "mitts")
-	# Stamped so the browser only lists compatible games; the request_join
+	# Stamped so the browser only offers compatible games; the request_join
 	# handshake stays the authoritative gate. "protocol" guards the wire format;
 	# "build" guards simulation parity (same Steam build = same physics/tuning),
 	# so a tuning-only change that keeps the wire format still segregates.
@@ -298,31 +331,34 @@ func _on_lobby_joined(lobby_id: int, _permissions: int, _locked: bool, response:
 # ── Public lobby browser ────────────────────────────────────────────────────
 func request_lobby_list() -> void:
 	if not is_available:
-		lobby_list_received.emit([])
+		var none: Array[OpenGame] = []
+		lobby_list_received.emit(none, 0)
 		return
 	Steam.addRequestLobbyListDistanceFilter(
 			Steam.LOBBY_DISTANCE_FILTER_WORLDWIDE as Steam.LobbyDistanceFilter)
 	Steam.addRequestLobbyListStringFilter("game", "mitts", Steam.LOBBY_COMPARISON_EQUAL)
-	Steam.addRequestLobbyListStringFilter("protocol", str(BuildInfo.PROTOCOL_VERSION),
-			Steam.LOBBY_COMPARISON_EQUAL)
-	Steam.addRequestLobbyListStringFilter("build", str(get_app_build_id()),
-			Steam.LOBBY_COMPARISON_EQUAL)
+	Steam.addRequestLobbyListResultCountFilter(_MAX_LISTED)
 	Steam.requestLobbyList()
 
 
 func _on_lobby_match_list(lobbies: Array) -> void:
-	var results: Array = []
-	for lobby in lobbies:
+	var games: Array[OpenGame] = []
+	var other_versions: int = 0
+	for lobby: Variant in lobbies:
 		var id: int = int(lobby)
-		results.append({
-			"lobby_id": id,
-			"name": Steam.getLobbyData(id, "name"),
-			"members": Steam.getNumLobbyMembers(id),
-			"max": Steam.getLobbyMemberLimit(id),
-			"tournament_round": Steam.getLobbyData(id, LOBBY_KEY_TOURNAMENT_ROUND),
-			"season": Steam.getLobbyData(id, LOBBY_KEY_SEASON),
-		})
-	lobby_list_received.emit(results)
+		if Steam.getLobbyData(id, "protocol") != str(BuildInfo.PROTOCOL_VERSION) \
+				or Steam.getLobbyData(id, "build") != str(get_app_build_id()):
+			other_versions += 1
+			continue
+		var game: OpenGame = OpenGame.from_text(Steam.getLobbyData(id, LOBBY_KEY_LISTING))
+		if game == null:
+			continue
+		game.lobby_id = id
+		game.name = OpenGame.clean_name(Steam.getLobbyData(id, "name"))
+		game.ping_ms = _ping_to(Steam.getLobbyData(id, LOBBY_KEY_LOCATION))
+		games.append(game)
+	games.sort_custom(OpenGame.comes_before)
+	lobby_list_received.emit(games, other_versions)
 
 
 # ── Invites / overlay ───────────────────────────────────────────────────────

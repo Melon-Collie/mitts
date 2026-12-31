@@ -399,6 +399,7 @@ var _hitch_sampler: HostHitchSampler = null
 var _pending_remote_pause: Array = []
 var _swap_coord: SlotSwapCoordinator = null
 var _roster_announcer: RosterAnnouncer = null
+var _match_listing: MatchListing = null
 var _telemetry: NetworkTelemetry = null
 # Last phase pushed to telemetry.current_phase — dirty-checks the per-frame push so
 # the GamePhase.Phase.keys() name lookup only runs on an actual transition.
@@ -1695,6 +1696,8 @@ func on_host_started() -> void:
 		var assignment: Dictionary = _state_machine.register_host(1)
 		_spawn_local(1, assignment.team_slot, teams[assignment.team_id])
 	_spawn_bots_from_lobby()
+	if not NetworkManager.is_drill_mode() and not NetworkManager.is_free_play_mode:
+		_match_listing = MatchListing.new(_state_machine, _registry, bot_diff, spectator_peer_count)
 	# Registry is fully populated by this point — capture roster + open file.
 	_open_replay_file_writer()
 	# Open the match with a faceoff countdown rather than dropping straight
@@ -5761,6 +5764,7 @@ func on_scene_exit() -> void:
 	goalie_controllers.clear()
 	puck_controller = null
 	_registry = null
+	_match_listing = null
 	_pings = null
 	_defensive_guide = null
 	_codec = null

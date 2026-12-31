@@ -107,3 +107,11 @@ func test_escape_shuts_the_settings_and_not_the_lobby() -> void:
 	get_viewport().push_input(press)
 	assert_false(popup.visible)
 	assert_true(_lobby.is_inside_tree() and not _lobby.is_queued_for_deletion())
+
+
+func test_the_open_games_row_counts_a_bots_seat_as_open() -> void:
+	_bar().fill_pressed.emit()
+	var game: OpenGame = _lobby.call("_listing")
+	assert_eq([game.humans, game.open_seats, game.watch_seats], [1, 5, GameRules.MAX_SPECTATORS])
+	assert_eq(game.stage, OpenGame.Stage.LOBBY)
+	assert_not_null(OpenGame.from_text(game.to_text()), "a reader accepts it")

@@ -185,7 +185,6 @@ func _seat_for_tournament() -> void:
 		NetworkManager.send_bot_slots_to(peer_id, NetworkManager.pending_bot_slots,
 				NetworkManager.pending_bot_identities)
 		NetworkManager.send_lobby_roster(peer_id, roster)
-	_tournament.advertise()
 
 
 # The tournament is over. Ends tournament mode and reopens this lobby as an
@@ -193,7 +192,6 @@ func _seat_for_tournament() -> void:
 func _finish_tournament() -> void:
 	_leaving = true
 	GameManager.tournament.end_session()
-	_tournament.stop_advertising()
 	NetworkManager.pending_bot_slots = {}
 	NetworkManager.pending_bot_identities = {}
 	NetworkManager.pending_team_options = []
@@ -270,7 +268,7 @@ func _build_ui() -> void:
 	sides.add_child(open_ice)
 	sides.add_child(_rosters[1])
 
-	_bar = LobbyBar.new(NetworkManager.is_host, NetworkManager.is_host and _tournament == null)
+	_bar = LobbyBar.new(NetworkManager.is_host, _tournament == null)
 	_bar.back_pressed.connect(_on_back_pressed)
 	_bar.settings_pressed.connect(func() -> void: _settings_popup.open(_board))
 	_bar.spectate_pressed.connect(_on_spectate_pressed)
@@ -278,8 +276,6 @@ func _build_ui() -> void:
 	_bar.main_pressed.connect(_on_start_pressed if NetworkManager.is_host else _on_ready_pressed)
 	if _bar.visibility_picker != null:
 		_bar.visibility_picker.changed.connect(_refresh_board)
-		if _tournament != null:
-			_bar.visibility_picker.came_online.connect(_tournament.advertise)
 	stack.add_child(_bar)
 
 	_build_settings_popup()
@@ -337,16 +333,6 @@ func _build_settings_popup() -> void:
 	add_child(_settings_popup)
 
 
-# The match in one line.
-func _summary() -> String:
-	var mode: String = GameRules.TEAM_SIZE_NAMES[
-			maxi(GameRules.TEAM_SIZE_OPTIONS.find(_team_size), 0)]
-	var rules: String = tr(&"LOBBY_RULES_OFF") if _rule_set == GameRules.RuleSet.OFF \
-			else GameRules.RULE_SET_NAMES[_rule_set]
-	return tr(&"LOBBY_SUMMARY") % [mode, _num_periods, int(_period_duration / 60.0), rules,
-			LobbySettingsPanel.difficulty_name(_bot_difficulty)]
-
-
 # A fielded seat nobody has, human or bot.
 func _has_open_seat() -> bool:
 	for team_id: int in 2:
@@ -395,10 +381,31 @@ func _refresh_board() -> void:
 		_tournament.offer_replays(NetworkManager.is_offline_mode)
 	if _bar.visibility_picker != null:
 		_bar.visibility_picker.refresh()
-	_bar.show_summary(_summary())
+	_bar.show_summary(LobbySettingsPanel.summary(_team_size, _num_periods, _period_duration,
+			_rule_set, _bot_difficulty))
 	_bar.show_can_fill(_has_open_seat())
 	_refresh_spectators()
 	_update_main_btn()
+	if NetworkManager.is_host and _tournament == null:
+		SteamManager.publish_game(_listing())
+
+
+# Host: this lobby on the Open Games screen. A bot's seat is a joiner's to take.
+func _listing() -> OpenGame:
+	var game := OpenGame.new()
+	game.team_size = _team_size
+	game.rule_set = _rule_set
+	game.num_periods = _num_periods
+	game.period_duration = _period_duration
+	game.bot_difficulty = _bot_difficulty
+	game.watch_seats = GameRules.MAX_SPECTATORS
+	for key: int in _lobby_slots:
+		if LobbySlotKey.is_spectator(key):
+			game.watch_seats -= 1
+		else:
+			game.humans += 1
+	game.open_seats = game.seats() - game.humans
+	return game
 
 
 func _seat_at(team_id: int, slot: int) -> LobbySeat:

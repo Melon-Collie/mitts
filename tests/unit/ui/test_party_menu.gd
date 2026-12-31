@@ -78,8 +78,11 @@ func test_the_browser_is_shut_while_others_are_here() -> void:
 	_enter(true, true, [77])
 	var popup: PlayPopup = _menu.get("_play_popup")
 	popup.open(_menu.focus_root())
-	assert_eq((popup.get("_status_label") as Label).text, tr(&"PLAY_PARTY_NOTE"))
-	assert_false((popup.get("_refresh_btn") as Control).visible)
+	var plate: MenuPlate = popup.get("_games_plate")
+	assert_true(plate.disabled)
+	# With no Steam here that is the reason given, and the party's is not reached.
+	if SteamManager.is_available:
+		assert_eq((plate.get("_line") as Label).text, tr(&"PLAY_PARTY_NOTE"))
 
 
 func test_escape_closes_the_party_before_the_menu() -> void:

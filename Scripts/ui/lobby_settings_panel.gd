@@ -99,6 +99,18 @@ static func difficulty_name(difficulty: int) -> String:
 	return TranslationServer.translate(_DIFFICULTY_KEYS[difficulty])
 
 
+# A match's settings in one line.
+static func summary(team_size: int, num_periods: int, period_duration: float, rule_set: int,
+		bot_difficulty: int) -> String:
+	var mode: String = GameRules.TEAM_SIZE_NAMES[
+			maxi(GameRules.TEAM_SIZE_OPTIONS.find(team_size), 0)]
+	var rules: String = GameRules.RULE_SET_NAMES[rule_set]
+	if rule_set == GameRules.RuleSet.OFF:
+		rules = TranslationServer.translate(&"LOBBY_RULES_OFF")
+	return TranslationServer.translate(&"LOBBY_SUMMARY") % [mode, num_periods,
+			int(period_duration / 60.0), rules, difficulty_name(bot_difficulty)]
+
+
 func rows() -> Array[OptionsRow]:
 	return _rows
 

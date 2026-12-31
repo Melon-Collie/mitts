@@ -24,7 +24,8 @@ var _fill_btn: Button = null
 var _main_btn: Button = null
 
 
-func _init(is_host: bool, fills_bots: bool) -> void:
+# A season or a tournament (not `custom`) is never public and fills its own bots.
+func _init(is_host: bool, custom: bool) -> void:
 	custom_minimum_size.y = _HEIGHT
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(MenuStyle.BROADCAST_BG, _BG_ALPHA)
@@ -44,7 +45,7 @@ func _init(is_host: bool, fills_bots: bool) -> void:
 	back.pressed.connect(back_pressed.emit)
 	left.add_child(back)
 	if is_host:
-		visibility_picker = LobbyVisibilityPicker.new()
+		visibility_picker = LobbyVisibilityPicker.new(custom)
 		left.add_child(visibility_picker)
 
 	row.add_child(_build_settings_button())
@@ -62,7 +63,7 @@ func _init(is_host: bool, fills_bots: bool) -> void:
 	_spectate_btn = _button(tr(&"LOBBY_SPECTATE"))
 	_spectate_btn.pressed.connect(spectate_pressed.emit)
 	right.add_child(_spectate_btn)
-	if fills_bots:
+	if is_host and custom:
 		_fill_btn = _button(tr(&"LOBBY_FILL_BOTS"))
 		_fill_btn.pressed.connect(fill_pressed.emit)
 		right.add_child(_fill_btn)

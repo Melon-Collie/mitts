@@ -74,27 +74,6 @@ func header_text() -> String:
 	return tr(&"TOURNAMENT_LOBBY_TITLE") % TournamentCopy.round_name(TournamentRules.round_of(_game))
 
 
-# Host: tells the public game browser which round this lobby is playing. A
-# no-op until the lobby is online.
-func advertise() -> void:
-	if not NetworkManager.is_host:
-		return
-	SteamManager.set_lobby_data(_lobby_data_key(), "" if is_over() else _tag())
-
-
-func stop_advertising() -> void:
-	if NetworkManager.is_host:
-		SteamManager.set_lobby_data(_lobby_data_key(), "")
-
-
-func _lobby_data_key() -> String:
-	return SteamManager.LOBBY_KEY_TOURNAMENT_ROUND
-
-
-func _tag() -> String:
-	return str(TournamentRules.round_of(_game))
-
-
 # What there is to look at from the lobby: each one's name, and what opens it
 # over the control it is given.
 func boards() -> Dictionary[StringName, Callable]:
