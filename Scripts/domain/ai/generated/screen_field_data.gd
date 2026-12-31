@@ -8,7 +8,7 @@ class_name AIScreenFieldData
 # (-1: the baseline, nobody in front), his distance off the line (positive
 # to the shooter's left), goals, shots (3 lofts x AIM_POINTS aims).
 
-const FINGERPRINT: String = "6ea3714e682ced6c127491a137c1c9c4"
+const FINGERPRINT: String = "bb961e596d001aa0853853867aca8e81"
 const SPOT_X: Array[float] = [-8.0, -4.0, 0.0, 4.0, 8.0]
 const SPOT_FWD: Array[float] = [6.0, 9.5, 15.0, 19.5]
 const STATION_ALONG_M: Array[float] = [1.5, 2.5, 3.5, 5.0]
@@ -137,7 +137,7 @@ const ROWS: Array[String] = [
 	"120\t-8.00\t9.50\t3.50\t0.80\t0\t24",
 	"121\t-8.00\t9.50\t5.00\t-0.80\t0\t24",
 	"122\t-8.00\t9.50\t5.00\t-0.40\t0\t24",
-	"123\t-8.00\t9.50\t5.00\t0.00\t2\t24",
+	"123\t-8.00\t9.50\t5.00\t0.00\t1\t24",
 	"124\t-8.00\t9.50\t5.00\t0.40\t0\t24",
 	"125\t-8.00\t9.50\t5.00\t0.80\t0\t24",
 	"126\t-4.00\t9.50\t-1.00\t0.00\t0\t24",
@@ -221,7 +221,7 @@ const ROWS: Array[String] = [
 	"204\t8.00\t9.50\t3.50\t0.80\t0\t24",
 	"205\t8.00\t9.50\t5.00\t-0.80\t0\t24",
 	"206\t8.00\t9.50\t5.00\t-0.40\t0\t24",
-	"207\t8.00\t9.50\t5.00\t0.00\t1\t24",
+	"207\t8.00\t9.50\t5.00\t0.00\t3\t24",
 	"208\t8.00\t9.50\t5.00\t0.40\t0\t24",
 	"209\t8.00\t9.50\t5.00\t0.80\t0\t24",
 	"210\t-8.00\t15.00\t-1.00\t0.00\t0\t24",
