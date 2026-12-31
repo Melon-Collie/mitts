@@ -12,7 +12,9 @@ extends RefCounted
 ## outlives the session and is what `resume` picks up.
 ##
 ## The host owns both. A client's `active` is a mirror of the host's
-## (`adopt_remote`), never stored and never recorded into.
+## (`adopt_remote`), never stored and never recorded into. On a server the leader
+## owns them: the server plays and records into a copy it never stores
+## (`play_for_leader`), and the leader stores what it sends back.
 
 signal changed
 # The player's club won the final in this session: on the host as the result is
@@ -39,6 +41,10 @@ var _store_season: Callable
 # Set when the lobby starts a game and cleared when its result is recorded, so
 # one start records one result however many times a game-over is reported.
 var _awaiting_result: bool = false
+# Server: `active` is a copy of the leader's.
+var _is_borrowed: bool = false
+# Client: `active` mirrors this machine's own save, being played on a server.
+var _is_ours: bool = false
 
 
 func _init(load_save: Callable, store_save: Callable, load_season: Callable,
@@ -129,6 +135,44 @@ func resume_season() -> bool:
 	return true
 
 
+# Makes the save the session's however it stands: the lobby its last game was
+# started from, finished or not.
+func reopen(of_season: bool) -> bool:
+	if not of_season:
+		_set_active(saved())
+		return is_active()
+	var state: SeasonState = saved_season()
+	_set_active(state.cup if state != null else null, state)
+	return is_active()
+
+
+# The save as `play_for_leader` takes it.
+func saved_wire(of_season: bool) -> Dictionary:
+	if of_season:
+		var state: SeasonState = saved_season()
+		return state.to_dict() if state != null else {}
+	var cup: TournamentState = saved()
+	return cup.to_dict() if cup != null else {}
+
+
+# Server: starts the next game of the leader's save, `data`, with his club on
+# `side`. False when it is no save, or has no game left.
+func play_for_leader(data: Variant, side: int) -> bool:
+	_read_wire(data)
+	_is_borrowed = true
+	roster_side = side
+	if not begin_match():
+		end_session()
+		return false
+	changed.emit()
+	return true
+
+
+# Whether this machine's own save is the one being played, here or on a server.
+func is_ours() -> bool:
+	return is_active() and (NetworkManager.is_host or _is_ours)
+
+
 # The systems the player's club plays for the rest of the cup
 # (AITeamTactics.to_dict), or empty for its own.
 func set_tactics(tactics: Dictionary) -> void:
@@ -155,20 +199,17 @@ func to_wire() -> Dictionary:
 
 
 # Client: takes the host's copy as the session's. Anything that is not a possible
-# season or bracket, the empty dictionary included, means there is none.
-func adopt_remote(data: Variant) -> void:
+# season or bracket, the empty dictionary included, means there is none. `ours`: a
+# server's copy of this machine's own save, which is stored as it comes back.
+func adopt_remote(data: Variant, ours: bool = false) -> void:
 	# A copy that is already won when it first arrives (a lobby joined after the
 	# final) is someone else's cup.
 	var was_in_final: bool = active != null \
 			and TournamentRules.player_game(active) == TournamentRules.FINAL
-	if SeasonState.is_season(data):
-		var sent: SeasonState = SeasonState.from_variant(data)
-		season = sent if SeasonRules.is_valid(sent) else null
-		active = season.cup if season != null else null
-	else:
-		var state: TournamentState = TournamentState.from_variant(data)
-		season = null
-		active = state if TournamentRules.is_valid(state) else null
+	_read_wire(data)
+	_is_ours = ours
+	if ours and _is_the_saved_one():
+		_store()
 	changed.emit()
 	if was_in_final and active != null \
 			and TournamentRules.status(active) == TournamentRules.Status.CHAMPION:
@@ -224,6 +265,28 @@ func record_result(home_score: int, away_score: int, overtime: bool,
 	return true
 
 
+func _read_wire(data: Variant) -> void:
+	if SeasonState.is_season(data):
+		var sent: SeasonState = SeasonState.from_variant(data)
+		season = sent if SeasonRules.is_valid(sent) else null
+		active = season.cup if season != null else null
+	else:
+		var state: TournamentState = TournamentState.from_variant(data)
+		season = null
+		active = state if TournamentRules.is_valid(state) else null
+
+
+# Whether `active` is the tournament or season in the save, however far each is.
+func _is_the_saved_one() -> bool:
+	if season != null:
+		var kept: SeasonState = saved_season()
+		return kept != null and kept.rng_seed == season.rng_seed and kept.length == season.length \
+				and kept.cup.player_club == active.player_club
+	var cup: TournamentState = saved()
+	return active != null and cup != null and cup.rng_seed == active.rng_seed \
+			and cup.player_club == active.player_club
+
+
 func _in_regular_season() -> bool:
 	return season != null and SeasonRules.status(season) == SeasonRules.Status.REGULAR
 
@@ -234,10 +297,14 @@ func _set_active(state: TournamentState, of_season: SeasonState = null) -> void:
 	roster_side = -1
 	roster_game = TournamentRules.NO_GAME
 	_awaiting_result = false
+	_is_borrowed = false
+	_is_ours = false
 	changed.emit()
 
 
 func _store() -> void:
+	if _is_borrowed:
+		return
 	if season != null:
 		_store_season.call(season.to_dict())
 	else:

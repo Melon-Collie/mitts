@@ -13,6 +13,9 @@ const GOAL_CELEBRATION_DURATION: float  = 2.5  # post-goal beat: movement allowe
 const FINAL_CELEBRATION_LEAD_S: float = 1.5
 const FINAL_CELEBRATION_S: float = 7.2
 const GAME_OVER_PRESENT_DELAY_S: float = FINAL_CELEBRATION_LEAD_S + FINAL_CELEBRATION_S
+# How long the end-of-game screen is up before a Quick Play game's next one: the
+# stars take about five seconds to land, and there is a box score to read.
+const NEXT_GAME_COUNTDOWN_S: float = 25.0
 const FACEOFF_PREP_DURATION: float = 2.0   # visible "2 → 1 → DROP!" countdown before puck unlocks
 # Extra hold on the OPENING faceoff of a match (game start + rematch): camera
 # sweep, full-screen matchup rosters, crowd buzz. Longer than the period-start

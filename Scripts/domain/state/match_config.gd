@@ -47,8 +47,23 @@ var goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var seats: Array[Seat] = []
-# The player who may end the match for everyone, by SteamID; 0 for nobody.
+# The player who may take the ones named here home, by SteamID; 0 for nobody.
 var leader: int = 0
+# Whether anyone else may join too, and if they do, whether a bot gives them a seat.
+var open: bool = false
+var late_joiners: bool = true
+# What a friend of those named here has to show to join a match that is not open; ""
+# if nobody else may.
+var invite_code: String = ""
+# Whether this is the next game of the leader's tournament or season, which he
+# hands over once he is there (TournamentCoordinator.play_for_leader).
+var cup: bool = false
+# Whether the next game starts by itself when this one is over (Quick Play).
+var goes_on: bool = false
+# SteamIDs of those who came to watch.
+var watchers: Array[int] = []
+# What the host changed about each side; empty for both clubs' own.
+var team_options: Array[TeamOptions] = []
 
 # What is wrong with the source this was read from; "" when nothing is.
 var _problem: String = ""
@@ -72,6 +87,22 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	c.bot_difficulty = c._named(d, "bot_difficulty", _DIFFICULTIES, c.bot_difficulty)
 	c.goalie_difficulty = c._named(d, "goalie_difficulty", _DIFFICULTIES, c.goalie_difficulty)
 	c.leader = str(d.get("leader", "0")).to_int()
+	c.open = bool(d.get("open", c.open))
+	c.late_joiners = bool(d.get("late_joiners", c.late_joiners))
+	c.invite_code = str(d.get("invite_code", c.invite_code))
+	c.cup = bool(d.get("cup", c.cup))
+	c.goes_on = bool(d.get("goes_on", c.goes_on))
+	var watching: Variant = d.get("watchers", [])
+	if watching is Array:
+		for steam_id: Variant in watching as Array:
+			c.watchers.append(str(steam_id).to_int())
+	else:
+		c._note("watchers is not a list")
+	var options: Variant = d.get("team_options", [])
+	if options is Array:
+		c.team_options.assign((options as Array).map(TeamOptions.from_variant))
+	else:
+		c._note("team_options is not a list")
 	var listed: Variant = d.get("seats", [])
 	if listed is Array:
 		for entry: Variant in listed as Array:
@@ -81,6 +112,8 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	if bool(d.get("fill_bots", false)):
 		c.fill_with_bots()
 	c._check()
+	if c.cup and (c.leader == 0 or c.human_seats().is_empty()):
+		c._note("a cup game has no leader")
 	return c
 
 
@@ -130,18 +163,47 @@ func seat_player(team_id: int, team_slot: int, steam_id: int) -> void:
 	seats.append(seat)
 
 
+func seat_bot(team_id: int, team_slot: int) -> void:
+	var seat := Seat.new()
+	seat.team_id = team_id
+	seat.team_slot = team_slot
+	seats.append(seat)
+
+
+# Whether somebody it does not name may join it.
+func lets_in(invite: String) -> bool:
+	return open or (not invite_code.is_empty() and invite == invite_code)
+
+
+func add_watcher(steam_id: int) -> void:
+	if steam_id <= 0:
+		_note("a watcher has no SteamID")
+		return
+	watchers.append(steam_id)
+
+
 func fill_with_bots() -> void:
 	var taken: Dictionary[int, bool] = {}
 	for seat: Seat in seats:
 		taken[seat.slot_key()] = true
 	for team_id: int in 2:
 		for team_slot: int in clampi(team_size, 0, PlayerRules.MAX_PER_TEAM):
-			if taken.has(LobbySlotKey.encode(team_id, team_slot)):
-				continue
-			var seat := Seat.new()
-			seat.team_id = team_id
-			seat.team_slot = team_slot
-			seats.append(seat)
+			if not taken.has(LobbySlotKey.encode(team_id, team_slot)):
+				seat_bot(team_id, team_slot)
+
+
+# From the dictionary a match start carries, as to_game_start makes one.
+func take_settings(d: Dictionary) -> void:
+	num_periods = d.num_periods
+	period_duration = d.period_duration
+	ot_enabled = d.ot_enabled
+	ot_duration = d.ot_duration
+	home_color_slot = d.home_color_slot
+	away_color_slot = d.away_color_slot
+	rule_set = d.rule_set
+	team_size = d.team_size
+	fighting = d.fighting
+	game_id = d.game_id
 
 
 # The dictionary a match start carries (NetworkManager.send_game_start).
@@ -176,6 +238,14 @@ func to_dict() -> Dictionary:
 	d["bot_difficulty"] = _DIFFICULTIES.find_key(bot_difficulty)
 	d["goalie_difficulty"] = _DIFFICULTIES.find_key(goalie_difficulty)
 	d["leader"] = str(leader)
+	d["open"] = open
+	d["late_joiners"] = late_joiners
+	d["invite_code"] = invite_code
+	d["cup"] = cup
+	d["goes_on"] = goes_on
+	d["watchers"] = watchers.map(func(steam_id: int) -> String: return str(steam_id))
+	d["team_options"] = team_options.map(
+			func(side: TeamOptions) -> Dictionary: return side.to_dict())
 	d["seats"] = listed
 	return d
 
@@ -236,8 +306,14 @@ func _check() -> void:
 		if seen_players.has(seat.steam_id):
 			_note("SteamID %d holds two seats" % seat.steam_id)
 		seen_players[seat.steam_id] = true
+	for steam_id: int in watchers:
+		if steam_id <= 0:
+			_note("a watcher has no SteamID")
+		elif seen_players.has(steam_id):
+			_note("SteamID %d is named twice" % steam_id)
+		seen_players[steam_id] = true
 	if leader != 0 and not seen_players.has(leader):
-		_note("the leader %d holds no seat" % leader)
+		_note("the leader %d is not in the match" % leader)
 
 
 # Keeps the first problem: the later ones usually follow from it.

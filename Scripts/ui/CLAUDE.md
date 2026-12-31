@@ -172,6 +172,7 @@ lighting, slide and footer; `SideMenu` (free play), `PauseMenu` (a match) and
 The pause menu's top is the `PauseScoreCard`, whose status line says whether the game
 has stopped, since opening the menu stops nothing. Its Change Position
 (`PositionPopup`) draws the lobby's own `LobbyRosterColumn`s from the match's roster,
+stays open on a bot's seat until the whistle that hands it over,
 and `LeavePopup` holds the ways out.
 
 **Tutorials and drills share their screen.** `PracticeCard` (top right, on layer 10 so
@@ -199,6 +200,12 @@ picks the one that is lit. A lit row fills with the player's club colors. What a
 row opens is a `MenuModal` (`PlayPopup`, `PracticePopup`), a heading on a band in
 the player's club colors over choices that are `MenuPlate`s in a `MenuPlateList`, or one of the full screens; `_screens` and `_dialogs` list them all,
 which is what walls the pad off the rows behind.
+
+**The Open Games screen shows what hosts say about themselves.** `OpenGamesPopup`
+lists the `OpenGame`s Steam returns, one `OpenGamePlate` each, and a plate offers only
+what the host's listing says there is room for. A new fact on a row is a field on
+`OpenGame`, filled in by both writers: `LobbyManager` and `MatchListing`
+(`docs/open-games-plan.md`).
 
 **A full screen about the player wears their club.** `PlayerBanner` (number, name,
 crest, ×) across the top and `MenuTabs` under it, both told the club to wear: the

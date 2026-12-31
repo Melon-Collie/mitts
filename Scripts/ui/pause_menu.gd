@@ -199,14 +199,16 @@ func _on_spectate_pressed() -> void:
 
 
 func _on_seat_picked(team_id: int, slot: int) -> void:
+	var is_empty: bool = not _position_popup.is_bots(team_id, slot)
 	NetworkManager.send_request_slot_swap(team_id, slot)
-	close()
+	if is_empty:
+		close()
 
 
 func _on_kick_requested(peer_id: int, player_name: String) -> void:
 	_ask(tr(&"PAUSE_KICK_CONFIRM") % player_name, tr(&"LOBBY_REMOVE"),
 			_position_popup.focus_root(), func() -> void:
-		NetworkManager.kick_peer(peer_id, "You were kicked by the host."))
+		GameManager.party.remove(peer_id, "You were kicked by the host."))
 
 
 func _on_lobby_picked() -> void:
@@ -222,7 +224,7 @@ func _on_free_play_picked() -> void:
 			return
 		_leaving = true
 		GameManager.leave_for_free_play(),
-		tr(&"CONFIRM_ENDS_FOR_ALL") if GameManager.party.leads_others() else "")
+		_party_leaves_note())
 
 
 func _on_exit_picked() -> void:
@@ -240,6 +242,13 @@ func _on_exit_picked() -> void:
 func _ends_for_all_note() -> String:
 	var ends_for_all: bool = NetworkManager.is_host and not NetworkManager.is_offline_mode
 	return tr(&"CONFIRM_ENDS_FOR_ALL") if ends_for_all else ""
+
+
+func _party_leaves_note() -> String:
+	if not GameManager.party.leads_others():
+		return ""
+	return tr(&"CONFIRM_PARTY_LEAVES" if GameManager.party.trip.is_open_game()
+			else &"CONFIRM_ENDS_FOR_ALL")
 
 
 func _on_stats_updated() -> void:

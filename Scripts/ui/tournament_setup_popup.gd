@@ -205,7 +205,7 @@ func _wear_club() -> void:
 
 func _on_settings_changed(num_periods: int, period_duration: float, _ot_enabled: bool,
 		rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int,
-		fighting: bool) -> void:
+		fighting: bool, _drop_in: bool) -> void:
 	_draft.num_periods = num_periods
 	_draft.period_duration = period_duration
 	_draft.rule_set = rule_set

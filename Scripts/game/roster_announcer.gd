@@ -7,7 +7,8 @@ extends RefCounted
 #
 # A move between the ice and the spectator gallery reaches the registry as an
 # ordinary despawn / spawn; `is_spectator` is what tells it apart from a leave
-# or a join. The owner therefore marks a peer a spectator BEFORE despawning them
+# or a join. A bot giving a player its seat, or taking one, is not announced. The
+# owner therefore marks a peer a spectator BEFORE despawning them
 # and clears the mark only AFTER spawning them; on clients, a promotion's spawn
 # RPC carries `from_spectator` to set that mark.
 
@@ -31,14 +32,14 @@ func on_swap_confirmed(record: PlayerRecord, old_team_id: int) -> void:
 
 
 func _on_player_added(record: PlayerRecord) -> void:
-	if record.is_local:
+	if record.is_local or NetworkManager.is_bot_peer(record.peer_id):
 		return
 	_announce(record, &"TOAST_PLAYER_NOW_PLAYING" if _is_spectator.call(record.peer_id)
 			else &"TOAST_PLAYER_JOINED")
 
 
 func _on_player_removed(record: PlayerRecord) -> void:
-	if record.is_local:
+	if record.is_local or NetworkManager.is_bot_peer(record.peer_id):
 		return
 	_announce(record, &"TOAST_PLAYER_SPECTATING" if _is_spectator.call(record.peer_id)
 			else &"TOAST_PLAYER_LEFT")

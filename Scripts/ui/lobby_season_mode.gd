@@ -39,7 +39,10 @@ func away_club() -> int:
 func header_text() -> String:
 	if is_over():
 		return tr(&"SEASON_TITLE")
-	return SeasonCopy.browser_note(_tag())
+	if _in_playoffs:
+		return tr(&"PLAYOFFS_LOBBY_TITLE") % TournamentCopy.round_name(
+				TournamentRules.round_of(_game))
+	return SeasonCopy.lobby_title(_season, _season_game)
 
 
 # The playoffs' games are numbered on from the regular season's.
@@ -89,11 +92,3 @@ func offer_replays(offered: bool) -> void:
 func start_text() -> String:
 	var next: SeasonGame = SeasonSchedule.next_game(_season)
 	return super() if next == null else SeasonCopy.play_text(next)
-
-
-func _lobby_data_key() -> String:
-	return SteamManager.LOBBY_KEY_SEASON
-
-
-func _tag() -> String:
-	return super() if _in_playoffs else SeasonCopy.browser_tag(_season, _season_game)

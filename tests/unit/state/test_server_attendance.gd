@@ -12,7 +12,7 @@ func before_each() -> void:
 	var config: MatchConfig = MatchConfig.from_dict({"team_size": 3, "seats": [
 			{"team": 0, "slot": 0, "steam_id": str(LEADER)},
 			{"team": 0, "slot": 2, "steam_id": str(FRIEND)}]})
-	_attendance = ServerAttendance.new(config.human_seats(), 0.0)
+	_attendance = ServerAttendance.new(config, 0.0)
 
 
 func test_it_knows_whose_seat_is_whose() -> void:
@@ -54,5 +54,27 @@ func test_a_new_connection_takes_over_from_the_old_one() -> void:
 
 
 func test_a_match_of_bots_waits_for_nobody() -> void:
-	var none: Array[MatchConfig.Seat] = []
-	assert_eq(ServerAttendance.new(none, 0.0).step(0.0), ServerAttendance.Step.START)
+	assert_eq(ServerAttendance.new(MatchConfig.new(), 0.0).step(0.0), ServerAttendance.Step.START)
+
+
+func test_it_waits_for_those_who_came_to_watch() -> void:
+	var config: MatchConfig = MatchConfig.from_dict({"team_size": 3,
+			"seats": [{"team": 0, "slot": 0, "steam_id": str(LEADER)}], "watchers": [str(FRIEND)]})
+	_attendance = ServerAttendance.new(config, 0.0)
+	_attendance.arrive(LEADER, 11, 1.0)
+	assert_eq(_attendance.step(2.0), ServerAttendance.Step.WAIT)
+	_attendance.arrive(FRIEND, 12, 2.0)
+	assert_eq(_attendance.step(2.0), ServerAttendance.Step.START)
+	assert_true(_attendance.is_named(FRIEND))
+	assert_null(_attendance.seat_of(FRIEND), "he has no seat")
+
+
+func test_a_guest_keeps_the_match_up_without_being_one_of_the_party() -> void:
+	_attendance.arrive(LEADER, 11, 1.0)
+	_attendance.arrive(FRIEND, 12, 1.0)
+	_attendance.arrive(999, 13, 50.0)
+	assert_eq(_attendance.guest_peers(), [13] as Array[int])
+	assert_eq(_attendance.named_peers(), [11, 12] as Array[int])
+	_attendance.leave(11, 60.0)
+	_attendance.leave(12, 60.0)
+	assert_false(_attendance.is_empty())

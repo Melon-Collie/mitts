@@ -4,6 +4,10 @@ extends EdgeMenu
 # The free-play menu: the player's banner and the activities, each of which opens
 # its own popup over it.
 
+# For a party to be told where it is going before the connection it hears it on
+# closes.
+const _SEND_OFF_S: float = 0.5
+
 var _player_card: SideMenuPlayerCard = null
 var _callout: Control = null
 var _play_row: SideMenuRow = null
@@ -12,7 +16,8 @@ var _tutorial_row: SideMenuRow = null
 var _drills_row: SideMenuRow = null
 var _player_popup: PlayerSettingsPopup = null
 var _play_popup: PlayPopup = null
-var _bots_popup: StandardGamePopup = null
+var _games_popup: OpenGamesPopup = null
+var _quick_popup: QuickPlayPopup = null
 var _party_popup: PartyPopup = null
 var _party_confirm: ConfirmDialog = null
 var _party_question: Callable = Callable()
@@ -54,7 +59,7 @@ func _screens() -> Array[Control]:
 
 
 func _dialogs() -> Array[CanvasLayer]:
-	return [_play_popup, _bots_popup, _party_popup, _practice, _replace_confirm, _exit_confirm,
+	return [_play_popup, _games_popup, _quick_popup, _party_popup, _practice, _replace_confirm, _exit_confirm,
 			_party_confirm]
 
 
@@ -126,7 +131,8 @@ func close() -> void:
 	if not visible:
 		return
 	_options_panel.close()
-	_bots_popup.close()
+	_quick_popup.close()
+	_games_popup.close()
 	_play_popup.close()
 	_party_popup.close()
 	_party_confirm.visible = false
@@ -227,17 +233,22 @@ func _build_popups() -> void:
 	add_child(_player_popup)
 
 	_play_popup = PlayPopup.new()
-	_play_popup.bots_pressed.connect(_on_bots_pressed)
+	_play_popup.quick_play_pressed.connect(_on_quick_play_pressed)
 	_play_popup.start_pressed.connect(_on_start_game_pressed)
-	_play_popup.join_pressed.connect(_on_join_pressed)
+	_play_popup.games_pressed.connect(_on_games_pressed)
 	_play_popup.tournament_continue_pressed.connect(_on_tournament_continue_pressed)
 	_play_popup.tournament_new_pressed.connect(_on_tournament_new_pressed)
 	_play_popup.season_continue_pressed.connect(_on_season_continue_pressed)
 	_play_popup.season_new_pressed.connect(_on_season_new_pressed)
 	add_child(_play_popup)
-	_bots_popup = StandardGamePopup.new()
-	_bots_popup.start_pressed.connect(_on_bots_start_pressed)
-	add_child(_bots_popup)
+	_games_popup = OpenGamesPopup.new()
+	_games_popup.join_pressed.connect(func(game: OpenGame) -> void:
+		_play_popup.close()
+		_join_open_game(game))
+	add_child(_games_popup)
+	_quick_popup = QuickPlayPopup.new()
+	_quick_popup.start_pressed.connect(_on_quick_play_start_pressed)
+	add_child(_quick_popup)
 
 	_party_popup = PartyPopup.new()
 	_party_popup.invite_pressed.connect(_on_party_invite_pressed)
@@ -270,6 +281,7 @@ func _build_popups() -> void:
 	# Steam overlay "Join Game" / accepted invite (and `+connect_lobby` launch)
 	# routes straight into the join flow.
 	SteamManager.lobby_invite_accepted.connect(_on_invite_accepted)
+	NetworkManager.sent_to_lobby.connect(_on_join_pressed)
 
 	_career_screen = CareerStatsScreen.new()
 	add_child(_career_screen)
@@ -316,16 +328,30 @@ func _on_play_pressed() -> void:
 	_play_popup.open(_panel)
 
 
-func _on_bots_pressed() -> void:
-	_bots_popup.open(_play_popup.focus_root(),
+func _on_games_pressed() -> void:
+	_games_popup.open(_play_popup.focus_root())
+
+
+func _on_quick_play_pressed() -> void:
+	_quick_popup.open(_play_popup.focus_root(),
 			NetworkManager.connected_peer_ids().size() + 1)
 
 
-func _on_bots_start_pressed(team_size: int, difficulty: int) -> void:
-	PlayerPrefs.standard_team_size = team_size
-	PlayerPrefs.standard_difficulty = difficulty
+func _on_quick_play_start_pressed(team_size: int, difficulty: int) -> void:
+	PlayerPrefs.quick_play_size = team_size
+	PlayerPrefs.quick_play_difficulty = difficulty
 	PlayerPrefs.save()
-	GameManager.party.start_standard(team_size, difficulty)
+	if GameManager.party.trip.stage != PartyTrip.Stage.HOME:
+		return
+	var search := QuickPlaySearch.new()
+	if not await GameManager.party.trip.look_for_a_game(search, team_size):
+		return
+	if search.found != null:
+		_join_open_game(search.found)
+		return
+	var players: int = NetworkManager.connected_peer_ids().size() + 1
+	GameManager.party.start_standard(StandardGame.size_for(players)
+			if team_size == QuickPlayRules.ANY_SIZE else team_size, difficulty)
 
 
 func _on_start_game_pressed() -> void:
@@ -499,6 +525,17 @@ func _on_exit_pressed() -> void:
 	_exit_confirm.open(tr(&"CONFIRM_EXIT_GAME"), tr(&"GAME_OVER_EXIT"), _panel)
 
 
+func _join_open_game(game: OpenGame) -> void:
+	if game.server.is_empty():
+		if GameManager.party.has_others():
+			NetworkManager.send_party_to_lobby(game.lobby_id)
+			await get_tree().create_timer(_SEND_OFF_S).timeout
+		_on_join_pressed(game.lobby_id)
+		return
+	GameManager.party.trip.visit(game.server.get_slice(":", 0),
+			game.server.get_slice(":", 1).to_int())
+
+
 # `lobby_id` comes from the public lobby browser or a Steam friend invite.
 func _on_join_pressed(lobby_id: int) -> void:
 	if not SteamManager.is_available:
@@ -513,11 +550,18 @@ func _on_join_pressed(lobby_id: int) -> void:
 	# Lobby-join phase failure (Steam couldn't enter the lobby) surfaces here;
 	# the four signals after it are the unchanged post-connect handshake waits.
 	NetworkManager.client_lobby_failed.connect(_on_join_lobby_failed, CONNECT_ONE_SHOT)
+	NetworkManager.invited_to_server.connect(_on_invited_to_server, CONNECT_ONE_SHOT)
 	NetworkManager.join_rejected.connect(_on_join_rejected, CONNECT_ONE_SHOT)
 	NetworkManager.client_connected.connect(_on_loading_connected, CONNECT_ONE_SHOT)
 	NetworkManager.clock_ready.connect(_on_loading_clock_ready, CONNECT_ONE_SHOT)
 	NetworkManager.lobby_roster_synced.connect(_on_join_got_lobby, CONNECT_ONE_SHOT)
 	NetworkManager.join_in_progress.connect(_on_join_got_game, CONNECT_ONE_SHOT)
+
+
+# The party's trip takes it from here, on a screen of its own.
+func _on_invited_to_server(_host: String, _port: int) -> void:
+	_disconnect_join_signals()
+	_loading_screen.visible = false
 
 
 func _on_join_lobby_failed(reason: String) -> void:
@@ -549,6 +593,8 @@ func _on_join_cancelled() -> void:
 func _disconnect_join_signals() -> void:
 	if NetworkManager.client_lobby_failed.is_connected(_on_join_lobby_failed):
 		NetworkManager.client_lobby_failed.disconnect(_on_join_lobby_failed)
+	if NetworkManager.invited_to_server.is_connected(_on_invited_to_server):
+		NetworkManager.invited_to_server.disconnect(_on_invited_to_server)
 	if NetworkManager.join_rejected.is_connected(_on_join_rejected):
 		NetworkManager.join_rejected.disconnect(_on_join_rejected)
 	if NetworkManager.client_connected.is_connected(_on_loading_connected):

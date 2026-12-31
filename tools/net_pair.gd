@@ -5,12 +5,15 @@ extends SceneTree
 # singleton a process: one process is one side). Wraps
 # tools/net_pair_runner.gd; run both sides through .claude/hooks/stage-net.sh.
 #
-#   --role=host|client
+#   --role=host|client|friend  friend only in server-visit, which is three players
 #   --port=<n>       the loopback port (default 24565)
 #   --scenario=<s>   skate, a staged stick touch (net_pair_runner.gd lists them),
-#                    party, party-cup or party-season (party_pair_runner.gd), or
+#                    party, party-cup or party-season (party_pair_runner.gd),
+#                    drop-in (drop_in_runner.gd), or
 #                    server, server-ask (server_trip_runner.gd; the server, or the
-#                      stand-in it is asked of, is the next port)
+#                      stand-in it is asked of, is the next port), or
+#                    server-open, server-remove, server-visit, server-invite
+#                    (open_server_runner.gd)
 #   --latency=<n>    NetworkSimManager preset, 0 (off) to 6, set on both sides
 #   --trials=<n>     staged pucks a run (default 6)
 #   --seconds=<n>    live play for the skate scenario (default 4)
@@ -20,6 +23,8 @@ extends SceneTree
 # before the autoloads register, so the typed runner is loaded once the tree is up.
 const RUNNER: String = "res://tools/net_pair_runner.gd"
 const PARTY_RUNNER: String = "res://tools/party_pair_runner.gd"
+const DROP_IN_RUNNER: String = "res://tools/drop_in_runner.gd"
+const OPEN_SERVER_RUNNER: String = "res://tools/open_server_runner.gd"
 const SERVER_RUNNER: String = "res://tools/server_trip_runner.gd"
 
 var _started: bool = false
@@ -53,8 +58,12 @@ func _on_frame() -> void:
 		elif a.begins_with("--out="):
 			opts.out = a.trim_prefix("--out=")
 	var path: String = PARTY_RUNNER if (opts.scenario as String).begins_with("party") else RUNNER
-	if (opts.scenario as String).begins_with("server"):
+	if opts.scenario in ["server-open", "server-remove", "server-visit", "server-invite"]:
+		path = OPEN_SERVER_RUNNER
+	elif (opts.scenario as String).begins_with("server"):
 		path = SERVER_RUNNER
+	elif opts.scenario == "drop-in":
+		path = DROP_IN_RUNNER
 	var runner: Node = (load(path) as GDScript).new() as Node
 	root.add_child(runner)
 	runner.call("begin", role, port, opts)

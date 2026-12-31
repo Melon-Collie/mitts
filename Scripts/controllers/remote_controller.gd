@@ -91,6 +91,11 @@ const _SMOOTH_SNAP_DIST: float = 2.0  # teleport/faceoff jump → snap, don't sl
 func get_buffer_depth() -> int:
 	return _state_buffer.size()
 
+# Whether the player is asking to skate, as of the last input played.
+func is_steering() -> bool:
+	return not _fallback_input.move_vector.is_zero_approx()
+
+
 func get_queue_depth() -> int:
 	return _input_queue.size()
 

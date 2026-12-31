@@ -54,9 +54,9 @@ func _build_way(way: VBoxContainer) -> void:
 
 func _on_settings_changed(num_periods: int, period_duration: float, ot_enabled: bool,
 		rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int,
-		fighting: bool) -> void:
+		fighting: bool, drop_in: bool) -> void:
 	super(num_periods, period_duration, ot_enabled, rule_set, team_size, bot_difficulty,
-			goalie_difficulty, fighting)
+			goalie_difficulty, fighting, drop_in)
 	_show_length()
 
 

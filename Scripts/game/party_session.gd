@@ -45,6 +45,11 @@ func has_others() -> bool:
 	return is_open() and not NetworkManager.connected_peer_ids().is_empty()
 
 
+# How many other people are in this session. A server is a peer and not a person.
+func other_players() -> int:
+	return maxi(NetworkManager.connected_peer_ids().size() - (1 if trip.is_away() else 0), 0)
+
+
 # In a lobby or a match too: whether this machine hosts anyone else, who then
 # goes where it goes. The leader of a party at a server still does.
 func leads_others() -> bool:
@@ -95,7 +100,7 @@ func take_to_lobby(begin: Callable = Callable()) -> void:
 			NetworkManager.pending_period_duration, NetworkManager.pending_ot_enabled,
 			NetworkManager.pending_rule_set, NetworkManager.pending_team_size,
 			PlayerPrefs.bot_difficulty, PlayerPrefs.goalie_difficulty,
-			NetworkManager.pending_fighting)
+			NetworkManager.pending_fighting, NetworkManager.pending_drop_in)
 	NetworkManager.send_return_to_lobby_to_all(rows)
 
 
@@ -105,19 +110,60 @@ static func lobby_size(players: int, preferred: int, cup: TournamentState) -> in
 	return cup.team_size if cup != null else PartySeats.lobby_team_size(players, preferred)
 
 
-# From free play straight into a game against bots, with whoever is here: on a
-# server if there is one, and on this machine if not.
+# From free play straight into a new Quick Play game, with whoever is here and bots:
+# on a server if there is one, and on this machine if not. Anyone may join it if
+# there is a Steam to find it on.
 func start_standard(team_size: int, difficulty: int) -> void:
 	if not NetworkManager.is_free_play_mode or not NetworkManager.is_host \
 			or trip.stage != PartyTrip.Stage.HOME:
 		return
 	var hosted: MatchConfig = _standard_config(team_size, difficulty)
 	_give_seats_to_players(hosted)
-	if MatchServers.can_host(hosted) and await trip.go_to_a_server(hosted):
+	hosted.open = SteamManager.is_available
+	if await go_to_a_server(hosted):
 		return
+	if SteamManager.is_available:
+		await _open_to_everyone()
 	# Someone may have joined, left or taken everyone elsewhere while it asked.
 	if NetworkManager.is_free_play_mode and NetworkManager.is_host and not trip.is_away():
-		_play_standard_here(_standard_config(team_size, difficulty))
+		var config: MatchConfig = _standard_config(team_size, difficulty)
+		config.open = SteamManager.is_lobby_public
+		_play_standard_here(config)
+
+
+# Leader: everyone to a server playing `config`. False when there is none, with
+# everybody where they were.
+func go_to_a_server(config: MatchConfig) -> bool:
+	return MatchServers.can_host(config) and await trip.go_to_a_server(config)
+
+
+# Leader: puts a player out of the party, or of the match.
+func remove(peer_id: int, why: String) -> void:
+	if trip.is_away():
+		NetworkManager.ask_to_remove(peer_id)
+	else:
+		NetworkManager.kick_peer(peer_id, why)
+
+
+func may_remove() -> bool:
+	return NetworkManager.is_host or trip.may_remove_players()
+
+
+# Leader, in free play: onto the public list, with a lobby made for it if there is
+# none. Without Steam it stays as it was.
+func _open_to_everyone() -> void:
+	if NetworkManager.is_offline_mode:
+		var refused: Array[bool] = [false]
+		var on_refused: Callable = func(_why: String) -> void: refused[0] = true
+		NetworkManager.host_lobby_failed.connect(on_refused, CONNECT_ONE_SHOT)
+		open()
+		while NetworkManager.is_free_play_mode and NetworkManager.is_offline_mode \
+				and not refused[0]:
+			await (Engine.get_main_loop() as SceneTree).process_frame
+		if NetworkManager.host_lobby_failed.is_connected(on_refused):
+			NetworkManager.host_lobby_failed.disconnect(on_refused)
+	if NetworkManager.is_free_play_mode and not NetworkManager.is_offline_mode:
+		SteamManager.set_lobby_visibility(true)
 
 
 func _standard_config(team_size: int, difficulty: int) -> MatchConfig:
@@ -144,7 +190,7 @@ func _play_standard_here(config: MatchConfig) -> void:
 	NetworkManager.pending_lobby_slots = _slots(seats)
 	for key: int in StandardGame.bot_seats(seats.values(), config.team_size):
 		NetworkManager.send_bot_slot(key, true)
-	NetworkManager.send_game_start(config.to_game_start(), true)
+	NetworkManager.send_game_start(config.to_game_start(), true, config.goes_on)
 
 
 # Leader, from a lobby or a match: everyone still connected back to free play.

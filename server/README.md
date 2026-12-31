@@ -10,7 +10,7 @@ The game's Linux export run headless in a container, one match to a container
 | `smoke.sh <tag>` | plays a short match of bots in it |
 | `release.py <tag> <version>` | pushes it to Edgegap and makes the version clients ask for |
 | `test_release.py` | `python3 -m unittest discover -s server` |
-| `fake_edgegap.mjs` | the backend function in front of a stand-in for Edgegap that runs the image here |
+| `fake_edgegap.mjs` | the backend function in front of a stand-in for Edgegap that runs the image here, or this checkout with no Docker |
 
 ## The whole chain on one machine
 

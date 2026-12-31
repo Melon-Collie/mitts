@@ -227,9 +227,14 @@ var preferred_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 # Preferred lobby rule set (GameRules.RuleSet), remembered and seeded exactly
 # as preferred_team_size is.
 var preferred_rule_set: int = GameRules.DEFAULT_RULE_SET
-# What the last standard game against bots was played at (StandardGamePopup).
-var standard_team_size: int = GameRules.DEFAULT_TEAM_SIZE
-var standard_difficulty: int = BotSkillProfile.Difficulty.NORMAL
+# What Quick Play was last asked for (QuickPlayPopup).
+var quick_play_size: int = QuickPlayRules.ANY_SIZE
+var quick_play_difficulty: int = BotSkillProfile.Difficulty.NORMAL
+# Whether a server plays a custom game, a tournament's or season's with friends in
+# the lobby, and one alone (LobbyHostPicker).
+var custom_on_server: bool = true
+var cup_on_server: bool = true
+var cup_on_server_alone: bool = false
 # Index into SkinToneRegistry.TONES — identity next to name/number, picked in
 # the edit-player popup and carried through the join handshake like the rest.
 var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
@@ -579,8 +584,11 @@ func save() -> void:
 	cfg.set_value("player", "preferred_position", preferred_position)
 	cfg.set_value("player", "preferred_team_size", preferred_team_size)
 	cfg.set_value("player", "preferred_rule_set", preferred_rule_set)
-	cfg.set_value("player", "standard_team_size", standard_team_size)
-	cfg.set_value("player", "standard_difficulty", standard_difficulty)
+	cfg.set_value("player", "quick_play_size", quick_play_size)
+	cfg.set_value("player", "quick_play_difficulty", quick_play_difficulty)
+	cfg.set_value("player", "custom_on_server", custom_on_server)
+	cfg.set_value("player", "cup_on_server", cup_on_server)
+	cfg.set_value("player", "cup_on_server_alone", cup_on_server_alone)
 	cfg.set_value("player", "preferred_color_slot", preferred_color_slot)
 	cfg.set_value("player", "stick_tape", stick_tape_code)
 	cfg.set_value("player", "gear_style", gear_style_code)
@@ -1222,11 +1230,14 @@ func _load() -> void:
 				"player", "preferred_rule_set", GameRules.DEFAULT_RULE_SET))
 		preferred_rule_set = stored_rules if GameRules.is_rule_set(stored_rules) \
 				else GameRules.DEFAULT_RULE_SET
-		var standard_size: int = int(cfg.get_value(
-				"player", "standard_team_size", GameRules.DEFAULT_TEAM_SIZE))
-		standard_team_size = standard_size if standard_size in GameRules.TEAM_SIZE_OPTIONS \
-				else GameRules.DEFAULT_TEAM_SIZE
-		standard_difficulty = clampi(int(cfg.get_value("player", "standard_difficulty",
+		var quick_size: int = int(cfg.get_value(
+				"player", "quick_play_size", QuickPlayRules.ANY_SIZE))
+		quick_play_size = quick_size if quick_size in GameRules.TEAM_SIZE_OPTIONS \
+				else QuickPlayRules.ANY_SIZE
+		custom_on_server = bool(cfg.get_value("player", "custom_on_server", true))
+		cup_on_server = bool(cfg.get_value("player", "cup_on_server", true))
+		cup_on_server_alone = bool(cfg.get_value("player", "cup_on_server_alone", false))
+		quick_play_difficulty = clampi(int(cfg.get_value("player", "quick_play_difficulty",
 				BotSkillProfile.Difficulty.NORMAL)), 0, BotSkillProfile.Difficulty.size() - 1)
 		preferred_color_slot = int(cfg.get_value("player", "preferred_color_slot", -1))
 		# Round-trip through the config type so a hand-edited or future-version

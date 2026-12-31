@@ -29,7 +29,7 @@ static func lines(records: Array[PlayerRecord], teams: Array[Team], goalies: Arr
 
 # Whose line the player at this machine has in the season on screen.
 static func local_key() -> String:
-	if NetworkManager.is_host:
+	if GameManager.tournament.is_ours():
 		return SeasonStatLine.OWNER_KEY
 	return _guest_key(SteamManager.steam_id, NetworkManager.local_player_name)
 
@@ -37,9 +37,11 @@ static func local_key() -> String:
 static func _key(record: PlayerRecord) -> String:
 	if record.is_bot:
 		return SeasonStatLine.bot_key(record.team.color_slot, record.player_name)
-	if record.is_local:
+	var steam_id: int = NetworkManager.get_peer_steam_id(record.peer_id)
+	if record.is_local or (NetworkManager.is_dedicated_server and steam_id != 0
+			and steam_id == NetworkManager.match_config.leader):
 		return SeasonStatLine.OWNER_KEY
-	return _guest_key(NetworkManager.get_peer_steam_id(record.peer_id), record.player_name)
+	return _guest_key(steam_id, record.player_name)
 
 
 # A friend goes by their Steam account, or by name in a session without Steam.

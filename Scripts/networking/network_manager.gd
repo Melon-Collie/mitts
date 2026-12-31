@@ -57,9 +57,16 @@ signal disconnected_from_server
 # reason instead of a generic timeout.
 signal join_rejected(reason: String)
 signal peer_joined(peer_id: int)
-signal sent_to_server(host: String, port: int)   # client: the party is off to a server
+# Client: the party is off to a server, to a game of its own or as visitors.
+signal sent_to_server(host: String, port: int, visits: bool)
+# At a server: its row on Open Games, and whether this is one to put it there.
+signal listing_received(listing: String, may_list: bool)
+signal sent_to_lobby(lobby_id: int)              # client: the party is off to this Steam lobby
+# Client: the party behind the invite is at a server that will have him.
+signal invited_to_server(host: String, port: int)
 signal party_home_requested(peer_id: int)        # server: a player asks to end it for all
 signal sent_party_home                           # server: everyone has been told
+signal removal_requested(by_peer_id: int, peer_id: int)  # server: to put a player out
 signal called_home                               # client: the server is done with us
 signal peer_disconnected(peer_id: int)
 signal world_state_received(data: PackedByteArray)
@@ -106,10 +113,11 @@ signal lobby_roster_synced(roster: Array)
 # Client: the host's tournament or season (TournamentCoordinator.to_wire), or an
 # empty dictionary when the session is not (or is no longer) one.
 signal tournament_synced(data: Dictionary)
+signal tournament_handed_over(peer_id: int, data: Dictionary)  # server: the leader's save
 signal color_vote_changed(peer_id: int, color_slot: int)
 signal color_votes_synced(votes: Dictionary)
 signal team_colors_changed(home_slot: int, away_slot: int)
-signal lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool)
+signal lobby_settings_synced(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool, drop_in: bool)
 signal return_to_lobby_received(roster: Array)
 # The party is on its way to free play together (PartySession.bring_back).
 signal party_free_play_received
@@ -270,14 +278,25 @@ var tutorial_id: String = ""
 var is_free_play_mode: bool = false
 # A StandardGame, started out of free play: it has no lobby to go back to.
 var is_standard_game: bool = false
+# The next game starts by itself when this one is over (Quick Play). Every peer's.
+var goes_on: bool = false
 # Host: what the match was started from when no lobby set it up, else null. The
 # match reads its difficulties here and not from this machine's preferences.
 var match_config: MatchConfig = null
 # The simulating machine seats nobody: no skater, no spectator seat, no vote.
 # Peer 1 is then the server and never a player (docs/dedicated-server-plan.md).
 var is_dedicated_server: bool = false
-# Host: (peer_id, steam_id) -> why this joiner is refused, "" to let him in.
+# Host: (peer_id, steam_id, invite) -> why this joiner is refused, "" to let him in.
 var join_gate: Callable = Callable()
+# Server: (peer_id) -> bool, whether he is one to put an open match on the list.
+var may_list: Callable = Callable()
+# Client: the party this machine joins somebody else's game with, by its leader's
+# SteamID, and how many it is; 0 alone. Spent on the join, which tells the host.
+var travel_party: int = 0
+var travel_party_size: int = 1
+# Client: what the server's match asks of a friend who was not named in it
+# (MatchConfig.invite_code). Kept until free play, for a dropped connection.
+var travel_invite: String = ""
 var pending_home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var pending_away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var pending_color_votes: Dictionary = {}  # peer_id → color_slot (int; host authoritative; all peers mirror)
@@ -298,6 +317,10 @@ var pending_ot_enabled: bool = GameRules.OT_ENABLED
 var pending_rule_set: int = GameRules.DEFAULT_RULE_SET
 var pending_team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var pending_fighting: bool = GameRules.FIGHTING_ENABLED
+# Whether whoever joins the match under way gets a seat in it (DropInSeats).
+var pending_drop_in: bool = true
+# Client: joined a match with every seat taken, and is in at a whistle.
+var is_waiting_for_seat: bool = false
 # Client: the match's two goalies, home then away, from the host's roster
 # (goalie_of); empty before a match and on the host.
 var pending_goalies: Array = []
@@ -364,6 +387,9 @@ var _peer_poses: Dictionary[int, int] = {}
 # Preferred position (PlayerRules.POSITION_NAMES index) — read by the lobby's
 # host-side seat assignment, never by spawn.
 var _peer_positions: Dictionary[int, int] = {}
+# peer_id -> what he sent as travel_party and travel_party_size. Host only.
+var _peer_parties: Dictionary[int, int] = {}
+var _peer_party_sizes: Dictionary[int, int] = {}
 var _peer_ping_ms: Dictionary[int, int] = {}  # peer_id -> latest RTT in ms (all peers)
 # Host-only: EMA of the host's OWN round-trip measurement to each peer
 # (host_ping/host_pong). Backs _peer_ping_ms on the host — the trusted RTT that
@@ -614,6 +640,8 @@ func start_server() -> void:
 # to pick. Used by both Boot (initial launch) and
 # GameManager.return_to_free_play.
 func start_free_play() -> void:
+	_travel_as(0, 1)
+	travel_invite = ""
 	pending_home_color_slot = _resolve_preferred_home_slot()
 	pending_away_color_slot = _pick_random_away_slot(pending_home_color_slot)
 	pending_lobby_slots[1] = {"team_id": 0, "team_slot": 0}
@@ -811,7 +839,13 @@ func _on_steam_lobby_joined(lobby_id: int, owner_steam_id: int) -> void:
 	if SteamManager.lobby_join_failed.is_connected(_on_steam_lobby_join_failed):
 		SteamManager.lobby_join_failed.disconnect(_on_steam_lobby_join_failed)
 	if SteamManager.is_party_away(lobby_id):
-		client_lobby_failed.emit(tr(&"PARTY_AWAY"))
+		var game: PackedStringArray = SteamManager.party_server(lobby_id)
+		var server: String = game[0]
+		travel_invite = game[1]
+		if server.is_empty():
+			client_lobby_failed.emit(tr(&"PARTY_AWAY"))
+		else:
+			invited_to_server.emit(server.get_slice(":", 0), server.get_slice(":", 1).to_int())
 		return
 	var peer := SteamMultiplayerPeer.new()
 	var error := peer.create_client(owner_steam_id, 0)
@@ -938,6 +972,8 @@ func _on_peer_disconnected(id: int) -> void:
 	_peer_titles.erase(id)
 	_peer_poses.erase(id)
 	_peer_positions.erase(id)
+	_peer_parties.erase(id)
+	_peer_party_sizes.erase(id)
 	pending_color_votes.erase(id)
 	# NOTE: _peer_steam_ids is deliberately NOT erased before the emit below —
 	# GameManager.on_player_disconnected (a synchronous listener) reads
@@ -982,7 +1018,8 @@ func _on_connected_to_server() -> void:
 			PlayerPrefs.worn_tape_code(), PlayerPrefs.skin_tone,
 			PlayerPrefs.worn_gear_style_code(), PlayerPrefs.preferred_position,
 			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats,
-			PlayerPrefs.worn_pose_code())
+			PlayerPrefs.worn_pose_code(), travel_party, travel_party_size, travel_invite)
+	_travel_as(0, 1)
 	client_connected.emit()
 
 # Client: the saved player into the local peer's OWN entry, not [1], which is the
@@ -1124,7 +1161,9 @@ func _reset_session() -> void:
 	is_free_play_mode = false
 	is_dedicated_server = false
 	join_gate = Callable()
+	may_list = Callable()
 	is_standard_game = false
+	goes_on = false
 	match_config = null
 	is_tutorial_mode = false
 	drill_id = ""
@@ -1150,6 +1189,8 @@ func _reset_session() -> void:
 	_peer_titles[1] = Titles.coerce(PlayerPrefs.equipped_title)
 	_peer_poses[1] = PlayerPrefs.worn_pose_code()
 	_peer_positions.clear()
+	_peer_parties.clear()
+	_peer_party_sizes.clear()
 	_peer_positions[1] = PlayerPrefs.preferred_position
 	pending_game_config = {}
 	pending_lobby_slots = {}
@@ -1170,6 +1211,8 @@ func _reset_session() -> void:
 	pending_rule_set = GameRules.DEFAULT_RULE_SET
 	pending_team_size = GameRules.DEFAULT_TEAM_SIZE
 	pending_fighting = GameRules.FIGHTING_ENABLED
+	pending_drop_in = true
+	is_waiting_for_seat = false
 	pending_goalies = []
 	pending_team_options = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
@@ -1330,8 +1373,9 @@ func _process(delta: float) -> void:
 			receive_input_batch.rpc_id(1, WirePacking.pack(buf, WirePacking.INPUT_MODE))
 	# A spectator sends no input batches, so its snapshot ack (the host's delta
 	# baseline) rides its own message, often enough to stay well inside the
-	# host's baseline window.
-	elif not is_host and _delta_receiver.newest_seq >= 0:
+	# host's baseline window. Held until the match has loaded, so that a first one
+	# says it has (has_loaded_match).
+	elif not is_host and not scene_swap_pending and _delta_receiver.newest_seq >= 0:
 		_snapshot_ack_timer += capped_delta
 		if _snapshot_ack_timer >= _SNAPSHOT_ACK_INTERVAL_S:
 			_snapshot_ack_timer = 0.0
@@ -1451,7 +1495,8 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		skin_tone: int = SkinToneRegistry.DEFAULT_INDEX,
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE,
 		preferred_position: int = 0, title_id: String = "",
-		shares_stats: bool = true, pose_code: int = FigurePoses.DEFAULT_CODE) -> void:
+		shares_stats: bool = true, pose_code: int = FigurePoses.DEFAULT_CODE,
+		party: int = 0, party_size: int = 1, invite: String = "") -> void:
 	if not is_host:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1482,7 +1527,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		return
 	_pending_handshake.erase(sender_id)
 	if join_gate.is_valid():
-		var refusal: String = join_gate.call(sender_id, steam_id)
+		var refusal: String = join_gate.call(sender_id, steam_id, invite)
 		if not refusal.is_empty():
 			kick_peer(sender_id, refusal)
 			return
@@ -1510,6 +1555,8 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	_peer_titles[sender_id] = Titles.coerce(title_id)
 	_peer_poses[sender_id] = FigurePoses.coerce(pose_code)
 	_hold_position(sender_id, preferred_position)
+	_peer_parties[sender_id] = party
+	_peer_party_sizes[sender_id] = clampi(party_size, 1, PlayerRules.MAX_PER_TEAM)
 	_note_stat_sharing(sender_id, shares_stats)
 	# Seed the host-measured RTT immediately instead of waiting up to a full
 	# _PING_INTERVAL (2 s): until the first sample lands, claim-stamp
@@ -1671,8 +1718,17 @@ func apply_local_poses(pose_code: int) -> void:
 	local_poses_changed.emit(coerced)
 
 
+# 0 for one who came alone.
+func get_peer_party(peer_id: int) -> int:
+	return _peer_parties.get(peer_id, 0)
+
+
+func get_peer_party_size(peer_id: int) -> int:
+	return _peer_party_sizes.get(peer_id, 1)
+
+
 # A peer's preferred position (PlayerRules.POSITION_NAMES index). Absent
-# peers read as C — the pre-preference seating order.
+# peers read as C.
 func get_peer_position(peer_id: int) -> int:
 	return _peer_positions.get(peer_id, 0)
 
@@ -1913,6 +1969,11 @@ func _note_snapshot_ack(peer_id: int, seq: int) -> void:
 	var prev: int = _peer_snapshot_acks.get(peer_id, -1)
 	if prev < 0 or SnapshotDelta.seq_ahead(seq, prev) > 0:
 		_peer_snapshot_acks[peer_id] = seq
+
+
+# Host: whether a spectator who joined the match under way has it on screen.
+func has_loaded_match(peer_id: int) -> bool:
+	return _peer_snapshot_acks.has(peer_id)
 
 
 # The newest input stamp a peer's RemoteController has already processed or
@@ -2620,6 +2681,8 @@ func on_queue_depth_received(depth: int) -> void:
 
 @rpc("authority", "reliable")
 func assign_player_slot(team_slot: int, team_id: int, jersey_color: Color, helmet_color: Color, pants_color: Color) -> void:
+	if team_id != GameRules.SPECTATOR_TEAM_ID:
+		is_waiting_for_seat = false
 	var scene := get_tree().current_scene
 	if not is_host and (scene_swap_pending or scene == null or scene.scene_file_path != Constants.SCENE_HOCKEY):
 		pending_join_slot = { "team_slot": team_slot, "team_id": team_id,
@@ -2776,6 +2839,13 @@ func _dispatch_snapshot_event(type: int, arg: int, arg2: int) -> void:
 			local_puck_stolen.emit(arg / 1000.0)
 		SnapshotEventLog.EventType.DROPPED:
 			carrier_puck_dropped.emit()
+
+# Host: takes a bot off the ice on every machine, this one included.
+func send_bot_left(bot_peer_id: int) -> void:
+	for peer_id: int in connected_peer_ids():
+		notify_player_disconnected.rpc_id(peer_id, bot_peer_id)
+	peer_disconnected.emit(bot_peer_id)
+
 
 @rpc("authority", "reliable")
 func notify_player_disconnected(peer_id: int) -> void:
@@ -3131,7 +3201,10 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = [], p_free_play: bool = false, p_standard: bool = false) -> void:
+		p_goalies: Array = [], p_free_play: bool = false, p_standard: bool = false,
+		p_waiting: bool = false, p_goes_on: bool = false) -> void:
+	goes_on = p_goes_on
+	is_waiting_for_seat = p_waiting
 	is_free_play_mode = p_free_play
 	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
@@ -3156,7 +3229,8 @@ func notify_join_in_progress(p_num_periods: int, p_period_duration: float,
 		"fighting": p_fighting,
 	})
 
-func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
+# `waiting`: he watches until a seat comes free at a whistle.
+func send_join_in_progress(peer_id: int, config: Dictionary, waiting: bool = false) -> void:
 	var hslot: int = int(config.get("home_color_slot", pending_home_color_slot))
 	var aslot: int = int(config.get("away_color_slot", pending_away_color_slot))
 	var rs: int = config.get("rule_set", pending_rule_set)
@@ -3167,7 +3241,7 @@ func send_join_in_progress(peer_id: int, config: Dictionary) -> void:
 	notify_join_in_progress.rpc_id(peer_id,
 		config.num_periods, config.period_duration,
 		config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-		_goalies_of(hslot, aslot), is_free_play_mode, is_standard_game)
+		_goalies_of(hslot, aslot), is_free_play_mode, is_standard_game, waiting, goes_on)
 
 @rpc("authority", "reliable")
 func notify_game_start(p_num_periods: int, p_period_duration: float,
@@ -3178,7 +3252,9 @@ func notify_game_start(p_num_periods: int, p_period_duration: float,
 		p_game_id: String = "",
 		p_team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		p_fighting: bool = GameRules.FIGHTING_ENABLED,
-		p_goalies: Array = [], p_standard: bool = false) -> void:
+		p_goalies: Array = [], p_standard: bool = false, p_goes_on: bool = false) -> void:
+	goes_on = p_goes_on
+	is_waiting_for_seat = false
 	is_standard_game = p_standard
 	pending_home_color_slot = p_home_color_slot
 	pending_away_color_slot = p_away_color_slot
@@ -3217,8 +3293,9 @@ func _grant_load_grace(peer_id: int) -> void:
 				local_time() + _PEER_LOAD_GRACE_S)
 
 
-func send_game_start(config: Dictionary, standard: bool = false) -> void:
+func send_game_start(config: Dictionary, standard: bool = false, then_goes_on: bool = false) -> void:
 	is_standard_game = standard
+	goes_on = then_goes_on
 	var hslot: int = int(config.get("home_color_slot", TeamColorRegistry.DEFAULT_HOME_SLOT))
 	var aslot: int = int(config.get("away_color_slot", TeamColorRegistry.DEFAULT_AWAY_SLOT))
 	var rs: int = config.get("rule_set", GameRules.DEFAULT_RULE_SET)
@@ -3235,7 +3312,7 @@ func send_game_start(config: Dictionary, standard: bool = false) -> void:
 		notify_game_start.rpc_id(peer_id,
 			config.num_periods, config.period_duration,
 			config.ot_enabled, config.ot_duration, hslot, aslot, rs, gid, ts, fight,
-			_goalies_of(hslot, aslot), standard)
+			_goalies_of(hslot, aslot), standard, goes_on)
 	game_started.emit(config)
 
 # The goalie of `team_id`, playing as the club in `color_slot`: { name, number }.
@@ -3424,7 +3501,7 @@ func notify_lobby_settings(num_periods: int, period_duration: float, ot_enabled:
 		team_size: int = GameRules.DEFAULT_TEAM_SIZE,
 		bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL,
 		goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL,
-		fighting: bool = GameRules.FIGHTING_ENABLED) -> void:
+		fighting: bool = GameRules.FIGHTING_ENABLED, drop_in: bool = true) -> void:
 	pending_num_periods = num_periods
 	pending_period_duration = period_duration
 	pending_ot_enabled = ot_enabled
@@ -3433,11 +3510,13 @@ func notify_lobby_settings(num_periods: int, period_duration: float, ot_enabled:
 	pending_bot_difficulty = bot_difficulty
 	pending_goalie_difficulty = goalie_difficulty
 	pending_fighting = fighting
+	pending_drop_in = drop_in
 	lobby_settings_synced.emit(num_periods, period_duration, ot_enabled, rule_set, team_size,
-			bot_difficulty, goalie_difficulty, fighting)
+			bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 func send_lobby_settings(num_periods: int, period_duration: float, ot_enabled: bool, rule_set: int,
-		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool) -> void:
+		team_size: int, bot_difficulty: int, goalie_difficulty: int, fighting: bool,
+		drop_in: bool) -> void:
 	pending_num_periods = num_periods
 	pending_period_duration = period_duration
 	pending_ot_enabled = ot_enabled
@@ -3446,15 +3525,16 @@ func send_lobby_settings(num_periods: int, period_duration: float, ot_enabled: b
 	pending_bot_difficulty = bot_difficulty
 	pending_goalie_difficulty = goalie_difficulty
 	pending_fighting = fighting
+	pending_drop_in = drop_in
 	for peer_id: int in connected_peer_ids():
 		notify_lobby_settings.rpc_id(peer_id, num_periods, period_duration, ot_enabled, rule_set,
-				team_size, bot_difficulty, goalie_difficulty, fighting)
+				team_size, bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 func send_lobby_settings_to(peer_id: int, num_periods: int, period_duration: float, ot_enabled: bool,
 		rule_set: int, team_size: int, bot_difficulty: int, goalie_difficulty: int,
-		fighting: bool) -> void:
+		fighting: bool, drop_in: bool) -> void:
 	notify_lobby_settings.rpc_id(peer_id, num_periods, period_duration, ot_enabled, rule_set,
-			team_size, bot_difficulty, goalie_difficulty, fighting)
+			team_size, bot_difficulty, goalie_difficulty, fighting, drop_in)
 
 @rpc("authority", "reliable")
 func sync_tournament(data: Dictionary) -> void:
@@ -3466,6 +3546,19 @@ func send_tournament_to(peer_id: int, data: Dictionary) -> void:
 func send_tournament_to_all(data: Dictionary) -> void:
 	for peer_id: int in connected_peer_ids():
 		sync_tournament.rpc_id(peer_id, data)
+
+# Client of a server: this machine's tournament or season, for the server to play
+# the next game of.
+func hand_over_tournament(data: Dictionary) -> void:
+	take_tournament.rpc_id(1, data)
+
+@rpc("any_peer", "reliable")
+func take_tournament(data: Dictionary) -> void:
+	if not is_dedicated_server:
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(peer_id):
+		tournament_handed_over.emit(peer_id, data)
 
 @rpc("authority", "reliable")
 func notify_return_to_lobby(roster: Array) -> void:
@@ -3510,6 +3603,7 @@ func _enter_party_free_play(home_color_slot: int, away_color_slot: int) -> void:
 	pending_bot_identities.clear()
 	pending_team_options = []
 	is_standard_game = false
+	goes_on = false
 	match_config = null
 	_arm_free_play()
 	party_free_play_received.emit()
@@ -3903,14 +3997,43 @@ func _smart_ping_allowed(peer_id: int) -> bool:
 
 # ── A party at a server ───────────────────────────────────────────────────────
 # Leader to members: everyone connects to the server at this address.
-func send_party_to_server(host: String, port: int) -> void:
-	for peer_id: int in connected_peer_ids():
-		go_to_server.rpc_id(peer_id, host, port)
+func send_party_to_server(host: String, port: int, visits: bool) -> void:
+	var others: PackedInt32Array = connected_peer_ids()
+	if visits:
+		_travel_as(_own_party(), others.size() + 1)
+	for peer_id: int in others:
+		go_to_server.rpc_id(peer_id, host, port, travel_party, travel_party_size)
+
+
+# `party` 0 is their own game, which has their seats already.
+@rpc("authority", "reliable")
+func go_to_server(host: String, port: int, party: int, players: int) -> void:
+	_travel_as(party, players)
+	sent_to_server.emit(host, port, party != 0)
+
+
+# Leader to members: everyone into somebody else's Steam lobby.
+func send_party_to_lobby(lobby_id: int) -> void:
+	var others: PackedInt32Array = connected_peer_ids()
+	_travel_as(_own_party(), others.size() + 1)
+	for peer_id: int in others:
+		go_to_lobby.rpc_id(peer_id, lobby_id, travel_party, travel_party_size)
+
+
+func _travel_as(party: int, players: int) -> void:
+	travel_party = party
+	travel_party_size = players
+
+
+# Any id will do for a leader without Steam: nobody else at the game has it.
+func _own_party() -> int:
+	return SteamManager.steam_id if SteamManager.steam_id != 0 else local_peer_id()
 
 
 @rpc("authority", "reliable")
-func go_to_server(host: String, port: int) -> void:
-	sent_to_server.emit(host, port)
+func go_to_lobby(lobby_id: int, party: int, players: int) -> void:
+	_travel_as(party, players)
+	sent_to_lobby.emit(lobby_id)
 
 
 # Client of a server: ends the match for the whole party, if the server's config
@@ -3929,11 +4052,44 @@ func request_party_home() -> void:
 
 
 func send_party_home() -> void:
-	for peer_id: int in connected_peer_ids():
-		go_home.rpc_id(peer_id)
+	var everyone: Array[int] = []
+	everyone.assign(connected_peer_ids())
+	send_home(everyone)
 	sent_party_home.emit()
+
+
+func send_home(peer_ids: Array[int]) -> void:
+	for peer_id: int in peer_ids:
+		go_home.rpc_id(peer_id)
 
 
 @rpc("authority", "reliable")
 func go_home() -> void:
 	called_home.emit()
+
+
+# Client of a server: puts a player out, if the server's config says this player
+# may.
+func ask_to_remove(peer_id: int) -> void:
+	request_removal.rpc_id(1, peer_id)
+
+
+@rpc("any_peer", "reliable")
+func request_removal(peer_id: int) -> void:
+	if not is_host:
+		return
+	var by_peer_id: int = multiplayer.get_remote_sender_id()
+	if _request_ok(by_peer_id) and peer_id in connected_peer_ids():
+		removal_requested.emit(by_peer_id, peer_id)
+
+
+# Server: the match as the Open Games screen is to show it, for whichever player
+# owns the Steam lobby it is listed under.
+func send_listing(listing: String) -> void:
+	for peer_id: int in connected_peer_ids():
+		take_listing.rpc_id(peer_id, listing, not may_list.is_valid() or bool(may_list.call(peer_id)))
+
+
+@rpc("authority", "reliable")
+func take_listing(listing: String, is_ours_to_list: bool) -> void:
+	listing_received.emit(listing, is_ours_to_list)

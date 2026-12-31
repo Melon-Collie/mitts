@@ -382,13 +382,15 @@ and reports the client's clock and its own skater against the host's each side
 of it; `stage-net.sh join-pause <preset>` joins the client into a match
 already paused; `stage-net.sh break <preset>` calls saves and hits in a short
 period and prints the break after it as each side has it, clip by clip;
+`stage-net.sh drop-in` joins the client into a match full of bots, where it takes a seat at the next whistle, both sides move to a bot's seat, and it leaves (`tools/drop_in_runner.gd`);
 `stage-net.sh party` walks a party round (joining a friend's free play, a custom
 lobby, its match, back to free play, a standard game against bots, the party ending) and prints where each side
 is at every stop (`tools/party_pair_runner.gd`), and `party-cup` and `party-season`
 take the party through a tournament's or a season's game and back to continue it;
 `stage-net.sh server` adds a dedicated server as a third process and takes the party
 there and home again, one of them dropping out and getting his seat back
-(`tools/server_trip_runner.gd`), and `server-ask` has the leader find it as a player
+(`tools/server_trip_runner.gd`), `server-open` and `server-remove` have a stranger join a server's open match from its listing, `server-visit` a party of two, and `server-invite` a friend join one that is not open by its invite (`tools/open_server_runner.gd`), `server-cup` and `server-season` play a tournament's or a season's game there from its lobby and
+back to it, and `server-ask` has the leader find it as a player
 does, with the server's image in Docker and a stand-in for Edgegap (`server/README.md`).
 Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,

@@ -41,6 +41,7 @@ const _SCRIPTS: Array[String] = [
 	"res://Scripts/ui/bracket_line.gd",
 	"res://Scripts/ui/cup_emblem.gd",
 	"res://Scripts/ui/lobby_visibility_picker.gd",
+	"res://Scripts/ui/lobby_host_picker.gd",
 	"res://Scripts/ui/club_picker_popup.gd",
 	"res://Scripts/ui/arena_backdrop.gd",
 	"res://Scripts/ui/lobby_arena_backdrop.gd",
@@ -87,6 +88,8 @@ const _SCRIPTS: Array[String] = [
 	"res://Scripts/ui/player_row_kit.gd",
 	"res://Scripts/ui/build_stat_panel.gd",
 	"res://Scripts/ui/play_popup.gd",
+	"res://Scripts/ui/open_games_popup.gd",
+	"res://Scripts/ui/open_game_plate.gd",
 	"res://Scripts/ui/bug_report_dialog.gd",
 	"res://Scripts/ui/controller_keyboard.gd",
 ]
