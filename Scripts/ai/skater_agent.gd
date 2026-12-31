@@ -144,6 +144,7 @@ static func zero_input(input: InputState, delta: float, host_timestamp: float) -
 	input.stick_check_pressed = false
 	input.stick_lift_pressed = false
 	input.fight_pressed = false
+	input.hip_flip_pressed = false
 	# The committed charge power and its flag are re-set by every press tick
 	# that reads them; between presses they hold their defaults.
 	input.bot_wrister_power_t = 1.0

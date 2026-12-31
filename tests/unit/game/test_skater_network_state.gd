@@ -70,7 +70,7 @@ func test_round_trip_preserves_all_wire_fields() -> void:
 func test_array_length_sentinel() -> void:
 	# Field-count sentinel — if a field is added without updating to_array /
 	# from_array, this catches the mismatch before it becomes a silent bug.
-	# 38: position, velocity, blade_position, top_hand_position,
+	# position, velocity, blade_position, top_hand_position,
 	# upper_body_rotation_y, facing, last_processed_host_timestamp,
 	# is_ghost, shot_state, shot_charge, facing_angular_velocity,
 	# upper_body_angular_velocity, elevation_level, blade_up,
@@ -79,9 +79,9 @@ func test_array_length_sentinel() -> void:
 	# torso_lean, posture_lean, recoil_dir, stick_check_phase,
 	# stick_check_elapsed, stick_tied, diving, slapshot_pinned, check_drive_phase,
 	# check_drive_elapsed, stumbling, fight_role, fight_grip, fight_punch_side,
-	# fight_rattle, boxed.
+	# fight_rattle, boxed, hip_flip.
 	var s := SkaterNetworkState.new()
-	assert_eq(s.to_array().size(), 39)
+	assert_eq(s.to_array().size(), 40)
 
 
 func test_blade_up_back_compat_defaults_false() -> void:

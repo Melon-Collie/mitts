@@ -653,6 +653,8 @@ CONTROLS_STANCE,Stance,Postura baja
 CONTROLS_STANCE_NOTE,"Drops you low and wide: you turn much harder, but your stride gets shorter.","Te agacha con una base ancha: giras mucho más cerrado, pero tu zancada se acorta."
 CONTROLS_BRAKE,Brake / Shuffle,Frenar / paso lateral
 CONTROLS_BRAKE_NOTE,"A hockey stop at speed. When you are slow, hold it to shuffle.","Una frenada en seco cuando vas rápido. Si vas despacio, mantenlo para dar pasos laterales."
+CONTROLS_HIP_FLIP,Hip Flip,Girar cadera
+CONTROLS_HIP_FLIP_NOTE,"Turns you from skating forward to backward, or back, without braking. Your stick has to reach your cursor once you have turned.","Te gira de patinar hacia delante a hacia atrás, o al revés, sin frenar. Tu palo tiene que alcanzar el cursor después del giro."
 CONTROLS_SHOOT,Wrister,Tiro de muñeca
 CONTROLS_SHOOT_NOTE,"Hold to wind up and aim, let go to fire.","Mantén para cargar y apuntar, suelta para tirar."
 CONTROLS_SLAPSHOT,Slapshot,Slapshot

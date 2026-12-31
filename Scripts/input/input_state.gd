@@ -9,7 +9,7 @@ const BYTES_SIZE: int = 25
 #         stick_lift_held[9] stick_lift_pressed[10] quick_pass_pressed[11]
 #         hit_held[12] commit_wrister_power[13] stick_check_held[14]
 #         stick_check_pressed[15]
-#         flags2: fight_pressed[0]; bits 1..7 free
+#         flags2: fight_pressed[0] hip_flip_pressed[1]; bits 2..7 free
 
 # Highest legal loft level (ShotMechanics.ELEVATION_HIGH = 3). The 2-bit wire
 # field spans exactly 0..3, so decode's clamp to this is belt-and-braces.
@@ -55,6 +55,9 @@ var stick_check_pressed: bool = false
 # Edge: the drop-gloves button (V) pressed THIS tick — a challenge, or the answer to
 # one (FightTracker). Latched in the gatherer like the other presses.
 var fight_pressed: bool = false
+# Edge: the hip-flip button (X) pressed THIS tick, forward to backward or back
+# (FacingRules.step_flip).
+var hip_flip_pressed: bool = false
 # Committed wrister power fraction (0..1): the controller converts it to the
 # equivalent cursor speed (ShotMechanics.wrister_speed_for_power_t) so a committed
 # shooter drives the SAME pure-mouse power model deterministically. Set by bots at
@@ -107,7 +110,7 @@ var bot_shuffle: bool = false
 # BOT-ONLY, runtime, NOT serialized. A bot faces and turns by a cursor placed
 # near its body (SkaterAgentStateMachine._face_ring_point), which a human's
 # near cursor never means: his is a blade placed, and behind him on his top
-# hand's side it reaches back without turning him
+# hand's side it reaches back without turning him unless he skates backward
 # (SkaterController.reach_behind_for). A bot's keeps the turn: AIController
 # sets this on every decision it applies.
 var bot_cursor_turns: bool = false
@@ -122,6 +125,7 @@ func clear_edges() -> void:
 	quick_pass_pressed = false
 	stick_check_pressed = false
 	fight_pressed = false
+	hip_flip_pressed = false
 
 
 # Carries `dropped`'s presses onto this input, for a frame acked without being
@@ -133,6 +137,7 @@ func fold_edges_from(dropped: InputState) -> void:
 	quick_pass_pressed = quick_pass_pressed or dropped.quick_pass_pressed
 	stick_check_pressed = stick_check_pressed or dropped.stick_check_pressed
 	fight_pressed = fight_pressed or dropped.fight_pressed
+	hip_flip_pressed = hip_flip_pressed or dropped.hip_flip_pressed
 
 
 func to_array() -> Array:
@@ -163,6 +168,7 @@ func to_array() -> Array:
 		stick_check_held,
 		stick_check_pressed,
 		fight_pressed,
+		hip_flip_pressed,
 	]
 
 func to_bytes() -> PackedByteArray:
@@ -209,7 +215,7 @@ func write_bytes(b: PackedByteArray, offset: int) -> void:
 	# ignores the byte. u8 caps the decode at 1.0 by construction, so a forged
 	# payload can't buy a shot above the ceiling.
 	b.encode_u8(offset + 23, roundi(clampf(bot_wrister_power_t, 0.0, 1.0) * 255.0))
-	b.encode_u8(offset + 24, 0x01 if fight_pressed else 0)
+	b.encode_u8(offset + 24, (0x01 if fight_pressed else 0) | (0x02 if hip_flip_pressed else 0))
 
 
 static func from_bytes(b: PackedByteArray, offset: int = 0) -> InputState:
@@ -245,7 +251,9 @@ static func from_bytes(b: PackedByteArray, offset: int = 0) -> InputState:
 	s.stick_check_held     = (flags & 0x4000) != 0
 	s.stick_check_pressed  = (flags & 0x8000) != 0
 	s.bot_wrister_power_t = float(b.decode_u8(offset + 23)) / 255.0
-	s.fight_pressed = (b.decode_u8(offset + 24) & 0x01) != 0
+	var flags2: int = b.decode_u8(offset + 24)
+	s.fight_pressed = (flags2 & 0x01) != 0
+	s.hip_flip_pressed = (flags2 & 0x02) != 0
 	return s
 
 
@@ -281,4 +289,6 @@ static func from_array(data: Array) -> InputState:
 		state.stick_check_pressed = data[24]
 	if data.size() > 25:
 		state.fight_pressed = data[25]
+	if data.size() > 26:
+		state.hip_flip_pressed = data[26]
 	return state

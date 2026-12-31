@@ -775,6 +775,7 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	# so the replay must start from the server's facing to reproduce the trajectory.
 	_pose.facing = server_state.facing
 	_pose.facing_turn_rate = -server_state.facing_angular_velocity
+	_pose.hip_flip = server_state.hip_flip
 	skater.set_facing(_pose.facing)
 	_sync_dive_layout()
 	_pose.lower_body_lag = 0.0

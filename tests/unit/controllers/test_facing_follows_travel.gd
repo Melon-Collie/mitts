@@ -311,6 +311,22 @@ func test_a_cursor_placed_behind_on_the_top_hands_side_reaches_back_without_a_tu
 	assert_gt(off, 160.0, "and the blade is back there: %.0f° round" % off)
 
 
+# Backward, behind him is where he is going: a near cursor there turns him
+# forward from either side.
+func test_a_near_cursor_behind_turns_a_backward_skater_forward() -> void:
+	for lefty: bool in [true, false]:
+		for speed: float in [1.0, 2.0, 6.0]:
+			for deg: float in [-168.0, 168.0]:
+				_skater.is_left_handed = lefty
+				_controller._pose.facing = Vector2(BEHIND.x, BEHIND.z)
+				_skater.set_facing(Vector2(BEHIND.x, BEHIND.z))
+				_skate(AHEAD, speed, BEHIND, 30)
+				var cursor: Vector3 = BEHIND.rotated(Vector3.UP, deg_to_rad(deg)) * (1.3 / 6.0)
+				_skate(AHEAD, speed, cursor, 120)
+				assert_lt(_facing_off(AHEAD), 20.0,
+						"lefty %s, %.0f m/s, cursor %.0f° round" % [lefty, speed, deg])
+
+
 func test_a_far_cursor_behind_on_that_side_still_turns_him_round() -> void:
 	_reach_back(168.0, 8.0)
 	assert_lt(_facing_off(BEHIND), 20.0, "looking back there, he pivots to skate backward")

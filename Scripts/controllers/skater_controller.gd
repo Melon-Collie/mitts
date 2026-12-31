@@ -2633,6 +2633,7 @@ func fill_network_state(state: SkaterNetworkState) -> void:
 	state.upper_body_rotation_y = skater.get_upper_body_rotation()
 	state.facing = skater.get_facing()
 	state.facing_angular_velocity = _pose.facing_angular_velocity
+	state.hip_flip = _pose.hip_flip
 	state.upper_body_angular_velocity = _pose.upper_body_angular_velocity
 	state.last_processed_host_timestamp = last_processed_host_timestamp
 	state.is_ghost = skater.is_ghost
@@ -2738,8 +2739,8 @@ func reach_purpose() -> float:
 # asks for, 0..1 (rom_backhand_angle_empty_deg; ReachPurposeRules.intent). A
 # cursor is read two ways by its distance: far off he is looking there, and
 # behind him it turns him round; near, he is placing his blade, and there it
-# reaches back without turning him. So the blade's range and the edge his hips
-# pivot at both go out by this, and a stick with the puck or a bot's cursor,
+# reaches back without turning him. So the blade's range and, unless he skates
+# backward, the edge his hips pivot at both go out by this, and a stick with the puck or a bot's cursor,
 # which turns it from near (InputState.bot_cursor_turns), takes none.
 func reach_behind_for(input: InputState) -> float:
 	if has_puck or input.bot_cursor_turns:
