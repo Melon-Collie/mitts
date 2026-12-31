@@ -164,8 +164,8 @@ func spawn(
 	spawned.skater.set_gear_style(GearStyleConfig.from_code(record.gear_style_code))
 	record.title_id = NetworkManager.get_peer_title(peer_id)
 	record.pose_code = NetworkManager.get_peer_poses(peer_id)
-	record.skin_tone = NetworkManager.get_peer_skin_tone(peer_id)
-	spawned.skater.set_skin_tone(record.skin_tone)
+	record.face_code = NetworkManager.get_peer_face(peer_id)
+	spawned.skater.set_face(record.face_code)
 	spawned.skater.set_uniform(colors)
 	spawned.skater.set_jersey_info(player_name, jersey_number)
 	# Square the skater up to the puck on initial spawn — without this they
@@ -233,7 +233,7 @@ func spawn_bot(
 	record.player_name = look.player_name
 	record.jersey_number = look.jersey_number
 	record.attributes = look.attributes
-	record.skin_tone = look.skin_tone
+	record.face_code = look.face_code
 	record.tape_code = look.tape_code
 	record.gear_style_code = look.gear_style_code
 	record.pose_code = look.pose_code
@@ -259,7 +259,7 @@ func spawn_bot(
 	# the uniform paint resolves their palette picks.
 	spawned.skater.set_tape_config(StickTapeConfig.from_code(record.tape_code))
 	spawned.skater.set_gear_style(GearStyleConfig.from_code(record.gear_style_code))
-	spawned.skater.set_skin_tone(record.skin_tone)
+	spawned.skater.set_face(record.face_code)
 	spawned.skater.set_uniform(colors)
 	spawned.skater.set_jersey_info(record.player_name, record.jersey_number)
 	# Same initial-facing fix as spawn() — and through the CONTROLLER for the

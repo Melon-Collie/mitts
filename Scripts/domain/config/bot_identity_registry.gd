@@ -45,7 +45,10 @@ class_name BotIdentityRegistry
 #     3 bald / 4 mullet / 5 buzz / 6 shaggy; 2, the retired long, is worn as
 #     shaggy), "facial_hair" (FACIAL_*: 0 none / 1 stubble / 2 mustache /
 #     3 goatee / 4 full beard / 5 horseshoe / 6 long beard), "hair_color"
-#     (COLORS index).
+#     (COLORS index);
+#   face     — "skin" (SkinToneRegistry), "face_shape", "eyes", "eye_color",
+#     "brows", "nose", "mouth" (FaceStyleRegistry's enums in order), "face_marks"
+#     (its Mark bits, summed). Each of these stands alone, not as a group.
 # Pinning ANY field of a group claims the whole group (unpinned fields sit at
 # the stock defaults); a card that pins no field of a group draws a stable
 # fallback look from its name hash instead (see the fallback tables below), so
@@ -72,6 +75,8 @@ const RES_JSON_PATH:  String = "res://data/bot_identities.json"
 const _TAPE_KEYS: Array[String] = ["tape_blade", "tape_span", "tape_knob", "knob_style"]
 const _GEAR_KEYS: Array[String] = ["skate_model", "glove_model", "lace_color",
 		"stick_model", "helmet_face", "jersey_tuck", "skate_tongue"]
+const _FACE_KEYS: Array[String] = ["skin", "face_shape", "eyes", "eye_color", "brows",
+		"nose", "mouth", "face_marks"]
 const _HAIR_KEYS: Array[String] = ["hair_style", "facial_hair", "hair_color"]
 
 # TapeColorRegistry indices the fallback tables reach for by name (same local-
@@ -119,7 +124,7 @@ const _FB_FACE: Array[int] = [GearModelRegistry.FACE_VISOR, GearModelRegistry.FA
 		GearModelRegistry.FACE_NONE, GearModelRegistry.FACE_VISOR,
 		GearModelRegistry.FACE_CAGE, GearModelRegistry.FACE_VISOR,
 		GearModelRegistry.FACE_FISHBOWL, GearModelRegistry.FACE_NONE]
-# Short, medium and buzzed cuts dominate, with the odd mullet, shag, flow and
+# Short, medium and buzzed cuts dominate, with the odd long cut and
 # shaved head. Beards run common, as they do in a dressing room; colours
 # lean dark, so a hash rarely lands on a combination that reads as a costume.
 const _FB_HAIR: Array[int] = [HairStyleRegistry.HAIR_SHORT, HairStyleRegistry.HAIR_MEDIUM,
@@ -127,12 +132,30 @@ const _FB_HAIR: Array[int] = [HairStyleRegistry.HAIR_SHORT, HairStyleRegistry.HA
 		HairStyleRegistry.HAIR_MEDIUM, HairStyleRegistry.HAIR_BUZZ,
 		HairStyleRegistry.HAIR_FLOW, HairStyleRegistry.HAIR_MULLET,
 		HairStyleRegistry.HAIR_BALD, HairStyleRegistry.HAIR_MEDIUM,
-		HairStyleRegistry.HAIR_BUZZ, HairStyleRegistry.HAIR_SHAGGY]
+		HairStyleRegistry.HAIR_BUZZ, HairStyleRegistry.HAIR_SHAGGY,
+		HairStyleRegistry.HAIR_CURLY, HairStyleRegistry.HAIR_LOCS,
+		HairStyleRegistry.HAIR_PONYTAIL, HairStyleRegistry.HAIR_BRAIDS]
+# The tones and the stern-to-cheerful mouths a hash draws from. The tones are the
+# registry's first six, by index: growing the count re-tones every bot.
+const _FB_TONE_COUNT: int = 6
+const _FB_MOUTH: Array[int] = [FaceStyleRegistry.Mouth.NEUTRAL, FaceStyleRegistry.Mouth.STERN,
+		FaceStyleRegistry.Mouth.NEUTRAL, FaceStyleRegistry.Mouth.SMILE,
+		FaceStyleRegistry.Mouth.STERN, FaceStyleRegistry.Mouth.MOUTHGUARD,
+		FaceStyleRegistry.Mouth.NEUTRAL, FaceStyleRegistry.Mouth.SMIRK,
+		FaceStyleRegistry.Mouth.GAP_GRIN, FaceStyleRegistry.Mouth.GRIN]
+# Most faces are unmarked; -1 is none.
+const _FB_MARK: Array[int] = [-1, -1, FaceStyleRegistry.Mark.FRECKLES, -1,
+		FaceStyleRegistry.Mark.SCAR_CHEEK, -1, FaceStyleRegistry.Mark.EYE_BLACK, -1,
+		FaceStyleRegistry.Mark.BLUSH, -1, FaceStyleRegistry.Mark.SCAR_BROW,
+		FaceStyleRegistry.Mark.SCAR_CHIN, -1, FaceStyleRegistry.Mark.NOSE_STRIP]
 const _FB_FACIAL: Array[int] = [HairStyleRegistry.FACIAL_NONE, HairStyleRegistry.FACIAL_STUBBLE,
 		HairStyleRegistry.FACIAL_BEARD, HairStyleRegistry.FACIAL_NONE,
 		HairStyleRegistry.FACIAL_GOATEE, HairStyleRegistry.FACIAL_STUBBLE,
 		HairStyleRegistry.FACIAL_HORSESHOE, HairStyleRegistry.FACIAL_MUSTACHE,
-		HairStyleRegistry.FACIAL_NONE, HairStyleRegistry.FACIAL_LONG_BEARD]
+		HairStyleRegistry.FACIAL_NONE, HairStyleRegistry.FACIAL_LONG_BEARD,
+		HairStyleRegistry.FACIAL_SOUL_PATCH, HairStyleRegistry.FACIAL_STUBBLE,
+		HairStyleRegistry.FACIAL_CHIN_STRAP, HairStyleRegistry.FACIAL_CHOPS,
+		HairStyleRegistry.FACIAL_HANDLEBAR, HairStyleRegistry.FACIAL_NONE]
 # HairStyleRegistry.COLORS indices: dark brown, black, brown, light brown,
 # blonde, red. Grey and white are left to curated veterans.
 const _FB_HAIR_COLOR: Array[int] = [0, 1, 2, 0, 3, 1, 4, 0, 2, 5, 0, 1]
@@ -353,10 +376,19 @@ static func normalize_entry(entry: Dictionary) -> Dictionary:
 	out["position"] = position
 	out["team"] = String(entry.get("team", ""))
 	out["threes"] = bool(entry.get("threes", false))
-	# Optional identity skin tone (SkinToneRegistry index); omitted → the
-	# spawn path derives a stable one from the bot's name.
-	if entry.has("skin"):
-		out["skin"] = SkinToneRegistry.clamp_index(int(entry.get("skin", 0)))
+	# Each face field stands alone: what the card leaves out is the name's own.
+	if _has_any(entry, _FACE_KEYS):
+		var face: FaceConfig = FaceConfig.from_code(
+				fallback_face_code(String(entry.get("name", ""))))
+		face.skin_tone = int(entry.get("skin", face.skin_tone))
+		face.shape = int(entry.get("face_shape", face.shape))
+		face.eyes = int(entry.get("eyes", face.eyes))
+		face.eye_color = int(entry.get("eye_color", face.eye_color))
+		face.brows = int(entry.get("brows", face.brows))
+		face.nose = int(entry.get("nose", face.nose))
+		face.mouth = int(entry.get("mouth", face.mouth))
+		face.marks = int(entry.get("face_marks", face.marks))
+		out["face_code"] = face.coerced().to_code()
 	# Optional cosmetic pins, packed through the config constructors so an
 	# out-of-range pick coerces to a legal look. A group's code is written only
 	# when the card pins at least one of its fields — unpinned groups let
@@ -413,6 +445,24 @@ static func fallback_tape_code(bot_name: String) -> int:
 			_FB_TAPE_SPAN[(h >> 5) % _FB_TAPE_SPAN.size()],
 			_FB_KNOB_TAPE[(h >> 8) % _FB_KNOB_TAPE.size()],
 			_FB_KNOB_STYLE[(h >> 11) % _FB_KNOB_STYLE.size()]).to_code()
+
+
+# Face counterpart of fallback_tape_code. The features draw from derived hashes,
+# as the hair does (fallback_gear_style_code).
+static func fallback_face_code(bot_name: String) -> int:
+	var hs: int = ("%s/shape" % bot_name).hash()
+	var hf: int = ("%s/features" % bot_name).hash()
+	var face := FaceConfig.new()
+	face.skin_tone = bot_name.hash() % _FB_TONE_COUNT
+	face.shape = (hs >> 2) % FaceStyleRegistry.SHAPE_NAME_KEYS.size()
+	face.nose = (hs >> 6) % FaceStyleRegistry.NOSE_NAME_KEYS.size()
+	face.eyes = (hs >> 10) % FaceStyleRegistry.EYES_NAME_KEYS.size()
+	face.eye_color = (hf >> 2) % FaceStyleRegistry.EYE_COLORS.size()
+	face.brows = (hf >> 6) % FaceStyleRegistry.BROWS_NAME_KEYS.size()
+	face.mouth = _FB_MOUTH[(hf >> 10) % _FB_MOUTH.size()]
+	var mark: int = _FB_MARK[(hf >> 14) % _FB_MARK.size()]
+	face.marks = 1 << mark if mark >= 0 else 0
+	return face.to_code()
 
 
 # Gear/stick/hair counterpart of fallback_tape_code; hash slices are disjoint

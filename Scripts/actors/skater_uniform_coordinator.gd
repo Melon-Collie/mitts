@@ -60,8 +60,9 @@ func apply_jersey_info(p_name: String, number: int) -> void:
 	_kit.set_jersey_info(p_name, number)
 
 
-func set_skin_tone(index: int) -> void:
-	_kit.set_skin_tone(index)
+func refresh_face() -> void:
+	_kit.set_skin_tone(_skater.face.skin_tone)
+	_repaint_head_pieces()
 
 
 # The cuff rings stay proud of the forearm they wrap, scaled by the Hands
@@ -190,21 +191,15 @@ func _rebuild_stick_knob() -> void:
 # the uniform pass, the live gear refresh and apply_ghost, so a pick changed
 # mid-ghost stays faded.
 func _repaint_head_pieces() -> void:
-	var gear: GearStyleConfig = _skater.gear_style
-	_paint_head_piece(SkaterArmRig.HeadPiece.FACE_GEAR,
-			SkaterMeshBuilder.make_face_gear_material(gear.helmet_face))
-	_paint_head_piece(SkaterArmRig.HeadPiece.SCALP, SkaterHairMesh.make_material(
-			gear.hair_color, SkaterHairMesh.is_scalp_translucent(gear.hair_style)))
-	_paint_head_piece(SkaterArmRig.HeadPiece.FACIAL_HAIR, SkaterHairMesh.make_material(
-			gear.hair_color, SkaterHairMesh.is_translucent(gear.facial_hair)))
-	_paint_head_piece(SkaterArmRig.HeadPiece.BROWS,
-			SkaterHairMesh.make_material(gear.hair_color, false))
+	for piece: SkaterHeadPieces.Piece in SkaterHeadPieces.Piece.values():
+		_paint_head_piece(piece)
 
 
-func _paint_head_piece(piece: SkaterArmRig.HeadPiece, mat: StandardMaterial3D) -> void:
+func _paint_head_piece(piece: SkaterHeadPieces.Piece) -> void:
 	var node: MeshInstance3D = _skater.head_piece(piece)
 	if node == null or node.mesh == null:
 		return
+	var mat: StandardMaterial3D = SkaterHeadPieces.material(piece, _skater.gear_style)
 	if _ghosted:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color.a *= 0.3

@@ -15,20 +15,21 @@ static var _skin: Skin = null
 
 # One per GearModelRegistry TUCK_* option, as the skin is; per pair of gloves:
 # `top_right`, the top hand is his right (SkaterRigidParts), and `bare`, the
-# gloves are off for a fight; and per TONGUE_* option, as the skates' uppers are, with
+# gloves are off for a fight, `bare_headed`, the helmet is; and per TONGUE_* option, as the skates' uppers are, with
 # the sock down over a tucked one.
 static func shared_mesh(tuck: int, top_right: bool = true,
-		tongue: int = GearModelRegistry.TONGUE_STANDARD, bare: bool = false) -> ArrayMesh:
+		tongue: int = GearModelRegistry.TONGUE_STANDARD, bare: bool = false,
+		bare_headed: bool = false) -> ArrayMesh:
 	var skin_mesh: ArrayMesh = SkaterConnectedMesh.shared_mesh(tuck,
 			tongue == GearModelRegistry.TONGUE_TUCKED)
 	if SkaterConnectedMesh.preview_pants_only:
 		return skin_mesh
 	var legs: ArrayMesh = SkaterRigidParts.leg_body_mesh(tongue)
-	var key: String = "%d/%d/%d/%d" % [skin_mesh.get_instance_id(), 1 if top_right else 0,
-			legs.get_instance_id(), 1 if bare else 0]
+	var key: String = "%d/%d/%d/%d/%d" % [skin_mesh.get_instance_id(), 1 if top_right else 0,
+			legs.get_instance_id(), 1 if bare else 0, 1 if bare_headed else 0]
 	var built: ArrayMesh = _cache.get(key)
 	if built == null:
-		built = _build(skin_mesh, top_right, legs, bare)
+		built = _build(skin_mesh, top_right, legs, bare, bare_headed)
 		_cache[key] = built
 	return built
 
@@ -56,7 +57,7 @@ static func upper_bind_base() -> int:
 
 
 static func _build(skin_mesh: ArrayMesh, top_right: bool, legs: ArrayMesh,
-		bare: bool) -> ArrayMesh:
+		bare: bool, bare_headed: bool) -> ArrayMesh:
 	var out: Array = []
 	out.resize(Mesh.ARRAY_MAX)
 	for a: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
@@ -70,7 +71,8 @@ static func _build(skin_mesh: ArrayMesh, top_right: bool, legs: ArrayMesh,
 	out[Mesh.ARRAY_INDEX] = PackedInt32Array()
 	var upper: int = upper_bind_base()
 	_append(out, skin_mesh.surface_get_arrays(0), 0)
-	_append(out, SkaterRigidParts.upper_body_mesh(top_right, bare).surface_get_arrays(0), upper)
+	_append(out, SkaterRigidParts.upper_body_mesh(top_right, bare, bare_headed)
+			.surface_get_arrays(0), upper)
 	_append(out, legs.surface_get_arrays(0),
 			upper + SkaterMeshBuilder.UPPER_BONE_COUNT)
 	BodyAmbientOcclusion.bake(out, _is_arm_zone, _is_unshaded_zone)

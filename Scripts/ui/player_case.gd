@@ -73,8 +73,8 @@ func _ready() -> void:
 
 
 func dress(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig,
-		team_colors: Dictionary, skin_tone: int, is_left_handed: bool) -> void:
-	_redress = _mannequin.apply.bind(attrs, gear, tape, team_colors, skin_tone, is_left_handed)
+		team_colors: Dictionary, face_code: int, is_left_handed: bool) -> void:
+	_redress = _mannequin.apply.bind(attrs, gear, tape, team_colors, face_code, is_left_handed)
 	_redress.call()
 
 
@@ -111,6 +111,7 @@ func _aim(focus: int) -> void:
 	if focus == _focus:
 		return
 	_focus = focus
+	_mannequin.set_bare_headed(focus == LockerMannequin.Focus.FACE)
 	_target_yaw = _mannequin.focus_yaw(focus)
 	_zoom = 1.0
 
@@ -118,6 +119,7 @@ func _aim(focus: int) -> void:
 # Cut straight to `focus`, already settled rather than swinging in.
 func settle(focus: int) -> void:
 	_focus = focus
+	_mannequin.set_bare_headed(focus == LockerMannequin.Focus.FACE)
 	_target_yaw = _mannequin.focus_yaw(focus)
 	_yaw = _target_yaw
 	_zoom = 1.0

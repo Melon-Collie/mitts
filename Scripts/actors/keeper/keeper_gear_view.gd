@@ -60,7 +60,9 @@ func _ready() -> void:
 		_materials.append(m)
 	_materials[S.SKATE_STEEL].metallic = 0.6
 	_materials[S.SKATE_STEEL].roughness = 0.35
-	_materials[S.SKIN].albedo_color = SkinToneRegistry.color_for(SkinToneRegistry.DEFAULT_INDEX)
+	# The face's colours, tone and all, are baked into it (SkaterFaceMesh).
+	_materials[S.SKIN].albedo_color = Color.WHITE
+	_materials[S.SKIN].vertex_color_is_srgb = true
 	_materials[S.SKIN].roughness = 0.85
 	_materials[S.HELMET].roughness = UniformPaint.ROUGH_HELMET
 	_build_jersey_paint()

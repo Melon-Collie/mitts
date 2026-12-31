@@ -18,7 +18,7 @@ const _REGION_NOTE_KEYS: Array[StringName] = [&"STAT_NOTE_YOU", &"STAT_NOTE_BODY
 		&"STAT_NOTE_HEAD", &"STAT_NOTE_STICK", &"STAT_NOTE_SKATES"]
 # The shot the case cuts to on landing in a region.
 const _REGION_FOCUS: Array[int] = [LockerMannequin.Focus.FULL, LockerMannequin.Focus.FULL,
-		LockerMannequin.Focus.HELMET, LockerMannequin.Focus.STICK, LockerMannequin.Focus.SKATES]
+		LockerMannequin.Focus.FACE, LockerMannequin.Focus.STICK, LockerMannequin.Focus.SKATES]
 
 # Position buttons in rink order (wings around the C) → PlayerRules.POSITION_NAMES
 # index, with the badge and full-name keys in lockstep.
@@ -108,14 +108,10 @@ var _height_value: Label = null
 var _weight_slider: HSlider = null
 var _weight_value: Label = null
 var _weight_hint: Label = null
-var _skin_buttons: Array[Button] = []
 var _glove_btn: OptionButton = null
 var _tuck_btn: OptionButton = null
 # HEAD.
-var _hair_btn: OptionButton = null
-var _facial_btn: OptionButton = null
-var _hair_color_buttons: Array[Button] = []
-var _face_btns: Array[Button] = []
+var _head_rows: PlayerHeadRows = null
 # STICK and SKATES — the gear dials are _GearRow records.
 var _gear_rows: Array[_GearRow] = []
 var _flex_row: _GearRow = null
@@ -434,12 +430,6 @@ func _build_body(page: VBoxContainer) -> void:
 	_weight_hint = PlayerRowKit.hint(w_col)
 	_wire_reach([_height_slider, _weight_slider], full)
 
-	_skin_buttons = PlayerRowKit.swatches(_row(page, &"PLAYER_SKIN_LABEL", false, full),
-			SkinToneRegistry.TONES, [], func(i: int) -> void:
-				_draft.skin = SkinToneRegistry.clamp_index(i)
-				_edited())
-	_wire_reach(_skin_buttons, full)
-
 	var gloves: int = LockerMannequin.Focus.GLOVES
 	_glove_btn = PlayerRowKit.option_button(_row(page, &"PLAYER_GLOVES_LABEL", false, gloves),
 			func(i: int) -> void: _edit_gear(&"glove_model", i))
@@ -450,29 +440,9 @@ func _build_body(page: VBoxContainer) -> void:
 
 
 func _build_head(page: VBoxContainer) -> void:
-	var head: int = LockerMannequin.Focus.HELMET
-	_hair_btn = PlayerRowKit.option_button(_row(page, &"PLAYER_HAIR_LABEL", false, head),
-			func(i: int) -> void: _edit_gear(&"hair_style", _hair_btn.get_item_id(i)))
-	for style: int in HairStyleRegistry.pickable_hair():
-		_hair_btn.add_item(tr(HairStyleRegistry.HAIR_NAME_KEYS[style]), style)
-	_facial_btn = PlayerRowKit.option_list(_row(page, &"PLAYER_BEARD_LABEL", false, head),
-			HairStyleRegistry.FACIAL_NAME_KEYS,
-			func(i: int) -> void: _edit_gear(&"facial_hair", i))
-	var color_names: Array[String] = []
-	for key: StringName in HairStyleRegistry.COLOR_NAME_KEYS:
-		color_names.append(tr(key))
-	_hair_color_buttons = PlayerRowKit.swatches(
-			_row(page, &"PLAYER_HAIR_COLOR_LABEL", false, head), HairStyleRegistry.COLORS,
-			color_names, func(i: int) -> void: _edit_gear(&"hair_color", i))
-	var face_names: Array[String] = []
-	for key: StringName in GearModelRegistry.FACE_NAME_KEYS:
-		face_names.append(tr(key))
-	_face_btns = PlayerRowKit.segmented(_row(page, &"PLAYER_HELMET_LABEL", false, head),
-			face_names, func(i: int) -> void: _edit_gear(&"helmet_face", i))
-	var head_controls: Array = [_hair_btn, _facial_btn]
-	head_controls.append_array(_hair_color_buttons)
-	head_controls.append_array(_face_btns)
-	_wire_reach(head_controls, head)
+	_head_rows = PlayerHeadRows.new(
+			func(key: StringName, focus: int) -> VBoxContainer: return _row(page, key, false, focus),
+			_wire_reach, func() -> PlayerDraft: return _draft, _edited)
 
 
 func _build_stick(page: VBoxContainer) -> void:
@@ -663,13 +633,9 @@ func _refresh() -> void:
 	var frame: int = roundi(PlayerAttributes.frame_t_for(_draft.height, _draft.weight) * 4.0)
 	_weight_hint.text = tr(&"PLAYER_WEIGHT_HINT") % [tr(_FRAME_KEYS[frame]),
 			PlayerAttributes.weight_min(_draft.height), PlayerAttributes.weight_max(_draft.height)]
-	PlayerRowKit.select(_skin_buttons, _draft.skin)
 	_tuck_btn.select(gear.jersey_tuck)
 
-	_hair_btn.select(_hair_btn.get_item_index(gear.hair_style))
-	_facial_btn.select(gear.facial_hair)
-	PlayerRowKit.select(_hair_color_buttons, gear.hair_color)
-	PlayerRowKit.select(_face_btns, gear.helmet_face)
+	_head_rows.show(_draft)
 
 	for r: _GearRow in _gear_rows:
 		var pick: int = int(_draft.get(r.field))
@@ -707,7 +673,7 @@ func _refresh() -> void:
 
 	var attrs: PlayerAttributes = _draft.attributes()
 	_case.set_jersey_info(_draft.player_name, _draft.jersey_number)
-	_case.dress(attrs, gear, tape, _draft.team_colors(), _draft.skin, _draft.is_left_handed)
+	_case.dress(attrs, gear, tape, _draft.team_colors(), _draft.face_code, _draft.is_left_handed)
 	_stats.show_build(attrs)
 
 

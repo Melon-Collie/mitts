@@ -13,7 +13,7 @@ delegates to.
 | holder | class | what it owns |
 |---|---|---|
 | `_legs` | `SkaterLegRig` | the leg bones, the gait written onto them, the ankles' give-back against it, where that puts the blades against the ice (the contact seat), and the ice VFX's two reads (skate mark position, edge load) |
-| `_arms` | `SkaterArmRig` | the upper bones: torso, the jersey's tail and its flaps (`SkaterHemFlaps`), pelvis, helmet, both arms by IK (their poses in `SkaterArmPoses`), the trunk texture, the head pieces (face gear, hair and brows on one bone attachment) |
+| `_arms` | `SkaterArmRig` | the upper bones: torso, the jersey's tail and its flaps (`SkaterHemFlaps`), pelvis, helmet, both arms by IK (their poses in `SkaterArmPoses`), the trunk texture, the head pieces (the head, hair, beard and face gear, on one bone attachment) |
 | `_spine` | `SkaterSpineRig` | the four bones that join them (hips, waist, spine, neck) and the balance lean |
 | `_stick` | `SkaterStickRig` | the shaft pose, the knob, and the cosmetic flex/whip |
 | `_draw` | `SkaterDrawTracker` | the faceoff swipe crest, host-only |
@@ -180,6 +180,28 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   bones itself (the arms through `SkaterArmPoses`) and hands the skin its deform
   bones (`SkaterConnectedRig.pose`). Its cloth hangs under gravity alone — there
   is no skater to accelerate — and is carried round with the case's turn.
+
+## The head is a piece, not part of the body
+
+The body every skater shares carries only a neck and a plain core ball. The head a
+player sees is his own mesh (`SkaterFaceMesh`), built from his `FaceConfig` and
+hung on the HELMET bone with his hair, beard and face gear. `SkaterHeadPieces`
+says which mesh and material each piece is, for the rink and the locker alike.
+
+- **`SkaterHeadForm` is the surface everything is laid on.** One facet grid a face
+  shape. Features, marks and beards ask it where the skin is and stand off it, so
+  a new shape is a row in `_SHAPES` and the rest follows. Scalp hair is laid on
+  the envelope of the shapes, so one build fits every head.
+- **Every colour is baked into the head's vertices**: one draw a head, whatever is
+  on it. So a pick is a new mesh (cached by its code), never a repaint.
+- **The face lives under the gear.** The visor, cage and fishbowl stand about a
+  centimetre off it, let down over the chin (`_over_chin`). A deeper feature has
+  to pass `test_skater_face_mesh.gd` and `test_skater_hair_mesh.gd`, which try
+  every shape.
+- **The helmet comes off in the locker** (`bare_headed`): the body drops its shell,
+  the head its strap, and the hair stands at its loose height.
+
+`.claude/hooks/render-face.sh` draws it.
 
 ## The puck's tilt and spin are drawn, never simulated
 

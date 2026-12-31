@@ -62,8 +62,11 @@ const BARE_WRIST_LENGTH: float = 0.5
 
 # `top_right`: the top hand is his right, as a left shot's is. `bare`: the
 # gloves are off (FightRules.Role.FIGHTING), the hands drawn as bare fists.
-static func upper_body_mesh(top_right: bool = true, bare: bool = false) -> ArrayMesh:
-	var key: String = ("upper_r" if top_right else "upper_l") + ("_bare" if bare else "")
+# `bare_headed`: without the helmet.
+static func upper_body_mesh(top_right: bool = true, bare: bool = false,
+		bare_headed: bool = false) -> ArrayMesh:
+	var key: String = ("upper_r" if top_right else "upper_l") + ("_bare" if bare else "") \
+			+ ("_headed" if bare_headed else "")
 	return _shared(key, func() -> ArrayMesh:
 		var b := BodyZoneMesh.new()
 		var cuff: ArrayMesh = SkaterMeshBuilder.shared_cuff()
@@ -94,11 +97,10 @@ static func upper_body_mesh(top_right: bool = true, bare: bool = false) -> Array
 		b.add(_neck_weighted(SkaterMeshBuilder.shared_helmet_assembly().surface_get_arrays(
 				SkaterMeshBuilder.HELMET_SURF_SKIN)),
 				SkaterMeshBuilder.UPPER_ZONE_BASE + _UpperSurface.HELMET_SKIN)
+		if bare_headed:
+			return b.commit()
 		_add(b, _crested(SkaterMeshBuilder.shared_helmet_shell(_HELMET_LON, _HELMET_LAT)),
 				_UpperSurface.HELMET_SHELL, _UpperBone.HELMET)
-		var hardware: ArrayMesh = SkaterMeshBuilder.shared_helmet_hardware()
-		_add(b, hardware.surface_get_arrays(SkaterMeshBuilder.HELMET_HARDWARE_STRAP),
-				_UpperSurface.HELMET_STRAP, _UpperBone.HELMET)
 		return b.commit())
 
 
@@ -194,16 +196,13 @@ static func leg_body_mesh(tongue: int = GearModelRegistry.TONGUE_STANDARD) -> Ar
 		return b.commit())
 
 
-# The zones whose parts ship a default finish (the skin, the helmet's strap, the
+# The zones whose parts ship a default finish (the skin, the
 # steel runners, the laces, the skate's stripe), seeded into a body's paint
 # before any kit lands.
 static func seed_paint(paint: BodyZonePaint) -> void:
 	var skin: Material = SkaterMeshBuilder.shared_helmet_assembly().surface_get_material(
 			SkaterMeshBuilder.HELMET_SURF_SKIN)
 	paint.seed_zone(SkaterMeshBuilder.UPPER_ZONE_BASE + _UpperSurface.HELMET_SKIN, skin)
-	var hardware: ArrayMesh = SkaterMeshBuilder.shared_helmet_hardware()
-	paint.seed_zone(SkaterMeshBuilder.UPPER_ZONE_BASE + _UpperSurface.HELMET_STRAP,
-			hardware.surface_get_material(SkaterMeshBuilder.HELMET_HARDWARE_STRAP))
 	var upper: ArrayMesh = SkateUpperMesh.shared()
 	var blade: ArrayMesh = SkaterMeshBuilder.shared_skate_blade()
 	for side: int in 2:

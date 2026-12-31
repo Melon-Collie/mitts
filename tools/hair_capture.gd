@@ -9,7 +9,7 @@ extends SceneTree
 # sheet shows is what the ice shows.
 #
 #   .claude/hooks/render-hair.sh                      # helmeted, into .preview/hair
-#   HAIR_PREVIEW_BARE=1 .claude/hooks/render-hair.sh  # the helmet shell left off
+#   HAIR_PREVIEW_BARE=1 .claude/hooks/render-hair.sh  # the helmet off
 #
 # HAIR_PREVIEW_OUT (default user://hair_preview), HAIR_PREVIEW_SHOTS (comma
 # list of shot names), HAIR_PREVIEW_FACIALS (comma list of FACIAL_* indices,
@@ -141,18 +141,19 @@ func _place(at: Vector3, hair: int, facial: int) -> void:
 	var skin := StandardMaterial3D.new()
 	skin.albedo_color = SkinToneRegistry.color_for(_skin)
 	skin.roughness = 0.85
-	skin.vertex_color_use_as_albedo = true
 	helmet.set_surface_override_material(SkaterMeshBuilder.HELMET_SURF_SKIN, skin)
 	head.add_child(helmet)
 
-	_add_piece(head, SkaterHairMesh.shared_hair(hair),
-			SkaterHairMesh.make_material(_hair_color, SkaterHairMesh.is_scalp_translucent(hair)))
-	_add_piece(head, SkaterHairMesh.shared_brows(),
-			SkaterHairMesh.make_material(_hair_color, false))
-	_add_piece(head, SkaterHairMesh.shared_facial_hair(facial),
-			SkaterHairMesh.make_material(_hair_color, SkaterHairMesh.is_translucent(facial)))
-	_add_piece(head, SkaterMeshBuilder.shared_face_gear(_face),
-			SkaterMeshBuilder.make_face_gear_material(_face))
+	var face := FaceConfig.new()
+	face.skin_tone = _skin
+	var gear := GearStyleConfig.new()
+	gear.hair_style = hair
+	gear.facial_hair = facial
+	gear.hair_color = _hair_color
+	gear.helmet_face = _face
+	for piece: SkaterHeadPieces.Piece in SkaterHeadPieces.Piece.values():
+		_add_piece(head, SkaterHeadPieces.mesh(piece, face, gear, _bare),
+				SkaterHeadPieces.material(piece, gear))
 
 	var label := Label3D.new()
 	label.text = "%s / %s" % [tr(HairStyleRegistry.HAIR_NAME_KEYS[hair]),

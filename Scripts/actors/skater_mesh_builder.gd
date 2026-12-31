@@ -100,8 +100,11 @@ const _HELMET_LINER_APEX_FRAC: float = 0.5
 const _HELMET_LON: int = 10
 const _HELMET_LAT: int = 4
 const HEAD_RADIUS: float = 0.135
-# The head ball's facet grid (_build_ball's lon × lat). SkaterFaceMesh and
-# SkaterHairMesh lay their pieces on these same facets.
+# The head a player is seen with is his own mesh (SkaterFaceMesh), whose back and
+# crown are this ball. The body carries only a smaller one inside it, for the
+# shadow and so no gap at the neck shows through.
+const HEAD_CORE_SHARE: float = 0.8
+# The head ball's facet grid (_build_ball's lon × lat).
 const HEAD_LON: int = 10
 const HEAD_LAT: int = 5
 # The head sits this far forward of the helmet center (real faces do) so the
@@ -353,28 +356,6 @@ const FIST_PART_FINGERS: int = 1
 const FIST_PART_THUMB: int = 2
 const HELMET_SURF_SHELL: int = 0
 const HELMET_SURF_SKIN: int = 1
-# The helmet's hardware (shared_helmet_hardware): the chin strap.
-const HELMET_HARDWARE_STRAP: int = 0
-# The chin strap: a band from under the shell's rim in front of each ear,
-# along the jaw to under the chin, just off the skin (the head ball's side is
-# at 0.135 from the helmet's centre), from this azimuth (rad, +X side) and
-# latitude to this one under the chin, this wide (half, as latitude), in
-# `_STRAP_STEPS` pieces a side.
-const _STRAP_HALF_V: float = 0.022
-const _STRAP_STEPS: int = 6
-const _STRAP_RADIUS: float = 0.146
-const _STRAP_FROM: float = PI * 0.5 + 0.2
-const _STRAP_V := Vector2(0.5, 0.86)
-const _STRAP_COLOR := Color(0.07, 0.07, 0.08)
-
-
-# The head ball and its face, centred on the origin, face toward −Z, white but
-# for the features' tints under the skin material. The keeper wears it inside
-# his mask.
-static func shared_head() -> ArrayMesh:
-	return _shared("head", _build_head)
-
-
 # The shell alone at a finer facet grid, for the body's own helmet
 # (SkaterRigidParts).
 static func shared_helmet_shell(lon: int, lat: int) -> ArrayMesh:
@@ -394,60 +375,14 @@ static func helmet_skin_neck_start() -> int:
 	return head.size()
 
 
-# The chin strap, helmet-local, a surface wearing its own fixed finish (black
-# webbing whatever the kit), which SkaterRigidParts seeds into the body's paint.
-static func shared_helmet_hardware() -> ArrayMesh:
-	return _shared("helmet_hardware", _build_helmet_hardware)
-
-
-static func _build_helmet_hardware() -> ArrayMesh:
-	var m := ArrayMesh.new()
-	var strap := SurfaceTool.new()
-	strap.begin(Mesh.PRIMITIVE_TRIANGLES)
-	strap.set_smooth_group(-1)  # flat shading — see class doc block
-	# θ = PI is the face; each side runs from its guard's front foot round to it.
-	for side: float in [1.0, -1.0]:
-		var from: float = _STRAP_FROM
-		var th0: float = from if side > 0.0 else PI
-		var th1: float = PI if side > 0.0 else TAU - from
-		for k: int in _STRAP_STEPS:
-			var ta: float = lerpf(th0, th1, float(k) / float(_STRAP_STEPS))
-			var tb: float = lerpf(th0, th1, float(k + 1) / float(_STRAP_STEPS))
-			var va: float = _strap_v(ta, from)
-			var vb: float = _strap_v(tb, from)
-			_uv_quad(strap,
-					_sphere_point(_STRAP_RADIUS, va - _STRAP_HALF_V, ta), Vector2.ZERO,
-					_sphere_point(_STRAP_RADIUS, vb - _STRAP_HALF_V, tb), Vector2(0.1, 0.0),
-					_sphere_point(_STRAP_RADIUS, vb + _STRAP_HALF_V, tb), Vector2(0.1, 0.1),
-					_sphere_point(_STRAP_RADIUS, va + _STRAP_HALF_V, ta), Vector2(0.0, 0.1))
-	strap.generate_normals()
-	strap.commit(m)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = _STRAP_COLOR
-	mat.roughness = 0.8
-	BodyRim.apply(mat)
-	m.surface_set_material(HELMET_HARDWARE_STRAP, mat)
-	return m
-
-
-# The strap's latitude at azimuth `theta`: from under the rim (`from`, or its
-# mirror) down along the jaw to under the chin at the face (θ = PI).
-static func _strap_v(theta: float, from: float) -> float:
-	var t: float = clampf(1.0 - absf(theta - PI) / (PI - from), 0.0, 1.0)
-	return lerpf(_STRAP_V.x, _STRAP_V.y, t)
-
-
 static func _build_helmet_assembly() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	_append_surface(m, _shared("helmet", _build_helmet))
-	# Head and neck were separate nodes but always wore the SAME skin material,
-	# so they collapse into one surface rather than two — one skin colour to
-	# paint, and Skater.set_skin_tone has a single target.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.append_from(_shared("head", _build_head), 0,
 			Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -HEAD_FORWARD_M)))
-	st.append_from(SkaterFaceMesh.untinted(_shared("neck", _build_neck)), 0, Transform3D.IDENTITY)
+	st.append_from(_shared("neck", _build_neck), 0, Transform3D.IDENTITY)
 	st.commit(m)
 	m.surface_set_material(HELMET_SURF_SKIN, _make_skin_mat())
 	return m
@@ -494,7 +429,7 @@ const UPPER_BONE_COUNT: int = 13
 # ten a zone and its bone share a number, which the arm's surface seams rely on,
 # so new zones go at the end. The connected skin paints TORSO, PELVIS and the
 # two sleeves (SkaterConnectedMesh.sleeve_surface); the helmet's bone carries
-# three zones, its shell, the head/neck skin and the chin strap.
+# two zones, its shell and the head/neck skin.
 enum UpperSurface {
 	TOP_UPPER_ARM,
 	TOP_FOREARM,
@@ -512,9 +447,8 @@ enum UpperSurface {
 	TOP_FINGERS,
 	BOTTOM_FINGERS,
 	PELVIS,
-	HELMET_STRAP,
 }
-const UPPER_SURFACE_COUNT: int = 17
+const UPPER_SURFACE_COUNT: int = 16
 # The body's paint zones: the leg surfaces, then the upper ones.
 const UPPER_ZONE_BASE: int = LEG_SURFACE_COUNT
 const BODY_ZONE_COUNT: int = LEG_SURFACE_COUNT + UPPER_SURFACE_COUNT
@@ -712,15 +646,10 @@ static func shared_knob() -> ArrayMesh:
 # ── Part builders ─────────────────────────────────────────────────────────────
 
 
-# Head ball at HEAD_RADIUS, sitting HEAD_FORWARD_M ahead of the helmet center,
-# with its face (SkaterFaceMesh) — every vertex carries the tint the skin
-# material multiplies, white but for the face's darker features.
+# The body's stand-in for the head (HEAD_CORE_SHARE), its centre at the origin.
 static func _build_head() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.append_from(SkaterFaceMesh.untinted(_build_ball(HEAD_RADIUS, HEAD_LON, HEAD_LAT, 1.0)),
-			0, Transform3D.IDENTITY)
-	st.append_from(SkaterFaceMesh.build(HEAD_RADIUS, HEAD_LON, HEAD_LAT), 0, Transform3D.IDENTITY)
-	return st.commit()
+	return _build_ball(HEAD_RADIUS * HEAD_CORE_SHARE, HEAD_LON, HEAD_LAT, 1.0)
+
 
 static func shared_skate_blade() -> ArrayMesh:
 	return _shared("skate_blade", _build_skate_blade)
@@ -822,7 +751,8 @@ static func helmet_rim_y(theta: float) -> float:
 # ── Helmet face gear ─────────────────────────────────────────────────────────
 # Visor / cage / fishbowl, in the helmet's own frame (face toward −Z, matching
 # the head's forward offset) so the piece can ride the HELMET bone. All three
-# are sections of a sphere just proud of the shell, sampled with the helmet's
+# are sections of a sphere just proud of the shell (drawn out over the chin,
+# _over_chin), sampled with the helmet's
 # latitude convention: the shields are one solid patch each, the cage is the
 # same patch emitted as thin strips (its bars). Looks (color/alpha/roughness)
 # live in GearModelRegistry.FACE_*; the meshes carry no default material —
@@ -849,14 +779,38 @@ const _CAGE_H_BAR_COUNT: int = 4
 const _CAGE_V_BAR_OFFSETS: Array[float] = [-0.84, -0.42, 0.0, 0.42, 0.84]
 
 
+# Below the equator every face piece is let down and forward of its sphere, to
+# stand off a chin: heights are stretched by the first, and each metre down
+# brings it forward by the second.
+const _FACE_CHIN_DROP: float = 1.25
+const _FACE_CHIN_FORWARD: float = 0.12
+
+
+# A point of a face piece's sphere where the piece itself has it.
+static func _over_chin(p: Vector3) -> Vector3:
+	if p.y >= 0.0:
+		return p
+	var y: float = p.y * _FACE_CHIN_DROP
+	return Vector3(p.x, y, p.z + y * _FACE_CHIN_FORWARD)
+
+
 # Distance along `dir` from `at` (helmet-local, inside the face gear) to the
 # innermost face piece's sphere, where the widest piece (the fishbowl) covers;
 # INF where the ray leaves under or beside it.
 static func face_gear_room(at: Vector3, dir: Vector3) -> float:
 	var radius: float = minf(_CAGE_RADIUS, _FACE_SHIELD_RADIUS)
-	var b: float = at.dot(dir)
-	var t: float = -b + sqrt(maxf(b * b - at.length_squared() + radius * radius, 0.0))
-	var hit: Vector3 = at + dir * t
+	# Into the sphere's own space, where `_over_chin` is undone; it is linear on
+	# each side of the equator, so distances along the ray keep their measure.
+	var from: Vector3 = at
+	var along: Vector3 = dir
+	if at.y < 0.0:
+		from = Vector3(at.x, at.y / _FACE_CHIN_DROP, at.z - at.y * _FACE_CHIN_FORWARD)
+		along = Vector3(dir.x, dir.y / _FACE_CHIN_DROP, dir.z - dir.y * _FACE_CHIN_FORWARD)
+	var a: float = along.length_squared()
+	var b: float = from.dot(along)
+	var t: float = (-b + sqrt(maxf(b * b - a * (from.length_squared() - radius * radius),
+			0.0))) / a
+	var hit: Vector3 = from + along * t
 	var off_front: float = absf(wrapf(atan2(hit.x, hit.z) - PI, -PI, PI))
 	if off_front > _FISHBOWL_HALF_ARC or hit.y < _FACE_SHIELD_RADIUS * cos(PI * _FISHBOWL_V1):
 		return INF
@@ -958,10 +912,10 @@ static func _sphere_patch(st: SurfaceTool, radius: float, v0: float, v1: float,
 			var ta: float = lerpf(th0, th1, float(k) / float(th_steps))
 			var tb: float = lerpf(th0, th1, float(k + 1) / float(th_steps))
 			_uv_quad(st,
-					_sphere_point(radius, va, ta), Vector2.ZERO,
-					_sphere_point(radius, va, tb), Vector2(0.1, 0.0),
-					_sphere_point(radius, vb, tb), Vector2(0.1, 0.1),
-					_sphere_point(radius, vb, ta), Vector2(0.0, 0.1))
+					_over_chin(_sphere_point(radius, va, ta)), Vector2.ZERO,
+					_over_chin(_sphere_point(radius, va, tb)), Vector2(0.1, 0.0),
+					_over_chin(_sphere_point(radius, vb, tb)), Vector2(0.1, 0.1),
+					_over_chin(_sphere_point(radius, vb, ta)), Vector2(0.0, 0.1))
 
 
 static func _sphere_point(radius: float, v: float, theta: float) -> Vector3:
@@ -973,13 +927,12 @@ static func _build_neck() -> ArrayMesh:
 	return _build_lathe(NECK_PROFILE, 8, 1.0, 1.0)
 
 
-# Default-tone skin material — Skater.set_skin_tone repaints the albedo to
+# Default-tone skin material — Skater.set_face repaints the albedo to
 # the player's identity pick at spawn (and live from the edit-player popup).
 static func _make_skin_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = SkinToneRegistry.color_for(SkinToneRegistry.DEFAULT_INDEX)
 	mat.roughness = 0.85
-	mat.vertex_color_use_as_albedo = true   # the face's features
 	BodyRim.apply(mat)
 	return mat
 

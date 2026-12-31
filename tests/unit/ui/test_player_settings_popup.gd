@@ -41,6 +41,18 @@ func _paint() -> StickPaintRows:
 	return _popup.get("_stick_paint") as StickPaintRows
 
 
+func _head_btn(field: String) -> OptionButton:
+	return _head().get(field) as OptionButton
+
+
+func _head_btns(field: String) -> Array:
+	return _head().get(field) as Array
+
+
+func _head() -> PlayerHeadRows:
+	return _popup.get("_head_rows") as PlayerHeadRows
+
+
 func _buttons(field: String) -> Array:
 	return _popup.get(field) as Array
 
@@ -80,18 +92,18 @@ func test_every_row_lists_its_catalogue_with_the_saved_picks() -> void:
 	assert_eq(_btn("_glove_btn").item_count, GearModelRegistry.glove_count())
 	assert_eq(_paint().pattern_button().item_count, StickModelRegistry.listed().size())
 	assert_eq(_btn("_tuck_btn").item_count, GearModelRegistry.tuck_count())
-	assert_eq(_btn("_facial_btn").item_count, HairStyleRegistry.facial_count())
-	assert_eq(_buttons("_face_btns").size(), GearModelRegistry.face_count())
-	assert_eq(_btn("_hair_btn").item_count, HairStyleRegistry.pickable_hair().size())
-	assert_eq(_btn("_hair_btn").get_item_index(HairStyleRegistry.HAIR_LONG), -1,
+	assert_eq(_head_btn("_facial_btn").item_count, HairStyleRegistry.facial_count())
+	assert_eq(_head_btns("_helmet_btns").size(), GearModelRegistry.face_count())
+	assert_eq(_head_btn("_hair_btn").item_count, HairStyleRegistry.pickable_hair().size())
+	assert_eq(_head_btn("_hair_btn").get_item_index(HairStyleRegistry.HAIR_LONG), -1,
 			"a retired style is not offered")
-	assert_eq(_buttons("_hair_color_buttons").size(), HairStyleRegistry.color_count())
-	assert_eq(_buttons("_skin_buttons").size(), SkinToneRegistry.TONES.size())
+	assert_eq(_head_btns("_hair_color_buttons").size(), HairStyleRegistry.color_count())
+	assert_eq(_head_btns("_skin_buttons").size(), SkinToneRegistry.TONES.size())
 	assert_eq(_btn("_skate_btn").selected, GearModelRegistry.SKATE_RETRO)
 	assert_eq(_btn("_glove_btn").selected, GearModelRegistry.GLOVE_CONTRAST)
 	assert_eq(_paint().pattern_button().selected,
 			StickModelRegistry.listed().find(StickModelRegistry.count() - 1))
-	assert_eq(_picked(_buttons("_face_btns")), GearModelRegistry.FACE_VISOR)
+	assert_eq(_picked(_head_btns("_helmet_btns")), GearModelRegistry.FACE_VISOR)
 
 
 # A reward is listed once its Game Puck is earned and never before; headless
@@ -168,7 +180,7 @@ func test_a_stick_pattern_shows_its_zones_and_a_zone_pick_paints_it() -> void:
 
 # The hair picker skips retired styles, so its rows are not style indices.
 func _pick_hair(style: int) -> void:
-	var btn: OptionButton = _btn("_hair_btn")
+	var btn: OptionButton = _head_btn("_hair_btn")
 	btn.item_selected.emit(btn.get_item_index(style))
 
 
@@ -176,17 +188,49 @@ func _pick_hair(style: int) -> void:
 # in the pending code without disturbing the equipment fields.
 func test_a_hair_pick_lands_in_the_draft_and_nowhere_else() -> void:
 	_pick_hair(HairStyleRegistry.HAIR_MULLET)
-	_btn("_facial_btn").item_selected.emit(HairStyleRegistry.FACIAL_GOATEE)
-	_press(_buttons("_hair_color_buttons"), 5)
+	_head_btn("_facial_btn").item_selected.emit(HairStyleRegistry.FACIAL_GOATEE)
+	_press(_head_btns("_hair_color_buttons"), 5)
 	var gear: GearStyleConfig = _draft().gear()
 	assert_eq(gear.hair_style, HairStyleRegistry.HAIR_MULLET)
 	assert_eq(gear.facial_hair, HairStyleRegistry.FACIAL_GOATEE)
 	assert_eq(gear.hair_color, 5)
 	assert_eq(gear.skate_model, GearModelRegistry.SKATE_RETRO, "the equipment is untouched")
 	assert_eq(gear.helmet_face, GearModelRegistry.FACE_VISOR)
-	assert_eq(_picked(_buttons("_hair_color_buttons")), 5, "one swatch is ringed")
-	assert_eq(_btn("_hair_btn").get_selected_id(), HairStyleRegistry.HAIR_MULLET)
+	assert_eq(_picked(_head_btns("_hair_color_buttons")), 5, "one swatch is ringed")
+	assert_eq(_head_btn("_hair_btn").get_selected_id(), HairStyleRegistry.HAIR_MULLET)
 	assert_false((_popup.get("_apply_btn") as Button).disabled, "Apply wakes up")
+
+
+func test_a_face_pick_changes_its_own_field_alone() -> void:
+	var lists: Dictionary = _head().get("_lists")
+	(lists[&"nose"] as OptionButton).item_selected.emit(FaceStyleRegistry.Nose.HOOKED)
+	_press(_head_btns("_mark_buttons"), FaceStyleRegistry.Mark.SCAR_CHEEK)
+	_press(_head_btns("_mark_buttons"), FaceStyleRegistry.Mark.FRECKLES)
+	_press(_head_btns("_mark_buttons"), FaceStyleRegistry.Mark.FRECKLES)
+	_press(_head_btns("_skin_buttons"), 0)
+	var face: FaceConfig = _draft().face()
+	assert_eq(face.nose, FaceStyleRegistry.Nose.HOOKED)
+	assert_eq(face.marks, 1 << FaceStyleRegistry.Mark.SCAR_CHEEK, "marks stack, and come off")
+	assert_eq(face.skin_tone, SkinToneRegistry.DISPLAY_ORDER[0], "swatches run light to deep")
+	assert_eq(face.shape, PlayerDraft.from_prefs().face().shape)
+
+
+func test_a_preset_shows_as_picked_until_the_face_leaves_it() -> void:
+	var btn: OptionButton = _head_btn("_preset_btn")
+	btn.item_selected.emit(3)
+	assert_eq(FacePresets.matching(_draft().face(), _draft().gear()), 2)
+	assert_eq(btn.selected, 3)
+	assert_eq(_draft().gear().skate_model, GearModelRegistry.SKATE_RETRO, "the skates stay")
+	_press(_head_btns("_mark_buttons"), FaceStyleRegistry.Mark.SCAR_CHIN)
+	assert_eq(btn.selected, 0)
+
+
+func test_randomize_rolls_a_legal_look() -> void:
+	var before: int = _draft().face_code
+	(_head().get("_random_btn") as Button).pressed.emit()
+	assert_ne(_draft().face_code, before)
+	assert_eq(FaceConfig.coerce(_draft().face_code), _draft().face_code)
+	assert_eq(_draft().gear().helmet_face, GearModelRegistry.FACE_VISOR, "the helmet stays")
 
 
 func test_cancel_drops_the_edits() -> void:
@@ -195,7 +239,7 @@ func test_cancel_drops_the_edits() -> void:
 	_popup.call("_cancel")
 	_popup.open()
 	assert_eq(_draft().gear().hair_style, HairStyleRegistry.HAIR_SHORT)
-	assert_eq(_btn("_hair_btn").get_selected_id(), HairStyleRegistry.HAIR_SHORT)
+	assert_eq(_head_btn("_hair_btn").get_selected_id(), HairStyleRegistry.HAIR_SHORT)
 	assert_eq(_draft().curve, PlayerAttributes.GEAR_BALANCED)
 	assert_true((_popup.get("_apply_btn") as Button).disabled, "nothing pending")
 
@@ -277,7 +321,7 @@ func test_a_row_aims_the_case_at_its_own_piece() -> void:
 	var rows: Dictionary = {
 		_btn("_skate_btn"): F.SKATES,
 		_btn("_glove_btn"): F.GLOVES,
-		_buttons("_face_btns")[0]: F.HELMET,
+		_head_btns("_helmet_btns")[0]: F.HELMET,
 		(_gear_row(&"length").get("buttons") as Array)[0]: F.STICK,
 		(_gear_row(&"flex").get("buttons") as Array)[0]: F.STICK,
 		_paint().pattern_button(): F.STICK,
@@ -323,15 +367,21 @@ func test_every_row_control_is_pad_reachable() -> void:
 	var controls: Array[Control] = [_btn("_skate_btn"), _btn("_glove_btn"),
 		_paint().pattern_button(), (_popup.get("_coverage") as TapeCoverageList).button(),
 		_btn("_style_btn"), _btn("_tuck_btn"), _club_row().button(),
-		_btn("_hair_btn"), _btn("_facial_btn"), _popup.get("_height_slider") as Control,
+		_head_btn("_hair_btn"), _head_btn("_facial_btn"), _popup.get("_height_slider") as Control,
 		_popup.get("_weight_slider") as Control, _popup.get("_name_field") as Control,
 		_popup.get("_number_field") as Control]
 	for field: String in ["_blade_color_dd", "_knob_color_dd", "_lace_dd", "_toe_color_dd"]:
 		controls.append((_popup.get(field) as SwatchDropdown).focus_target())
-	for field: String in ["_face_btns", "_hair_color_buttons", "_skin_buttons",
-			"_shoots_btns", "_position_btns", "_tab_btns"]:
+	for field: String in ["_shoots_btns", "_position_btns", "_tab_btns"]:
 		for b: Control in _buttons(field):
 			controls.append(b)
+	for field: String in ["_helmet_btns", "_hair_color_buttons", "_skin_buttons",
+			"_eye_color_buttons", "_mark_buttons"]:
+		for b: Control in _head_btns(field):
+			controls.append(b)
+	for list: OptionButton in (_head().get("_lists") as Dictionary).values():
+		controls.append(list)
+	controls.append_array([_head_btn("_preset_btn"), _head().get("_random_btn") as Control])
 	for r: Object in _popup.get("_gear_rows") as Array:
 		for b: Control in r.get("buttons") as Array:
 			controls.append(b)

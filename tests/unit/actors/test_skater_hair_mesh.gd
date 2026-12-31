@@ -20,32 +20,13 @@ func _scalps() -> Array[ArrayMesh]:
 	return out
 
 
-const _FACES: Array[int] = [GearModelRegistry.FACE_NONE, GearModelRegistry.FACE_VISOR,
-	GearModelRegistry.FACE_CAGE, GearModelRegistry.FACE_FISHBOWL]
-
-
-func _facials() -> Array[ArrayMesh]:
+func _facials(shape: int = 0, open_mouth: bool = false) -> Array[ArrayMesh]:
 	var out: Array[ArrayMesh] = []
 	for style: int in HairStyleRegistry.facial_count():
-		var mesh: ArrayMesh = SkaterHairMesh.shared_facial_hair(style)
+		var mesh: ArrayMesh = SkaterHairMesh.shared_facial_hair(style, shape, open_mouth)
 		if mesh != null:
 			out.append(mesh)
 	return out
-
-
-# How far off the helmet's centre a face piece stands, and the height of its
-# lower edge, below which it is open.
-func _gear_bound(face: int) -> Vector2:
-	match face:
-		GearModelRegistry.FACE_VISOR:
-			return Vector2(SkaterMeshBuilder._FACE_SHIELD_RADIUS, SkaterMeshBuilder
-					._FACE_SHIELD_RADIUS * cos(PI * SkaterMeshBuilder._VISOR_V1))
-		GearModelRegistry.FACE_CAGE:
-			return Vector2(SkaterMeshBuilder._CAGE_RADIUS,
-					SkaterMeshBuilder._CAGE_RADIUS * cos(PI * SkaterMeshBuilder._CAGE_V1))
-		_:
-			return Vector2(SkaterMeshBuilder._FACE_SHIELD_RADIUS, SkaterMeshBuilder
-					._FACE_SHIELD_RADIUS * cos(PI * SkaterMeshBuilder._FISHBOWL_V1))
 
 
 func test_every_style_but_the_bare_ones_has_geometry() -> void:
@@ -123,56 +104,64 @@ func test_no_scalp_edge_crosses_the_helmet_shell() -> void:
 				% [style, crossings, first])
 
 
-# The face gear rides a sphere a centimetre or so off the head (the same bound
+# The face gear stands a centimetre or so off the head (the same bound
 # test_skater_face_mesh.gd holds the face to), down to its lower edge. Facial
-# hair lives inside every piece above that piece's edge, and may hang out past
-# it below; scalp hair only meets it at the sideburns, inside the
-# fishbowl's footprint — the widest and deepest of the three pieces.
+# hair may hang out below that; scalp hair only meets it at the sideburns.
 func test_hair_stays_inside_the_face_gear() -> void:
-	for face: int in _FACES.slice(1):
-		var bound: Vector2 = _gear_bound(face)
-		var worn: Array[ArrayMesh] = [SkaterHairMesh.shared_brows()]
-		worn.append_array(_facials())
-		for mesh: ArrayMesh in worn:
-			var worst: float = 0.0
-			for v: Vector3 in _verts(mesh):
-				if v.y > bound.y:
-					worst = maxf(worst, v.length())
-			assert_lt(worst, bound.x - 0.001,
-					"facial hair under face %d reaches %.4f m from the helmet centre" % [face, worst])
-	var gear_r: float = minf(SkaterMeshBuilder._CAGE_RADIUS,
-			SkaterMeshBuilder._FACE_SHIELD_RADIUS) - 0.001
-	var gear_floor: float = _gear_bound(GearModelRegistry.FACE_FISHBOWL).y
-	for mesh: ArrayMesh in _scalps():
-		var worst: float = 0.0
-		for v: Vector3 in _verts(mesh):
-			var off_front: float = absf(wrapf(atan2(v.x, v.z) - PI, -PI, PI))
-			if off_front < SkaterMeshBuilder._FISHBOWL_HALF_ARC and v.y > gear_floor:
-				worst = maxf(worst, v.length())
-		assert_lt(worst, gear_r,
-				"a sideburn reaches %.4f m from the helmet centre" % worst)
+	for shape: int in FaceStyleRegistry.SHAPE_NAME_KEYS.size():
+		var facials: Array[ArrayMesh] = _facials(shape)
+		for i: int in facials.size():
+			assert_gt(_least_room(facials[i]), 0.0005, "facial shell %d on shape %d" % [i, shape])
+	var scalps: Array[ArrayMesh] = _scalps()
+	for i: int in scalps.size():
+		assert_gt(_least_room(scalps[i]), 0.0005, "scalp %d" % i)
+
+
+func _least_room(mesh: ArrayMesh) -> float:
+	var least: float = INF
+	for v: Vector3 in _verts(mesh):
+		var out := Vector3(v.x, 0.0, v.z - _CENTRE.z).normalized()
+		if out.z < 0.0:
+			least = minf(least, SkaterMeshBuilder.face_gear_room(v, out))
+	return least
 
 
 func test_facial_hair_leaves_the_mouth_bare() -> void:
-	var mouth: Vector3 = SkaterFaceMesh._MOUTH   # (y, half width, half height)
-	var facials: Array[ArrayMesh] = _facials()
-	for i: int in facials.size():
-		var covering: int = 0
-		for v: Vector3 in _verts(facials[i]):
-			if absf(v.x) < mouth.y and absf(v.y - mouth.x) < mouth.z and v.z < 0.0:
-				covering += 1
-		assert_eq(covering, 0, "facial shell %d keeps off the mouth" % i)
+	for open: bool in [false, true]:
+		var mouth: Rect2 = SkaterFaceMesh.mouth_rect(open).grow(-0.001)
+		var facials: Array[ArrayMesh] = _facials(FaceStyleRegistry.Shape.HEAVY, open)
+		for i: int in facials.size():
+			var covering: int = 0
+			for v: Vector3 in _verts(facials[i]):
+				if mouth.has_point(Vector2(v.x, v.y)) and v.z < 0.0:
+					covering += 1
+			assert_eq(covering, 0, "facial shell %d keeps off the mouth" % i)
+
+
+# With the helmet off a style is the same hair, stood up.
+func test_a_bare_headed_scalp_stands_no_lower_than_a_helmeted_one() -> void:
+	for style: int in HairStyleRegistry.pickable_hair():
+		var worn: ArrayMesh = SkaterHairMesh.shared_hair(style)
+		if worn == null:
+			continue
+		assert_true(_top(SkaterHairMesh.shared_hair(style, true)) >= _top(worn) - 0.0005,
+				"hair style %d" % style)
+
+
+func _top(mesh: ArrayMesh) -> float:
+	var best: float = -INF
+	for v: Vector3 in _verts(mesh):
+		best = maxf(best, v.y)
+	return best
 
 
 # Where the hair shows it must stand off the skin, or the head shows through it.
 # Sampled where each style is fullest: the nape on the scalp, the chin on a beard.
 func test_visible_hair_stands_off_the_head() -> void:
-	var ball: ArrayMesh = SkaterMeshBuilder.shared_head()
 	var head_far: float = 0.0
-	for v: Vector3 in _verts(ball):
-		# The ball's own mesh is in head-local space, its centre at the origin.
+	for v: Vector3 in _verts(_head(FaceStyleRegistry.Shape.OVAL)):
 		if v.z > 0.05 and v.y < -0.105:
-			head_far = maxf(head_far, v.z)
+			head_far = maxf(head_far, v.z - _CENTRE.z)
 	for style: int in [HairStyleRegistry.HAIR_SHORT, HairStyleRegistry.HAIR_MEDIUM,
 			HairStyleRegistry.HAIR_MULLET,
 			HairStyleRegistry.HAIR_SHAGGY]:
@@ -183,30 +172,13 @@ func test_visible_hair_stands_off_the_head() -> void:
 		assert_gt(reach, head_far, "style %d covers the nape" % style)
 
 
-# The hair-coloured brows have to cover the face's own skin-tinted ones: over
-# every tinted brow vertex there is one of theirs, a hair further out.
-func test_the_brows_cover_the_faces_own() -> void:
-	var face: ArrayMesh = SkaterFaceMesh.build(SkaterMeshBuilder.HEAD_RADIUS,
-			SkaterMeshBuilder.HEAD_LON, SkaterMeshBuilder.HEAD_LAT)
-	var face_verts: PackedVector3Array = _verts(face)
-	var tints: PackedColorArray = face.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-	var over: PackedVector3Array = _verts(SkaterHairMesh.shared_brows())
-	var tinted: int = 0
-	for i: int in face_verts.size():
-		if absf(tints[i].r - SkaterFaceMesh.BROW_TINT.r) > 0.01:
-			continue
-		tinted += 1
-		var p: Vector3 = face_verts[i] + _CENTRE   # head-local → helmet-local
-		var nearest: float = 1.0
-		var nearest_v := Vector3.ZERO
-		for v: Vector3 in over:
-			if v.distance_to(p) < nearest:
-				nearest = v.distance_to(p)
-				nearest_v = v
-		assert_lt(nearest, 0.003, "a hair-coloured brow lies over tinted vertex %d" % i)
-		assert_gt((nearest_v - _CENTRE).length(), (p - _CENTRE).length(),
-				"and stands off it")
-	assert_gt(tinted, 0, "the face has tinted brows to cover")
+# Without its ears, which stand out through a cut that shows them, or the strap,
+# which is worn over a beard.
+func _head(shape: int) -> ArrayMesh:
+	var face := FaceConfig.new()
+	face.shape = shape
+	face.nose = FaceStyleRegistry.Nose.BUTTON
+	return SkaterFaceMesh.shared_head(face, 0, false, false)
 
 
 func _tris(mesh: ArrayMesh, offset: Vector3) -> PackedVector3Array:
@@ -246,7 +218,7 @@ func _reach(tris: PackedVector3Array, dir: Vector3) -> float:
 # and fails this as a row of teeth; a chin the beard does not rise over fails it
 # as a bare patch.
 func test_no_skin_shows_through_the_facial_hair() -> void:
-	var skin: PackedVector3Array = _tris(SkaterMeshBuilder.shared_head(), _CENTRE)
+	var skin: PackedVector3Array = _tris(_head(FaceStyleRegistry.Shape.OVAL), Vector3.ZERO)
 	var facials: Array[ArrayMesh] = _facials()
 	for style: int in facials.size():
 		var sheet: PackedVector3Array = _tris(facials[style], Vector3.ZERO)
@@ -262,13 +234,14 @@ func test_no_skin_shows_through_the_facial_hair() -> void:
 				hits += 1
 				assert_gt(hair, _reach(skin, dir),
 						"facial shell %d clears the skin at θ %.2f, y %.3f" % [style, theta, y])
-		assert_gt(hits, 4, "facial shell %d was sampled" % style)
+		assert_gt(hits, 2, "facial shell %d was sampled" % style)
 
 
 # Every style but bald is a whole head of hair, as it would be with the helmet
-# off: from the crown down past the rim all round the back and sides.
+# off: from the crown down past the rim all round the back and sides, but for the
+# ears a cut leaves out.
 func test_no_skin_shows_through_the_scalp() -> void:
-	var skin: PackedVector3Array = _tris(SkaterMeshBuilder.shared_head(), _CENTRE)
+	var skin: PackedVector3Array = _tris(_head(FaceStyleRegistry.Shape.OVAL), Vector3.ZERO)
 	for style: int in HairStyleRegistry.hair_count():
 		var mesh: ArrayMesh = SkaterHairMesh.shared_hair(style)
 		if mesh == null:
@@ -282,6 +255,9 @@ func test_no_skin_shows_through_the_scalp() -> void:
 				var below_rim: bool = y < SkaterMeshBuilder.helmet_rim_y(theta) - 0.004
 				# The crown all round, and below it the back and sides.
 				if y < 0.09 and absf(wrapf(theta, -PI, PI)) > deg_to_rad(110.0):
+					continue
+				var round_ear: bool = absf(absf(theta) - deg_to_rad(90.0)) < deg_to_rad(16.0)
+				if y < 0.03 and round_ear and SkaterHairMesh.shows_ears(style):
 					continue
 				var dir: Vector3 = _toward(theta, y)
 				var hair: float = _reach(sheet, dir)

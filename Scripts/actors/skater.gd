@@ -130,6 +130,7 @@ var tape_config: StickTapeConfig = StickTapeConfig.new()
 # before the uniform is applied, resolved against the kit by the uniform
 # coordinator. Never null.
 var gear_style: GearStyleConfig = GearStyleConfig.new()
+var face := FaceConfig.new()
 var wall_squeeze_threshold: float = 0.3
 # When the puck is lost on the boards (blade squeezed past the threshold above),
 # it squirts ALONG the boards in the carrier's travel direction. This blends a
@@ -2013,7 +2014,7 @@ func set_gear_style(config: GearStyleConfig) -> void:
 		_uniform.refresh_gear_style()
 
 
-func head_piece(piece: SkaterArmRig.HeadPiece) -> MeshInstance3D:
+func head_piece(piece: SkaterHeadPieces.Piece) -> MeshInstance3D:
 	return _arms.head_piece(piece)
 
 
@@ -3733,8 +3734,11 @@ func name_plate_visible() -> bool:
 	return _hud.name_plate_visible()
 
 
-func set_skin_tone(index: int) -> void:
-	_uniform.set_skin_tone(index)
+# A packed FaceConfig.
+func set_face(code: int) -> void:
+	face = FaceConfig.from_code(code)
+	_arms.apply_gear_meshes()
+	_uniform.refresh_face()
 
 
 # ── HUD (delegate to SkaterHUDCoordinator) ────────────────────────────────────

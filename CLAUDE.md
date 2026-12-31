@@ -160,10 +160,15 @@ pixels square, which is what a seam needs. `BODY_PREVIEW_RENDERER=forward_plus`
 draws it on the renderer the game ships instead (software Vulkan here): the
 check for a change to the body's shader.
 
+**To see a FACE, render it.** `.claude/hooks/render-face.sh [sheets]` draws sheets of
+heads (`features`: every face shape, eyes, brows, nose and mouth; `marks`,
+`presets`, `random`, `hair`, `tones`) to `.preview/face/`
+(`tools/face_capture.gd`); `FACE_PREVIEW_BARE=1` takes the helmets off.
+
 **To see HAIR, render it.** `.claude/hooks/render-hair.sh [shots]` draws every
 hair style against every facial-hair style, one head each, from the front, side,
 back, below and above, to `.preview/hair/` (`tools/hair_capture.gd`).
-`HAIR_PREVIEW_BARE=1` leaves the helmet shell off, which is how the scalp is
+`HAIR_PREVIEW_BARE=1` takes the helmet off, which is how the scalp is
 judged; `HAIR_PREVIEW_HAIRS`, `HAIR_PREVIEW_FACIALS` and `HAIR_PREVIEW_ZOOM` narrow
 and enlarge it.
 
@@ -585,6 +590,7 @@ that file can't tell you:
 | New skater cosmetic rig behavior | The rig that owns it under `Scripts/actors/` (`SkaterLegRig` / `SkaterArmRig` / `SkaterStickRig`); it reads `Skater`'s tuning and markers and writes only its own state, and `Skater` delegates rather than reaching in. `test_skater_collaborator_seams.gd` holds the seam (see `Scripts/actors/CLAUDE.md`) |
 | New arena bowl geometry | A collaborator under `Scripts/actors/arena/`, constructed from the `ArenaBowlSpec` snapshot and never writing it; `ArenaStands` calls it from `_rebuild`, where the call order IS the child order. `test_arena_collaborator_seams.gd` holds the tiers and the seam (see `Scripts/actors/arena/CLAUDE.md`) |
 | New HUD panel | Class in `Scripts/ui/hud/` owning its widgets and its state; `HUD` holds a reference, calls methods and never writes its fields — upward flow is a signal. `test_hud_panel_wiring.gd` holds both (see `Scripts/ui/CLAUDE.md`) |
+| New face shape, feature or mark | The enum and its name key in `FaceStyleRegistry` (append: the index is saved and sent) → its row in `SkaterHeadForm._SHAPES` or `SkaterFaceMesh`'s table of that feature → its `FACE_*` row in `locale/translations.csv`. `PlayerHeadRows` lists it by itself. `test_face_style_registry.gd` holds the tables together, `test_skater_face_mesh.gd` keeps it inside the face gear |
 | New team | Its palette, kits and three-letter `abbr` (the scorebug's lettering, unique in the league) in `data/team_colors.json` → its fruit's drawing in `CrestFruits` (keyed by the team's name, colors listed as the real fruit's — `TeamCrest` snaps them to the team's own) → its systems in `data/team_tactics.json` → its five players and its goalie in `data/bot_identities.json` (`test_bot_identity_registry.gd` holds a full roster a club). `test_team_crest.gd` fails until it has one, and `test_team_color_registry.gd` until its `abbr` is; `tools/crest_gallery.gd` lays every crest out |
 | New sound cue | Master the file with `python3 tools/normalize_sfx.py --apply <file>` → `SoundManager.Sound` + `_SOUND_PATHS` (several takes: a `%02d` path numbered from 1 plus its count in `_TAKE_COUNTS`, level-matched to each other) → its level in `_MIX_DB` (the mix; `test_audio_streams.gd` holds the order) and any shortfall the tool reports in `_UNDER_REFERENCE_DB`. Call sites pass only situational gain (speed, power), never the cue's base level |
 | New organ riff | A `<cue>_<take>` entry in `tools/synth_organ.py`'s `SCORE`, rendered with `python3 tools/synth_organ.py <name>` into `Sounds/organ/` (import once for its `.import`) → its cue's count in `OrganCueRules.TAKES`. A new moment for the organist is an `OrganCueRules.Cue` plus the `GameManager` signal `ArenaOrgan` answers it from; a new team's goal song is the next `goal_NN`. `test_organ_cue_rules.gd` holds the files and a song a team |
