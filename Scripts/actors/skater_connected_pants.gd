@@ -308,7 +308,8 @@ static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Arr
 			if blend[c] > 0.0:
 				ring_binds.append(binds[c])
 				ring_weights.append(blend[c])
-		var ids := PackedInt32Array()
+		var flat := PackedVector2Array()
+		var ys := PackedFloat32Array()
 		for j: int in sides:
 			var phi: float = lerpf(top_phi[j], offset + step * float(j), even)
 			var r: float = s.y + s.z * sin(phi) + s.w * cos(phi) \
@@ -322,7 +323,15 @@ static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Arr
 						* lerpf(_SOCK_OVER_SIDE, 1.0, smoothstep(0.0, 0.5, ahead))
 				r = lerpf(r, maxf(r, over), out)
 				y += _SOCK_OVER_RISE_M[i] * out * (1.0 - smoothstep(0.0, 0.9, ahead))
-			ids.append(b.vertex(Vector3(axis.x + side * sin(phi) * r, y, cos(phi) * r),
+			flat.append(Vector2(sin(phi), cos(phi)) * r)
+			ys.append(y)
+		if i >= _FIRST_SOCK_RING:
+			# A face, not a corner, down the shin: a corner bends the stripes to a V.
+			var ahead: int = roundi((PI - offset) / step)
+			flat = SkaterConnectedMesh.six_faces(flat, posmod(ahead + 1, 2))
+		var ids := PackedInt32Array()
+		for j: int in sides:
+			ids.append(b.vertex(Vector3(axis.x + side * flat[j].x, ys[j], flat[j].y),
 					ring_binds, ring_weights))
 		rings.append(ids)
 	for i: int in rings.size() - 1:

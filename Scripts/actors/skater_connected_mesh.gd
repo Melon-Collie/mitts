@@ -147,6 +147,12 @@ const _ARMHOLE_HALF_WIDTH: int = 2
 const _ARMHOLE_CENTRE := Vector3(0.215, _BIND_SHOULDER.y - 0.035, 0.0)
 const _ARMHOLE_RADII := Vector2(0.125, 0.100)   # across (z), along the seam
 const _ARMHOLE_TILT: float = 0.15
+# (degrees off the back, half width's share, half depth's share)
+const _SECTION_CORNERS: Array[Vector3] = [
+	Vector3(0.0, 0.0, 0.95), Vector3(36.0, 0.62, 0.95), Vector3(72.0, 1.0, 0.36),
+	Vector3(108.0, 1.0, -0.36), Vector3(144.0, 0.60, -0.95), Vector3(180.0, 0.0, -0.95),
+]
+const _PLANE_KNOTS_Y: Array[float] = [0.165, 0.0, -0.150, -0.350]
 # How far the chest's vertices over each armhole ride the shoulder girdle,
 # column by column: the trapezius, which takes the shrug. The armhole itself
 # rides it wholly until the sleeve is hung from it (SleeveHang), and the chest
@@ -169,8 +175,8 @@ const _CAP_REACH_M := Vector2(0.060, 0.012)
 const _CAP_OVER := Vector2(0.2, 0.8)
 const _CAP_GIRDLE: float = 0.8
 const _UPPER_RINGS: Array[Vector3] = [
-	Vector3(0.12, 0.100, 0.0), Vector3(0.17, 0.091, 0.0), Vector3(0.205, 0.086, 0.08),
-	Vector3(0.24, 0.084, 0.25), Vector3(0.275, 0.084, 0.5), Vector3(0.305, 0.085, 0.8),
+	Vector3(0.12, 0.100, 0.0), Vector3(0.17, 0.0964, 0.0), Vector3(0.205, 0.0939, 0.08),
+	Vector3(0.24, 0.0914, 0.25), Vector3(0.275, 0.0889, 0.5), Vector3(0.305, 0.0868, 0.8),
 ]
 const _ELBOW_RADIUS_M: float = 0.085
 # The pad under the sleeve, out the back of the bend: this much at the joint,
@@ -178,11 +184,12 @@ const _ELBOW_RADIUS_M: float = 0.085
 # a rounded swell over the bend rather than a point at it.
 const _ELBOW_PAD_M: float = 0.026
 const _FORE_RINGS: Array[Vector3] = [
-	Vector3(0.025, 0.084, 0.8), Vector3(0.055, 0.082, 0.5), Vector3(0.09, 0.079, 0.25),
-	Vector3(0.125, 0.075, 0.08), Vector3(0.17, 0.071, 0.0), Vector3(0.21, 0.065, 0.0),
+	Vector3(0.025, 0.0828, 0.8), Vector3(0.055, 0.0801, 0.5), Vector3(0.09, 0.0770, 0.25),
+	Vector3(0.125, 0.0739, 0.08), Vector3(0.17, 0.0698, 0.0), Vector3(0.21, 0.065, 0.0),
 	Vector3(0.26, 0.050, 0.0),
 ]
 const _FORE_END_M: float = 0.28
+const _CORNER_OUT: float = 1.06
 
 const _UpperSurface = SkaterMeshBuilder.UpperSurface
 
@@ -569,14 +576,55 @@ static func _side_v(y: float, y_top: float, span: float) -> float:
 # points from `phase`, the last repeating the first) at (y, radius, sway), as
 # deep as the torso is there.
 static func _lathe_ring(station: Vector3, sides: int, phase: float) -> PackedVector3Array:
-	var xz: Vector2 = SkaterMeshBuilder.PELVIS_XZ_SCALE \
-			* Vector2(1.0, SkaterMeshBuilder.torso_depth_at(station.x))
+	var half: Vector3 = _planed(station)
 	var pts := PackedVector3Array()
 	for j: int in sides + 1:
 		var theta: float = TAU * float(j) / float(sides) + phase
-		pts.append(Vector3(sin(theta) * station.y * xz.x, station.x,
-				station.z + cos(theta) * station.y * xz.y))
+		var at: Vector2 = _section(theta)
+		pts.append(Vector3(at.x * half.x, station.x, half.z + at.y * half.y))
 	return pts
+
+
+# The body's section, (x, z) as shares of its half sizes: eight flat faces, the
+# back's and the chest's four columns broad, the rest two.
+static func _section(theta: float) -> Vector2:
+	var off_back: float = absf(wrapf(theta, -PI, PI))
+	var side: float = signf(wrapf(theta, -PI, PI))
+	for i: int in range(1, _SECTION_CORNERS.size()):
+		var a: Vector3 = _SECTION_CORNERS[i - 1]
+		var b: Vector3 = _SECTION_CORNERS[i]
+		if off_back <= deg_to_rad(b.x) + 1e-4:
+			var t: float = inverse_lerp(deg_to_rad(a.x), deg_to_rad(b.x), off_back)
+			return Vector2(side * lerpf(a.y, b.y, t), lerpf(a.z, b.z, t))
+	return Vector2(0.0, _SECTION_CORNERS[-1].z)
+
+
+# A station's half width, half depth and sway, on the straight line between the
+# two of _PLANE_KNOTS_Y it lies between, so the rows between them share a plane.
+static func _planed(station: Vector3) -> Vector3:
+	for i: int in range(1, _PLANE_KNOTS_Y.size()):
+		var top: float = _PLANE_KNOTS_Y[i - 1]
+		var low: float = _PLANE_KNOTS_Y[i]
+		if station.x <= top and station.x >= low - 1e-5:
+			return _half_sizes(_knot(top)).lerp(_half_sizes(_knot(low)),
+					clampf((top - station.x) / (top - low), 0.0, 1.0))
+	return _half_sizes(station)
+
+
+static func _knot(y: float) -> Vector3:
+	if is_equal_approx(y, _CHEST[2].x):
+		return _CHEST[2]
+	for station: int in range(_RIG_STATIONS[0], _LAST_TORSO_STATION + 1):
+		var s: Vector3 = _rig_station(station)
+		if is_equal_approx(s.x, y):
+			return s
+	return Vector3.ZERO
+
+
+static func _half_sizes(station: Vector3) -> Vector3:
+	return Vector3(station.y * SkaterMeshBuilder.PELVIS_XZ_SCALE.x, station.y
+			* SkaterMeshBuilder.PELVIS_XZ_SCALE.y * SkaterMeshBuilder.torso_depth_at(station.x),
+			station.z)
 
 
 # The armhole round `column`: the chest vertices round its facets, laid on the
@@ -674,18 +722,19 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: float, hole: PackedInt3
 	for r: Vector3 in _UPPER_RINGS:
 		var frame: Transform3D = round_elbow(frames, r.z * 0.5)
 		rings.append(limb_ring(b, frame, r.x - BIND_ARM_SEGMENT_M, r.y, _ELBOW_PAD_M * r.z,
-				upper_bind, elbow_bind, r.z))
+				upper_bind, elbow_bind, r.z, true))
 		axes.append(frame)
 		vs.append(SleevePaint.pos_of(r.x))
 	var under: PackedFloat32Array = SleeveHang.under_shares(b, rings[0], upper.basis.y)
 	SleeveHang.ride_shoulder(b, rings[0], under, shoulder_bind, upper_bind)
 	rings.append(limb_ring(b, frames[1], 0.0, _ELBOW_RADIUS_M, _ELBOW_PAD_M,
-			elbow_bind, elbow_bind, 1.0))
+			elbow_bind, elbow_bind, 1.0, true))
 	axes.append(frames[1])
 	vs.append(SleevePaint.pos_of(BIND_ARM_SEGMENT_M))
 	for r: Vector3 in _FORE_RINGS:
 		var frame: Transform3D = round_elbow(frames, 1.0 - r.z * 0.5)
-		rings.append(limb_ring(b, frame, r.x, r.y, _ELBOW_PAD_M * r.z, fore_bind, elbow_bind, r.z))
+		rings.append(limb_ring(b, frame, r.x, r.y, _ELBOW_PAD_M * r.z, fore_bind, elbow_bind, r.z,
+				true))
 		axes.append(frame)
 		vs.append(SleevePaint.pos_of(BIND_ARM_SEGMENT_M + r.x))
 
@@ -769,7 +818,8 @@ static func _sleeve_u(p: Vector3, frame: Transform3D) -> float:
 # `bulge` more at its +Z point falling off round it, riding `own` and
 # `elbow_share` of it on `elbow`.
 static func limb_ring(b: ConnectedSkinBuilder, frame: Transform3D, s: float, radius: float,
-		bulge: float, own: int, elbow: int, elbow_share: float) -> PackedInt32Array:
+		bulge: float, own: int, elbow: int, elbow_share: float,
+		six_faced: bool = false) -> PackedInt32Array:
 	var binds: Array = [own]
 	var weights: Array = [1.0]
 	if elbow_share >= 1.0:
@@ -777,9 +827,26 @@ static func limb_ring(b: ConnectedSkinBuilder, frame: Transform3D, s: float, rad
 	elif elbow_share > 0.0:
 		binds = [own, elbow]
 		weights = [1.0 - elbow_share, elbow_share]
-	var ids := PackedInt32Array()
+	var ring := PackedVector2Array()
 	for m: int in LIMB_SIDES:
 		var phi: float = TAU * float(m) / float(LIMB_SIDES)
 		var r: float = radius + bulge * maxf(cos(phi), 0.0) ** 2
-		ids.append(b.vertex(frame * Vector3(sin(phi) * r, s, cos(phi) * r), binds, weights))
+		ring.append(Vector2(sin(phi), cos(phi)) * r)
+	if six_faced:
+		ring = six_faces(ring)
+	var ids := PackedInt32Array()
+	for p: Vector2 in ring:
+		ids.append(b.vertex(frame * Vector3(p.x, s, p.y), binds, weights))
 	return ids
+
+
+# A limb's ring with every other point laid on the straight line between its
+# neighbours, which stand out by _CORNER_OUT so the limb keeps its girth.
+static func six_faces(ring: PackedVector2Array, first_corner: int = 0) -> PackedVector2Array:
+	var out: PackedVector2Array = ring.duplicate()
+	var n: int = ring.size()
+	for i: int in range(first_corner, n, 2):
+		out[i] = ring[i] * _CORNER_OUT
+	for i: int in range(1 - first_corner, n, 2):
+		out[i] = (out[posmod(i - 1, n)] + out[(i + 1) % n]) * 0.5
+	return out
