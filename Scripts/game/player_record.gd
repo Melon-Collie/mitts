@@ -37,8 +37,8 @@ var is_left_handed: bool = true
 # Packed StickTapeConfig code (cosmetic tape job) — carried on the record so
 # the host's roster payload for late joiners can replay it.
 var tape_code: int = StickTapeConfig.DEFAULT_CODE
-# SkinToneRegistry index (identity skin tone) — same late-joiner contract.
-var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
+# Packed FaceConfig (the skin tone and the face) — same late-joiner contract.
+var face_code: int = FaceConfig.DEFAULT_CODE
 # Packed GearStyleConfig code (skate/glove color) — same late-joiner contract.
 var gear_style_code: int = GearStyleConfig.DEFAULT_CODE
 # Titles id worn, "" for none (always none for a bot).
@@ -66,7 +66,7 @@ func look() -> PlayerLook:
 	out.jersey_number = jersey_number
 	out.is_left_handed = is_left_handed
 	out.attributes = attributes
-	out.skin_tone = skin_tone
+	out.face_code = face_code
 	out.tape_code = tape_code
 	out.gear_style_code = gear_style_code
 	out.title_id = title_id

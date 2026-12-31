@@ -15,7 +15,8 @@ var is_left_handed: bool = true
 # PlayerRules.POSITION_NAMES index.
 var position: int = 0
 var color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
-var skin: int = SkinToneRegistry.DEFAULT_INDEX
+# Packed FaceConfig: the skin tone and the features.
+var face_code: int = FaceConfig.DEFAULT_CODE
 # The build in canonical order: height in, weight lbs, gear slots 0/1/2.
 var height: int = PlayerAttributes.HEIGHT_MEDIUM
 var weight: int = int(PlayerAttributes.NEUTRAL_WEIGHT_LBS)
@@ -24,7 +25,7 @@ var curve: int = PlayerAttributes.GEAR_BALANCED
 var flex: int = PlayerAttributes.GEAR_BALANCED
 var length: int = PlayerAttributes.GEAR_BALANCED
 var tape_code: int = StickTapeConfig.DEFAULT_CODE
-# Packed GearStyleConfig: equipment models, face, tuck, and the hair.
+# Packed GearStyleConfig: equipment models, the helmet's face gear, tuck, and the hair.
 var gear_code: int = GearStyleConfig.DEFAULT_CODE
 # Titles id worn, "" for none.
 var title_id: String = ""
@@ -41,7 +42,7 @@ static func from_prefs() -> PlayerDraft:
 	d.position = clampi(PlayerPrefs.preferred_position, 0, PlayerRules.POSITION_NAMES.size() - 1)
 	d.color_slot = PlayerPrefs.preferred_color_slot if PlayerPrefs.preferred_color_slot >= 0 \
 			else TeamColorRegistry.DEFAULT_HOME_SLOT
-	d.skin = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
+	d.face_code = FaceConfig.coerce(PlayerPrefs.face_code)
 	var attrs := PlayerAttributes.new(PlayerPrefs.attr_height, PlayerPrefs.attr_weight,
 			PlayerPrefs.attr_profile, PlayerPrefs.attr_curve, PlayerPrefs.attr_flex,
 			PlayerPrefs.attr_length)
@@ -61,7 +62,7 @@ func look() -> PlayerLook:
 	l.jersey_number = jersey_number
 	l.is_left_handed = is_left_handed
 	l.attributes = attributes()
-	l.skin_tone = skin
+	l.face_code = face_code
 	l.tape_code = tape_code
 	l.gear_style_code = gear_code
 	l.title_id = title_id
@@ -76,7 +77,7 @@ func copy() -> PlayerDraft:
 	d.is_left_handed = is_left_handed
 	d.position = position
 	d.color_slot = color_slot
-	d.skin = skin
+	d.face_code = face_code
 	d.height = height
 	d.weight = weight
 	d.profile = profile
@@ -116,6 +117,14 @@ func set_height(inches: int) -> void:
 
 func set_weight(lbs: int) -> void:
 	weight = PlayerAttributes.coerce_weight(height, lbs)
+
+
+func face() -> FaceConfig:
+	return FaceConfig.from_code(face_code)
+
+
+func set_face(f: FaceConfig) -> void:
+	face_code = f.coerced().to_code()
 
 
 func gear() -> GearStyleConfig:
@@ -172,7 +181,7 @@ func differs(other: PlayerDraft) -> bool:
 	return build_differs(other) or player_name != other.player_name \
 			or jersey_number != other.jersey_number or is_left_handed != other.is_left_handed \
 			or position != other.position or color_slot != other.color_slot \
-			or skin != other.skin or tape_code != other.tape_code or gear_code != other.gear_code \
+			or face_code != other.face_code or tape_code != other.tape_code or gear_code != other.gear_code \
 			or title_id != other.title_id or pose_code() != other.pose_code()
 
 
@@ -193,9 +202,9 @@ func commit(since: PlayerDraft) -> void:
 		PlayerPrefs.preferred_position = position
 		# Peer-map mirror only — the preference is read at the next lobby seat.
 		NetworkManager.apply_local_position(position)
-	if skin != since.skin:
-		PlayerPrefs.skin_tone = skin
-		NetworkManager.apply_local_skin(skin)
+	if face_code != since.face_code:
+		PlayerPrefs.face_code = face_code
+		NetworkManager.apply_local_face(face_code)
 	if color_slot != since.color_slot:
 		# Writes the pref too; GameManager re-tints the home team and re-rolls
 		# away if the two now collide.

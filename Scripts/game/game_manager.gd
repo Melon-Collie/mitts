@@ -710,7 +710,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.local_identity_changed.connect(_on_local_identity_changed)
 	NetworkManager.local_attributes_changed.connect(_on_local_attributes_changed)
 	NetworkManager.local_tape_changed.connect(_on_local_tape_changed)
-	NetworkManager.local_skin_changed.connect(_on_local_skin_changed)
+	NetworkManager.local_face_changed.connect(_on_local_face_changed)
 	NetworkManager.local_gear_style_changed.connect(_on_local_gear_style_changed)
 	NetworkManager.local_title_changed.connect(_on_local_title_changed)
 	NetworkManager.local_poses_changed.connect(_on_local_poses_changed)
@@ -2046,8 +2046,8 @@ func sync_existing_players(player_data: Array) -> void:
 			attrs = PlayerAttributes.neutral()
 		var tape_code: int = int(entry[15]) if entry.size() > 15 else StickTapeConfig.DEFAULT_CODE
 		NetworkManager.set_peer_tape_code(peer_id, tape_code)
-		var skin_tone: int = int(entry[16]) if entry.size() > 16 else SkinToneRegistry.DEFAULT_INDEX
-		NetworkManager.set_peer_skin_tone(peer_id, skin_tone)
+		var face_code: int = int(entry[16]) if entry.size() > 16 else FaceConfig.DEFAULT_CODE
+		NetworkManager.set_peer_face(peer_id, face_code)
 		var gear_style: int = int(entry[17]) if entry.size() > 17 else GearStyleConfig.DEFAULT_CODE
 		NetworkManager.set_peer_gear_style(peer_id, gear_style)
 		NetworkManager.set_peer_title(peer_id, String(entry[ROSTER_TITLE])
@@ -6103,8 +6103,8 @@ func return_to_lobby() -> void:
 			bot_identity["is_left_handed"] = r.is_left_handed
 			# Carry the resolved look too, or a rematch re-rolls it: hash-derived
 			# cosmetics would survive (same name → same hash) but a card-pinned
-			# skin/tape/gear pick would silently reset to the fallback.
-			bot_identity["skin"] = r.skin_tone
+			# face/tape/gear pick would silently reset to the fallback.
+			bot_identity["face_code"] = r.face_code
 			bot_identity["tape_code"] = r.tape_code
 			bot_identity["gear_style_code"] = r.gear_style_code
 			bot_identity["pose_code"] = r.pose_code
@@ -6152,7 +6152,7 @@ func _wear_look(peer_id: int, look: PlayerLook) -> void:
 	record.attributes = look.attributes
 	record.tape_code = look.tape_code
 	record.gear_style_code = look.gear_style_code
-	record.skin_tone = look.skin_tone
+	record.face_code = look.face_code
 	record.title_id = look.title_id
 	record.pose_code = look.pose_code
 	var skater: Skater = record.skater
@@ -6162,7 +6162,7 @@ func _wear_look(peer_id: int, look: PlayerLook) -> void:
 	skater.set_player_name(look.player_name)
 	skater.set_tape_config(StickTapeConfig.from_code(look.tape_code))
 	skater.set_gear_style(GearStyleConfig.from_code(look.gear_style_code))
-	skater.set_skin_tone(look.skin_tone)
+	skater.set_face(look.face_code)
 	skater.set_jersey_info(look.player_name, look.jersey_number)
 
 
@@ -6195,16 +6195,16 @@ func _on_local_tape_changed(tape_code: int) -> void:
 		record.skater.set_tape_config(StickTapeConfig.from_code(tape_code))
 
 
-# Repaints the local skater's skin live.
-func _on_local_skin_changed(skin_tone: int) -> void:
+# Puts the local skater's new face on live.
+func _on_local_face_changed(face_code: int) -> void:
 	if _registry == null:
 		return
 	var record: PlayerRecord = _registry.get_local()
 	if record == null:
 		return
-	record.skin_tone = skin_tone
+	record.face_code = face_code
 	if record.skater != null:
-		record.skater.set_skin_tone(skin_tone)
+		record.skater.set_face(face_code)
 
 
 func _on_local_title_changed(title_id: String) -> void:
@@ -6588,7 +6588,7 @@ func _spawn_bot_and_broadcast(bot_id: int, team_id: int, team_slot: int,
 	var record: PlayerRecord = _registry.spawn_bot(bot_id, team_slot, team, identity)
 	_state_machine.register_remote_assigned_player(record.peer_id, team_slot, team_id)
 	# In the peer maps before the broadcast, which reads the get_peer_* values.
-	NetworkManager.set_peer_skin_tone(record.peer_id, record.skin_tone)
+	NetworkManager.set_peer_face(record.peer_id, record.face_code)
 	NetworkManager.set_peer_tape_code(record.peer_id, record.tape_code)
 	NetworkManager.set_peer_gear_style(record.peer_id, record.gear_style_code)
 	NetworkManager.set_peer_poses(record.peer_id, record.pose_code)
@@ -6697,7 +6697,7 @@ func _collect_existing_player_data() -> Array[Array]:
 				r.is_left_handed, r.player_name, r.jersey_number,
 				attrs.height, attrs.weight, attrs.profile,
 				attrs.curve, attrs.flex, attrs.length,
-				r.tape_code, r.skin_tone, r.gear_style_code, r.title_id,
+				r.tape_code, r.face_code, r.gear_style_code, r.title_id,
 				r.pose_code, carrier != null and r.skater == carrier])
 	return existing
 

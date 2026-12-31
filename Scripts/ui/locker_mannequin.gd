@@ -37,7 +37,8 @@ extends Node3D
 # rows: it is nearly as long as the player is tall, so a framing that contains
 # all of it is barely a zoom at all. LENGTH and FLEX want the whole stick, CURVE
 # and the blade tape want the blade, the knob and the wrap want the butt end.
-enum Focus { FULL, STICK, BLADE, GRIP, SKATES, GLOVES, HELMET }
+# FACE is the head with the helmet off (set_bare_headed).
+enum Focus { FULL, STICK, BLADE, GRIP, SKATES, GLOVES, HELMET, FACE }
 
 # ── Rig rest pose (Scenes/Skater.tscn, MeshRoot-local) ───────────────────────
 # Leg offsets are relative to the LEG pivot so the chain reads as the scene's
@@ -154,8 +155,8 @@ const _HOSEL_LEN_M: float = 0.085
 # the gear you are looking at faces the glass) and the camera's elevation:
 # above for the head, well below for boots on the floor, and down onto the
 # blade, which lies on the ice.
-const _FOCUS_YAW_DEG: Array[float] = [22.0, 40.0, 52.0, 30.0, 26.0, 34.0, 18.0]
-const _FOCUS_PITCH_DEG: Array[float] = [-3.0, 4.0, 26.0, -2.0, 24.0, 5.0, -8.0]
+const _FOCUS_YAW_DEG: Array[float] = [22.0, 40.0, 52.0, 30.0, 26.0, 34.0, 18.0, 16.0]
+const _FOCUS_PITCH_DEG: Array[float] = [-3.0, 4.0, 26.0, -2.0, 24.0, 5.0, -8.0, -2.0]
 # Half-extent of each subject (width, height) in metres — the caller turns
 # these into a distance with its own lens, so "how big is the thing" lives here
 # and "how wide does the case see" lives there. The four fixed-size subjects
@@ -172,7 +173,11 @@ const _FOCUS_EXTENT: Array[Vector2] = [
 	Vector2(0.24, 0.16),
 	Vector2(0.16, 0.22),   # GLOVES — measured
 	Vector2(0.19, 0.19),   # HELMET
+	Vector2(0.125, 0.135), # FACE
 ]
+
+# The middle of the head and its hair, in the helmet's frame.
+const _FACE_ANCHOR := Vector3(0.0, -0.005, 0.0)
 
 var _rig: Node3D = null
 var _skeleton: Skeleton3D = null
@@ -192,7 +197,7 @@ var _jersey_number: int = 0
 # Focus anchors, in THIS node's space — recomputed by every apply() because the
 # pieces move with the build's height and the picked stick length.
 var _anchors: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO,
-	Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 # Seeded from _FOCUS_EXTENT; the measured framings overwrite their own entry.
 var _extents: Array[Vector2] = _FOCUS_EXTENT.duplicate()
 # The posed shaft line, in rig space. Written by the stick pass and read by the
@@ -260,10 +265,10 @@ func _build() -> void:
 # against, so the figure previews the design on the sweater you are buying it
 # for.
 func apply(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig,
-		team_colors: Dictionary, skin_tone: int, is_left_handed: bool) -> void:
+		team_colors: Dictionary, face_code: int, is_left_handed: bool) -> void:
 	_blade_side = -1.0 if is_left_handed else 1.0
 	_pose(attrs, tape, is_left_handed)
-	_kit.dress(team_colors, gear, tape, skin_tone, _player_name, _jersey_number)
+	_kit.dress(team_colors, gear, tape, face_code, _player_name, _jersey_number)
 	_settle_hem()
 	_hem_yaw = global_basis.get_euler().y if is_inside_tree() else 0.0
 	_hem_dt = 0.0
@@ -273,7 +278,7 @@ func apply(attrs: PlayerAttributes, gear: GearStyleConfig, tape: StickTapeConfig
 func wear(look: PlayerLook, team_colors: Dictionary) -> void:
 	set_jersey_info(look.player_name, look.jersey_number)
 	apply(look.attributes, GearStyleConfig.from_code(look.gear_style_code),
-			StickTapeConfig.from_code(look.tape_code), team_colors, look.skin_tone,
+			StickTapeConfig.from_code(look.tape_code), team_colors, look.face_code,
 			look.is_left_handed)
 
 
@@ -301,6 +306,10 @@ func _swing_thighs(sit: float) -> void:
 		_skeleton.set_bone_pose(leg, Transform3D(swing, _skeleton.get_bone_pose(leg).origin))
 		_skeleton.set_bone_pose(leg + 3, Transform3D(swing.inverse(),
 				_skeleton.get_bone_pose(leg + 3).origin))
+
+
+func set_bare_headed(bare: bool) -> void:
+	_kit.set_bare_headed(bare)
 
 
 # The name and number the sweater is lettered with. Painted by the next apply().
@@ -428,6 +437,7 @@ func _pose(attrs: PlayerAttributes, tape: StickTapeConfig,
 	# same way); the two body framings join them here.
 	_anchors[Focus.SKATES] = Vector3(0.0, boot.y, boot.z)
 	_anchors[Focus.HELMET] = helmet.origin
+	_anchors[Focus.FACE] = helmet * _FACE_ANCHOR
 	# The wide shot holds the whole standing figure, so it grows with the build.
 	# Crown comes off the posed helmet's own bounds rather than a copy of the
 	# builder's radius, which would drift the first time the shell changed. The
@@ -444,7 +454,8 @@ func _pose(attrs: PlayerAttributes, tape: StickTapeConfig,
 	_extents[Focus.FULL] = Vector2(
 			maxf(_FOCUS_EXTENT[Focus.FULL].x + absf(blade_x) * 0.5, _extents[Focus.STICK].x),
 			(crown - _ICE_Y) * 0.5 + 0.06)
-	_extents[Focus.HELMET] = _FOCUS_EXTENT[Focus.HELMET] * m_head
+	for head: Focus in [Focus.HELMET, Focus.FACE]:
+		_extents[head] = _FOCUS_EXTENT[head] * m_head
 
 	# Seat the whole rig so the runner's contact lands on this node's origin.
 	# The boot is the one unscaled part, so its contact does not follow the

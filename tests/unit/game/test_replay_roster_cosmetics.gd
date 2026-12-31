@@ -18,7 +18,7 @@ func _record_with_look(tape: int, gear: int, skin: int) -> PlayerRecord:
 	record.player_name = "Yzerman"
 	record.jersey_number = 19
 	record.tape_code = tape
-	record.skin_tone = skin
+	record.face_code = skin
 	record.gear_style_code = gear
 	return record
 
@@ -62,7 +62,7 @@ func test_entry_survives_json_round_trip() -> void:
 
 	var look: Dictionary = REPLAY_VIEWER.cosmetics_from_entry(decoded as Dictionary)
 	assert_eq((look.gear as GearStyleConfig).to_code(), gear)
-	assert_eq(int(look.skin), 5)
+	assert_eq(int(look.face), 5)
 
 
 func test_cosmetics_decode_to_the_recorded_look() -> void:
@@ -86,7 +86,7 @@ func test_cosmetics_decode_to_the_recorded_look() -> void:
 	assert_eq(out_gear.glove_model, gear.glove_model)
 	assert_eq(out_gear.lace_color, gear.lace_color)
 	assert_eq(out_gear.helmet_face, gear.helmet_face)
-	assert_eq(int(look.skin), 1)
+	assert_eq(int(look.face), 1)
 
 
 # A .mreplay recorded before cosmetics were written into the header carries none
@@ -97,7 +97,7 @@ func test_legacy_entry_without_cosmetics_falls_back_to_the_stock_look() -> void:
 	})
 	assert_eq((look.tape as StickTapeConfig).to_code(), StickTapeConfig.DEFAULT_CODE)
 	assert_eq((look.gear as GearStyleConfig).to_code(), GearStyleConfig.DEFAULT_CODE)
-	assert_eq(int(look.skin), SkinToneRegistry.DEFAULT_INDEX)
+	assert_eq(int(look.face), FaceConfig.DEFAULT_CODE)
 
 
 # The file is untrusted input: a hand-edited entry must land on a legal look
@@ -116,11 +116,11 @@ func test_out_of_range_and_wrong_typed_fields_are_coerced() -> void:
 	assert_true(GearModelRegistry.is_valid_skate(gear.skate_model))
 	assert_true(GearModelRegistry.is_valid_glove(gear.glove_model))
 	assert_true(GearModelRegistry.is_valid_face(gear.helmet_face))
-	assert_between(int(look.skin), 0, SkinToneRegistry.TONES.size() - 1)
+	assert_eq(FaceConfig.coerce(int(look.face)), int(look.face), "a legal face")
 
 	var junk: Dictionary = REPLAY_VIEWER.cosmetics_from_entry({
 		"tape_code": "not a number", "gear_style_code": [], "skin_tone": null,
 	})
 	assert_eq((junk.tape as StickTapeConfig).to_code(), StickTapeConfig.DEFAULT_CODE)
 	assert_eq((junk.gear as GearStyleConfig).to_code(), GearStyleConfig.DEFAULT_CODE)
-	assert_eq(int(junk.skin), SkinToneRegistry.DEFAULT_INDEX)
+	assert_eq(int(junk.face), FaceConfig.DEFAULT_CODE)

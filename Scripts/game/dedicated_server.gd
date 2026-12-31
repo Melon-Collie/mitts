@@ -52,6 +52,8 @@ const _POSTGAME_S: float = 300.0
 # A game that goes on does so for somebody: with nobody skating for this long the
 # server is not kept up for the next one.
 const _IDLE_S: float = 300.0
+# How often ENet takes a new round trip to judge the next by; its own default.
+const _THROTTLE_INTERVAL_MS: int = 5000
 # How long everyone has to go once sent home.
 const _GOODBYE_S: float = 5.0
 const _STOP_REQUEST_S: float = 5.0
@@ -213,11 +215,25 @@ func _listen() -> bool:
 	if err != OK:
 		push_error("[server] could not listen on %d: %s" % [port, error_string(err)])
 		return false
+	peer.peer_connected.connect(_on_connected)
 	NetworkManager.join_gate = _refuse
 	NetworkManager.may_list = _may_list
 	NetworkManager.attach_host_transport(peer)
 	print("[server] listening on %d" % port)
 	return true
+
+
+func _on_connected(peer_id: int) -> void:
+	send_everything((multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(peer_id))
+
+
+# Both ends of a connection, this one and the player's. ENet answers a delay by throwing
+# unreliable packets away before they are sent, two in 32 for each acknowledgement that
+# comes back late, so a delay of a few tens of ms during a whistle's burst of reliable
+# messages takes nearly every snapshot and input with it. What the game sends is small
+# and steady, and sending less of it empties no queue.
+static func send_everything(connection: ENetPacketPeer) -> void:
+	connection.throttle_configure(_THROTTLE_INTERVAL_MS, ENetPacketPeer.PACKET_THROTTLE_SCALE, 0)
 
 
 # NetworkManager.join_gate, before the joiner is announced to anyone.

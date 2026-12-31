@@ -3,7 +3,7 @@ extends RefCounted
 
 # A player's gear cosmetics: a skate MODEL, a glove MODEL, a lace color, a
 # stick MODEL, a helmet FACE option, how the jersey is TUCKED, how the skate's
-# TONGUE is worn, and what shows
+# TONGUE is worn, the HELMET model, and what shows
 # under the helmet — a hair
 # style, a facial-hair style and their shared colour (HairStyleRegistry). The
 # skate/glove picks are indices into GearModelRegistry — whole designs that
@@ -15,7 +15,7 @@ extends RefCounted
 # because laces are chosen apart from the skate. The face pick is a
 # GearModelRegistry FACE_* option (bare / visor / cage / fishbowl) — a fixed
 # look, like the stick. The tuck is a GearModelRegistry TUCK_* option, the
-# tongue a TONGUE_* one. The hair
+# tongue a TONGUE_* one, the helmet a HELMET_* one. The hair
 # rides the same code rather than one of its own because it goes everywhere the
 # face gear goes — join, spawn, replay header, the bot card. Cosmetic only —
 # nothing gameplay reads it. Every field is picked on the player screen and
@@ -27,9 +27,10 @@ extends RefCounted
 #
 # Defaults — skate model 0 (all-black boot), glove model 0 (kit-colored body
 # and cuff), laces WHITE, stick pattern 0 (Solid, the house MITTS stick), face 0 (bare),
-# short dark-brown hair, no facial hair, the jersey worn loose, the tongue standard
-# — are the stock look an untouched player wears. Zero in every hair, tuck and
-# tongue field is that
+# short dark-brown hair, no facial hair, the jersey worn loose, the tongue standard,
+# the classic helmet
+# — are the stock look an untouched player wears. Zero in every hair, tuck,
+# tongue and helmet field is that
 # stock look, so a code saved before those fields existed decodes to it. A
 # retired hair style decodes to the one that stands in for it.
 
@@ -43,8 +44,10 @@ const _HAIR_SHIFT: int = _FIELD_BITS * 5
 const _FACIAL_SHIFT: int = _FIELD_BITS * 6
 const _HAIR_COLOR_SHIFT: int = _FIELD_BITS * 7
 const _TUCK_SHIFT: int = _FIELD_BITS * 8
-# The last field a replay's JSON header holds exactly (53 bits of a double).
 const _TONGUE_SHIFT: int = _FIELD_BITS * 9
+# The last three bits a replay's JSON header holds exactly (53 of a double).
+const _HELMET_SHIFT: int = _FIELD_BITS * 10
+const _HELMET_MASK: int = (1 << 3) - 1
 
 # Palette index of the classic lace (TapeColorRegistry WHITE).
 const LACE_DEFAULT_INDEX: int = 1
@@ -63,6 +66,7 @@ var facial_hair: int = HairStyleRegistry.FACIAL_NONE
 var hair_color: int = 0
 var jersey_tuck: int = GearModelRegistry.TUCK_NONE
 var skate_tongue: int = GearModelRegistry.TONGUE_STANDARD
+var helmet_model: int = GearModelRegistry.HELMET_CLASSIC
 
 
 func _init(p_skate_model: int = 0, p_glove_model: int = 0,
@@ -72,7 +76,8 @@ func _init(p_skate_model: int = 0, p_glove_model: int = 0,
 		p_facial_hair: int = HairStyleRegistry.FACIAL_NONE,
 		p_hair_color: int = 0,
 		p_jersey_tuck: int = GearModelRegistry.TUCK_NONE,
-		p_skate_tongue: int = GearModelRegistry.TONGUE_STANDARD) -> void:
+		p_skate_tongue: int = GearModelRegistry.TONGUE_STANDARD,
+		p_helmet_model: int = GearModelRegistry.HELMET_CLASSIC) -> void:
 	skate_model = p_skate_model if GearModelRegistry.is_valid_skate(p_skate_model) else 0
 	glove_model = p_glove_model if GearModelRegistry.is_valid_glove(p_glove_model) else 0
 	lace_color = p_lace_color if TapeColorRegistry.is_valid(p_lace_color) \
@@ -89,6 +94,8 @@ func _init(p_skate_model: int = 0, p_glove_model: int = 0,
 			else GearModelRegistry.TUCK_NONE
 	skate_tongue = p_skate_tongue if GearModelRegistry.is_valid_tongue(p_skate_tongue) \
 			else GearModelRegistry.TONGUE_STANDARD
+	helmet_model = p_helmet_model if GearModelRegistry.is_valid_helmet(p_helmet_model) \
+			else GearModelRegistry.HELMET_CLASSIC
 
 
 func to_code() -> int:
@@ -96,7 +103,8 @@ func to_code() -> int:
 			| (stick_model << _STICK_SHIFT) | (helmet_face << _FACE_SHIFT) \
 			| (hair_style << _HAIR_SHIFT) | (facial_hair << _FACIAL_SHIFT) \
 			| (hair_color << _HAIR_COLOR_SHIFT) | (jersey_tuck << _TUCK_SHIFT) \
-			| (skate_tongue << _TONGUE_SHIFT)
+			| (skate_tongue << _TONGUE_SHIFT) \
+			| (helmet_model << _HELMET_SHIFT)
 
 
 static func from_code(code: int) -> GearStyleConfig:
@@ -110,6 +118,7 @@ static func from_code(code: int) -> GearStyleConfig:
 			(code >> _FACIAL_SHIFT) & _FIELD_MASK,
 			(code >> _HAIR_COLOR_SHIFT) & _FIELD_MASK,
 			(code >> _TUCK_SHIFT) & _FIELD_MASK,
-			(code >> _TONGUE_SHIFT) & _FIELD_MASK)
+			(code >> _TONGUE_SHIFT) & _FIELD_MASK,
+			(code >> _HELMET_SHIFT) & _HELMET_MASK)
 
 

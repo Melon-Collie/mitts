@@ -10,7 +10,8 @@ var player_name: String = ""
 var jersey_number: int = 0
 var is_left_handed: bool = false
 var attributes: PlayerAttributes = PlayerAttributes.neutral()
-var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
+# Packed FaceConfig: the skin tone and the features.
+var face_code: int = FaceConfig.DEFAULT_CODE
 var tape_code: int = StickTapeConfig.DEFAULT_CODE
 var gear_style_code: int = GearStyleConfig.DEFAULT_CODE
 # Titles id worn, "" for none. A bot's look never carries one.
@@ -21,7 +22,7 @@ var pose_code: int = FigurePoses.DEFAULT_CODE
 
 # A bot's look from its identity card (BotIdentityRegistry.normalize_entry's
 # keys). An empty card falls back to "Bot N" in 80+N, alternating hands by slot.
-# Unpinned skin, tape and gear derive from the name, so a hand-rolled roster
+# Unpinned face, tape and gear derive from the name, so a hand-rolled roster
 # still shows variety and each bot keeps its look across sessions; the
 # from_code round-trips coerce a forged card onto a legal look.
 static func for_bot(identity: Dictionary, bot_id: int, team_slot: int) -> PlayerLook:
@@ -31,8 +32,8 @@ static func for_bot(identity: Dictionary, bot_id: int, team_slot: int) -> Player
 	look.jersey_number = identity.get("number", 80 + bot_id)
 	look.attributes = PlayerAttributes.neutral() if identity.is_empty() \
 			else PlayerAttributes.from_dict(identity)
-	look.skin_tone = SkinToneRegistry.clamp_index(int(identity.get("skin",
-			look.player_name.hash() % SkinToneRegistry.TONES.size())))
+	look.face_code = FaceConfig.coerce(int(identity.get("face_code",
+			BotIdentityRegistry.fallback_face_code(look.player_name))))
 	look.tape_code = StickTapeConfig.from_code(int(identity.get("tape_code",
 			BotIdentityRegistry.fallback_tape_code(look.player_name)))).to_code()
 	look.gear_style_code = GearStyleConfig.from_code(int(identity.get("gear_style_code",
@@ -47,7 +48,7 @@ static func for_bot(identity: Dictionary, bot_id: int, team_slot: int) -> Player
 func figure_key() -> String:
 	return "%s#%d%s:%s:%d:%d:%d" % [player_name, jersey_number,
 			"L" if is_left_handed else "R", str(attributes.to_dict()),
-			skin_tone, tape_code, gear_style_code]
+			face_code, tape_code, gear_style_code]
 
 
 # Every number in the look, as an edit made in a party is sent; the name and the
@@ -55,7 +56,7 @@ func figure_key() -> String:
 func picks() -> PackedInt32Array:
 	return PackedInt32Array([jersey_number, int(is_left_handed), attributes.height,
 			attributes.weight, attributes.profile, attributes.curve, attributes.flex,
-			attributes.length, skin_tone, tape_code, gear_style_code, pose_code])
+			attributes.length, face_code, tape_code, gear_style_code, pose_code])
 
 
 # Null for a set of picks that is not one; anything out of range is coerced.
@@ -68,7 +69,7 @@ static func from_picks(name: String, title: String, sent: PackedInt32Array) -> P
 	look.jersey_number = clampi(sent[0], 0, 99)
 	look.is_left_handed = sent[1] != 0
 	look.attributes = PlayerAttributes.new(sent[2], sent[3], sent[4], sent[5], sent[6], sent[7])
-	look.skin_tone = SkinToneRegistry.clamp_index(sent[8])
+	look.face_code = FaceConfig.coerce(sent[8])
 	look.tape_code = StickTapeConfig.from_code(sent[9]).to_code()
 	look.gear_style_code = GearStyleConfig.from_code(sent[10]).to_code()
 	look.pose_code = FigurePoses.coerce(sent[11])
@@ -78,7 +79,7 @@ static func from_picks(name: String, title: String, sent: PackedInt32Array) -> P
 # The build and cosmetics, as a lobby roster entry carries them after the
 # name, hand and number it already had.
 func cosmetics_to_wire() -> Array:
-	return [attributes.to_dict(), skin_tone, tape_code, gear_style_code, title_id, pose_code]
+	return [attributes.to_dict(), face_code, tape_code, gear_style_code, title_id, pose_code]
 
 
 # Reads cosmetics_to_wire's fields starting at `at`; anything missing or
@@ -88,7 +89,7 @@ func cosmetics_from_wire(entry: Array, at: int) -> void:
 		return
 	if entry[at] is Dictionary:
 		attributes = PlayerAttributes.from_dict(entry[at])
-	skin_tone = SkinToneRegistry.clamp_index(int(entry[at + 1]))
+	face_code = FaceConfig.coerce(int(entry[at + 1]))
 	tape_code = StickTapeConfig.from_code(int(entry[at + 2])).to_code()
 	gear_style_code = GearStyleConfig.from_code(int(entry[at + 3])).to_code()
 	if entry.size() > at + 4 and entry[at + 4] is String:

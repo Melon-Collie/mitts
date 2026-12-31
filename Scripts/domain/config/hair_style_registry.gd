@@ -10,7 +10,8 @@ extends RefCounted
 # Every style is a whole head of hair, but the helmet covers the crown, so on
 # the ice a style mostly reads by what shows under its rim: a short cut is a
 # nape and sideburns, medium covers the ears and the top of the neck, a shag or
-# a mullet spills out over the collar, and a flow wings out past it.
+# a mullet spills out over the collar, a flow wings out past it, and a ponytail,
+# locs and braids hang from it.
 #
 # A style is retired rather than removed: its index stays (a saved or sent code
 # still names it), it leaves the picker and the bots' rolls, and whoever wore it
@@ -24,6 +25,10 @@ const HAIR_MULLET: int = 4
 const HAIR_BUZZ: int = 5
 const HAIR_SHAGGY: int = 6
 const HAIR_FLOW: int = 7
+const HAIR_PONYTAIL: int = 8
+const HAIR_CURLY: int = 9
+const HAIR_LOCS: int = 10
+const HAIR_BRAIDS: int = 11
 
 const HAIR_NAME_KEYS: Array[StringName] = [
 	&"HAIR_STYLE_SHORT",
@@ -34,6 +39,10 @@ const HAIR_NAME_KEYS: Array[StringName] = [
 	&"HAIR_STYLE_BUZZ",
 	&"HAIR_STYLE_SHAGGY",
 	&"HAIR_STYLE_FLOW",
+	&"HAIR_STYLE_PONYTAIL",
+	&"HAIR_STYLE_CURLY",
+	&"HAIR_STYLE_LOCS",
+	&"HAIR_STYLE_BRAIDS",
 ]
 
 const FACIAL_NONE: int = 0
@@ -43,6 +52,10 @@ const FACIAL_GOATEE: int = 3
 const FACIAL_BEARD: int = 4
 const FACIAL_HORSESHOE: int = 5
 const FACIAL_LONG_BEARD: int = 6
+const FACIAL_SOUL_PATCH: int = 7
+const FACIAL_CHIN_STRAP: int = 8
+const FACIAL_CHOPS: int = 9
+const FACIAL_HANDLEBAR: int = 10
 
 const FACIAL_NAME_KEYS: Array[StringName] = [
 	&"FACIAL_HAIR_NONE",
@@ -52,6 +65,10 @@ const FACIAL_NAME_KEYS: Array[StringName] = [
 	&"FACIAL_HAIR_BEARD",
 	&"FACIAL_HAIR_HORSESHOE",
 	&"FACIAL_HAIR_LONG_BEARD",
+	&"FACIAL_HAIR_SOUL_PATCH",
+	&"FACIAL_HAIR_CHIN_STRAP",
+	&"FACIAL_HAIR_CHOPS",
+	&"FACIAL_HAIR_HANDLEBAR",
 ]
 
 const _RETIRED_HAIR: Dictionary[int, int] = {
@@ -67,6 +84,14 @@ const COLOR_NAME_KEYS: Array[StringName] = [
 	&"HAIR_COLOR_RED",
 	&"HAIR_COLOR_GREY",
 	&"HAIR_COLOR_WHITE",
+	&"HAIR_COLOR_AUBURN",
+	&"HAIR_COLOR_STRAWBERRY",
+	&"HAIR_COLOR_SANDY",
+	&"HAIR_COLOR_PLATINUM",
+	&"HAIR_COLOR_DYED_BLUE",
+	&"HAIR_COLOR_DYED_GREEN",
+	&"HAIR_COLOR_DYED_PINK",
+	&"HAIR_COLOR_DYED_PURPLE",
 ]
 
 # Index-aligned with COLOR_NAME_KEYS; it colours the hair, beard and brows.
@@ -81,7 +106,17 @@ const COLORS: Array[Color] = [
 	Color(0.62, 0.27, 0.13),
 	Color(0.55, 0.54, 0.52),
 	Color(0.88, 0.87, 0.84),
+	Color(0.40, 0.16, 0.10),
+	Color(0.80, 0.48, 0.28),
+	Color(0.66, 0.52, 0.32),
+	Color(0.93, 0.86, 0.68),
+	Color(0.14, 0.34, 0.74),
+	Color(0.18, 0.56, 0.26),
+	Color(0.88, 0.36, 0.60),
+	Color(0.44, 0.22, 0.62),
 ]
+# The rows before this are colours hair grows in; the rest are dyes.
+const NATURAL_COLOR_COUNT: int = 12
 
 
 static func hair_count() -> int:

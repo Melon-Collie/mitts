@@ -72,7 +72,7 @@ static func roster_entry(record: PlayerRecord) -> Dictionary:
 		# the viewer dresses each skater in the look they actually played in
 		# rather than the stock kit.
 		"tape_code": record.tape_code,
-		"skin_tone": record.skin_tone,
+		"skin_tone": record.face_code,  # a packed FaceConfig (ReplayViewer.cosmetics_from_entry)
 		"gear_style_code": record.gear_style_code,
 		"title_id": record.title_id,
 	}

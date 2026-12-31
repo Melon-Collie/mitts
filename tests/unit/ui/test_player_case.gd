@@ -67,7 +67,7 @@ func _open(gear: GearStyleConfig = GearStyleConfig.new(),
 		attrs: PlayerAttributes = null) -> void:
 	var build: PlayerAttributes = attrs if attrs != null else PlayerAttributes.neutral()
 	_case.dress(build, gear, StickTapeConfig.from_code(tape_code), _colors(),
-			SkinToneRegistry.DEFAULT_INDEX, false)
+			FaceConfig.DEFAULT_CODE, false)
 	_case.settle(LockerMannequin.Focus.FULL)
 
 
@@ -165,12 +165,12 @@ func _face(option: int) -> GearStyleConfig:
 
 func test_face_gear_dresses_the_helmet() -> void:
 	_open(_face(GearModelRegistry.FACE_VISOR))
-	var piece: MeshInstance3D = _head_piece(SkaterArmRig.HeadPiece.FACE_GEAR)
+	var piece: MeshInstance3D = _head_piece(SkaterHeadPieces.Piece.FACE_GEAR)
 	assert_not_null(piece.mesh, "the picked visor is in the helmet")
 	var mat: StandardMaterial3D = piece.material_override as StandardMaterial3D
-	assert_lt(mat.albedo_color.a, 1.0, "the visor preview is translucent")
+	assert_eq(mat.transparency, BaseMaterial3D.TRANSPARENCY_ALPHA, "the visor preview is translucent")
 	_open(_face(GearModelRegistry.FACE_CAGE))
-	assert_eq(piece.mesh, SkaterMeshBuilder.shared_face_gear(GearModelRegistry.FACE_CAGE))
+	assert_eq(piece.mesh, SkaterFaceGear.shared(GearModelRegistry.FACE_CAGE))
 	_open(_face(GearModelRegistry.FACE_NONE))
 	assert_null(piece.mesh, "bare leaves the helmet open")
 
@@ -180,15 +180,29 @@ func test_the_figure_wears_the_pending_hair() -> void:
 	_open(GearStyleConfig.new(0, 0, GearStyleConfig.LACE_DEFAULT_INDEX, 0,
 			GearModelRegistry.FACE_NONE, HairStyleRegistry.HAIR_MULLET,
 			HairStyleRegistry.FACIAL_STUBBLE, 6))
-	var scalp: MeshInstance3D = _head_piece(SkaterArmRig.HeadPiece.SCALP)
-	var facial: MeshInstance3D = _head_piece(SkaterArmRig.HeadPiece.FACIAL_HAIR)
-	var brows: MeshInstance3D = _head_piece(SkaterArmRig.HeadPiece.BROWS)
+	var scalp: MeshInstance3D = _head_piece(SkaterHeadPieces.Piece.SCALP)
+	var facial: MeshInstance3D = _head_piece(SkaterHeadPieces.Piece.FACIAL_HAIR)
 	assert_eq(scalp.mesh, SkaterHairMesh.shared_hair(HairStyleRegistry.HAIR_MULLET))
 	assert_eq(facial.mesh, SkaterHairMesh.shared_facial_hair(HairStyleRegistry.FACIAL_STUBBLE))
 	assert_lt((facial.material_override as StandardMaterial3D).albedo_color.a, 1.0,
 			"stubble previews translucent")
-	assert_eq((brows.material_override as StandardMaterial3D).albedo_color,
-			HairStyleRegistry.color_for(6), "the brows take the hair colour")
+	assert_eq(_head_piece(SkaterHeadPieces.Piece.HEAD).mesh,
+			SkaterFaceMesh.shared_head(FaceConfig.new(), 6, true),
+			"the brows take the hair colour")
+
+
+func test_the_helmet_comes_off_for_the_face() -> void:
+	_open(_face(GearModelRegistry.FACE_CAGE))
+	var worn: Mesh = _head_piece(SkaterHeadPieces.Piece.SCALP).mesh
+	_case.frame(LockerMannequin.Focus.FACE)
+	assert_null(_head_piece(SkaterHeadPieces.Piece.FACE_GEAR).mesh, "the cage goes with it")
+	assert_ne(_head_piece(SkaterHeadPieces.Piece.SCALP).mesh, worn, "the hair stands up")
+	var body: MeshInstance3D = _kit().skeleton.find_child("Body", false, false) as MeshInstance3D
+	assert_eq(body.mesh, SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_NONE, false,
+			GearModelRegistry.TONGUE_STANDARD, false, true))
+	_case.frame(LockerMannequin.Focus.HELMET)
+	assert_not_null(_head_piece(SkaterHeadPieces.Piece.FACE_GEAR).mesh, "and back on")
+	assert_eq(_head_piece(SkaterHeadPieces.Piece.SCALP).mesh, worn)
 
 
 # The tuck is the body's shape: a pick re-drapes the figure's sweater and keeps

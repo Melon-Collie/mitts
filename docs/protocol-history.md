@@ -703,3 +703,8 @@ here whenever you bump, in the same format.
 #      change, but a v128 host would never turn a client that predicts the
 #      turn; mixed builds must be refused. Replay FORMAT_VERSION unchanged:
 #      playback draws the facing and reads neither bit.
+# v130: faces. The int that carried a skin tone (request_join, the spawn and
+#      roster messages, a player's shared look) is a packed FaceConfig. A bare tone
+#      is a valid code, but a v129 peer would clamp a packed one to its deepest
+#      tone; mixed builds must be refused. Replay FORMAT_VERSION unchanged: the
+#      roster keeps its `skin_tone` key.

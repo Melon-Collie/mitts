@@ -5,7 +5,7 @@ extends GutTest
 
 const _FRIEND: int = 77
 const _MAPS: Array[String] = ["_peer_names", "_peer_numbers", "_peer_handedness",
-		"_peer_attributes", "_peer_skin_tones", "_peer_tape_codes", "_peer_gear_styles",
+		"_peer_attributes", "_peer_faces", "_peer_tape_codes", "_peer_gear_styles",
 		"_peer_titles", "_peer_poses", "_peer_positions"]
 const _FIELDS: Array[String] = ["is_host", "is_offline_mode", "is_free_play_mode",
 		"game_initiated"]

@@ -510,7 +510,7 @@ const _MASK_SECTIONS: Array[Vector4] = [
 const _MASK_FACE := Vector2(0.095, 0.195)
 const _MASK_FACE_Z: float = -0.095
 const _MASK_SEGMENTS: int = 16
-# The skaters' head and face (SkaterMeshBuilder.shared_head) inside the mask:
+# A skater's head on the stock face (SkaterFaceMesh) inside the mask:
 # narrowed and flattened to fit the shell, its eyes in the cage's eye openings
 # and its face 4 cm behind the cage, ahead of the dark inside of the shell.
 const _FACE_SCALE := Vector3(0.85, 0.85, 0.75)
@@ -549,8 +549,10 @@ static func _mask(k: KeeperMeshKit, h: Vector3) -> void:
 	for s: Vector4 in _MASK_SECTIONS:
 		rings.append(_mask_ring(o, s))
 	k.sweep(S.HELMET, rings, o + Vector3(0.0, 0.12, 0.0))
-	k.append(S.SKIN, SkaterMeshBuilder.shared_head(),
-			Transform3D(Basis.from_scale(_FACE_SCALE), o + _FACE_CENTER))
+	# That mesh is laid out about the helmet's centre, behind the head's.
+	k.append(S.SKIN, SkaterFaceMesh.shared_head(FaceConfig.new(), 0, false, false),
+			Transform3D(Basis.from_scale(_FACE_SCALE), o + _FACE_CENTER
+			+ Vector3(0.0, 0.0, SkaterMeshBuilder.HEAD_FORWARD_M * _FACE_SCALE.z)))
 	var inside := PackedVector2Array([
 		Vector2(-_CAGE_HALF_WIDTH, o.y + _CAGE_BOTTOM), Vector2(_CAGE_HALF_WIDTH, o.y + _CAGE_BOTTOM),
 		Vector2(_CAGE_HALF_WIDTH, o.y + _CAGE_TOP), Vector2(-_CAGE_HALF_WIDTH, o.y + _CAGE_TOP),
