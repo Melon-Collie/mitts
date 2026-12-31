@@ -130,6 +130,7 @@ var tape_config: StickTapeConfig = StickTapeConfig.new()
 # before the uniform is applied, resolved against the kit by the uniform
 # coordinator. Never null.
 var gear_style: GearStyleConfig = GearStyleConfig.new()
+var face := FaceConfig.new()
 var wall_squeeze_threshold: float = 0.3
 # When the puck is lost on the boards (blade squeezed past the threshold above),
 # it squirts ALONG the boards in the carrier's travel direction. This blends a
@@ -1126,7 +1127,8 @@ func _ready() -> void:
 	_connected.build(body, _paint.material,
 			gear_style.jersey_tuck if gear_style != null else GearModelRegistry.TUCK_NONE,
 			gear_style.skate_tongue if gear_style != null else GearModelRegistry.TONGUE_STANDARD,
-			is_left_handed)
+			is_left_handed,
+			gear_style.helmet_model if gear_style != null else GearModelRegistry.HELMET_CLASSIC)
 	_shadow.build(body, stick_mesh, blade.get_node_or_null("MeshInstance3D") as MeshInstance3D)
 
 	_uniform = SkaterUniformCoordinator.new()
@@ -2001,19 +2003,19 @@ func set_tape_config(config: StickTapeConfig) -> void:
 		_uniform.refresh_tape()
 
 
-# Installs a new gear look (models, laces, face gear, hair, tuck, tongue) and repaints the
-# affected parts. Same live-cosmetic contract as set_tape_config.
+# Installs a new gear look (models, laces, helmet, face gear, hair, tuck, tongue) and
+# repaints the affected parts. Same live-cosmetic contract as set_tape_config.
 func set_gear_style(config: GearStyleConfig) -> void:
 	if config == null:
 		return
 	gear_style = config
 	_arms.apply_gear_meshes()
-	_connected.set_gear(config.jersey_tuck, config.skate_tongue)
+	_connected.set_gear(config.jersey_tuck, config.skate_tongue, config.helmet_model)
 	if _uniform != null:
 		_uniform.refresh_gear_style()
 
 
-func head_piece(piece: SkaterArmRig.HeadPiece) -> MeshInstance3D:
+func head_piece(piece: SkaterHeadPieces.Piece) -> MeshInstance3D:
 	return _arms.head_piece(piece)
 
 
@@ -3733,8 +3735,11 @@ func name_plate_visible() -> bool:
 	return _hud.name_plate_visible()
 
 
-func set_skin_tone(index: int) -> void:
-	_uniform.set_skin_tone(index)
+# A packed FaceConfig.
+func set_face(code: int) -> void:
+	face = FaceConfig.from_code(code)
+	_arms.apply_gear_meshes()
+	_uniform.refresh_face()
 
 
 # ── HUD (delegate to SkaterHUDCoordinator) ────────────────────────────────────

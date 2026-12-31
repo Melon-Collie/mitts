@@ -111,7 +111,7 @@ func _spawn(look: PlayerLook, team_id: int) -> Player:
 	player.skater.set_world_hud_hidden(true)
 	player.skater.set_tape_config(StickTapeConfig.from_code(look.tape_code))
 	player.skater.set_gear_style(GearStyleConfig.from_code(look.gear_style_code))
-	player.skater.set_skin_tone(look.skin_tone)
+	player.skater.set_face(look.face_code)
 
 	player.controller = WarmupController.new()
 	add_child(player.controller)

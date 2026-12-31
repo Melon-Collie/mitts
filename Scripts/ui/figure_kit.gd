@@ -33,6 +33,10 @@ var _skin := SkaterConnectedRig.new()
 var _paint := BodyZonePaint.new(SkaterMeshBuilder.BODY_ZONE_COUNT)
 var _kit: SkaterKitPaint = null
 var _head_pieces: Array[MeshInstance3D] = []
+# As last dressed; null before.
+var _face: FaceConfig = null
+var _gear: GearStyleConfig = null
+var _bare_headed: bool = false
 var _tuck: int = GearModelRegistry.TUCK_NONE
 var _tongue: int = GearModelRegistry.TONGUE_STANDARD
 
@@ -50,7 +54,7 @@ func build(rig: Node3D, viewport_host: Node) -> void:
 	skeleton.add_child(head)
 	# bone_idx after add_child — the setter binds against the parent skeleton.
 	head.bone_idx = SkaterMeshBuilder.UpperBone.HELMET
-	for i: int in SkaterArmRig.HeadPiece.size():
+	for i: int in SkaterHeadPieces.Piece.size():
 		var piece := MeshInstance3D.new()
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		head.add_child(piece)
@@ -65,21 +69,33 @@ func pose_skin(top_side: int) -> void:
 	_skin.pose(top_side)
 
 
-# Paints every part, and puts on the jersey's tuck and the skates' tongues. After the pose: the shaft's
-# grip wrap is laid along the length the pose gave it.
+# Paints every part, and puts on the jersey's tuck, the skates' tongues and the
+# helmet. After the pose: the shaft's grip wrap is laid along the length the pose gave it.
 func dress(colors: Dictionary, gear: GearStyleConfig, tape: StickTapeConfig,
-		skin_tone: int, player_name: String, jersey_number: int) -> void:
+		face_code: int, player_name: String, jersey_number: int) -> void:
 	_kit.apply_uniform(colors)
 	_kit.apply_gear(gear)
 	_kit.set_jersey_info(player_name, jersey_number)
-	_kit.set_skin_tone(skin_tone)
+	_face = FaceConfig.from_code(face_code)
+	_gear = gear
+	_kit.set_skin_tone(_face.skin_tone)
 	if gear.jersey_tuck != _tuck:
 		_tuck = gear.jersey_tuck
 		hem.set_tuck(_tuck)
 	_tongue = gear.skate_tongue
-	_skin.set_gear(_tuck, _tongue)
-	_dress_head(gear)
+	_skin.set_gear(_tuck, _tongue, gear.helmet_model)
+	_dress_head(_face, gear)
 	_paint_stick(gear, tape, colors)
+
+
+# The helmet, its strap and its face gear off, or back on.
+func set_bare_headed(bare: bool) -> void:
+	if bare == _bare_headed:
+		return
+	_bare_headed = bare
+	_skin.set_bare_headed(bare)
+	if _face != null:
+		_dress_head(_face, _gear)
 
 
 func _build_stick() -> void:
@@ -113,23 +129,11 @@ func _build_stick() -> void:
 	stick_root.add_child(knob)
 
 
-# Face gear is a fixed look with no kit zones — the rink's own mesh and
-# material, and a null mesh for bare; the hair and brows the same.
-func _dress_head(gear: GearStyleConfig) -> void:
-	var face: MeshInstance3D = _head_pieces[SkaterArmRig.HeadPiece.FACE_GEAR]
-	face.mesh = SkaterMeshBuilder.shared_face_gear(gear.helmet_face)
-	face.material_override = SkaterMeshBuilder.make_face_gear_material(gear.helmet_face)
-	var scalp: MeshInstance3D = _head_pieces[SkaterArmRig.HeadPiece.SCALP]
-	scalp.mesh = SkaterHairMesh.shared_hair(gear.hair_style)
-	scalp.material_override = SkaterHairMesh.make_material(gear.hair_color,
-			SkaterHairMesh.is_scalp_translucent(gear.hair_style))
-	var facial: MeshInstance3D = _head_pieces[SkaterArmRig.HeadPiece.FACIAL_HAIR]
-	facial.mesh = SkaterHairMesh.shared_facial_hair(gear.facial_hair)
-	facial.material_override = SkaterHairMesh.make_material(gear.hair_color,
-			SkaterHairMesh.is_translucent(gear.facial_hair))
-	var brows: MeshInstance3D = _head_pieces[SkaterArmRig.HeadPiece.BROWS]
-	brows.mesh = SkaterHairMesh.shared_brows()
-	brows.material_override = SkaterHairMesh.make_material(gear.hair_color, false)
+func _dress_head(face: FaceConfig, gear: GearStyleConfig) -> void:
+	for piece: SkaterHeadPieces.Piece in SkaterHeadPieces.Piece.values():
+		var node: MeshInstance3D = _head_pieces[piece]
+		node.mesh = SkaterHeadPieces.mesh(piece, face, gear, _bare_headed)
+		node.material_override = SkaterHeadPieces.material(piece, gear)
 
 
 func _paint_stick(gear: GearStyleConfig, tape: StickTapeConfig,

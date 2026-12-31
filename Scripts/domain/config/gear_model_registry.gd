@@ -172,7 +172,7 @@ const FACE_NAME_KEYS: Array[StringName] = [
 const _FACE_COLORS: Array[Color] = [
 	Color(0, 0, 0, 0),                    # FACE_NONE — no piece
 	Color(0.10, 0.11, 0.13, 0.42),        # visor — smoked polycarbonate
-	Color(0.13, 0.13, 0.14, 1.0),         # cage — dark welded steel
+	Color(0.86, 0.88, 0.91, 1.0),         # cage — bright steel, to read over any skin
 	Color(0.85, 0.92, 0.97, 0.18),        # fishbowl — near-clear full shield
 ]
 
@@ -200,6 +200,29 @@ static func face_color(option: int) -> Color:
 
 static func face_roughness(option: int) -> float:
 	return _FACE_ROUGHNESS[option] if is_valid_face(option) else 0.0
+
+
+# ── Helmet ───────────────────────────────────────────────────────────────────
+# The shell itself (SkaterHelmetForm), painted the kit's helmet colour whichever
+# it is. Same wire rules as the face options. Cosmetic only.
+
+const HELMET_CLASSIC: int = 0
+const HELMET_VENTED: int = 1
+const HELMET_RETRO: int = 2
+
+const HELMET_NAME_KEYS: Array[StringName] = [
+	&"GEAR_HELMET_CLASSIC",
+	&"GEAR_HELMET_VENTED",
+	&"GEAR_HELMET_RETRO",
+]
+
+
+static func helmet_count() -> int:
+	return HELMET_NAME_KEYS.size()
+
+
+static func is_valid_helmet(model: int) -> bool:
+	return model >= 0 and model < HELMET_NAME_KEYS.size()
 
 
 # ── Jersey tuck ──────────────────────────────────────────────────────────────

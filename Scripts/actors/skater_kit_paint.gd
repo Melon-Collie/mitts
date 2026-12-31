@@ -117,8 +117,8 @@ func set_jersey_info(player_name: String, jersey_number: int) -> void:
 	_rebuild_decals()
 
 
-# The head and neck in the identity's tone, albedo only: the record keeps the
-# vertex-colour read the face's features need.
+# The neck, and a fighter's bare hands, in the identity's tone; the head is its
+# own mesh (SkaterFaceMesh).
 func set_skin_tone(index: int) -> void:
 	var zone: int = _UPPER + _Upper.HELMET_SKIN
 	var mat: StandardMaterial3D = _paint.zone(zone)

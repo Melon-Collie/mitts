@@ -494,3 +494,13 @@ func test_pick_for_slot_falls_back_when_position_pool_exhausted() -> void:
 	assert_false(String(picked.get("name", "")).is_empty())
 	assert_ne(picked.get("position", ""), "LD",
 			"all LDs were used; fallback casts across positions")
+
+
+func test_a_fallback_face_is_legal_stable_and_keeps_to_the_names_tone() -> void:
+	var seen: Dictionary[int, bool] = {}
+	for bot_name: String in ["Kiwi", "Lemon", "Papaya", "Quince", "Guava", "Plum", "Fig", "Lychee"]:
+		var code: int = BotIdentityRegistry.fallback_face_code(bot_name)
+		assert_eq(FaceConfig.coerce(code), code, bot_name)
+		assert_eq(BotIdentityRegistry.fallback_face_code(bot_name), code)
+		seen[code >> 5] = true
+	assert_gt(seen.size(), 5, "names spread over the features")

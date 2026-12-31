@@ -109,7 +109,7 @@ func _spawn_builds() -> void:
 		gear.glove_model = GearModelRegistry.GLOVE_CONTRAST
 		var tape: StickTapeConfig = s.get("tape_config")
 		tape.blade_color = int(b[5])
-		s.call("set_skin_tone", int(b[6]))
+		s.call("set_face", int(b[6]))
 		s.call("set_uniform", TeamColorRegistry.get_colors(int(b[3]), 0))
 		s.call("set_jersey_info", String(b[2]), int(b[1]) % 100)
 		s.call("apply_appearance", attrs)

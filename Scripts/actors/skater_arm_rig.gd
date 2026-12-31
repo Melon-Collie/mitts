@@ -565,14 +565,10 @@ func repose_bone(bone: int) -> void:
 
 # ── Gear meshes ──────────────────────────────────────────────────────────────
 # The gear style's shapes: the upper mesh for the jersey's tuck, and the head
-# pieces — the face gear, the hair and the brows, per-player meshes riding the
-# HELMET bone, so they take its head turn and its head-bulk scale. Kept off the
-# skinned mesh because the helmet assembly is shared by every skater; a null
-# mesh is a bare head.
-
-enum HeadPiece { FACE_GEAR, SCALP, FACIAL_HAIR, BROWS }
-
-
+# pieces — the head itself, the hair and the face gear (SkaterHeadPieces), riding
+# the HELMET bone, so they take its head turn and its head-bulk scale. Kept off
+# the skinned mesh because the body is shared by every skater; a null mesh is a
+# piece not worn.
 func apply_gear_meshes() -> void:
 	if _skeleton == null:
 		return
@@ -582,7 +578,7 @@ func apply_gear_meshes() -> void:
 		_skeleton.add_child(_head_attach)
 		# bone_idx after add_child — the setter binds against the parent skeleton.
 		_head_attach.bone_idx = SkaterMeshBuilder.UpperBone.HELMET
-		for i: int in HeadPiece.size():
+		for i: int in SkaterHeadPieces.Piece.size():
 			var piece := MeshInstance3D.new()
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_head_attach.add_child(piece)
@@ -593,15 +589,13 @@ func apply_gear_meshes() -> void:
 	elif gear.jersey_tuck != _hem_tuck:
 		_hem.set_tuck(gear.jersey_tuck)
 	_hem_tuck = gear.jersey_tuck
-	_head_pieces[HeadPiece.FACE_GEAR].mesh = SkaterMeshBuilder.shared_face_gear(gear.helmet_face)
-	_head_pieces[HeadPiece.SCALP].mesh = SkaterHairMesh.shared_hair(gear.hair_style)
-	_head_pieces[HeadPiece.FACIAL_HAIR].mesh = SkaterHairMesh.shared_facial_hair(gear.facial_hair)
-	_head_pieces[HeadPiece.BROWS].mesh = SkaterHairMesh.shared_brows()
+	for piece: SkaterHeadPieces.Piece in SkaterHeadPieces.Piece.values():
+		_head_pieces[piece].mesh = SkaterHeadPieces.mesh(piece, _skater.face, gear)
 
 
 # One head piece's render node, for the uniform coordinator's paint and ghost
 # fade. Null before the rig is built; its mesh is null while the piece is bare.
-func head_piece(piece: HeadPiece) -> MeshInstance3D:
+func head_piece(piece: SkaterHeadPieces.Piece) -> MeshInstance3D:
 	return _head_pieces[piece] if piece < _head_pieces.size() else null
 
 

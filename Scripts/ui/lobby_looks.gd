@@ -25,7 +25,7 @@ func look_for(entry: Dictionary) -> PlayerLook:
 	var look: PlayerLook = _peer_looks.get(peer_id, PlayerLook.new())
 	if NetworkManager.is_host:
 		look.attributes = NetworkManager.get_peer_attributes(peer_id)
-		look.skin_tone = NetworkManager.get_peer_skin_tone(peer_id)
+		look.face_code = NetworkManager.get_peer_face(peer_id)
 		look.tape_code = NetworkManager.get_peer_tape_code(peer_id)
 		look.gear_style_code = NetworkManager.get_peer_gear_style(peer_id)
 		look.title_id = NetworkManager.get_peer_title(peer_id)

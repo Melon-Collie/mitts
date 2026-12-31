@@ -156,6 +156,9 @@ GEAR_FACE_NONE,None,Ninguna
 GEAR_FACE_VISOR,Visor,Visera
 GEAR_FACE_CAGE,Cage,Rejilla
 GEAR_FACE_FISHBOWL,Fishbowl,Burbuja
+GEAR_HELMET_CLASSIC,Classic,Clásico
+GEAR_HELMET_VENTED,Vented,Ventilado
+GEAR_HELMET_RETRO,Retro,Retro
 GEAR_TUCK_LABEL,Tuck,Metida
 GEAR_TUCK_NONE,Untucked,Por fuera
 GEAR_TUCK_LEFT,Left corner,Esquina izquierda
@@ -176,6 +179,10 @@ HAIR_STYLE_MULLET,Mullet,Mullet
 HAIR_STYLE_BUZZ,Buzz cut,Rapado
 HAIR_STYLE_SHAGGY,Shaggy,Desgreñado
 HAIR_STYLE_FLOW,Flow,Melena
+HAIR_STYLE_PONYTAIL,Ponytail,Coleta
+HAIR_STYLE_CURLY,Curly,Rizado
+HAIR_STYLE_LOCS,Locs,Rastas
+HAIR_STYLE_BRAIDS,Braids,Trenzas
 FACIAL_HAIR_NONE,None,Ninguna
 FACIAL_HAIR_STUBBLE,Stubble,Barba de días
 FACIAL_HAIR_MUSTACHE,Mustache,Bigote
@@ -183,6 +190,10 @@ FACIAL_HAIR_GOATEE,Goatee,Perilla
 FACIAL_HAIR_BEARD,Full beard,Barba completa
 FACIAL_HAIR_HORSESHOE,Horseshoe,Herradura
 FACIAL_HAIR_LONG_BEARD,Long beard,Barba larga
+FACIAL_HAIR_SOUL_PATCH,Soul patch,Mosca
+FACIAL_HAIR_CHIN_STRAP,Chin strap,Barba perfilada
+FACIAL_HAIR_CHOPS,Mutton chops,Patillas anchas
+FACIAL_HAIR_HANDLEBAR,Handlebar,Bigote de manillar
 HAIR_COLOR_DARK_BROWN,Dark brown,Castaño oscuro
 HAIR_COLOR_BLACK,Black,Negro
 HAIR_COLOR_BROWN,Brown,Castaño
@@ -191,6 +202,75 @@ HAIR_COLOR_BLONDE,Blonde,Rubio
 HAIR_COLOR_RED,Red,Pelirrojo
 HAIR_COLOR_GREY,Grey,Canoso
 HAIR_COLOR_WHITE,White,Blanco
+HAIR_COLOR_AUBURN,Auburn,Caoba
+HAIR_COLOR_STRAWBERRY,Strawberry blonde,Rubio rojizo
+HAIR_COLOR_SANDY,Sandy,Arena
+HAIR_COLOR_PLATINUM,Platinum,Platino
+HAIR_COLOR_DYED_BLUE,Blue,Azul
+HAIR_COLOR_DYED_GREEN,Green,Verde
+HAIR_COLOR_DYED_PINK,Pink,Rosa
+HAIR_COLOR_DYED_PURPLE,Purple,Morado
+PLAYER_FACE_PRESET_LABEL,Look,Aspecto
+PLAYER_FACE_RANDOM,Randomize,Al azar
+PLAYER_FACE_SHAPE_LABEL,Face shape,Rostro
+PLAYER_EYES_LABEL,Eyes,Ojos
+PLAYER_EYE_COLOR_LABEL,Eye color,Color de ojos
+PLAYER_BROWS_LABEL,Eyebrows,Cejas
+PLAYER_NOSE_LABEL,Nose,Nariz
+PLAYER_MOUTH_LABEL,Mouth,Boca
+PLAYER_MARKS_LABEL,Marks,Marcas
+FACE_PRESET_CUSTOM,Custom,Personalizado
+FACE_PRESET_ROOKIE,Rookie,Novato
+FACE_PRESET_SNIPER,Sniper,Francotirador
+FACE_PRESET_GRINDER,Grinder,Luchador
+FACE_PRESET_ENFORCER,Enforcer,Matón
+FACE_PRESET_VETERAN,Veteran,Veterano
+FACE_PRESET_CAPTAIN,Captain,Capitán
+FACE_SHAPE_OVAL,Oval,Ovalado
+FACE_SHAPE_SQUARE,Square,Cuadrado
+FACE_SHAPE_ROUND,Round,Redondo
+FACE_SHAPE_LONG,Long,Alargado
+FACE_SHAPE_ANGULAR,Angular,Anguloso
+FACE_SHAPE_HEAVY,Heavy,Ancho
+FACE_EYES_ROUND,Round,Redondos
+FACE_EYES_NARROW,Narrow,Entrecerrados
+FACE_EYES_HOODED,Hooded,Encapuchados
+FACE_EYES_WIDE,Wide,Muy abiertos
+FACE_EYES_ALMOND,Almond,Almendrados
+FACE_EYES_DROOPY,Droopy,Caídos
+FACE_BROWS_STRAIGHT,Straight,Rectas
+FACE_BROWS_THICK,Thick,Gruesas
+FACE_BROWS_THIN,Thin,Finas
+FACE_BROWS_ARCHED,Arched,Arqueadas
+FACE_BROWS_STERN,Stern,Severas
+FACE_BROWS_UNIBROW,Unibrow,Uniceja
+FACE_NOSE_STRAIGHT,Straight,Recta
+FACE_NOSE_BUTTON,Button,Respingona
+FACE_NOSE_BROAD,Broad,Ancha
+FACE_NOSE_LONG,Long,Larga
+FACE_NOSE_HOOKED,Hooked,Aguileña
+FACE_NOSE_CROOKED,Crooked,Torcida
+FACE_MOUTH_NEUTRAL,Neutral,Neutra
+FACE_MOUTH_SMILE,Smile,Sonrisa
+FACE_MOUTH_STERN,Stern,Seria
+FACE_MOUTH_SMIRK,Smirk,Media sonrisa
+FACE_MOUTH_GRIN,Grin,Sonrisa amplia
+FACE_MOUTH_GAP_GRIN,Missing tooth,Sin un diente
+FACE_MOUTH_MOUTHGUARD,Mouthguard,Protector bucal
+FACE_MARK_FRECKLES,Freckles,Pecas
+FACE_MARK_BLUSH,Flushed,Rubor
+FACE_MARK_SCAR_BROW,Brow scar,Cicatriz ceja
+FACE_MARK_SCAR_CHEEK,Cheek scar,Cicatriz mejilla
+FACE_MARK_SCAR_CHIN,Chin scar,Cicatriz mentón
+FACE_MARK_BLACK_EYE,Black eye,Ojo morado
+FACE_MARK_EYE_BLACK,Eye black,Antirreflejo
+FACE_MARK_NOSE_STRIP,Nose strip,Tira nasal
+EYE_COLOR_BROWN,Brown,Marrón
+EYE_COLOR_DARK_BROWN,Dark brown,Marrón oscuro
+EYE_COLOR_HAZEL,Hazel,Avellana
+EYE_COLOR_GREEN,Green,Verde
+EYE_COLOR_BLUE,Blue,Azul
+EYE_COLOR_GREY,Grey,Gris
 PLAYER_REGION_YOU,YOU,TÚ
 PLAYER_REGION_BODY,BODY,CUERPO
 PLAYER_REGION_HEAD,HEAD,CABEZA
@@ -219,6 +299,7 @@ FRAME_SOLID,Solid frame,Complexión sólida
 FRAME_HEAVY,Heavy frame,Complexión pesada
 PLAYER_GLOVES_LABEL,Gloves,Guantes
 PLAYER_HELMET_LABEL,Helmet,Casco
+PLAYER_FACE_GEAR_LABEL,Face gear,Protección facial
 PLAYER_APPLY,Apply,Aplicar
 HINT_PROFILE_SHIFTY,Tight edges · quick first step · stance cuts that keep their speed · quickest with the puck for its top speed — lower top speed,Cantos cerrados · primer paso rápido · recortes en postura que conservan la velocidad · pierde menos con el disco — menos velocidad punta
 HINT_PROFILE_STABILITY,Strongest skating backward for gap control · holds its ground in a battle at the net or the boards — weaker crossovers,El mejor patinaje hacia atrás para cerrar espacios · aguanta su sitio en la lucha frente a la portería o en las vallas — cruces más débiles

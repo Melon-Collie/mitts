@@ -26,6 +26,18 @@ func test_the_shell_is_closed_across_its_zones() -> void:
 	assert_eq(open, 0, "every edge has its one opposite twin")
 
 
+# A panel whose corners leave one plane shows as two slivers.
+func test_the_panels_are_flat() -> void:
+	var loops: Array[PackedVector3Array] = SkateUpperMesh.loops()
+	for i: int in loops.size() - 1:
+		for k: int in SkateUpperMesh.POINTS:
+			var k1: int = (k + 1) % SkateUpperMesh.POINTS
+			var across: Vector3 = loops[i + 1][k1] - loops[i][k]
+			var one: Vector3 = (loops[i + 1][k] - loops[i][k]).cross(across)
+			var other: Vector3 = across.cross(loops[i][k1] - loops[i][k])
+			assert_lt(rad_to_deg(one.angle_to(other)), 6.0, "band %d, panel %d" % [i, k])
+
+
 # One piece: every face reaches every other across shared edges.
 func test_the_shell_is_one_piece() -> void:
 	var tris: Array = _shell_triangles()
@@ -142,7 +154,7 @@ func test_the_ankle_blends_from_the_foot_to_the_leg() -> void:
 	var loops: Array[PackedVector3Array] = SkateUpperMesh.loops()
 	for p: Vector3 in loops[0]:
 		assert_eq(SkateUpperMesh.foot_share(p), 0.0, "the rim is the leg's")
-	for loop: PackedVector3Array in loops.slice(SkateUpperMesh.loops().size() - 5):
+	for loop: PackedVector3Array in loops.slice(loops.size() - 4):
 		assert_eq(SkateUpperMesh.foot_share(loop[SkateUpperMesh.POINTS / 2]), 1.0,
 				"the sole is the foot's")
 

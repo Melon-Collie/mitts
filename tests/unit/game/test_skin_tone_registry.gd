@@ -27,10 +27,11 @@ func test_default_index_is_valid() -> void:
 func test_palette_tones_are_opaque_distinct_and_ordered_light_to_deep() -> void:
 	var seen: Array[Color] = []
 	var prev_luma: float = 2.0
-	for tone: Color in SkinToneRegistry.TONES:
+	for index: int in SkinToneRegistry.DISPLAY_ORDER:
+		var tone: Color = SkinToneRegistry.TONES[index]
 		assert_almost_eq(tone.a, 1.0, 0.001, "skin tones must be opaque")
 		assert_false(seen.has(tone), "no duplicate tones — picks must stay distinguishable")
 		seen.append(tone)
 		var luma: float = tone.get_luminance()
-		assert_lt(luma, prev_luma, "palette must stay ordered light to deep")
+		assert_lt(luma, prev_luma, "DISPLAY_ORDER runs light to deep")
 		prev_luma = luma

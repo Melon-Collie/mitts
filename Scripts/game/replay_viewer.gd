@@ -240,10 +240,10 @@ func _spawn_skater_from_roster(entry: Dictionary) -> void:
 	var cosmetics: Dictionary = cosmetics_from_entry(entry)
 	var tape: StickTapeConfig = cosmetics.tape
 	var gear: GearStyleConfig = cosmetics.gear
-	var skin: int = cosmetics.skin
+	var face: int = cosmetics.face
 	skater.set_tape_config(tape)
 	skater.set_gear_style(gear)
-	skater.set_skin_tone(skin)
+	skater.set_face(face)
 	skater.set_uniform(team_colors)
 	skater.set_jersey_info(p_name, jersey_number)
 
@@ -251,7 +251,7 @@ func _spawn_skater_from_roster(entry: Dictionary) -> void:
 	record.tape_code = tape.to_code()
 	record.gear_style_code = gear.to_code()
 	record.title_id = Titles.coerce(str(entry.get("title_id", "")))
-	record.skin_tone = skin
+	record.face_code = face
 	record.skater = skater
 	record.controller = controller
 	record.player_name = p_name
@@ -270,8 +270,9 @@ func _spawn_skater_from_roster(entry: Dictionary) -> void:
 			_camera_director.set_preferred_target(skater)
 
 
-# The look a roster entry describes, as { tape, gear, skin } — a StickTapeConfig,
-# a GearStyleConfig, and a SkinToneRegistry index. Both the header roster and the
+# The look a roster entry describes, as { tape, gear, face } — a StickTapeConfig,
+# a GearStyleConfig, and a packed FaceConfig (written as `skin_tone`, the bare
+# tone older files hold there being a valid code). Both the header roster and the
 # mid-game player_joined event carry the same three packed fields (see
 # GameManager.replay_roster_entry), so one decode serves both.
 #
@@ -292,8 +293,8 @@ static func cosmetics_from_entry(entry: Dictionary) -> Dictionary:
 				_entry_int(entry, "tape_code", StickTapeConfig.DEFAULT_CODE)),
 		"gear": GearStyleConfig.from_code(
 				_entry_int(entry, "gear_style_code", GearStyleConfig.DEFAULT_CODE)),
-		"skin": SkinToneRegistry.clamp_index(
-				_entry_int(entry, "skin_tone", SkinToneRegistry.DEFAULT_INDEX)),
+		"face": FaceConfig.coerce(
+				_entry_int(entry, "skin_tone", FaceConfig.DEFAULT_CODE)),
 	}
 
 

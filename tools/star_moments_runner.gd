@@ -77,7 +77,7 @@ func _record(index: int, team: Team, slot: int) -> PlayerRecord:
 	record.jersey_number = 7 + index * 9
 	record.is_left_handed = slot % 2 == 1
 	record.attributes = PlayerAttributes.new(69 + (index * 3) % 9, 180 + (index * 13) % 45, 1, 1, 1, 1)
-	record.skin_tone = index % SkinToneRegistry.TONES.size()
+	record.face_code = index % SkinToneRegistry.TONES.size()
 	record.tape_code = look.tape_code
 	record.pose_code = FigurePoses.pack(FigurePoses.LINEUP[index % FigurePoses.LINEUP.size()],
 			FigurePoses.DEFAULT_STAR)

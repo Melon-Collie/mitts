@@ -217,7 +217,7 @@ signal local_identity_changed(player_name: String, jersey_number: int, is_left_h
 # Fires after a local tape-job edit lands in the peer map (apply_local_tape).
 # Cosmetic — carries the packed StickTapeConfig code.
 signal local_tape_changed(tape_code: int)
-signal local_skin_changed(skin_tone: int)
+signal local_face_changed(face_code: int)
 # Fires after a local gear-style edit (skate/glove color) lands in the peer
 # map (apply_local_gear_style). Cosmetic — carries the packed GearStyleConfig
 # code.
@@ -372,7 +372,7 @@ var _peer_shot_sensitivity: Dictionary[int, float] = {}
 # pattern as _peer_attributes; absent peers (bots, older payloads) read as the
 # default team-taped look.
 var _peer_tape_codes: Dictionary[int, int] = {}
-var _peer_skin_tones: Dictionary[int, int] = {}
+var _peer_faces: Dictionary[int, int] = {}
 var _peer_gear_styles: Dictionary[int, int] = {}
 # The Titles id each peer wears ("" for none), sent once at join like the
 # cosmetics above. Bots never hold one.
@@ -571,7 +571,7 @@ func _ready() -> void:
 	PlayerPrefs.cloud_prefs_adopted.connect(_on_cloud_prefs_adopted)
 	_peer_attributes[1] = PlayerPrefs.get_player_attributes()
 	_peer_tape_codes[1] = PlayerPrefs.worn_tape_code()
-	_peer_skin_tones[1] = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
+	_peer_faces[1] = FaceConfig.coerce(PlayerPrefs.face_code)
 	_peer_gear_styles[1] = PlayerPrefs.worn_gear_style_code()
 	_peer_positions[1] = PlayerPrefs.preferred_position
 	_peer_titles[1] = Titles.coerce(PlayerPrefs.equipped_title)
@@ -602,7 +602,7 @@ func start_offline() -> void:
 	_peer_numbers[1] = local_jersey_number
 	_peer_attributes[1] = PlayerPrefs.get_player_attributes()
 	_peer_tape_codes[1] = PlayerPrefs.worn_tape_code()
-	_peer_skin_tones[1] = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
+	_peer_faces[1] = FaceConfig.coerce(PlayerPrefs.face_code)
 	_peer_gear_styles[1] = PlayerPrefs.worn_gear_style_code()
 	_peer_positions[1] = PlayerPrefs.preferred_position
 	_peer_titles[1] = Titles.coerce(PlayerPrefs.equipped_title)
@@ -915,7 +915,7 @@ func _on_peer_disconnected(id: int) -> void:
 	_peer_numbers.erase(id)
 	_peer_attributes.erase(id)
 	_peer_tape_codes.erase(id)
-	_peer_skin_tones.erase(id)
+	_peer_faces.erase(id)
 	_peer_gear_styles.erase(id)
 	_peer_titles.erase(id)
 	_peer_poses.erase(id)
@@ -965,7 +965,7 @@ func _on_connected_to_server() -> void:
 			local_attrs.curve, local_attrs.flex, local_attrs.length,
 			SteamManager.steam_id, BuildInfo.PROTOCOL_VERSION,
 			SteamManager.get_app_build_id(), PlayerPrefs.shot_power_sensitivity,
-			PlayerPrefs.worn_tape_code(), PlayerPrefs.skin_tone,
+			PlayerPrefs.worn_tape_code(), PlayerPrefs.face_code,
 			PlayerPrefs.worn_gear_style_code(), PlayerPrefs.preferred_position,
 			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats,
 			PlayerPrefs.worn_pose_code(), travel_party, travel_party_size, travel_invite)
@@ -984,7 +984,7 @@ func _hold_saved_look() -> void:
 	look.jersey_number = local_jersey_number
 	look.is_left_handed = local_is_left_handed
 	look.attributes = PlayerPrefs.get_player_attributes()
-	look.skin_tone = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
+	look.face_code = FaceConfig.coerce(PlayerPrefs.face_code)
 	look.tape_code = PlayerPrefs.worn_tape_code()
 	look.gear_style_code = PlayerPrefs.worn_gear_style_code()
 	look.title_id = Titles.coerce(PlayerPrefs.equipped_title)
@@ -1119,8 +1119,8 @@ func _reset_session() -> void:
 	_peer_attributes[1] = PlayerPrefs.get_player_attributes()
 	_peer_tape_codes.clear()
 	_peer_tape_codes[1] = PlayerPrefs.worn_tape_code()
-	_peer_skin_tones.clear()
-	_peer_skin_tones[1] = SkinToneRegistry.clamp_index(PlayerPrefs.skin_tone)
+	_peer_faces.clear()
+	_peer_faces[1] = FaceConfig.coerce(PlayerPrefs.face_code)
 	_peer_gear_styles.clear()
 	_peer_gear_styles[1] = PlayerPrefs.worn_gear_style_code()
 	_peer_titles.clear()
@@ -1433,7 +1433,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		steam_id: int = 0, protocol_version: int = 0, build_id: int = 0,
 		shot_power_sensitivity: float = 1.0,
 		tape_code: int = StickTapeConfig.DEFAULT_CODE,
-		skin_tone: int = SkinToneRegistry.DEFAULT_INDEX,
+		face_code: int = FaceConfig.DEFAULT_CODE,
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE,
 		preferred_position: int = 0, title_id: String = "",
 		shares_stats: bool = true, pose_code: int = FigurePoses.DEFAULT_CODE,
@@ -1488,8 +1488,8 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 			if is_finite(shot_power_sensitivity) else 1.0
 	# Cosmetic tape job — round-trip coerces a forged code to a legal one.
 	_peer_tape_codes[sender_id] = StickTapeConfig.from_code(tape_code).to_code()
-	# Cosmetic skin tone — same coercion discipline (clamp to the palette).
-	_peer_skin_tones[sender_id] = SkinToneRegistry.clamp_index(skin_tone)
+	# Cosmetic face (a packed FaceConfig) — same coercion discipline.
+	_peer_faces[sender_id] = FaceConfig.coerce(face_code)
 	# Cosmetic gear style — round-trip coerces a forged code to a legal one.
 	_peer_gear_styles[sender_id] = GearStyleConfig.from_code(gear_style_code).to_code()
 	# Not checked against what the peer has earned (docs/game-pucks-plan.md, "No
@@ -1637,12 +1637,12 @@ func get_peer_tape_code(peer_id: int) -> int:
 	return _peer_tape_codes.get(peer_id, StickTapeConfig.DEFAULT_CODE)
 
 
-func get_peer_skin_tone(peer_id: int) -> int:
-	return _peer_skin_tones.get(peer_id, SkinToneRegistry.DEFAULT_INDEX)
+func get_peer_face(peer_id: int) -> int:
+	return _peer_faces.get(peer_id, FaceConfig.DEFAULT_CODE)
 
 
-func set_peer_skin_tone(peer_id: int, skin_tone: int) -> void:
-	_peer_skin_tones[peer_id] = SkinToneRegistry.clamp_index(skin_tone)
+func set_peer_face(peer_id: int, face_code: int) -> void:
+	_peer_faces[peer_id] = FaceConfig.coerce(face_code)
 
 
 # A peer's replicated gear style (packed GearStyleConfig code). Bots and absent
@@ -1721,14 +1721,14 @@ func apply_local_tape(tape_code: int) -> void:
 	local_tape_changed.emit(coerced)
 
 
-# Live skin-tone edit, mirroring apply_local_tape.
-func apply_local_skin(skin_tone: int) -> void:
-	var coerced: int = SkinToneRegistry.clamp_index(skin_tone)
-	_peer_skin_tones[local_peer_id()] = coerced
-	local_skin_changed.emit(coerced)
+# Live face edit, mirroring apply_local_tape.
+func apply_local_face(face_code: int) -> void:
+	var coerced: int = FaceConfig.coerce(face_code)
+	_peer_faces[local_peer_id()] = coerced
+	local_face_changed.emit(coerced)
 
 
-# Live gear-style edit (skate/glove color), as the tape and skin above.
+# Live gear-style edit (skate/glove color), as the tape and face above.
 func apply_local_gear_style(gear_style_code: int) -> void:
 	var coerced: int = GearStyleConfig.from_code(gear_style_code).to_code()
 	_peer_gear_styles[local_peer_id()] = coerced
@@ -1766,7 +1766,7 @@ func held_look(peer_id: int) -> PlayerLook:
 	look.jersey_number = get_peer_number(peer_id)
 	look.is_left_handed = get_peer_handedness(peer_id)
 	look.attributes = get_peer_attributes(peer_id)
-	look.skin_tone = get_peer_skin_tone(peer_id)
+	look.face_code = get_peer_face(peer_id)
 	look.tape_code = get_peer_tape_code(peer_id)
 	look.gear_style_code = get_peer_gear_style(peer_id)
 	look.title_id = get_peer_title(peer_id)
@@ -1779,7 +1779,7 @@ func hold_look(peer_id: int, look: PlayerLook) -> void:
 	_peer_numbers[peer_id] = look.jersey_number
 	_peer_handedness[peer_id] = look.is_left_handed
 	_peer_attributes[peer_id] = look.attributes
-	_peer_skin_tones[peer_id] = look.skin_tone
+	_peer_faces[peer_id] = look.face_code
 	_peer_tape_codes[peer_id] = look.tape_code
 	_peer_gear_styles[peer_id] = look.gear_style_code
 	_peer_titles[peer_id] = look.title_id
@@ -2663,14 +2663,14 @@ func spawn_remote_skater(peer_id: int, team_slot: int, team_id: int, jersey_colo
 		attr_flex: int = PlayerAttributes.GEAR_BALANCED,
 		attr_length: int = PlayerAttributes.GEAR_BALANCED,
 		tape_code: int = StickTapeConfig.DEFAULT_CODE,
-		skin_tone: int = SkinToneRegistry.DEFAULT_INDEX,
+		face_code: int = FaceConfig.DEFAULT_CODE,
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE, from_spectator: bool = false,
 		title_id: String = "", pose_code: int = FigurePoses.DEFAULT_CODE) -> void:
 	var attrs := PlayerAttributes.new(attr_height, attr_weight,
 			attr_profile, attr_curve, attr_flex, attr_length)
 	_peer_attributes[peer_id] = attrs
 	_peer_tape_codes[peer_id] = StickTapeConfig.from_code(tape_code).to_code()
-	_peer_skin_tones[peer_id] = SkinToneRegistry.clamp_index(skin_tone)
+	_peer_faces[peer_id] = FaceConfig.coerce(face_code)
 	_peer_gear_styles[peer_id] = GearStyleConfig.from_code(gear_style_code).to_code()
 	_peer_titles[peer_id] = Titles.coerce(title_id)
 	_peer_poses[peer_id] = FigurePoses.coerce(pose_code)
@@ -3035,7 +3035,7 @@ func send_spawn_remote_skater(peer_id: int, team_slot: int, team_id: int, jersey
 	var attrs: PlayerAttributes = attributes if attributes != null else PlayerAttributes.neutral()
 	spawn_remote_skater.rpc(peer_id, team_slot, team_id, jersey_color, helmet_color, pants_color, is_left_handed, player_name, jersey_number,
 			attrs.height, attrs.weight, attrs.profile, attrs.curve, attrs.flex, attrs.length,
-			get_peer_tape_code(peer_id), get_peer_skin_tone(peer_id),
+			get_peer_tape_code(peer_id), get_peer_face(peer_id),
 			get_peer_gear_style(peer_id), from_spectator, get_peer_title(peer_id),
 			get_peer_poses(peer_id))
 

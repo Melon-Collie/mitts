@@ -32,13 +32,13 @@ func _slot(peer_id: int, p_name: String, number: int) -> Dictionary:
 
 func test_a_client_seats_each_peer_in_the_relayed_look() -> void:
 	var sent := PlayerLook.new()
-	sent.skin_tone = 4
+	sent.face_code = 4
 	sent.gear_style_code = GearStyleConfig.from_code(31337).to_code()
 	_looks.remember([42, 0, 2, "Ada", true, 9, false] + sent.cosmetics_to_wire())
 	var look: PlayerLook = _looks.look_for(_slot(42, "Ada", 9))
 	assert_eq(look.player_name, "Ada")
 	assert_eq(look.jersey_number, 9)
-	assert_eq(look.skin_tone, 4)
+	assert_eq(look.face_code, 4)
 	assert_eq(look.gear_style_code, sent.gear_style_code)
 
 

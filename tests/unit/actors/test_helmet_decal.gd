@@ -26,8 +26,12 @@ func test_the_front_samples_the_number() -> void:
 
 
 func test_no_face_off_the_front_carries_the_number() -> void:
-	var arrays: Array = SkaterRigidParts._crested(SkaterMeshBuilder.shared_helmet_shell(
-			SkaterRigidParts._HELMET_LON, SkaterRigidParts._HELMET_LAT))
+	for model: int in GearModelRegistry.helmet_count():
+		_assert_number_only_on_the_front(model)
+
+
+func _assert_number_only_on_the_front(model: int) -> void:
+	var arrays: Array = SkaterHelmetForm.shared(model).surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var box: Rect2 = _number_box()
@@ -47,5 +51,16 @@ func test_no_face_off_the_front_carries_the_number() -> void:
 				# The texture repeats across, as the shader samples it.
 				if box.has_point(Vector2(fposmod(uv.x, 1.0), uv.y)):
 					through += 1
-	assert_gt(off_front, 0, "the shell has faces off the front")
-	assert_eq(through, 0, "no face off the front samples the number")
+	assert_gt(off_front, 0, "model %d has faces off the front" % model)
+	assert_eq(through, 0, "model %d: no face off the front samples the number" % model)
+
+
+# The strip the vents and the liner sample is under every rim.
+func test_no_shell_face_reaches_the_trim() -> void:
+	var trim_v: float = 1.0 - float(HelmetDecal._TRIM_PX) / HelmetDecal.SIZE.y
+	for model: int in GearModelRegistry.helmet_count():
+		for uv: Vector2 in SkaterHelmetForm.shared(model).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+			if not uv.is_equal_approx(HelmetDecal.TRIM_UV) and uv.y > trim_v - 0.01:
+				fail_test("model %d samples the trim at %s" % [model, uv])
+				return
+	assert_almost_eq(HelmetDecal.TRIM_UV.y, (trim_v + 1.0) * 0.5, 1e-4, "the middle of the strip")

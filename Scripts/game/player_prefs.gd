@@ -237,9 +237,10 @@ var quick_play_difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var custom_on_server: bool = true
 var cup_on_server: bool = true
 var cup_on_server_alone: bool = false
-# Index into SkinToneRegistry.TONES — identity next to name/number, picked in
+# A packed FaceConfig, saved under the key a bare skin tone was (which is itself
+# a valid code) — identity next to name/number, picked in
 # the edit-player popup and carried through the join handshake like the rest.
-var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
+var face_code: int = FaceConfig.DEFAULT_CODE
 var preferred_color_slot: int = -1  # team color preset slot index; -1 → use team default at lobby join
 # Packed StickTapeConfig code (blade tape color + coverage + knob color +
 # handle style).
@@ -595,7 +596,7 @@ func save() -> void:
 	cfg.set_value("player", "stick_tape", stick_tape_code)
 	cfg.set_value("player", "gear_style", gear_style_code)
 	cfg.set_value("player", "poses", pose_code)
-	cfg.set_value("player", "skin_tone", skin_tone)
+	cfg.set_value("player", "skin_tone", face_code)
 	cfg.set_value("player", "attr_height",  attr_height)
 	cfg.set_value("player", "attr_weight",  attr_weight)
 	cfg.set_value("player", "attr_profile", attr_profile)
@@ -1260,8 +1261,8 @@ func _load() -> void:
 		StickModelRegistry.unalias(stick_gear, stick_tape)
 		gear_style_code = stick_gear.to_code()
 		stick_tape_code = stick_tape.to_code()
-		skin_tone = SkinToneRegistry.clamp_index(int(cfg.get_value(
-				"player", "skin_tone", SkinToneRegistry.DEFAULT_INDEX)))
+		face_code = FaceConfig.coerce(int(cfg.get_value(
+				"player", "skin_tone", FaceConfig.DEFAULT_CODE)))
 		# Only the v5 body+gear build loads; an older save keeps the neutral build
 		# (and everything else it stored). The constructor coerces every axis, so
 		# a hand-edited cfg can't field an out-of-band body offline or as host
