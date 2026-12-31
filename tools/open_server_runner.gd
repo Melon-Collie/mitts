@@ -3,7 +3,8 @@ extends "res://tools/server_trip_runner.gd"
 # The `server-open` scenario of tools/net_pair.gd: a leader alone goes to a real
 # dedicated server playing an open match, and a stranger who is in no party of his
 # finds it by what it is listed as and joins. He takes a bot's seat at a whistle on
-# whichever side is his, the leader goes home, and the stranger plays the game out.
+# whichever side is his, the leader goes home, and the stranger lists it from then on,
+# plays it out and is still there for the next one.
 # As `server-remove` the leader puts him out instead, and he tries to come back.
 # As `server-visit` a party of two joins from the listing instead, its leader leaves
 # and his friend follows him home. A file stands in for the Steam lobby the match is
@@ -38,7 +39,7 @@ class VisitingParty extends LoopbackTransport:
 		return FileAccess.file_exists(path) and FileAccess.get_file_as_string(path) == "1"
 
 
-class NoParty extends PartyTransport:
+class NoParty extends FileListing:
 	func is_open() -> bool:
 		return false
 
@@ -72,7 +73,9 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 			else:
 				await _lead_open(port, opts.scenario == "server-remove")
 	else:
-		GameManager.party.trip.transport = NoParty.new()
+		var alone := NoParty.new()
+		alone.path = path
+		GameManager.party.trip.transport = alone
 		NetworkManager.start_free_play()
 		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
 		if await _until("the ice", _on_ice):
@@ -133,15 +136,17 @@ func _find_and_play(path: String, is_removed: bool) -> void:
 			func() -> bool: return _peer_named("Leader") == 0, _GAME_S):
 		return
 	_say_seats("alone")
-	print(_LOG % ("client still listed: %s" % (_listed(path).size() == 2)))
+	await _until("him to list it", func() -> bool: return _listed(path).size() == 2)
+	game = OpenGame.from_text(_listed(path)[1])
+	print(_LOG % ("client lists it: %d humans, %s seats a side, goes on=%s" % [game.humans,
+			game.side_seats, game.goes_on]))
 	if await _until("the end of the game", func() -> bool:
 			return GameManager.get("_state_machine") != null \
 					and GameManager.get("_state_machine").current_phase == GamePhase.Phase.GAME_OVER,
 			_GAME_S):
 		_say_seats("over")
 		await _say_end_screen()
-		NetworkManager.send_rematch_vote(RematchVoteRules.Choice.REMATCH)
-		if await _until("the rematch", func() -> bool: return _in_match()):
+		if await _until("the next game", func() -> bool: return _in_match()):
 			_say_seats("again")
 	GameManager.leave_for_free_play()
 	if await _until("free play", func() -> bool: return _on_ice()):

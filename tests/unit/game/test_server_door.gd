@@ -69,3 +69,29 @@ func test_a_server_counts_the_end_of_game_votes() -> void:
 	var votes: HudRematchVotes = _server.get("_votes")
 	assert_eq(votes.get("_votes"), {11: RematchVoteRules.Choice.REMATCH} as Dictionary[int, int])
 	assert_true(votes.resolved.is_connected(Callable(_server, "_on_vote_resolved")))
+
+
+# The steam ids of the parties they came with, 0 alone.
+func _arrive(steam_id: int, peer_id: int, party: int = 0) -> void:
+	_is_let_in(steam_id, peer_id)
+	(NetworkManager.get("_peer_steam_ids") as Dictionary)[peer_id] = steam_id
+	(NetworkManager.get("_peer_parties") as Dictionary)[peer_id] = party
+
+
+func _listers(peers: Array[int]) -> Array[int]:
+	return peers.filter(func(peer_id: int) -> bool: return _server.call("_may_list", peer_id))
+
+
+func test_one_guest_keeps_the_game_listed_once_its_own_players_have_left() -> void:
+	_door(true, DedicatedServer.Stage.PLAYING)
+	_arrive(LEADER, 11)
+	_arrive(201, 21, 202)
+	_arrive(202, 22, 202)
+	_arrive(203, 23)
+	assert_eq(_listers([11, 21, 22, 23]), [11] as Array[int])
+	_server.call("_on_peer_left", 11)
+	assert_eq(_listers([21, 22, 23]), [22] as Array[int], "a friend has no lobby of his own")
+	_server.call("_on_peer_left", 21)
+	assert_eq(_listers([22, 23]), [22] as Array[int], "and he keeps it")
+	_server.call("_on_peer_left", 22)
+	assert_eq(_listers([23]), [23] as Array[int])

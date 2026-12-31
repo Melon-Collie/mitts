@@ -1706,7 +1706,7 @@ func on_host_started() -> void:
 		if not _is_closed_server():
 			_open_drop_ins()
 		_match_listing = MatchListing.new(_state_machine, _registry, bot_diff, spectator_peer_count,
-				func() -> int: return _drop_ins.open_seats() if _drop_ins != null else 0)
+				_drop_ins)
 	# Registry is fully populated by this point — capture roster + open file.
 	_open_replay_file_writer()
 	# Open the match with a faceoff countdown rather than dropping straight

@@ -8,10 +8,13 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 
 | | |
 |---|---|
-| What is listed | Custom games set to Public, waiting or under way. |
+| What is listed | Quick Play games, and custom games set to Public, waiting or under way. |
 | Seasons and tournaments | Offline or Friends only. |
 | Joining a game under way | Open by default, with a host setting to turn it off. A joiner watches until the next whistle and then takes a bot's seat. |
-| Bots games (`StandardGame`) | A "let others join" switch, with joiners taking a bot's seat on either side. |
+| Quick Play (2026-12-31) | Puts the party in an open game that fits it, or starts one that anyone can join. It replaced Play Bots. |
+| Custom games (2026-12-31) | On a server or the host's machine, open or closed. Quick Play can match into an open one. |
+| Seasons and tournaments (2026-12-31) | On a server or the host's machine, for the party only. A server by default with friends along, the player's own machine alone. |
+| Bots (2026-12-31) | Hold every empty seat of an open game, always. Anyone may move to any bot's seat, on either side, at a whistle. |
 | A party | The leader picks a game with a seat for everyone and all of them go. |
 | Where a public game runs | A Mitts server, or the host's machine when there is none. |
 | The list itself | Stays on Steam lobbies wherever the match runs. |
@@ -20,8 +23,13 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 
 1. **The Open Games screen.** Built, below.
 2. **Dropping in for a bot.** Built, below.
-3. **Public games on servers**, and Bots games open to others. Built, below.
+3. **Public games on servers.** Built, below.
 4. **Joining as a party.** Built, below.
+5. **Quick Play.** Built, below.
+6. **Taking a bot's seat** in Change Position. It offers only empty seats, and a game full
+   of bots has none.
+7. **Where a custom game is played**, and open or closed, as two settings.
+8. **Seasons and tournaments on a server**, which knows nothing about either yet.
 
 A vs-humans queue can use the second step too: a seat a bot holds in a running
 game is a place for someone waiting.
@@ -61,7 +69,8 @@ the newcomer is cast into the faceoff with everyone else.
 | The host's setting | "Late joiners" in a custom game's settings, on by default. Off, newcomers watch; somebody who already played in the match may come back. |
 | Moving to spectators | Leaves the seat empty, for him to come back to. |
 | Seasons and tournaments | A joiner watches, as before. A bot does fill in for somebody who left. |
-| A standard game against bots | A friend who joins takes a seat on the party's side; with "Let others join" on, either (§3). |
+| A Quick Play game | Either side. With no Steam to find it on, a friend who joins takes a seat on the party's side. |
+| Friends who join together | Share a side while either has room for all of them (`DropInRules.side_for_party`), and one of them waits a whistle for a bot there to leave the box. |
 | A server's match | The same if it is open (§3). A closed one lets nobody new in and keeps seats all match. |
 
 `stage-net.sh drop-in` plays it over loopback: a client joins a match full of bots,
@@ -73,8 +82,7 @@ A server's match is one of two kinds, by `open` in its `MatchConfig`. Closed is 
 the players it names and nobody else, with seats kept all match. Open lets anyone in
 once it is under way, and §2 runs on it as it does on a player's machine.
 
-**What is open.** A bots game with "Let others join" on (its default), with joiners on
-either side, and a custom game set to Public. A friends-only custom game is played on
+**What is open.** A Quick Play game and a custom game set to Public. A friends-only custom game is played on
 the host's machine, and so is a season or a tournament.
 
 **The listing is written by a player.** A server has no Steam. It sends its players the
@@ -93,14 +101,15 @@ data. A leader who came alone has no lobby until there is a game to list.
 | From a friend's invite | Into the Steam lobby, then to the address. He is in the party and goes home with it. |
 
 **The leader leaving** takes home the players the config names. The match plays on for
-anyone else, no longer listed. A named player's seat is kept for a minute and then goes
+anyone else, and one of them lists it from then on (`DedicatedServer._may_list`): under
+his party's lobby, or one made for it if he came alone. A named player's seat is kept for a minute and then goes
 to a bot; he can come back as anyone can.
 
 **The leader can put a player out** from Change Position, by asking the server, which
 does not let him back in.
 
 **With no server to be had**, the same game is played on the leader's machine and
-listed from there, the bots game included.
+listed from there, a Quick Play game included.
 
 **A custom game's people.** The config names everyone in the lobby with his seat, those
 who came to watch, and what the host changed about each side. A lobby with a player who
@@ -133,10 +142,41 @@ he goes to the server and clears it when he is home again
 (`PartyTrip._follow_leader_home`).
 
 **What it does not do.** The seats are not held while the party connects, so a game that
-fills in between leaves somebody watching. A joiner goes to the side with fewer humans,
-so friends can land on opposite sides; Change Position moves them if there is an empty
-seat.
+fills in between leaves somebody watching.
 
 `stage-net.sh server-visit` runs it over loopback with four processes: a leader at his
 own open game on a real server, and two friends who join it and go home. **Not run over
 Steam**, and moving a party into a host's Steam lobby has not been run at all.
+
+## 5. Quick Play, as built
+
+`QuickPlayPopup` asks for 3v3, 5v5 or either, and how good the bots should be. The
+leader's machine asks Steam for the list (`QuickPlaySearch`), picks a game
+(`QuickPlayRules`), and takes the party there as Open Games does (§4). With nothing to
+join it starts one (`PartySession.start_standard`), on a server if there is one.
+
+| | |
+|---|---|
+| What fits | The size asked for, NHL rules, 120 ms or less, a side with room for the whole party, and not the last period or overtime. |
+| Among those | The most people, then the nearest. |
+| Bot difficulty | Only for a game it starts. Choosing between games by it would split a small pool further. |
+| A lobby still waiting | Never: it may not start. |
+| A game that is over | Only one whose next game starts by itself. |
+| A server that refused the party, or was not there | Skipped until the game is restarted. |
+
+**A Quick Play game goes on** (`goes_on`, in the `MatchConfig` and told to every player).
+The end-of-game screen counts 25 s down and the next game starts, with no vote. Leaving
+is Return to Free Play, which takes the party home when its leader does it. Bots fill
+what is left empty.
+
+**A server is not kept up for nobody.** Such a match has no end of its own, so between
+games the server asks whether any player has skated in the last five minutes
+(`DedicatedServer._play_on`) and sends everyone home if not.
+
+**What it does not do.** Two parties who ask in the same few seconds each find nothing
+and each start a game, because a game is on the list only once it is being played. If the
+picked game is lost on the way there, the party is back in free play and has to ask again.
+
+`stage-net.sh server-open` plays a game past its creator's leaving and into the next one,
+and `server-visit` seats a party of two. **Not run over Steam**: the search itself, which
+needs the real list.

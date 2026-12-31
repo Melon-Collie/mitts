@@ -424,18 +424,19 @@ play, and that the leader can move everyone at once.
   them to free play. Before, that closed it for everyone. A public lobby closes
   to the public on the way.
 - **While others are in.** A member's Play is off, because the leader picks. The
-  tutorial, the drills and the game browser are off for everyone, because each
-  would leave the others behind. The player screen stays open to everyone: a
+  tutorial and the drills are off for everyone, because each would leave the
+  others behind. The player screen stays open to everyone: a
   saved change goes to the host, who checks it and tells the rest, and it is
   worn at once. Only a game locks it. The ice wears the leader's clubs, so a
   friend's favorite club is saved and shows when he is on his own.
-- **A standard game** (`StandardGame`, Play Bots in the Play popup) starts
-  straight from free play. The leader picks 3v3 or 5v5 and one difficulty for
+- **A standard game** (`StandardGame`, what Quick Play starts when there is no
+  game to join; `docs/open-games-plan.md` §5) starts straight from free play. The
+  leader picks 3v3 or 5v5 and one difficulty for
   every bot, goalies included; the party sits together on the home side and bots
   fill the rest. A size the party does not fit is off, and past five it is sent
   to a custom game. It is a `MatchConfig`, the same thing a server boots from,
-  and it leaves the host's lobby preferences alone. With no lobby behind it, the
-  end-of-game vote is Rematch or Back to Party.
+  and it leaves the host's lobby preferences alone. The next one starts by itself
+  when it is over.
 - **It ends with the leader.** §4's hand-over to another member is not built.
 
 Checked 2026-12-29 over loopback, two processes (`stage-net.sh party`): a friend

@@ -392,6 +392,7 @@ TUTORIAL_EXIT_YES,Exit,Salir
 TUTORIAL_EXIT_NO,Keep Learning,Seguir aprendiendo
 CONFIRM_EXIT_GAME,Exit game?,¿Salir del juego?
 GAME_OVER_ANALYTICS,Game Analytics,Analíticas del partido
+GAME_OVER_NEXT_GAME,Next game in %d,Próximo partido en %d
 GAME_OVER_REMATCH,Rematch,Revancha
 GAME_OVER_RETURN_LOBBY,Return to Lobby,Volver a la sala
 GAME_OVER_BACK_TO_PARTY,Back to Party,Volver al grupo
@@ -1373,20 +1374,20 @@ PARTY_ENDED,The party ended.,El grupo se terminó.
 PARTY_AWAY,They are in a game. Try again when it is over.,Están en un partido. Inténtalo cuando termine.
 PARTY_TRIP_GAME,To the game,Al partido
 PARTY_TRIP_HOME,Back to the party,De vuelta al grupo
+PARTY_TRIP_LOOKING,Looking for a game,Buscando un partido
 PARTY_TRIP_FINDING,Finding a server,Buscando un servidor
 PARTY_TRIP_CONNECTING,Connecting,Conectando
 PARTY_TRIP_WAITING,Waiting for everyone,Esperando a todos
 PARTY_TRIP_SERVER_GONE,The game's server could not be reached.,No se pudo conectar con el servidor del partido.
 PARTY_TRIP_LOST,Your party could not be reached.,No se pudo conectar con tu grupo.
 PLAY_PARTY_NOTE,Public games to join with your party,Partidas públicas para unirte con tu grupo
-PLAY_BOTS,Play Bots,Contra bots
-PLAY_BOTS_NOTE,"You, your party and bots, straight to the ice","Tú, tu grupo y bots, directos al hielo"
-PLAY_BOTS_LEVEL,Difficulty,Nivel
-PLAY_BOTS_LEVEL_NOTE,How well every bot and both goalies play.,Lo bien que juegan todos los bots y los dos porteros.
-PLAY_BOTS_OPEN,Let others join,Abierto a otros
-PLAY_BOTS_OPEN_NOTE,Anyone can find the game in Open Games and take a bot's place on either side.,Cualquiera puede encontrar el partido en Partidas abiertas y ocupar el lugar de un bot en cualquiera de los dos equipos.
-PLAY_BOTS_START,Drop the puck,A jugar
-PLAY_BOTS_RULES,"NHL rules, three periods. Your party plays on one side.","Reglas NHL, tres períodos. Tu grupo juega en el mismo equipo."
-PLAY_BOTS_TOO_MANY,Too many of you for one side. Play a custom game.,Sois demasiados para un equipo. Jugad un partido a medida.
+QUICK_PLAY,Quick Play,Partido rápido
+QUICK_PLAY_NOTE,"Into a game that fits you and your party, or a new one","A un partido para ti y tu grupo, o a uno nuevo"
+QUICK_PLAY_ANY_SIZE,Either,Cualquiera
+QUICK_PLAY_LEVEL,Bot difficulty,Nivel de los bots
+QUICK_PLAY_LEVEL_NOTE,For a new game. One you join has its own.,Para un partido nuevo. Si te unes a otro ya tiene el suyo.
+QUICK_PLAY_START,Drop the puck,A jugar
+QUICK_PLAY_LINE,"NHL rules. Bots fill every empty place, and anyone can join.","Reglas NHL. Los bots ocupan los puestos libres y cualquiera puede unirse."
+QUICK_PLAY_TOO_MANY,Too many of you for one side. Play a custom game.,Sois demasiados para un equipo. Jugad un partido a medida.
 PLAY_CUSTOM,Custom Game,A medida
 PLAY_CUSTOM_NOTE,"Your own rules, sides and bots, or an open lobby","Tus reglas, equipos y bots, o una sala abierta"

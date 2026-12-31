@@ -154,6 +154,7 @@ func test_an_open_match_survives_the_wire() -> void:
 	var sent := MatchConfig.new()
 	sent.open = true
 	sent.late_joiners = false
+	sent.goes_on = true
 	sent.leader = 76561198012345679
 	sent.add_watcher(76561198012345679)
 	sent.seat_player(0, 1, 76561198012345680)
@@ -163,6 +164,7 @@ func test_an_open_match_survives_the_wire() -> void:
 	assert_eq(got.problem(), "")
 	assert_true(got.open)
 	assert_false(got.late_joiners)
+	assert_true(got.goes_on)
 	assert_eq(got.watchers, [76561198012345679] as Array[int])
 	assert_eq(got.human_seats().size(), 1)
 	assert_eq(got.bot_seats().size(), 1)

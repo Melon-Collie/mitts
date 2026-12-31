@@ -101,6 +101,8 @@ func _ready() -> void:
 	_game_over_popup.lobby_vote_toggled.connect(_on_lobby_vote_pressed)
 	_game_over_popup.free_play_pressed.connect(_on_game_over_free_play)
 	_game_over_popup.exit_pressed.connect(_on_game_over_exit)
+	# The host's to do, and nobody else's.
+	_game_over_popup.next_game_due.connect(GameManager.reset_game)
 	_game_over_popup.analytics_pressed.connect(_on_game_over_analytics)
 	_game_over_popup.ui_hidden.connect(func(hidden: bool) -> void: _scale_root.visible = not hidden)
 	add_child(_game_over_popup)

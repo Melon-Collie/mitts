@@ -17,7 +17,7 @@ var _drills_row: SideMenuRow = null
 var _player_popup: PlayerSettingsPopup = null
 var _play_popup: PlayPopup = null
 var _games_popup: OpenGamesPopup = null
-var _bots_popup: StandardGamePopup = null
+var _quick_popup: QuickPlayPopup = null
 var _party_popup: PartyPopup = null
 var _party_confirm: ConfirmDialog = null
 var _party_question: Callable = Callable()
@@ -59,7 +59,7 @@ func _screens() -> Array[Control]:
 
 
 func _dialogs() -> Array[CanvasLayer]:
-	return [_play_popup, _games_popup, _bots_popup, _party_popup, _practice, _replace_confirm, _exit_confirm,
+	return [_play_popup, _games_popup, _quick_popup, _party_popup, _practice, _replace_confirm, _exit_confirm,
 			_party_confirm]
 
 
@@ -131,7 +131,7 @@ func close() -> void:
 	if not visible:
 		return
 	_options_panel.close()
-	_bots_popup.close()
+	_quick_popup.close()
 	_games_popup.close()
 	_play_popup.close()
 	_party_popup.close()
@@ -233,7 +233,7 @@ func _build_popups() -> void:
 	add_child(_player_popup)
 
 	_play_popup = PlayPopup.new()
-	_play_popup.bots_pressed.connect(_on_bots_pressed)
+	_play_popup.quick_play_pressed.connect(_on_quick_play_pressed)
 	_play_popup.start_pressed.connect(_on_start_game_pressed)
 	_play_popup.games_pressed.connect(_on_games_pressed)
 	_play_popup.tournament_continue_pressed.connect(_on_tournament_continue_pressed)
@@ -246,9 +246,9 @@ func _build_popups() -> void:
 		_play_popup.close()
 		_join_open_game(game))
 	add_child(_games_popup)
-	_bots_popup = StandardGamePopup.new()
-	_bots_popup.start_pressed.connect(_on_bots_start_pressed)
-	add_child(_bots_popup)
+	_quick_popup = QuickPlayPopup.new()
+	_quick_popup.start_pressed.connect(_on_quick_play_start_pressed)
+	add_child(_quick_popup)
 
 	_party_popup = PartyPopup.new()
 	_party_popup.invite_pressed.connect(_on_party_invite_pressed)
@@ -332,18 +332,26 @@ func _on_games_pressed() -> void:
 	_games_popup.open(_play_popup.focus_root())
 
 
-func _on_bots_pressed() -> void:
-	_bots_popup.open(_play_popup.focus_root(),
+func _on_quick_play_pressed() -> void:
+	_quick_popup.open(_play_popup.focus_root(),
 			NetworkManager.connected_peer_ids().size() + 1)
 
 
-func _on_bots_start_pressed(team_size: int, difficulty: int, to_all: bool) -> void:
-	PlayerPrefs.standard_team_size = team_size
-	PlayerPrefs.standard_difficulty = difficulty
-	PlayerPrefs.standard_open = to_all
+func _on_quick_play_start_pressed(team_size: int, difficulty: int) -> void:
+	PlayerPrefs.quick_play_size = team_size
+	PlayerPrefs.quick_play_difficulty = difficulty
 	PlayerPrefs.save()
-	GameManager.party.start_standard(team_size, difficulty,
-			to_all and SteamManager.is_available)
+	if GameManager.party.trip.stage != PartyTrip.Stage.HOME:
+		return
+	var search := QuickPlaySearch.new()
+	if not await GameManager.party.trip.look_for_a_game(search, team_size):
+		return
+	if search.found != null:
+		_join_open_game(search.found)
+		return
+	var players: int = NetworkManager.connected_peer_ids().size() + 1
+	GameManager.party.start_standard(StandardGame.size_for(players)
+			if team_size == QuickPlayRules.ANY_SIZE else team_size, difficulty)
 
 
 func _on_start_game_pressed() -> void:

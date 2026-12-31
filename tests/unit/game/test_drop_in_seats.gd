@@ -20,6 +20,8 @@ func before_each() -> void:
 	_held.clear()
 	_loading.clear()
 	_log.clear()
+	NetworkManager.set("_peer_parties", {} as Dictionary[int, int])
+	NetworkManager.set("_peer_party_sizes", {} as Dictionary[int, int])
 	_state = GameStateMachine.new()
 	_state.apply_config(3, 240.0, true, 240.0, GameRules.RuleSet.NHL, 3)
 	_state.register_remote_assigned_player(HOST, 0, 0)
@@ -173,3 +175,54 @@ func test_somebody_waiting_has_it_before_a_bot_does() -> void:
 	_seats.join_watching(JOINER, 0)
 	_seats.hand_over()
 	assert_eq(_log, ["in 77 at 0/0"] as Array[String])
+
+
+func _came_together(peers: Array[int]) -> void:
+	for peer_id: int in peers:
+		(NetworkManager.get("_peer_parties") as Dictionary)[peer_id] = 5
+		(NetworkManager.get("_peer_party_sizes") as Dictionary)[peer_id] = peers.size()
+		_seats.join_watching(peer_id, 0)
+
+
+func test_a_party_shares_a_side() -> void:
+	_came_together([JOINER, SECOND, 79])
+	_seats.hand_over()
+	for peer_id: int in [JOINER, SECOND, 79]:
+		assert_eq(_state.players[peer_id].team_id, 1, "the only one with three to give")
+
+
+func test_a_friend_who_loads_late_joins_the_others() -> void:
+	_loading = [SECOND]
+	_came_together([JOINER, SECOND])
+	_seats.hand_over()
+	var side: int = _state.players[JOINER].team_id
+	_state.register_remote_assigned_player(200, 5, side)  # which now has more humans
+	_loading.clear()
+	_seats.hand_over()
+	assert_eq(_state.players[SECOND].team_id, side)
+
+
+func test_a_friend_waits_for_a_seat_on_their_side() -> void:
+	_came_together([JOINER, SECOND, 79])
+	_held = [_bot(4)]
+	_seats.hand_over()
+	assert_true(_state.players.has(SECOND))
+	assert_false(_state.players.has(79), "the last one there is in the box")
+	_held.clear()
+	_seats.hand_over()
+	assert_eq(_state.players[79].team_id, 1)
+
+
+func test_a_party_no_side_can_take_is_split() -> void:
+	_came_together([JOINER, SECOND, 79, 80])
+	_seats.hand_over()
+	for peer_id: int in [JOINER, SECOND, 79, 80]:
+		assert_true(_state.players.has(peer_id))
+
+
+func test_the_seats_on_offer_by_side() -> void:
+	assert_eq([_seats.open_seats_on(0), _seats.open_seats_on(1)], [2, 3])
+	for peer_id: int in 4:
+		_seats.join_watching(300 + peer_id, 0)
+	assert_eq([_seats.open_seats_on(0), _seats.open_seats_on(1)], [1, 1],
+			"one is left, wherever the others go")

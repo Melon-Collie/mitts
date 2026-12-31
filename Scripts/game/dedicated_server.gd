@@ -49,6 +49,9 @@ const _RESULT_FLUSH_S: float = 3.0
 const _EMPTY_S: float = 60.0
 # How long the end-of-game screen may sit with no vote reached.
 const _POSTGAME_S: float = 300.0
+# A game that goes on does so for somebody: with nobody skating for this long the
+# server is not kept up for the next one.
+const _IDLE_S: float = 300.0
 # How long everyone has to go once sent home.
 const _GOODBYE_S: float = 5.0
 const _STOP_REQUEST_S: float = 5.0
@@ -63,6 +66,10 @@ var _empty_since_s: float = -1.0
 var _games_played: int = 0
 # Counted by the HUD on a player's machine, which a server has none of.
 var _votes: HudRematchVotes = HudRematchVotes.new()
+# When any player was last seen skating.
+var _skated_s: float = 0.0
+# The guest who keeps an open match on the list once its own players have left.
+var _lister: int = 0
 # SteamIDs the leader has put out.
 var _removed: Dictionary[int, bool] = {}
 
@@ -111,7 +118,7 @@ static func set_up(config: MatchConfig) -> void:
 # The match scene loads on the next frame, here and on everyone connected.
 static func start_match(config: MatchConfig) -> void:
 	var start: Dictionary = config.to_game_start()
-	NetworkManager.send_game_start(start, true)
+	NetworkManager.send_game_start(start, true, config.goes_on)
 	NetworkManager.pending_game_config = start
 	(Engine.get_main_loop() as SceneTree).change_scene_to_file(Constants.SCENE_HOCKEY)
 
@@ -152,12 +159,17 @@ func _process(_delta: float) -> void:
 				push_error("[server] the match scene never came up")
 				_quit(EXIT_NEVER_STARTED)
 		Stage.PLAYING:
+			_look_for_skating()
 			if _gone_for_s() >= _EMPTY_S:
 				_finish()
 		Stage.POSTGAME:
 			if _attendance.is_empty():
 				if in_stage_s >= _RESULT_FLUSH_S:
 					_finish()
+			elif _config.goes_on:
+				if in_stage_s >= GameRules.GAME_OVER_PRESENT_DELAY_S \
+						+ GameRules.NEXT_GAME_COUNTDOWN_S:
+					_play_on()
 			elif in_stage_s >= _POSTGAME_S:
 				NetworkManager.send_party_home()
 		Stage.CLOSING:
@@ -182,6 +194,7 @@ func _listen() -> bool:
 		push_error("[server] could not listen on %d: %s" % [port, error_string(err)])
 		return false
 	NetworkManager.join_gate = _refuse
+	NetworkManager.may_list = _may_list
 	NetworkManager.attach_host_transport(peer)
 	print("[server] listening on %d" % port)
 	return true
@@ -269,6 +282,37 @@ func _on_removal_requested(by_peer_id: int, peer_id: int) -> void:
 		return
 	_removed[NetworkManager.get_peer_steam_id(peer_id)] = true
 	NetworkManager.kick_peer(peer_id, "You were removed from this game.")
+
+
+# While anyone the match was started with is here, whichever of them has the
+# party's lobby lists it (PartyTransport). After that one guest does, and keeps
+# doing it until he leaves: one with a lobby of his own to list it under.
+func _may_list(peer_id: int) -> bool:
+	if not _attendance.named_peers().is_empty():
+		return peer_id in _attendance.named_peers()
+	var guests: Array[int] = _attendance.guest_peers()
+	if not _lister in guests:
+		var leading: Array[int] = guests.filter(func(guest: int) -> bool:
+			return NetworkManager.get_peer_party(guest) \
+					in [0, NetworkManager.get_peer_steam_id(guest)])
+		_lister = 0 if guests.is_empty() else (guests if leading.is_empty() else leading)[0]
+	return peer_id == _lister
+
+
+func _look_for_skating() -> void:
+	for record: PlayerRecord in GameManager.get_players().values():
+		var controller := record.controller as RemoteController
+		if controller != null and not record.is_bot and controller.is_steering():
+			_skated_s = _now_s()
+			return
+
+
+func _play_on() -> void:
+	if _now_s() - _skated_s >= _IDLE_S:
+		print("[server] nobody is playing")
+		NetworkManager.send_party_home()
+	else:
+		GameManager.reset_game()
 
 
 func _is_leader(peer_id: int) -> bool:

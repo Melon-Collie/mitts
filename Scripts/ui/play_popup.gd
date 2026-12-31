@@ -6,7 +6,7 @@ extends MenuModal
 # Friends / Public), a season or a tournament, and the way to the open games of
 # others (OpenGamesPopup), which is all that needs Steam.
 
-signal bots_pressed
+signal quick_play_pressed
 # A custom game's lobby.
 signal start_pressed
 signal games_pressed
@@ -22,7 +22,7 @@ const _EMBLEM_PX: float = 128.0
 const _EMBLEM_IN_PX: float = 26.0
 const _LEAGUE_GAP_PX: int = 6
 
-var _bots_btn: PlayTile = null
+var _quick_btn: PlayTile = null
 var _start_btn: PlayTile = null
 var _games_plate: MenuPlate = null
 var _tournament_run: PlayRunTile = null
@@ -37,11 +37,11 @@ func _init() -> void:
 	_body.custom_minimum_size.x = _WIDTH
 
 	var games: HBoxContainer = _add_tiles()
-	_bots_btn = PlayTile.new(tr(&"PLAY_BOTS"))
-	_bots_btn.set_line(tr(&"PLAY_BOTS_NOTE"))
-	_bots_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
-	_bots_btn.pressed.connect(bots_pressed.emit)
-	games.add_child(_bots_btn)
+	_quick_btn = PlayTile.new(tr(&"QUICK_PLAY"))
+	_quick_btn.set_line(tr(&"QUICK_PLAY_NOTE"))
+	_quick_btn.set_ground(CenterIceArt.new(), MenuStyle.ON_TEAL)
+	_quick_btn.pressed.connect(quick_play_pressed.emit)
+	games.add_child(_quick_btn)
 	_start_btn = PlayTile.new(tr(&"PLAY_CUSTOM"))
 	_start_btn.set_line(tr(&"PLAY_CUSTOM_NOTE"))
 	var plain := ColorRect.new()
@@ -91,7 +91,7 @@ func _ready() -> void:
 
 func open(background: Control) -> void:
 	_refresh_runs()
-	_show_over(background, _bots_btn)
+	_show_over(background, _quick_btn)
 	_refresh_games()
 
 

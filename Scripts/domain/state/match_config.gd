@@ -52,6 +52,8 @@ var leader: int = 0
 # Whether anyone else may join too, and if they do, whether a bot gives them a seat.
 var open: bool = false
 var late_joiners: bool = true
+# Whether the next game starts by itself when this one is over (Quick Play).
+var goes_on: bool = false
 # SteamIDs of those who came to watch.
 var watchers: Array[int] = []
 # What the host changed about each side; empty for both clubs' own.
@@ -81,6 +83,7 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	c.leader = str(d.get("leader", "0")).to_int()
 	c.open = bool(d.get("open", c.open))
 	c.late_joiners = bool(d.get("late_joiners", c.late_joiners))
+	c.goes_on = bool(d.get("goes_on", c.goes_on))
 	var watching: Variant = d.get("watchers", [])
 	if watching is Array:
 		for steam_id: Variant in watching as Array:
@@ -222,6 +225,7 @@ func to_dict() -> Dictionary:
 	d["leader"] = str(leader)
 	d["open"] = open
 	d["late_joiners"] = late_joiners
+	d["goes_on"] = goes_on
 	d["watchers"] = watchers.map(func(steam_id: int) -> String: return str(steam_id))
 	d["team_options"] = team_options.map(
 			func(side: TeamOptions) -> Dictionary: return side.to_dict())

@@ -18,6 +18,8 @@ func _mid_game() -> OpenGame:
 	game.humans = 6
 	game.open_seats = 2
 	game.watch_seats = 3
+	game.side_seats = [0, 2]
+	game.goes_on = true
 	return game
 
 

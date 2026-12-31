@@ -59,3 +59,23 @@ func test_alone_on_a_server_there_is_no_party_to_go_back_to() -> void:
 		popup.set_tournament(false, "")
 		assert_eq((popup.get("_lobby_btn") as Button).visible, case[1])
 		assert_true((popup.get("_rematch_btn") as Button).visible)
+
+
+func test_a_game_that_goes_on_counts_down_and_asks_nobody() -> void:
+	_join_a_server([77] as Array[int])
+	NetworkManager.goes_on = true
+	var popup := GameOverPopup.new()
+	add_child_autofree(popup)
+	watch_signals(popup)
+	popup.set_tournament(false, "")
+	popup.present(GameOverSummary.new())
+	for vote: String in ["_rematch_btn", "_lobby_btn"]:
+		assert_false((popup.get(vote) as Button).visible, vote)
+	popup.set_process(false)
+	popup.call("_process", GameRules.NEXT_GAME_COUNTDOWN_S - 1.5)
+	popup.update_votes({}, 2, RematchVoteRules.Choice.NONE)
+	assert_eq((popup.get("_vote_label") as Label).text, tr(&"GAME_OVER_NEXT_GAME") % 2)
+	assert_signal_not_emitted(popup, "next_game_due")
+	for _again: int in 2:
+		popup.call("_process", 2.0)
+	assert_signal_emit_count(popup, "next_game_due", 1)

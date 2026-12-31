@@ -123,7 +123,7 @@ case "$SCENARIO" in
   server-open | server-remove | server-visit)
     rm -f "$OUT/listing" "$OUT/away" "$OUT/friend.log"
     SERVER_CONFIG='{"team_size": 3, "num_periods": 3, "period_duration": 15, "ot_enabled": false,
-      "fill_bots": true, "open": true, "leader": "76561197960265729",
+      "fill_bots": true, "open": true, "goes_on": true, "leader": "76561197960265729",
       "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"}]}' ;;
 esac
 if [ -n "$SERVER_CONFIG" ]; then

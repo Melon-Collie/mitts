@@ -110,23 +110,24 @@ static func lobby_size(players: int, preferred: int, cup: TournamentState) -> in
 	return cup.team_size if cup != null else PartySeats.lobby_team_size(players, preferred)
 
 
-# From free play straight into a game against bots, with whoever is here: on a
-# server if there is one, and on this machine if not. `to_all`: anyone may join it.
-func start_standard(team_size: int, difficulty: int, to_all: bool = false) -> void:
+# From free play straight into a new Quick Play game, with whoever is here and bots:
+# on a server if there is one, and on this machine if not. Anyone may join it if
+# there is a Steam to find it on.
+func start_standard(team_size: int, difficulty: int) -> void:
 	if not NetworkManager.is_free_play_mode or not NetworkManager.is_host \
 			or trip.stage != PartyTrip.Stage.HOME:
 		return
 	var hosted: MatchConfig = _standard_config(team_size, difficulty)
 	_give_seats_to_players(hosted)
-	hosted.open = to_all
+	hosted.open = SteamManager.is_available
 	if await go_to_a_server(hosted):
 		return
-	if to_all:
+	if SteamManager.is_available:
 		await _open_to_everyone()
 	# Someone may have joined, left or taken everyone elsewhere while it asked.
 	if NetworkManager.is_free_play_mode and NetworkManager.is_host and not trip.is_away():
 		var config: MatchConfig = _standard_config(team_size, difficulty)
-		config.open = to_all and SteamManager.is_lobby_public
+		config.open = SteamManager.is_lobby_public
 		_play_standard_here(config)
 
 
@@ -189,7 +190,7 @@ func _play_standard_here(config: MatchConfig) -> void:
 	NetworkManager.pending_lobby_slots = _slots(seats)
 	for key: int in StandardGame.bot_seats(seats.values(), config.team_size):
 		NetworkManager.send_bot_slot(key, true)
-	NetworkManager.send_game_start(config.to_game_start(), true)
+	NetworkManager.send_game_start(config.to_game_start(), true, config.goes_on)
 
 
 # Leader, from a lobby or a match: everyone still connected back to free play.

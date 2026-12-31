@@ -15,6 +15,8 @@ extends CanvasLayer
 signal rematch_toggled
 signal lobby_vote_toggled
 signal free_play_pressed
+# The countdown to the next game has run out.
+signal next_game_due
 signal exit_pressed
 signal analytics_pressed
 signal save_gif_pressed
@@ -72,6 +74,9 @@ var _save_gif_btn: Button = null
 var _rematch_btn: Button = null
 var _lobby_btn: Button = null
 var _vote_label: Label = null
+var _free_play_btn: Button = null
+# Until the next game starts by itself; 0 with nothing to count.
+var _next_game_s: float = 0.0
 var _cup_club: int = TournamentRules.NO_CLUB
 var _present_tween: Tween = null
 var _is_spectator: bool = false
@@ -186,9 +191,9 @@ func _build_footer() -> PanelContainer:
 	# Always available: drop to solo free play. Offline this is the only leave
 	# action; for an online client it disconnects just them; for an online host
 	# it tears down the server (everyone drops out).
-	var free_play_btn := _action_button(tr(&"GAME_OVER_RETURN_FREE_PLAY"))
-	free_play_btn.pressed.connect(func() -> void: free_play_pressed.emit())
-	actions.add_child(free_play_btn)
+	_free_play_btn = _action_button(tr(&"GAME_OVER_RETURN_FREE_PLAY"))
+	_free_play_btn.pressed.connect(func() -> void: free_play_pressed.emit())
+	actions.add_child(_free_play_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -261,6 +266,9 @@ func present(summary: GameOverSummary) -> void:
 	# Controller: focus the lead action so the pad can act at once.
 	if _primary != null and _primary.visible:
 		ControllerNav.grab_focus(_primary)
+	elif NetworkManager.goes_on:
+		ControllerNav.grab_focus(_free_play_btn)
+	_next_game_s = GameRules.NEXT_GAME_COUNTDOWN_S if NetworkManager.goes_on else 0.0
 	for graphic: Control in _graphics():
 		graphic.visible = true
 		graphic.modulate.a = 0.0
@@ -409,12 +417,13 @@ func set_tournament(in_tournament: bool, outcome: String,
 # Which actions exist, and which one leads: Rematch, or Continue / Lobby when a
 # tournament or a spectator has no rematch.
 func _refresh_actions() -> void:
-	_rematch_btn.visible = not _is_spectator and not _in_tournament
+	var is_voted_on: bool = not _is_spectator and not NetworkManager.goes_on
+	_rematch_btn.visible = is_voted_on and not _in_tournament
 	# A standard game's way on is the party's free play, so alone there is only the
 	# button that goes there.
-	_lobby_btn.visible = not _is_spectator and not (NetworkManager.is_standard_game
+	_lobby_btn.visible = is_voted_on and not (NetworkManager.is_standard_game
 			and GameManager.party.other_players() == 0)
-	_vote_label.visible = not _is_spectator
+	_vote_label.visible = is_voted_on or NetworkManager.goes_on
 	if _rematch_btn.visible:
 		_set_primary(_rematch_btn)
 	elif _lobby_btn.visible:
@@ -463,7 +472,17 @@ func set_gif_saving(available: bool, can_save: bool) -> void:
 	_save_gif_btn.disabled = not can_save
 
 
+func _process(delta: float) -> void:
+	if _next_game_s <= 0.0 or not visible:
+		return
+	_next_game_s = maxf(_next_game_s - delta, 0.0)
+	_vote_label.text = tr(&"GAME_OVER_NEXT_GAME") % ceili(_next_game_s)
+	if _next_game_s == 0.0:
+		next_game_due.emit()
+
+
 func hide_popup() -> void:
+	_next_game_s = 0.0
 	if _present_tween != null and _present_tween.is_running():
 		_present_tween.kill()
 	_banner.stop_cup()
@@ -477,6 +496,8 @@ func hide_popup() -> void:
 # the other flavor switches the vote instead); the tally line flags when the
 # pool is already headed to the lobby.
 func update_votes(votes: Dictionary[int, int], total_voters: int, local_vote: int) -> void:
+	if NetworkManager.goes_on:
+		return
 	_local_vote = local_vote
 	_refresh_vote_texts()
 	var count: int = RematchVoteRules.count_voted(votes)

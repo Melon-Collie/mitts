@@ -7,6 +7,7 @@ extends RefCounted
 # for the faceoff.
 
 const BOTH_SIDES: Array[int] = [0, 1]
+const _NO_SIDE: int = -1
 
 # What a hand-over does, each the owner's:
 # (peer_id) -> bool: this bot has to stay where he is
@@ -83,11 +84,17 @@ func hand_over() -> void:
 	for peer_id: int in _waiting.duplicate():
 		if not is_ready.call(peer_id):
 			continue
-		var seat: Vector2i = DropInRules.pick(_seats(false), _humans_on(0), _humans_on(1),
-				PlayerRules.preferred_slot(NetworkManager.get_peer_position(peer_id),
-						_state.team_size))
-		if seat == DropInRules.NONE:
+		var free: Array[Vector2i] = _seats(false)
+		if free.is_empty():
 			break
+		var side: int = _side_for_party_of(peer_id)
+		if side == _NO_SIDE:
+			side = PlayerRules.assign_team(_humans_on(0), _humans_on(1))
+		elif _on_side(free, side) == 0:
+			# With his friends once a bot there is out of the box.
+			continue
+		var seat: Vector2i = DropInRules.pick(free, side, PlayerRules.preferred_slot(
+				NetworkManager.get_peer_position(peer_id), _state.team_size))
 		var bot: int = _peer_in(seat)
 		if bot != 0:
 			remove_bot.call(bot)
@@ -98,6 +105,30 @@ func hand_over() -> void:
 	for seat: Vector2i in left:
 		if _peer_in(seat) == 0 and not _state.is_slot_reserved(seat.x, seat.y):
 			seat_bot.call(seat.x, seat.y)
+
+
+# How many could join together and play on this side.
+func open_seats_on(team_id: int) -> int:
+	return mini(_on_side(_seats(true), team_id), open_seats())
+
+
+# The side he is to share with those he came with; _NO_SIDE for one who came
+# alone, and for a party no side can take.
+func _side_for_party_of(peer_id: int) -> int:
+	var party: int = NetworkManager.get_peer_party(peer_id)
+	if party == 0:
+		return _NO_SIDE
+	var friends: Array[int] = [0, 0]
+	for other: int in _state.players:
+		if NetworkManager.get_peer_party(other) == party:
+			friends[_state.players[other].team_id] += 1
+	var room: Array[int] = [_on_side(_seats(true), 0), _on_side(_seats(true), 1)]
+	return DropInRules.side_for_party(NetworkManager.get_peer_party_size(peer_id), room, friends,
+			_humans_on(0), _humans_on(1))
+
+
+static func _on_side(seats: Array[Vector2i], team_id: int) -> int:
+	return seats.filter(func(seat: Vector2i) -> bool: return seat.x == team_id).size()
 
 
 # Every seat a joiner could have on his sides, empty or a bot's.

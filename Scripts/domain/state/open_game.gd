@@ -32,6 +32,10 @@ var humans: int = 0
 # Places on the ice someone joining now would be given, and in the gallery.
 var open_seats: int = 0
 var watch_seats: int = 0
+# How many joining together could play on each side.
+var side_seats: Array[int] = [0, 0]
+# The next game starts by itself when this one is over.
+var goes_on: bool = false
 
 # What the listing does not say: the reader finds these out about the lobby.
 var lobby_id: int = 0
@@ -54,6 +58,10 @@ func fits(players: int) -> bool:
 	return open_seats >= players
 
 
+func fits_on_a_side(players: int) -> bool:
+	return side_seats.max() >= players
+
+
 func can_watch() -> bool:
 	return watch_seats > 0
 
@@ -63,7 +71,7 @@ func to_text() -> String:
 		"size": team_size, "rules": rule_set, "periods": num_periods,
 		"length": period_duration, "bots": bot_difficulty, "stage": stage, "period": period,
 		"score": [home_score, away_score], "humans": humans, "open": open_seats,
-		"watch": watch_seats,
+		"watch": watch_seats, "sides": side_seats, "goes_on": goes_on,
 	})
 
 
@@ -75,8 +83,10 @@ static func from_text(text: String) -> OpenGame:
 		return null
 	var d: Dictionary = json.data
 	var score: Variant = d.get("score")
-	if not score is Array or (score as Array).size() != 2:
-		return null
+	var sides: Variant = d.get("sides")
+	for pair: Variant in [score, sides]:
+		if not pair is Array or (pair as Array).size() != 2:
+			return null
 	var game := OpenGame.new()
 	game.team_size = _whole(d.get("size"), GameRules.TEAM_SIZE_OPTIONS.max())
 	game.rule_set = _whole(d.get("rules"), GameRules.RULE_SET_NAMES.size() - 1)
@@ -92,7 +102,13 @@ static func from_text(text: String) -> OpenGame:
 	game.humans = _whole(d.get("humans"), game.seats())
 	game.open_seats = _whole(d.get("open"), game.seats())
 	game.watch_seats = _whole(d.get("watch"), GameRules.MAX_SPECTATORS)
-	for read: float in [game.rule_set, game.num_periods, game.period_duration,
+	game.side_seats = [_whole((sides as Array)[0], game.team_size),
+			_whole((sides as Array)[1], game.team_size)]
+	if not d.get("goes_on") is bool:
+		return null
+	game.goes_on = d["goes_on"]
+	for read: float in [game.side_seats[0], game.side_seats[1],
+			game.rule_set, game.num_periods, game.period_duration,
 			game.bot_difficulty, game.stage, game.period, game.home_score, game.away_score,
 			game.humans, game.open_seats, game.watch_seats]:
 		if read < 0.0:

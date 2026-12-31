@@ -42,6 +42,10 @@ var _comes_late: bool = false
 var _is_open: bool = false
 # The game at the server is somebody else's.
 var _visits: bool = false
+# This machine has the game on the list.
+var _lists: bool = false
+# Servers that would not have this party, or were not there.
+var _turned_away: Array[String] = []
 
 
 # `leave_scene` tears the running world down and keeps the session.
@@ -75,6 +79,19 @@ func is_open_game() -> bool:
 # At a server, as the one it takes this from.
 func may_remove_players() -> bool:
 	return _leads and not _visits and stage == Stage.PLAYING
+
+
+# Leader, from free play: has `search` look for a game to join. False if that was
+# called off.
+func look_for_a_game(search: QuickPlaySearch, team_size: int) -> bool:
+	stage = Stage.FINDING
+	_show(&"PARTY_TRIP_GAME", &"PARTY_TRIP_LOOKING")
+	var move: int = _next_move()
+	await search.find(team_size, _turned_away)
+	if move != _move:
+		return false
+	_stop_finding()
+	return true
 
 
 # Leader, from free play: finds a server for `config` and takes everyone. False
@@ -215,6 +232,8 @@ func _try_again() -> void:
 func _come_home(why: String = "") -> void:
 	if not is_away():
 		return
+	if stage == Stage.GOING and _visits and not why.is_empty():
+		_turned_away.append("%s:%d" % [_host, _port])
 	var has_a_party: bool = transport.is_open() and not _comes_late
 	_leave_for(Stage.RETURNING)
 	if not why.is_empty():
@@ -223,6 +242,7 @@ func _come_home(why: String = "") -> void:
 		GameManager.return_to_free_play()
 		return
 	_show(&"PARTY_TRIP_HOME", &"PARTY_TRIP_CONNECTING")
+	_lists = false
 	if transport.is_leader():
 		transport.unlist()
 		_host_again()
@@ -292,20 +312,24 @@ func _on_refused(why: String) -> void:
 		GameManager.return_to_free_play()
 
 
-func _on_listing(listing: String) -> void:
+func _on_listing(listing: String, is_ours_to_list: bool) -> void:
 	if stage != Stage.PLAYING:
 		return
 	_is_open = true
-	# A visitor's lobby is his own party's.
-	if not _visits:
-		transport.list(listing, "%s:%d" % [_host, _port], _leads)
+	if is_ours_to_list:
+		_lists = true
+		transport.list(listing, "%s:%d" % [_host, _port], _leads or _visits)
+	elif _lists:
+		_lists = false
+		transport.unlist()
 
 
 # A leader who will not wait goes back to be there for the others; anyone else
 # leaves the party.
 func _on_cancelled() -> void:
 	if stage == Stage.FINDING:
-		_search.cancel()
+		if _search != null:
+			_search.cancel()
 		_next_move()
 		_stop_finding()
 	elif stage == Stage.GOING and _leads:
@@ -320,6 +344,7 @@ func _on_session_reset() -> void:
 	if _dropping:
 		return
 	stage = Stage.HOME
+	_lists = false
 	_next_move()
 	if _search != null:
 		_search.cancel()
