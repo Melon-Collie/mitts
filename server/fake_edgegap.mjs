@@ -26,7 +26,7 @@ const say = (what) => console.log(`[edgegap] ${what}`);
 const inDocker = {
   count: () => docker("ps", "-q", "--filter", "label=mitts-fake-edgegap").split("\n").filter(Boolean).length,
   start: (made, vars) => docker("run", "-d", "--name", made, "--label", "mitts-fake-edgegap",
-    "--cpus", "1.5", "--memory", "3g", "-p", "24600/udp", "--add-host", "host.docker.internal:host-gateway",
+    "--cpus", "2", "--memory", "4g", "-p", "24600/udp", "--add-host", "host.docker.internal:host-gateway",
     ...Object.entries({ ...vars, ARBITRIUM_DELETE_URL: `http://host.docker.internal:${port}/self/stop/${made}` })
       .flatMap(([key, value]) => ["-e", `${key}=${value}`]), image),
   port: (id) => Number(docker("port", id, "24600/udp").split("\n")[0].split(":").pop()),
