@@ -201,11 +201,11 @@ func _listen() -> bool:
 
 
 # NetworkManager.join_gate, before the joiner is announced to anyone.
-func _refuse(peer_id: int, steam_id: int) -> String:
+func _refuse(peer_id: int, steam_id: int, invite: String) -> String:
 	if _removed.has(steam_id):
 		return "You were removed from this game."
 	if not _attendance.is_named(steam_id):
-		if not _config.open or steam_id == 0:
+		if not _config.lets_in(invite) or steam_id == 0:
 			return "This game is for other players."
 		if not _stage in [Stage.PLAYING, Stage.POSTGAME, Stage.CLOSING]:
 			return "This game is still starting."
@@ -255,8 +255,8 @@ func _on_match_up() -> void:
 		GameManager.on_player_connected(peer_id)
 
 
-# For the players named here who are not in their seats: all match, or in an open
-# one for as long as a dropped player's is.
+# For the players named here who are not in their seats: for as long as a dropped
+# player's is, or all match where nobody else may join.
 func _hold_open_seats() -> void:
 	for seat: MatchConfig.Seat in _config.human_seats():
 		if not GameManager.get_players().has(_attendance.present().get(seat.steam_id, 0)):
@@ -267,11 +267,12 @@ func _on_peer_left(peer_id: int) -> void:
 	_attendance.leave(peer_id, _now_s())
 
 
-# Anyone who joined an open match on his own plays on.
+# Anyone who joined an open match on his own plays on. Whoever joined one that is
+# not was invited, and is in the party.
 func _on_party_home_requested(peer_id: int) -> void:
 	if not _is_leader(peer_id):
 		return
-	if _attendance.guest_peers().is_empty():
+	if not _config.open or _attendance.guest_peers().is_empty():
 		NetworkManager.send_party_home()
 	else:
 		NetworkManager.send_home(_attendance.named_peers())

@@ -27,7 +27,7 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 4. **Joining as a party.** Built, below.
 5. **Quick Play.** Built, below.
 6. **Taking a bot's seat** in Change Position. Built, below.
-7. **Where a custom game is played**, and open or closed, as two settings.
+7. **Where a custom game is played**, and open or closed, as two settings. Built, below.
 8. **Seasons and tournaments on a server**, which knows nothing about either yet.
 
 A vs-humans queue can use the second step too: a seat a bot holds in a running
@@ -81,8 +81,9 @@ A server's match is one of two kinds, by `open` in its `MatchConfig`. Closed is 
 the players it names and nobody else, with seats kept all match. Open lets anyone in
 once it is under way, and §2 runs on it as it does on a player's machine.
 
-**What is open.** A Quick Play game and a custom game set to Public. A friends-only custom game is played on
-the host's machine, and so is a season or a tournament.
+**What is open.** A Quick Play game and a custom game set to Public. A friends-only custom
+game on a server is closed, but lets in a friend with its invite (§7). A season or a
+tournament is played on the host's machine.
 
 **The listing is written by a player.** A server has no Steam. It sends its players the
 `OpenGame` it would have published each time that changes (`NetworkManager.send_listing`),
@@ -156,7 +157,7 @@ join it starts one (`PartySession.start_standard`), on a server if there is one.
 
 | | |
 |---|---|
-| What fits | The size asked for, NHL rules, 120 ms or less, a side with room for the whole party, and not the last period or overtime. |
+| What fits | The size asked for, NHL rules, 120 ms or less, a side with room for the whole party, and a period still to come unless the next game starts by itself. |
 | Among those | The most people, then the nearest. |
 | Bot difficulty | Only for a game it starts. Choosing between games by it would split a small pool further. |
 | A lobby still waiting | Never: it may not start. |
@@ -195,3 +196,40 @@ says whose place is coming.
 
 It is every match's, not only an open one's. `stage-net.sh drop-in` moves a host and a
 client.
+
+## 7. Custom games, as built
+
+Two choices beside each other in the lobby's bar, both the host's:
+
+| Who can join (`LobbyVisibilityPicker`) | On a server | On my computer |
+|---|---|---|
+| Offline | Not offered: it is the player's own | Nobody else |
+| Friends | Those in the lobby, and friends they invite | The same |
+| Public | Anyone, from Open Games or Quick Play | The same |
+
+Where it is played (`LobbyHostPicker`) is remembered and starts out as a server. With no
+server to be had the game is played on the host's computer, whatever was picked.
+
+**A public lobby is always full.** A bot takes every empty seat as it empties, and the
+host cannot take one out, so whoever drops in later has a seat to take. A friends-only
+lobby's empty seats are the host's to leave empty.
+
+**A friend's invite into a closed game on a server.** The server knows its players by
+SteamID and a friend asked along later is not one of them, so the match carries an
+`invite_code`, made new for each game. The leader leaves it and the server's address on
+the party's Steam lobby (`PartyTransport.let_friends_in`), the friend's machine reads both
+on accepting and shows the server the code (`MatchConfig.lets_in`). He then drops in as in
+any match (§2), late joiners off included, and goes home with the party. Only a match
+under way takes him.
+
+**Quick Play joins one that is public** on the terms it joins any game (§5). A custom game
+does not go on by itself, so one in its last period is passed over, and one with late
+joiners off has no seat to offer.
+
+**What it does not do.** After a game on a server everyone goes back to the leader's free
+play and not to the lobby, where a game on the host's computer returns. The code is only
+as private as the lobby: Steam does not list a friends-only one, but its documentation
+does not say that somebody who has the lobby's id is kept from reading its data.
+
+`stage-net.sh server-invite` runs the invite over loopback with a real server process,
+with a file for the Steam lobby. **Not run over Steam.**

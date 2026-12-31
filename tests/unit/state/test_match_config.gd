@@ -155,6 +155,7 @@ func test_an_open_match_survives_the_wire() -> void:
 	sent.open = true
 	sent.late_joiners = false
 	sent.goes_on = true
+	sent.invite_code = "a1"
 	sent.leader = 76561198012345679
 	sent.add_watcher(76561198012345679)
 	sent.seat_player(0, 1, 76561198012345680)
@@ -165,6 +166,7 @@ func test_an_open_match_survives_the_wire() -> void:
 	assert_true(got.open)
 	assert_false(got.late_joiners)
 	assert_true(got.goes_on)
+	assert_eq(got.invite_code, "a1")
 	assert_eq(got.watchers, [76561198012345679] as Array[int])
 	assert_eq(got.human_seats().size(), 1)
 	assert_eq(got.bot_seats().size(), 1)
@@ -197,3 +199,14 @@ func test_the_settings_of_a_match_start_come_back_the_same() -> void:
 	var c := MatchConfig.new()
 	c.take_settings(from.to_game_start())
 	assert_eq(c.to_game_start(), from.to_game_start())
+
+
+func test_who_a_match_lets_in_besides_those_it_names() -> void:
+	var config := MatchConfig.new()
+	assert_false(config.lets_in(""), "nobody, though neither has a code")
+	config.invite_code = "a1"
+	assert_true(config.lets_in("a1"))
+	assert_false(config.lets_in(""))
+	assert_false(config.lets_in("b2"))
+	config.open = true
+	assert_true(config.lets_in(""))

@@ -129,6 +129,7 @@ func _ready() -> void:
 		_broadcast_confirm(1, host_side, host_slot)
 	if _tournament != null and NetworkManager.is_host:
 		_seat_for_tournament()
+	_keep_full()
 	_update_main_btn()
 
 	# The pad's first press does what the player came here to do; the rosters are
@@ -277,7 +278,9 @@ func _build_ui() -> void:
 	_bar.fill_pressed.connect(_fill_open_slots_with_bots)
 	_bar.main_pressed.connect(_on_start_pressed if NetworkManager.is_host else _on_ready_pressed)
 	if _bar.visibility_picker != null:
-		_bar.visibility_picker.changed.connect(_refresh_board)
+		_bar.visibility_picker.changed.connect(func() -> void:
+			_keep_full()
+			_refresh_board())
 	stack.add_child(_bar)
 
 	_build_settings_popup()
@@ -360,6 +363,18 @@ func _fill_open_slots_with_bots() -> void:
 			NetworkManager.send_bot_slot(key, true)
 
 
+# Host, after anything that can empty a seat: bots into it, in a tournament or a
+# game open to anyone.
+func _keep_full() -> void:
+	if _tournament != null or _is_public():
+		_fill_open_slots_with_bots()
+
+
+func _is_public() -> bool:
+	return NetworkManager.is_host and not NetworkManager.is_offline_mode \
+			and SteamManager.is_lobby_public
+
+
 # ── The board ─────────────────────────────────────────────────────────────────
 
 func _refresh_board() -> void:
@@ -383,6 +398,8 @@ func _refresh_board() -> void:
 		_tournament.offer_replays(NetworkManager.is_offline_mode)
 	if _bar.visibility_picker != null:
 		_bar.visibility_picker.refresh()
+	if _bar.host_picker != null:
+		_bar.host_picker.refresh()
 	_bar.show_summary(LobbySettingsPanel.summary(_team_size, _num_periods, _period_duration,
 			_rule_set, _bot_difficulty))
 	_bar.show_can_fill(_has_open_seat())
@@ -413,7 +430,7 @@ func _listing() -> OpenGame:
 func _seat_at(team_id: int, slot: int) -> LobbySeat:
 	var key: int = LobbySlotKey.encode(team_id, slot)
 	var seat := LobbySeat.new()
-	var edits_bots: bool = NetworkManager.is_host and _tournament == null
+	var edits_bots: bool = NetworkManager.is_host and _tournament == null and not _is_public()
 	if _lobby_slots.has(key):
 		var entry: Dictionary = _lobby_slots[key]
 		seat.kind = LobbySeat.Kind.HUMAN
@@ -726,8 +743,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 			break
 	_ready_states.erase(peer_id)
 	_color_votes.erase(peer_id)
-	if _tournament != null and NetworkManager.is_host:
-		_fill_open_slots_with_bots()
+	_keep_full()
 	_refresh_board()
 
 func _on_seat_pressed(slot: int, team_id: int) -> void:
@@ -788,9 +804,7 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 	_assign_slot(peer_id, new_team_id, new_slot,
 			identity.player_name, identity.is_left_handed, identity.jersey_number)
 	_broadcast_confirm(peer_id, new_team_id, new_slot)
-	# The seat just left goes to a bot: a tournament's rosters are always full.
-	if _tournament != null:
-		_fill_open_slots_with_bots()
+	_keep_full()
 	_refresh_board()
 
 func _on_slot_swap_confirmed(peer_id: int, _old_team_id: int, _old_slot: int,
@@ -928,6 +942,7 @@ func _apply_team_size(team_size: int) -> void:
 		_assign_slot(entry.peer_id, seat[0], seat[1],
 				entry.player_name, entry.is_left_handed, entry.jersey_number)
 		_broadcast_confirm(entry.peer_id, seat[0], seat[1])
+	_keep_full()
 	_refresh_board()
 
 func _on_game_started(config: Dictionary) -> void:
@@ -973,10 +988,8 @@ func _on_start_pressed() -> void:
 	NetworkManager.send_game_start(_match_settings())
 
 
-# A game anyone can see listed. A tournament's is its own people's.
 func _goes_to_a_server() -> bool:
-	return _tournament == null and not NetworkManager.is_offline_mode \
-			and SteamManager.is_lobby_public
+	return _bar.host_picker != null and _bar.host_picker.wants_server()
 
 
 # This lobby's match, for a server: the same settings, and everyone by SteamID.
@@ -985,7 +998,9 @@ func _server_config() -> MatchConfig:
 	config.take_settings(_match_settings())
 	config.bot_difficulty = _bot_difficulty
 	config.goalie_difficulty = _goalie_difficulty
-	config.open = true
+	config.open = _is_public()
+	if not config.open:
+		config.invite_code = Crypto.new().generate_random_bytes(16).hex_encode()
 	config.late_joiners = _drop_in
 	config.team_options = NetworkManager.pending_team_options
 	config.leader = SteamManager.steam_id

@@ -5,6 +5,7 @@ extends GutTest
 
 var _lobby: LobbyManager = null
 var _team_size: int = PlayerPrefs.preferred_team_size
+var _on_server: bool = PlayerPrefs.custom_on_server
 
 
 func before_each() -> void:
@@ -17,8 +18,11 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	SteamManager.is_lobby_public = false
 	NetworkManager.reset()
 	PlayerPrefs.preferred_team_size = _team_size
+	PlayerPrefs.custom_on_server = _on_server
+	OS.unset_environment(MatchServers.VERSION_ENV)
 
 
 func _roster(team_id: int) -> LobbyRosterColumn:
@@ -117,7 +121,7 @@ func test_the_open_games_row_counts_a_bots_seat_as_open() -> void:
 	assert_not_null(OpenGame.from_text(game.to_text()), "a reader accepts it")
 
 
-# What a public game is started from on a server: everyone by SteamID.
+# What a game is started from on a server: everyone by SteamID.
 func test_a_servers_match_is_the_lobbys() -> void:
 	var was: int = SteamManager.steam_id
 	SteamManager.steam_id = 76561198012345679
@@ -130,7 +134,8 @@ func test_a_servers_match_is_the_lobbys() -> void:
 	SteamManager.steam_id = was
 	var config: MatchConfig = MatchConfig.from_json(JSON.stringify(sent.to_dict()))
 	assert_eq(config.problem(), "")
-	assert_true(config.open)
+	assert_false(config.open)
+	assert_false(config.invite_code.is_empty(), "friends can follow")
 	assert_false(config.late_joiners)
 	assert_eq(config.leader, 76561198012345679)
 	assert_eq(config.watchers, [76561198012345680] as Array[int])
@@ -146,3 +151,53 @@ func test_a_servers_match_is_the_lobbys() -> void:
 func _with_id(settings: Dictionary, game_id: String) -> Dictionary:
 	settings["game_id"] = game_id
 	return settings
+
+
+# As with a Steam lobby attached.
+func _go_online(public: bool) -> void:
+	NetworkManager.is_offline_mode = false
+	SteamManager.is_lobby_public = public
+	_bar().visibility_picker.changed.emit()
+
+
+func test_a_public_lobby_keeps_a_bot_in_every_empty_seat() -> void:
+	_go_online(true)
+	assert_eq([_open_slot(0), _open_slot(1)], [-1, -1])
+	var from: Vector2i = _my_seat()
+	_roster(1 - from.x).seat_pressed.emit(0)
+	assert_eq(_my_seat(), Vector2i(1 - from.x, 0))
+	assert_eq(_seat(from.x, from.y).kind, LobbySeat.Kind.BOT, "the seat he left too")
+	assert_eq(_seat(from.x, from.y).action, LobbySeat.Action.NONE, "and it stays")
+	_lobby._apply_team_size(5)
+	assert_false(_lobby.call("_has_open_seat"))
+	var config: MatchConfig = _lobby.call("_server_config")
+	assert_true(config.open)
+	assert_eq(config.invite_code, "")
+
+
+func test_a_friends_lobby_leaves_its_seats_to_the_host() -> void:
+	_go_online(false)
+	assert_ne(_open_slot(1), -1)
+	assert_eq(_seat(1, _open_slot(1)).action, LobbySeat.Action.ADD_BOT)
+
+
+func test_the_host_picks_where_it_is_played() -> void:
+	OS.set_environment(MatchServers.VERSION_ENV, "0.1.1")
+	PlayerPrefs.custom_on_server = true
+	var picker: LobbyHostPicker = _bar().host_picker
+	picker.refresh()
+	assert_true(picker.disabled, "alone and offline, it is his own")
+	assert_false(_lobby.call("_goes_to_a_server"))
+	for public: bool in [false, true]:
+		_go_online(public)
+		assert_true(_lobby.call("_goes_to_a_server"))
+	picker.select(LobbyHostPicker.Where.MINE)
+	picker.item_selected.emit(LobbyHostPicker.Where.MINE)
+	_go_online(true)
+	assert_false(_lobby.call("_goes_to_a_server"), "and it is kept")
+
+
+func test_a_build_with_no_server_plays_on_the_hosts_machine() -> void:
+	_go_online(true)
+	assert_true(_bar().host_picker.disabled)
+	assert_eq(_bar().host_picker.selected, LobbyHostPicker.Where.MINE)

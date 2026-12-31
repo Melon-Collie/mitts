@@ -93,6 +93,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "drill_results", "stage": _STAGE_DRILL, "open": "_open_drill_results"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
 	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
+	{"name": "lobby_public", "stage": _STAGE_LOBBY, "open": "_open_public_lobby"},
 	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
 	{"name": "lobby_settings", "stage": _STAGE_LOBBY, "open": "_open_lobby_settings"},
 	{"name": "lobby_clubs", "stage": _STAGE_LOBBY, "open": "_open_lobby_clubs"},
@@ -518,6 +519,17 @@ func _open_nothing() -> void:
 
 
 # 5v5 with a bot in every open slot, once each portrait has come on.
+# As with a Steam lobby attached, in a build that has a server.
+func _open_public_lobby() -> void:
+	OS.set_environment(MatchServers.VERSION_ENV, "0.1.1")
+	NetworkManager.is_offline_mode = false
+	SteamManager.is_lobby_public = true
+	var picker: LobbyVisibilityPicker = _find(get_tree().current_scene,
+			LobbyVisibilityPicker) as LobbyVisibilityPicker
+	(picker.get("_picker") as OptionButton).select(LobbyVisibilityPicker.Access.PUBLIC)
+	picker.changed.emit()
+
+
 func _open_full_lobby() -> void:
 	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
 	var settings: LobbySettingsPanel = _find(lobby, LobbySettingsPanel) as LobbySettingsPanel

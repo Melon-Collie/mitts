@@ -52,6 +52,9 @@ var leader: int = 0
 # Whether anyone else may join too, and if they do, whether a bot gives them a seat.
 var open: bool = false
 var late_joiners: bool = true
+# What a friend of those named here has to show to join a match that is not open; ""
+# if nobody else may.
+var invite_code: String = ""
 # Whether the next game starts by itself when this one is over (Quick Play).
 var goes_on: bool = false
 # SteamIDs of those who came to watch.
@@ -83,6 +86,7 @@ static func from_dict(d: Dictionary) -> MatchConfig:
 	c.leader = str(d.get("leader", "0")).to_int()
 	c.open = bool(d.get("open", c.open))
 	c.late_joiners = bool(d.get("late_joiners", c.late_joiners))
+	c.invite_code = str(d.get("invite_code", c.invite_code))
 	c.goes_on = bool(d.get("goes_on", c.goes_on))
 	var watching: Variant = d.get("watchers", [])
 	if watching is Array:
@@ -160,6 +164,11 @@ func seat_bot(team_id: int, team_slot: int) -> void:
 	seats.append(seat)
 
 
+# Whether somebody it does not name may join it.
+func lets_in(invite: String) -> bool:
+	return open or (not invite_code.is_empty() and invite == invite_code)
+
+
 func add_watcher(steam_id: int) -> void:
 	if steam_id <= 0:
 		_note("a watcher has no SteamID")
@@ -225,6 +234,7 @@ func to_dict() -> Dictionary:
 	d["leader"] = str(leader)
 	d["open"] = open
 	d["late_joiners"] = late_joiners
+	d["invite_code"] = invite_code
 	d["goes_on"] = goes_on
 	d["watchers"] = watchers.map(func(steam_id: int) -> String: return str(steam_id))
 	d["team_options"] = team_options.map(

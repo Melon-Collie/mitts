@@ -230,6 +230,8 @@ var preferred_rule_set: int = GameRules.DEFAULT_RULE_SET
 # What Quick Play was last asked for (QuickPlayPopup).
 var quick_play_size: int = QuickPlayRules.ANY_SIZE
 var quick_play_difficulty: int = BotSkillProfile.Difficulty.NORMAL
+# Where a custom game with other people in it is played (LobbyHostPicker).
+var custom_on_server: bool = true
 # Index into SkinToneRegistry.TONES — identity next to name/number, picked in
 # the edit-player popup and carried through the join handshake like the rest.
 var skin_tone: int = SkinToneRegistry.DEFAULT_INDEX
@@ -581,6 +583,7 @@ func save() -> void:
 	cfg.set_value("player", "preferred_rule_set", preferred_rule_set)
 	cfg.set_value("player", "quick_play_size", quick_play_size)
 	cfg.set_value("player", "quick_play_difficulty", quick_play_difficulty)
+	cfg.set_value("player", "custom_on_server", custom_on_server)
 	cfg.set_value("player", "preferred_color_slot", preferred_color_slot)
 	cfg.set_value("player", "stick_tape", stick_tape_code)
 	cfg.set_value("player", "gear_style", gear_style_code)
@@ -1226,6 +1229,7 @@ func _load() -> void:
 				"player", "quick_play_size", QuickPlayRules.ANY_SIZE))
 		quick_play_size = quick_size if quick_size in GameRules.TEAM_SIZE_OPTIONS \
 				else QuickPlayRules.ANY_SIZE
+		custom_on_server = bool(cfg.get_value("player", "custom_on_server", true))
 		quick_play_difficulty = clampi(int(cfg.get_value("player", "quick_play_difficulty",
 				BotSkillProfile.Difficulty.NORMAL)), 0, BotSkillProfile.Difficulty.size() - 1)
 		preferred_color_slot = int(cfg.get_value("player", "preferred_color_slot", -1))

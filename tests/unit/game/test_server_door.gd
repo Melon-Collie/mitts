@@ -26,8 +26,8 @@ func _door(open: bool, stage: DedicatedServer.Stage) -> void:
 	_server.set("_stage", stage)
 
 
-func _is_let_in(steam_id: int, peer_id: int = 20) -> bool:
-	return (_server.call("_refuse", peer_id, steam_id) as String).is_empty()
+func _is_let_in(steam_id: int, peer_id: int = 20, invite: String = "") -> bool:
+	return (_server.call("_refuse", peer_id, steam_id, invite) as String).is_empty()
 
 
 func test_a_closed_match_is_for_those_it_names() -> void:
@@ -95,3 +95,13 @@ func test_one_guest_keeps_the_game_listed_once_its_own_players_have_left() -> vo
 	assert_eq(_listers([22, 23]), [22] as Array[int], "and he keeps it")
 	_server.call("_on_peer_left", 22)
 	assert_eq(_listers([23]), [23] as Array[int])
+
+
+func test_a_friend_shows_the_invite_to_a_match_that_is_not_open() -> void:
+	_door(false, DedicatedServer.Stage.PLAYING)
+	(_server.get("_config") as MatchConfig).invite_code = "a1"
+	assert_true(_is_let_in(STRANGER, 20, "a1"))
+	assert_false(_is_let_in(STRANGER, 20, "b2"))
+	assert_false(_is_let_in(STRANGER))
+	_server.set("_stage", DedicatedServer.Stage.WAITING)
+	assert_false(_is_let_in(STRANGER, 20, "a1"), "once it is on")

@@ -65,8 +65,17 @@ func list(listing: String, server: String, leads: bool) -> void:
 		SteamManager.set_lobby_visibility(true)
 
 
+# Lets whoever joins the lobby follow the party to `server`, for a game that is not
+# on the list.
+func let_friends_in(server: String, invite: String) -> void:
+	if is_open() and is_leader():
+		SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_INVITE, invite)
+		SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_SERVER, server)
+
+
 func unlist() -> void:
 	SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_SERVER, "")
+	SteamManager.set_lobby_data(SteamManager.LOBBY_KEY_INVITE, "")
 	SteamManager.set_lobby_visibility(false)
 
 

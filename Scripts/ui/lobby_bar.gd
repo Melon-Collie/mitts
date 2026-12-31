@@ -1,9 +1,9 @@
 class_name LobbyBar
 extends PanelContainer
 
-# The strip along the bottom of the lobby: the way out and who may come in, the
-# match in one line (which opens its settings), who is watching, and the one
-# loud button, Start for the host and Ready for everyone else.
+# The strip along the bottom of the lobby: the way out, where the match is played
+# and who may come in, the match in one line (which opens its settings), who is
+# watching, and the one loud button, Start for the host and Ready for everyone else.
 
 signal back_pressed
 signal settings_pressed
@@ -16,6 +16,8 @@ const _BG_ALPHA: float = 0.9
 
 # Null for a guest, who cannot change it.
 var visibility_picker: LobbyVisibilityPicker = null
+# Null for a guest too, and for a season or a tournament.
+var host_picker: LobbyHostPicker = null
 
 var _summary: Label = null
 var _watching: Label = null
@@ -45,6 +47,9 @@ func _init(is_host: bool, custom: bool) -> void:
 	back.pressed.connect(back_pressed.emit)
 	left.add_child(back)
 	if is_host:
+		if custom:
+			host_picker = LobbyHostPicker.new()
+			left.add_child(host_picker)
 		visibility_picker = LobbyVisibilityPicker.new(custom)
 		left.add_child(visibility_picker)
 

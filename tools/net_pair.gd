@@ -12,7 +12,8 @@ extends SceneTree
 #                    drop-in (drop_in_runner.gd), or
 #                    server, server-ask (server_trip_runner.gd; the server, or the
 #                      stand-in it is asked of, is the next port), or
-#                    server-open, server-remove, server-visit (open_server_runner.gd)
+#                    server-open, server-remove, server-visit, server-invite
+#                    (open_server_runner.gd)
 #   --latency=<n>    NetworkSimManager preset, 0 (off) to 6, set on both sides
 #   --trials=<n>     staged pucks a run (default 6)
 #   --seconds=<n>    live play for the skate scenario (default 4)
@@ -57,7 +58,7 @@ func _on_frame() -> void:
 		elif a.begins_with("--out="):
 			opts.out = a.trim_prefix("--out=")
 	var path: String = PARTY_RUNNER if (opts.scenario as String).begins_with("party") else RUNNER
-	if opts.scenario in ["server-open", "server-remove", "server-visit"]:
+	if opts.scenario in ["server-open", "server-remove", "server-visit", "server-invite"]:
 		path = OPEN_SERVER_RUNNER
 	elif (opts.scenario as String).begins_with("server"):
 		path = SERVER_RUNNER

@@ -41,6 +41,7 @@ const _SCRIPTS: Array[String] = [
 	"res://Scripts/ui/bracket_line.gd",
 	"res://Scripts/ui/cup_emblem.gd",
 	"res://Scripts/ui/lobby_visibility_picker.gd",
+	"res://Scripts/ui/lobby_host_picker.gd",
 	"res://Scripts/ui/club_picker_popup.gd",
 	"res://Scripts/ui/arena_backdrop.gd",
 	"res://Scripts/ui/lobby_arena_backdrop.gd",

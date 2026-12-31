@@ -102,6 +102,7 @@ func _on_selected(index: int) -> void:
 	SteamManager.set_lobby_visibility(index == Access.PUBLIC)
 	_access = index as Access
 	refresh()
+	changed.emit()
 
 
 func _on_attached() -> void:

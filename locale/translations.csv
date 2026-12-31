@@ -1067,6 +1067,9 @@ LOBBY_LEAVE_YES,Leave,Salir
 LOBBY_OFFLINE,Offline,Sin conexión
 LOBBY_FRIENDS,Friends,Amigos
 LOBBY_PUBLIC,Public,Pública
+LOBBY_ON_SERVER,On a server,En un servidor
+LOBBY_ON_MINE,On my computer,En mi ordenador
+LOBBY_HOST_NOTE,"Where the game is played. If no server is free it is played on your computer.","Dónde se juega. Si no hay ningún servidor libre, se juega en tu ordenador."
 LOBBY_HINT_NO_STEAM,Steam isn't running. Offline only.,Steam no está abierto. Solo sin conexión.
 LOBBY_HINT_CONNECTED,Remove connected players to go offline.,Quita a los jugadores conectados para jugar sin conexión.
 LOBBY_HINT_CREATING,Creating Steam lobby…,Creando la sala de Steam…
@@ -1392,4 +1395,4 @@ QUICK_PLAY_START,Drop the puck,A jugar
 QUICK_PLAY_LINE,"NHL rules. Bots fill every empty place, and anyone can join.","Reglas NHL. Los bots ocupan los puestos libres y cualquiera puede unirse."
 QUICK_PLAY_TOO_MANY,Too many of you for one side. Play a custom game.,Sois demasiados para un equipo. Jugad un partido a medida.
 PLAY_CUSTOM,Custom Game,A medida
-PLAY_CUSTOM_NOTE,"Your own rules, sides and bots, or an open lobby","Tus reglas, equipos y bots, o una sala abierta"
+PLAY_CUSTOM_NOTE,"Your own rules, sides and bots, for friends or anyone","Tus reglas, equipos y bots, para amigos o para cualquiera"

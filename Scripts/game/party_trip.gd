@@ -42,6 +42,9 @@ var _comes_late: bool = false
 var _is_open: bool = false
 # The game at the server is somebody else's.
 var _visits: bool = false
+# What a friend invited into the leader's own game shows its server; "" if it takes
+# nobody more, or takes anyone.
+var _invite_code: String = ""
 # This machine has the game on the list.
 var _lists: bool = false
 # Servers that would not have this party, or were not there.
@@ -98,6 +101,7 @@ func look_for_a_game(search: QuickPlaySearch, team_size: int) -> bool:
 # when there is none, with everybody where they were.
 func go_to_a_server(config: MatchConfig) -> bool:
 	stage = Stage.FINDING
+	_invite_code = config.invite_code
 	# The server takes only the players it was asked for with.
 	transport.set_away(true)
 	_show(&"PARTY_TRIP_GAME", &"PARTY_TRIP_FINDING")
@@ -283,6 +287,8 @@ func _on_arrived(config: Dictionary) -> void:
 	_comes_late = false
 	NetworkManager.pending_game_config = config
 	_load_rink()
+	if stage == Stage.PLAYING and _leads and not _visits and not _invite_code.is_empty():
+		transport.let_friends_in("%s:%d" % [_host, _port], _invite_code)
 	if stage == Stage.PLAYING and _visits and not _leads and transport.is_open():
 		_follow_leader_home()
 

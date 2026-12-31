@@ -27,7 +27,7 @@ means simulated on a player's machine, as every online match is today.
 | Standard games | **Fixed rules, the party on one side.** Two queues: **vs AI**, whose one setting is bot difficulty, and **vs humans**, which has none. |
 | Standard rules | **`NHL`, three periods**, and the lobby's other defaults (2026-12-29). A custom lobby still opens on the host's last rules. |
 | Team size | **3v3 and 5v5 from day one**, in both queues. |
-| Where a custom match runs | A Public one on a Mitts server, a Friends only one on the leader's machine (`docs/open-games-plan.md`, §3). |
+| Where a custom match runs | The host picks: a Mitts server, which is what it starts out as, or his own machine (`docs/open-games-plan.md`, §7). |
 | No server free | **Fall back to player-hosted.** |
 | Where a vs-AI match runs | **Hosted, while the game is in testing.** The test pool is under ten people and a hosted solo game is a full client session. Where each kind of match runs is a setting the backend holds, so it can move to the leader's machine later without a client update. |
 | A server's life | **One process a match.** It boots from a match config, plays the match, posts its results and exits. It never runs a lobby. |
@@ -447,8 +447,9 @@ the relay need two accounts.
 
 ## 10. A game on a server, as built
 
-This is a closed match; what an open one does differently is in
-`docs/open-games-plan.md`, §3.
+This is a match for the players it names and nobody else. What an open one does
+differently is in `docs/open-games-plan.md`, §3, and one a friend can be invited
+into in its §7.
 
 **The server is a door with a list** (`DedicatedServer`, `ServerAttendance`). It
 listens before it loads anything (`--port=`, `MITTS_PORT`, 24600), takes only

@@ -1930,7 +1930,8 @@ func _time_reservation(steam_id: int, token: int) -> void:
 
 # A server whose match is for the players it was started with and nobody else.
 func _is_closed_server() -> bool:
-	return NetworkManager.is_dedicated_server and not NetworkManager.match_config.open
+	return NetworkManager.is_dedicated_server and not NetworkManager.match_config.open \
+			and NetworkManager.match_config.invite_code.is_empty()
 
 
 # Server: keeps a seat for a player its config names who is not here yet. He
@@ -3458,7 +3459,7 @@ func _open_drop_ins() -> void:
 		is_closed = false
 	elif NetworkManager.match_config != null:
 		is_closed = not NetworkManager.match_config.late_joiners
-		if not NetworkManager.match_config.open:
+		if NetworkManager.match_config.goes_on and not NetworkManager.match_config.open:
 			sides = StandardGame.PARTY_SIDES
 	_drop_ins = DropInSeats.new(_state_machine, sides, is_closed)
 	_drop_ins.is_held = func(peer_id: int) -> bool: return _penalties.holds_in_seat(peer_id)

@@ -62,7 +62,7 @@ signal sent_to_server(host: String, port: int, visits: bool)
 # At a server: its row on Open Games, and whether this is one to put it there.
 signal listing_received(listing: String, may_list: bool)
 signal sent_to_lobby(lobby_id: int)              # client: the party is off to this Steam lobby
-# Client: the party behind the invite is at a server that takes anyone.
+# Client: the party behind the invite is at a server that will have him.
 signal invited_to_server(host: String, port: int)
 signal party_home_requested(peer_id: int)        # server: a player asks to end it for all
 signal sent_party_home                           # server: everyone has been told
@@ -285,7 +285,7 @@ var match_config: MatchConfig = null
 # The simulating machine seats nobody: no skater, no spectator seat, no vote.
 # Peer 1 is then the server and never a player (docs/dedicated-server-plan.md).
 var is_dedicated_server: bool = false
-# Host: (peer_id, steam_id) -> why this joiner is refused, "" to let him in.
+# Host: (peer_id, steam_id, invite) -> why this joiner is refused, "" to let him in.
 var join_gate: Callable = Callable()
 # Server: (peer_id) -> bool, whether he is one to put an open match on the list.
 var may_list: Callable = Callable()
@@ -293,6 +293,9 @@ var may_list: Callable = Callable()
 # SteamID, and how many it is; 0 alone. Spent on the join, which tells the host.
 var travel_party: int = 0
 var travel_party_size: int = 1
+# Client: what the server's match asks of a friend who was not named in it
+# (MatchConfig.invite_code). Kept until free play, for a dropped connection.
+var travel_invite: String = ""
 var pending_home_color_slot: int = TeamColorRegistry.DEFAULT_HOME_SLOT
 var pending_away_color_slot: int = TeamColorRegistry.DEFAULT_AWAY_SLOT
 var pending_color_votes: Dictionary = {}  # peer_id → color_slot (int; host authoritative; all peers mirror)
@@ -637,6 +640,7 @@ func start_server() -> void:
 # GameManager.return_to_free_play.
 func start_free_play() -> void:
 	_travel_as(0, 1)
+	travel_invite = ""
 	pending_home_color_slot = _resolve_preferred_home_slot()
 	pending_away_color_slot = _pick_random_away_slot(pending_home_color_slot)
 	pending_lobby_slots[1] = {"team_id": 0, "team_slot": 0}
@@ -834,7 +838,9 @@ func _on_steam_lobby_joined(lobby_id: int, owner_steam_id: int) -> void:
 	if SteamManager.lobby_join_failed.is_connected(_on_steam_lobby_join_failed):
 		SteamManager.lobby_join_failed.disconnect(_on_steam_lobby_join_failed)
 	if SteamManager.is_party_away(lobby_id):
-		var server: String = SteamManager.party_server(lobby_id)
+		var game: PackedStringArray = SteamManager.party_server(lobby_id)
+		var server: String = game[0]
+		travel_invite = game[1]
 		if server.is_empty():
 			client_lobby_failed.emit(tr(&"PARTY_AWAY"))
 		else:
@@ -1011,7 +1017,7 @@ func _on_connected_to_server() -> void:
 			PlayerPrefs.worn_tape_code(), PlayerPrefs.skin_tone,
 			PlayerPrefs.worn_gear_style_code(), PlayerPrefs.preferred_position,
 			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats,
-			PlayerPrefs.worn_pose_code(), travel_party, travel_party_size)
+			PlayerPrefs.worn_pose_code(), travel_party, travel_party_size, travel_invite)
 	_travel_as(0, 1)
 	client_connected.emit()
 
@@ -1489,7 +1495,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		gear_style_code: int = GearStyleConfig.DEFAULT_CODE,
 		preferred_position: int = 0, title_id: String = "",
 		shares_stats: bool = true, pose_code: int = FigurePoses.DEFAULT_CODE,
-		party: int = 0, party_size: int = 1) -> void:
+		party: int = 0, party_size: int = 1, invite: String = "") -> void:
 	if not is_host:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1520,7 +1526,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 		return
 	_pending_handshake.erase(sender_id)
 	if join_gate.is_valid():
-		var refusal: String = join_gate.call(sender_id, steam_id)
+		var refusal: String = join_gate.call(sender_id, steam_id, invite)
 		if not refusal.is_empty():
 			kick_peer(sender_id, refusal)
 			return

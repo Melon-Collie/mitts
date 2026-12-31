@@ -55,6 +55,9 @@
 #       server-remove                           the same, the leader putting him out
 #       server-visit                            the same, a party of two joining it and
 #                                               going home together (a fourth process)
+#       server-invite                           a match that is not open: a friend is
+#                                               refused without its invite, joins with
+#                                               it and goes home when the leader does
 #       shot | slap                             handed the puck, he shoots it wide of the
 #                                               far net; the goalie's drawing with it
 #   .claude/hooks/stage-net.sh all "0 4 6"      every scenario at each
@@ -124,6 +127,11 @@ case "$SCENARIO" in
     rm -f "$OUT/listing" "$OUT/away" "$OUT/friend.log"
     SERVER_CONFIG='{"team_size": 3, "num_periods": 3, "period_duration": 15, "ot_enabled": false,
       "fill_bots": true, "open": true, "goes_on": true, "leader": "76561197960265729",
+      "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"}]}' ;;
+  server-invite)
+    rm -f "$OUT/listing"
+    SERVER_CONFIG='{"team_size": 3, "num_periods": 3, "period_duration": 15, "ot_enabled": false,
+      "fill_bots": true, "invite_code": "friend", "leader": "76561197960265729",
       "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"}]}' ;;
 esac
 if [ -n "$SERVER_CONFIG" ]; then

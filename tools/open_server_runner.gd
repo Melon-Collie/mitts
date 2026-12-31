@@ -6,6 +6,8 @@ extends "res://tools/server_trip_runner.gd"
 # whichever side is his, the leader goes home, and the stranger lists it from then on,
 # plays it out and is still there for the next one.
 # As `server-remove` the leader puts him out instead, and he tries to come back.
+# As `server-invite` the match is not open: he is refused with the wrong invite, joins
+# with the one the leader left on the lobby, and goes home when the leader does.
 # As `server-visit` a party of two joins from the listing instead, its leader leaves
 # and his friend follows him home. A file stands in for the Steam lobby the match is
 # listed under, and another for the visitors' own.
@@ -20,6 +22,9 @@ class FileListing extends LoopbackTransport:
 	func list(listing: String, server: String, may_make_a_lobby: bool) -> void:
 		if may_make_a_lobby:
 			_write(server + "\n" + listing)
+
+	func let_friends_in(server: String, invite: String) -> void:
+		_write(server + "\n" + invite)
 
 	func unlist() -> void:
 		_write("")
@@ -71,6 +76,9 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 			if opts.scenario == "server-visit":
 				await _host_visitors(port)
 			else:
+				if opts.scenario == "server-invite":
+					# As the config of the server it was started for has it.
+					GameManager.party.trip.set("_invite_code", "friend")
 				await _lead_open(port, opts.scenario == "server-remove")
 	else:
 		var alone := NoParty.new()
@@ -79,7 +87,10 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 		NetworkManager.start_free_play()
 		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
 		if await _until("the ice", _on_ice):
-			await _find_and_play(path, opts.scenario == "server-remove")
+			if opts.scenario == "server-invite":
+				await _follow_an_invite(path)
+			else:
+				await _find_and_play(path, opts.scenario == "server-remove")
 	get_tree().quit()
 
 
@@ -151,6 +162,32 @@ func _find_and_play(path: String, is_removed: bool) -> void:
 	GameManager.leave_for_free_play()
 	if await _until("free play", func() -> bool: return _on_ice()):
 		_say_seats("home")
+
+
+func _follow_an_invite(path: String) -> void:
+	if not await _until("an invite", func() -> bool: return _listed(path).size() == 2, _GAME_S):
+		return
+	var lobby: PackedStringArray = _listed(path)
+	_accept(lobby[0], "wrong")
+	await _wait(_SETTLE_S)
+	if not await _until("the ice again", func() -> bool: return _on_ice()):
+		return
+	_say_seats("refused")
+	_accept(lobby[0], lobby[1])
+	if not await _until("the match", func() -> bool: return GameManager.is_local_spectator(), _GAME_S) \
+			or not await _until("a seat", func() -> bool: return _peer_named("Stranger") != 0, _GAME_S):
+		return
+	_say_seats("joined")
+	print(_LOG % ("client open=%s" % GameManager.party.trip.is_open_game()))
+	if await _until("home", func() -> bool: return _on_ice(), _GAME_S):
+		_say_seats("home")
+
+
+# As Steam's lobby gives them.
+func _accept(address: String, invite: String) -> void:
+	NetworkManager.travel_invite = invite
+	NetworkManager.invited_to_server.emit(address.get_slice(":", 0),
+			address.get_slice(":", 1).to_int())
 
 
 func _host_visitors(port: int) -> void:
