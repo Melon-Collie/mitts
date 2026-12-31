@@ -910,7 +910,7 @@ var one_timer_feed_grip: float = 0.2
 # catch rolls into a plain slapshot charge instead: keep winding up, release when
 # ready. Feel floor, deliberately small so genuine early one-timers still window.
 var one_timer_min_windup_time: float = 0.15
-# The committed swing (ONE_TIMER_RETENTION), button to contact. A caught feed, or
+# The committed swing (ONE_TIMER_RETENTION), button to contact. A carried puck, or
 # a miss, takes the whole of slapper_downswing_time; a loose one is timed to the
 # puck's arrival, never quicker than one_timer_swing_min_time.
 var one_timer_retention_time: float = 0.11
@@ -1411,7 +1411,6 @@ func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> vo
 	_cb.transition_to_skating = _transition_to_skating
 	_cb.release_wrister = _release_wrister
 	_cb.fire_quick_pass = _fire_quick_pass
-	_cb.release_slapper = _release_slapper
 	_cb.enter_one_timer_retention = _enter_one_timer_retention
 	_cb.track_one_timer_feed = _track_one_timer_feed
 	_cb.release_retained_one_timer = _release_retained_one_timer
@@ -3769,9 +3768,7 @@ func _fire_quick_pass(input: InputState) -> void:
 	_sm.follow_through_duration_total = quick_pass_follow_through_duration
 
 # The slapshot's shot half — everything up to and including the release emit,
-# with no state transition. Split out of _release_slapper so the retained
-# one-timer can fire the identical shot at the end of its hold while owning its
-# own follow-through hand-off. Returns whether a puck actually left.
+# with no state transition. Returns whether a puck actually left.
 func _fire_slapper_shot(input: InputState) -> bool:
 	if not has_puck:
 		return false
@@ -3831,21 +3828,6 @@ func _strike_moving_puck(result: ShotMechanics.ShotResult, feed: Vector2) -> voi
 	if result.power > 0.0001:
 		result.direction = struck / result.power
 
-
-func _release_slapper(input: InputState) -> void:
-	_fire_slapper_shot(input)
-	_sm.follow_through_is_slapper = true
-	# A slap swing is always full-bodied: power sets how long the finish takes to
-	# come back down, never how big it is.
-	_sm.follow_through_power = 1.0
-	var finish_s: float = _slapper_finish_time()
-	_sm.set_state(State.FOLLOW_THROUGH)
-	_sm.follow_through_timer = finish_s
-	_sm.follow_through_duration_total = finish_s
-	# Hide the slapshot HUD the moment the shot fires: left up through the
-	# follow-through, the ring/arrow appear to rotate with the skater.
-	# _transition_to_skating still hides everything at the end as a safety net.
-	_hide_slapshot_hud()
 
 # Seconds a finish runs for a release whose shot_charge is `charge`. Read off
 # the replicated shot_charge, so every machine's legs (GaitShotLayer) end with
@@ -4026,12 +4008,15 @@ func _sample_live_puck_view(out: PuckView) -> void:
 	out.velocity = puck.linear_velocity
 
 
-# Commits the swing on the slap-release edge of either one-timer wind-up, and
-# times it: the blade comes down on a loose feed as the puck arrives. The
+# Commits the swing on the slap-release edge of a wind-up, and times it: a puck
+# he has takes the whole downswing, and the blade comes down on a loose feed as
+# the puck arrives. The
 # one-timer window timer is left running but unticked, so the graded centre bonus
 # still applies to a feed already caught.
 func _enter_one_timer_retention(input: InputState) -> void:
 	_sm.follow_through_is_slapper = true
+	# A slap swing is always full-bodied: power sets how long the finish takes to
+	# come back down, never how big it is.
 	_sm.follow_through_power = 1.0
 	_aiming.one_timer_swing_s = one_timer_retention_time
 	_aiming.one_timer_contact_local = Vector2.INF

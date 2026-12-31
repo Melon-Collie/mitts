@@ -60,6 +60,12 @@ func test_a_bot_in_a_low_shots_lane_blocks_it() -> void:
 	assert_false(input.stance_held, "a standing block, not a dive")
 
 
+func test_a_slapshot_on_its_way_down_is_still_blocked() -> void:
+	var s: WorldSnapshot = _shot_snap(Vector3(0.3, 0.0, 18.0), ShotMechanics.ELEVATION_FLAT)
+	s.skater_states[OPP_ID].shot_state = State.ONE_TIMER_RETENTION
+	assert_true(_block(s).block_held)
+
+
 func test_out_of_the_lane_it_stays_up() -> void:
 	assert_false(_block(_shot_snap(Vector3(3.0, 0.0, 18.0), ShotMechanics.ELEVATION_FLAT)).block_held)
 

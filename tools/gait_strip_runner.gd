@@ -103,6 +103,8 @@ const SCENARIOS: Array[Dictionary] = [
 	# release and downswing tick by tick — whether the stick turns as one piece.
 	{"name": "slapshot", "warm": SLAP_AT + 10, "step": 30},
 	{"name": "slapdown", "warm": SLAP_RELEASE_AT - 4, "step": 3},
+	# From contact: the finish, and the stick coming back down.
+	{"name": "slapdone", "warm": SLAP_RELEASE_AT + 8, "step": 8},
 	# The same wind-up called off at SLAP_RELEASE_AT (the wrister button): the
 	# fake, and the stick coming back down to the puck over the recovery.
 	{"name": "slapfake", "warm": SLAP_RELEASE_AT - 2, "step": 8},
@@ -264,7 +266,7 @@ func _build_actor() -> void:
 	_controller.apply_attributes(attrs)
 	if _one_timing():
 		_puck.visible = true
-		_controller.one_timer_release_requested.connect(_on_one_timer)
+		_controller.one_timer_release_requested.connect(_strike)
 		_controller.one_timer_trap_requested.connect(func(position: Vector3) -> void:
 			_puck.global_position = position
 			_puck.linear_velocity = _skater.velocity)
@@ -272,6 +274,12 @@ func _build_actor() -> void:
 		_puck.visible = true
 		_puck.set_carrier(_skater)
 		_controller.on_puck_picked_up_network()
+		if _slapping():
+			_controller.puck_release_requested.connect(
+					func(direction: Vector3, power: float, _is_slapper: bool) -> void:
+						_strike(direction, power)
+						_puck.clear_carrier()
+						_controller.on_puck_released_network())
 	# Facing up-ice, as a spawn leaves it. From the default facing the cursor
 	# ahead sits in the wedge behind the body that freezes facing, and the
 	# skater would skate the whole strip backward.
@@ -414,8 +422,10 @@ func _skate(ticks: int) -> void:
 		_controller._process_input(input, DT)
 		_skater._physics_process(DT)
 		_skater._process(DT)
-		if _dangling():
+		if _dangling() or (_slapping() and _controller.has_puck):
 			_puck.global_position = _skater.get_carry_target_global()
+		elif _slapping():
+			_puck.global_position += _puck.linear_velocity * DT
 		_tick += 1
 
 
@@ -439,7 +449,7 @@ func _fly_feed() -> void:
 	_puck.global_position.y = _puck.ice_height
 
 
-func _on_one_timer(direction: Vector3, power: float) -> void:
+func _strike(direction: Vector3, power: float) -> void:
 	var from: Vector3 = _puck.global_position
 	_puck.global_position = _puck.release_origin(_skater)
 	_puck.linear_velocity = direction * power
@@ -452,7 +462,7 @@ func _wristing() -> bool:
 
 
 func _slapping() -> bool:
-	return String(_scenarios[_index]["name"]) in ["slapshot", "slapdown", "slapfake"]
+	return String(_scenarios[_index]["name"]) in ["slapshot", "slapdown", "slapdone", "slapfake"]
 
 
 func _place_camera(view: int) -> void:
@@ -491,7 +501,7 @@ func _report() -> void:
 			_frame, _tick, v.length(), rad_to_deg(atan2(v.x, -v.y)), m.glide, m.stride,
 			m.crossover, m.carve, m.backward, m.shuffle, m.skid, m.tight, m.stop,
 			rad_to_deg(_skater.balance_tilt().length())])
-	if _one_timing():
+	if _one_timing() or _slapping():
 		var blade: Vector3 = _skater.get_blade_contact_global()
 		var state: String = State.keys()[_skater.current_shot_state]
 		print("      %s, puck %.2f m from the blade, blade %.2f m up" % [state,

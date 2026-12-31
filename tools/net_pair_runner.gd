@@ -668,6 +668,9 @@ func _stage_shots() -> void:
 	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
 	_hold_host_skater()
 	var pc: PuckController = GameManager.puck_controller
+	for record: PlayerRecord in GameManager.get_players().values():
+		if record.skater == _skater:
+			_trace_releases(record.controller, NetworkManager.local_time)
 	_trace_host()
 	await _play(1.0)
 	for i: int in int(_opts.trials):
@@ -703,6 +706,15 @@ func _stage_one_timers(client_id: int) -> void:
 		_event({"ev": "feed", "t": NetworkManager.local_time(), "trial": i})
 		puck.set_puck_velocity(way.normalized() * _ONE_TIMER_FEED_M_S)
 		await _play(_SHOT_TRIAL_S)
+
+
+# What this side's sim of the shooter let go, and from where: the shot itself, where
+# the drawn puck's path also carries the drawing's smoothing.
+func _trace_releases(shooter: SkaterController, clock: Callable) -> void:
+	shooter.puck_release_requested.connect(func(d: Vector3, power: float, _slap: bool) -> void:
+		var from: Vector3 = GameManager.get_puck().release_origin(_skater)
+		_event({"ev": "release", "t": clock.call(), "x": d.x, "z": d.z, "power": power,
+				"px": from.x, "pz": from.z}))
 
 
 # Waits for the tick a puck fed in along the x axis from `start` at `speed`
@@ -784,6 +796,7 @@ func _client(port: int) -> void:
 		if record.skater != _skater:
 			_other = record.skater
 	controller.input_source = _touch_script(SCENARIOS[_opts.scenario])
+	_trace_releases(controller, _client_stamp)
 	controller.one_timer_release_requested.connect(func(_d: Vector3, power: float) -> void:
 		_event({"ev": "swing", "t": _client_stamp(), "power": power}))
 	var puck: Puck = GameManager.get_puck()

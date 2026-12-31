@@ -103,10 +103,14 @@ func test_the_shot_leaves_along_the_aim_on_the_release_tick() -> void:
 	for i: int in 40:
 		_tick(_off_line(line, -15.0), true)
 	_tick(_off_line(line, 10.0), false)
+	for i: int in 60:
+		if _skater.current_shot_state == State.FOLLOW_THROUGH:
+			break
+		_tick(_off_line(line, -15.0), false)
 	assert_eq(_skater.current_shot_state, State.FOLLOW_THROUGH, "released")
 	var shot := Vector2(_controller._sm.shot_dir.x, _controller._sm.shot_dir.z).normalized()
 	assert_almost_eq(rad_to_deg(line.angle_to(shot)), 10.0, 0.5,
-			"fired where the release tick aimed, not the press or the wind-up")
+			"fired where the release tick aimed, not the wind-up or the downswing")
 
 
 func test_while_the_hips_are_setting_they_chase_the_aim() -> void:

@@ -39,7 +39,7 @@ As built, Phase 1 differs from the design below:
   in the shoulders' frame through the release, so neither the world-hold on a
   torso turn nor the pose bridge leaves the stick behind as the shoulders come
   through. `test_the_stick_does_not_roll_through_the_swing` measures it, and
-  the strip tool has `slapshot` / `slapdown` scenarios to watch it.
+  the strip tool has `slapshot` / `slapdown` / `slapdone` scenarios to watch it.
 - `ShotMechanics.slapper_aim_dir` is now unused, but it stays: that file is in
   the shot field's fingerprint, and deleting it would force a regeneration
   while the goalie is changing elsewhere.

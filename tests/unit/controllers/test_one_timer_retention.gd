@@ -1,13 +1,12 @@
 extends GutTest
 
-# One-timer retention — the committed catch-and-load hold between the slap
-# release and the puck leaving. Drives SkaterStateMachine directly with stub
+# The committed downswing between letting a slapshot go and the puck leaving,
+# carried or one-timed. Drives SkaterStateMachine directly with stub
 # callbacks (it is a RefCounted whose every controller reach-out is a Callable,
 # and the retention handler never touches the Skater argument).
 #
-# What is pinned here: a one-timer does NOT fire on the button edge, it fires
-# once the hold expires; a PLAIN carried slapshot still fires on the edge; the
-# hold is uncancellable; and a whiff at the end still commits to the follow
+# What is pinned here: no slapshot fires on the button edge, it fires once the
+# hold expires; the hold is uncancellable; and a whiff at the end still commits to the follow
 # through. The hold DURATION is a feel tunable on SkaterController and is
 # deliberately not asserted — only the ordering it creates.
 
@@ -17,14 +16,12 @@ const TICK: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
 var _sm: SkaterStateMachine
 var _aiming: SkaterAimingBehavior
 var _retention_entries: int = 0
-var _slapper_releases: int = 0
 var _retained_releases: int = 0
 var _retained_fires: bool = true
 
 
 func before_each() -> void:
 	_retention_entries = 0
-	_slapper_releases = 0
 	_retained_releases = 0
 	_retained_fires = true
 	_aiming = SkaterAimingBehavior.new()
@@ -53,10 +50,6 @@ func _make_callbacks() -> SkaterStateMachine.Callbacks:
 	cb.update_wrister_charge = noop_1
 	cb.update_slapper_charge = func(delta: float) -> void: _aiming.tick_slapper(delta)
 	cb.apply_block_movement = noop_2
-	cb.release_slapper = func(_i: Variant) -> void:
-		_slapper_releases += 1
-		_sm.set_state(SkaterStateMachine.State.FOLLOW_THROUGH)
-		_sm.follow_through_timer = 0.5
 	cb.enter_one_timer_retention = func(_i: Variant) -> void:
 		_retention_entries += 1
 		_aiming.one_timer_retention_timer = RETENTION_S
@@ -143,16 +136,20 @@ func test_carried_one_timer_holds_too() -> void:
 	_tick(_released_slap(), true)
 	assert_eq(_sm.get_state(), SkaterStateMachine.State.ONE_TIMER_RETENTION,
 			"an armed one-timer window routes through the hold")
-	assert_eq(_slapper_releases, 0, "the shot does not leave on the button edge")
+	assert_eq(_retained_releases, 0, "the shot does not leave on the button edge")
 
 
-func test_a_plain_carried_slapshot_still_fires_on_the_edge() -> void:
+func test_a_plain_carried_slapshot_leaves_as_the_blade_lands() -> void:
 	# No window armed = this was never a one-timer, just a slapshot from carry.
-	# It must keep firing the instant the button comes up.
 	_sm.set_state(SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK)
 	_tick(_released_slap(), true)
-	assert_eq(_slapper_releases, 1, "a plain slapshot releases immediately")
-	assert_eq(_retention_entries, 0, "and never enters the one-timer hold")
+	assert_eq(_sm.get_state(), SkaterStateMachine.State.ONE_TIMER_RETENTION, "the swing commits")
+	assert_eq(_retained_releases, 0, "with the puck still there")
+	for _i: int in 64:
+		if _sm.get_state() != SkaterStateMachine.State.ONE_TIMER_RETENTION:
+			break
+		_tick(_released_slap(), true)
+	assert_eq(_retained_releases, 1, "the shot leaves once, at the end of the swing")
 	assert_eq(_sm.get_state(), SkaterStateMachine.State.FOLLOW_THROUGH)
 
 
