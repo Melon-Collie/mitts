@@ -30,12 +30,12 @@ static func fits(game: OpenGame, players: int, team_size: int) -> bool:
 			and (game.ping_ms == OpenGame.UNKNOWN_PING or game.ping_ms <= MAX_PING_MS)
 
 
-# A lobby may never start, and a game in its last period is nearly over. One that
-# is over is worth it only if the next starts by itself.
+# A lobby may never start. A game in its last period, or over, is worth it only if
+# the next one starts by itself.
 static func _is_worth_joining(game: OpenGame) -> bool:
 	match game.stage:
 		OpenGame.Stage.PLAYING:
-			return game.period < game.num_periods
+			return game.goes_on or game.period < game.num_periods
 		OpenGame.Stage.OVER:
 			return game.goes_on
 	return false

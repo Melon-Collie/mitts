@@ -42,7 +42,10 @@ func test_not_a_lobby_nor_a_game_nearly_over() -> void:
 	assert_true(QuickPlayRules.fits(game, 1, 3))
 	for period: int in [3, 4]:
 		game.period = period
+		game.goes_on = false
 		assert_false(QuickPlayRules.fits(game, 1, 3))
+		game.goes_on = true
+		assert_true(QuickPlayRules.fits(game, 1, 3), "the next one follows")
 	game = _game()
 	game.stage = OpenGame.Stage.LOBBY
 	assert_false(QuickPlayRules.fits(game, 1, 3))
