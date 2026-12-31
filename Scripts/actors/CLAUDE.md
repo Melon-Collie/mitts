@@ -100,6 +100,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   belt and hem, and six round a sleeve or a sock. A tucked jersey eases from
   those faces to the waistband's round (`SkaterJerseyHem.tuck_ring`), and an
   elbow's pad takes the corner off the back of the sleeve.
+  The upper arm's faces are rolled off its hinge (`faced_out`) so that one is
+  square to the outside, under the number and in line with the cap;
+  `cap_over_number` pairs the seam to it, since the least-twist pairing puts the
+  cap's peak on a corner.
 - **The armhole is a jersey's seam**, near upright from the shoulders' flat
   top down to under the arm, so the torso carries the shoulder's top out level
   from the neck and the sleeve leaves it at the side. One ring lies between

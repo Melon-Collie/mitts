@@ -19,9 +19,12 @@ static var _knots: Array[Vector4] = []
 # How far a ring's corners stand out so the limb keeps its girth.
 const _CORNER_OUT: float = 1.06
 
+# The sleeve number's foot, its distance down the arm.
+const _NUMBER_FOOT_M: float = 0.12
+
 # How a sleeve hangs under the arm (SleeveHang.hang). In six faces no column runs
 # quite straight under it, so those nearest to hang wholly from the chest.
-const SLEEVE_WHOLLY_UNDER: float = 0.85
+const SLEEVE_WHOLLY_UNDER: float = 0.78
 const SLEEVE_CLING: float = 0.4
 
 
@@ -88,6 +91,30 @@ static func sleeve_ring(ring: PackedVector2Array, pad: float, share: float) -> P
 	out[0].y = lerpf(out[0].y, out[1].y, share)
 	for i: int in [last, 0, 1]:
 		out[i].y += pad
+	return out
+
+
+# `frame`, the upper arm's at `down` (m from the shoulder), rolled so that one of a
+# ring's six faces is square to the outside of the arm: under the number, and in
+# line with the shoulder's cap. All of the roll at the number, none at the elbow,
+# whose hinge the frame's back is square to.
+static func faced_out(frame: Transform3D, down: float) -> Transform3D:
+	var axis: Vector3 = frame.basis.y.normalized()
+	var across: Vector3 = (Vector3.RIGHT - axis * axis.x).normalized()
+	var roll: float = frame.basis.z.signed_angle_to(across.cross(axis) * -1.0, axis)
+	var share: float = clampf(inverse_lerp(SleevePaint.ELBOW_M, _NUMBER_FOOT_M, down), 0.0, 1.0)
+	return Transform3D(Basis(axis, roll * share) * frame.basis, frame.origin)
+
+
+# The armhole's loop `hole` run to match a sleeve's rings: its top's middle, which is
+# `top` along it, over the middle of the face under the number, so the cap's edge
+# is that face's. The two loops run opposite ways round.
+static func cap_over_number(hole: PackedInt32Array, side: float, top: int) -> PackedInt32Array:
+	var n: int = hole.size()
+	var outside: int = n * 3 / 4 if side > 0.0 else n / 4
+	var out := PackedInt32Array()
+	for m: int in n:
+		out.append(hole[posmod(top - (m - outside), n)])
 	return out
 
 

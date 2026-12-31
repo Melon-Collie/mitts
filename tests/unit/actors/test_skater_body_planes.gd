@@ -65,3 +65,34 @@ func test_the_elbows_pad_is_flat() -> void:
 	assert_almost_eq(out[0].y, out[1].y, 1e-6)
 	assert_almost_eq(out[0].y, out[-1].y, 1e-6)
 	assert_gt(out[0].y, ring[0].y)
+
+
+# A sleeve number, two digits wide, lies on faces that all look much the same way,
+# or a corner of the sleeve runs through it.
+func test_the_sleeve_number_is_on_one_face() -> void:
+	var arrays: Array = SkaterConnectedMesh.shared_mesh(GearModelRegistry.TUCK_NONE) \
+			.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var digits: Vector2 = SleeveDecal.FONT.get_string_size("88", HORIZONTAL_ALIGNMENT_LEFT, -1, 100) \
+			* SleeveDecal.NUMBER_EM_M / 100.0
+	for side: float in [-1.0, 1.0]:
+		var zone: int = SkaterConnectedMesh.zone(SkaterConnectedMesh.sleeve_surface(side))
+		var outside: float = 0.5 - 0.25 * side
+		var normals := PackedVector3Array()
+		for across: float in [-0.45, -0.2, 0.0, 0.2, 0.45]:
+			# Down the digits' own height, which is less than their line's.
+			for down: float in [-0.35, 0.0, 0.35]:
+				var at := Vector2(outside + across * digits.x / SleevePaint.GIRTH_M,
+						SleevePaint.pos_of(SleevePaint.NUMBER_CENTER_M
+						+ down * SleeveDecal.NUMBER_EM_M))
+				for t: int in range(0, verts.size(), 3):
+					if roundi(zones[t].x) == zone and Geometry2D.point_is_inside_triangle(
+							at, uvs[t], uvs[t + 1], uvs[t + 2]):
+						normals.append((verts[t + 1] - verts[t]).cross(
+								verts[t + 2] - verts[t]).normalized())
+						break
+		assert_eq(normals.size(), 15, "every part of the number found on the sleeve")
+		for n: Vector3 in normals:
+			assert_lt(rad_to_deg(n.angle_to(normals[7])), 15.0, "side %s" % side)

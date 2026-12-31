@@ -165,6 +165,7 @@ const _TRAP_GIRDLE: Array[float] = [0.05, 0.1, 0.15, 0.1, 0.05]
 const _CAP_REACH_M := Vector2(0.060, 0.012)
 const _CAP_OVER := Vector2(0.2, 0.8)
 const _CAP_GIRDLE: float = 0.8
+const _CAP_BROADER: float = 0.3   # than the seam's top, so two digits fit under it
 const _UPPER_RINGS: Array[Vector3] = [
 	Vector3(0.12, 0.100, 0.0), Vector3(0.17, 0.0964, 0.0), Vector3(0.205, 0.0939, 0.08),
 	Vector3(0.24, 0.0914, 0.25), Vector3(0.275, 0.0889, 0.5), Vector3(0.305, 0.0868, 0.8),
@@ -675,8 +676,8 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: float, hole: PackedInt3
 	var vs := PackedFloat32Array()
 	for r: Vector3 in _UPPER_RINGS:
 		var frame: Transform3D = round_elbow(frames, r.z * 0.5)
-		rings.append(limb_ring(b, frame, r.x - BIND_ARM_SEGMENT_M, r.y, _ELBOW_PAD_M * r.z,
-				upper_bind, elbow_bind, r.z, true))
+		rings.append(limb_ring(b, SkaterBodyPlanes.faced_out(frame, r.x),
+				r.x - BIND_ARM_SEGMENT_M, r.y, _ELBOW_PAD_M * r.z, upper_bind, elbow_bind, r.z, true))
 		axes.append(frame)
 		vs.append(SleevePaint.pos_of(r.x))
 	var under: PackedFloat32Array = SleeveHang.under_shares(b, rings[0], upper.basis.y)
@@ -696,16 +697,16 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: float, hole: PackedInt3
 	# toward the shoulder's middle, so the turn between the chest and the arm
 	# bends over two bands, not one that stretches flat or turns inside out.
 	# Under the arm it is on the straight line joining them; over it, the cap.
-	var seam: PackedInt32Array = b.aligned(hole, rings[0])
+	var seam: PackedInt32Array = SkaterBodyPlanes.cap_over_number(hole, side, _ARMHOLE_HALF_WIDTH)
 	var girdle_bind: int = Bind.GIRDLE_L if left else Bind.GIRDLE_R
 	SkaterBodyPlanes.flatten_between(b, seam)
 	var between := PackedInt32Array()
-	var cap_reach := Vector3(side * _CAP_REACH_M.x, -_CAP_REACH_M.y, 0.0)
 	for m: int in LIMB_SIDES:
 		var at_seam: Vector3 = b.position(seam[m])
 		var over: float = smoothstep(_CAP_OVER.x, _CAP_OVER.y,
 				(at_seam.y - _ARMHOLE_CENTRE.y) / _ARMHOLE_RADII.y)
 		var girdle: float = lerpf(0.5, _CAP_GIRDLE, over)
+		var cap_reach := Vector3(side * _CAP_REACH_M.x, -_CAP_REACH_M.y, at_seam.z * _CAP_BROADER)
 		between.append(b.vertex(
 				at_seam.lerp(b.position(rings[0][m]), 0.5).lerp(at_seam + cap_reach, over),
 				[girdle_bind, shoulder_bind], [girdle, 1.0 - girdle]))
@@ -718,9 +719,11 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: float, hole: PackedInt3
 	SleeveHang.hang(b, columns, under, Bind.TORSO, upper_bind, elbow_bind, elbow_shares,
 			SkaterBodyPlanes.SLEEVE_WHOLLY_UNDER, SkaterBodyPlanes.SLEEVE_CLING)
 	# The seam and the ring after it lie across the arm's root: V is how far
-	# each point is down the upper arm, never above the sleeve's top.
+	# each point is down the upper arm, never above the sleeve's top, and the
+	# first ring's own where they meet it, or the number's foot is drawn twice.
+	var first: Array = Array(rings[0]).map(b.position)
 	var uv: Callable = func(p: Vector3) -> Vector2:
-		return Vector2(_sleeve_u(p, upper), maxf(
+		return Vector2(_sleeve_u(p, upper), vs[0] if p in first else maxf(
 				SleevePaint.pos_of((p - arm[0]).dot(upper.basis.y)), SleeveDecal.TOP_V))
 	b.join(seam, between, sleeve_zone, uv, (b.centroid(seam) + b.centroid(between)) * 0.5)
 	b.join(between, rings[0], sleeve_zone, uv,
