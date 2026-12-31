@@ -2,19 +2,14 @@ class_name SkateUpperMesh
 extends RefCounted
 
 # The skate's upper as ONE closed shell: the cuff round the sock, the heel, the
-# quarter and the toe cap, lofted through a run of cut planes so every paint
-# zone shares its edge loop with the next. The blade (SkaterMeshBuilder's holder
+# quarter and the toe cap, lofted through a few loops in broad flat panels, every
+# paint zone sharing its edge loop with the next. The blade (SkaterMeshBuilder's holder
 # and runner) bolts on under the sole as its own part, as in life.
 #
 # Frame: the SKATE bone's (x lateral, y up, −z toward the toe), origin on the
 # leg's axis. The cuff rides that bone and the foot the FOOT bone, blended
 # through the ankle (foot_share), so the ankle's give-back flexes the boot
 # rather than parting it.
-#
-# The shell is a loop per cut line of the side outline: level round the cuff,
-# fanned about a line in front of the instep's crease through the ankle, and
-# upright along the foot. Lines that never cross inside the outline give loops
-# that never cross, so the loft cannot fold.
 
 enum Surface { COLLAR, STRIPE, QUARTER, TOE, LACES, TONGUE }
 
@@ -25,110 +20,75 @@ const SKATE_FROM_FOOT := Transform3D(
 		Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0), Vector3(0.0, -1.0, 0.0)),
 		Vector3(0.0, -0.04, -0.10))
 
-const POINTS: int = 12
+const POINTS: int = 8
 
-# The side outline, (z, y), round from the top of the tongue down the front to
-# the toe, back along the sole and up the heel. The sole is the holder's seat
-# (its towers' tops at y −0.082 sink into it), and the cuff clears the sock
-# (SkaterConnectedPants) where it goes in; test_skate_upper.gd holds both. The
-# cuff is no taller or deeper than this: a downed skater's folded leg rests on
-# its back rim (SkaterLegRig's rest on the ice), and a taller one drives it
-# into the ice (test_knockdown_lies_on_the_ice.gd).
-const _OUTLINE: Array[Vector2] = [
-	Vector2(-0.100, 0.106),   # tongue
-	Vector2(-0.097, 0.080),
-	Vector2(-0.100, 0.050),
-	Vector2(-0.112, 0.026),   # into the instep
-	Vector2(-0.135, 0.010),
-	Vector2(-0.165, -0.004),  # toe cap
-	Vector2(-0.195, -0.016),
-	Vector2(-0.215, -0.032),
-	Vector2(-0.226, -0.052),
-	Vector2(-0.222, -0.072),
-	Vector2(-0.205, -0.086),
-	Vector2(0.030, -0.088),   # sole
-	Vector2(0.052, -0.080),   # heel
-	Vector2(0.066, -0.060),
-	Vector2(0.072, -0.030),
-	Vector2(0.070, 0.005),    # Achilles pocket
-	Vector2(0.080, 0.045),
-	Vector2(0.087, 0.075),
-	Vector2(0.093, 0.106),    # tendon guard
+# The shell's loops, top to toe, each by where its line meets the side outline:
+# (z, y) at the near end, the tongue or the top of the foot, then (z, y) at the
+# far one, the back or the sole. The sole is the holder's seat (its towers' tops
+# at y −0.082 sink into it), and the cuff clears the sock (SkaterConnectedPants)
+# where it goes in; test_skate_upper.gd holds both. The cuff is no taller or
+# deeper than this: a downed skater's folded leg rests on its back rim
+# (SkaterLegRig's rest on the ice), and a taller one drives it into the ice
+# (test_knockdown_lies_on_the_ice.gd).
+const _LOOPS: Array[Vector4] = [
+	Vector4(-0.100, 0.100, 0.092, 0.100),     # rim
+	Vector4(-0.100, 0.056, 0.083, 0.056),
+	Vector4(-0.112, 0.022, 0.075, 0.022),     # ankle
+	Vector4(-0.136, 0.007, 0.048, -0.088),    # instep to heel
+	Vector4(-0.165, -0.004, -0.150, -0.088),  # toe cap's edge
+	Vector4(-0.202, -0.022, -0.204, -0.088),
+	Vector4(-0.225, -0.050, -0.221, -0.076),
 ]
-
-# The line the ankle's cut planes fan about, (z, y): in front of the crease,
-# outside the shell.
-const _FAN_PIVOT := Vector2(-0.14, 0.018)
-
-enum Cut { LEVEL, FAN, UPRIGHT }
-
-# One loop per cut, top to toe: (kind, its height / fan angle in degrees / its
-# z, half-width at the far end, the near end's share of that width). Near is
-# the tongue or the top of the foot, far the back or the sole.
-const _CUTS: Array[Vector4] = [
-	Vector4(Cut.LEVEL, 0.100, 0.095, 0.95),
-	Vector4(Cut.LEVEL, 0.080, 0.093, 0.94),
-	Vector4(Cut.LEVEL, 0.055, 0.090, 0.92),
-	Vector4(Cut.LEVEL, 0.022, 0.082, 0.86),
-	Vector4(Cut.FAN, 22.0, 0.074, 0.80),
-	Vector4(Cut.FAN, 38.0, 0.070, 0.76),
-	Vector4(Cut.FAN, 55.0, 0.066, 0.73),
-	Vector4(Cut.FAN, 73.0, 0.065, 0.72),
-	Vector4(Cut.UPRIGHT, -0.140, 0.064, 0.70),
-	Vector4(Cut.UPRIGHT, -0.165, 0.062, 0.70),
-	Vector4(Cut.UPRIGHT, -0.190, 0.056, 0.72),
-	Vector4(Cut.UPRIGHT, -0.208, 0.048, 0.74),
-	Vector4(Cut.UPRIGHT, -0.220, 0.036, 0.78),
-]
-# The band below cut i is this zone. The stripe rings the ankle between the
-# third and fourth cuts; the toe cap is the foot's front 8 cm, from the ninth.
+# The band below loop i is this zone.
 const _BAND_ZONE: Array[Surface] = [
-	Surface.COLLAR, Surface.COLLAR, Surface.STRIPE, Surface.QUARTER, Surface.QUARTER,
-	Surface.QUARTER, Surface.QUARTER, Surface.QUARTER, Surface.TOE, Surface.TOE, Surface.TOE,
-	Surface.TOE,
+	Surface.COLLAR, Surface.STRIPE, Surface.QUARTER, Surface.QUARTER, Surface.TOE, Surface.TOE,
+]
+# One side of each loop, near end to far: its four corners' distances off the
+# middle (m), and how far along the loop's line the middle two stand (shares).
+# Each panel's four corners lie in one plane to a few degrees: a panel that
+# twists shows the line its triangles meet on (test_skate_upper.gd).
+const _CORNERS_M: Array[Vector4] = [
+	Vector4(0.044, 0.094, 0.096, 0.044),
+	Vector4(0.044, 0.091, 0.093, 0.044),
+	Vector4(0.038, 0.076, 0.080, 0.037),
+	Vector4(0.024, 0.071, 0.071, 0.045),
+	Vector4(0.029, 0.068, 0.066, 0.046),
+	Vector4(0.027, 0.056, 0.053, 0.036),
+	Vector4(0.019, 0.033, 0.034, 0.026),
+]
+const _SIDE_AT: Array[Vector2] = [
+	Vector2(0.28, 0.72), Vector2(0.28, 0.72), Vector2(0.22, 0.77), Vector2(0.22, 0.87),
+	Vector2(0.30, 0.88), Vector2(0.32, 0.88), Vector2(0.31, 0.81),
 ]
 
-# Squareness of a loop (superellipse exponent): the near half flat enough for
-# the laces to lie on, the far half round at the cuff and boxy along the foot.
-const _NEAR_EXPONENT: float = 4.0
-const _CUFF_FAR_EXPONENT: float = 2.2
-const _FOOT_FAR_EXPONENT: float = 3.5
-# Along the foot the sole is flat: the far end's points within this share of
-# the half-depth are pressed onto it.
-const _SOLE_FLAT: float = 0.15
-
-# The tendon guard: the rim's back point raised this far and leaned back by
-# _GUARD_LEAN of it, its neighbours by the falloff (cos of their angle off the
-# back, to this power).
-const _GUARD_RISE_M: float = 0.03
+# The tendon guard: the rim's back panel raised this far and leaned back by
+# _GUARD_LEAN of it.
+const _GUARD_RISE_M: float = 0.026
 const _GUARD_LEAN: float = 0.3
-const _GUARD_FALLOFF: float = 6.0
 
 # The tongue: a padded flap rising out of the front of the boot over the sock,
 # on the leg's axis. Stations bottom to top (y, inner radius, thickness, half
 # its arc round the leg in degrees); the bottom one is hidden in the boot. Its
 # top leans forward off the shin by _TONGUE_LEAN_M.
 const _TONGUE_STATIONS: Array[Vector4] = [
-	Vector4(0.050, 0.086, 0.008, 55.0),
-	Vector4(0.100, 0.087, 0.010, 52.0),
-	Vector4(0.130, 0.089, 0.011, 46.0),
-	Vector4(0.152, 0.091, 0.010, 38.0),
-	Vector4(0.163, 0.093, 0.007, 24.0),
+	Vector4(0.050, 0.087, 0.008, 54.0),
+	Vector4(0.110, 0.089, 0.011, 50.0),
+	Vector4(0.146, 0.092, 0.011, 40.0),
+	Vector4(0.164, 0.095, 0.008, 25.0),
 ]
 const _TONGUE_LEAN_M: float = 0.006
-const _TONGUE_ARC_POINTS: int = 7
+const _TONGUE_ARC_POINTS: int = 4
 # Flopped (GearModelRegistry.TONGUE_FLOPPED) the tongue stands taller and its top
 # folds forward over the laces: folded _TONGUE_FLOP_RAD about the line across its
 # front at _TONGUE_HINGE_Y, the fold taken over _TONGUE_FOLD_M of its height. The
 # flap above the fold is flatter across, as a flopped tongue lies.
 const _TONGUE_FLOPPED_STATIONS: Array[Vector4] = [
-	Vector4(0.050, 0.086, 0.008, 55.0),
-	Vector4(0.100, 0.087, 0.010, 52.0),
-	Vector4(0.125, 0.089, 0.011, 48.0),
-	Vector4(0.140, 0.090, 0.011, 42.0),
-	Vector4(0.160, 0.096, 0.011, 34.0),
-	Vector4(0.180, 0.100, 0.010, 30.0),
-	Vector4(0.195, 0.102, 0.007, 20.0),
+	Vector4(0.050, 0.087, 0.008, 54.0),
+	Vector4(0.110, 0.089, 0.011, 50.0),
+	Vector4(0.132, 0.091, 0.011, 45.0),
+	Vector4(0.153, 0.095, 0.011, 36.0),
+	Vector4(0.178, 0.101, 0.010, 30.0),
+	Vector4(0.195, 0.103, 0.007, 20.0),
 ]
 # Tucked into the sock (TONGUE_TUCKED) it stops below the lining the rim turns in
 # over; its bulge is the sock's (SkaterConnectedPants).
@@ -154,10 +114,10 @@ const _ANKLE_HIGH_Y: float = 0.055
 # proud of the surface and sunk this far into it.
 const _LACE_FROM_Z: float = -0.160
 const _LACE_TO_Y: float = 0.085
-const _LACE_RUNGS: int = 5
+const _LACE_RUNGS: int = 3
 const _LACE_HALF_W: float = 0.026
-const _LACE_HALF_T: float = 0.0055
-const _LACE_PROUD: float = 0.006
+const _LACE_HALF_T: float = 0.0085
+const _LACE_PROUD: float = 0.008
 const _LACE_SINK: float = 0.006
 const _LACE_COLOR := Color(0.88, 0.88, 0.86)
 const _STRIPE_COLOR := Color(0.08, 0.08, 0.08)
@@ -182,11 +142,22 @@ static func foot_share(p: Vector3) -> float:
 	return 1.0 - smoothstep(_ANKLE_LOW_Y, _ANKLE_HIGH_Y, p.y)
 
 
-# The shell's loops, top to toe, POINTS each, starting at the near end's middle.
+# The shell's loops, top to toe, POINTS each: down one side (+x) from the near end
+# to the far, then back up the other.
 static func loops() -> Array[PackedVector3Array]:
 	var out: Array[PackedVector3Array] = []
-	for cut: Vector4 in _CUTS:
-		out.append(_loop(cut))
+	for i: int in _LOOPS.size():
+		var line: Vector4 = _LOOPS[i]
+		var near := Vector3(0.0, line.y, line.x)
+		var far := Vector3(0.0, line.w, line.z)
+		var along: Array[float] = [0.0, _SIDE_AT[i].x, _SIDE_AT[i].y, 1.0]
+		var loop := PackedVector3Array()
+		for k: int in POINTS:
+			var right: bool = k < along.size()
+			var corner: int = k if right else POINTS - 1 - k
+			loop.append(near.lerp(far, along[corner])
+					+ (Vector3.RIGHT if right else Vector3.LEFT) * _CORNERS_M[i][corner])
+		out.append(loop)
 	return out
 
 
@@ -202,20 +173,19 @@ static func _build(tongue: int) -> ArrayMesh:
 	for s: int in Surface.size():
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.set_smooth_group(-1)  # flat shading, as SkaterMeshBuilder's parts
 		tools.append(st)
 	var collar: SurfaceTool = tools[Surface.COLLAR]
-	_cap(collar, rim, _center(rim), true)
+	_panel(collar, rim)
 	_band(collar, rim, top)
 	for i: int in cut_loops.size() - 1:
 		_band(tools[_BAND_ZONE[i]], cut_loops[i], cut_loops[i + 1])
 	var toe: PackedVector3Array = cut_loops[cut_loops.size() - 1]
-	_cap(tools[Surface.TOE], toe, _center(toe), false)
-	_add_laces(tools[Surface.LACES], cut_loops)
+	toe.reverse()
+	_panel(tools[Surface.TOE], toe)
+	_add_laces(tools[Surface.LACES], loops())
 	_add_tongue(tools[Surface.TONGUE], tongue)
 	var m := ArrayMesh.new()
 	for st: SurfaceTool in tools:
-		st.generate_normals()
 		st.commit(m)
 	m.surface_set_material(Surface.STRIPE, _material(_STRIPE_COLOR, 0.42))
 	m.surface_set_material(Surface.LACES, _material(_LACE_COLOR, 0.9))
@@ -224,10 +194,8 @@ static func _build(tongue: int) -> ArrayMesh:
 
 static func _with_tendon_guard(top: PackedVector3Array) -> PackedVector3Array:
 	var out := top.duplicate()
-	for k: int in POINTS:
-		var off_back: float = TAU * float(k) / float(POINTS) - PI
-		var rise: float = _GUARD_RISE_M * pow(maxf(cos(off_back), 0.0), _GUARD_FALLOFF)
-		out[k] += Vector3(0.0, rise, rise * _GUARD_LEAN)
+	for k: int in [POINTS / 2 - 1, POINTS / 2]:
+		out[k] += Vector3(0.0, _GUARD_RISE_M, _GUARD_RISE_M * _GUARD_LEAN)
 	return out
 
 
@@ -290,70 +258,9 @@ static func _close_band(st: SurfaceTool, section: PackedVector3Array, start: boo
 		var c: Vector3 = section[2 * n - 2 - j]
 		var d: Vector3 = section[2 * n - 1 - j]
 		if start:
-			_tri(st, a, b, c)
-			_tri(st, a, c, d)
+			_panel(st, [a, b, c, d])
 		else:
-			_tri(st, a, c, b)
-			_tri(st, a, d, c)
-
-
-# A cut's line in the side view: a point on it and its direction from the near
-# end to the far, both (z, y).
-static func _line(cut: Vector4) -> Array[Vector2]:
-	match int(cut.x):
-		Cut.LEVEL:
-			return [Vector2(0.0, cut.y), Vector2(1.0, 0.0)]
-		Cut.FAN:
-			var a: float = deg_to_rad(cut.y)
-			return [_FAN_PIVOT, Vector2(cos(a), -sin(a))]
-	return [Vector2(cut.y, 0.0), Vector2(0.0, -1.0)]
-
-
-static func _loop(cut: Vector4) -> PackedVector3Array:
-	var line: Array[Vector2] = _line(cut)
-	var span: Vector2 = _crossing(line[0], line[1])
-	var near: Vector2 = line[0] + line[1] * span.x
-	var mid: Vector2 = line[0] + line[1] * (span.x + span.y) * 0.5
-	var half_depth: float = (span.y - span.x) * 0.5
-	var dir := Vector3(0.0, line[1].y, line[1].x)
-	var centre := Vector3(0.0, mid.y, mid.x)
-	var upright: bool = int(cut.x) == Cut.UPRIGHT
-	var far_exponent: float = _FOOT_FAR_EXPONENT if int(cut.x) != Cut.LEVEL else _CUFF_FAR_EXPONENT
-	var pts := PackedVector3Array()
-	for k: int in POINTS:
-		var theta: float = TAU * float(k) / float(POINTS)
-		var c: float = -cos(theta)   # −1 at the near end, +1 at the far
-		var s: float = sin(theta)
-		var e: float = _NEAR_EXPONENT if c < 0.0 else far_exponent
-		var along: float = signf(c) * pow(absf(c), 2.0 / e)
-		var lat: float = signf(s) * pow(absf(s), 2.0 / e)
-		if upright and along > 0.0:
-			along = minf(along * (1.0 + _SOLE_FLAT), 1.0)
-		var width: float = cut.z * lerpf(cut.w, 1.0, (along + 1.0) * 0.5)
-		pts.append(centre + dir * along * half_depth + Vector3.RIGHT * lat * width)
-	assert(pts[0].distance_to(Vector3(0.0, near.y, near.x)) < 1e-4)
-	return pts
-
-
-# Where the line enters and leaves the outline: its nearest and farthest
-# crossings, as distances along it.
-static func _crossing(origin: Vector2, dir: Vector2) -> Vector2:
-	var lo: float = INF
-	var hi: float = -INF
-	var n: int = _OUTLINE.size()
-	for i: int in n:
-		var a: Vector2 = _OUTLINE[i]
-		var b: Vector2 = _OUTLINE[(i + 1) % n]
-		var edge: Vector2 = b - a
-		var denom: float = dir.cross(edge)
-		if absf(denom) < 1e-9:
-			continue
-		var t: float = (a - origin).cross(edge) / denom
-		var u: float = (a - origin).cross(dir) / denom
-		if u >= 0.0 and u <= 1.0:
-			lo = minf(lo, t)
-			hi = maxf(hi, t)
-	return Vector2(lo, hi)
+			_panel(st, [a, d, c, b])
 
 
 static func _center(loop: PackedVector3Array) -> Vector3:
@@ -367,25 +274,15 @@ static func _center(loop: PackedVector3Array) -> Vector3:
 static func _band(st: SurfaceTool, a: PackedVector3Array, b: PackedVector3Array) -> void:
 	for k: int in a.size():
 		var k1: int = (k + 1) % a.size()
-		_tri(st, a[k], b[k1], a[k1])
-		_tri(st, a[k], b[k], b[k1])
+		_panel(st, [a[k], b[k], b[k1], a[k1]])
 
 
-static func _cap(st: SurfaceTool, loop: PackedVector3Array, center: Vector3, start: bool) -> void:
-	for k: int in loop.size():
-		var k1: int = (k + 1) % loop.size()
-		if start:
-			_tri(st, center, loop[k], loop[k1])
-		else:
-			_tri(st, center, loop[k1], loop[k])
-
-
-# The rungs, spaced evenly along the front's line (the loops' near points) from
+# The rungs, spaced evenly along the front's line (the middle of the loops' near ends) from
 # the toe cap's edge to the tongue's top, each a bar lying on the line there.
 static func _add_laces(st: SurfaceTool, cut_loops: Array[PackedVector3Array]) -> void:
 	var front := PackedVector3Array()
 	for i: int in range(cut_loops.size() - 1, -1, -1):
-		front.append(cut_loops[i][0])
+		front.append((cut_loops[i][0] + cut_loops[i][POINTS - 1]) * 0.5)
 	var lengths := PackedFloat32Array([0.0])
 	for i: int in range(1, front.size()):
 		lengths.append(lengths[i - 1] + front[i].distance_to(front[i - 1]))
@@ -436,14 +333,20 @@ static func _bar(st: SurfaceTool, centre: Vector3, across: Vector3, along: Vecto
 	# Each face as four corner indices, wound as the shell's faces are.
 	for face: Array in [[4, 5, 7, 6], [0, 2, 3, 1], [1, 3, 7, 5], [0, 4, 6, 2],
 			[2, 6, 7, 3], [0, 1, 5, 4]]:
-		_tri(st, corners[face[0]], corners[face[1]], corners[face[2]])
-		_tri(st, corners[face[0]], corners[face[2]], corners[face[3]])
+		_panel(st, [corners[face[0]], corners[face[1]], corners[face[2]], corners[face[3]]])
 
 
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
-	for p: Vector3 in [a, b, c]:
-		st.set_uv(Vector2.ZERO)
-		st.add_vertex(p)
+# A convex panel, its corners in Godot's winding, lit as one plane.
+static func _panel(st: SurfaceTool, corners: PackedVector3Array) -> void:
+	var facing := Vector3.ZERO
+	for i: int in range(1, corners.size() - 1):
+		facing += (corners[i + 1] - corners[0]).cross(corners[i] - corners[0])
+	facing = facing.normalized()
+	for i: int in range(1, corners.size() - 1):
+		for p: Vector3 in [corners[0], corners[i], corners[i + 1]]:
+			st.set_uv(Vector2.ZERO)
+			st.set_normal(facing)
+			st.add_vertex(p)
 
 
 static func _material(color: Color, roughness: float) -> StandardMaterial3D:
