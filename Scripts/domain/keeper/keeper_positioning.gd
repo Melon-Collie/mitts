@@ -155,16 +155,16 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 	planted = tight and absf(puck.x) > GameRules.NET_HALF_WIDTH \
 			and (off_post <= TIGHT_M + MARGIN_M if planted
 					else _racing or (was_down and zone == Zone.SHARP and off_post <= TIGHT_M))
-	# In tight he goes down once he is on the spot he skates to, no sooner than
-	# his knees could go with the carrier, and stays down while the carrier stays
-	# in tight.
+	# In tight he goes down once he is on the spot he skates to, but not for a
+	# carrier going by him faster than his knees could follow, and stays down
+	# while the carrier stays in tight.
 	var me := Vector2(motor.x, motor.z)
 	var comes: float = -velocity.dot(puck.normalized()) if puck.length() > 1e-4 else 0.0
 	var down_within: float = down_range(comes, motor.save_move.drop_s * motor.low_ready.fall_share())
 	var held: bool = kept_down and (puck.length() <= down_within + MARGIN_M or not _clears_his_hands(puck, me))
 	kept_down = tight and not planted and (held or puck.length() <= down_within) \
 			and (kept_down or motor.rest != KeeperRoute.Rest.FEET or motor.drops() or motor.down_in_a_save()
-					or (_knees_keep_up(puck, velocity, me) and _covers(me, _spot(_hedged(puck, motor), motor))))
+					or (not _goes_by(puck, velocity, me) and _covers(me, _spot(_hedged(puck, motor), motor))))
 	# A pass he reads to a stick of theirs while he is down in front of his goal
 	# line he plays from his knees, pushed across onto that stick's angle, as he
 	# would the carrier: getting up shows the low net for as long as it takes,
@@ -268,12 +268,16 @@ static func down_range(coming: float, drop_s: float) -> float:
 	return TIGHT_M + maxf(coming, 0.0) * drop_s
 
 
-# Whether his knees would keep him at `me` on the angle of a carrier's puck at
-# `puck` moving at `velocity`. One going across him faster he stays up and
-# skates with: dropped for, it goes round him while he shuffles after it on his
-# pads. Patience on his feet, the shot's own drop still to come.
-static func _knees_keep_up(puck: Vector2, velocity: Vector2, me: Vector2) -> bool:
-	return absf(puck.cross(velocity)) * me.length() <= KeeperSlide.KNEE_SHUFFLE_M_S * puck.length_squared()
+# Whether a carrier's puck at `puck` moving at `velocity` is going by him at
+# `me`: across him more than at him, and round the net faster than his knees
+# shuffle. Dropped for, that one goes round him while he shuffles after it on
+# his pads, so he stays up and skates with it. One coming at him he drops for
+# however fast its angle opens as it nears the net: it is on him before he could
+# drop for the shot.
+static func _goes_by(puck: Vector2, velocity: Vector2, me: Vector2) -> bool:
+	var to_him: Vector2 = me - puck
+	return absf(velocity.cross(to_him)) > velocity.dot(to_him) \
+			and absf(puck.cross(velocity)) * me.length() > KeeperSlide.KNEE_SHUFFLE_M_S * puck.length_squared()
 
 
 # Whether a puck at `puck` can be lifted over his hands by the time it gets to

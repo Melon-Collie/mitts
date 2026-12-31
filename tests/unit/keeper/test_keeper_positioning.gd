@@ -817,6 +817,21 @@ func test_he_stays_up_for_a_carrier_his_knees_cannot_go_with() -> void:
 		assert_true(_brain.kept_down, "moving at %s, then stopped: down" % case[0])
 
 
+# A carrier skating straight up the ice at him from off the middle: near the
+# net the puck's angle opens faster than his knees shuffle, and still he is
+# dropped for, where one as far out going across is stayed up for.
+func test_a_carrier_coming_at_him_off_the_middle_he_drops_for() -> void:
+	for side: float in [1.0, -1.0]:
+		var puck := Vector2(1.2 * side, -2.8)
+		var me: Vector2 = puck.normalized() * 1.1
+		var up_the_ice := Vector2(0.0, 9.0)
+		assert_gt(absf(puck.cross(up_the_ice)) * me.length(),
+				KeeperSlide.KNEE_SHUFFLE_M_S * puck.length_squared(), "%+.0f: its angle opens too fast for his knees" % side)
+		assert_false(KeeperPositioning._goes_by(puck, up_the_ice, me), "%+.0f: coming at him" % side)
+		assert_true(KeeperPositioning._goes_by(puck, Vector2(-9.0 * side, 0.0), me), "%+.0f: going across him" % side)
+		assert_true(KeeperPositioning._goes_by(Vector2(3.0 * side, -1.6), up_the_ice, me), "%+.0f: going by wide of him" % side)
+
+
 # The live brain, going down for a carrier of theirs driving in, who passes
 # across to a stick of theirs at the back door as he does: he is never asked
 # up for it, and his knees take him across toward that stick's side.
