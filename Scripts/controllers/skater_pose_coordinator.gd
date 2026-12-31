@@ -167,10 +167,13 @@ func record_twist(snap: PredictedState) -> void:
 	snap.twist_whip = angle_difference(upper_body_angle, snap.upper_body_rotation_y)
 	snap.twist_follow = _twist_follow
 	snap.twist_follow_vel = _twist_follow_vel
+	var drawn: Vector3 = _skater.upper_body.rotation
+	snap.frame_lean = Vector3(drawn.x, drawn.z, _skater.trunk_fold())
 
 
 # The reconcile's half: put the frame on the host's yaw and rebuild the tracked
-# angle and spring under it from this machine's record of the same instant.
+# angle, the spring and the frame's lean under it from this machine's record of
+# the same instant.
 # Taking the yaw as the tracked angle instead plants the whip in it. With no
 # record, the spring settles on the host's yaw.
 func adopt_wire_twist(frame_yaw: float, at_ack: PredictedState) -> void:
@@ -178,6 +181,8 @@ func adopt_wire_twist(frame_yaw: float, at_ack: PredictedState) -> void:
 		upper_body_angle = frame_yaw - at_ack.twist_whip
 		_twist_follow = at_ack.twist_follow
 		_twist_follow_vel = at_ack.twist_follow_vel
+		_skater.set_upper_body_lean(
+				at_ack.frame_lean.x, at_ack.frame_lean.y, at_ack.frame_lean.z)
 	else:
 		upper_body_angle = frame_yaw
 		_twist_follow = frame_yaw
