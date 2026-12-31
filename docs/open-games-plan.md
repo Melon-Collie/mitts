@@ -66,3 +66,47 @@ the newcomer is cast into the faceoff with everyone else.
 
 `stage-net.sh drop-in` plays it over loopback: a client joins a match full of bots,
 takes a seat at the whistle and leaves. **Not run over Steam.**
+
+## 3. Public games on servers — design
+
+A server's match becomes one of two kinds, by `open` in its `MatchConfig`. Closed is
+what there is today: the players it names and nobody else, seats kept all match.
+Open lets anyone in, and §2 runs on it as it does on a player's machine.
+
+**What is open.** A bots game with "Let others join" on, with joiners on either
+side, and a custom game set to Public. A friends-only custom game stays on the
+host's machine, a season or tournament too.
+
+**The listing stays the leader's.** A server has no Steam. It sends its players the
+`OpenGame` it would have published each time that changes, and whichever of them owns
+the Steam lobby writes it there, so a leader who drops out hands the job on with the
+lobby. Beside it goes the server's address (`LOBBY_KEY_SERVER`), which is what tells
+a reader to connect there and not to the lobby's owner.
+
+**Two ways in.**
+
+| | |
+|---|---|
+| From Open Games | Straight to the address. He never joins the Steam lobby, so he is not in the party: the trip is `PartyTrip`'s for a player alone, and it ends in his own free play. |
+| From a friend's invite | Into the Steam lobby, then to the address. He is in the party and goes home with it. Today he is told they are in a game. |
+
+**Who can leave without ending it.** The leader leaving takes home the players the
+config names, and the match plays on for anyone else, no longer listed. A closed
+server ends as it does now. A named player's seat is kept for a minute and not all
+match, then goes to a bot; he can come back as anyone can.
+
+**The leader can remove a player**, by asking the server, as a host does now.
+
+**Falling back.** With no server to be had, the same game is played on the leader's
+machine, public there: the bots game goes up as a public lobby and the custom one is
+where it was. The listing has no address and a joiner connects to the owner, which
+is step 2.
+
+**A custom game's people.** The config names everyone in the lobby with his seat,
+and those watching by choice, whom §2 would otherwise give a seat. A lobby with a
+player who has no SteamID stays on the host's machine. After the game everyone who
+was in the lobby goes home with the leader, as they do now.
+
+**What it does not do.** The ping shown is to the leader, which is where the server
+was placed. SteamIDs are still taken on trust, and a public address makes that
+matter more: a stranger could give a player's SteamID and take over his seat.
