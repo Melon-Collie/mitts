@@ -115,3 +115,13 @@ func test_large_history_binary_search() -> void:
 	var hit_last: PredictedState = PredictedState.find_at(history, 479.0 * 0.00417)
 	assert_not_null(hit_last)
 	assert_eq(hit_last.position.x, 479.0)
+
+
+# The host names a tick it had no input for by adding a tick to the last stamp,
+# which this clock's slew can put past find_at's epsilon.
+func test_a_stamp_a_little_off_names_the_nearest_entry() -> void:
+	var tick: float = Constants.TICK_DURATION
+	var history: Array[PredictedState] = [_snap(1.0), _snap(1.0 + tick), _snap(1.0 + 2.0 * tick)]
+	assert_eq(PredictedState.stamp_named(history, 1.0 + tick + 0.002), 1.0 + tick)
+	assert_eq(PredictedState.stamp_named(history, 1.0 + 3.0 * tick), 1.0 + 3.0 * tick,
+			"a stamp with no entry near it is left as it is")

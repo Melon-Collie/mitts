@@ -23,8 +23,11 @@ class StubGameState extends Node:
 var _ctrl: LocalController = null
 var _me: Skater = null
 var _other: Skater = null
-var _other_from: Vector3 = Vector3.ZERO
+var _remote: RemoteController = null
+# Him as the host has him, and as its snapshot of the acked tick does.
+var _other_at: Vector3 = Vector3.ZERO
 var _other_velocity: Vector3 = Vector3.ZERO
+var _his_acked: SkaterNetworkState = null
 
 
 func _spawn(at: Vector3) -> Skater:
@@ -44,7 +47,7 @@ func _build(at: Vector3, other_at: Vector3, other_velocity: Vector3) -> void:
 	puck.global_position = Vector3(0.0, 0.0, 20.0)
 	_me = _spawn(at)
 	_other = _spawn(other_at)
-	_other_from = other_at
+	_other_at = other_at
 	_other_velocity = other_velocity
 	_other.hit_committed = true
 	_other.weight = 1.2
@@ -58,15 +61,20 @@ func _build(at: Vector3, other_at: Vector3, other_velocity: Vector3) -> void:
 	_me.is_local_skater = true
 	_me.set_skater_collision_provider(func() -> Array: return [_me, _other])
 	_other.set_skater_collision_provider(func() -> Array: return [_me, _other])
-	_ctrl.set_historical_others_provider(func(_s: Skater, ts: float) -> Array: return [{
-			"skater": _other, "position": _other_at(roundi(ts / DT)), "velocity": _other_velocity,
-			"hit": true, "drive": false, "puck": false, "ghost": false, "shot_state": 0,
-			"facing": Vector2(0.0, -1.0), "intent": Vector2.ZERO, "brake": false,
-			"stance": false, "stagger": 0.0}])
+	_remote = RemoteController.new()
+	add_child_autofree(_remote)
+	_remote.setup(_other, puck, state)
+	_remote.set_physics_process(false)
+	_other.contact_predicted.connect(func(sep: Vector3, dvel: Vector3) -> void:
+		_other_at += sep
+		_other_velocity += dvel)
+	var forecasts: Array[ContactForecast] = [_remote.forecast]
+	_ctrl.set_forecasts_provider(func() -> Array[ContactForecast]: return forecasts)
 
 
-func _other_at(tick: int) -> Vector3:
-	return _other_from + _other_velocity * DT * float(tick)
+func _place_other() -> void:
+	_other.velocity = _other_velocity
+	_other.global_position = _other_at
 
 
 # Runs the live ticks and returns the host's state at the ack.
@@ -78,22 +86,28 @@ func _run_live() -> SkaterNetworkState:
 		input.host_timestamp = float(tick) * DT
 		input.mouse_world_pos = _me.global_position + Vector3(0.0, 0.0, -3.0)
 		_ctrl._input_history.append(input)
-		_other.velocity = _other_velocity
-		_other.global_position = _other_at(tick)
+		_other_velocity = _remote.stride_from(SkaterNetworkState.new(), _other_velocity, tick)
+		_other_at += _other_velocity * DT
+		_place_other()
 		_ctrl._process_input(input, DT)
 		_me._physics_process(DT)
-		_other.velocity = _other_velocity
-		_other.global_position = _other_at(tick)
+		_place_other()
 		_other._resolve_player_collisions()
 		if tick == ACK_TICK:
 			_ctrl.fill_network_state(acked)
 			acked.last_processed_host_timestamp = input.host_timestamp
+			_his_acked = SkaterNetworkState.new()
+			_his_acked.position = _other_at
+			_his_acked.velocity = _other_velocity
+			_his_acked.hit_committed = true
 	return acked
 
 
 # Far enough off the prediction to force the snap, too little to miss the hit.
 func _reconcile(acked: SkaterNetworkState) -> void:
 	acked.position += Vector3(0.0, 0.0, 0.08)
+	_remote.apply_network_state(_his_acked, float(ACK_TICK) * DT)
+	_remote.forecast.begin()
 	_ctrl.reconcile(acked)
 
 

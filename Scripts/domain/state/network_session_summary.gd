@@ -85,6 +85,7 @@ var hitch_count: int = 0
 # them out; these say a session had them.
 var pause_count: int = 0
 var paused_seconds: float = 0.0
+var corrections := CorrectionTally.new()
 
 var _min: Dictionary = {}
 var _max: Dictionary = {}
@@ -183,6 +184,7 @@ func to_dict() -> Dictionary:
 		"hitches": _hitches,
 		"pause_count": pause_count,
 		"paused_seconds": paused_seconds,
+		"corrections": corrections.to_dict(),
 	}
 	for key: String in _sum:
 		if key in TOTAL_KEYS:

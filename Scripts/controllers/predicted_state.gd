@@ -33,6 +33,9 @@ var upper_body_rotation_y: float
 var twist_whip: float
 var twist_follow: float
 var twist_follow_vel: float
+# The frame's lean this input left it in (pitch, roll, and the pitch's share that
+# is posture): the host's blade at the ack is placed through it.
+var frame_lean: Vector3
 # Skater.step_tick_state's state after this input: the replay adopts the ack's
 # and steps it forward rather than reading the live, end-of-window values.
 var forced_lift_s: float
@@ -51,6 +54,12 @@ var hold_ease: Vector2
 # smoother from the host's blade at the ack moving at this, since the wire
 # carries the blade's place but not its motion.
 var blade_dangle_vel: Vector3
+# From the blade he held after this input to the one the smoother was tracking
+# (SkaterIKCoordinator.record_smoother), for the same seed: the boards, the
+# hands' reach and the check's stance all hold the stick off the smoother's spot.
+var blade_smoother_offset: Vector3
+# What he was doing at this input, for the session report's corrections.
+var situation: CorrectionTally.Situation
 # What this live tick read of the world it does not simulate, recorded live only
 # and played back at this input by the replay (LocalController._replay_view),
 # which otherwise reads the puck and goalie an unacked window later: the puck as
@@ -74,6 +83,20 @@ func record_tick_state(skater: Skater) -> void:
 func adopt_tick_state(skater: Skater) -> void:
 	skater.adopt_tick_state(forced_lift_s, stick_check_cooldown_s,
 			blade_lift_blend, commit_lift_blend, check_lead)
+
+
+# The stamp in `history` that `ts` names: the nearest within half a tick, or `ts`
+# itself when there is none. The host counts a tick it had no input for as the
+# last stamp plus a tick, which the slewed clock here can sit a little off.
+static func stamp_named(history: Array[PredictedState], ts: float) -> float:
+	var nearest: float = ts
+	var best: float = 0.5 * Constants.TICK_DURATION
+	for entry: PredictedState in history:
+		var off: float = absf(entry.host_timestamp - ts)
+		if off < best:
+			best = off
+			nearest = entry.host_timestamp
+	return nearest
 
 
 # Binary search for the snapshot at exactly target_ts. Returns null when the

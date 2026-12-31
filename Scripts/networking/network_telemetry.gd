@@ -384,7 +384,7 @@ static func record_reconcile(delta_m: float, unacked: int = 0) -> void:
 	instance._reconcile_mag_sum += delta_m
 	instance._reconcile_mag_n += 1
 
-# blade_jump: a reconcile teleported the blade > 5 cm (a real visible pop).
+# blade_jump: a reconcile moved the drawn blade > 5 cm in one frame.
 # Recorded only from the reconcile path — a per-tick live check does NOT belong
 # here, because ordinary fast stickhandling legitimately moves the blade > 5 cm
 # in one 11 ms tick (= 4.5 m/s).
@@ -395,7 +395,7 @@ static func record_blade_jump(magnitude: float) -> void:
 	instance._blade_jump_mag_sum += magnitude
 	instance._blade_jump_n += 1
 
-# blade_reconcile: how much the blade world pos moved as a direct result of reconcile.
+# blade_reconcile: how far a reconcile moved the drawn blade.
 static func record_blade_reconcile(magnitude: float) -> void:
 	if instance == null:
 		return
@@ -432,6 +432,17 @@ static func record_reconcile_miss(reason: int, gap_ms: float) -> void:
 		ReconciliationRules.MatchMiss.GAP: instance._reconcile_miss_gap += 1
 	if gap_ms > instance._reconcile_miss_gap_ms_max:
 		instance._reconcile_miss_gap_ms_max = gap_ms
+
+# One new ack compared with the prediction for it, and one that corrected him.
+static func record_correction_check(situation: CorrectionTally.Situation) -> void:
+	if instance:
+		instance.session.corrections.record_check(situation)
+
+static func record_correction(situation: CorrectionTally.Situation, fresh: bool,
+		position: bool, velocity: bool, twist: bool, stick_jumped: bool) -> void:
+	if instance:
+		instance.session.corrections.record_correction(
+				situation, fresh, position, velocity, twist, stick_jumped)
 
 # Which reconcile channel(s) tripped the snap this time (diagnostic attribution).
 static func record_reconcile_cause(pos: bool, vel: bool, ubody: bool) -> void:

@@ -98,14 +98,11 @@ var _pickup_claim_floor: float = 0.0
 var _was_in_poke_range: bool = false
 var _poke_cooldown: float = 0.0
 var _poke_claim_floor: float = 0.0
-# Reconcile replay RE-RESOLVES skater-vs-skater contact each replayed tick
-# against where the host actually had the other skaters (sampled from their
-# interpolation buffers via this provider), so the replayed trajectory matches
-# host authority rather than an impulse captured against live interpolated
-# positions. Never cache a recorded impulse and replay that instead.
-# Provider: func(exclude_skater: Skater, host_ts: float) -> Array of
-# {skater, position, velocity, hit, puck, ghost}. Set by GameManager (_sample_historical_others).
-var _historical_others_provider: Callable = Callable()
+# Every remote skater's forecast (ContactForecast), as the GameManager hands
+# them over; empty on the host, whose bodies are all the real ones.
+var _forecasts_provider: Callable = Callable()
+var _forecasts: Array[ContactForecast] = []
+var _forecast_me: PressBody = PressBody.new()
 # Inputs a running replay has still to step after the current one.
 var _replay_ticks_left: int = 0
 # The live tick's reads of the puck and goalie (_process_input), and the entry
@@ -137,8 +134,8 @@ func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> vo
 	camera.puck = assigned_puck
 	camera.local_controller = self
 	# Drives the camera shake / impact feedback only — reconcile re-resolves
-	# contact from buffered history (see _historical_others_provider), so live
-	# prediction stays uncoupled from replay.
+	# contact against the forecasts, so live prediction stays uncoupled from
+	# replay.
 	skater.body_check_impulse_applied.connect(
 		func(impulse: Vector3) -> void:
 			hit_received.emit(impulse))
@@ -162,8 +159,8 @@ func set_local_team_id(team_id: int) -> void:
 	_gatherer.set_local_team_id(team_id)
 
 
-func set_historical_others_provider(provider: Callable) -> void:
-	_historical_others_provider = provider
+func set_forecasts_provider(provider: Callable) -> void:
+	_forecasts_provider = provider
 
 func set_goal_context(goal_0: HockeyGoal, goal_1: HockeyGoal, carrier_team_getter: Callable,
 		carrier_getter: Callable) -> void:
@@ -275,6 +272,7 @@ func _step_tick(delta: float) -> void:
 		var new_offset: Vector3 = skater.visual_offset * decay
 		skater.visual_offset = new_offset if new_offset.length_squared() > 0.000001 else Vector3.ZERO
 	if _movement_locked():
+		_end_forecasts()
 		# Faceoff / intro skate-in: while an approach is active the body glides to
 		# the dot (see SkaterController.begin_approach) instead of freezing. On
 		# arrival tick_faceoff_approach returns false and we fall through to the
@@ -341,7 +339,10 @@ func _step_tick(delta: float) -> void:
 	_input_history.append(_current_input)
 	if _input_history.size() > input_history_cap(NetworkManager.get_latest_rtt_ms()):
 		_input_history.pop_front()
+	_start_forecasts()
+	_fill_press_body(_forecast_me, skater.global_position, skater.velocity)
 	_process_input(_current_input, _current_input.delta)
+	_step_forecasts(_current_input.host_timestamp)
 	# Snapshot is deferred to skater.post_move_integrated (post integration) so
 	# it captures the same post-integration position the host broadcasts.
 	_snapshot_pending = true
@@ -511,7 +512,12 @@ func _append_prediction_snapshot() -> void:
 	snap.carry_side_smoothed = skater.carry_read_side()
 	snap.carry_hop = skater.carry_read_hop()
 	snap.hold_ease = _ik.hold.state()
-	snap.blade_dangle_vel = _ik.blade_dangle_velocity()
+	_ik.record_smoother(snap)
+	var state: State = _sm.get_state()
+	snap.situation = CorrectionTally.classify(
+			_near_another_skater(), skater.is_touching_boundary(),
+			state != State.SKATING_WITH_PUCK and state != State.SKATING_WITHOUT_PUCK,
+			has_puck)
 	snap.puck_position = _tick_puck_view.position
 	snap.puck_velocity = _tick_puck_view.velocity
 	snap.goalie_boxes = _tick_goalie_boxes
@@ -524,7 +530,29 @@ func _append_prediction_snapshot() -> void:
 		_prediction_history.pop_front()
 
 
+func _near_another_skater() -> bool:
+	for other: Skater in skater.contact_others():
+		if other == skater:
+			continue
+		var gap: float = skater.collision_radius() + other.collision_radius() \
+				+ CorrectionTally.CONTACT_MARGIN_M
+		var apart: Vector3 = other.global_position - skater.global_position
+		if apart.x * apart.x + apart.z * apart.z < gap * gap:
+			return true
+	return false
+
+
+# The host's state for this skater, once every remote of the same packet has
+# been applied: his prediction is held against it and corrected if it is off,
+# and the forecasts start over from the packet either way.
 func reconcile(server_state: SkaterNetworkState) -> void:
+	_collect_forecasts()
+	if not _correct_against(server_state):
+		_restart_forecasts()
+
+
+# True when it corrected him, which replayed the forecasts with him.
+func _correct_against(server_state: SkaterNetworkState) -> bool:
 	var pre_reconcile_blade: Vector3 = skater.get_blade_contact_global()
 	var pre_reconcile_visual_pos: Vector3 = skater.global_position + skater.visual_offset
 	# Apply authoritative ghost state. Server ghost=true always wins. Server
@@ -547,7 +575,7 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 		# Dead-puck phase: don't reconcile. on_faceoff_positions is the reliable
 		# source of truth for teleport positions; world-state snapshots may lag behind
 		# and would fight it if applied here.
-		return
+		return false
 	# Front-trim the acked prefix of each history. All three arrays are
 	# timestamp-sorted (appended chronologically), so everything at or before
 	# last_processed_host_timestamp sits at the front. Trimmed in place — a
@@ -560,7 +588,8 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# (1ms) is far below the 11.1 ms input spacing, so it can never trim an
 	# unacked input. find_at below uses the pure ack (its own epsilon match
 	# handles the grid error symmetrically).
-	var ack_ts: float = server_state.last_processed_host_timestamp
+	var ack_ts: float = PredictedState.stamp_named(
+			_prediction_history, server_state.last_processed_host_timestamp)
 	# Stale-ack gate: consecutive broadcasts routinely repeat the same ack (the
 	# host advances it only when it pops a due input). The first reconcile at ack
 	# T matches its prediction and then trims it away below, so a repeat would
@@ -569,8 +598,10 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# skip; a real desync is caught on the next advanced ack. Ghost state above is
 	# authoritative every broadcast and has already been applied.
 	if not ReconciliationRules.ack_is_new(ack_ts, _last_reconcile_ack_ts, PredictedState.TS_MATCH_EPSILON):
-		return
+		return false
 	_last_reconcile_ack_ts = ack_ts
+	for f: ContactForecast in _forecasts:
+		f.confirm_contacts(ack_ts)
 	var trim_ts: float = ack_ts + PredictedState.TS_MATCH_EPSILON
 	while not _input_history.is_empty() and _input_history[0].host_timestamp <= trim_ts:
 		_input_history.pop_front()
@@ -580,6 +611,9 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# (history capped, post-teleport, dead-puck gap, session warmup).
 	var predicted: PredictedState = PredictedState.find_at(_prediction_history, ack_ts)
 	NetworkTelemetry.record_reconcile_match(predicted != null)
+	var situation: CorrectionTally.Situation = predicted.situation if predicted != null \
+			else CorrectionTally.Situation.UNMATCHED
+	NetworkTelemetry.record_correction_check(situation)
 	# On a miss, attribute WHERE the ack fell relative to the kept history — a miss
 	# forces the prediction-lead fallback below (divergence_position = live), which
 	# trips a spurious position snap, so the miss cause is the residual-churn signal.
@@ -595,6 +629,10 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 		elif reason == ReconciliationRules.MatchMiss.NEWER:
 			gap_ms = (ack_ts - _prediction_history[-1].host_timestamp) * 1000.0
 		NetworkTelemetry.record_reconcile_miss(reason, gap_ms)
+		# The host has played on past a stall here, and there is nothing to hold it
+		# against until this client's own ticks get there.
+		if reason == ReconciliationRules.MatchMiss.NEWER:
+			return false
 	var divergence_position: Vector3 = predicted.position if predicted != null else skater.global_position
 	var divergence_velocity: Vector3 = predicted.velocity if predicted != null else skater.velocity
 	var divergence_upper_body: float = predicted.upper_body_rotation_y if predicted != null else skater.get_upper_body_rotation()
@@ -608,22 +646,25 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 			reconcile_position_threshold, reconcile_velocity_threshold,
 			divergence_upper_body, server_state.upper_body_rotation_y,
 			reconcile_upper_body_rotation_threshold):
-		return
+		return false
 	# Suppress reconcile jitter while pressing against a boundary. Analytic
 	# containment (boards / net / goalie) vs. server-physics noise repeatedly sets
 	# small visual_offsets that compound into visible oscillation. is_touching_boundary
 	# is raised by the clamps whenever they repositioned the body last tick.
 	# Errors above 5 cm are real desync and still fire through.
 	if skater.is_touching_boundary() and skater.global_position.distance_to(server_state.position) < 0.05:
-		return
+		return false
 	# Attribute which channel tripped the snap (diagnostic): at rest the position
 	# and velocity channels are ~zero, so a non-zero "rot" count isolates
 	# pose/aim (upper-body) divergence firing reconciles, vs a position desync.
-	NetworkTelemetry.record_reconcile_cause(
-		divergence_position.distance_to(server_state.position) >= reconcile_position_threshold,
-		divergence_velocity.distance_to(server_state.velocity) >= reconcile_velocity_threshold,
-		reconcile_upper_body_rotation_threshold > 0.0 and absf(angle_difference(
-				divergence_upper_body, server_state.upper_body_rotation_y)) >= reconcile_upper_body_rotation_threshold)
+	var position_off: bool = divergence_position.distance_to(server_state.position) \
+			>= reconcile_position_threshold
+	var velocity_off: bool = divergence_velocity.distance_to(server_state.velocity) \
+			>= reconcile_velocity_threshold
+	var twist_off: bool = reconcile_upper_body_rotation_threshold > 0.0 \
+			and absf(angle_difference(divergence_upper_body, server_state.upper_body_rotation_y)) \
+				>= reconcile_upper_body_rotation_threshold
+	NetworkTelemetry.record_reconcile_cause(position_off, velocity_off, twist_off)
 	# Diagnostic: express the same-timestamp position offset in units of one tick
 	# of travel, signed +/- by whether the prediction leads or lags the server
 	# along the velocity. ~+1.0 = predicted is one integration step AHEAD of the
@@ -737,13 +778,13 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# The host's frame yaw at the ack, with the tracked angle and twist spring
 	# rebuilt under it — the replay's first tick reads the blade in this frame.
 	_pose.adopt_wire_twist(server_state.upper_body_rotation_y, predicted)
-	# The blade smoother starts where the host's blade was at the ack, moving as
-	# this client's was then. A carrier's blade is speed-capped and trails the
-	# cursor, so restarting it on the first input's target snapped it onto the
-	# cursor, and the twist that follows it went up to 0.2 rad off the live one.
+	# The blade smoother starts where the host's blade was at the ack, as far off
+	# it and moving as this client's was then. A carrier's blade is speed-capped
+	# and trails the cursor, so a restart on the first input's target would snap it
+	# onto the cursor and turn the twist up to 0.2 rad off the live one.
 	if predicted != null:
-		_ik.seed_blade_smoothing(skater.upper_body_to_global(server_state.blade_position),
-				predicted.blade_dangle_vel)
+		_ik.seed_blade_smoothing(skater.upper_body_to_global(server_state.blade_position)
+				+ predicted.blade_smoother_offset, predicted.blade_dangle_vel)
 	else:
 		_ik.reset_blade_smoothing()
 	# Replay under the ACK-TIME baseline: the host evolved these same inputs
@@ -768,6 +809,10 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	var live_hold_ease: Vector2 = _ik.hold.state()
 	var carry_from: PredictedState = predicted
 	is_replaying = true
+	for f: ContactForecast in _forecasts:
+		if f.active:
+			f.begin()
+			f.forget_contacts()
 	# Walk the (already ack-trimmed, chronological) prediction history alongside
 	# the replayed inputs so each entry can be RE-RECORDED from the corrected
 	# trajectory below — see the re-record comment inside the loop.
@@ -792,19 +837,20 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 		if carry_from != null:
 			skater.adopt_carry_read(carry_from.carry_side_smoothed, carry_from.carry_hop)
 			_ik.hold.adopt(carry_from.hold_ease)
+		_fill_press_body(_forecast_me, skater.global_position, skater.velocity)
 		_process_input(input, input.delta)
+		_step_forecasts(input.host_timestamp)
 		skater.global_position += skater.velocity * input.delta
-		# Re-resolve skater-vs-skater body checks against where the host actually had
-		# the other skaters at this input's timestamp (from their interpolation
-		# buffers). Runs AFTER integration to mirror the host exactly: the live resolver
-		# runs after the integration step, so it (a) evaluates contact geometry at the
-		# POST-integration self position — the same instant host_ts=T samples the others
-		# at and the authoritative snapshot captures — and (b) applies dvel after the
+		# Re-resolve skater-vs-skater body checks against the forecasts, which take
+		# their own shares. Runs AFTER integration to mirror the host exactly: the live
+		# resolver runs after the integration step, so it (a) evaluates contact geometry
+		# at the POST-integration self position — the same instant the forecasts are at
+		# and the authoritative snapshot captures — and (b) applies dvel after the
 		# move, landing it on the next tick. Never move it before integration: that
 		# offsets the geometry by ~one tick of travel and mis-phases dvel, which
 		# position-based re-resolution (unlike a recorded impulse) is sensitive to.
 		# sep still lands before the clamps below.
-		_replay_resolve_body_checks(input.host_timestamp, skater.hit_committed)
+		_replay_resolve_body_checks(skater.hit_committed)
 		# Clamp to the rink boundary after every replay step — the same analytic
 		# projection the live tick applies. Without this, a board interaction that
 		# differed by even one frame between client and host compounds into a
@@ -836,6 +882,7 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 			replay_snap.shot_state = _sm.get_state() as int
 			_pose.record_twist(replay_snap)
 			replay_snap.record_tick_state(skater)
+			_ik.record_smoother(replay_snap)
 			replay_snap.was_replay_rerecorded = true
 			carry_from = replay_snap
 			replay_hist_i += 1
@@ -913,6 +960,10 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# persistently non-zero value means the replay itself leaves the body
 	# off-server, so the offset rebuilds every cycle instead of settling.
 	NetworkTelemetry.record_post_replay_residual(skater.global_position.distance_to(server_state.position))
+	# Ease the body's correction before the blade is laid, never after: the offset
+	# moves the frame the blade hangs in, so a blade laid first is dragged off the
+	# cursor with it until the next tick puts it back.
+	skater.visual_offset = pre_reconcile_visual_pos - skater.global_position
 	# Re-apply the blade in the final replayed frame, by state and then the down pose
 	# over it, as the tick does: the mouse IK alone pops it to the cursor on every
 	# reconcile (off a slapper wind-up, or a diver's laid-out stick).
@@ -936,104 +987,139 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 			elif not is_celebrating():
 				_ik.apply_blade_from_mouse(_current_input, 0.0)
 	_apply_down_pose()
+	# Measured under the body's eased correction, so this is the stick's jump on
+	# screen.
 	var blade_reconcile_delta: float = skater.get_blade_contact_global().distance_to(pre_reconcile_blade)
 	NetworkTelemetry.record_blade_reconcile(blade_reconcile_delta)
-	if blade_reconcile_delta > _BLADE_JUMP_THRESHOLD:
+	var stick_jumped: bool = blade_reconcile_delta > _BLADE_JUMP_THRESHOLD
+	if stick_jumped:
 		NetworkTelemetry.record_blade_jump(blade_reconcile_delta)
-	skater.visual_offset = pre_reconcile_visual_pos - skater.global_position
+	NetworkTelemetry.record_correction(situation,
+			predicted != null and not predicted.was_replay_rerecorded,
+			position_off, velocity_off, twist_off, stick_jumped)
 	if OS.is_debug_build() and skater.visual_offset.length() > 0.05:
 		push_warning("Reconcile: %.3fm snap applied (inputs replayed: %d)" \
 				% [skater.visual_offset.length(), _input_history.size()])
+	return true
 
 
-# Re-resolve the local skater's body-check contact for one replayed tick against
-# the OTHER skaters' host-authoritative positions at `host_ts`. Applies
-# BOTH the velocity impulse AND the positional push-out (sep) to the local skater
-# only — the historical others are read-only. Both are required to match the host:
-# the live resolver applies sep every tick (Skater._resolve_player_collisions), so
-# the host's authoritative position includes it. Omitting sep here would leave a
-# per-tick residual = self's inverse-mass share of the overlap for reconcile to
-# snap out — worst on LOW-TRANSFER glancing contact, where dvel is small and sep
-# does the positional work (exactly the "glance off, don't dead-stop" case).
-# Called AFTER this tick's integration (see the replay loop) so the geometry is
-# evaluated at the post-integration self position — matching the host's resolve
-# instant and the host_ts=T sample instant — and dvel lands on the next tick.
-# Runs the SAME inelastic model + aggressor gate as the live resolver, so
-# aggressor → decel/drive-through, victim → incoming knockback. Deterministic from
-# replicated data + the replayed tick: the local commit / brace is the
-# hit_committed this tick's replayed input produced — what the live resolver
-# reads, not the raw button, which a knockdown, a pin, a planted slapper or a
-# rocked hit refuses — and the other's is his replicated one.
-func _replay_resolve_body_checks(host_ts: float, local_hit_committed: bool) -> void:
-	if not _historical_others_provider.is_valid():
+func _collect_forecasts() -> void:
+	if _is_host or not _forecasts_provider.is_valid():
 		return
-	# Ghost gate — mirrors the live resolver (Skater._resolve_player_collisions):
-	# a ghosted skater has no body contact in either direction. Self reads the
-	# live flag (same read the live resolver makes on the host); the others read
-	# their rewound snapshot's flag so a mid-window ghost transition replays the
-	# way the host actually resolved it.
+	_forecasts = _forecasts_provider.call()
+
+
+# The tick's start: forecasts whoever has come near, from the last snapshot
+# through the inputs since, and lets go of whoever has left.
+func _start_forecasts() -> void:
+	_collect_forecasts()
+	for f: ContactForecast in _forecasts:
+		if not f.wanted(skater.global_position):
+			f.end()
+		elif not f.active:
+			_restart_forecast(f)
+
+
+func _end_forecasts() -> void:
+	for f: ContactForecast in _forecasts:
+		f.end()
+
+
+func _restart_forecasts() -> void:
+	for f: ContactForecast in _forecasts:
+		if f.active:
+			_restart_forecast(f)
+
+
+# From his newest snapshot, through the ticks this skater has predicted since,
+# with the contacts those ticks resolved. How this skater held himself in them
+# is taken as how he does now: a stride or a brake changing inside the window is
+# a tick or two of the press.
+func _restart_forecast(f: ContactForecast) -> void:
+	f.begin()
+	var me: PressBody = _forecast_me if _can_be_pressed() else null
+	_fill_press_body(_forecast_me, skater.global_position, skater.velocity)
+	for entry: PredictedState in _prediction_history:
+		_forecast_me.position = entry.position - entry.velocity * Constants.TICK_DURATION
+		_forecast_me.velocity = entry.velocity
+		f.step(me, entry.host_timestamp)
+		f.relay_contacts()
+
+
+# A tick on for each of them, against this skater as the tick found him
+# (_forecast_me, filled before his input was played).
+func _step_forecasts(stamp: float) -> void:
+	var me: PressBody = _forecast_me if _can_be_pressed() else null
+	for f: ContactForecast in _forecasts:
+		if not f.active:
+			continue
+		f.step(me, stamp)
+		if not is_replaying:
+			f.mark_on_live_tick()
+
+
+# Re-resolves the contacts of one replayed tick as the live resolver does
+# (Skater._resolve_player_collisions: the same model, transfer and aggressor
+# gate), after the tick's integration as it does, against the forecasts. Each
+# body takes its whole share, velocity and push-out both: the host separates the
+# pair every tick, and an opponent left in place is met again on the next one.
+func _replay_resolve_body_checks(local_hit_committed: bool) -> void:
+	# The live flag here, the snapshot's for the others: a mid-window ghost
+	# replays the way the host resolved it.
 	if skater.is_ghost:
 		return
-	var others: Array = _historical_others_provider.call(skater, host_ts)
 	var my_radius: float = skater.collision_radius()
-	for rec: Dictionary in others:
-		var other: Skater = rec["skater"]
-		if other == null or rec["ghost"]:
+	for f: ContactForecast in _forecasts:
+		if not f.active or f.snapshot.is_ghost:
 			continue
-		var opos: Vector3 = rec["position"]
+		var other: Skater = f.skater
 		var other_radius: float = other.collision_radius()
 		var my_pos: Vector3 = skater.global_position
-		var d: Vector3 = opos - my_pos
+		var d: Vector3 = f.position - my_pos
 		d.y = 0.0
 		var dist: float = d.length()
 		# Exactly the resolver's own no-overlap test, so a skip changes nothing.
 		if dist >= my_radius + other_radius:
 			continue
-		var ovel: Vector3 = rec["velocity"]
-		# The live resolver's transfer, from this tick's commit and possession and
-		# the other's replicated ones.
+		var other_hit: bool = f.snapshot.hit_committed
+		var other_driving: bool = CheckDriveRules.is_driving(f.snapshot.check_drive_phase)
+		var other_has_puck: bool = SkaterStateMachine.state_has_puck(f.snapshot.shot_state)
 		var local_has_puck: bool = SkaterStateMachine.state_has_puck(skater.current_shot_state)
 		var local_driving: bool = skater.is_check_driving()
 		var transfer: float = SkaterCollisionRules.contact_transfer(
 				skater.body_check_transfer, local_hit_committed, local_driving,
 				local_has_puck, skater.body_check_brace_resistance,
-				other.body_check_transfer, rec["hit"], rec["drive"], rec["puck"],
+				other.body_check_transfer, other_hit, other_driving, other_has_puck,
 				other.body_check_brace_resistance, skater.hit_passive_transfer_mult)
 		var kick_on_other: float = SkaterCollisionRules.drive_kick(local_driving,
 				local_hit_committed, local_has_puck, skater.press_thrust, skater.weight,
-				other.weight, rec["hit"] and rec["puck"], other.body_check_brace_resistance)
-		var kick_on_local: float = SkaterCollisionRules.drive_kick(rec["drive"], rec["hit"],
-				rec["puck"], other.press_thrust, other.weight, skater.weight,
+				other.weight, other_hit and other_has_puck, other.body_check_brace_resistance)
+		var kick_on_local: float = SkaterCollisionRules.drive_kick(other_driving, other_hit,
+				other_has_puck, other.press_thrust, other.weight, skater.weight,
 				local_hit_committed and local_has_puck, skater.body_check_brace_resistance)
 		var n: Vector3 = Vector3(1.0, 0.0, 0.0) if dist < 0.0001 else d / dist
-		# Aggressor gate from the local player's perspective — identical rule to the
-		# live resolver (sum of velocities along the axis, tie-broken by the stable id).
-		var agg: float = (skater.velocity + ovel).dot(n)
-		var local_is_aggressor: bool
-		if agg > 0.0001:
-			local_is_aggressor = true
-		elif agg < -0.0001:
-			local_is_aggressor = false
-		else:
-			local_is_aggressor = skater.collision_tiebreak_id < other.collision_tiebreak_id
+		var agg: float = (skater.velocity + f.velocity).dot(n)
+		var local_is_aggressor: bool = agg > 0.0 if absf(agg) > 0.0001 \
+				else skater.collision_tiebreak_id < other.collision_tiebreak_id
+		var hit: SkaterCollisionRules.Result = _replay_collision_result
 		if local_is_aggressor:
-			SkaterCollisionRules.resolve(_replay_collision_result,
+			SkaterCollisionRules.resolve(hit,
 					my_pos, skater.velocity, skater.weight, my_radius,
-					opos, ovel, other.weight, other_radius, transfer,
+					f.position, f.velocity, other.weight, other_radius, transfer,
 					kick_on_other, kick_on_local)
-			skater.velocity += _replay_collision_result.dvel_a
-			skater.global_position += _replay_collision_result.sep_a
-			_replay_absorb_contact(other, _replay_collision_result.dvel_a, n, transfer,
-					_replay_collision_result.kick_on_a)
+			skater.velocity += hit.dvel_a
+			skater.global_position += hit.sep_a
+			f.take_contact(hit.sep_b, hit.dvel_b)
+			_replay_absorb_contact(other, hit.dvel_a, n, transfer, hit.kick_on_a)
 		else:
-			SkaterCollisionRules.resolve(_replay_collision_result,
-					opos, ovel, other.weight, other_radius,
+			SkaterCollisionRules.resolve(hit,
+					f.position, f.velocity, other.weight, other_radius,
 					my_pos, skater.velocity, skater.weight, my_radius,
 					transfer, kick_on_local, kick_on_other)
-			skater.velocity += _replay_collision_result.dvel_b
-			skater.global_position += _replay_collision_result.sep_b
-			_replay_absorb_contact(other, _replay_collision_result.dvel_b, n, transfer,
-					_replay_collision_result.kick_on_b)
+			skater.velocity += hit.dvel_b
+			skater.global_position += hit.sep_b
+			f.take_contact(hit.sep_a, hit.dvel_a)
+			_replay_absorb_contact(other, hit.dvel_b, n, transfer, hit.kick_on_b)
 
 
 # The stagger and fall of a replayed contact, by the live resolver's own gate
@@ -1049,69 +1135,32 @@ func _tick_frame() -> int:
 	return Engine.get_physics_frames() - (_replay_ticks_left if is_replaying else 0)
 
 
-# How far from the host's instant a client's read of a press partner can land:
-# the host gates an input on its tick clock but labels its snapshots with its
-# wall clock, which can sit a tick apart, and the two ticks of one rendered
-# frame share one wall reading, a tick more.
-const PRESS_READ_TIMING_S: float = 2.0 * Constants.TICK_DURATION
-# A drawn body this close (edge to edge, m) may be pressed against: the drawn
-# remote sits on the render clock, centimetres from its buffered sample.
-const _PRESS_NEAR_M: float = 0.5
-
-
-# A client reads its partner where the host had him at the input's stamp, from
-# the buffered sample, in its live step and its replay alike, so both meet the
-# host's press the same way. The host's own player reads the bodies themselves.
-func _find_press_partner(host_ts: float, out: PressPartner) -> bool:
-	if _is_host or not _historical_others_provider.is_valid():
+# A client reads its partner off his forecast, live and replaying alike, never
+# off the drawn body: that one is eased, and a replay would read it at the wrong
+# tick.
+func _find_press_partner(host_ts: float, out: PressBody) -> bool:
+	if _is_host or not _forecasts_provider.is_valid():
 		return super._find_press_partner(host_ts, out)
-	if skater.is_ghost or (not is_replaying and not _press_candidate_near()):
-		return false
-	var my_pos: Vector3 = skater.global_position
-	var my_radius: float = skater.collision_radius()
-	var others: Array = _historical_others_provider.call(skater, host_ts)
-	var best_i: int = -1
+	var best: ContactForecast = null
 	var best_gap: float = INF
-	for i: int in others.size():
-		var rec: Dictionary = others[i]
-		var other: Skater = rec["skater"]
-		if other == null or rec["ghost"] or other.is_knocked_down \
-				or other.press_cfg == null:
+	for f: ContactForecast in _forecasts:
+		if not f.active or not f.can_be_pressed():
 			continue
-		var d: Vector3 = (rec["position"] as Vector3) - my_pos
+		var d: Vector3 = f.position - skater.global_position
 		d.y = 0.0
-		var dist: float = d.length()
-		if dist < 0.0001:
-			continue
-		var gap: float = dist - my_radius - other.collision_radius()
-		var speed_along: float = (rec["velocity"] as Vector3).dot(d / dist)
-		if PressRules.touching(gap, speed_along, PRESS_READ_TIMING_S) and gap < best_gap:
+		var gap: float = d.length() - skater.collision_radius() - f.skater.collision_radius()
+		if PressRules.touching(gap) and gap < best_gap:
 			best_gap = gap
-			best_i = i
-	if best_i < 0:
+			best = f
+	if best == null:
 		return false
-	var best: Dictionary = others[best_i]
-	var partner: Skater = best["skater"]
-	out.position = best["position"]
-	out.velocity = best["velocity"]
-	out.radius = partner.collision_radius()
-	out.weight = partner.weight
-	out.cfg = partner.press_cfg
-	out.thrust = partner.press_thrust
-	out.hold_decel = partner.press_hold_decel
-	out.facing = best["facing"]
-	out.intent = best["intent"]
-	out.braking = best["brake"]
-	out.planted = plants_feet(best["shot_state"])
-	out.posture = SkaterMovementRules.posture_of(best["stance"], best["hit"])
-	out.stagger = best["stagger"]
+	best.fill_body(out)
 	return true
 
 
-# A client reads the man it fights where the press reads its partner: in the
-# snapshot sampled at the input's stamp, never the drawn node.
+# A client reads the man it fights where the press reads its partner.
 func _read_fight_partner(host_ts: float) -> void:
-	if _is_host or not _historical_others_provider.is_valid():
+	if _is_host or not _forecasts_provider.is_valid():
 		super._read_fight_partner(host_ts)
 		return
 	_fight_partner = null
@@ -1119,32 +1168,16 @@ func _read_fight_partner(host_ts: float) -> void:
 		return
 	var team: int = skater.get_team_id()
 	var best_d2: float = INF
-	var others: Array = _historical_others_provider.call(skater, host_ts)
-	for rec: Dictionary in others:
-		var other: Skater = rec["skater"]
-		if other == null or other == skater or other.fight_role != FightRules.Role.FIGHTING \
-				or other.get_team_id() == team:
+	for f: ContactForecast in _forecasts:
+		if not f.active or f.skater.fight_role != FightRules.Role.FIGHTING \
+				or f.skater.get_team_id() == team:
 			continue
-		var pos: Vector3 = rec["position"]
-		var d2: float = pos.distance_squared_to(skater.global_position)
+		var d2: float = f.position.distance_squared_to(skater.global_position)
 		if d2 < best_d2:
 			best_d2 = d2
-			_fight_partner = other
-			_fight_partner_pos = pos
-			_fight_partner_vel = rec["velocity"]
-
-
-func _press_candidate_near() -> bool:
-	var my_pos: Vector3 = skater.global_position
-	var my_radius: float = skater.collision_radius()
-	for other: Skater in skater.contact_others():
-		if other == null or other == skater:
-			continue
-		var d: Vector3 = other.global_position - my_pos
-		d.y = 0.0
-		if d.length() - my_radius - other.collision_radius() < _PRESS_NEAR_M:
-			return true
-	return false
+			_fight_partner = f.skater
+			_fight_partner_pos = f.position
+			_fight_partner_vel = f.velocity
 
 
 func on_puck_picked_up_network(settle_until_ms: int = 0, feed: Vector2 = Vector2.ZERO) -> void:

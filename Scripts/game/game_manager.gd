@@ -3817,10 +3817,7 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 			# at a sub-stagger bump up to full by a knockdown.
 			local_player_impact.emit(impulse, clampf((impulse.length() - 0.6) / 1.5, 0.0, 1.0)))
 		NetworkManager.set_input_batch_provider(local_ctrl.fill_input_batch)
-		# Historical positions of the OTHER skaters for the reconcile replay's
-		# body-check re-resolution (Slice C) — sampled from each remote's
-		# interpolation buffer at the replayed input's host timestamp.
-		local_ctrl.set_historical_others_provider(_sample_historical_others)
+		local_ctrl.set_forecasts_provider(_remote_forecasts)
 	# AI bots release shots through the same signal as humans, but they live
 	# only on the host (record.is_local is false). Without this connection
 	# the wrister state machine transitions to FOLLOW_THROUGH but the puck
@@ -6496,61 +6493,21 @@ func get_state_delayed(delay_seconds: float, out: WorldSnapshot = null) -> World
 	return _state_buffer_manager.get_state_at(ts, out)
 
 
-# Historical {skater, position, velocity, hit, puck, ghost, and the press's
-# shot_state, facing, intent, brake, stance, stagger} for every skater EXCEPT
-# `exclude_skater` at `host_ts`, sampled from each remote's interpolation buffer.
-# Wired to the local player's LocalController as the reconcile replay's
-# body-check re-resolution source (Slice C) — it re-derives contact against where
-# the host actually had the others.
-#
-# HOT PATH: called once per replayed input during a reconcile (per tick × unacked
-# window, worst exactly when the network is bad — the case CLAUDE.md forbids
-# allocating in). So it fills a persistent scratch Array from a pooled set of
-# reused Dictionaries and iterates the roster by key (avoiding the fresh array
-# `.values()` copies), instead of allocating an Array + per-other Dictionary each
-# call. The caller (LocalController._replay_resolve_body_checks) consumes the
-# result read-only within a single call and never retains it across calls, so a
-# shared cleared-and-refilled buffer is safe.
-var _hist_others_scratch: Array = []
-var _hist_others_pool: Array[Dictionary] = []
+# Every remote skater's forecast, for the local player's own prediction. One list
+# refilled: it is read every tick and at every snapshot.
+var _remote_forecast_list: Array[ContactForecast] = []
 
-func _sample_historical_others(exclude_skater: Skater, host_ts: float) -> Array:
-	_hist_others_scratch.clear()
+func _remote_forecasts() -> Array[ContactForecast]:
+	_remote_forecast_list.clear()
 	if _registry == null:
-		return _hist_others_scratch
+		return _remote_forecast_list
 	var players: Dictionary = _registry.all()
 	for peer_id: int in players:
 		var rec: PlayerRecord = players[peer_id]
-		if rec.skater == null or rec.skater == exclude_skater:
-			continue
 		var remote: RemoteController = rec.controller as RemoteController
-		if remote == null:
-			continue
-		var state: SkaterNetworkState = remote.sample_state_at(host_ts)
-		if state == null:
-			continue
-		var idx: int = _hist_others_scratch.size()
-		var entry: Dictionary
-		if idx < _hist_others_pool.size():
-			entry = _hist_others_pool[idx]
-		else:
-			entry = {}
-			_hist_others_pool.append(entry)
-		entry["skater"] = rec.skater
-		entry["position"] = state.position
-		entry["velocity"] = state.velocity
-		entry["hit"] = state.hit_committed
-		entry["drive"] = CheckDriveRules.is_driving(state.check_drive_phase)
-		entry["puck"] = SkaterStateMachine.state_has_puck(state.shot_state)
-		entry["ghost"] = state.is_ghost
-		entry["shot_state"] = state.shot_state
-		entry["facing"] = state.facing
-		entry["intent"] = state.move_intent
-		entry["brake"] = state.brake_intent
-		entry["stance"] = state.stance_active
-		entry["stagger"] = state.stagger_timer
-		_hist_others_scratch.append(entry)
-	return _hist_others_scratch
+		if rec.skater != null and remote != null and remote.forecast != null:
+			_remote_forecast_list.append(remote.forecast)
+	return _remote_forecast_list
 
 
 # Bots' discrete-event reaction delay. Positions/velocities on `snap` stay
