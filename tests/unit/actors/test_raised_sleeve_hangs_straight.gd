@@ -16,7 +16,6 @@ const _FORE_DIR := Vector3(-0.05, 0.98, -0.2)
 
 var _skeleton: Skeleton3D = null
 var _rig: SkaterConnectedRig = null
-var _shoulder := Vector3.ZERO
 
 
 func before_each() -> void:
@@ -42,8 +41,6 @@ func before_each() -> void:
 		_skeleton.set_bone_pose(arm[2], SkaterArmPoses.segment_pose(elbow, hand, girth))
 		_skeleton.set_bone_pose(arm[3], SkaterArmPoses.elbow_pose(shoulder, elbow, hand,
 				Vector3(arm[0], -0.5, 0.0), Vector3.ONE))
-		if arm[0] > 0.0:
-			_shoulder = shoulder
 	_rig.pose(1)
 
 
@@ -74,14 +71,28 @@ func _right_sleeve() -> Array[PackedVector3Array]:
 	return [bind, drawn]
 
 
+# The torso's vertices at their bind, as a set.
+func _torso_points() -> Dictionary:
+	var arrays: Array = SkaterConnectedMesh.shared_mesh(GearModelRegistry.TUCK_NONE) \
+			.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var torso: int = SkaterConnectedMesh.zone(SkaterMeshBuilder.UpperSurface.TORSO)
+	var out: Dictionary = {}
+	for v: int in verts.size():
+		if roundi(zones[v].x) == torso:
+			out[verts[v].snappedf(1e-4)] = true
+	return out
+
+
 func test_the_armholes_bottom_stays_on_the_chest() -> void:
 	var sleeve: Array[PackedVector3Array] = _right_sleeve()
 	var bind: PackedVector3Array = sleeve[0]
-	# The armpit: the lowest of the sleeve's vertices beside the shoulder joint,
-	# which is the seam's bottom (the sleeve below it is further down the arm).
+	# The armpit: the lowest vertex the sleeve shares with the torso.
+	var seam: Dictionary = _torso_points()
 	var armpit: int = -1
 	for v: int in bind.size():
-		if bind[v].distance_to(_shoulder) > 0.16:
+		if not seam.has(bind[v].snappedf(1e-4)):
 			continue
 		if armpit < 0 or bind[v].y < bind[armpit].y:
 			armpit = v

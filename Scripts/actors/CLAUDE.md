@@ -94,6 +94,12 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   TAIL bone on the skeleton): the arm bones roll from world up, and a blended
   elbow needs both halves turning about one hinge. Per side the upper arm, the
   elbow's middle and the forearm share the ELBOW bone's hinge.
+- **The cloth has fewer faces than cells** (`SkaterBodyPlanes`). The grid is
+  what the bends, the hem and the tucks need; its points are laid so runs of
+  cells share a plane: eight faces round the body, turning at the chest, waist,
+  belt and hem, and six round a sleeve or a sock. A tucked jersey eases from
+  those faces to the waistband's round (`SkaterJerseyHem.tuck_ring`), and an
+  elbow's pad takes the corner off the back of the sleeve.
 - **The armhole is a jersey's seam**, near upright from the shoulders' flat
   top down to under the arm, so the torso carries the shoulder's top out level
   from the neck and the sleeve leaves it at the side. One ring lies between
@@ -118,9 +124,12 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   over the arm to under it, each column of it is laid toward the straight line
   from the seam to the elbow and hung from the chest: wholly at the seam, less
   by the way down to the elbow. A raised arm then draws the underside out
-  straight from the flank, and the armhole's bottom stays on the chest
+  from the flank, and the armhole's bottom stays on the chest
   (`test_raised_sleeve_hangs_straight.gd`, and `test_keeper_jersey.gd` for
-  his). Three things that came out of getting there:
+  his). The skater's goes over to the arm early on the way down
+  (`SkaterBodyPlanes.SLEEVE_CLING`): handed over evenly it is a taut sheet from
+  low on the ribs to the elbow, and the upper arm reads as swollen. Three things
+  that came out of getting there:
   - Riding the shoulder's bones, the armhole's bottom and the sleeve's first
     rings swing up with the arm as a ball and the arm steps out of it, since
     all of the turn left over falls between the last ring on the shoulder and

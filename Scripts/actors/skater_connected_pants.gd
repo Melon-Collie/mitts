@@ -325,10 +325,11 @@ static func _build_leg(b: ConnectedSkinBuilder, side: float, top: PackedInt32Arr
 				y += _SOCK_OVER_RISE_M[i] * out * (1.0 - smoothstep(0.0, 0.9, ahead))
 			flat.append(Vector2(sin(phi), cos(phi)) * r)
 			ys.append(y)
-		if i >= _FIRST_SOCK_RING:
+		# Down over the tongue the sock stays round, clear of the cuff's corners.
+		if i >= _FIRST_SOCK_RING and not (sock_over and _SOCK_OVER_M[i] > 0.0):
 			# A face, not a corner, down the shin: a corner bends the stripes to a V.
 			var ahead: int = roundi((PI - offset) / step)
-			flat = SkaterConnectedMesh.six_faces(flat, posmod(ahead + 1, 2))
+			flat = SkaterBodyPlanes.six_faces(flat, posmod(ahead + 1, 2))
 		var ids := PackedInt32Array()
 		for j: int in sides:
 			ids.append(b.vertex(Vector3(axis.x + side * flat[j].x, ys[j], flat[j].y),

@@ -154,7 +154,8 @@ func test_the_back_centre_column_is_on_the_back() -> void:
 	var back_u: float = 0.0
 	for u: float in ring:
 		var p: Vector3 = ring[u]
-		if p.z > back.z:
+		# The back is flat: of its furthest points, the middle one.
+		if p.z > back.z + 1e-5 or (p.z > back.z - 1e-5 and absf(p.x) < absf(back.x)):
 			back = p
 			back_u = u
 	assert_almost_eq(back.x, 0.0, 1e-4, "a ring vertex sits on the back's centre line")

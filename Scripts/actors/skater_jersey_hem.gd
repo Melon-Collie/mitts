@@ -162,12 +162,15 @@ static func tuck_ring(ring: PackedVector3Array, y: float, radius: float, z_off: 
 	for k: int in ring.size():
 		var theta: float = TAU * float(k) / float(sides) + phase
 		var r: float = radius
+		# How far the ring is from the body's flat faces to the waistband's round.
+		var round_share: float = 1.0
 		var ty: float = y
 		var tz: float = z_off
 		if tucked_in(tuck, theta) == 0.0:
 			continue
 		if y > BELT_Y_M + 1e-5:
 			var sag: float = _sag(y)
+			round_share = sag
 			var slack: float = sag if tuck == GearModelRegistry.TUCK_FULL else 0.0
 			r += blouse * slack
 			ty = y - BLOUSE_DROOP_M * slack
@@ -180,5 +183,7 @@ static func tuck_ring(ring: PackedVector3Array, y: float, radius: float, z_off: 
 			r = TUCKED_RADIUS_M
 			ty = LIP_OVER_Y_M + (y - BELT_Y_M) * TUCKED_LENGTH_SHARE
 			tz = TUCKED_REAR_SWAY_M
-		out[k] = Vector3(sin(theta) * r * xs, ty, tz + cos(theta) * r * zs)
+		var at := Vector3(sin(theta) * r * xs, ty, tz + cos(theta) * r * zs)
+		out[k] = Vector3(lerpf(ring[k].x, at.x, round_share), ty,
+				lerpf(ring[k].z, at.z, round_share))
 	return out

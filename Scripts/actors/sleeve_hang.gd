@@ -40,13 +40,15 @@ static func ride_shoulder(b: ConnectedSkinBuilder, ring: PackedInt32Array,
 # (`under`) its vertices between the two are laid toward the straight line
 # from the seam to the elbow and weighted toward the hang: on `chest` at the
 # seam, and by the way down to the elbow on the arm instead (`upper`, and
-# `elbow` by the ring's share on it, `elbow_shares`).
+# `elbow` by the ring's share on it, `elbow_shares`). A column hangs wholly from
+# `wholly_under` on. Under 1, `cling` hands it to the arm sooner on its way down,
+# so a raised arm draws a curve out of the flank rather than a taut sheet.
 static func hang(b: ConnectedSkinBuilder, columns: Array[PackedInt32Array],
 		under: PackedFloat32Array, chest: int, upper: int, elbow: int,
-		elbow_shares: PackedFloat32Array) -> void:
+		elbow_shares: PackedFloat32Array, wholly_under: float = 1.0, cling: float = 1.0) -> void:
 	var at_elbow: int = columns.size() - 1
 	for m: int in under.size():
-		var hung: float = smoothstep(0.0, 1.0, under[m])
+		var hung: float = smoothstep(0.0, wholly_under, under[m])
 		var from: Vector3 = b.position(columns[0][m])
 		var to: Vector3 = b.position(columns[at_elbow][m])
 		var along: PackedFloat32Array = _lengths_down(b, columns, m)
@@ -55,7 +57,7 @@ static func hang(b: ConnectedSkinBuilder, columns: Array[PackedInt32Array],
 			b.move(id, b.position(id).lerp(from.lerp(to, along[k] / along[at_elbow]), hung))
 		along = _lengths_down(b, columns, m)
 		for k: int in at_elbow:
-			var down: float = along[k] / along[at_elbow]
+			var down: float = pow(along[k] / along[at_elbow], cling)
 			b.blend_toward(columns[k][m], [chest, upper, elbow], [1.0 - down,
 					down * (1.0 - elbow_shares[k]), down * elbow_shares[k]], hung)
 
