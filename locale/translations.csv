@@ -1099,6 +1099,7 @@ OPEN_GAME_PING,%d ms,%d ms
 OPEN_GAME_JOIN,Join,Unirse
 OPEN_GAME_WATCH,Watch,Mirar
 OPEN_GAME_FULL,Full,Llena
+OPEN_GAME_NO_ROOM,No room,Sin sitio
 OPEN_GAMES_OTHER_VERSIONS,Games on another version of Mitts: %d,Partidas en otra versión de Mitts: %d
 JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
 JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
@@ -1377,7 +1378,7 @@ PARTY_TRIP_CONNECTING,Connecting,Conectando
 PARTY_TRIP_WAITING,Waiting for everyone,Esperando a todos
 PARTY_TRIP_SERVER_GONE,The game's server could not be reached.,No se pudo conectar con el servidor del partido.
 PARTY_TRIP_LOST,Your party could not be reached.,No se pudo conectar con tu grupo.
-PLAY_PARTY_NOTE,Leave your party to join another game.,Sal de tu grupo para unirte a otro partido.
+PLAY_PARTY_NOTE,Public games to join with your party,Partidas públicas para unirte con tu grupo
 PLAY_BOTS,Play Bots,Contra bots
 PLAY_BOTS_NOTE,"You, your party and bots, straight to the ice","Tú, tu grupo y bots, directos al hielo"
 PLAY_BOTS_LEVEL,Difficulty,Nivel

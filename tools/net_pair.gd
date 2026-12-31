@@ -5,14 +5,14 @@ extends SceneTree
 # singleton a process: one process is one side). Wraps
 # tools/net_pair_runner.gd; run both sides through .claude/hooks/stage-net.sh.
 #
-#   --role=host|client
+#   --role=host|client|friend  friend only in server-visit, which is three players
 #   --port=<n>       the loopback port (default 24565)
 #   --scenario=<s>   skate, a staged stick touch (net_pair_runner.gd lists them),
 #                    party, party-cup or party-season (party_pair_runner.gd),
 #                    drop-in (drop_in_runner.gd), or
 #                    server, server-ask (server_trip_runner.gd; the server, or the
 #                      stand-in it is asked of, is the next port), or
-#                    server-open, server-remove (open_server_runner.gd)
+#                    server-open, server-remove, server-visit (open_server_runner.gd)
 #   --latency=<n>    NetworkSimManager preset, 0 (off) to 6, set on both sides
 #   --trials=<n>     staged pucks a run (default 6)
 #   --seconds=<n>    live play for the skate scenario (default 4)
@@ -57,7 +57,7 @@ func _on_frame() -> void:
 		elif a.begins_with("--out="):
 			opts.out = a.trim_prefix("--out=")
 	var path: String = PARTY_RUNNER if (opts.scenario as String).begins_with("party") else RUNNER
-	if opts.scenario in ["server-open", "server-remove"]:
+	if opts.scenario in ["server-open", "server-remove", "server-visit"]:
 		path = OPEN_SERVER_RUNNER
 	elif (opts.scenario as String).begins_with("server"):
 		path = SERVER_RUNNER

@@ -12,11 +12,13 @@ enum Stage { HOME, FINDING, GOING, PLAYING, RETURNING }
 
 # A server's address is handed out before the game on it has finished booting.
 const _FIND_SERVER_S: float = 60.0
-# One that was there a moment ago is not booting.
+# One that is known to be up is not booting.
 const _FIND_SERVER_AGAIN_S: float = 15.0
 # The leader's machine has the rink to load before it listens again.
 const _FIND_LEADER_S: float = 40.0
 const _RETRY_S: float = 1.0
+# How often a visitor looks whether the leader has gone home.
+const _FOLLOW_S: float = 1.0
 # For the address to leave before the connection it goes out on closes.
 const _SEND_OFF_S: float = 0.5
 
@@ -38,6 +40,8 @@ var _search: MatchServers = null
 var _comes_late: bool = false
 # Anyone may join the game this is at.
 var _is_open: bool = false
+# The game at the server is somebody else's.
+var _visits: bool = false
 
 
 # `leave_scene` tears the running world down and keeps the session.
@@ -70,7 +74,7 @@ func is_open_game() -> bool:
 
 # At a server, as the one it takes this from.
 func may_remove_players() -> bool:
-	return _leads and stage == Stage.PLAYING
+	return _leads and not _visits and stage == Stage.PLAYING
 
 
 # Leader, from free play: finds a server for `config` and takes everyone. False
@@ -99,31 +103,39 @@ func _stop_finding() -> void:
 	_screen.visible = false
 
 
-# Leader, from free play: everyone to the server at this address.
-func go(host: String, port: int) -> void:
+# Leader, from free play: everyone to the server at this address. `visits`: to a
+# game that is somebody else's.
+func go(host: String, port: int, visits: bool = false) -> void:
 	if is_away() or not NetworkManager.is_host:
 		return
 	_leads = true
+	_visits = visits
 	stage = Stage.GOING
 	transport.set_away(true)
 	if not NetworkManager.connected_peer_ids().is_empty():
-		NetworkManager.send_party_to_server(host, port)
+		NetworkManager.send_party_to_server(host, port, visits)
 		var move: int = _next_move()
 		await _tree().create_timer(_SEND_OFF_S).timeout
 		if move != _move:
 			return
-	_connect_to(host, port, _FIND_SERVER_S)
+	_connect_to(host, port, _FIND_SERVER_AGAIN_S if visits else _FIND_SERVER_S)
 
 
-# From the Open Games screen: to somebody else's game, out of any party.
+# From the Open Games screen: to somebody else's game, with the party if there is
+# one.
 func visit(host: String, port: int) -> void:
-	transport.leave()
-	_join_at(host, port)
+	if NetworkManager.connected_peer_ids().is_empty():
+		transport.leave()
+		_join_at(host, port)
+		_visits = true
+	else:
+		go(host, port, true)
 
 
 # To a game under way at this address.
 func _join_at(host: String, port: int) -> void:
 	_leads = false
+	_visits = false
 	_connect_to(host, port, _FIND_SERVER_AGAIN_S)
 	_comes_late = true
 
@@ -131,7 +143,10 @@ func _join_at(host: String, port: int) -> void:
 # Out of the server's game: the leader takes everyone, a member goes alone and
 # leaves the party.
 func leave() -> void:
-	if _leads and stage == Stage.PLAYING:
+	if _leads and _visits and stage == Stage.PLAYING:
+		# Nobody at the server is his to send; his party sees him go.
+		_come_home()
+	elif _leads and stage == Stage.PLAYING:
 		NetworkManager.ask_party_home()
 	else:
 		GameManager.return_to_free_play()
@@ -151,9 +166,10 @@ func take_loss() -> bool:
 	return true
 
 
-func _on_sent_to_server(host: String, port: int) -> void:
+func _on_sent_to_server(host: String, port: int, visits: bool) -> void:
 	_leads = false
-	_connect_to(host, port, _FIND_SERVER_S)
+	_visits = visits
+	_connect_to(host, port, _FIND_SERVER_AGAIN_S if visits else _FIND_SERVER_S)
 
 
 func _connect_to(host: String, port: int, for_s: float) -> void:
@@ -247,6 +263,22 @@ func _on_arrived(config: Dictionary) -> void:
 	_comes_late = false
 	NetworkManager.pending_game_config = config
 	_load_rink()
+	if stage == Stage.PLAYING and _visits and not _leads and transport.is_open():
+		_follow_leader_home()
+
+
+# The leader's word reaches a lobby in its own time, so he has to have been seen
+# away before he can be seen back.
+func _follow_leader_home() -> void:
+	var move: int = _move
+	var was_away: bool = false
+	while move == _move and stage == Stage.PLAYING:
+		if transport.is_away():
+			was_away = true
+		elif was_away:
+			_come_home()
+			return
+		await _tree().create_timer(_FOLLOW_S).timeout
 
 
 func _on_refused(why: String) -> void:
@@ -264,7 +296,9 @@ func _on_listing(listing: String) -> void:
 	if stage != Stage.PLAYING:
 		return
 	_is_open = true
-	transport.list(listing, "%s:%d" % [_host, _port], _leads)
+	# A visitor's lobby is his own party's.
+	if not _visits:
+		transport.list(listing, "%s:%d" % [_host, _port], _leads)
 
 
 # A leader who will not wait goes back to be there for the others; anyone else

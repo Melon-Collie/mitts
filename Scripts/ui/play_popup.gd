@@ -99,11 +99,9 @@ func _refresh_games() -> void:
 	_games_plate.set_note("")
 	if not SteamManager.is_available:
 		_offer_games(false, tr(&"PLAY_STEAM_OFF_NOTE"))
-	elif GameManager.party.has_others():
-		# Joining another game would leave the party behind.
-		_offer_games(false, tr(&"PLAY_PARTY_NOTE"))
 	else:
-		_offer_games(true, tr(&"PLAY_OPEN_GAMES_NOTE"))
+		_offer_games(true, tr(&"PLAY_PARTY_NOTE" if GameManager.party.has_others()
+				else &"PLAY_OPEN_GAMES_NOTE"))
 		SteamManager.request_lobby_list()
 
 

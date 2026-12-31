@@ -74,14 +74,14 @@ func test_a_member_waits_for_the_leader() -> void:
 	_expect(false, false, true, "following")
 
 
-func test_the_browser_is_shut_while_others_are_here() -> void:
+func test_the_open_games_are_a_partys_too() -> void:
+	var was: bool = SteamManager.is_available
 	_enter(true, true, [77])
 	var popup: PlayPopup = _menu.get("_play_popup")
 	popup.open(_menu.focus_root())
 	var plate: MenuPlate = popup.get("_games_plate")
-	assert_true(plate.disabled)
-	# With no Steam here that is the reason given, and the party's is not reached.
-	if SteamManager.is_available:
+	assert_eq(plate.disabled, not was, "only Steam shuts it")
+	if was:
 		assert_eq((plate.get("_line") as Label).text, tr(&"PLAY_PARTY_NOTE"))
 
 

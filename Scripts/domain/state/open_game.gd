@@ -49,6 +49,11 @@ func can_play() -> bool:
 	return open_seats > 0
 
 
+# Whether a party of this many could all play.
+func fits(players: int) -> bool:
+	return open_seats >= players
+
+
 func can_watch() -> bool:
 	return watch_seats > 0
 

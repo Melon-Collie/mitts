@@ -1,7 +1,8 @@
 class_name OpenGamesPopup
 extends MenuModal
 
-# The public games anyone can join, over the Play popup. Pressing one joins it.
+# The public games anyone can join, over the Play popup. Pressing one joins it, with
+# the party if there is one.
 
 signal join_pressed(game: OpenGame)
 
@@ -72,8 +73,11 @@ func _on_lobby_list(games: Array[OpenGame], other_versions: int) -> void:
 	_status_label.text = tr(&"PLAY_NO_GAMES") if games.is_empty() else ""
 	_others_label.text = "" if other_versions == 0 \
 			else tr(&"OPEN_GAMES_OTHER_VERSIONS") % other_versions
-	for game: OpenGame in games:
-		var plate := OpenGamePlate.new(game)
+	var players: int = NetworkManager.connected_peer_ids().size() + 1
+	var fits: Callable = func(game: OpenGame) -> bool: return game.fits(players)
+	var is_too_full: Callable = func(game: OpenGame) -> bool: return not game.fits(players)
+	for game: OpenGame in games.filter(fits) + games.filter(is_too_full):
+		var plate := OpenGamePlate.new(game, players)
 		plate.pressed.connect(func() -> void:
 			close()
 			join_pressed.emit(game))

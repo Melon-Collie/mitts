@@ -35,6 +35,11 @@ func join() -> MultiplayerPeer:
 	return NetworkManager.steam_client_peer(leader) if leader != 0 else null
 
 
+# Whether the party is at a server, as its leader last said.
+func is_away() -> bool:
+	return SteamManager.is_party_away(SteamManager.current_lobby_id)
+
+
 func leave() -> void:
 	SteamManager.leave_lobby()
 

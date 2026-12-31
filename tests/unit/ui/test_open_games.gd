@@ -88,3 +88,12 @@ func test_only_a_custom_lobby_can_be_public() -> void:
 			names.append(picker.get_item_text(i))
 		assert_eq(names.has(tr(&"LOBBY_PUBLIC")), custom)
 		assert_true(names.has(tr(&"LOBBY_FRIENDS")))
+
+
+func test_a_party_goes_only_where_all_of_it_can_play() -> void:
+	for case: Array in [[3, 2, true, &"OPEN_GAME_JOIN"], [2, 2, true, &"OPEN_GAME_JOIN"],
+			[1, 2, false, &"OPEN_GAME_NO_ROOM"], [0, 1, true, &"OPEN_GAME_WATCH"]]:
+		var plate := OpenGamePlate.new(_game(1, case[0], 4), case[1])
+		add_child_autofree(plate)
+		assert_eq(not plate.disabled, case[2], str(case))
+		assert_string_contains(_words(plate), tr(case[3]))

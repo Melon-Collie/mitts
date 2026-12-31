@@ -12,7 +12,8 @@ const _ACTION_PX: float = 80.0
 const _FULL_ALPHA: float = 0.45
 
 
-func _init(game: OpenGame) -> void:
+# `players`: how many are joining. A party goes where all of it can play.
+func _init(game: OpenGame, players: int) -> void:
 	super("", game.name if not game.name.is_empty() else tr(&"PLAY_UNNAMED_GAME"),
 			LobbySettingsPanel.summary(game.team_size, game.num_periods, game.period_duration,
 					game.rule_set, game.bot_difficulty))
@@ -20,8 +21,8 @@ func _init(game: OpenGame) -> void:
 	_add_column(tr(&"OPEN_GAME_PLAYERS") % [game.humans, game.seats()], _PLAYERS_PX)
 	_add_column("" if game.ping_ms == OpenGame.UNKNOWN_PING
 			else tr(&"OPEN_GAME_PING") % game.ping_ms, _PING_PX)
-	_add_column(_action_text(game), _ACTION_PX)
-	if not (game.can_play() or game.can_watch()):
+	_add_column(_action_text(game, players), _ACTION_PX)
+	if not (game.fits(players) or (players == 1 and game.can_watch())):
 		disabled = true
 		focus_mode = Control.FOCUS_NONE
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,7 +43,9 @@ func _state_text(game: OpenGame) -> String:
 	return tr(&"OPEN_GAME_SCORE") % [when, game.home_score, game.away_score]
 
 
-func _action_text(game: OpenGame) -> String:
-	if game.can_play():
+func _action_text(game: OpenGame, players: int) -> String:
+	if game.fits(players):
 		return tr(&"OPEN_GAME_JOIN")
+	if players > 1:
+		return tr(&"OPEN_GAME_NO_ROOM")
 	return tr(&"OPEN_GAME_WATCH") if game.can_watch() else tr(&"OPEN_GAME_FULL")

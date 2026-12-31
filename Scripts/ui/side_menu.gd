@@ -4,6 +4,10 @@ extends EdgeMenu
 # The free-play menu: the player's banner and the activities, each of which opens
 # its own popup over it.
 
+# For a party to be told where it is going before the connection it hears it on
+# closes.
+const _SEND_OFF_S: float = 0.5
+
 var _player_card: SideMenuPlayerCard = null
 var _callout: Control = null
 var _play_row: SideMenuRow = null
@@ -277,6 +281,7 @@ func _build_popups() -> void:
 	# Steam overlay "Join Game" / accepted invite (and `+connect_lobby` launch)
 	# routes straight into the join flow.
 	SteamManager.lobby_invite_accepted.connect(_on_invite_accepted)
+	NetworkManager.sent_to_lobby.connect(_on_join_pressed)
 
 	_career_screen = CareerStatsScreen.new()
 	add_child(_career_screen)
@@ -514,6 +519,9 @@ func _on_exit_pressed() -> void:
 
 func _join_open_game(game: OpenGame) -> void:
 	if game.server.is_empty():
+		if GameManager.party.has_others():
+			NetworkManager.send_party_to_lobby(game.lobby_id)
+			await get_tree().create_timer(_SEND_OFF_S).timeout
 		_on_join_pressed(game.lobby_id)
 		return
 	GameManager.party.trip.visit(game.server.get_slice(":", 0),

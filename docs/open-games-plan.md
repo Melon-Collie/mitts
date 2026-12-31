@@ -21,7 +21,7 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 1. **The Open Games screen.** Built, below.
 2. **Dropping in for a bot.** Built, below.
 3. **Public games on servers**, and Bots games open to others. Built, below.
-4. **Joining as a party.**
+4. **Joining as a party.** Built, below.
 
 A vs-humans queue can use the second step too: a seat a bot holds in a running
 game is a place for someone waiting.
@@ -116,3 +116,27 @@ process: a stranger joins from the listing, and either plays on after the leader
 or is put out and refused. A file stands in for the Steam lobby. **Not run over Steam or
 Edgegap**: the list, an invite into a game on a server, and the lobby made for a leader
 alone.
+
+## 4. Joining as a party, as built
+
+The leader picks a game and everyone goes. Open Games offers a party only the games
+with a bot's seat or an empty one for each of them, those first, and never to watch.
+
+| The game | What the party does |
+|---|---|
+| On a server | Goes to the address together as visitors (`PartyTrip.visit`), keeping its own Steam lobby, and comes home to its own leader. |
+| On somebody's machine, a lobby waiting to start included | Everyone moves into that host's Steam lobby. They are in his party from then on and the old one is over. |
+
+**A visiting leader takes his party home by going.** The server answers only to the
+leader its config names, so his friends watch their own lobby instead: he marks it when
+he goes to the server and clears it when he is home again
+(`PartyTrip._follow_leader_home`).
+
+**What it does not do.** The seats are not held while the party connects, so a game that
+fills in between leaves somebody watching. A joiner goes to the side with fewer humans,
+so friends can land on opposite sides; Change Position moves them if there is an empty
+seat.
+
+`stage-net.sh server-visit` runs it over loopback with four processes: a leader at his
+own open game on a real server, and two friends who join it and go home. **Not run over
+Steam**, and moving a party into a host's Steam lobby has not been run at all.

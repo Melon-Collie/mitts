@@ -57,7 +57,9 @@ signal disconnected_from_server
 # reason instead of a generic timeout.
 signal join_rejected(reason: String)
 signal peer_joined(peer_id: int)
-signal sent_to_server(host: String, port: int)   # client: the party is off to a server
+# Client: the party is off to a server, to a game of its own or as visitors.
+signal sent_to_server(host: String, port: int, visits: bool)
+signal sent_to_lobby(lobby_id: int)              # client: the party is off to this Steam lobby
 # Client: the party behind the invite is at a server that takes anyone.
 signal invited_to_server(host: String, port: int)
 signal party_home_requested(peer_id: int)        # server: a player asks to end it for all
@@ -3939,14 +3941,25 @@ func _smart_ping_allowed(peer_id: int) -> bool:
 
 # ── A party at a server ───────────────────────────────────────────────────────
 # Leader to members: everyone connects to the server at this address.
-func send_party_to_server(host: String, port: int) -> void:
+func send_party_to_server(host: String, port: int, visits: bool) -> void:
 	for peer_id: int in connected_peer_ids():
-		go_to_server.rpc_id(peer_id, host, port)
+		go_to_server.rpc_id(peer_id, host, port, visits)
 
 
 @rpc("authority", "reliable")
-func go_to_server(host: String, port: int) -> void:
-	sent_to_server.emit(host, port)
+func go_to_server(host: String, port: int, visits: bool) -> void:
+	sent_to_server.emit(host, port, visits)
+
+
+# Leader to members: everyone into somebody else's Steam lobby.
+func send_party_to_lobby(lobby_id: int) -> void:
+	for peer_id: int in connected_peer_ids():
+		go_to_lobby.rpc_id(peer_id, lobby_id)
+
+
+@rpc("authority", "reliable")
+func go_to_lobby(lobby_id: int) -> void:
+	sent_to_lobby.emit(lobby_id)
 
 
 # Client of a server: ends the match for the whole party, if the server's config
