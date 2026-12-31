@@ -901,7 +901,7 @@ func reconcile(server_state: SkaterNetworkState) -> void:
 	# client slower than the world-state rate and caps reconcile_per_sec at the
 	# frame rate. This runs only past the snap threshold, so it counts real
 	# corrections only.
-	NetworkTelemetry.record_reconcile(last_reconcile_error)
+	NetworkTelemetry.record_reconcile(last_reconcile_error, _input_history.size())
 	# Attribution: did this reconcile fire against a replay-RE-RECORDED
 	# prediction (the correction echoing through replay approximations) or a
 	# live one (genuine fresh divergence)? Separates replay-fidelity churn

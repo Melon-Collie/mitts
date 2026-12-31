@@ -680,3 +680,7 @@ here whenever you bump, in the same format.
 #      request_party_home (client to server) and go_home (server to clients) are
 #      new, which shifts every RPC index after them. Mixed builds must be refused.
 #      Replay FORMAT_VERSION unchanged.
+# v126: a client learns when a goal was scored. notify_goal grew goal_ts, the
+#      instant the puck crossed the line on the host's clock, which a client's
+#      goal replay times its slow motion and its cuts off. Mixed builds must be
+#      refused. Replay FORMAT_VERSION unchanged.

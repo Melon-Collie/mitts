@@ -2,8 +2,8 @@
 
 Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
 match config (§8), parties: free play, the custom lobby and standard games
-against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11), where
-no server has started yet. The rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
+against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11). The
+rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
 and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
@@ -255,7 +255,7 @@ probe passes over all of them, because its host keeps a viewport and a seat:
 3. **The probe's host holds a spectator seat** (`_spectator_peers[1]`), one of
    `MAX_SPECTATORS`. A server holds none.
 4. **The host builds its camera, its HUD and the arena.** A server needs none
-   of it. What it costs was not measured.
+   of it (§8 has what it costs; the HUD is gone, the arena stays).
 5. **The host's own preferences set the bots** (§2).
 
 ## 8. Phase 1 as built
@@ -302,6 +302,13 @@ Runs of one configuration differ by up to 0.4 ms, so the arena costs nothing
 that shows and the HUD at most half a millisecond a frame. Memory does not move,
 though freeing a node after the scene has loaded cannot show what never loading
 it would save. Neither is worth a server-only scene.
+
+Never building them is worth more. A server's scene drops its HUD and its crowd
+sounds before they enter the tree (`game_scene.gd`), and no skater, goalie or puck
+on it gets effects or a sound controller. The same 5v5 of bots, three runs each way,
+2026-12-30: 11.4 ms a frame against 12.6 on the GDScript kernels, runs of one kind
+up to 1.8 ms apart, the tick unmoved, and 655 MB at peak against 720. The arena
+stays: it costs nothing that shows.
 
 **What the table does show is where a server's frame goes: the skaters' own
 per-frame step.** 18 ms a frame for ten bots on the GDScript kernels;
@@ -507,5 +514,34 @@ which is what the free tier holds, so an older client hosts its own.
 Checked 2026-12-30: the image from its real Dockerfile plays a match of bots and
 exits 0, and `stage-net.sh server-ask` runs the chain with the real function and a
 stand-in for Edgegap. The release has run for real: the image is on Edgegap with
-its version, and the function is deployed and Edgegap takes its key. **No server
-has started there yet.**
+its version, and the function is deployed and Edgegap takes its key. A server
+asked for with nobody to play on it was up in 6 s and closed itself after two
+minutes, and a first 5v5 with one player on it was played the same day.
+
+**One vCPU is too little for a 5v5 there.** That first match reached the player at
+31 snapshots a second instead of 45, 13% of them more than 64 ms after the last,
+on a link of 59 ms that lost nothing. On the 2.3 GHz container of §7 the release
+image, joined by one client and held to a share of a core, does this:
+
+| match | held to | cores used | snapshots a second | gaps over 64 ms |
+|---|---|---|---|---|
+| 5v5 | 0.53 of a core | 0.53 | 34 | 32% |
+| 5v5 | 0.8 | 0.77 | 45 | 2% |
+| 5v5 | 1.06 | 0.74 | 45 | 0% |
+| 3v3 | 0.53 | 0.53 | 45 | 19% |
+| 3v3 | 0.8 | 0.65 | 45 | 0% |
+
+Left alone the 5v5 used 0.84 of a core, 1.08 in its worst second. A slow core would
+stretch every gap. Most gaps staying normal with long ones between them is a
+process paused for spending its share, so one vCPU there does about what half a
+core does here. A version asks for 1.5, the free tier's most.
+
+**On 1.5 a 3v3 is smooth.** A whole game with one player, the same day: over 17
+minutes the server held 90.0 ticks a second (85.5 in its worst), its snapshots'
+95th percentile gap averaged 21.9 ms, and the client's arrival jitter averaged 7 ms,
+against 76 in the 5v5 on one vCPU. A 5v5 has not been played on 1.5; the table says
+it nearly fits, and wants two, which needs a paid account.
+
+Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
+frame, and about 1 ms of the frame was effects, sounds and HUD nobody sees, which a
+server no longer builds (§8).

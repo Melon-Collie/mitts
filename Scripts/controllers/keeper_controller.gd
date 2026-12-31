@@ -240,6 +240,7 @@ func _draw_predicted(delta: float) -> bool:
 		return false
 	NetworkTelemetry.record_keeper_predict_us(_predictor.last_frame_us)
 	_drew_predicted = true
+	is_extrapolating = false
 	var jumped: bool = _predictor.resteps != resteps or not continues
 	_apply_interpolated(_restep_ease.apply(_predictor.drawn, jumped, delta,
 			Engine.get_physics_frames()))

@@ -1138,9 +1138,10 @@ func _ready() -> void:
 	_appearance = SkaterAppearanceCoordinator.new()
 	_appearance.setup(self)
 
-	var vfx := SkaterVFX.new()
-	vfx.name = "VFX"
-	add_child(vfx)
+	if not SkaterCameraCull.nobody_watching:
+		var vfx := SkaterVFX.new()
+		vfx.name = "VFX"
+		add_child(vfx)
 
 
 func _process(frame_delta: float) -> void:

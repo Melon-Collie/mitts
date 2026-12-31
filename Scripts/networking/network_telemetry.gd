@@ -60,6 +60,9 @@ var _extrapolation_count: int = 0
 # frame). Denominator for extrapolation_pct.
 var _frame_count: int = 0
 var _reconcile_mag_sum: float = 0.0
+# The window's largest snap, and the inputs then unacked: a marker's alone.
+var _reconcile_peak_m: float = 0.0
+var _reconcile_peak_unacked: int = 0
 var _reconcile_mag_n: int = 0
 var _reconcile_lookup_count: int = 0
 var _reconcile_match_count: int = 0
@@ -370,10 +373,14 @@ static func record_reconcile_on_replayed_entry() -> void:
 # what remains is true non-determinism. Callers fall back to the post-replay
 # residual when no prediction snapshot exists for that ack (history capped,
 # post-teleport, session warmup).
-static func record_reconcile(delta_m: float) -> void:
+# `unacked`: how many of his inputs the host had not run yet, a tick each.
+static func record_reconcile(delta_m: float, unacked: int = 0) -> void:
 	if instance == null:
 		return
 	instance._reconcile_count += 1
+	if delta_m > instance._reconcile_peak_m:
+		instance._reconcile_peak_m = delta_m
+		instance._reconcile_peak_unacked = unacked
 	instance._reconcile_mag_sum += delta_m
 	instance._reconcile_mag_n += 1
 
@@ -756,6 +763,8 @@ func tick(delta: float) -> void:
 	_extrapolation_count = 0
 	_frame_count = 0
 	_reconcile_mag_sum = 0.0
+	_reconcile_peak_m = 0.0
+	_reconcile_peak_unacked = 0
 	_reconcile_mag_n = 0
 	_reconcile_lookup_count = 0
 	_reconcile_match_count = 0
@@ -1015,6 +1024,8 @@ const _INPUT_BACKLOG_MARKER_MS: float = 500.0
 # test_telemetry_marker_doc_contract.gd.
 const RECONCILE_WARN_PER_SEC: float = 1.0
 const RECONCILE_BAD_PER_SEC: float = 5.0
+# One snap this long is a skater seen to teleport, however seldom.
+const RECONCILE_SNAP_MARKER_M: float = 2.0
 const EXTRAPOLATION_WARN_PCT: float = 25.0
 const EXTRAPOLATION_BAD_PCT: float = 60.0
 const STALL_WARN_MS: float = 33.0
@@ -1047,6 +1058,9 @@ func _check_auto_markers() -> void:
 		_auto_marker("puck_hard_snaps")
 	if reconcile_per_sec >= RECONCILE_BAD_PER_SEC:
 		_auto_marker("reconcile_storm")
+	if _reconcile_peak_m >= RECONCILE_SNAP_MARKER_M:
+		_auto_marker("reconcile_snap", {"snap_m": _reconcile_peak_m,
+				"unacked_inputs": _reconcile_peak_unacked})
 	if extrapolation_pct >= EXTRAPOLATION_BAD_PCT:
 		_auto_marker("extrapolation")
 	if host_physics_tick_max_ms >= STALL_BAD_MS:
@@ -1059,12 +1073,13 @@ func _check_auto_markers() -> void:
 		_auto_marker("input_backlog")
 
 
-func _auto_marker(trigger: String) -> void:
+func _auto_marker(trigger: String, extra: Dictionary = {}) -> void:
 	# The pre-history's last entry IS the offending window; this snapshot carries
 	# the context the numeric samples can't — the puck's replication mode, the
 	# live game phase + actor count, and the last game-event transition with its
 	# age, so a host_stall can be pinned to a phase handler vs steady play.
 	var snapshot: Dictionary = {"puck_mode": puck_mode}
+	snapshot.merge(extra)
 	_add_host_context(snapshot)
 	session.record_auto_marker(float(session.seconds), trigger, snapshot, recent_samples())
 
