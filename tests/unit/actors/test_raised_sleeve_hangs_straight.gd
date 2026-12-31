@@ -100,3 +100,53 @@ func test_the_armholes_bottom_stays_on_the_chest() -> void:
 	assert_almost_eq(sleeve[1][armpit], bind[armpit], Vector3.ONE * 0.005,
 			"the raised arm leaves the armpit where the chest holds it")
 
+
+
+# How far the cloth hung under the raised right arm is lit from the way it is drawn
+# facing, the mean over its quads by area, degrees.
+func _underarm_lit_off_deg(mesh: ArrayMesh) -> float:
+	var arrays: Array = mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var skin: Skin = SkaterConnectedMesh.shared_skin()
+	var zone: int = SkaterConnectedMesh.zone(SkaterConnectedMesh.sleeve_surface(1.0))
+	var off: float = 0.0
+	var area: float = 0.0
+	for t: int in range(0, verts.size(), 3):
+		if roundi(zones[t].x) != zone or bones[t * 4] >= skin.get_bind_count():
+			continue
+		var hung: float = 0.0
+		var lit := Vector3.ZERO
+		var p := PackedVector3Array()
+		for v: int in range(t, t + 3):
+			var at := Vector3.ZERO
+			for i: int in range(v * 4, v * 4 + 4):
+				if weights[i] <= 0.0:
+					continue
+				var bone: Transform3D = _skeleton.get_bone_global_pose(skin.get_bind_bone(bones[i])) \
+						* skin.get_bind_pose(bones[i])
+				at += bone * verts[v] * weights[i]
+				lit += bone.basis * normals[v] * weights[i]
+				if bones[i] == SkaterConnectedMesh.Bind.TORSO:
+					hung += weights[i] / 3.0
+			p.append(at)
+		var drawn: Vector3 = (p[2] - p[0]).cross(p[1] - p[0])
+		if hung >= 0.5:
+			off += rad_to_deg(lit.angle_to(drawn)) * drawn.length()
+			area += drawn.length()
+	return off / area
+
+
+# The cloth under an arm lies in toward the ribs at the bind and keeps that turn on
+# the chest's bone, so it is lit as if it faced into him, a glare under the arm,
+# unless its lighting is turned the way a raised arm draws it.
+func test_the_underarm_is_lit_the_way_it_faces() -> void:
+	var as_laid: float = _underarm_lit_off_deg(
+			SkaterConnectedMesh.shared_mesh(GearModelRegistry.TUCK_NONE))
+	var as_worn: float = _underarm_lit_off_deg(
+			SkaterBodyMesh.shared_mesh(GearModelRegistry.TUCK_NONE))
+	gut.p("lit off its facing: %.0f deg as laid, %.0f as worn" % [as_laid, as_worn])
+	assert_lt(as_worn, as_laid * 0.6)

@@ -12,6 +12,12 @@ extends RefCounted
 # step where the arm leaves the shoulder.
 const FIRST_RING_SHOULDER := Vector2(0.45, 1.0)
 
+# The way the cloth under a raised arm faces, (out, up).
+const _RAISED_FACING := Vector2(0.8, -0.6)
+# The share on the chest a quad's lighting starts to take that facing at, and has
+# wholly taken it by.
+const _LIT_BY_HANG := Vector2(0.0, 0.6)
+
 
 # How far round under the arm each of `ring`'s vertices is, 0 straight over it
 # to 1 straight under, about the arm's `axis` in the bind pose. The sleeve's
@@ -60,6 +66,36 @@ static func hang(b: ConnectedSkinBuilder, columns: Array[PackedInt32Array],
 			var down: float = pow(along[k] / along[at_elbow], cling)
 			b.blend_toward(columns[k][m], [chest, upper, elbow], [1.0 - down,
 					down * (1.0 - elbow_shares[k]), down * elbow_shares[k]], hung)
+
+
+# Turns the facing the sleeves' quads are lit by, in a body's surface `arrays`,
+# from in toward the ribs, as the cloth under an arm lies at the bind, to out and
+# down, as a raised arm draws it: as far as each quad rides `chest`, whose turn it
+# would keep. `sides` is each sleeve's zone (UV2.x) and its side.
+static func light_underarms(arrays: Array, chest: int, sides: Dictionary[int, float]) -> void:
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var zones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var facets: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var v: int = 0
+	while v + 5 < normals.size():
+		# A quad is two triangles running, each corner marked as one's (CUSTOM0.z).
+		var zone: int = roundi(zones[v].x)
+		if not sides.has(zone) or facets[v * 3 + 2] < 0.5:
+			v += 3
+			continue
+		var hung: float = 0.0
+		for i: int in range(v * 4, (v + 6) * 4):
+			if bones[i] == chest:
+				hung += weights[i] / 6.0
+		var out_and_down := Vector3(sides[zone] * _RAISED_FACING.x, _RAISED_FACING.y, 0.0)
+		var facing: Vector3 = normals[v].slerp(out_and_down.normalized(),
+				smoothstep(_LIT_BY_HANG.x, _LIT_BY_HANG.y, hung))
+		for corner: int in range(v, v + 6):
+			normals[corner] = facing
+		v += 6
+	arrays[Mesh.ARRAY_NORMAL] = normals
 
 
 # How far down column `m` each of `columns`' rings is from the first, metres.

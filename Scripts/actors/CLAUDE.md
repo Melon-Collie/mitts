@@ -145,6 +145,11 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
     loop shears. That hand-off is spread the whole way round it; taken between
     two neighbouring columns it twists the faces between them inside out. The
     chest under the armhole rides the chest alone for the same reason.
+- **The underarm is lit as a raised arm draws it** (`SleeveHang.light_underarms`).
+  A quad is lit by its bind facing turned by its bones, and the cloth under the
+  arm lies in toward the ribs there, so the part on the chest would go on facing
+  into him: a glare under a raised arm. It is turned out and down after the
+  occlusion is baked, which reads the same facings.
 - **Each sleeve is painted whole** (`SleeveDecal`): the kit's `sleeve`
   (`SleevePaint`, one base and stripes from the shoulder to the cuff, each
   straight round the arm or peaked, with an optional fill below it,
