@@ -4232,126 +4232,54 @@ static func plants_feet(state: int) -> bool:
 # acceleration once their inputs hold, so the pair moves as one; the contact
 # resolver still separates the overlap and lands any check. And the lean grips:
 # friction on this body's velocity against the partner's, across the contact and
-# as they part. Not modelled: a
-# third body on the pair (the nearest partner presses), and the forward
-# prediction of a pressed remote (it integrates his own movement).
+# as they part. Not modelled: a third body on the pair (the nearest partner
+# presses).
 
-# The partner's state the press reads: as his skater latched it at the end of
-# the last tick, or on a client from where the host had him (LocalController).
-class PressPartner:
-	var position: Vector3 = Vector3.ZERO
-	var velocity: Vector3 = Vector3.ZERO
-	var radius: float = 0.0
-	var weight: float = 1.0
-	var cfg: SkaterMovementRules.MovementConfig = null
-	var thrust: float = 0.0
-	var hold_decel: float = 0.0
-	var facing: Vector2 = Vector2(0.0, -1.0)
-	var intent: Vector2 = Vector2.ZERO
-	var braking: bool = false
-	var planted: bool = false
-	var posture: int = SkaterMovementRules.Posture.UPRIGHT
-	var stagger: float = 0.0
-
-var _press_partner: PressPartner = PressPartner.new()
+# The two bodies of the press: this one as the tick found it, and the partner as
+# his skater latched it at the end of the last tick, or on a client as his
+# forecast stood then (LocalController).
+var _press_self: PressBody = PressBody.new()
+var _press_partner: PressBody = PressBody.new()
 
 
 func _apply_press(input: InputState, delta: float, tick_start_velocity: Vector3) -> void:
-	if skater.is_knocked_down or skater.is_ghost \
-			or plants_feet(_sm.get_state()) or delta <= 0.0:
+	if not _can_be_pressed() or plants_feet(_sm.get_state()):
 		return
-	if skater.contact_suspended_provider.is_valid() and bool(skater.contact_suspended_provider.call()):
+	if not _find_press_partner(input.host_timestamp, _press_partner):
 		return
-	var p: PressPartner = _press_partner
-	if not _find_press_partner(input.host_timestamp, p):
-		return
-	var d: Vector3 = p.position - skater.global_position
-	d.y = 0.0
-	var dist: float = d.length()
-	if dist < 0.0001:
-		return
-	var n3: Vector3 = d / dist
-	var n := Vector2(n3.x, n3.z)
-	var cfg: SkaterMovementRules.MovementConfig = _movement_config()
-	var bc: BodyCheckRules.Config = _body_check_config()
-	var posture: int = SkaterMovementRules.posture_of(stance_active, hit_active)
-	var facing: Vector2 = skater.get_facing()
-	var u: float = tick_start_velocity.dot(n3)
-	var drive_self: float = PressRules.drive(cfg, thrust, posture, skater.brake_intent, false,
-			BodyCheckRules.thrust_mult(stagger_timer, bc), facing,
-			WorldStateCodec.quantize_move_intent(skater.move_intent), n, u)
-	var drive_other: float = PressRules.drive(p.cfg, p.thrust, p.posture, p.braking, p.planted,
-			BodyCheckRules.thrust_mult(p.stagger, bc), p.facing,
-			WorldStateCodec.quantize_move_intent(p.intent), -n, -u)
-	var pressed: bool = PressRules.pressing(drive_self, drive_other)
-	# The boards' squeeze is the hold on a pair it has: its grip counts the man
-	# leaning on him already (BoardWallRules.SQUEEZE_GRIP).
-	if pressed and _lay_pair_motion(p, n3, u, drive_self, drive_other, delta):
-		return
-	# The lean is the drive from rest: a pair the push has got moving is leaned
-	# on as hard as a still one.
-	var lean_self: float = PressRules.drive(cfg, thrust, posture, skater.brake_intent, false,
-			BodyCheckRules.thrust_mult(stagger_timer, bc), facing,
-			WorldStateCodec.quantize_move_intent(skater.move_intent), n, 0.0)
-	var lean_other: float = PressRules.drive(p.cfg, p.thrust, p.posture, p.braking, p.planted,
-			BodyCheckRules.thrust_mult(p.stagger, bc), p.facing,
-			WorldStateCodec.quantize_move_intent(p.intent), -n, 0.0)
-	var grip: float = PressRules.grip_force(skater.weight, lean_self,
-			posture == SkaterMovementRules.Posture.COMMIT, p.weight, lean_other,
-			p.posture == SkaterMovementRules.Posture.COMMIT,
-			stagger_timer > 0.0 or p.stagger > 0.0)
-	if grip <= 0.0:
-		return
-	# Against the partner as the tick found him: a held pair's velocities then
-	# trail each other by half a tick of stride, which is a creep of centimetres
-	# a second and never a phantom push from a stride something else stopped.
-	var w := Vector2(skater.velocity.x - p.velocity.x, skater.velocity.z - p.velocity.z)
-	var dv: Vector2 = PressRules.grip_on(skater.weight, p.weight, w, n, pressed, grip, delta)
-	skater.velocity += Vector3(dv.x, 0.0, dv.y)
+	_fill_press_body(_press_self, skater.global_position, tick_start_velocity)
+	skater.velocity = PressRules.press(_press_self, _press_partner, skater.velocity,
+			_body_check_config(), delta)
 
 
-# The pair's motion along the contact normal `n3` laid over this body's own, and
-# the boards' squeeze on it. True when the boards squeeze either body of the
-# pair.
-func _lay_pair_motion(p: PressPartner, n3: Vector3, u: float, drive_self: float,
-		drive_other: float, delta: float) -> bool:
-	var n := Vector2(n3.x, n3.z)
-	var cfg: SkaterMovementRules.MovementConfig = _movement_config()
-	var bc: BodyCheckRules.Config = _body_check_config()
-	var posture: int = SkaterMovementRules.posture_of(stance_active, hit_active)
-	var facing: Vector2 = skater.get_facing()
-	var hold_self: float = PressRules.hold(cfg, press_hold_decel, posture, skater.brake_intent, false,
-			BodyCheckRules.grip_mult(stagger_timer, bc), facing, n, u)
-	var hold_other: float = PressRules.hold(p.cfg, p.hold_decel, p.posture, p.braking, p.planted,
-			BodyCheckRules.grip_mult(p.stagger, bc), p.facing, n, u)
-	var u_new: float = u + delta * PressRules.pair_accel(skater.weight, drive_self, hold_self,
-			p.weight, drive_other, hold_other, u, delta)
-	# A press fades out at a walk (PressRules.MAX_SPEED_M_S); a pair already
-	# moving faster is never sped up by it.
-	if absf(u_new) > absf(u):
-		u_new = clampf(u_new, -maxf(p.cfg.max_speed, absf(u)), maxf(cfg.max_speed, absf(u)))
-	skater.velocity += n3 * (u_new - skater.velocity.dot(n3))
-	# Pressed into the boards he is held against them (BoardWallRules): what
-	# presses him in, less what he pushes back with, grips his slide along the
-	# wall, so he gets out by unloading it.
-	var pressed_in: float = (p.weight * drive_other - skater.weight * drive_self) \
-			/ maxf(skater.weight, 0.001)
-	var wall_out: Vector2 = BoardWallRules.wall_normal(skater.global_position,
-			skater.collision_radius(), BoardWallRules.SQUEEZE_MARGIN_M)
-	var squeeze: float = BoardWallRules.squeeze_grip(pressed_in, -n, wall_out)
-	skater.velocity = BoardWallRules.gripped(skater.velocity, wall_out, squeeze * delta)
-	if squeeze > 0.0:
-		return true
-	var his_wall: Vector2 = BoardWallRules.wall_normal(p.position, p.radius,
-			BoardWallRules.SQUEEZE_MARGIN_M)
-	return BoardWallRules.squeeze_grip(-pressed_in * skater.weight / maxf(p.weight, 0.001),
-			n, his_wall) > 0.0
+func _can_be_pressed() -> bool:
+	if skater.is_knocked_down or skater.is_ghost:
+		return false
+	return not (skater.contact_suspended_provider.is_valid()
+			and bool(skater.contact_suspended_provider.call()))
+
+
+# This body for a press, with the position and velocity its tick started at.
+func _fill_press_body(out: PressBody, at: Vector3, at_velocity: Vector3) -> void:
+	out.position = at
+	out.velocity = at_velocity
+	out.radius = skater.collision_radius()
+	out.weight = skater.weight
+	out.cfg = _movement_config()
+	out.thrust = thrust
+	out.hold_decel = press_hold_decel
+	out.facing = skater.get_facing()
+	out.intent = WorldStateCodec.quantize_move_intent(skater.move_intent)
+	out.braking = skater.brake_intent
+	out.planted = plants_feet(_sm.get_state())
+	out.posture = SkaterMovementRules.posture_of(stance_active, hit_active)
+	out.stagger = stagger_timer
 
 
 # The nearest body this one is pressed against (PressRules.touching, exact),
 # filled into `out` from what he latched at the end of the last tick; false for
 # none. `_host_ts` is the input's stamp, which a client samples the partner at.
-func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
+func _find_press_partner(_host_ts: float, out: PressBody) -> bool:
 	var my_pos: Vector3 = skater.global_position
 	var my_radius: float = skater.collision_radius()
 	var best: Skater = null
@@ -4363,7 +4291,7 @@ func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
 		var d: Vector3 = other.global_position - my_pos
 		d.y = 0.0
 		var gap: float = d.length() - my_radius - other.collision_radius()
-		if PressRules.touching(gap, 0.0, 0.0) and gap < best_gap:
+		if PressRules.touching(gap) and gap < best_gap:
 			best_gap = gap
 			best = other
 	if best == null:
@@ -4376,7 +4304,7 @@ func _find_press_partner(_host_ts: float, out: PressPartner) -> bool:
 	out.thrust = best.press_thrust
 	out.hold_decel = best.press_hold_decel
 	out.facing = best.latched_facing
-	out.intent = best.latched_intent
+	out.intent = WorldStateCodec.quantize_move_intent(best.latched_intent)
 	out.braking = best.latched_braking
 	out.planted = plants_feet(best.latched_shot_state)
 	out.posture = SkaterMovementRules.posture_of(best.latched_stance, best.latched_committed)

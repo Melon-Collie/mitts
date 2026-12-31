@@ -18,6 +18,8 @@ const _MARK_LETTER_PX: float = 25.0
 var _bar: ColorRect = null
 var _row: HBoxContainer = null
 var _name: Label = null
+var _line: Label = null
+var _note: Label = null
 # Everything set quieter than the name.
 var _quiet: Array[Label] = []
 var _lit_text: Color = MenuStyle.TEXT_BODY
@@ -28,8 +30,7 @@ func _init(mark: String, title: String, line: String = "", note: String = "") ->
 	custom_minimum_size.y = _LOW_HEIGHT if line.is_empty() else _HEIGHT
 	var rest := StyleBoxFlat.new()
 	rest.bg_color = MenuStyle.SURFACE_ELEV
-	add_theme_stylebox_override(&"normal", rest)
-	for state: StringName in [&"hover", &"pressed", &"hover_pressed"]:
+	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]:
 		add_theme_stylebox_override(state, rest)
 	_build_bar()
 
@@ -53,9 +54,22 @@ func _init(mark: String, title: String, line: String = "", note: String = "") ->
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lettering.add_child(_name)
 	if not line.is_empty():
-		lettering.add_child(_quiet_label(15, MenuStyle.UI_FONT, line))
+		_line = _quiet_label(15, MenuStyle.UI_FONT, line)
+		lettering.add_child(_line)
 	if not note.is_empty():
-		_row.add_child(_quiet_label(15, MenuStyle.NAME_FONT, note))
+		set_note(note)
+
+
+# Only a plate made with a line has room for one.
+func set_line(line: String) -> void:
+	_line.text = line
+
+
+func set_note(note: String) -> void:
+	if _note == null:
+		_note = _quiet_label(15, MenuStyle.NAME_FONT, "")
+		_row.add_child(_note)
+	_note.text = note
 
 
 # A club's crest at the right end.

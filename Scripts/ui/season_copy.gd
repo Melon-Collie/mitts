@@ -153,18 +153,6 @@ static func outcome_line(season: SeasonState, game: int) -> String:
 	return TournamentCopy.t(&"SEASON_OUTCOME_THROUGH") % (place + 1)
 
 
-# What the public game browser is told about a season's lobby, and how it reads
-# there: the round of the playoffs by its index, or the regular season's game
-# as "7/22".
-static func browser_tag(season: SeasonState, game: int) -> String:
-	return "%d/%d" % [SeasonRules.round_of(season, game) + 1, season.length]
-
-
-static func browser_note(tag: String) -> String:
-	if tag.is_valid_int():
-		return TournamentCopy.t(&"PLAYOFFS_LOBBY_TITLE") % TournamentCopy.round_name(tag.to_int())
-	var parts: PackedStringArray = tag.split("/")
-	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
-		return ""
+static func lobby_title(season: SeasonState, game: int) -> String:
 	return TournamentCopy.t(&"SEASON_LOBBY_TITLE") % (TournamentCopy.t(&"SEASON_GAME_OF")
-			% [parts[0].to_int(), parts[1].to_int()])
+			% [SeasonRules.round_of(season, game) + 1, season.length])

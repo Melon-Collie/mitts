@@ -17,7 +17,7 @@ moves there, move it here.
 | Column | Meaning |
 |---|---|
 | `steam_id`, `player_name`, `platform`, `game_version` | Who/where/what build. |
-| `role` | `host` or `client`. **Read metrics through this**: several fold structural zeros on the role they don't apply to (see per-metric notes). |
+| `role` | `host`, `client`, or `server` for a dedicated server, which simulates as a host does (`player_name` is then its city and Edgegap deployment). **Read metrics through this**: several fold structural zeros on the role they don't apply to (see per-metric notes). |
 | `net_sim_active` | `true` = dev session with artificial lag (NetworkSimManager) — excluded from the analysis views. |
 | `duration_sec` | Seconds of folded telemetry. Rows under 30 s are never posted. |
 | `felt_lag_count` | Times the tester pressed F4 ("this feels laggy right now"). The subjective signal to correlate against everything else. |
@@ -74,6 +74,26 @@ below.
 | `recon_pos_offset_ticks` | ticks | ≈ ±1 benign | Same-timestamp position offset in ticks-of-travel, signed lead(+)/lag(−). A clean ±1 = one-tick capture/integration phase offset; noisy/large = real non-determinism. |
 | `recon_post_replay_residual_m` | m | ≈ 0 | Distance from server *after* snap+replay. Persistent value = the replay never converges, so the error rebuilds every cycle. |
 
+### `corrections` — what he was doing when he was corrected
+
+One nested object rather than a per-second metric: a session's corrections by
+what the local skater was doing at the instant the host checked
+(`CorrectionTally`). Client rows only; a host's is empty. Each instant is filed
+under the first that applies: `unmatched` (no prediction was held for the ack),
+`contact` (another skater within half a metre of touching him), `boundary` (held
+off the boards, the net or the goalie), `shot` (winding up, following through or
+blocking), `carry`, `skate`. A situation that never came up is left out.
+
+| Key | Meaning |
+|---|---|
+| `checked` | New acks compared with the prediction for them. The denominator: read `corrected / checked`, or skating for most of the game makes `skate` look like the culprit. |
+| `corrected` | Of those, how many corrected him. |
+| `fresh` | Corrections of a prediction the live tick made, so the first sign of a disagreement. The rest hit a prediction an earlier correction's replay had re-recorded. |
+| `position` / `velocity` / `twist` | Which channel was past its threshold; one correction can count in several. |
+| `stick_jumps` | Corrections that also count in `blade_jumps_total`. |
+
+`metrics->'corrections'->'contact'->>'corrected'` reads one out of a row.
+
 ## Interpolation / render health (verdict-drivers)
 
 | Key | Unit | Healthy | Meaning |
@@ -89,7 +109,7 @@ below.
 | Key | Meaning |
 |---|---|
 | `puck_hard_snaps_total` | Loose-puck render smoother hard snaps on a MOVING target (`PuckHandoffRules.needs_hard_snap` — cross-track error ≥2 m, or along-track beyond the velocity budget). Genuine prediction divergence only; at-rest snaps (faceoff/goal resets) aren't counted. Firing on every shot = prediction bug. Client only. |
-| `blade_jumps_total` | Reconcile-induced blade teleports >5 cm (normal fast stickhandling is excluded). Client only. |
+| `blade_jumps_total` | Reconciles that moved the **drawn** stick >5 cm in one frame. Normal fast stickhandling isn't counted. In a row without `corrections` (below) it was measured before the body's correction is eased rather than as drawn, so don't compare the two. Client only. |
 | `reconcile_miss_empty_total` / `reconcile_miss_older_total` | Match-miss attribution (client only). `EMPTY` = prediction history was empty, `OLDER` = ack preceded the oldest kept prediction. Both are the **benign post-clear transient** — a teleport / dead-puck freeze wipes the history and resets the ack, so the next ~RTT of broadcasts ack pre-clear inputs. Expected in small numbers around every faceoff/goal. |
 | `reconcile_miss_newer_total` / `reconcile_miss_gap_total` | The **bug** buckets. `NEWER` = ack ran past the newest prediction (shouldn't happen in steady play). `GAP` = ack fell *between* two kept predictions by >1 ms — a real hole in the history (an input that never got a snapshot, or over-aggressive trimming). A large `GAP` total is the thing to chase when `reconcile_match_avg` is low. Client only. |
 | `reconcile_miss_gap_ms_peak` | Worst ack-vs-nearest-history-bound distance on a miss (ms). Large ⇒ clear-related (ack far behind history); near the 1 ms epsilon ⇒ an off-by-one / quantization edge. Client only. |
@@ -210,7 +230,7 @@ diagnosable: a queue is only "too deep" relative to the lead that filled it.
 | `broadcast_interval_p95_ms` | ms | ≈ `1000 / STATE_RATE` = 22.2 ms; >1.4× target = sagging | p95 gap between world-state broadcasts. The target is the **broadcast** cadence (`Constants.STATE_RATE`, 45 Hz), not the 90 Hz physics tick the row above measures — the cadence is counted in ticks but fires every second one. Sustained high = host stalling or send path backed up. Omitted on client rows. |
 | `host_input_queue_depth` (max/avg) | frames | ≈ the margin in ticks (same band as `input_queue_depth` above) | Deepest pending remote-input queue the host saw in the window, maxed across **networked** peers only — bots are non-local too and their structural 0 would scale the number by the human share of the roster. **Read it WITH `input_drains_per_sec` — the discriminator for drain-driven reconcile churn:** drains firing while depth is **deep** (well past the stamp lead) means the drain is eating the cushion the margin deliberately builds (raise the drain trigger); drains while depth is **shallow** (0–1) means inputs genuinely arrive late and the lead/clock is the problem. |
 | `input_lead_ms` | ms | ~0–10 | How late client inputs were when the host popped them (`sim_time() − stamp`), measured at pop time on the host. |
-| `input_starvations_per_sec` | /s | <0.5 | Host ticks that had no fresh client input and reused the last one — the queue empty, or its front not yet due (a gap with later inputs already queued). Live ticks only. Two causes: genuine **client→host** loss (the client's own `packet_loss_pct` can't see this outbound direction), and — more often — the **catch-up drain after a host stall** (a hitch, then a burst of physics ticks consumes the tiny input queue). A starvation spike sharing a window with a `host_stall`/`worst_stall_ms` spike is the latter; correlate before blaming the uplink. |
+| `input_starvations_per_sec` | /s | <0.5 | Host ticks that had no fresh client input and reused the last one — the queue empty, or its front not yet due (a gap with later inputs already queued). Live ticks only. The tick counts as the missing input's, which is dropped if it lands late, so one costs the client only what that input would have changed. Two causes: genuine **client→host** loss (the client's own `packet_loss_pct` can't see this outbound direction), and — more often — the **catch-up drain after a host stall** (a hitch, then a burst of physics ticks consumes the tiny input queue). A starvation spike sharing a window with a `host_stall`/`worst_stall_ms` spike is the latter; correlate before blaming the uplink. |
 
 ## Markers: `felt_lag_markers` and `auto_markers`
 
@@ -224,6 +244,9 @@ of the keys above at that instant, plus `buffer_depth_skater`,
 the same mechanism fired by objective tripwires, so rare bugs land with a
 timestamp even when nobody pressed F4. Each has a `trigger` naming the
 tripwire — `puck_hard_snaps` (≥2 in a window), `reconcile_storm` (≥5/s),
+`reconcile_snap` (one snap ≥2 m, with its length as `snap_m` and the inputs the
+host had yet to run as `unacked_inputs`; a second's worth is 90, and many says
+his inputs were not arriving),
 `extrapolation` (≥60% of frames), `host_stall` (tick gap ≥66 ms),
 `input_starvation` (≥5/s), `broadcast_gap` (broadcast p95 ≥500 ms) and
 `input_backlog` (mean input lead ≥500 ms) — most thresholds mirror the F3

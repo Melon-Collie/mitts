@@ -13,7 +13,7 @@ class_name AIShotFieldData
 # charged release in close, the same intervals at each slower pace of PACES.
 # SET_ROWS is the settled keeper on a finer grid of his own.
 
-const FINGERPRINT: String = "a4d995a7fccc61eb9ef1274cc5286deb"
+const FINGERPRINT: String = "fe033671cab5aa636cf053910f2679cf"
 const SPOT_X: Array[float] = [-12.0, -10.0, -8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
 # The rows up to SPOT_X_CLOSE_MAX_FWD_M out have these spots too.
 const SPOT_X_CLOSE: Array[float] = [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]

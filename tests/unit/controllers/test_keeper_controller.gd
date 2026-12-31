@@ -111,16 +111,69 @@ func test_a_catch_is_held_in_his_glove_and_covered_then_played_out() -> void:
 	_spawn(GameRules.GOAL_LINE_Z)
 	_run(0.5)
 	watch_signals(_keeper)
-	_puck.puck_caught_by_goalie.emit(_goalie)
+	_catch()
 	_keeper._physics_process(DT)
 	assert_signal_emitted(_keeper, "puck_covered")
 	assert_true(_puck.motion_pinned and _puck.pickup_locked, "held")
-	assert_almost_eq(_puck.global_position, _goalie.get_glove_world_position(), Vector3.ONE * 1e-4, "in his glove")
+	_run(0.1)
+	assert_almost_eq(_puck.global_position, _pocket(), Vector3.ONE * 1e-4, "in his glove's pocket")
+	assert_eq(_keeper.stance(), GoalieStateMachine.State.CATCHING as int, "on his feet, the wire told he has it")
+	assert_true(_keeper._keeper.holds_in_glove, "his trapper shut on it")
 	_run(KeeperController.CATCH_HOLD_S + 0.1)
 	assert_false(_puck.motion_pinned or _puck.pickup_locked, "set down")
 	assert_almost_eq(_puck.global_position.y, _puck.ice_height, 1e-4, "on the ice")
 	assert_almost_eq(_puck.get_puck_velocity().length(), KeeperCover.PLAY_OUT_M_S, 1e-3,
 			"swept out of his reach")
+	_run(DT)
+	assert_false(_keeper._keeper.holds_in_glove, "his trapper open again")
+
+
+# The puck met by the face of his glove, `off` its middle, and caught.
+func _catch(off: Vector2 = Vector2.ZERO) -> void:
+	var face: float = -KeeperGear.half_extents(KeeperGear.Part.GLOVE).z - GameRules.PUCK_COLLISION_RADIUS
+	_puck.global_position = _goalie.global_transform * (KeeperGear.box(_keeper._keeper.skeleton,
+			KeeperGear.Part.GLOVE) * Vector3(off.x, off.y, face))
+	_puck.puck_caught_by_goalie.emit(_goalie)
+
+
+# The middle of a puck in his glove's pocket, in the rink.
+func _pocket() -> Vector3:
+	return _goalie.global_transform * (KeeperGear.box(_keeper._keeper.skeleton, KeeperGear.Part.GLOVE)
+			* KeeperGear.GLOVE_POCKET)
+
+
+# One met off the middle of the glove goes into the pocket along the leather
+# rather than appearing in it, there while the glove is still shutting.
+func test_a_puck_off_the_middle_of_his_glove_slides_into_the_pocket() -> void:
+	_spawn(GameRules.GOAL_LINE_Z)
+	_run(0.5)
+	var h: Vector3 = KeeperGear.half_extents(KeeperGear.Part.GLOVE)
+	_catch(Vector2(h.x, h.y))
+	for i: int in ceili(Keeper.SHUT_S / DT):
+		var was: Vector3 = _puck.global_position
+		_keeper._physics_process(DT)
+		assert_lte(_puck.global_position.distance_to(was), KeeperController.INTO_POCKET_M_S * DT + 1e-4, "tick %d" % i)
+	assert_almost_eq(_puck.global_position, _pocket(), Vector3.ONE * 1e-3, "in the pocket")
+
+
+# A client and a replay shut his trapper from the stance the host sends.
+func test_a_client_shuts_his_trapper_on_a_catch() -> void:
+	_spawn(GameRules.GOAL_LINE_Z)
+	_run(0.5)
+	var client_goalie := GOALIE_SCENE.instantiate() as Goalie
+	var client := KeeperController.new()
+	add_child_autofree(client_goalie)
+	add_child_autofree(client)
+	client.setup(client_goalie, _puck, GameRules.GOAL_LINE_Z, false)
+	var s := GoalieNetworkState.new()
+	for caught: bool in [false, true]:
+		if caught:
+			_catch()
+		_run(DT)
+		_keeper.fill_state(s)
+		client.apply_replay_state(WorldStateCodec._decode_goalie_quantized(
+				WorldStateCodec._encode_goalie_quantized(s)), DT)
+		assert_eq(client._keeper.holds_in_glove, caught, "caught: %s" % caught)
 
 
 # On a client, and in a replay, he is the host's: his state through the wire
@@ -171,12 +224,14 @@ func _puck_at_his_feet(ahead: float, across: float) -> void:
 
 func test_a_puck_at_his_feet_is_covered() -> void:
 	_puck_at_his_feet(0.6, -0.2)
+	var lay: Vector3 = _puck.global_position
 	watch_signals(_keeper)
 	_run(0.6)
 	assert_signal_emitted(_keeper, "puck_covered")
 	assert_true(_puck.motion_pinned and _puck.pickup_locked, "dead under him")
-	assert_almost_eq(_puck.global_position, _goalie.get_glove_world_position(), Vector3.ONE * 1e-4,
-			"under his glove")
+	assert_almost_eq(_puck.global_position, lay, Vector3.ONE * 1e-4, "on the ice where it lay")
+	assert_true(_keeper._glove_on_puck(), "under his glove")
+	assert_false(_keeper._keeper.holds_in_glove, "his hand flat on it, not shut")
 	assert_true(_keeper.is_butterfly(), "down on it")
 
 
@@ -452,8 +507,8 @@ func test_holding_the_puck_freezes_him_where_he_caught_it() -> void:
 		_puck.global_position.x += 6.0 * DT
 		_keeper._physics_process(DT)
 	assert_gt(_keeper.motor.glide.velocity.length(), 0.3, "skating with it")
-	_puck.puck_caught_by_goalie.emit(_goalie)
-	_keeper._physics_process(DT)
+	_catch()
+	_run(Keeper.SHUT_S)
 	var at: Vector3 = _goalie.global_position
 	var turned: float = _goalie.get_goalie_rotation_y()
 	var held: Vector3 = _puck.global_position

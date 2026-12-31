@@ -121,7 +121,7 @@ usual, and skips the jitter sample.
 **Client-only paths were never audited for the solo pause**, since a solo host
 runs none of them. Before the first build, every timer on the prediction side
 is checked for which clock it reads: the provisional carry timeout, the
-predicted-strip deadline and takeback, the cue-echo stamps, `PredictedKnock`,
+predicted-strip deadline and takeback, the cue-echo stamps, `ContactForecast`,
 `KeeperRestepEase`. Known already: `PuckController`'s predicted-cue latch reads
 `Time.get_ticks_msec()` (harmless: a stale latch clears).
 

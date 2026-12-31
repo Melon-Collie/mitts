@@ -36,7 +36,7 @@ signal faceoff_prep_announced
 signal faceoff_placement_starting
 signal goal_broadcast_needed(
 		scoring_team_id: int, score0: int, score1: int,
-		scorer_name: String, assist1_name: String, assist2_name: String)
+		scorer_name: String, assist1_name: String, assist2_name: String, goal_ts: float)
 signal replay_started
 signal replay_stopped
 # Fired on the peer that just started a period-break skate-off (host on
@@ -74,10 +74,8 @@ var _recorder: ReplayRecorder = null
 var _goal_replay_driver: GoalReplayDriver = null
 var _codec: WorldStateCodec = null
 var _scene_tree: SceneTree = null
-# Host-only callable: captures the goal-moment world-state frame into the
-# in-memory recorder immediately on goal detection, filling the up-to-25 ms
-# gap since the last broadcast. Clients leave this as Callable() (invalid).
-var _force_record_goal_frame: Callable = Callable()
+# Host only: captures a snapshot at the goal, handed its instant.
+var _record_goal_frame: Callable = Callable()
 
 # Captured at goal time on every peer (host via on_goal_scored_into, client via
 # on_goal_received) so the driver knows which end to park the net cam behind,
@@ -151,7 +149,7 @@ func setup(
 		codec: WorldStateCodec,
 		scene_tree: SceneTree,
 		is_host: bool,
-		force_record_goal_frame: Callable,
+		record_goal_frame: Callable,
 		is_pregame_intro_getter: Callable = Callable()) -> void:
 	_state_machine = state_machine
 	_registry = registry
@@ -167,7 +165,7 @@ func setup(
 	_codec = codec
 	_scene_tree = scene_tree
 	_is_host = is_host
-	_force_record_goal_frame = force_record_goal_frame
+	_record_goal_frame = record_goal_frame
 	if _goal_replay_driver != null:
 		_goal_replay_driver.replay_started.connect(replay_started.emit)
 		_goal_replay_driver.replay_stopped.connect(replay_stopped.emit)
@@ -457,10 +455,11 @@ func on_goal_scored_into(defending_team: Team) -> void:
 	goal_scored.emit(_teams[scoring_team_id], scorer_name, assist1_name, assist2_name)
 	score_changed.emit(_state_machine.scores[0], _state_machine.scores[1])
 	phase_changed.emit(_state_machine.current_phase)
+	var goal_ts: float = NetworkManager.local_time()
 	goal_broadcast_needed.emit(
 			scoring_team_id, _state_machine.scores[0], _state_machine.scores[1],
-			scorer_name, assist1_name, assist2_name)
-	_capture_goal_moment_frame()
+			scorer_name, assist1_name, assist2_name, goal_ts)
+	_mark_goal_moment(goal_ts)
 
 
 # Where a goal came from when the shot tracker has no release of its own to plot:
@@ -554,7 +553,8 @@ func _is_own_goal(raw_scorer_id: int, defending_team_id: int) -> bool:
 func on_goal_received(
 		scoring_team_id: int,
 		score0: int, score1: int,
-		scorer_name: String, assist1_name: String, assist2_name: String) -> void:
+		scorer_name: String, assist1_name: String, assist2_name: String,
+		goal_ts: float) -> void:
 	_state_machine.apply_remote_goal(scoring_team_id, score0, score1)
 	var puck: Puck = _get_puck()
 	if puck != null:
@@ -568,7 +568,7 @@ func on_goal_received(
 			defended_goal.vfx.celebrate()
 	score_changed.emit(_state_machine.scores[0], _state_machine.scores[1])
 	phase_changed.emit(_state_machine.current_phase)
-	_capture_goal_moment_frame()
+	_mark_goal_moment(goal_ts)
 
 
 func on_faceoff_positions(positions: Array, preroll: float) -> void:
@@ -756,16 +756,14 @@ func cleanup() -> void:
 	_state_machine = null
 
 
-# Capture the goal-moment world state directly into the recorder, in addition
-# to whatever the normal broadcast loop captures. Without this, the latest
-# frame in the ring buffer might be up to 25 ms (one WS broadcast period)
-# before the puck crossed the line, so the replay's final frame would miss
-# the actual puck-in-net moment.
-func _capture_goal_moment_frame() -> void:
-	if _recorder == null or _goal_replay_driver == null or _codec == null:
+# When, on the host's clock, the puck crossed the line: the replay's slow
+# motion, its net cam and where its clip ends are all timed off it.
+func _mark_goal_moment(goal_ts: float) -> void:
+	if _recorder == null:
 		return
-	if _force_record_goal_frame.is_valid():
-		_force_record_goal_frame.call()
+	_recorder.mark_goal(goal_ts)
+	if _is_host and _record_goal_frame.is_valid():
+		_record_goal_frame.call(goal_ts)
 
 
 # Kick off the cinematic. Called from handle_phase_entered (host) when the

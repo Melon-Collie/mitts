@@ -399,6 +399,9 @@ var _hitch_sampler: HostHitchSampler = null
 var _pending_remote_pause: Array = []
 var _swap_coord: SlotSwapCoordinator = null
 var _roster_announcer: RosterAnnouncer = null
+var _match_listing: MatchListing = null
+# Host, in a match others can join. Null anywhere else.
+var _drop_ins: DropInSeats = null
 var _telemetry: NetworkTelemetry = null
 # Last phase pushed to telemetry.current_phase — dirty-checks the per-frame push so
 # the GamePhase.Phase.keys() name lookup only runs on an actual transition.
@@ -1351,6 +1354,10 @@ func _on_faceoff_placement_starting() -> void:
 	# net) ends it: its flags would otherwise set a second one up here.
 	_penalties.end_shot()
 	_penalties.assess_pending(_state_machine.period_duration, _state_machine.team_size)
+	# Once the penalties are settled: they say who has to stay in his seat. A
+	# penalty shot is placed, and watched, by whoever is there.
+	if _drop_ins != null and not _penalties.is_shot_on():
+		_drop_ins.hand_over()
 
 
 func _on_goal_for_penalties(scoring_team: Team, _scorer: String, _a1: String,
@@ -1695,6 +1702,10 @@ func on_host_started() -> void:
 		var assignment: Dictionary = _state_machine.register_host(1)
 		_spawn_local(1, assignment.team_slot, teams[assignment.team_id])
 	_spawn_bots_from_lobby()
+	if not NetworkManager.is_drill_mode() and not NetworkManager.is_free_play_mode:
+		_open_drop_ins()
+		_match_listing = MatchListing.new(_state_machine, _registry, bot_diff, spectator_peer_count,
+				_drop_ins)
 	# Registry is fully populated by this point — capture roster + open file.
 	_open_replay_file_writer()
 	# Open the match with a faceoff countdown rather than dropping straight
@@ -1737,6 +1748,8 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 			NetworkManager.local_is_left_handed, NetworkManager.local_player_name, true,
 			NetworkManager.local_jersey_number,
 			NetworkManager.get_peer_attributes(peer_id))
+	if is_mid_game_promote:
+		_start_at_bench(peer_id)
 	_apply_pending_remote_pause()
 
 
@@ -1766,6 +1779,16 @@ func _flush_pending_player_syncs() -> void:
 		_wear_look(peer_id, looks[peer_id])
 
 
+# Takes a peer who has left back out of what is waiting for the world to be built:
+# a joiner still loading is told of him going after it was sent him.
+func _drop_pending_spawns(peer_id: int) -> void:
+	var is_someone_else: Callable = func(entry: Array) -> bool: return entry[0] != peer_id
+	_pending_existing_players = _pending_existing_players.filter(is_someone_else)
+	_pending_remote_spawns = _pending_remote_spawns.filter(is_someone_else)
+	NetworkManager.pending_join_players = \
+			NetworkManager.pending_join_players.filter(is_someone_else)
+
+
 # The match under way, as a joiner is told it: what its start told everyone else.
 func _join_config() -> Dictionary:
 	return {
@@ -1793,8 +1816,8 @@ func on_player_connected(peer_id: int) -> void:
 		_restore_reserved_player(peer_id, steam_id, config)
 		return
 	# Spectator branch: declared via pending_lobby_slots[peer_id].team_id == -1.
-	# Mid-game joiners always come in as players (existing auto-balance flow);
-	# joining-as-spectator is a lobby-only choice for v1.
+	# Watching by choice is a lobby's to offer; whoever joins a match under way
+	# comes to play.
 	var pending_slot: Dictionary = NetworkManager.pending_lobby_slots.get(peer_id, {})
 	if pending_slot.get("team_id", 0) == GameRules.SPECTATOR_TEAM_ID:
 		_spectator_peers[peer_id] = true
@@ -1818,12 +1841,14 @@ func on_player_connected(peer_id: int) -> void:
 	# it watches instead.
 	var seat_refused: bool = not tournament.may_seat(
 			PlayerRules.assign_team(home_count, away_count))
-	if roster_full or seat_refused:
+	var turned_away: bool = _drop_ins != null and not _drop_ins.admits(steam_id)
+	if roster_full or seat_refused or turned_away:
 		if _spectator_peers.size() >= GameRules.MAX_SPECTATORS:
 			NetworkManager.kick_peer(peer_id, "Match is full.")
 			return
 		_spectator_peers[peer_id] = true
-		NetworkManager.send_join_in_progress(peer_id, config)
+		NetworkManager.send_join_in_progress(peer_id, config,
+				_drop_ins != null and _drop_ins.join_watching(peer_id, steam_id))
 		NetworkManager.send_slot_assignment(peer_id, 0, GameRules.SPECTATOR_TEAM_ID,
 				Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0))
 		NetworkManager.send_sync_existing_players(peer_id, _collect_existing_player_data())
@@ -1842,6 +1867,9 @@ func on_player_connected(peer_id: int) -> void:
 
 func on_player_disconnected(peer_id: int) -> void:
 	_spectator_peers.erase(peer_id)
+	_drop_pending_spawns(peer_id)
+	if _drop_ins != null:
+		_drop_ins.forget(peer_id)
 	var record: PlayerRecord = _registry.get_record(peer_id) if _registry != null else null
 	if record == null:
 		return
@@ -1851,7 +1879,8 @@ func on_player_disconnected(peer_id: int) -> void:
 		puck.drop()
 	# Hold the slot open for a possible reconnect (host-only, active match, real
 	# peer with a Steam ID) before the despawn frees the record.
-	_maybe_reserve_slot(peer_id, record)
+	if not _maybe_reserve_slot(peer_id, record) and _drop_ins != null and not record.is_bot:
+		_drop_ins.left_for_good(record.team.team_id, record.team_slot)
 	_despawn_skater_for_peer(peer_id)
 
 
@@ -1859,19 +1888,20 @@ func on_player_disconnected(peer_id: int) -> void:
 # (matched by Steam ID) can reclaim them within RECONNECT_RESERVATION_S. No-op
 # off-host, for bots, once the match is over, or when the peer has no Steam ID
 # (pre-v7 / non-Steam). The team plays short-handed until the window lapses.
-func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> void:
+# Returns whether the seat is held for him.
+func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> bool:
 	if not NetworkManager.is_host or _state_machine == null:
-		return
+		return false
 	if record.is_bot:
-		return
+		return false
 	if _state_machine.current_phase == GamePhase.Phase.GAME_OVER:
-		return
+		return false
 	# A kicked player must not be able to reclaim a slot by rejoining.
 	if NetworkManager.was_peer_kicked(peer_id):
-		return
+		return false
 	var steam_id: int = NetworkManager.get_peer_steam_id(peer_id)
 	if steam_id == 0:
-		return
+		return false
 	var team_id: int = record.team.team_id
 	var team_slot: int = record.team_slot
 	_reservation_token += 1
@@ -1885,15 +1915,39 @@ func _maybe_reserve_slot(peer_id: int, record: PlayerRecord) -> void:
 		"token": token,
 	}
 	_state_machine.reserve_slot(team_id, team_slot)
+	_time_reservation(steam_id, token)
+	return true
+
+
+func _time_reservation(steam_id: int, token: int) -> void:
+	# Nobody else may join, so there is no one to free it for.
+	if _is_closed_server():
+		return
 	# Off while paused: a pause is where a dropped player is waited for.
 	var timer: SceneTreeTimer = get_tree().create_timer(RECONNECT_RESERVATION_S, false)
 	timer.timeout.connect(_expire_reservation.bind(steam_id, token))
 
 
+# A server whose match is for the players it was started with and nobody else.
+func _is_closed_server() -> bool:
+	return NetworkManager.is_dedicated_server and not NetworkManager.match_config.open \
+			and NetworkManager.match_config.invite_code.is_empty()
+
+
+# Server: keeps a seat for a player its config names who is not here yet. He
+# joins into it as one who dropped comes back.
+func hold_seat(steam_id: int, team_id: int, team_slot: int) -> void:
+	_reservation_token += 1
+	_reserved_slots[steam_id] = {"team_id": team_id, "team_slot": team_slot,
+			"token": _reservation_token}
+	_state_machine.reserve_slot(team_id, team_slot)
+	_time_reservation(steam_id, _reservation_token)
+
+
 # Reconnect window lapsed — free the held slot for real (the next joiner can
-# take it). Guarded by token so a re-drop's fresh reservation isn't torn down by
-# the previous drop's stale timer, and against a reservation already claimed by a
-# successful reconnect.
+# take it, and a bot does at the next whistle). Guarded by token so a re-drop's
+# fresh reservation isn't torn down by the previous drop's stale timer, and
+# against a reservation already claimed by a successful reconnect.
 func _expire_reservation(steam_id: int, token: int) -> void:
 	var res: Dictionary = _reserved_slots.get(steam_id, {})
 	if res.is_empty() or res.token != token:
@@ -1901,6 +1955,8 @@ func _expire_reservation(steam_id: int, token: int) -> void:
 	_reserved_slots.erase(steam_id)
 	if _state_machine != null:
 		_state_machine.release_reserved(res.team_id, res.team_slot)
+	if _drop_ins != null:
+		_drop_ins.left_for_good(res.team_id, res.team_slot, steam_id)
 
 
 # Host-side: a peer reconnected into a reserved slot. Restore team/slot, re-seed
@@ -1914,9 +1970,11 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 	# Free the domain hold; _spawn_player_and_broadcast re-registers the peer into
 	# the same slot via register_remote_assigned_player.
 	_state_machine.release_reserved(team_id, team_slot)
+	var was_here: bool = res.has("peer_id")
 	# Re-lock the attributes the player held at their original join so a drop +
 	# prefs edit + rejoin can't swap builds.
-	NetworkManager.set_peer_attributes(peer_id, res.attributes)
+	if was_here:
+		NetworkManager.set_peer_attributes(peer_id, res.attributes)
 	NetworkManager.send_join_in_progress(peer_id, config)
 	NetworkManager.send_sync_existing_players(peer_id, _collect_existing_player_data())
 	_send_penalty_ledger_to(peer_id)
@@ -1925,6 +1983,8 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 			NetworkManager.get_peer_name(peer_id),
 			NetworkManager.get_peer_number(peer_id),
 			false)
+	if not was_here:
+		return
 	# Carry the pre-drop stats forward onto the fresh record; the next world-state
 	# broadcast propagates them to all clients.
 	var rec: PlayerRecord = _registry.get_record(peer_id)
@@ -2303,7 +2363,9 @@ func _wire_subsystems() -> void:
 				func(_state: HighlightClipExporter.State) -> void: highlight_gif_saving_changed.emit())
 		_highlight_clip_exporter.set_goal_label_provider(
 				func() -> String: return String(_pending_clip_meta.get("scorer_name", "")))
-	_highlight_clip_exporter.setup(_goal_replay_driver)
+	# A server has no picture to capture.
+	_highlight_clip_exporter.setup(
+			null if NetworkManager.is_dedicated_server else _goal_replay_driver)
 
 	_codec = WorldStateCodec.new()
 	_codec.setup(_registry, _state_machine,
@@ -2433,22 +2495,14 @@ func _wire_subsystems() -> void:
 	_hit_claim.setup(_registry, _state_buffer_manager, _hit_tracker, _get_puck_controller)
 
 	_phase_coord = PhaseCoordinator.new()
-	# Every peer captures a goal frame of its own POV at goal time —
-	# host-authoritative on the host; client-interpolated on clients.
-	# Without the client side, client .mreplay files waited for the next
-	# dead-puck broadcast (up to 200 ms back when dead-puck phases
-	# broadcast at 5 Hz).
-	var force_record: Callable = func() -> void:
+	# The last snapshot broadcast can be a period older than the goal, so the host
+	# captures one of its own at it. A client cannot build one, and its recording
+	# has the broadcasts either side.
+	var record_goal_frame: Callable = func(ts: float) -> void:
 		var goal_frame: PackedByteArray = _codec.encode_world_state()
 		if goal_frame.is_empty():
 			return
-		# Host stamps with session-relative local_time(); clients with
-		# estimated_host_time() so the goal frame's timestamp lines up
-		# with the host_ts of surrounding broadcast frames in the file.
-		var ts: float = NetworkManager.local_time() if NetworkManager.is_host \
-				else NetworkManager.estimated_host_time()
 		_recorder.record_frame(goal_frame, ts)
-		_recorder.mark_goal(ts)
 		# Also enqueue to the .mreplay file so the puck-in-net moment lands
 		# in the recording deterministically — see ReplayFileRecorder
 		# .force_frame for what the throttled path would capture instead.
@@ -2456,7 +2510,7 @@ func _wire_subsystems() -> void:
 	_phase_coord.setup(_state_machine, _registry, teams,
 			get_puck, _get_goalie_controllers, _shot_tracker, _drop_puck_if_carried,
 			_recorder, _goal_replay_driver, _codec,
-			get_tree(), NetworkManager.is_host, force_record,
+			get_tree(), NetworkManager.is_host, record_goal_frame,
 			_is_pregame_intro_faceoff)
 	_phase_coord.goal_scored.connect(goal_scored.emit)
 	_phase_coord.goal_credited.connect(_on_goal_credited)
@@ -2653,7 +2707,8 @@ func _wire_sound_signals() -> void:
 	NetworkManager.local_puck_pickup_confirmed.connect(_on_local_pickup_sound)
 	NetworkManager.remote_carrier_changed.connect(_on_remote_carrier_sound)
 	NetworkManager.goal_received.connect(
-		func(team_id: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String) -> void:
+		func(team_id: int, _s0: int, _s1: int, _sn: String, _a1: String, _a2: String,
+				_ts: float) -> void:
 			if CrowdReactionRules.sounds_horn(team_id):
 				SoundManager.play_crowd(SoundManager.Sound.GOAL_HORN))
 	NetworkManager.board_hit_received.connect(
@@ -3211,7 +3266,7 @@ func _on_intermission_reel_stopped() -> void:
 
 
 # Recorder-recording gate. The goal clip runs GoalReplayRules.POST_GOAL_TAIL
-# past the goal-moment frame (PhaseCoordinator._capture_goal_moment_frame) so
+# past the goal-moment frame (PhaseCoordinator._mark_goal_moment) so
 # the replay's slow motion lands on the puck in the net; the rest of
 # GOAL_CELEBRATION is live play that doesn't belong in the clip.
 func _recorder_closed(ts: float) -> bool:
@@ -3337,6 +3392,7 @@ func _on_spectator_demoted_received(peer_id: int) -> void:
 		NetworkManager.set_input_batch_provider(Callable())
 	# Marked before the despawn so RosterAnnouncer reads it as spectating, not leaving.
 	_spectator_peers[peer_id] = true
+	_drop_pending_spawns(peer_id)
 	_despawn_skater_for_peer(peer_id)
 	if is_local_demote:
 		_become_local_spectator()
@@ -3379,6 +3435,39 @@ func _promote_spectator_to_player(peer_id: int, new_team_id: int, new_slot: int)
 			is_local, true, true)
 	# Cleared after the spawn so RosterAnnouncer reads it as a return, not a join.
 	_spectator_peers.erase(peer_id)
+	_start_at_bench(peer_id)
+	if _drop_ins != null:
+		_drop_ins.forget(peer_id)
+
+
+# A skater who comes into a match under way comes off his bench. The host and the
+# player's own machine both put him there, so the faceoff he is in time for skates
+# him in from the same place on each.
+func _start_at_bench(peer_id: int) -> void:
+	var record: PlayerRecord = _registry.get_record(peer_id)
+	if record == null or record.controller == null:
+		return
+	record.controller.teleport_to(PlayerRules.bench_start_position(
+			record.team.team_id, record.team_slot), PlayerRules.bench_facing())
+
+
+func _open_drop_ins() -> void:
+	var sides: Array[int] = DropInSeats.BOTH_SIDES
+	var is_closed: bool = not NetworkManager.pending_drop_in
+	if tournament.is_active():
+		sides = []
+		is_closed = false
+	elif NetworkManager.match_config != null:
+		is_closed = not NetworkManager.match_config.late_joiners
+		if NetworkManager.match_config.goes_on and not NetworkManager.match_config.open:
+			sides = StandardGame.PARTY_SIDES
+	_drop_ins = DropInSeats.new(_state_machine, sides, is_closed)
+	_drop_ins.is_held = func(peer_id: int) -> bool: return _penalties.holds_in_seat(peer_id)
+	_drop_ins.is_ready = NetworkManager.has_loaded_match
+	_drop_ins.remove_bot = NetworkManager.send_bot_left
+	_drop_ins.seat_player = _promote_spectator_to_player
+	_drop_ins.move_player = _move_player
+	_drop_ins.seat_bot = _seat_bot_for_leaver
 
 
 func _teardown_spectator_camera() -> void:
@@ -3806,10 +3895,7 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 			# at a sub-stagger bump up to full by a knockdown.
 			local_player_impact.emit(impulse, clampf((impulse.length() - 0.6) / 1.5, 0.0, 1.0)))
 		NetworkManager.set_input_batch_provider(local_ctrl.fill_input_batch)
-		# Historical positions of the OTHER skaters for the reconcile replay's
-		# body-check re-resolution (Slice C) — sampled from each remote's
-		# interpolation buffer at the replayed input's host timestamp.
-		local_ctrl.set_historical_others_provider(_sample_historical_others)
+		local_ctrl.set_forecasts_provider(_remote_forecasts)
 	# AI bots release shots through the same signal as humans, but they live
 	# only on the host (record.is_local is false). Without this connection
 	# the wrister state machine transitions to FOLLOW_THROUGH but the puck
@@ -3865,9 +3951,10 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 			func(v: Skater, _f: float, _d: Vector3) -> void:
 				_on_skater_contact_for_offside(pid, v)
 		)
-	var snd := SkaterSoundController.new()
-	record.skater.add_child(snd)
-	snd.setup(record.skater, record.controller)
+	if not NetworkManager.is_dedicated_server:
+		var snd := SkaterSoundController.new()
+		record.skater.add_child(snd)
+		snd.setup(record.skater, record.controller)
 	if _penalties != null:
 		_penalties.seat_late_arrival(record)
 
@@ -4903,11 +4990,11 @@ func on_local_player_puck_stolen(forced_lift_s: float = 0.0) -> void:
 
 # ── Goal received (client-side RPC) ──────────────────────────────────────────
 func _on_goal_received(scoring_team_id: int, score0: int, score1: int,
-		scorer_name: String, assist1_name: String, assist2_name: String) -> void:
+		scorer_name: String, assist1_name: String, assist2_name: String, goal_ts: float) -> void:
 	if _phase_coord == null:
 		return
 	_phase_coord.on_goal_received(scoring_team_id, score0, score1,
-			scorer_name, assist1_name, assist2_name)
+			scorer_name, assist1_name, assist2_name, goal_ts)
 
 
 func _on_faceoff_positions_received(positions: Array, preroll: float) -> void:
@@ -5047,7 +5134,9 @@ func _observe_telemetry() -> void:
 		extrapolating = extrapolating or gc.is_extrapolating
 	if puck_controller != null:
 		extrapolating = extrapolating or puck_controller.is_extrapolating
-	_telemetry.observe_actors(skater_buf, puck_buf, goalie_buf, extrapolating)
+	# A replay parks the interpolators with whatever each last said.
+	_telemetry.observe_actors(skater_buf, puck_buf, goalie_buf,
+			extrapolating and not NetworkManager.is_replay_mode())
 	# Host-stall attribution context (see NetworkTelemetry.current_phase). Phase
 	# name resolves only on a transition — GamePhase.Phase.keys() allocates, so the
 	# dirty check keeps it off the per-frame path. Actor count is a cached size.
@@ -5107,23 +5196,37 @@ func _on_slot_swap_requested(peer_id: int, new_team_id: int, new_slot: int) -> v
 	# `try_swap_slot` won't validate this because the peer isn't in
 	# `_state_machine.players` yet, so we run a dedicated promotion path.
 	if _spectator_peers.has(peer_id):
-		_promote_spectator_to_player(peer_id, new_team_id, new_slot)
+		if _drop_ins == null or (_drop_ins.may_take_a_seat(peer_id)
+				and not _drop_ins.ask_for(peer_id, Vector2i(new_team_id, new_slot))):
+			_promote_spectator_to_player(peer_id, new_team_id, new_slot)
 		return
-	var carrier: Skater = puck.carrier if puck != null else null
+	if _drop_ins != null and _drop_ins.ask_for(peer_id, Vector2i(new_team_id, new_slot)):
+		return
 	var resets_faceoff: bool = _swap_lands_in_a_faceoff_set_up()
 	if not _may_change_seats(peer_id, resets_faceoff):
 		return
-	var confirmation: Dictionary = _swap_coord.request_swap(peer_id, new_team_id, new_slot, carrier)
-	if confirmation.is_empty():
+	if not _move_player(peer_id, new_team_id, new_slot):
 		return
-	NetworkManager.send_confirm_slot_swap(peer_id,
-			confirmation.old_team_id, confirmation.old_slot,
-			confirmation.new_team_id, confirmation.new_slot,
-			confirmation.jersey, confirmation.helmet, confirmation.pants)
 	if resets_faceoff:
 		# Everyone is already cast into the spots for the seats as they were.
 		_phase_coord.reset_faceoff()
 		_faceoff_reset_for_a_swap = true
+
+
+# Host: a player into an empty seat, on every machine. False if he may not have it.
+func _move_player(peer_id: int, new_team_id: int, new_slot: int) -> bool:
+	var carrier: Skater = puck.carrier if puck != null else null
+	var confirmation: Dictionary = _swap_coord.request_swap(peer_id, new_team_id, new_slot, carrier)
+	if confirmation.is_empty():
+		return false
+	NetworkManager.send_confirm_slot_swap(peer_id,
+			confirmation.old_team_id, confirmation.old_slot,
+			confirmation.new_team_id, confirmation.new_slot,
+			confirmation.jersey, confirmation.helmet, confirmation.pants)
+	if _drop_ins != null:
+		_drop_ins.moved(peer_id, Vector2i(confirmation.old_team_id, confirmation.old_slot),
+				Vector2i(new_team_id, new_slot))
+	return true
 
 
 # Host: a faceoff is being set up from the ice (not a bench intro, whose hold
@@ -5572,12 +5675,16 @@ func _finalize_game_stats() -> void:
 	# The Career screen's history reads from that backend data, so it stays empty by
 	# the player's choice (see PlayerPrefs.share_gameplay_stats). Local replays and
 	# Steam achievements/stats above are unaffected — they never touch the backend.
-	if not PlayerPrefs.share_gameplay_stats:
+	if not _uploads_stats():
 		return
 	# Network-quality row: online only — an offline match has no link to measure.
 	# (The helper re-checks its own gates.)
 	if not NetworkManager.is_offline_mode:
 		_report_net_session("completed")
+	# A server plays nobody, but it is the one machine with the match's shots.
+	if NetworkManager.is_dedicated_server:
+		_report_shots()
+		return
 	if local == null or local.team == null:
 		return
 	# Every backend row keys on steam_id. Online sessions always have one; an
@@ -5602,11 +5709,26 @@ func _finalize_game_stats() -> void:
 	# local player IS the host, so bot games log their shots too (which is what
 	# fills the career heatmap). The share gate above is the host's own; each
 	# other player's shots go only if that player shares too.
-	if NetworkManager.is_host and _advanced_stats_tracker != null:
-		_career_reporter.report_shot_events(
-				_advanced_stats_tracker.get_shot_events(), _game_id,
-				NetworkManager.get_peer_steam_id, _state_machine.team_size,
-				NetworkManager.peer_shares_stats)
+	if NetworkManager.is_host:
+		_report_shots()
+
+
+func _report_shots() -> void:
+	if _advanced_stats_tracker == null:
+		return
+	_career_reporter.report_shot_events(
+			_advanced_stats_tracker.get_shot_events(), _game_id,
+			NetworkManager.get_peer_steam_id, _state_machine.team_size,
+			NetworkManager.peer_shares_stats)
+
+
+# A server's rows name nobody who has not agreed to it (_report_shots asks each
+# player), and it has no preference of its own to read. One run from source is a
+# test of the server and not a match.
+func _uploads_stats() -> bool:
+	if NetworkManager.is_dedicated_server:
+		return BuildInfo.VERSION != "dev"
+	return PlayerPrefs.share_gameplay_stats
 
 
 # One network-quality row per game, guarded so the game-over and scene-exit
@@ -5618,10 +5740,12 @@ func _finalize_game_stats() -> void:
 func _report_net_session(end_reason: String) -> void:
 	if _net_session_reported or _telemetry == null or _net_session_reporter == null:
 		return
-	if NetworkManager.is_offline_mode or not PlayerPrefs.share_gameplay_stats:
+	if NetworkManager.is_offline_mode or not _uploads_stats():
 		return
 	_net_session_reported = true
-	var role: String = "host" if NetworkManager.is_host else "client"
+	var role: String = "client"
+	if NetworkManager.is_host:
+		role = "server" if NetworkManager.is_dedicated_server else "host"
 	_net_session_reporter.report(_telemetry.session, role, NetworkSimManager.enabled,
 			_game_id, end_reason)
 
@@ -5729,6 +5853,8 @@ func on_scene_exit() -> void:
 	goalie_controllers.clear()
 	puck_controller = null
 	_registry = null
+	_match_listing = null
+	_drop_ins = null
 	_pings = null
 	_defensive_guide = null
 	_codec = null
@@ -5875,6 +6001,10 @@ func _apply_reset() -> void:
 	# retake (double-booking) AND carry the PREVIOUS match's stats into the fresh
 	# 0-0 game. Host-only dict; a no-op on clients. Pending expiry timers are token-
 	# guarded, so they harmlessly no-op after the clear.
+	if _drop_ins != null:
+		for steam_id: int in _reserved_slots:
+			var held: Dictionary = _reserved_slots[steam_id]
+			_drop_ins.left_for_good(held.team_id, held.team_slot, steam_id)
 	_reserved_slots.clear()
 	if _penalties != null:
 		_penalties.clear()
@@ -5916,6 +6046,9 @@ func _apply_reset() -> void:
 # ── Return to Lobby ──────────────────────────────────────────────────────────
 func return_to_lobby() -> void:
 	if not NetworkManager.is_host:
+		return
+	if NetworkManager.is_dedicated_server:
+		NetworkManager.send_party_home()
 		return
 	if NetworkManager.is_standard_game:
 		leave_for_free_play()
@@ -6221,7 +6354,7 @@ func _on_cup_won() -> void:
 
 func _on_tournament_synced(data: Dictionary) -> void:
 	if not NetworkManager.is_host:
-		tournament.adopt_remote(data)
+		tournament.adopt_remote(data, party.trip.brings_a_cup())
 
 
 func return_to_free_play() -> void:
@@ -6239,7 +6372,9 @@ func return_to_free_play() -> void:
 
 # Out of a lobby or a match: a host takes whoever is with it along.
 func leave_for_free_play() -> void:
-	if party.leads_others():
+	if party.trip.is_away():
+		party.trip.leave()
+	elif party.leads_others():
 		party.bring_back()
 	else:
 		return_to_free_play()
@@ -6407,31 +6542,49 @@ func _spawn_bots_from_lobby() -> void:
 		# Refuse to overwrite a slot that a human already claimed.
 		if _slot_already_taken(team_id, team_slot):
 			continue
-		var team: Team = teams[team_id]
-		var colors: Dictionary = TeamColorRegistry.get_colors(team.color_slot, team_id)
-		var identity: Dictionary = NetworkManager.pending_bot_identities.get(slot_key, {})
-		var record: PlayerRecord = _registry.spawn_bot(bot_id, team_slot, team, identity)
-		_state_machine.register_remote_assigned_player(record.peer_id, team_slot, team_id)
-		# Bot visible to clients: same RPC humans use. Clients spawn it as a
-		# RemoteController-driven skater because peer_id is not their own.
-		# This broadcast is the bot's *sole* delivery channel — bots spawn after
-		# _push_lobby_assignments_to_clients runs, so they're never in any
-		# sync_existing_players payload. Don't "consolidate" it away.
-		# The bot's host-resolved cosmetics (skin, tape, gear, poses) must be in the
-		# peer maps BEFORE the broadcast reads them (send_spawn_remote_skater
-		# passes the get_peer_* values).
-		NetworkManager.set_peer_skin_tone(record.peer_id, record.skin_tone)
-		NetworkManager.set_peer_tape_code(record.peer_id, record.tape_code)
-		NetworkManager.set_peer_gear_style(record.peer_id, record.gear_style_code)
-		NetworkManager.set_peer_poses(record.peer_id, record.pose_code)
-		NetworkManager.send_spawn_remote_skater(record.peer_id, team_slot, team_id,
-				colors.jersey, colors.helmet, colors.pants,
-				record.is_left_handed, record.player_name, record.jersey_number, record.attributes)
+		_spawn_bot_and_broadcast(bot_id, team_id, team_slot,
+				NetworkManager.pending_bot_identities.get(slot_key, {}))
 		bot_id += 1
 	# Clear after spawning so a return-to-lobby + restart starts fresh; the
 	# host will re-toggle bot slots in the next lobby session if desired.
 	NetworkManager.pending_bot_slots = {}
 	NetworkManager.pending_bot_identities = {}
+
+
+# Clients take a bot by the RPC humans come in on, as a RemoteController-driven
+# skater because its peer_id is not their own. The broadcast is a lobby bot's only
+# delivery: it spawns after _push_lobby_assignments_to_clients runs, so it is in no
+# sync_existing_players payload.
+func _spawn_bot_and_broadcast(bot_id: int, team_id: int, team_slot: int,
+		identity: Dictionary) -> PlayerRecord:
+	var team: Team = teams[team_id]
+	var colors: Dictionary = TeamColorRegistry.get_colors(team.color_slot, team_id)
+	var record: PlayerRecord = _registry.spawn_bot(bot_id, team_slot, team, identity)
+	_state_machine.register_remote_assigned_player(record.peer_id, team_slot, team_id)
+	# In the peer maps before the broadcast, which reads the get_peer_* values.
+	NetworkManager.set_peer_skin_tone(record.peer_id, record.skin_tone)
+	NetworkManager.set_peer_tape_code(record.peer_id, record.tape_code)
+	NetworkManager.set_peer_gear_style(record.peer_id, record.gear_style_code)
+	NetworkManager.set_peer_poses(record.peer_id, record.pose_code)
+	NetworkManager.send_spawn_remote_skater(record.peer_id, team_slot, team_id,
+			colors.jersey, colors.helmet, colors.pants,
+			record.is_left_handed, record.player_name, record.jersey_number, record.attributes)
+	return record
+
+
+func _seat_bot_for_leaver(team_id: int, team_slot: int) -> void:
+	var names: Array[String] = []
+	# Counted down from the top, where the lobby's bots count up: the goal log and
+	# the shots still name a bot who has gone by his id.
+	var bot_id: int = PlayerRules.MAX_PER_TEAM * 2 - 1
+	for peer_id: int in _registry.all():
+		names.append(_registry.get_record(peer_id).player_name)
+	while bot_id > 0 and _registry.has(NetworkManager.BOT_ID_BASE + bot_id):
+		bot_id -= 1
+	var record: PlayerRecord = _spawn_bot_and_broadcast(bot_id, team_id, team_slot,
+			BotIdentityRegistry.cast(TeamColorRegistry.get_preset_name(teams[team_id].color_slot),
+					LobbySlotKey.encode(team_id, team_slot), _state_machine.team_size, names))
+	_start_at_bench(record.peer_id)
 
 
 func _slot_already_taken(team_id: int, team_slot: int) -> bool:
@@ -6456,61 +6609,21 @@ func get_state_delayed(delay_seconds: float, out: WorldSnapshot = null) -> World
 	return _state_buffer_manager.get_state_at(ts, out)
 
 
-# Historical {skater, position, velocity, hit, puck, ghost, and the press's
-# shot_state, facing, intent, brake, stance, stagger} for every skater EXCEPT
-# `exclude_skater` at `host_ts`, sampled from each remote's interpolation buffer.
-# Wired to the local player's LocalController as the reconcile replay's
-# body-check re-resolution source (Slice C) — it re-derives contact against where
-# the host actually had the others.
-#
-# HOT PATH: called once per replayed input during a reconcile (per tick × unacked
-# window, worst exactly when the network is bad — the case CLAUDE.md forbids
-# allocating in). So it fills a persistent scratch Array from a pooled set of
-# reused Dictionaries and iterates the roster by key (avoiding the fresh array
-# `.values()` copies), instead of allocating an Array + per-other Dictionary each
-# call. The caller (LocalController._replay_resolve_body_checks) consumes the
-# result read-only within a single call and never retains it across calls, so a
-# shared cleared-and-refilled buffer is safe.
-var _hist_others_scratch: Array = []
-var _hist_others_pool: Array[Dictionary] = []
+# Every remote skater's forecast, for the local player's own prediction. One list
+# refilled: it is read every tick and at every snapshot.
+var _remote_forecast_list: Array[ContactForecast] = []
 
-func _sample_historical_others(exclude_skater: Skater, host_ts: float) -> Array:
-	_hist_others_scratch.clear()
+func _remote_forecasts() -> Array[ContactForecast]:
+	_remote_forecast_list.clear()
 	if _registry == null:
-		return _hist_others_scratch
+		return _remote_forecast_list
 	var players: Dictionary = _registry.all()
 	for peer_id: int in players:
 		var rec: PlayerRecord = players[peer_id]
-		if rec.skater == null or rec.skater == exclude_skater:
-			continue
 		var remote: RemoteController = rec.controller as RemoteController
-		if remote == null:
-			continue
-		var state: SkaterNetworkState = remote.sample_state_at(host_ts)
-		if state == null:
-			continue
-		var idx: int = _hist_others_scratch.size()
-		var entry: Dictionary
-		if idx < _hist_others_pool.size():
-			entry = _hist_others_pool[idx]
-		else:
-			entry = {}
-			_hist_others_pool.append(entry)
-		entry["skater"] = rec.skater
-		entry["position"] = state.position
-		entry["velocity"] = state.velocity
-		entry["hit"] = state.hit_committed
-		entry["drive"] = CheckDriveRules.is_driving(state.check_drive_phase)
-		entry["puck"] = SkaterStateMachine.state_has_puck(state.shot_state)
-		entry["ghost"] = state.is_ghost
-		entry["shot_state"] = state.shot_state
-		entry["facing"] = state.facing
-		entry["intent"] = state.move_intent
-		entry["brake"] = state.brake_intent
-		entry["stance"] = state.stance_active
-		entry["stagger"] = state.stagger_timer
-		_hist_others_scratch.append(entry)
-	return _hist_others_scratch
+		if rec.skater != null and remote != null and remote.forecast != null:
+			_remote_forecast_list.append(remote.forecast)
+	return _remote_forecast_list
 
 
 # Bots' discrete-event reaction delay. Positions/velocities on `snap` stay
@@ -6622,6 +6735,11 @@ func _live_phase() -> int:
 # ── Public API consumed by controllers, HUD, camera, scoreboard ──────────────
 func is_host() -> bool:
 	return NetworkManager.is_host
+
+
+# False on a client whose scene is up and whose host has not seated him yet.
+func is_world_up() -> bool:
+	return _state_machine != null
 
 
 func is_movement_locked() -> bool:

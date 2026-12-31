@@ -3,8 +3,8 @@ extends RefCounted
 
 # The game a party plays without a custom lobby: fixed rules, the party together
 # on the home side, and bots in every seat left over
-# (docs/dedicated-server-plan.md). What the leader picks is the size and how
-# good the bots are.
+# (docs/open-games-plan.md, Quick Play). What the leader picks is the size and how
+# good the bots are. The next one starts by itself when it is over.
 
 const RULE_SET: int = GameRules.RuleSet.NHL
 const PARTY_SIDES: Array[int] = [0]
@@ -21,11 +21,20 @@ static func config(team_size: int, difficulty: int, home_color_slot: int, away_c
 	c.goalie_difficulty = difficulty
 	c.home_color_slot = home_color_slot
 	c.away_color_slot = away_color_slot
+	c.goes_on = true
 	return c
 
 
 static func fits(players: int, team_size: int) -> bool:
 	return players <= team_size
+
+
+# The smallest game with room for them on one side, or the biggest there is.
+static func size_for(players: int) -> int:
+	for size: int in GameRules.TEAM_SIZE_OPTIONS:
+		if fits(players, size):
+			return size
+	return GameRules.TEAM_SIZE_OPTIONS.back()
 
 
 # The LobbySlotKeys nobody in `seats` (team id, slot) sits at.

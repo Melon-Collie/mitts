@@ -35,6 +35,17 @@ func test_nobody_watching_sees_no_skater() -> void:
 	SkaterCameraCull.nobody_watching = was
 
 
+func test_a_puck_nobody_watches_has_no_effects() -> void:
+	var was: bool = SkaterCameraCull.nobody_watching
+	for watched: bool in [true, false]:
+		SkaterCameraCull.nobody_watching = not watched
+		var puck: Puck = ActorSpawner.PUCK_SCENE.instantiate() as Puck
+		add_child_autofree(puck)
+		assert_eq(puck.has_node("VFX"), watched)
+		puck.fire_board_impact_vfx(10.0)
+	SkaterCameraCull.nobody_watching = was
+
+
 func test_a_server_casts_no_skip_vote() -> void:
 	NetworkManager.is_dedicated_server = false
 	var with_a_player: int = GameManager.call("_total_skip_voters")

@@ -111,6 +111,13 @@ func show_joining_lobby() -> void:
 	visible = true
 	_focus_primary()
 
+# A party on its way to a server or back from one.
+func show_travel(where: String, status: String) -> void:
+	show_joining_lobby()
+	_subtitle_label.text = where
+	set_status(status)
+
+
 # Surface a lobby/connection failure in place; the Cancel button dismisses it
 # (wired to the same cancel handler that resets network state).
 func show_error(message: String) -> void:

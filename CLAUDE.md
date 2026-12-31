@@ -26,6 +26,7 @@ Deep detail lives next to the code it describes and loads on demand.
 | Skater collaborators (rig seam, render clock, why the API is wide) | `Scripts/actors/CLAUDE.md` |
 | Arena bowl collaborators (spec seam, tiers, build order) | `Scripts/actors/arena/CLAUDE.md` |
 | Test suite conventions | `tests/CLAUDE.md` |
+| The dedicated server's image, releasing it, turning it on | `server/README.md` |
 | Native C++ kernels (GDExtension build, parity gates) | `native/README.md` |
 | Class boundaries, subsystem decisions, invariants | `ARCHITECTURE.md` |
 | Feature design records | `docs/*-plan.md` |
@@ -141,7 +142,8 @@ the mouth as a straight-on shot sees him (seams red), save boxes overlaid, to
 a baseline recorded with `--baseline`. No taught stance raises an arm, so
 `KEEPER_CAPTURE_STANCES` also takes its reaches (`reach_glove_high`,
 `reach_glove_out`, `reach_both_high`: a hand put where a save takes it), which
-is where his sleeves' hang shows. `.claude/hooks/render-keeper-strip.sh`
+is where his sleeves' hang shows; `KEEPER_CAPTURE_SHUT=1` shuts his trapper on
+a puck, best seen with `KEEPER_CAPTURE_FOCUS=GLOVE`. `.claude/hooks/render-keeper-strip.sh`
 draws his moves (the T-push, the shuffle, the C-cuts, the drop, rise and recovery, the sink into the low ready and the drop from it, the butterfly slide and the rotation on his knees, the RVH's ways in and out and the push off the post, a whole sequence of them through `KeeperMotor`, goals given to it with the moves `KeeperRoute` picks, the first brain tracking a puck round the zone, his saves against a shot read as in a match, a puck dribbling in to his feet covered, a pad out through a slide it leads, his knee shuffle's steps, and a rim stopped behind his net) frame by frame (`tools/keeper_strip.gd`).
 
 **To see the BODY's skin, render it.** `.claude/hooks/render-body.sh
@@ -380,10 +382,17 @@ and reports the client's clock and its own skater against the host's each side
 of it; `stage-net.sh join-pause <preset>` joins the client into a match
 already paused; `stage-net.sh break <preset>` calls saves and hits in a short
 period and prints the break after it as each side has it, clip by clip;
+`stage-net.sh drop-in` joins the client into a match full of bots, where it takes a seat at the next whistle, both sides move to a bot's seat, and it leaves (`tools/drop_in_runner.gd`);
 `stage-net.sh party` walks a party round (joining a friend's free play, a custom
 lobby, its match, back to free play, a standard game against bots, the party ending) and prints where each side
 is at every stop (`tools/party_pair_runner.gd`), and `party-cup` and `party-season`
-take the party through a tournament's or a season's game and back to continue it. Two processes because
+take the party through a tournament's or a season's game and back to continue it;
+`stage-net.sh server` adds a dedicated server as a third process and takes the party
+there and home again, one of them dropping out and getting his seat back
+(`tools/server_trip_runner.gd`), `server-open` and `server-remove` have a stranger join a server's open match from its listing, `server-visit` a party of two, and `server-invite` a friend join one that is not open by its invite (`tools/open_server_runner.gd`), `server-cup` and `server-season` play a tournament's or a season's game there from its lobby and
+back to it, and `server-ask` has the leader find it as a player
+does, with the server's image in Docker and a stand-in for Edgegap (`server/README.md`).
+Two processes because
 `NetworkManager` is one singleton a process; real time, not `--fixed-fps`,
 because the clock sync reads the wall clock. Loopback is not Steam: it carries
 the game's netcode, not the relay's behaviour.

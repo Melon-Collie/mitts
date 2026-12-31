@@ -38,8 +38,10 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "side_menu", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": ""},
 	{"name": "side_menu_lit", "stage": _STAGE_FREE_PLAY, "open": "_light_side_menu_row", "arg": 2},
 	{"name": "side_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_play_pressed"},
-	{"name": "side_play_bots", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_bots_pressed"},
+	{"name": "side_quick_play", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_quick_play_pressed"},
 	{"name": "side_play_games", "stage": _STAGE_FREE_PLAY, "open": "_open_play_with_games"},
+	{"name": "side_open_games", "stage": _STAGE_FREE_PLAY, "open": "_open_games", "arg": true},
+	{"name": "side_open_games_none", "stage": _STAGE_FREE_PLAY, "open": "_open_games", "arg": false},
 	{"name": "side_replace_cup", "stage": _STAGE_FREE_PLAY, "open": "_ask_to_replace_cup"},
 	{"name": "side_player", "stage": _STAGE_FREE_PLAY, "open": "_open_side_menu", "arg": "_on_player_card_pressed"},
 	{"name": "side_player_body", "stage": _STAGE_FREE_PLAY, "open": "_open_player_region", "arg": PlayerSettingsPopup.Region.BODY},
@@ -78,6 +80,8 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_ping_target", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": false},
 	{"name": "hud_ping_answered", "stage": _STAGE_FREE_PLAY, "open": "_show_ping", "arg": true},
 	{"name": "hud_defensive_arrow", "stage": _STAGE_FREE_PLAY, "open": "_show_defensive_arrow"},
+	# Last of all: he has no skater of his own after it.
+	{"name": "hud_waiting_for_seat", "stage": _STAGE_FREE_PLAY, "open": "_show_waiting_for_seat"},
 	{"name": "hud_tutorial", "stage": _STAGE_TUTORIAL, "open": "_open_nothing"},
 	{"name": "hud_tutorial_step", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_step"},
 	{"name": "hud_tutorial_done", "stage": _STAGE_TUTORIAL, "open": "_open_tutorial_done"},
@@ -89,6 +93,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "drill_results", "stage": _STAGE_DRILL, "open": "_open_drill_results"},
 	{"name": "lobby", "stage": _STAGE_LOBBY, "open": "_open_nothing"},
 	{"name": "lobby_full", "stage": _STAGE_LOBBY, "open": "_open_full_lobby"},
+	{"name": "lobby_public", "stage": _STAGE_LOBBY, "open": "_open_public_lobby"},
 	{"name": "lobby_row", "stage": _STAGE_LOBBY, "open": "_point_at_lobby_row"},
 	{"name": "lobby_settings", "stage": _STAGE_LOBBY, "open": "_open_lobby_settings"},
 	{"name": "lobby_clubs", "stage": _STAGE_LOBBY, "open": "_open_lobby_clubs"},
@@ -117,6 +122,7 @@ const _SHOTS: Array[Dictionary] = [
 	{"name": "hud_match", "stage": _STAGE_MATCH, "open": "_open_nothing"},
 	{"name": "pause_menu_paused", "stage": _STAGE_MATCH, "open": "_open_paused_menu"},
 	{"name": "pause_menu_position", "stage": _STAGE_MATCH, "open": "_open_pause_position"},
+	{"name": "pause_menu_position_asked", "stage": _STAGE_MATCH, "open": "_open_pause_position_asked"},
 	{"name": "pause_menu_leave", "stage": _STAGE_MATCH, "open": "_open_pause_leave"},
 	{"name": "pause_menu_rematch", "stage": _STAGE_MATCH, "open": "_open_pause_rematch"},
 	{"name": "pause_menu_options", "stage": _STAGE_MATCH, "open": "_open_pause_options"},
@@ -513,6 +519,17 @@ func _open_nothing() -> void:
 
 
 # 5v5 with a bot in every open slot, once each portrait has come on.
+# As with a Steam lobby attached, in a build that has a server.
+func _open_public_lobby() -> void:
+	OS.set_environment(MatchServers.VERSION_ENV, "0.1.1")
+	NetworkManager.is_offline_mode = false
+	SteamManager.is_lobby_public = true
+	var picker: LobbyVisibilityPicker = _find(get_tree().current_scene,
+			LobbyVisibilityPicker) as LobbyVisibilityPicker
+	(picker.get("_picker") as OptionButton).select(LobbyVisibilityPicker.Access.PUBLIC)
+	picker.changed.emit()
+
+
 func _open_full_lobby() -> void:
 	var lobby: LobbyManager = _find(get_tree().current_scene, LobbyManager) as LobbyManager
 	var settings: LobbySettingsPanel = _find(lobby, LobbySettingsPanel) as LobbySettingsPanel
@@ -662,6 +679,14 @@ func _open_paused_menu() -> void:
 # Changing position, the match running.
 func _open_pause_position() -> void:
 	_open_pause_popup(false, "_position_popup")
+
+
+# A bot's seat picked, and his until the next whistle.
+func _open_pause_position_asked() -> void:
+	_open_pause_position()
+	var menu: PauseMenu = _find(get_tree().current_scene, PauseMenu) as PauseMenu
+	if menu != null:
+		(menu.get("_position_popup") as PositionPopup).call("_on_seat_pressed", 1, 1)
 
 
 func _open_pause_leave() -> void:
@@ -1023,18 +1048,51 @@ func _open_side_menu(handler: String) -> void:
 		_invoke(side, handler)
 
 
-# The Play popup with a cup under way and three open games, the second pointed at.
+# The Play popup with a cup under way and four open games.
 func _open_play_with_games() -> void:
 	_save_a_tournament()
 	_open_side_menu("_on_play_pressed")
 	var popup: PlayPopup = _find(get_tree().current_scene, PlayPopup) as PlayPopup
-	popup.call("_show_browser", true)
-	popup.call("_on_lobby_list", [
-			{"name": "Friday Night Shinny", "members": 4, "max": 6, "lobby_id": 1},
-			{"name": "Beer League", "members": 7, "max": 10, "lobby_id": 2},
-			{"name": "Cup Run", "members": 2, "max": 6, "lobby_id": 3, "tournament_round": "1"}])
-	var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
-	list.call("_light", list.get_child(1))
+	popup.call("_offer_games", true, tr(&"PLAY_OPEN_GAMES_NOTE"))
+	popup.call("_on_lobby_list", _some_games(), 0)
+
+
+# The Open Games screen, the second game pointed at, or with only a game on
+# another version.
+func _open_games(any: bool) -> void:
+	_open_side_menu("_on_play_pressed")
+	_invoke(_find(get_tree().current_scene, SideMenu), "_on_games_pressed")
+	var popup: OpenGamesPopup = _find(get_tree().current_scene, OpenGamesPopup) as OpenGamesPopup
+	var none: Array[OpenGame] = []
+	popup.call("_on_lobby_list", _some_games() if any else none, 1)
+	if any:
+		var list: MenuPlateList = popup.get("_list_box") as MenuPlateList
+		list.call("_light", list.get_child(1))
+
+
+func _some_games() -> Array[OpenGame]:
+	var games: Array[OpenGame] = []
+	for row: Array in [
+			["Jack's game", 3, GameRules.RuleSet.NHL, OpenGame.Stage.PLAYING, 2, 3, 1, 2, 4, 4, 45],
+			["Friday Night Shinny's game", 5, GameRules.RuleSet.ARCADE, OpenGame.Stage.LOBBY,
+					1, 0, 0, 7, 3, 4, 112],
+			["Mango's game", 3, GameRules.RuleSet.OFF, OpenGame.Stage.PLAYING, 4, 2, 2, 6, 0, 3, 28],
+			["Beer League's game", 3, GameRules.RuleSet.NHL, OpenGame.Stage.OVER, 3, 6, 5, 6, 0, 0,
+					OpenGame.UNKNOWN_PING]]:
+		var game := OpenGame.new()
+		game.name = row[0]
+		game.team_size = row[1]
+		game.rule_set = row[2]
+		game.stage = row[3]
+		game.period = row[4]
+		game.home_score = row[5]
+		game.away_score = row[6]
+		game.humans = row[7]
+		game.open_seats = row[8]
+		game.watch_seats = row[9]
+		game.ping_ms = row[10]
+		games.append(game)
+	return games
 
 
 # The menu as a leader with two friends in has it. Nobody is connected, so what
@@ -1264,6 +1322,14 @@ func _leave_the_box_seat() -> void:
 		_box_seat.deactivate()
 		_box_seat.queue_free()
 		_box_seat = null
+
+
+# Somebody who joined a match full of bots, before the whistle that seats him.
+func _show_waiting_for_seat() -> void:
+	_close_side_menu()
+	_leave_the_box_seat()
+	NetworkManager.is_waiting_for_seat = true
+	GameManager.call("_demote_player_to_spectator", NetworkManager.local_peer_id())
 
 
 # The ping key held down: the wheel of calls.

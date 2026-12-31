@@ -676,9 +676,24 @@ here whenever you bump, in the same format.
 # v124: a player can be changed in a party's free play. request_player_look (client
 #      to host) and notify_player_look (host to clients) are new. Mixed builds
 #      must be refused. Replay FORMAT_VERSION unchanged.
-# v125: the hip flip. The input record's second flag byte carries
+# v125: a party goes to a server and back. go_to_server (leader to members),
+#      request_party_home (client to server) and go_home (server to clients) are
+#      new, which shifts every RPC index after them. Mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.
+# v126: a client learns when a goal was scored. notify_goal grew goal_ts, the
+#      instant the puck crossed the line on the host's clock, which a client's
+#      goal replay times its slow motion and its cuts off. Mixed builds must be
+#      refused. Replay FORMAT_VERSION unchanged.
+# v127: public games, and parties that travel to them. request_join carries the
+#      joiner's party, its size and an invite code, and go_to_server the first two.
+#      notify_lobby_settings grew drop_in, notify_join_in_progress waiting (for a
+#      bot's seat) and goes_on, and notify_game_start goes_on. go_to_lobby (leader to
+#      members), take_listing (server to clients), request_removal (client to server)
+#      and take_tournament (client to server) are new, which shifts every RPC index
+#      after them. Mixed builds must be refused. Replay FORMAT_VERSION unchanged.
+# v128: the hip flip. The input record's second flag byte carries
 #      hip_flip_pressed in bit 1, and the skater block's body state byte the flip
 #      under way: bit 1 that there is one, bit 7 that it is to forward. No size
-#      change, but a v124 host would never turn a client that predicts the
+#      change, but a v127 host would never turn a client that predicts the
 #      turn; mixed builds must be refused. Replay FORMAT_VERSION unchanged:
 #      playback draws the facing and reads neither bit.

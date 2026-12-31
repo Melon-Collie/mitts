@@ -40,7 +40,7 @@ extends RefCounted
 #                                     + slapshot_pinned[3] (v91)
 #                                     + fight_role[5:4] FightRules.Role (v100)
 #                                     + stumbling[6] (v104)
-#                                     + hip flip under way[1] + to forward[7] (v125)),
+#                                     + hip flip under way[1] + to forward[7] (v128)),
 #                      check_drive u8 (phase[1:0] + ticks elapsed[7:2]) (v104),
 #                      fight u8 (grip[1:0] FightHoldRules.Grip + punch_side[2]
 #                                FightHoldRules.Side (v101) + rattle[7:3] @0.1 s

@@ -157,7 +157,7 @@ func test_every_line_of_copy_takes_its_arguments_in_both_languages() -> void:
 			var lines: Array[String] = [SeasonCopy.status_line(season),
 					SeasonCopy.outcome_line(season, SeasonRules.last_player_game(season)),
 					SeasonCopy.intro_title(season, 0), SeasonCopy.playoff_intro_title(0),
-					SeasonCopy.browser_note("7/22"), SeasonCopy.browser_note("1")]
+					SeasonCopy.lobby_title(season, 0)]
 			for line: String in lines:
 				assert_ne(line, "")
 				assert_eq(line.find("%"), -1, line)
@@ -168,11 +168,6 @@ func test_every_line_of_copy_takes_its_arguments_in_both_languages() -> void:
 func test_an_outcome_waits_for_its_result() -> void:
 	var season: SeasonState = _season(4, true)
 	assert_eq(SeasonCopy.outcome_line(season, SeasonRules.player_game(season)), "")
-
-
-func test_the_browser_ignores_a_tag_it_cannot_read() -> void:
-	for tag: String in ["", "x", "7/", "/22", "1/2/3"]:
-		assert_eq(SeasonCopy.browser_note(tag), "")
 
 
 func test_setup_hands_back_the_length_picked() -> void:

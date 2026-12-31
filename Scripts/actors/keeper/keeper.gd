@@ -8,11 +8,19 @@ extends Node3D
 # from it at render rate, only once it has moved and only while on camera. The
 # jersey's tail is cloth and swings every frame, on camera or not.
 
+# How long the trapper takes to shut on a caught puck, and to open again.
+const SHUT_S: float = 0.07
+const OPEN_S: float = 0.2
+
 var skeleton := KeeperSkeleton.new()
 var show_boxes: bool = false
 # His acceleration, keeper space, set by whatever moves him; the jersey's tail
 # swings against it.
 var acceleration := Vector3.ZERO
+# Whether he has the puck in his trapper, set by whatever poses him; and how far
+# shut it is drawn (0 to 1), which follows at render rate.
+var holds_in_glove: bool = false
+var shut: float = 0.0
 
 var _gear: KeeperGearView = null
 var _boxes: KeeperBoxView = null
@@ -63,10 +71,19 @@ func apply_pose(p: KeeperPose) -> bool:
 
 
 func _process(delta: float) -> void:
+	_work_the_glove(delta * RenderClock.rate)
 	var seen: bool = SkaterCameraCull.sees(self)
 	if not _drawn and seen:
 		draw_now()
 	step_cloth(delta, seen)
+
+
+func _work_the_glove(delta: float) -> void:
+	var to: float = 1.0 if holds_in_glove else 0.0
+	if shut == to:
+		return
+	shut = move_toward(shut, to, delta / (SHUT_S if holds_in_glove else OPEN_S))
+	_drawn = false
 
 
 # One step of the jersey's tail against his acceleration, its bones written if
@@ -80,7 +97,7 @@ func step_cloth(delta: float, write: bool) -> void:
 func draw_now() -> void:
 	_drawn = _gear != null
 	if _gear != null:
-		_gear.update(skeleton)
+		_gear.update(skeleton, shut)
 	if _boxes != null:
 		_boxes.update(skeleton)
 

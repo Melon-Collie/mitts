@@ -246,3 +246,16 @@ func _scan(dir: String, users: Array[String]) -> void:
 		var path: String = dir.path_join(f)
 		if FileAccess.get_file_as_string(path).contains("PuckSpinRig"):
 			users.append(path)
+
+
+# Stopped dead in the air is held, in a glove or against a chest: it does not
+# go on tumbling in the hand.
+func test_a_puck_caught_out_of_the_air_stops_turning() -> void:
+	_slide(Vector3(20.0, 2.0, 0.0), 0.1, true)
+	for i: int in 3:
+		_step(Vector3.ZERO, true)
+	assert_eq(_rig.tumble_rate, 0.0, "no tumble")
+	assert_eq(_rig.spin, 0.0, "no spin")
+	var held: Vector3 = _rig.axis()
+	_step(Vector3.ZERO, true)
+	assert_almost_eq(_rig.axis(), held, Vector3.ONE * 1e-5, "held as it was caught")

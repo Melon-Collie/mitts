@@ -1,8 +1,9 @@
 # Dedicated servers — design plan
 
 Status: **design agreed in chat, 2026-11-13. Built: the server's launch and its
-match config (§8), and parties: free play, the custom lobby and standard games
-against bots (§9). The rest is not.** The rows under *Proposed, not confirmed* were put forward in that chat
+match config (§8), parties: free play, the custom lobby and standard games
+against bots (§9), a party's trip to a server and back (§10), and Edgegap (§11). The
+rest is not built.** The rows under *Proposed, not confirmed* were put forward in that chat
 and not answered; settle them before the phase that needs them.
 
 Mitts is server-authoritative already: one machine simulates, every other
@@ -26,7 +27,7 @@ means simulated on a player's machine, as every online match is today.
 | Standard games | **Fixed rules, the party on one side.** Two queues: **vs AI**, whose one setting is bot difficulty, and **vs humans**, which has none. |
 | Standard rules | **`NHL`, three periods**, and the lobby's other defaults (2026-12-29). A custom lobby still opens on the host's last rules. |
 | Team size | **3v3 and 5v5 from day one**, in both queues. |
-| Where a custom match runs | **The leader chooses**: a Mitts server or their own machine. |
+| Where a custom match runs | The host picks: a Mitts server, which is what it starts out as, or his own machine (`docs/open-games-plan.md`, §7). |
 | No server free | **Fall back to player-hosted.** |
 | Where a vs-AI match runs | **Hosted, while the game is in testing.** The test pool is under ten people and a hosted solo game is a full client session. Where each kind of match runs is a setting the backend holds, so it can move to the leader's machine later without a client update. |
 | A server's life | **One process a match.** It boots from a match config, plays the match, posts its results and exits. It never runs a lobby. |
@@ -40,7 +41,7 @@ means simulated on a player's machine, as every online match is today.
 | Bots in a vs-humans match | At least one human party a side; empty seats filled evenly by bots at one fixed difficulty. Ten humans at once is rare in a closed beta. How long the queue holds out for humans before filling is unset. |
 | Mode choice in a queue | One ticket says 3v3, 5v5 or either, so two modes do not halve a small pool. |
 | Seats in a queued 5v5 | In 5v5 the seat is the position. Party members hold distinct positions; the matchmaker seats strangers by the preferred position the join handshake carries, and teammates trade with the existing mid-match slot swap. |
-| A friend joining a hosted custom match late | The leader's client vouches for them to the server. |
+| A friend joining a hosted custom match late | Nobody vouches for them: a hosted custom match is open to anyone. |
 | Transport to a server | ENet, direct (§3). |
 
 ## 1. What "host" means today
@@ -198,14 +199,15 @@ Each step is playable on its own and the next is built on it.
       The transport is there (`NetworkManager.attach_host_transport`,
       `start_client_transport`, ENet over loopback in `stage-net.sh`). The party
       keeps its Steam lobby while its connection moves to the server and back.
-   b. The server's telemetry row.
-   c. The container image, built and pushed by CI.
+      **Built, §10.**
+   b. The server's telemetry row. **Built, §10.**
+   c. The container image, built and pushed by CI. **Built, §11.**
    d. The Supabase function that asks Edgegap for a match. The leader's client
-      asks it, and falls back to player-hosted.
+      asks it, and falls back to player-hosted. **Built, §11.**
 4. **Identity.** Steam auth tickets; the server posts career rows.
 5. **The vs-humans queue.** The matchmaker, queue tickets, seating.
 6. **Hosted custom matches.** The lobby's hand-off, the leader role, late
-   joiners.
+   joiners. **Built**, ahead of 4 and 5 (`docs/open-games-plan.md`, §3).
 
 `ARCHITECTURE.md` → Decisions records "Authoritative host, no dedicated server".
 It is rewritten when step 3 lands.
@@ -253,7 +255,7 @@ probe passes over all of them, because its host keeps a viewport and a seat:
 3. **The probe's host holds a spectator seat** (`_spectator_peers[1]`), one of
    `MAX_SPECTATORS`. A server holds none.
 4. **The host builds its camera, its HUD and the arena.** A server needs none
-   of it. What it costs was not measured.
+   of it (§8 has what it costs; the HUD is gone, the arena stays).
 5. **The host's own preferences set the bots** (§2).
 
 ## 8. Phase 1 as built
@@ -300,6 +302,13 @@ Runs of one configuration differ by up to 0.4 ms, so the arena costs nothing
 that shows and the HUD at most half a millisecond a frame. Memory does not move,
 though freeing a node after the scene has loaded cannot show what never loading
 it would save. Neither is worth a server-only scene.
+
+Never building them is worth more. A server's scene drops its HUD and its crowd
+sounds before they enter the tree (`game_scene.gd`), and no skater, goalie or puck
+on it gets effects or a sound controller. The same 5v5 of bots, three runs each way,
+2026-12-30: 11.4 ms a frame against 12.6 on the GDScript kernels, runs of one kind
+up to 1.8 ms apart, the tick unmoved, and 655 MB at peak against 720. The arena
+stays: it costs nothing that shows.
 
 **What the table does show is where a server's frame goes: the skaters' own
 per-frame step.** 18 ms a frame for ten bots on the GDScript kernels;
@@ -384,10 +393,10 @@ tick a frame), the replay file (none), and the crash reporter (off on any
 headless run; its guard read a feature tag `--headless` never sets). It draws
 no skater: `SkaterCameraCull.nobody_watching`.
 
-A seat the config gives a SteamID stays empty for now and the match starts
-without him. Holding the faceoff for the players a config names, seating each
-by SteamID and leaving when the last one has gone all need a joiner, so they
-are 1c's.
+A config that names players is waited on: §10. With `"open": true` anyone else may
+join once the match is on, `"late_joiners": false` has them only watch, `watchers`
+lists the SteamIDs of those who came to, and `team_options` carries what the host
+changed about each side.
 
 Checked 2026-11-22: `run-server-match.sh` launched a 3v3 through `Boot` and it
 exited 0 with its result line; a bad config, a missing file and no config each
@@ -415,18 +424,19 @@ play, and that the leader can move everyone at once.
   them to free play. Before, that closed it for everyone. A public lobby closes
   to the public on the way.
 - **While others are in.** A member's Play is off, because the leader picks. The
-  tutorial, the drills and the game browser are off for everyone, because each
-  would leave the others behind. The player screen stays open to everyone: a
+  tutorial and the drills are off for everyone, because each would leave the
+  others behind. The player screen stays open to everyone: a
   saved change goes to the host, who checks it and tells the rest, and it is
   worn at once. Only a game locks it. The ice wears the leader's clubs, so a
   friend's favorite club is saved and shows when he is on his own.
-- **A standard game** (`StandardGame`, Play Bots in the Play popup) starts
-  straight from free play. The leader picks 3v3 or 5v5 and one difficulty for
+- **A standard game** (`StandardGame`, what Quick Play starts when there is no
+  game to join; `docs/open-games-plan.md` §5) starts straight from free play. The
+  leader picks 3v3 or 5v5 and one difficulty for
   every bot, goalies included; the party sits together on the home side and bots
   fill the rest. A size the party does not fit is off, and past five it is sent
   to a custom game. It is a `MatchConfig`, the same thing a server boots from,
-  and it leaves the host's lobby preferences alone. With no lobby behind it, the
-  end-of-game vote is Rematch or Back to Party.
+  and it leaves the host's lobby preferences alone. The next one starts by itself
+  when it is over.
 - **It ends with the leader.** §4's hand-over to another member is not built.
 
 Checked 2026-12-29 over loopback, two processes (`stage-net.sh party`): a friend
@@ -435,3 +445,111 @@ standard game beside the leader and came back, and was told when the party ended
 distance skated within 0.1 m. **Not run over Steam**: the invite, the overlay and
 the relay need two accounts.
 
+## 10. A game on a server, as built
+
+This is a match for the players it names and nobody else. What an open one does
+differently is in `docs/open-games-plan.md`, §3, and one a friend can be invited
+into in its §7.
+
+**The server is a door with a list** (`DedicatedServer`, `ServerAttendance`). It
+listens before it loads anything (`--port=`, `MITTS_PORT`, 24600), takes only
+the SteamIDs its config seats, and starts the match the way a lobby does once
+they are all there. Whoever has not come 20 s after the first arrival is played
+without, and his seat is held; with nobody at all it gives up after two minutes.
+It never needed the reservations made ahead that §2 expected: those only cover
+who is late.
+
+A seat belongs to its player for the whole match, so one who drops can be back at
+any time, even before the server has noticed the old connection die. An empty
+match waits a minute for that. Rematches are played on the same server, each a
+game with its own id and rows. It ends when the last player has gone, when the
+end-of-game vote goes home, when that screen has sat for five minutes, or when
+the leader leaves (`leader` in the config), which takes everyone home. Then it
+asks Edgegap to stop its container, because the restart policy could start an
+exited one again, and exits:
+
+| code | |
+|---|---|
+| 0 | a game was finished |
+| 2 | a config it cannot use |
+| 3 | the match scene never came up |
+| 4 | the port was taken |
+| 5 | nobody came |
+| 6 | everyone left before a game was finished |
+
+**The party makes a trip** (`PartyTrip`). The leader sends everyone the address
+and each connects on his own, keeping the Steam lobby (`reset_keeping_lobby`). An
+address is given out before the game behind it has booted, so they knock for a
+minute. A connection lost mid-game is retried for 15 s and then the trip turns
+home. Home is whoever Steam now says owns the lobby: he listens again once his
+rink is up, and the rest knock until he does. A member who leaves by himself
+leaves the party, as he does from a match on the leader's machine. A friend who
+accepts an invite meanwhile is told they are in a game.
+
+**Telemetry.** The server files a `server` row, named for its city and
+deployment, and `match_health` reads it where it would read a host's. It also
+uploads the shot log, which only the simulating machine has; each player's own
+sharing choice still decides his shots. A server run from source uploads nothing.
+
+Checked 2026-12-30 over loopback, three processes (`stage-net.sh server`), with
+and without simulated lag: the trip there, a dropped connection back into its
+seat, a game finished, a rematch, and home. **Not run over Steam or Edgegap.**
+
+## 11. Edgegap, as built
+
+How to turn it on, off and run it at home: `server/README.md`.
+
+A standard game asks for a server first (`PartySession.start_standard` →
+`MatchServers`), through a Supabase function, because the key to Edgegap cannot
+ship in a client (`supabase/functions/match`). The function checks what it is
+asked for, refuses past `MAX_SERVERS`, and passes the `MatchConfig` on as an
+environment variable. The client then asks where the server is until it is up,
+for 90 s, with the party still skating and the leader free to cancel. Nobody can
+join the party meanwhile, because the server takes only the players it was asked
+for with.
+
+**Every way of not getting one is the same**: full, off, unreachable, too slow, a
+player without a SteamID, a version with no server. The game starts on the
+leader's machine as it did before. A server that comes up for nobody closes
+itself after two minutes.
+
+**A client asks for the server of its own version.** *Deploy to Steam* builds both
+from one commit, and the version's name on Edgegap is the game's. Two are kept,
+which is what the free tier holds, so an older client hosts its own.
+
+**It is placed by the leader's address**, or in Dallas when there is none.
+
+Checked 2026-12-30: the image from its real Dockerfile plays a match of bots and
+exits 0, and `stage-net.sh server-ask` runs the chain with the real function and a
+stand-in for Edgegap. The release has run for real: the image is on Edgegap with
+its version, and the function is deployed and Edgegap takes its key. A server
+asked for with nobody to play on it was up in 6 s and closed itself after two
+minutes, and a first 5v5 with one player on it was played the same day.
+
+**One vCPU is too little for a 5v5 there.** That first match reached the player at
+31 snapshots a second instead of 45, 13% of them more than 64 ms after the last,
+on a link of 59 ms that lost nothing. On the 2.3 GHz container of §7 the release
+image, joined by one client and held to a share of a core, does this:
+
+| match | held to | cores used | snapshots a second | gaps over 64 ms |
+|---|---|---|---|---|
+| 5v5 | 0.53 of a core | 0.53 | 34 | 32% |
+| 5v5 | 0.8 | 0.77 | 45 | 2% |
+| 5v5 | 1.06 | 0.74 | 45 | 0% |
+| 3v3 | 0.53 | 0.53 | 45 | 19% |
+| 3v3 | 0.8 | 0.65 | 45 | 0% |
+
+Left alone the 5v5 used 0.84 of a core, 1.08 in its worst second. A slow core would
+stretch every gap. Most gaps staying normal with long ones between them is a
+process paused for spending its share, so one vCPU there does about what half a
+core does here. A version asks for 1.5, the free tier's most.
+
+**On 1.5 a 3v3 is smooth.** A whole game with one player, the same day: over 17
+minutes the server held 90.0 ticks a second (85.5 in its worst), its snapshots'
+95th percentile gap averaged 21.9 ms, and the client's arrival jitter averaged 7 ms,
+against 76 in the 5v5 on one vCPU. A 5v5 has not been played on 1.5; the table says
+it nearly fits, and wants two, which needs a paid account.
+
+Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
+frame, and about 1 ms of the frame was effects, sounds and HUD nobody sees, which a
+server no longer builds (§8).

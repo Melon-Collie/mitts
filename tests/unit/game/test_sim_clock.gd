@@ -141,3 +141,25 @@ func test_a_step_back_never_repeats_or_regresses_a_stamp() -> void:
 				"tick %d: the stamp moves on by many wire steps" % tick)
 	assert_false(owed)
 	assert_lt(absf(_sim_time(offset, 120) - wall), TICK + 1e-6, "and it is back on the wall clock")
+
+
+# ── A new session ────────────────────────────────────────────────────────────
+
+# Every player joins out of his own free play. A tick clock still on that
+# session's time stamps his inputs in the host's future, and the host refuses
+# them until its own clock catches up.
+func test_a_new_session_starts_the_tick_clock_over() -> void:
+	var nm: Node = autofree(NetworkManagerScript.new())
+	nm.is_host = true
+	nm._restart_clocks(SimClock.ticks_usec() - 60_000_000)
+	nm._advance_sim_tick()
+	assert_almost_eq(nm.sim_time() as float, 60.0, 0.05, "a minute into free play")
+	nm._restart_clocks(SimClock.ticks_usec())
+	nm._advance_sim_tick()
+	assert_almost_eq(nm.sim_time() as float, nm.local_time() as float, 0.05)
+
+
+func test_nothing_moves_the_session_clock_alone() -> void:
+	var src: String = FileAccess.get_file_as_string("res://Scripts/networking/network_manager.gd")
+	assert_eq(src.count("_session_start_us = "), 1,
+			"only _restart_clocks may set it, or the tick clock is left behind")

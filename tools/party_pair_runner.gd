@@ -249,10 +249,11 @@ func _friend_skated() -> bool:
 func _skate() -> void:
 	var record: PlayerRecord = GameManager.get_local_player()
 	var from: Vector3 = record.skater.global_position
+	var up_ice: float = 1.0 if from.z < 0.0 else -1.0
 	(record.controller as LocalController).input_source = func() -> InputState:
 		var input := InputState.new()
-		input.move_vector = Vector2(0.0, -signf(from.z))
-		input.mouse_world_pos = record.skater.global_position + Vector3(0.0, 0.0, -signf(from.z))
+		input.move_vector = Vector2(0.0, up_ice)
+		input.mouse_world_pos = record.skater.global_position + Vector3(0.0, 0.0, up_ice)
 		return input
 	await _wait(_SKATE_S)
 	(record.controller as LocalController).input_source = func() -> InputState:
@@ -260,7 +261,7 @@ func _skate() -> void:
 		input.brake = true
 		return input
 	await _wait(1.0)
-	print(_LOG % ("client: skated %.1f m" % record.skater.global_position.distance_to(from)))
+	print(_LOG % ("%s: skated %.1f m" % [_role, record.skater.global_position.distance_to(from)]))
 
 
 # Through the player screen's own way out.
@@ -355,8 +356,8 @@ func _in_scene(path: String) -> bool:
 	return scene != null and scene.scene_file_path == path
 
 
-func _until(what: String, condition: Callable) -> bool:
-	var deadline_ms: int = Time.get_ticks_msec() + int(_TIMEOUT_S * 1000.0)
+func _until(what: String, condition: Callable, within_s: float = _TIMEOUT_S) -> bool:
+	var deadline_ms: int = Time.get_ticks_msec() + int(within_s * 1000.0)
 	while not condition.call():
 		await get_tree().process_frame
 		if Time.get_ticks_msec() > deadline_ms:

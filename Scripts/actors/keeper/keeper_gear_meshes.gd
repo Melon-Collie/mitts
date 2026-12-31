@@ -47,7 +47,7 @@ static func _build(part: int) -> ArrayMesh:
 		P.FOREARM_G, P.FOREARM_B:
 			_glove_cuff(k, h)
 		P.GLOVE:
-			_trapper(k, h)
+			KeeperTrapper.build(k, h)
 		P.BLOCKER:
 			_blocker(k, h)
 		P.MASK:
@@ -440,88 +440,6 @@ static func _glove_cuff(k: KeeperMeshKit, h: Vector3) -> void:
 		band.append(KeeperMeshKit.ellipse(1, Vector3(0.0, -h.y + st.x, 0.0), h.x * st.y, h.x * st.y,
 				10, PI / 10.0))
 	k.sweep(S.GLOVES, band, Vector3(0.0, -h.y + 0.04, 0.0))
-
-
-# The trapper, held open: the palm to −Z, the fingers to −Y, the cuff over the
-# wrist at +Y and the thumb at −X. Outlines are (across, up the glove from the
-# cuff's end) in metres; depths run from the palm's face back.
-# The cuff round the wrist, from its end up into the catching body: (up the
-# glove, half width, half depth). Rounded and turned in at its end, so the
-# glove runs on into the arm going into it rather than ending square.
-const _TRAPPER_CUFF: Array[Vector3] = [
-	Vector3(0.0, 0.068, 0.034), Vector3(0.012, 0.088, 0.046), Vector3(0.026, 0.097, 0.052),
-	Vector3(0.06, 0.10, 0.054), Vector3(0.10, 0.096, 0.052),
-]
-# How many of the cuff's sections from its end carry the accent band.
-const _TRAPPER_CUFF_BAND: int = 2
-const _TRAPPER_CUFF_ROUNDNESS: float = 2.6
-# The catching body above the cuff: the finger section full on the outer side
-# and rounding over the top, falling to the web between it and the thumb.
-const _TRAPPER_BODY: Array[Vector2] = [
-	Vector2(-0.07, 0.07), Vector2(0.10, 0.07), Vector2(0.12, 0.15), Vector2(0.125, 0.22),
-	Vector2(0.112, 0.268), Vector2(0.078, 0.302), Vector2(0.03, 0.32), Vector2(-0.015, 0.316),
-	Vector2(-0.055, 0.296),
-]
-# The cheater: the cuff carried on up the thumb side as a flat panel.
-const _TRAPPER_CHEATER: Array[Vector2] = [
-	Vector2(-0.105, 0.035), Vector2(-0.075, 0.035), Vector2(-0.06, 0.055), Vector2(-0.06, 0.225),
-	Vector2(-0.08, 0.245), Vector2(-0.11, 0.245), Vector2(-0.125, 0.225), Vector2(-0.125, 0.06),
-]
-# The web between the thumb's top and the finger section, laced in a T.
-const _TRAPPER_WEB: Array[Vector2] = [
-	Vector2(-0.115, 0.215), Vector2(-0.05, 0.215), Vector2(-0.045, 0.30), Vector2(-0.075, 0.318),
-	Vector2(-0.115, 0.30),
-]
-
-
-# The trapper: the cuff over the wrist, the cheater up the thumb side, the
-# catching body with its pocket on the palm, the T-trap laced across the web at
-# the top, and finger rolls down the back.
-static func _trapper(k: KeeperMeshKit, h: Vector3) -> void:
-	var cuff: Array[PackedVector3Array] = []
-	for st: Vector3 in _TRAPPER_CUFF:
-		var ring: PackedVector3Array = KeeperMeshKit.rounded(h.y - st.x, st.y, st.z, st.z, 16,
-				_TRAPPER_CUFF_ROUNDNESS)
-		for i: int in ring.size():
-			ring[i].z += h.z * 0.075
-		cuff.append(ring)
-	var mid: Vector3 = Vector3(0.0, h.y - 0.05, h.z * 0.075)
-	k.sweep(S.ACCENT, cuff.slice(0, _TRAPPER_CUFF_BAND), mid, true, false)
-	k.sweep(S.GLOVES, cuff.slice(_TRAPPER_CUFF_BAND - 1), mid, false, true)
-	k.slab(S.GLOVES, _trapper_outline(h, _TRAPPER_BODY), -h.z * 0.62, h.z)
-	k.slab(S.GLOVES, _trapper_outline(h, _TRAPPER_CHEATER), -h.z, h.z * 0.5)
-	k.slab(S.ACCENT, _trapper_outline(h, _TRAPPER_CHEATER, 0.75), -h.z - 0.003, -h.z)
-	# The pocket: shaded, not a hole, in the middle of the palm.
-	k.tint = Color(0.82, 0.82, 0.85)
-	var pocket := PackedVector2Array()
-	for i: int in 12:
-		var t: float = TAU * float(i) / 12.0
-		pocket.append(Vector2(0.035 + cos(t) * 0.062, h.y - 0.19 + sin(t) * 0.085))
-	k.slab(S.GLOVES, pocket, -h.z * 0.62 - 0.003, -h.z * 0.62 + 0.01)
-	k.tint = _DEEP
-	k.slab(S.GLOVES, _trapper_outline(h, _TRAPPER_WEB), -h.z * 0.45, -h.z * 0.1)
-	k.tint = Color.WHITE
-	# The T-trap's laces: its stem down the web from the top, its bar across.
-	var z: float = -h.z * 0.45 - 0.004
-	k.box(S.ACCENT, Vector3(-0.08, h.y - 0.265, z), Vector3(0.008, 0.045, 0.004))
-	k.box(S.ACCENT, Vector3(-0.08, h.y - 0.30, z), Vector3(0.04, 0.008, 0.004))
-	# The finger rolls down the back of the catching body.
-	for x: float in [0.0, 0.045, 0.09]:
-		k.box(S.GLOVES, Vector3(x, h.y - 0.235, h.z - 0.004), Vector3(0.016, 0.065, 0.006))
-
-
-# An outline (across, up the glove from the cuff's end) in the box's X-Y,
-# scaled about its centre by `scale`.
-static func _trapper_outline(h: Vector3, pts: Array, scale: float = 1.0) -> PackedVector2Array:
-	var c := Vector2.ZERO
-	for p: Vector2 in pts:
-		c += p
-	c /= float(pts.size())
-	var out := PackedVector2Array()
-	for p: Vector2 in pts:
-		var q: Vector2 = c + (p - c) * scale
-		out.append(Vector2(q.x, h.y - q.y))
-	return out
 
 
 # The blocker's top side, the board's top carried back over the fingers, in

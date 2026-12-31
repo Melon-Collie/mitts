@@ -74,12 +74,15 @@ func test_a_member_waits_for_the_leader() -> void:
 	_expect(false, false, true, "following")
 
 
-func test_the_browser_is_shut_while_others_are_here() -> void:
+func test_the_open_games_are_a_partys_too() -> void:
+	var was: bool = SteamManager.is_available
 	_enter(true, true, [77])
 	var popup: PlayPopup = _menu.get("_play_popup")
 	popup.open(_menu.focus_root())
-	assert_eq((popup.get("_status_label") as Label).text, tr(&"PLAY_PARTY_NOTE"))
-	assert_false((popup.get("_refresh_btn") as Control).visible)
+	var plate: MenuPlate = popup.get("_games_plate")
+	assert_eq(plate.disabled, not was, "only Steam shuts it")
+	if was:
+		assert_eq((plate.get("_line") as Label).text, tr(&"PLAY_PARTY_NOTE"))
 
 
 func test_escape_closes_the_party_before_the_menu() -> void:
@@ -101,34 +104,34 @@ func test_an_online_match_is_not_a_party() -> void:
 	assert_false(GameManager.party.is_open())
 
 
-func _bots_popup_for(players: int) -> StandardGamePopup:
-	var popup: StandardGamePopup = _menu.get("_bots_popup")
+func _quick_popup_for(players: int) -> QuickPlayPopup:
+	var popup: QuickPlayPopup = _menu.get("_quick_popup")
 	popup.open(_menu.focus_root(), players)
 	return popup
 
 
 func test_a_size_too_small_for_the_party_is_off() -> void:
-	PlayerPrefs.standard_team_size = 3
-	var popup: StandardGamePopup = _bots_popup_for(4)
+	PlayerPrefs.quick_play_size = 3
+	var popup: QuickPlayPopup = _quick_popup_for(4)
 	var sizes: PickStrip = popup.get("_sizes")
 	assert_true(sizes.segment(0).disabled, "four do not fit in 3v3")
 	assert_false(sizes.segment(1).disabled)
-	assert_eq(popup.get("_team_size"), 5, "so it opens on 5v5")
+	assert_eq(popup.get("_team_size"), QuickPlayRules.ANY_SIZE, "so it opens on either")
 	assert_false((popup.get("_start_btn") as Button).disabled)
 
 
 func test_a_party_of_six_is_sent_to_a_custom_game() -> void:
-	var popup: StandardGamePopup = _bots_popup_for(6)
+	var popup: QuickPlayPopup = _quick_popup_for(6)
 	assert_true((popup.get("_start_btn") as Button).disabled)
-	assert_eq((popup.get("_note") as Label).text, tr(&"PLAY_BOTS_TOO_MANY"))
+	assert_eq((popup.get("_note") as Label).text, tr(&"QUICK_PLAY_TOO_MANY"))
 
 
 func test_start_hands_over_what_is_picked() -> void:
-	PlayerPrefs.standard_team_size = 3
-	PlayerPrefs.standard_difficulty = BotSkillProfile.Difficulty.NORMAL
-	var popup: StandardGamePopup = _bots_popup_for(1)
+	PlayerPrefs.quick_play_size = 3
+	PlayerPrefs.quick_play_difficulty = BotSkillProfile.Difficulty.NORMAL
+	var popup: QuickPlayPopup = _quick_popup_for(1)
 	# The menu would start the match.
-	popup.start_pressed.disconnect(_menu._on_bots_start_pressed)
+	popup.start_pressed.disconnect(_menu._on_quick_play_start_pressed)
 	watch_signals(popup)
 	(popup.get("_sizes") as PickStrip).segment(1).pressed.emit()
 	(popup.get("_levels") as PickStrip).segment(2).pressed.emit()

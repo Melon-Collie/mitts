@@ -427,10 +427,10 @@ func _ready() -> void:
 	PuckMeshBuilder.apply_puck(self)
 	_spin = PuckSpinRig.new(get_node_or_null("MeshInstance3D") as Node3D)
 
-	var vfx := PuckVFX.new()
-	vfx.name = "VFX"
-	add_child(vfx)
-	_vfx = vfx
+	if not SkaterCameraCull.nobody_watching:
+		_vfx = PuckVFX.new()
+		_vfx.name = "VFX"
+		add_child(_vfx)
 
 	# Ice-pinned tracking shadow so the small disc stays readable and airborne
 	# pucks show their landing spot. Cosmetic; renders on every peer.

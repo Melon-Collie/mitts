@@ -171,9 +171,9 @@ func test_stale_presses_are_not_carried_across_a_phase_pause() -> void:
 	assert_false(fresh.shoot_pressed, "a 2-second-old press does not fire on resume")
 
 
-# A drain under a movement lock still acks the stale span, but a locked
-# phase's cadence measures the phase, not the link: like the pop, it records no
-# lead and no drain.
+# A drain under a movement lock costs no correction, so it leaves nothing more
+# than a tick overdue. A locked phase's cadence measures the phase, not the
+# link: like the pop, it records no lead and no drain.
 func _ratchet(rc: RemoteController, now: float) -> void:
 	var stamps: Array = []
 	for i: int in range(12):
@@ -189,7 +189,8 @@ func test_a_locked_drain_records_nothing() -> void:
 	_ratchet(rc, 10.0)
 	rc._drain_backlog(10.0, false)
 	NetworkTelemetry.instance = saved
-	assert_eq(rc._input_queue.size(), 2, "the span is still drained")
+	assert_lte(10.0 - rc._input_queue.front().host_timestamp, Constants.TICK_DURATION,
+			"the span is still drained")
 	assert_eq(t._input_drain_count, 0)
 	assert_eq(t._input_lead_n, 0)
 

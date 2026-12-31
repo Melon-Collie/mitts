@@ -143,7 +143,7 @@ Play menu say how the last one ended, until a new one replaces it.
 ## 4. Networking
 
 The host owns the bracket. Clients hold a mirror so their lobby and game-over
-screens can draw it.
+screens can draw it. On a server its leader owns it (`docs/open-games-plan.md` §8).
 
 - One new reliable host-to-client RPC, `sync_tournament(data: Dictionary)`,
   sent to a peer when they join and to everyone when a result lands. An empty
@@ -193,8 +193,8 @@ closes on `ui_cancel`.
     full.
   - Color pickers and color votes are hidden; the bracket chose the kits.
   - Match settings are shown read-only.
-  - The visibility selector works as it does today. Flipping it to Friends or
-    Public is how teammates get in.
+  - The visibility selector offers Offline and Friends. Flipping it to Friends
+    is how teammates get in.
   - When the tournament is over the lobby shows the finished bracket and one
     **Finish** button for the host. Finish ends tournament mode and leaves
     everyone in a normal lobby.
@@ -243,7 +243,8 @@ lobby, the bracket mid-run and the bracket finished.
   `changed` signal.
 - **A client's bracket is a mirror** (`TournamentCoordinator.adopt_remote`): it
   is never stored, and `record_result` does nothing with it. An empty or
-  impossible copy clears it.
+  impossible copy clears it. The one that is stored is a server's copy of this
+  machine's own save.
 - **The host sends whole pictures after re-seating**, not the moves. When the
   club changes sides the host re-seats the humans and carries the bots, then
   sends each client the full roster and the full bot table. A client still
@@ -269,9 +270,6 @@ lobby, the bracket mid-run and the bracket finished.
 - **A lobby reopened on the same game keeps its bots** (an abandoned game, or
   the last game of a finished tournament); they are redrawn only for a new
   opponent.
-- **The Steam lobby carries the round** (`tournament_round` metadata), and the
-  game browser shows it under the lobby's name. Untested here: there is no
-  Steam in the build container.
 - **Clients may spectate; the host may not.**
 
 What was run: a host and a client as two headless processes over a local ENet
@@ -324,8 +322,7 @@ Each phase ends with the suite green and something to test locally.
    Offline in tournament mode for this phase, so a whole cup can be played with
    bot teammates before any networking changes.
 3. **With friends.** The sync RPC and protocol bump, the client's mirror, the
-   three seating paths, and a tournament tag on the Steam lobby so the browser
-   can say what a joiner is walking into.
+   three seating paths.
 4. **Dressing.** The matchup intro's round line, a champion moment after the
    final, Spanish strings checked in context, the preview shots, and a Game
    Puck for winning a cup (`GamePucks.ALL`, per `docs/game-pucks-plan.md`).
