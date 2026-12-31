@@ -116,19 +116,22 @@ func test_a_carried_slapshot_leaves_from_its_pin() -> void:
 	assert_lt(_gap(_puck.global_position, pin), 0.001)
 
 
+# Read on the tick before the shot: the finish starts from contact, so on the tick
+# it leaves the blade is at the puck however little of the swing was played.
 func test_a_carried_slapshot_leaves_as_the_blade_gets_to_the_puck() -> void:
 	_wind_up_carried()
 	watch_signals(_controller)
 	var pin: Vector3 = _skater.get_carry_target_global()
-	_tick(false)
-	assert_signal_not_emitted(_controller, "puck_release_requested", "the stick is still up")
+	var raised: float = _gap(_skater.get_blade_contact_global(), pin)
+	var before: float = raised
 	for i: int in 60:
+		_tick(false)
 		if get_signal_emit_count(_controller, "puck_release_requested") > 0:
 			break
-		_tick(false)
+		before = _gap(_skater.get_blade_contact_global(), pin)
 	assert_signal_emit_count(_controller, "puck_release_requested", 1)
-	var gap: float = _gap(_skater.get_blade_contact_global(), pin)
-	assert_lt(gap, 0.35, "the blade is at the puck as it leaves (%.2f m off)" % gap)
+	assert_lt(before, raised * 0.5,
+			"the blade has come down to it: %.2f m off, from %.2f m" % [before, raised])
 
 
 func test_a_slapshot_poked_away_on_the_downswing_whiffs() -> void:
