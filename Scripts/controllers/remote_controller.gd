@@ -306,6 +306,9 @@ func _stand_in_for_due_input(now: float) -> void:
 		return
 	last_processed_host_timestamp = due
 	_stood_in_to_ts = due
+	# Everything the tick reads by its input's stamp moves on with it: the puck as
+	# the shooter saw it (sample_shooter_puck_view), a settle's deadline.
+	_fallback_input.host_timestamp = due
 
 # Backlog drain thresholds. Consumption is one input per tick and production is
 # one per tick, so a queue that has slipped behind its stamps never catches up on
