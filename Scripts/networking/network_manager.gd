@@ -46,10 +46,6 @@ signal session_reset
 # is async, unlike ENet's instant create_server). Failure path mirrors it.
 signal host_lobby_ready
 signal host_lobby_failed(reason: String)
-# Client: lobby join failed before the connection handshake even began (Steam
-# couldn't enter the lobby). Post-join handshake failures still surface via the
-# existing connection_failed / CONNECT_TIMEOUT paths.
-signal client_lobby_failed(reason: String)
 signal client_connected
 signal disconnected_from_server
 # Client: the host refused our request_join (version mismatch, match full).
@@ -57,13 +53,11 @@ signal disconnected_from_server
 # reason instead of a generic timeout.
 signal join_rejected(reason: String)
 signal peer_joined(peer_id: int)
-# Client: the party is off to a server, to a game of its own or as visitors.
-signal sent_to_server(host: String, port: int, visits: bool)
+# Client: the party is off to the game at `address`, its own or as visitors, `players`
+# of them together.
+signal sent_to_server(address: String, visits: bool, players: int)
 # At a server: its row on Open Games, and whether this is one to put it there.
 signal listing_received(listing: String, may_list: bool)
-signal sent_to_lobby(lobby_id: int)              # client: the party is off to this Steam lobby
-# Client: the party behind the invite is at a server that will have him.
-signal invited_to_server(host: String, port: int)
 signal party_home_requested(peer_id: int)        # server: a player asks to end it for all
 signal sent_party_home                           # server: everyone has been told
 signal removal_requested(by_peer_id: int, peer_id: int)  # server: to put a player out
@@ -130,7 +124,6 @@ signal rematch_vote_changed(peer_id: int, vote: int)
 # Host: a remote peer's vote, before GameManager decides whether it counts.
 signal rematch_vote_requested(peer_id: int, vote: int)
 signal rematch_voters_changed(total: int)
-signal clock_ready
 signal pickup_claim_received(peer_id: int, host_timestamp: float, interp_delay_ms: float, input_lead_ms: float, blade_curr: Vector3, blade_prev: Vector3)
 # Client: the host resolved our pickup claim to no-grant (stamp reject,
 # geometry miss, deflect verdict, contest loss). Rolls the optimistic pin
@@ -290,8 +283,8 @@ var is_dedicated_server: bool = false
 var join_gate: Callable = Callable()
 # Server: (peer_id) -> bool, whether he is one to put an open match on the list.
 var may_list: Callable = Callable()
-# Client: the party this machine joins somebody else's game with, by its leader's
-# SteamID, and how many it is; 0 alone. Spent on the join, which tells the host.
+# Client: the party this machine joins a game with, by its Steam lobby, and how many
+# it is; 0 alone. Spent on the join, which tells the host.
 var travel_party: int = 0
 var travel_party_size: int = 1
 # Client: what the server's match asks of a friend who was not named in it
@@ -359,6 +352,8 @@ var _peer_numbers: Dictionary = {}        # peer_id -> int (host only)
 # restore a returning player's team/slot/stats. 0 when the joiner sent no Steam
 # ID (pre-v7 build, or a non-Steam transport).
 var _peer_steam_ids: Dictionary[int, int] = {}
+# Client: the host's answer to steam_ids_here().
+var _steam_ids_here: PackedInt64Array = []
 # peer_ids the host intentionally kicked (host only). Read during the
 # peer_disconnected emit so GameManager skips the reconnect reservation — a
 # kicked player must not be able to reclaim a held slot by rejoining. Erased
@@ -517,12 +512,6 @@ var _target_interp_frame: int = -1
 
 # ── Timers ────────────────────────────────────────────────────────────────────
 var pending_error: String = ""
-# Set when a client loses an established connection mid-match (not a kick or a
-# graceful host shutdown) so the rebuilt free-play SideMenu can offer a
-# Reconnect button into the same Steam lobby — the host may be holding the slot
-# open. Deliberately NOT cleared by reset() (it must survive the
-# return_to_free_play teardown); SideMenu consumes and clears it on _ready.
-var pending_reconnect_lobby_id: int = 0
 # Why the online session is ending, for the network_sessions telemetry row.
 # Set by the abnormal-end handlers just before they trigger teardown
 # ("host_lost" / "host_ended" / "kicked"); consumed one-shot by
@@ -640,7 +629,7 @@ func start_server() -> void:
 # to pick. Used by both Boot (initial launch) and
 # GameManager.return_to_free_play.
 func start_free_play() -> void:
-	_travel_as(0, 1)
+	travel_as(0, 1)
 	travel_invite = ""
 	pending_home_color_slot = _resolve_preferred_home_slot()
 	pending_away_color_slot = _pick_random_away_slot(pending_home_color_slot)
@@ -824,41 +813,7 @@ func _on_steam_lobby_create_failed(reason: String) -> void:
 		SteamManager.lobby_created.disconnect(_on_steam_lobby_created)
 	host_lobby_failed.emit(reason)
 
-# Client startup is two async phases: (1) join the Steam lobby, then (2) the
-# normal connection handshake. Phase 1 resolves via SteamManager.lobby_joined;
-# phase 2 is identical to the old ENet path (connected_to_server →
-# _on_connected_to_server → client_connected + request_join).
-func start_client_lobby(lobby_id: int) -> void:
-	is_host = false
-	game_initiated = true
-	SteamManager.lobby_joined.connect(_on_steam_lobby_joined, CONNECT_ONE_SHOT)
-	SteamManager.lobby_join_failed.connect(_on_steam_lobby_join_failed, CONNECT_ONE_SHOT)
-	SteamManager.join_lobby(lobby_id)
-
-func _on_steam_lobby_joined(lobby_id: int, owner_steam_id: int) -> void:
-	if SteamManager.lobby_join_failed.is_connected(_on_steam_lobby_join_failed):
-		SteamManager.lobby_join_failed.disconnect(_on_steam_lobby_join_failed)
-	if SteamManager.is_party_away(lobby_id):
-		var game: PackedStringArray = SteamManager.party_server(lobby_id)
-		var server: String = game[0]
-		travel_invite = game[1]
-		if server.is_empty():
-			client_lobby_failed.emit(tr(&"PARTY_AWAY"))
-		else:
-			invited_to_server.emit(server.get_slice(":", 0), server.get_slice(":", 1).to_int())
-		return
-	var peer := SteamMultiplayerPeer.new()
-	var error := peer.create_client(owner_steam_id, 0)
-	if error != OK:
-		push_error("Failed to connect to Steam host: " + str(error))
-		client_lobby_failed.emit("Failed to create the client peer.")
-		return
-	_disable_nagle(peer)
-	_install_client_peer(peer)
-
-
-# Joins a host over `peer`, a transport already connecting to it, in place of
-# the Steam lobby join: the handshake from connected_to_server on is the same.
+# Joins a host over `peer`, a transport already connecting to it.
 func start_client_transport(peer: MultiplayerPeer) -> void:
 	is_host = false
 	game_initiated = true
@@ -868,8 +823,6 @@ func start_client_transport(peer: MultiplayerPeer) -> void:
 func _install_client_peer(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	_invalidate_peer_cache()
-	# Arm the handshake timeout only now that the peer exists, so a slow lobby
-	# join can't false-trip it.
 	_connect_timer = 0.0
 
 # The two ends of a party's Steam connection, for a lobby already joined. Null
@@ -903,11 +856,6 @@ func _disable_nagle(peer: SteamMultiplayerPeer) -> void:
 		peer.set_no_nagle(true)
 	else:
 		push_warning("SteamMultiplayerPeer.set_no_nagle unavailable; Nagle stays on (snapshot arrival may clump).")
-
-func _on_steam_lobby_join_failed(reason: String) -> void:
-	if SteamManager.lobby_joined.is_connected(_on_steam_lobby_joined):
-		SteamManager.lobby_joined.disconnect(_on_steam_lobby_joined)
-	client_lobby_failed.emit(reason)
 
 func on_game_scene_ready() -> void:
 	scene_swap_pending = false
@@ -980,6 +928,8 @@ func _on_peer_disconnected(id: int) -> void:
 	# get_peer_steam_id(id) to key the reconnect reservation. Erased after.
 	peer_disconnected.emit(id)
 	_peer_steam_ids.erase(id)
+	if is_host:
+		_share_steam_ids()
 	_kicked_peers.erase(id)
 	# Per-peer telemetry books, else a stale peer's ping lingers on scoreboards.
 	_peer_ping_ms.erase(id)
@@ -1019,7 +969,7 @@ func _on_connected_to_server() -> void:
 			PlayerPrefs.worn_gear_style_code(), PlayerPrefs.preferred_position,
 			Titles.coerce(PlayerPrefs.equipped_title), PlayerPrefs.share_gameplay_stats,
 			PlayerPrefs.worn_pose_code(), travel_party, travel_party_size, travel_invite)
-	_travel_as(0, 1)
+	travel_as(0, 1)
 	client_connected.emit()
 
 # Client: the saved player into the local peer's OWN entry, not [1], which is the
@@ -1045,7 +995,8 @@ func _hold_saved_look() -> void:
 
 func _on_connection_failed() -> void:
 	push_error("Connection failed")
-	if GameManager.party.trip.take_loss():
+	if GameManager.party.trip.answers_loss():
+		GameManager.party.trip.take_loss()
 		return
 	pending_error = tr(&"ERROR_CONNECTION_FAILED")
 	GameManager.return_to_free_play()
@@ -1056,23 +1007,14 @@ func _on_server_disconnected() -> void:
 	# more specific handler (match ended, kicked) already claimed the session.
 	if pending_session_end_reason.is_empty():
 		pending_session_end_reason = "host_lost"
-	if GameManager.party.trip.is_away():
+	if GameManager.party.trip.answers_loss():
 		disconnected_from_server.emit()
 		GameManager.party.trip.take_loss()
 		return
 	# Keep a more specific reason (host ended the match, kicked) if one
 	# arrived just before the transport closed.
 	if pending_error.is_empty():
-		# Genuine, unexpected loss — offer a reconnect into the same lobby instead
-		# of a toast. The host's reservation window may still be holding our slot.
-		# Captured before reset()/_close() leaves the lobby and clears the id.
-		if is_free_play_mode:
-			# A party holds no seat to come back to.
-			pending_error = tr(&"PARTY_ENDED")
-		elif not is_host and SteamManager.current_lobby_id != 0:
-			pending_reconnect_lobby_id = SteamManager.current_lobby_id
-		else:
-			pending_error = tr(&"ERROR_CONNECTION_LOST")
+		pending_error = tr(&"PARTY_ENDED" if is_free_play_mode else &"ERROR_CONNECTION_LOST")
 	disconnected_from_server.emit()
 	GameManager.return_to_free_play()
 
@@ -1147,10 +1089,6 @@ func _reset_session() -> void:
 		SteamManager.lobby_created.disconnect(_on_steam_lobby_created)
 	if SteamManager.lobby_create_failed.is_connected(_on_steam_lobby_create_failed):
 		SteamManager.lobby_create_failed.disconnect(_on_steam_lobby_create_failed)
-	if SteamManager.lobby_joined.is_connected(_on_steam_lobby_joined):
-		SteamManager.lobby_joined.disconnect(_on_steam_lobby_joined)
-	if SteamManager.lobby_join_failed.is_connected(_on_steam_lobby_join_failed):
-		SteamManager.lobby_join_failed.disconnect(_on_steam_lobby_join_failed)
 	multiplayer.multiplayer_peer = null
 	_invalidate_peer_cache()
 	is_host = false
@@ -1175,6 +1113,7 @@ func _reset_session() -> void:
 	_peer_names.clear()
 	_peer_numbers.clear()
 	_peer_steam_ids.clear()
+	_steam_ids_here.clear()
 	_kicked_peers.clear()
 	_peer_attributes.clear()
 	_peer_attributes[1] = PlayerPrefs.get_player_attributes()
@@ -1308,7 +1247,9 @@ func _process(delta: float) -> void:
 		_connect_timer += capped_delta
 		if _connect_timer >= CONNECT_TIMEOUT:
 			push_error("Connection timed out after %ds" % CONNECT_TIMEOUT)
-			if not GameManager.party.trip.take_loss():
+			if GameManager.party.trip.answers_loss():
+				GameManager.party.trip.take_loss()
+			else:
 				pending_error = tr(&"ERROR_CONNECTION_TIMED_OUT")
 				GameManager.return_to_free_play()
 
@@ -1534,6 +1475,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	_peer_handedness[sender_id] = is_left_handed
 	_peer_steam_ids[sender_id] = steam_id
 	_peer_names[sender_id] = _legal_name(player_name)
+	_share_steam_ids()
 	_peer_numbers[sender_id] = clampi(jersey_number, 0, 99)
 	# v4 builds have no power economy to validate — every axis is lateral, so
 	# validation is pure coercion: the constructor clamps height/gear into range
@@ -1615,8 +1557,11 @@ func announce_match_end() -> void:
 # _on_server_disconnected, but with a reason that doesn't read like a crash.
 @rpc("authority", "reliable")
 func notify_match_ended() -> void:
-	pending_error = tr(&"ERROR_HOST_ENDED")
 	pending_session_end_reason = "host_ended"
+	if GameManager.party.trip.answers_loss():
+		GameManager.party.trip.take_loss()
+		return
+	pending_error = tr(&"ERROR_HOST_ENDED")
 	GameManager.return_to_free_play()
 
 func get_peer_handedness(peer_id: int) -> bool:
@@ -1627,6 +1572,29 @@ func get_peer_name(peer_id: int) -> String:
 
 func get_peer_number(peer_id: int) -> int:
 	return _peer_numbers.get(peer_id, 10)
+
+# Every player here by SteamID, wherever they came from: a party's Steam lobby holds
+# only the party.
+func steam_ids_here() -> PackedInt64Array:
+	if not is_host:
+		return _steam_ids_here
+	var ids := PackedInt64Array(_peer_steam_ids.values())
+	if not is_dedicated_server:
+		ids.append(SteamManager.steam_id)
+	return ids
+
+
+func _share_steam_ids() -> void:
+	var ids: PackedInt64Array = steam_ids_here()
+	for peer_id: int in connected_peer_ids():
+		if _peer_names.has(peer_id):
+			sync_steam_ids.rpc_id(peer_id, ids)
+
+
+@rpc("authority", "reliable")
+func sync_steam_ids(ids: PackedInt64Array) -> void:
+	_steam_ids_here = ids
+
 
 func get_peer_steam_id(peer_id: int) -> int:
 	# `_peer_steam_ids` is filled in the request_join handler, which only ever runs
@@ -2084,10 +2052,7 @@ func receive_pong(client_send_time: float, host_time: float) -> void:
 		func(cst: float, ht: float) -> void:
 			if _probe_spans_pause(cst):
 				return
-			var was_ready: bool = _clock_sync.is_ready
-			_clock_sync.record_pong(cst, ht, local_time())
-			if not was_ready and _clock_sync.is_ready:
-				clock_ready.emit(),
+			_clock_sync.record_pong(cst, ht, local_time()),
 		[client_send_time, host_time], false)
 
 # ── Host-measured peer RTT ────────────────────────────────────────────────────
@@ -3584,11 +3549,11 @@ func notify_party_free_play(home_color_slot: int, away_color_slot: int, goalies:
 	_hold_saved_look()
 	share_local_look()
 
-# Host: `slots` is where each peer skates, as pending_lobby_slots holds it.
-func send_party_free_play(slots: Dictionary) -> void:
+# Host: `slots` is where each of `members` skates, as pending_lobby_slots holds it.
+func send_party_free_play(members: Array[int], slots: Dictionary) -> void:
 	var home: int = _resolve_preferred_home_slot()
 	var away: int = _pick_random_away_slot(home)
-	for peer_id: int in connected_peer_ids():
+	for peer_id: int in members:
 		_grant_load_grace(peer_id)
 		notify_party_free_play.rpc_id(peer_id, home, away, _goalies_of(home, away))
 	pending_lobby_slots = slots
@@ -3995,45 +3960,23 @@ func _smart_ping_allowed(peer_id: int) -> bool:
 	return true
 
 
-# ── A party at a server ───────────────────────────────────────────────────────
-# Leader to members: everyone connects to the server at this address.
-func send_party_to_server(host: String, port: int, visits: bool) -> void:
+# ── A party at a game ─────────────────────────────────────────────────────────
+# Leader to members: everyone connects to the game at this address.
+func send_party_to_server(address: String, visits: bool) -> void:
 	var others: PackedInt32Array = connected_peer_ids()
-	if visits:
-		_travel_as(_own_party(), others.size() + 1)
 	for peer_id: int in others:
-		go_to_server.rpc_id(peer_id, host, port, travel_party, travel_party_size)
+		go_to_server.rpc_id(peer_id, address, visits, others.size() + 1)
 
 
-# `party` 0 is their own game, which has their seats already.
+# `address` is a server's or a player's (OpenGame.game_address).
 @rpc("authority", "reliable")
-func go_to_server(host: String, port: int, party: int, players: int) -> void:
-	_travel_as(party, players)
-	sent_to_server.emit(host, port, party != 0)
+func go_to_server(address: String, visits: bool, players: int) -> void:
+	sent_to_server.emit(address, visits, players)
 
 
-# Leader to members: everyone into somebody else's Steam lobby.
-func send_party_to_lobby(lobby_id: int) -> void:
-	var others: PackedInt32Array = connected_peer_ids()
-	_travel_as(_own_party(), others.size() + 1)
-	for peer_id: int in others:
-		go_to_lobby.rpc_id(peer_id, lobby_id, travel_party, travel_party_size)
-
-
-func _travel_as(party: int, players: int) -> void:
+func travel_as(party: int, players: int) -> void:
 	travel_party = party
 	travel_party_size = players
-
-
-# Any id will do for a leader without Steam: nobody else at the game has it.
-func _own_party() -> int:
-	return SteamManager.steam_id if SteamManager.steam_id != 0 else local_peer_id()
-
-
-@rpc("authority", "reliable")
-func go_to_lobby(lobby_id: int, party: int, players: int) -> void:
-	_travel_as(party, players)
-	sent_to_lobby.emit(lobby_id)
 
 
 # Client of a server: ends the match for the whole party, if the server's config

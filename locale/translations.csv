@@ -1063,6 +1063,7 @@ LOBBY_VOTE_NOTE,The team with the most votes on your side wins.,Gana el equipo c
 LOBBY_PICK_TEAM,Choose a team,Elige un equipo
 LOBBY_PICK_NOTE,"No players are on this side, so the host picks its team.","No hay jugadores en este lado, así que el anfitrión elige su equipo."
 LOBBY_KICK_CONFIRM,Remove %s from the lobby?,¿Quitar a %s de la sala?
+LOBBY_INVITE,Invite,Invitar
 LOBBY_LEAVE,Leave this lobby?,¿Salir de esta sala?
 LOBBY_LEAVE_HOST_NOTE,Everyone goes back to free play with you.,Todos vuelven contigo al juego libre.
 LOBBY_LEAVE_YES,Leave,Salir
@@ -1109,9 +1110,7 @@ OPEN_GAME_WATCH,Watch,Mirar
 OPEN_GAME_FULL,Full,Llena
 OPEN_GAME_NO_ROOM,No room,Sin sitio
 OPEN_GAMES_OTHER_VERSIONS,Games on another version of Mitts: %d,Partidas en otra versión de Mitts: %d
-JOIN_CONNECTION_LOST,Connection lost.,Se perdió la conexión.
 JOIN_NEEDS_STEAM,Steam isn't running.\nStart Steam and relaunch to play online.,Steam no está abierto.\nAbre Steam y reinicia el juego para jugar online.
-JOIN_SYNCING_CLOCK,Syncing clock,Sincronizando reloj
 JOIN_LOADING,Loading,Cargando
 MENU_CLOSE_KEY,ESC,ESC
 CAREER_TAB_TOTALS,Totals,Totales
@@ -1374,19 +1373,30 @@ PARTY_REMOVE_CONFIRM,Remove %s from the party?,¿Quitar a %s del grupo?
 PARTY_REMOVED,The leader removed you from the party.,El líder te quitó del grupo.
 PARTY_LEAVE,Leave party,Salir del grupo
 PARTY_LEAVE_LINE,Back to free play on your own.,Vuelve al juego libre por tu cuenta.
-PARTY_LEAVE_LEADER_LINE,It ends for everyone.,Se termina para todos.
+PARTY_LEAVE_LEADER_LINE,Someone else will lead it.,Otra persona lo liderará.
 PARTY_LEAVE_CONFIRM,Leave the party?,¿Salir del grupo?
 PARTY_LEADER_PICKS,The leader picks the game,El líder elige el partido
 PARTY_ENDED,The party ended.,El grupo se terminó.
-PARTY_AWAY,They are in a game. Try again when it is over.,Están en un partido. Inténtalo cuando termine.
+PARTY_NEW_LEADER,The leader left. Someone else leads the party now.,El líder se fue. Ahora otra persona lidera el grupo.
+PARTY_YOU_LEAD,The leader left. You lead the party now.,El líder se fue. Ahora lideras el grupo.
+PARTY_LEFT_ALONE,Everyone else has left the party.,Los demás salieron del grupo.
+PARTY_TRIP_FRIEND,To your friend,Con tu amigo
 PARTY_TRIP_GAME,To the game,Al partido
 PARTY_TRIP_HOME,Back to the party,De vuelta al grupo
 PARTY_TRIP_LOOKING,Looking for a game,Buscando un partido
 PARTY_TRIP_FINDING,Finding a server,Buscando un servidor
 PARTY_TRIP_CONNECTING,Connecting,Conectando
 PARTY_TRIP_WAITING,Waiting for everyone,Esperando a todos
-PARTY_TRIP_SERVER_GONE,The game's server could not be reached.,No se pudo conectar con el servidor del partido.
+PARTY_TRIP_SERVER_GONE,The game could not be reached.,No se pudo conectar con el partido.
 PARTY_TRIP_LOST,Your party could not be reached.,No se pudo conectar con tu grupo.
+INVITE_QUESTION,Join your friend?,¿Unirte a tu amigo?
+INVITE_LEAVE_GAME,You leave this game.,Sales de este partido.
+INVITE_LEAVE_PARTY,You leave the party you are in.,Sales del grupo en el que estás.
+INVITE_BRING_PARTY,"You lead a party. Bring everyone, or go alone and leave it to the others.","Lideras un grupo. Llévalos a todos, o ve por tu cuenta y déjaselo a los demás."
+INVITE_BRING,Bring everyone,Llevar a todos
+INVITE_GO_ALONE,Go alone,Ir por mi cuenta
+INVITE_GO,Join,Unirse
+INVITE_STAY,Stay,Quedarse
 PLAY_PARTY_NOTE,Public games to join with your party,Partidas públicas para unirte con tu grupo
 QUICK_PLAY,Quick Play,Partido rápido
 QUICK_PLAY_NOTE,"Into a game that fits you and your party, or a new one","A un partido para ti y tu grupo, o a uno nuevo"

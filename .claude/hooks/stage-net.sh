@@ -42,6 +42,13 @@
 #                                               together; where each side is at every stop
 #       party-cup | party-season                the same into a tournament or a season:
 #                                               its game, free play, and continuing it
+#       party-handover                          three together: the leader's game crashes in
+#                                               a match, the next one leads the rest in his
+#                                               free play and leaves in his turn
+#       party-visit                             one joins a stranger's game on his machine,
+#                                               his friend follows, the leader takes both
+#                                               home, they go again and the stranger ends it
+#       party-invite                            a leader brings his party to a friend's
 #       server                                  a party to a dedicated server, a third
 #                                               process, and home again; one of them
 #                                               drops out and gets his seat back
@@ -104,6 +111,8 @@ SECONDS_LIVE="${NET_SECONDS:-4}"
 OUT="$POSIX_DIR/.preview/net_pair"
 mkdir -p "$OUT"
 rm -f "$OUT"/*.jsonl "$OUT"/*.log
+# The stand-in for Steam's lobbies (tools/file_lobby.gd).
+rm -rf "$OUT/lobbies"
 NATIVE_OUT="$OUT"
 if command -v cygpath >/dev/null 2>&1; then
   NATIVE_OUT="$(cygpath -w "$OUT")"
@@ -129,12 +138,10 @@ case "$SCENARIO" in
       "fill_bots": true, "leader": "76561197960265729", "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"},
       {"team": 0, "slot": 2, "steam_id": "76561197960265730"}]}' ;;
   server-open | server-remove | server-visit)
-    rm -f "$OUT/listing" "$OUT/away" "$OUT/friend.log"
     SERVER_CONFIG='{"team_size": 3, "num_periods": 3, "period_duration": 15, "ot_enabled": false,
       "fill_bots": true, "open": true, "goes_on": true, "leader": "76561197960265729",
       "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"}]}' ;;
   server-invite)
-    rm -f "$OUT/listing"
     SERVER_CONFIG='{"team_size": 3, "num_periods": 3, "period_duration": 15, "ot_enabled": false,
       "fill_bots": true, "invite_code": "friend", "leader": "76561197960265729",
       "seats": [{"team": 0, "slot": 0, "steam_id": "76561197960265729"}]}' ;;
@@ -174,7 +181,8 @@ done
 side client &
 CLIENT_PID=$!
 FRIEND_PID=""
-if [ "$SCENARIO" = "server-visit" ]; then
+THREE="server-visit party-handover party-visit party-invite"
+if [[ " $THREE " == *" $SCENARIO "* ]]; then
   for _ in $(seq 1 120); do
     grep -q "\[net-pair\] listening" "$OUT/client.log" 2>/dev/null && break
     sleep 0.5

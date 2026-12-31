@@ -4,9 +4,13 @@ extends Node
 # process, walked through everything a party does over loopback. The friend joins
 # the leader's free play, they go to a custom lobby together, play its match,
 # come back to free play together, play a standard game against bots and come back
-# from that, and the leader ends the party. Each side
+# from that, and the leader leaves the party to the friend. Each side
 # prints where it is at every stop, and the friend skates at both free-play ones,
 # so the two copies of him can be compared.
+
+const FileLobby = preload("res://tools/file_lobby.gd")
+const LEADER_ID: int = FileLobby.FIRST_ID
+const FRIEND_ID: int = LEADER_ID + 1
 
 const _LOG: String = "[net-pair] %s"
 const _TIMEOUT_S: float = 40.0
@@ -29,26 +33,37 @@ const _LATE_NUMBER: int = 55
 const _SEASON_LENGTH: int = 11
 
 var _role: String = ""
+var _lobbies: FileLobby = null
 
 
 func begin(role: String, port: int, opts: Dictionary) -> void:
 	_role = role
+	play_as(LEADER_ID if role == "host" else FRIEND_ID, "", port, opts)
 	var run: String = opts.scenario
 	if _RUNS.has(run):
 		PlayerPrefs.preferred_team_size = 5
 		PlayerPrefs.preferred_position = _DEFENSE
 	if role == "host":
-		if await _open_party(port):
+		if await _open_party():
 			if _RUNS.has(run):
 				await _lead_run(run)
 			else:
 				await _lead()
-	elif await _join_party(port):
+	elif await _join_party(LEADER_ID):
 		if _RUNS.has(run):
 			await _follow_run()
 		else:
 			await _follow()
 	get_tree().quit()
+
+
+func play_as(steam_id: int, player_name: String, port: int, opts: Dictionary) -> void:
+	SteamManager.steam_id = steam_id
+	if not player_name.is_empty():
+		PlayerPrefs.player_name = player_name
+		NetworkManager.local_player_name = player_name
+	_lobbies = FileLobby.new(opts.out, port)
+	GameManager.party.trip.transport = _lobbies
 
 
 func _lead_run(run: String) -> void:
@@ -95,18 +110,24 @@ func _follow_run() -> void:
 	await _wait(_SETTLE_S * 3.0)
 
 
-func _open_party(port: int) -> bool:
+func _start_free_play() -> bool:
 	NetworkManager.start_free_play()
 	get_tree().change_scene_to_file(Constants.SCENE_HOCKEY)
-	if not await _until("free play", func() -> bool: return _on_ice()):
+	return await _until("free play", func() -> bool: return _on_ice())
+
+
+func _open_lobby() -> bool:
+	if not await _start_free_play():
 		return false
-	var peer := ENetMultiplayerPeer.new()
-	var err: Error = peer.create_server(port, GameRules.MAX_CONNECTIONS)
-	if err != OK:
-		_fail("could not listen on %d: %s" % [port, error_string(err)])
-		return false
-	NetworkManager.attach_host_transport(peer)
+	_lobbies.make()
+	NetworkManager.attach_host_transport(_lobbies.host())
 	print(_LOG % "listening")
+	return true
+
+
+func _open_party() -> bool:
+	if not await _open_lobby():
+		return false
 	if not await _until("a friend", func() -> bool: return GameManager.party.members().size() == 2):
 		return false
 	_say("joined")
@@ -167,25 +188,24 @@ func _lead() -> void:
 	_say("ended")
 
 
-func _join_party(port: int) -> bool:
-	var peer := ENetMultiplayerPeer.new()
-	var err: Error = peer.create_client("127.0.0.1", port)
-	if err != OK:
-		_fail("could not connect to %d: %s" % [port, error_string(err)])
-		return false
-	NetworkManager.join_in_progress.connect(func(config: Dictionary) -> void:
-		NetworkManager.pending_game_config = config
-		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY), CONNECT_ONE_SHOT)
-	NetworkManager.disconnected_from_server.connect(func() -> void:
-		print(_LOG % ("client: told '%s'" % NetworkManager.pending_error)))
-	NetworkManager.start_client_transport(peer)
-	if not await _until("the leader's ice", func() -> bool:
-			return _on_ice() and NetworkManager.is_clock_ready()):
+func _join_party(leader: int) -> bool:
+	if not await _accept_invite(leader):
 		return false
 	await _wait(_SETTLE_S)
 	_say("joined")
 	await _skate()
 	return true
+
+
+# Of whoever leads the lobby.
+func _accept_invite(leader: int) -> bool:
+	if not await _start_free_play():
+		return false
+	if not await _until("a lobby", func() -> bool: return _lobbies.lobby_of(leader) != 0):
+		return false
+	GameManager.party.trip.join(_lobbies.lobby_of(leader))
+	return await _until("the leader's ice", func() -> bool:
+			return _on_ice() and not NetworkManager.is_host and NetworkManager.is_clock_ready())
 
 
 func _follow() -> void:
@@ -223,8 +243,9 @@ func _follow() -> void:
 		return
 	await _wait(_SETTLE_S)
 	_say("again")
+	# The party is his now, on ice of his own.
 	if not await _until("the end", func() -> bool:
-			return _on_ice() and not GameManager.party.is_open()):
+			return _on_ice() and GameManager.party.is_leader()):
 		return
 	await _wait(_SETTLE_S)
 	_say("ended")

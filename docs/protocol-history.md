@@ -691,9 +691,15 @@ here whenever you bump, in the same format.
 #      members), take_listing (server to clients), request_removal (client to server)
 #      and take_tournament (client to server) are new, which shifts every RPC index
 #      after them. Mixed builds must be refused. Replay FORMAT_VERSION unchanged.
-# v128: the hip flip. The input record's second flag byte carries
+# v128: a party keeps its own Steam lobby at a stranger's game. go_to_server carries
+#      one address (a server's, or "steam:<SteamID64>" for a player's machine),
+#      whether it is a visit and how many go. request_join's party is the Steam
+#      lobby's id. go_to_lobby is gone and sync_steam_ids (host to clients, every
+#      player there) is new, which shifts the RPC indices. Mixed builds must be
+#      refused. Replay FORMAT_VERSION unchanged.
+# v129: the hip flip. The input record's second flag byte carries
 #      hip_flip_pressed in bit 1, and the skater block's body state byte the flip
 #      under way: bit 1 that there is one, bit 7 that it is to forward. No size
-#      change, but a v127 host would never turn a client that predicts the
+#      change, but a v128 host would never turn a client that predicts the
 #      turn; mixed builds must be refused. Replay FORMAT_VERSION unchanged:
 #      playback draws the facing and reads neither bit.

@@ -9,13 +9,13 @@ const MAX_PING_MS: int = 120
 
 
 # The one with the most people of those that fit, then the nearest; null for none.
-# `turned_away` holds the servers that would not take the party a moment ago.
+# `turned_away` holds the addresses that would not take the party a moment ago.
 static func pick(games: Array[OpenGame], players: int, team_size: int,
 		turned_away: Array[String] = []) -> OpenGame:
 	var best: OpenGame = null
 	for game: OpenGame in games:
 		if not fits(game, players, team_size) \
-				or (not game.server.is_empty() and game.server in turned_away):
+				or game.address in turned_away:
 			continue
 		if best == null or OpenGame.comes_before(game, best):
 			best = game
