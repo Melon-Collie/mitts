@@ -112,6 +112,27 @@ static func clamp_aim(aim: Vector2, line: Vector2, arc_rad: float) -> Vector2:
 	return line.rotated(clampf(off, -arc_rad, arc_rad))
 
 
+# The line the feet are set on, coming round at most `step_rad` toward an `aim` the
+# shoulders cannot reach within `arc_rad` of it. Inside the arc the feet stay put.
+static func turn_line(line: Vector2, aim: Vector2, arc_rad: float, step_rad: float) -> Vector2:
+	var off: float = line.angle_to(aim)
+	return line.rotated(clampf(off - clampf(off, -arc_rad, arc_rad), -step_rad, step_rad))
+
+
+# Waiting on a feed, a skater gliding faster than he can shuffle drags the glide
+# round to the stick: up to `pace` along it, and less across it, `step` m/s at
+# most. A glide already going the stick's way keeps all of its speed.
+static func walk_steer(velocity: Vector3, stick: Vector2, pace: float, step: float) -> Vector3:
+	if stick.length_squared() < 0.01:
+		return velocity
+	var dir: Vector2 = stick.normalized()
+	var v := Vector2(velocity.x, velocity.z)
+	var along: float = v.dot(dir)
+	var want: Vector2 = dir * maxf(along, pace * minf(stick.length(), 1.0))
+	v = v.move_toward(want, step)
+	return Vector3(v.x, velocity.y, v.y)
+
+
 # The blade's restitution off a still puck struck at `power`: the deflect model's
 # (PuckCollisionRules.deflect_velocity) at the swing's own speed B, where
 # B(1 + e) = power. Read once per swing, so a feed's pace never deadens the face

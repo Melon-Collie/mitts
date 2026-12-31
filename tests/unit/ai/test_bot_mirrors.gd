@@ -60,10 +60,10 @@ func test_the_carry_floor_the_bots_read_is_the_controllers() -> void:
 	ctrl.free()
 
 
-func test_the_one_timer_salvage_sits_inside_the_controllers_zone() -> void:
+func test_the_feeds_a_bot_swings_at_sit_inside_the_controllers_zone() -> void:
 	var ctrl: SkaterController = SkaterControllerScript.new()
 	assert_lt(SkaterAgentOneTimer.ONE_TIMER_RELEASE_RADIUS_M, ctrl.slapper_zone_radius,
-			"a clean feed attaches before the salvage release can fire")
+			"what it swings at, the swing meets")
 	ctrl.free()
 
 
@@ -109,9 +109,10 @@ func test_the_harness_catches_as_the_puck_does() -> void:
 func test_the_harness_swings_a_one_timer_as_the_controller_does() -> void:
 	var ctrl: SkaterController = SkaterControllerScript.new()
 	assert_eq(DuelHarness.SLAPPER_ZONE_RADIUS_M, ctrl.slapper_zone_radius)
-	assert_eq(DuelHarness.ONE_TIMER_LENIENCY_S, ctrl.one_timer_leniency_time)
-	assert_eq(DuelHarness.ONE_TIMER_RETENTION_TICKS,
-			roundi(ctrl.one_timer_retention_time * Constants.PHYSICS_TICK))
+	assert_eq(DuelHarness.ONE_TIMER_EARLY_S, ctrl.one_timer_early_time)
+	assert_eq(DuelHarness.ONE_TIMER_LATE_REACH_M, ctrl.one_timer_late_reach_m)
+	assert_eq(DuelHarness.ONE_TIMER_SWING_MIN_S, ctrl.one_timer_swing_min_time)
+	assert_eq(DuelHarness.ONE_TIMER_WHIFF_S, ctrl.one_timer_retention_time)
 	ctrl.free()
 
 

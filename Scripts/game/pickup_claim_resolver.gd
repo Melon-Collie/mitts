@@ -269,10 +269,11 @@ func receive_claim(peer_id: int, host_timestamp: float, _interp_delay_ms: float,
 	# A crouched shot-blocker can't corral the puck with their stick, and
 	# neither can a shooter mid follow-through (the stick is whipping through
 	# a finish — this also closes the instant self-rebound re-attach after a
-	# shot). Checked from the rewound snapshot (like is_ghost) so the verdict
+	# shot) or coming down on a one-timer. Checked from the rewound snapshot (like is_ghost) so the verdict
 	# matches the stance the claimant actually held at send time.
 	if skater_snap.shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
-			or skater_snap.shot_state == SkaterStateMachine.State.FOLLOW_THROUGH:
+			or skater_snap.shot_state == SkaterStateMachine.State.FOLLOW_THROUGH \
+			or skater_snap.shot_state == SkaterStateMachine.State.ONE_TIMER_RETENTION:
 		NetworkManager.send_pickup_claim_nack(peer_id)
 		return
 	# Committed to a body check at send time — the stick was off the ice (matches

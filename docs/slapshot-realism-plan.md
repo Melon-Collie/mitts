@@ -10,6 +10,11 @@ As built, Phase 1 differs from the design below:
   one.
 - A feed caught in the circle is pinned at the strike spot, not where this
   machine's puck happens to be, so host and client pin the same point.
+- The one-timer's release is timed to the feed and strikes the puck where it is
+  (`OneTimerSwingRules`, `docs/gameplay-design.md`), rather than holding the
+  loaded pose for a fixed beat and striking from the spot.
+- Waiting on a feed the stance turns slowly after the cursor and the stick walks
+  the shooter with no brake held, where Phases 3 and 4 hold both.
 - The hips pivot into the stance at a steady `slapper_stance_turn_deg_s` (450°/s,
   a 90° set-up in a fifth of a second) rather than the facing drag's ease, whose
   tail made a large turn take over half a second.
@@ -34,7 +39,7 @@ As built, Phase 1 differs from the design below:
   in the shoulders' frame through the release, so neither the world-hold on a
   torso turn nor the pose bridge leaves the stick behind as the shoulders come
   through. `test_the_stick_does_not_roll_through_the_swing` measures it, and
-  the strip tool has `slapshot` / `slapdown` scenarios to watch it.
+  the strip tool has `slapshot` / `slapdown` / `slapdone` scenarios to watch it.
 - `ShotMechanics.slapper_aim_dir` is now unused, but it stays: that file is in
   the shot field's fingerprint, and deleting it would force a regeneration
   while the goalie is changing elsewhere.

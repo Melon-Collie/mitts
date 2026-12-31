@@ -20,14 +20,12 @@ const ONE_TIMER_SHUFFLE_EASE_S: float = 0.15
 const ONE_TIMER_FEED_LOOKAHEAD_MAX_S: float = 1.2
 
 
-# Release radius (m) around the slapper zone centre for the wound-up one-timer.
-# Inside SkaterController.slapper_zone_radius (test_bot_mirrors.gd) so a clean feed
-# attaches first and fires the with-puck release; this only catches a puck that
-# slips through without attaching.
+# How wide of the strike spot's centre (m) a bot still swings at a feed: inside
+# SkaterController.slapper_zone_radius (test_bot_mirrors.gd), which its own read
+# of the spot can be a little off.
 const ONE_TIMER_RELEASE_RADIUS_M: float = 0.4
 
-# One tick of puck travel: the release reads where the puck will be when the
-# input lands.
+# The input lands a tick after the snapshot it was read off.
 const TICK_DELTA_S: float = 1.0 / _PhysicsConstants.PHYSICS_TICK
 
 var _peer_id: int = -1
@@ -35,8 +33,8 @@ var _team_id: int = -1
 var _team_id_by_peer: Dictionary = {}
 var _is_left_handed: bool = false
 # The body's strike spot (x toward the stick side) and stance opening — the
-# slapper pickup ZONE is centred there, and the wound-up blade is raised, so the
-# ZONE makes the catch: the one-timer settle places it on the feed's live line.
+# slapper ZONE is centred there: the one-timer settle places it on the feed's
+# live line, where the swing meets it.
 var _strike_local: Vector2 = AISkaterCaps.new().slapper_strike_local
 var _stance_open_rad: float = PI * 0.5
 var _caps: AISkaterCaps = AISkaterCaps.new()
@@ -221,21 +219,25 @@ func zone_center(self_pos: Vector3, attacking_goal: Vector3) -> Vector3:
 	return self_pos + _zone_offset(to_net / net_len)
 
 
-# Release trigger for a wound-up one-timer: is the puck (projected one tick) AT
-# the slapper zone centre? Fires on the CENTRE beat; releasing at blade reach is
-# far too early (the −10% end of the centre-timing bonus, and slower feeds
-# whiff). A salvage for a puck that slips through without attaching (see
-# ONE_TIMER_RELEASE_RADIUS_M).
-func puck_at_zone(snapshot: WorldSnapshot, self_pos: Vector3,
+# Release trigger for a wound-up one-timer: is the feed one downswing away from
+# the zone's centre? Let go then, the blade lands as the puck does, which is the
+# whole of the centre-timing bonus.
+func swing_is_due(snapshot: WorldSnapshot, self_pos: Vector3,
 		attacking_goal: Vector3) -> bool:
 	if snapshot.puck_state == null or snapshot.real_puck_carrier_peer_id != -1:
 		return false
 	var center: Vector3 = zone_center(self_pos, attacking_goal)
 	var pv: Vector3 = snapshot.puck_state.velocity
 	var pp: Vector3 = snapshot.puck_state.position
-	var dx: float = (pp.x + pv.x * TICK_DELTA_S) - center.x
-	var dz: float = (pp.z + pv.z * TICK_DELTA_S) - center.z
-	return dx * dx + dz * dz <= ONE_TIMER_RELEASE_RADIUS_M * ONE_TIMER_RELEASE_RADIUS_M
+	var self_state: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
+	var sv: Vector3 = self_state.velocity if self_state != null else Vector3.ZERO
+	var spot := Vector2(center.x, center.z)
+	var at := Vector2(pp.x, pp.z)
+	var feed := Vector2(pv.x - sv.x, pv.z - sv.z)
+	var lead_s: float = _caps.one_timer_swing_s + TICK_DELTA_S
+	return OneTimerSwingRules.time_to_spot(spot, at, feed) <= lead_s \
+			and OneTimerSwingRules.meets(spot, at, feed, false, ONE_TIMER_RELEASE_RADIUS_M,
+					ONE_TIMER_RELEASE_RADIUS_M, lead_s)
 
 
 # The zone's offset off the body once its hips have set: for the committed

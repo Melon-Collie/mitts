@@ -55,6 +55,10 @@ const SCENARIOS: Dictionary = {
 	# wrister or a slapshot.
 	"shot": {"kind": "shot"},
 	"slap": {"kind": "shot", "slap": true},
+	# Standing wound up, he one-times a feed slid through his circle: let go a
+	# downswing ahead of it, or as it gets there.
+	"onetimer": {"kind": "onetimer", "lead_s": 0.12},
+	"onetimer-late": {"kind": "onetimer", "lead_s": 0.0},
 }
 
 # Not a staged touch: the host starts the match alone and pauses it, the client
@@ -94,6 +98,12 @@ const _FEED_MAX_M: float = 7.0
 const _LAP_SETTLE_S: float = 4.0
 # A poke trial waits this long for the strip, and this long before the next grant.
 const _POKE_WAIT_S: float = 4.0
+# A one-timer's feed: how far off it starts, its pace, and how long it lies there
+# first for him to wind up on. Slow enough that the client's picture of a puck it
+# first sees move has caught up well before he lets go.
+const _ONE_TIMER_FEED_M: float = 9.0
+const _ONE_TIMER_FEED_M_S: float = 14.0
+const _ONE_TIMER_WIND_UP_S: float = 2.0
 const _POKE_REST_S: float = 1.5
 # His blade sweeps from this far short of the carried puck to this far past it,
 # as shares of the way there from where his stick rests.
@@ -318,6 +328,8 @@ func _host(port: int) -> void:
 			await _stage_self()
 		"shot":
 			await _stage_shots()
+		"onetimer":
+			await _stage_one_timers(client_id)
 		_:
 			await _stage_touches(client_id)
 	_event({"ev": "end", "telemetry": _telemetry()})
@@ -656,6 +668,9 @@ func _stage_shots() -> void:
 	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
 	_hold_host_skater()
 	var pc: PuckController = GameManager.puck_controller
+	for record: PlayerRecord in GameManager.get_players().values():
+		if record.skater == _skater:
+			_trace_releases(record.controller, NetworkManager.local_time)
 	_trace_host()
 	await _play(1.0)
 	for i: int in int(_opts.trials):
@@ -665,6 +680,41 @@ func _stage_shots() -> void:
 		_event({"ev": "grant", "t": NetworkManager.local_time(), "trial": i})
 		await _play(_SHOT_TRIAL_S)
 	await _play(0.5)
+
+
+# Feeds the client's skater a puck across his strike spot, a trial at a time,
+# once he has had time to wind up on it lying still.
+func _stage_one_timers(client_id: int) -> void:
+	var mine: PlayerRecord = GameManager.get_local_player()
+	mine.controller.teleport_to(Vector3(0.0, _other.global_position.y, _TRACK_CENTRE_Z))
+	_hold_host_skater()
+	var pc: PuckController = GameManager.puck_controller
+	var puck: Puck = GameManager.get_puck()
+	var theirs: SkaterController = GameManager.get_players()[client_id].controller
+	theirs.one_timer_release_requested.connect(func(_d: Vector3, power: float) -> void:
+		_event({"ev": "swing", "t": NetworkManager.local_time(), "power": power}))
+	_trace_host()
+	await _play(1.0)
+	for i: int in int(_opts.trials):
+		_trial = i
+		var spot: Vector3 = _skater.get_slapper_zone_global_position()
+		pc.stage_scripted(Vector3(spot.x + _ONE_TIMER_FEED_M, puck.ice_height, spot.z + 3.0))
+		await _play(_ONE_TIMER_WIND_UP_S)
+		spot = _skater.get_slapper_zone_global_position()
+		var way: Vector3 = spot - puck.global_position
+		way.y = 0.0
+		_event({"ev": "feed", "t": NetworkManager.local_time(), "trial": i})
+		puck.set_puck_velocity(way.normalized() * _ONE_TIMER_FEED_M_S)
+		await _play(_SHOT_TRIAL_S)
+
+
+# What this side's sim of the shooter let go, and from where: the shot itself, where
+# the drawn puck's path also carries the drawing's smoothing.
+func _trace_releases(shooter: SkaterController, clock: Callable) -> void:
+	shooter.puck_release_requested.connect(func(d: Vector3, power: float, _slap: bool) -> void:
+		var from: Vector3 = GameManager.get_puck().release_origin(_skater)
+		_event({"ev": "release", "t": clock.call(), "x": d.x, "z": d.z, "power": power,
+				"px": from.x, "pz": from.z}))
 
 
 # Waits for the tick a puck fed in along the x axis from `start` at `speed`
@@ -746,6 +796,9 @@ func _client(port: int) -> void:
 		if record.skater != _skater:
 			_other = record.skater
 	controller.input_source = _touch_script(SCENARIOS[_opts.scenario])
+	_trace_releases(controller, _client_stamp)
+	controller.one_timer_release_requested.connect(func(_d: Vector3, power: float) -> void:
+		_event({"ev": "swing", "t": _client_stamp(), "power": power}))
 	var puck: Puck = GameManager.get_puck()
 	var pc: PuckController = GameManager.puck_controller
 	_open_trace()
@@ -816,6 +869,8 @@ func _touch_script(scenario: Dictionary) -> Callable:
 	var skating: bool = scenario.get("skate", false)
 	var kind: String = scenario.get("kind", "touch")
 	var pc: PuckController = GameManager.puck_controller
+	var mine: SkaterController = GameManager.get_local_player().controller
+	var loose := SkaterController.PuckView.new()
 	var began_us: int = Time.get_ticks_usec()
 	# The patterns run on the clock a pause holds, so one resumes where it stopped.
 	var began_sim_us: int = SimClock.ticks_usec()
@@ -893,6 +948,27 @@ func _touch_script(scenario: Dictionary) -> Callable:
 			else:
 				input.shoot_held = down
 				input.shoot_pressed = held == 0
+			return input
+		if kind == "onetimer":
+			mine.read_puck_view(loose)
+			var spot: Vector3 = _skater.get_slapper_zone_global_position()
+			var off := Vector2(loose.position.x - spot.x, loose.position.z - spot.z)
+			var feed := Vector2(loose.velocity.x, loose.velocity.z)
+			var due: bool = absf(feed.length() - _ONE_TIMER_FEED_M_S) < 5.0 and OneTimerSwingRules.time_to_spot(
+					Vector2.ZERO, off, feed) <= (scenario["lead_s"] as float)
+			# Wound up from the puck lying still until the swing; then not again
+			# until the next one is laid out.
+			var was_down: bool = calls[0] == 1
+			var laid_out: bool = feed.length() < 0.5 and absf(off.x - _ONE_TIMER_FEED_M) < 1.0
+			if calls[0] == 0 and laid_out:
+				calls[0] = 1
+			elif calls[0] == 1 and due:
+				calls[0] = 2
+			elif calls[0] == 2 and laid_out:
+				calls[0] = 0
+			input.mouse_world_pos = shot_at
+			input.slap_held = calls[0] == 1
+			input.slap_pressed = input.slap_held and not was_down
 			return input
 		if kind == "check" and is_instance_valid(_other):
 			input.hit_held = _skater.global_position.distance_to(_other.global_position) \

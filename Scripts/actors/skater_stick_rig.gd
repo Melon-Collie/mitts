@@ -277,8 +277,8 @@ func _update_knob(stick_origin: Vector3, to_shaft_end: Vector3,
 #   release        a damped cosine from wherever the bow got to; cos starts AT
 #                  that value, so the whip is continuous at the release instant.
 #
-# A one-timer's retention hold IS the contact beat — same crossing, but it HOLDS
-# at the apex until the shot actually leaves, straining against the caught puck.
+# A slapshot's committed downswing (ONE_TIMER_RETENTION) IS the contact beat — same
+# crossing, but it HOLDS at the apex until the shot actually leaves.
 # Returns whether the drawn bow moved this frame, so the knob and the bottom
 # glove can be re-posed onto it.
 func update_flex(delta: float) -> bool:

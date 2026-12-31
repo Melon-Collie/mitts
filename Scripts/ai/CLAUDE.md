@@ -295,7 +295,8 @@ leaves him neither swinging nor squared to catch. The passer feeds him on his
 tape, the zone his stance sets for the net, when he can set for it in the
 feed's flight (`AIPassLead.feed_point`, on the same `SlapperRules.time_to_set`
 he presses on), and at his body to catch when he cannot. He leads the swing against the
-feed's pull (`swing_for`), so the shot lands where he aimed it.
+feed's pull (`swing_for`), so the shot lands where he aimed it, and lets go one
+downswing ahead of the puck (`swing_is_due`).
 `test_bot_one_timer_loop.gd` drives the real controller through it.
 
 ## Chase doctrine

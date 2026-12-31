@@ -115,6 +115,13 @@ const _RELEASE_SEED_TIMEOUT_S: float = 0.5  # ~2× worst healthy RTT + broadcast
 # between shows the puck untouched.
 var _seed_is_touch: bool = false
 const _TOUCH_CONFIRM_MARGIN_S: float = 3.0 / Constants.PHYSICS_TICK
+# Whether the seed is a one-timer's shot. Its puck was loose before it as well, so
+# a loose snapshot stamped after it may still be from before the host's contact:
+# one confirms it by being on the shot (PuckHandoffRules.shows_the_shot), or by
+# being this far past it, when the host never took the shot or something has
+# already turned it.
+var _seed_is_one_timer: bool = false
+const _ONE_TIMER_CONFIRM_S: float = 0.12
 # Client: the local skater whose blade this tick's predicted puck is tested
 # against. LocalController names him on each tick his stick could play a loose
 # puck, and the test consumes it.
@@ -850,15 +857,17 @@ func _check_interactions() -> void:
 # man down plays none, but for a diver's stick laid out to knock it away; a
 # committed body check has the stick off the ice; a crouched shot-blocker's
 # blade is committed to the block and a shooter's is whipping through its
-# finish (which also closes the instant self-rebound); mid-lift the stick is
-# hooking. Past those the puck rides by, and the body may still block it.
+# finish (which also closes the instant self-rebound), as a one-timer's is coming
+# down on the shot; mid-lift the stick is hooking. Past those the puck rides by,
+# and the body may still block it.
 func _stick_plays_loose(skater: Skater) -> bool:
 	if skater.is_ghost or (skater.is_knocked_down and not skater.dive_laid_out):
 		return false
 	if skater.hit_committed:
 		return false
 	if skater.current_shot_state == SkaterStateMachine.State.SHOT_BLOCKING \
-			or skater.current_shot_state == SkaterStateMachine.State.FOLLOW_THROUGH:
+			or skater.current_shot_state == SkaterStateMachine.State.FOLLOW_THROUGH \
+			or skater.current_shot_state == SkaterStateMachine.State.ONE_TIMER_RETENTION:
 		return false
 	return not StickCheckRules.is_stick_busy(skater.stick_check_phase)
 
@@ -1054,7 +1063,18 @@ func notify_local_release(direction: Vector3, power: float, shooter: Skater = nu
 	puck.set_puck_position(release_pos)
 	puck.set_puck_velocity(direction * power)
 	_seed_release_prediction(release_pos, direction * power)
+	_seed_is_one_timer = shooter != null
 	return release_pos
+
+# The local player's committed one-timer stopped its feed
+# (SkaterController.one_timer_trap_requested): the loose puck rides with him at
+# `position` until his shot leaves. Seeded as a touch, since the host's own
+# snapshots of the puck still flying in are what it must outlast.
+func notify_local_trap(position: Vector3, velocity: Vector3) -> void:
+	puck.set_puck_position(position)
+	puck.set_puck_velocity(velocity)
+	_seed_release_prediction(position, velocity, true)
+
 
 # Client-side prediction seed for a nudge — the self-tap counterpart to
 # notify_local_release. Same release-seed handoff, but the puck takes the full
@@ -1084,6 +1104,7 @@ func notify_local_nudge(velocity: Vector3) -> void:
 func _seed_release_prediction(pos: Vector3, vel: Vector3, is_touch: bool = false) -> void:
 	_release_seed_active = true
 	_seed_is_touch = is_touch
+	_seed_is_one_timer = false
 	# Our blade — and the tick the host fires on — sit a lead past host-present.
 	_release_seed_stamp = _render_instant()
 	_release_seed_pos = pos
@@ -1377,8 +1398,13 @@ func _predict_loose(delta: float) -> bool:
 		var confirmed: BufferedPuckState = null
 		if not _state_buffer.is_empty():
 			var newest: BufferedPuckState = _state_buffer.back()
-			var confirm_from: float = _release_seed_stamp \
-					+ (_TOUCH_CONFIRM_MARGIN_S if _seed_is_touch else 0.0)
+			var margin: float = 0.0
+			if _seed_is_touch:
+				margin = _TOUCH_CONFIRM_MARGIN_S
+			elif _seed_is_one_timer and not PuckHandoffRules.shows_the_shot(
+					newest.state.velocity, _release_seed_vel):
+				margin = _ONE_TIMER_CONFIRM_S
+			var confirm_from: float = _release_seed_stamp + margin
 			if newest.state.carrier_peer_id == -1 and newest.timestamp >= confirm_from:
 				confirmed = newest
 		if confirmed != null and _seed_is_touch:

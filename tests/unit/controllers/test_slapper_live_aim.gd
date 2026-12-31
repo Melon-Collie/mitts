@@ -103,10 +103,14 @@ func test_the_shot_leaves_along_the_aim_on_the_release_tick() -> void:
 	for i: int in 40:
 		_tick(_off_line(line, -15.0), true)
 	_tick(_off_line(line, 10.0), false)
+	for i: int in 60:
+		if _skater.current_shot_state == State.FOLLOW_THROUGH:
+			break
+		_tick(_off_line(line, -15.0), false)
 	assert_eq(_skater.current_shot_state, State.FOLLOW_THROUGH, "released")
 	var shot := Vector2(_controller._sm.shot_dir.x, _controller._sm.shot_dir.z).normalized()
 	assert_almost_eq(rad_to_deg(line.angle_to(shot)), 10.0, 0.5,
-			"fired where the release tick aimed, not the press or the wind-up")
+			"fired where the release tick aimed, not the wind-up or the downswing")
 
 
 func test_while_the_hips_are_setting_they_chase_the_aim() -> void:
@@ -121,8 +125,8 @@ func test_while_the_hips_are_setting_they_chase_the_aim() -> void:
 
 
 # Waiting on a feed, the feet set the first time the hips arrive in the stance;
-# from then on the aim turns on the shoulders alone, as a carried slapshot's
-# does, and the hips hold however far the cursor goes.
+# from then on the shoulders turn the aim inside their arc, and the feet come
+# round after a cursor past it at their own slow rate, the hips with them.
 func test_a_one_timer_sets_its_feet_once_the_hips_arrive() -> void:
 	_controller.on_puck_released_network()
 	_tick(_here() + Vector2(0.0, -12.0), true, true)
@@ -134,13 +138,15 @@ func test_a_one_timer_sets_its_feet_once_the_hips_arrive() -> void:
 	var line: Vector2 = _controller._aiming.slapper_stance_line
 	assert_ne(line, Vector2.ZERO, "the feet set once the hips are round")
 	var stance: Vector2 = _controller.slapper_stance_facing()
-	for i: int in 60:
+	for i: int in 30:
 		_tick(_here() + line.rotated(PI) * 12.0, true)
 	assert_eq(_skater.current_shot_state, State.SLAPPER_CHARGE_WITHOUT_PUCK)
-	assert_almost_eq(absf(rad_to_deg(line.angle_to(_controller._sm.locked_slapper_dir))),
+	assert_almost_eq(absf(rad_to_deg(_controller._aiming.slapper_stance_line.angle_to(
+			_controller._sm.locked_slapper_dir))),
 			_controller.slapper_aim_arc_deg, 0.01, "the aim stops at the shoulders' arc")
-	assert_almost_eq(stance.angle_to(_controller.slapper_stance_facing()), 0.0, 0.0001,
-			"the stance stays set")
+	assert_almost_eq(absf(rad_to_deg(stance.angle_to(_controller.slapper_stance_facing()))),
+			_controller.one_timer_stance_turn_deg_s * 30.0 * DT, 0.1, "the feet come round")
+	stance = _controller.slapper_stance_facing()
 	assert_almost_eq(_controller._pose.facing.angle_to(stance), 0.0, deg_to_rad(1.0),
 			"and the hips with it")
 
@@ -158,6 +164,7 @@ func test_a_caught_feed_keeps_the_line_the_feet_set_on() -> void:
 	assert_ne(line, Vector2.ZERO, "the feet set")
 	for i: int in 10:
 		_tick(_here() + line.rotated(deg_to_rad(15.0)) * 12.0, true)
+	line = _controller._aiming.slapper_stance_line
 	_controller.puck.set_carrier(_skater)
 	_controller.on_puck_picked_up_network()
 	assert_eq(_controller._sm.get_state(), State.SLAPPER_CHARGE_WITH_PUCK)

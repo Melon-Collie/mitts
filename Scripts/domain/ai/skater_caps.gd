@@ -107,6 +107,9 @@ var one_timer_min_windup_s: float = 0.15
 # How much of a feed's cross speed the one-timer's face keeps
 # (SkaterController.one_timer_feed_grip).
 var one_timer_feed_grip: float = 0.2
+# Seconds from letting the button go to the blade on the ice
+# (SkaterController.slapper_downswing_time).
+var one_timer_swing_s: float = 0.11
 
 # Body-check delivery inputs to SkaterCollisionRules.victim_kick
 # (closing × transfer × m_a / (m_a + m_b)): a heavier player predicts harder

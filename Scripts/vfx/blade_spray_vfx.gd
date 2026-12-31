@@ -90,20 +90,21 @@ func _process(_delta: float) -> void:
 	_scrape.emitting = scraping
 
 
-# A slapshot is struck on the frame a wind-up gives way to the follow-through,
-# on every peer: the shot state is replicated.
+# A slapshot is struck on the frame a wind-up, or a one-timer's swing, gives way to
+# the follow-through, on every peer: the shot state is replicated.
 func _watch_for_strike() -> void:
 	var state: int = _skater.current_shot_state
-	var winding: bool = state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
-			or state == SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK
-	if winding:
+	if _is_slap_swing(state):
 		_wound_charge = _skater.shot_charge
-	var was_winding: bool = \
-			_last_shot_state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
-			or _last_shot_state == SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK
+	var was_swinging: bool = _is_slap_swing(_last_shot_state)
 	_last_shot_state = state
-	if was_winding and state == SkaterStateMachine.State.FOLLOW_THROUGH:
+	if was_swinging and state == SkaterStateMachine.State.FOLLOW_THROUGH:
 		_strike_ice(clampf(_wound_charge, 0.0, 1.0))
+
+
+static func _is_slap_swing(state: int) -> bool:
+	return state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
+			or SkaterStateMachine.state_loads_one_timer(state)
 
 
 # Chips off the ice under the blade, thrown the way the blade is swinging.

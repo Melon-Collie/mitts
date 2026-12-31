@@ -166,6 +166,17 @@ def worst_jump(client_rows, t0, t1, speed):
     return worst
 
 
+def worst_backstep(client_rows, t0, t1):
+    """Largest frame-to-frame move against the way the puck was going at t0."""
+    rows = [r for r in client_rows if t0 <= r["t"] <= t1]
+    if len(rows) < 3:
+        return 0.0
+    dx, dz = rows[2]["x"] - rows[0]["x"], rows[2]["z"] - rows[0]["z"]
+    n = math.hypot(dx, dz) or 1.0
+    return max(0.0, *(-((b["x"] - a["x"]) * dx + (b["z"] - a["z"]) * dz) / n
+                      for a, b in zip(rows, rows[1:])))
+
+
 def first_after(rows, t, test):
     return next((r["t"] for r in rows if r["t"] >= t and test(r)), None)
 
@@ -401,27 +412,38 @@ def release(rows, t0, t1):
     return None, None
 
 
-def shots(host_rows, host_events, client_rows):
+def fired_shot(events, t0, t1):
+    """The shot this side's sim let go between t0 and t1: (heading in degrees, power)."""
+    e = next((e for e in events if e["ev"] == "release" and t0 <= e["t"] <= t1), None)
+    return None if e is None else (math.degrees(math.atan2(e["z"], e["x"])), e["power"])
+
+
+def shots(host_rows, host_events, client_rows, client_events):
     """Per grant: the release on each side, how much later the client drew it,
-    how far apart the two exits are, the gap between the two pucks in flight
+    how far apart the two shots fired were and the two exits as drawn, the gap between the two pucks in flight
     and the client's worst single-frame jump."""
     grants = [e for e in host_events if e["ev"] == "grant"]
     host = Track(host_rows)
-    print("| trial | host let go after (s) | client late (ms) | exit apart (deg) | pace, host / client (m/s) "
+    print("| trial | host let go after (s) | client late (ms) | shot apart (deg, m/s) | drawn exit apart (deg) | pace, host / client (m/s) "
           "| gap in flight, mean/max (cm) | worst jump (cm) |")
-    print("|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|")
     lates, fired = [], 0
     for i, g in enumerate(grants):
         t1 = grants[i + 1]["t"] - STAGE_MARGIN_S if i + 1 < len(grants) else g["t"] + 4.0
         h_t, h_v = release(host_rows, g["t"], t1)
         c_t, c_v = release(client_rows, g["t"], t1)
         if h_t is None:
-            print("| %d | never | %s | - | - | - | - |" % (i, "-" if c_t is None else "drew one"))
+            print("| %d | never | %s | - | - | - | - | - |" % (i, "-" if c_t is None else "drew one"))
             continue
         fired += 1
         late = None if c_t is None else (c_t - h_t) * 1000.0
         if late is not None:
             lates.append(late)
+        h_shot, c_shot = fired_shot(host_events, g["t"], t1), fired_shot(client_events, g["t"], t1)
+        shot = "-"
+        if h_shot is not None and c_shot is not None:
+            shot = "%.1f, %.1f" % (abs((c_shot[0] - h_shot[0] + 180.0) % 360.0 - 180.0),
+                                   abs(c_shot[1] - h_shot[1]))
         apart, paces = "-", "-"
         if h_v is not None and c_v is not None:
             hd = math.degrees(math.atan2(h_v[1], h_v[0]))
@@ -432,8 +454,8 @@ def shots(host_rows, host_events, client_rows):
         mean, worst = gap(host, client_rows, after, min(after + 1.0, t1))
         pace = math.hypot(*h_v) if h_v is not None else 20.0
         jump = worst_jump(client_rows, g["t"] + GRANT_SETTLE_S, min(after + 1.0, t1), pace)
-        print("| %d | %.2f | %s | %s | %s | %s / %s | %s |" % (
-            i, h_t - g["t"], "-" if late is None else "%.0f" % late, apart, paces,
+        print("| %d | %.2f | %s | %s | %s | %s | %s / %s | %s |" % (
+            i, h_t - g["t"], "-" if late is None else "%.0f" % late, shot, apart, paces,
             cm(mean), cm(worst), cm(max(jump, 0.0))))
     print()
     if lates:
@@ -442,6 +464,33 @@ def shots(host_rows, host_events, client_rows):
             len(lates), fired, lates[len(lates) // 2], max(lates, key=abs)))
     else:
         print("agreed 0/%d" % fired)
+
+
+def one_timers(host_events, client_rows, client_events):
+    """Per feed: the swing on each side, the furthest the client's drawn puck went
+    back the way it came by the frame it was shot, and its worst jump after."""
+    feeds = [e for e in host_events if e["ev"] == "feed"]
+    print("| trial | host shot after (s) | client late (ms) | pace, host / client (m/s) "
+          "| furthest back up the feed at the shot (cm) | worst jump after it (cm) |")
+    print("|---|---|---|---|---|---|")
+    agreed = 0
+    for i, f in enumerate(feeds):
+        t1 = feeds[i + 1]["t"] - STAGE_MARGIN_S if i + 1 < len(feeds) else f["t"] + 4.0
+        h, c = (next((e for e in evs if e["ev"] == "swing" and f["t"] < e["t"] < t1), None)
+                for evs in (host_events, client_events))
+        if h is None or c is None:
+            print("| %d | %s | %s | - | - | - |" % (
+                i, "never" if h is None else "%.2f" % (h["t"] - f["t"]),
+                "never" if c is None else "drew one"))
+            continue
+        agreed += 1
+        into = worst_backstep(client_rows, f["t"] + 0.2, c["t"] + 0.02)
+        after = worst_jump(client_rows, c["t"], c["t"] + 0.4, c["power"])
+        print("| %d | %.2f | %.0f | %.1f / %.1f | %s | %s |" % (
+            i, h["t"] - f["t"], (c["t"] - h["t"]) * 1000.0, h["power"], c["power"],
+            cm(max(into, 0.0)), cm(max(after, 0.0))))
+    print()
+    print("agreed %d/%d" % (agreed, len(feeds)))
 
 
 def goalie(host_rows, client_rows):
@@ -558,8 +607,11 @@ def main():
     kind = "touch"
     if start["scenario"] in ("shot", "slap"):
         kind = "shot"
-        shots(host_rows, host_events, client_rows)
+        shots(host_rows, host_events, client_rows, client_events)
         goalie(host_rows, client_rows)
+    elif start["scenario"].startswith("onetimer"):
+        kind = "onetimer"
+        one_timers(host_events, client_rows, client_events)
     elif any(e["ev"] == "grant" for e in host_events):
         kind = "poke"
         pokes(host_rows, host_events, client_rows)

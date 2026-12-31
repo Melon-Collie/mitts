@@ -112,6 +112,8 @@ func test_a_replay_leaves_a_follow_through_as_the_live_tick_did() -> void:
 		input.mouse_world_pos = live.skater.global_position + Vector3(2.5 * cos(a), 0.0, -2.5)
 		var was: SkaterStateMachine.State = live._sm.get_state()
 		live._process_input(input, DT)
+		# Live-only by design, like the ease; a reconcile hands the replay the live line.
+		replay._aiming.slapper_stance_line = live._aiming.slapper_stance_line
 		replay._process_input(input, DT)
 		if was == SkaterStateMachine.State.FOLLOW_THROUGH \
 				and live._sm.get_state() == SkaterStateMachine.State.SKATING_WITHOUT_PUCK:

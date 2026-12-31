@@ -890,10 +890,15 @@ var slapper_wind_up_lerp_speed: float = 18.0
 # only the HOST simulating a REMOTE carrier adds one_timer_window_lag_grace on
 # top, because it armed the window before that carrier could have seen the catch.
 var one_timer_window_duration: float = 0.45
-# Human timing window, in seconds, either side of the ideal commit. Applied
-# ALONG the puck's line (ShotReleaseRules.one_timer_connects), so it forgives
-# being early or late — never being wide.
+# How long a caught feed keeps all of its pace on the blade
+# (SlapperRules.feed_transfer).
 var one_timer_leniency_time: float = 0.08
+# How far ahead of the feed the button can go (s): the swing waits at the top and
+# comes down on the puck as it arrives (OneTimerSwingRules.meets).
+var one_timer_early_time: float = 0.2
+# How far past the strike spot the blade still gets back to a puck (m): the
+# spot is a full stick out already, so the rest is the shoulders' to give.
+var one_timer_late_reach_m: float = 1.25
 var one_timer_center_power_bonus: float = 0.10  # ±10%: edge of zone = −10%, dead centre = +10%
 # How much of a feed's pace across the shot line a squared, driven face keeps
 # (SlapperRules.one_timer_contact); 0 lets a one-timer go where it is aimed.
@@ -905,14 +910,17 @@ var one_timer_feed_grip: float = 0.2
 # catch rolls into a plain slapshot charge instead: keep winding up, release when
 # ready. Feel floor, deliberately small so genuine early one-timers still window.
 var one_timer_min_windup_time: float = 0.15
-# Retention: seconds the committed one-timer swing holds before the puck leaves.
-# A real one-timer is not instant — the blade travels down onto the puck, the
-# shaft loads against it, and the shot comes off the recoil. This is that beat:
-# the shooter is locked in (no cancel), the shaft bows to full load, and the
-# release + range check fire at the END of it. Sized to the slapper
-# follow-through's own downswing (slapper_downswing_time) so the puck leaves on
-# the beat the finish animation already treats as blade contact.
+# The committed swing (ONE_TIMER_RETENTION), button to contact. A carried puck, or
+# a miss, takes the whole of slapper_downswing_time; a loose one is timed to the
+# puck's arrival, never quicker than one_timer_swing_min_time.
 var one_timer_retention_time: float = 0.11
+var one_timer_swing_min_time: float = 0.055
+# How fast the feet come round (deg/s) after an aim held past slapper_aim_arc_deg
+# while waiting on a feed.
+var one_timer_stance_turn_deg_s: float = 45.0
+# How hard the feet pull a glide round to the stick while waiting on a feed
+# (m/s²; SlapperRules.walk_steer).
+var one_timer_walk_steer_m_s2: float = 5.0
 
 var show_one_timer_indicator: bool = false
 # Whether this slapshot's aim arrow is up yet (_update_slapshot_arrow).
@@ -962,12 +970,13 @@ var wrister_follow_through_reach: float = 0.5  # forward hand CARRY along the sh
 var wrister_whip_release_frac: float = 0.45
 var wrister_follow_through_twist_deg: float = 45.0   # shoulders explode through the shot (frozen wrister discharges this instantly)
 var wrister_release_unwind_speed_deg: float = 1500.0  # the torso unwinding from the coil at the release
-var slapper_follow_through_twist_deg: float = 50.0   # full uncoil past the shot line
+var slapper_follow_through_twist_deg: float = 35.0   # full uncoil past the shot line
 var follow_through_lean_deg: float = 8.0             # trunk drives forward over the front foot
+var slapper_follow_through_lean_deg: float = 20.0    # a slapshot puts the whole upper body into it
 var follow_through_twist_lerp_speed: float = 15.0  # snap the torso from coil through the overshoot fast
 var slapper_follow_through_arc_dist: float = 0.75  # blade XZ travel along the shot line through the finish
-var slapper_follow_through_height: float = 0.85    # high-finish blade height off the ice
-var slapper_follow_through_hand_y: float = 0.4     # hands rise through the finish
+var slapper_follow_through_height: float = 1.15    # high-finish blade height off the ice
+var slapper_follow_through_hand_y: float = 0.3     # hands rise through the finish
 var slapper_follow_through_hand_follow: float = 0.4  # fraction of blade travel the hands follow (limits shaft stretch)
 
 # ── Shot Body Animation Tuning ────────────────────────────────────────────────
@@ -1005,7 +1014,7 @@ var slapper_kick_min_power: float = 0.6        # a slap swing commits the body e
 var slapper_kick_back_deg: float = 34.0        # full back-leg extension through the finish
 var slapper_kick_knee_extend_deg: float = 38.0 # back knee straightens hard
 var slapper_kick_lean_deg: float = 9.0         # weight lands hard over the front foot
-var slapper_kick_stance: float = 0.6           # front-leg sit through the drive
+var slapper_kick_stance: float = 0.95           # front-leg sit through the drive
 var slapper_kick_hip_yaw_deg: float = 20.0     # hips uncoil hard through the shot line
 var shot_stride_fade: float = 0.8              # stride suppression while loading/kicking (glide through the shot)
 
@@ -1402,8 +1411,8 @@ func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> vo
 	_cb.transition_to_skating = _transition_to_skating
 	_cb.release_wrister = _release_wrister
 	_cb.fire_quick_pass = _fire_quick_pass
-	_cb.release_slapper = _release_slapper
 	_cb.enter_one_timer_retention = _enter_one_timer_retention
+	_cb.track_one_timer_feed = _track_one_timer_feed
 	_cb.release_retained_one_timer = _release_retained_one_timer
 	_cb.update_wrister_charge = _update_wrister_charge
 	_cb.update_slapper_charge = _update_slapper_charge
@@ -1518,6 +1527,7 @@ func build_ai_caps() -> AISkaterCaps:
 	caps.slapper_max_charge_s = max_slapper_charge_time
 	caps.one_timer_min_windup_s = one_timer_min_windup_time
 	caps.one_timer_feed_grip = one_timer_feed_grip
+	caps.one_timer_swing_s = slapper_downswing_time
 	caps.reception_ceiling_mult = skater.reception_ceiling_mult
 	caps.carry_reach_min_m = carry_reach_min_m
 	caps.carry_reach_fold_m = carry_reach_fold_m
@@ -2893,6 +2903,10 @@ var last_release_was_forced: bool = false
 # carried — the leniency one-timer. GameManager acquires + releases the puck;
 # the controller transitions to follow-through immediately.
 signal one_timer_release_requested(direction: Vector3, power: float)
+# Fired when the feed reaches a committed one-timer before the blade does: the
+# puck stops at `position`, against the blade coming through it, until the shot
+# leaves. It stays loose; GameManager holds it there.
+signal one_timer_trap_requested(position: Vector3)
 
 func _do_release(direction: Vector3, power: float, forced: bool = false) -> void:
 	if is_replaying:
@@ -3540,8 +3554,8 @@ func slapper_stance_facing() -> Vector2:
 # (InputState.bot_slapper_aim_dir). While the hips are still setting — the
 # set-up, the puckless wind-up's first pivot — the aim is free and they chase
 # it; once the feet have set, the shoulders turn it at most slapper_aim_arc_deg
-# off their line, and a bigger change of mind means letting go. Re-derived from
-# each input, so a replay re-aims exactly.
+# off their line. With the puck a bigger change of mind means letting go; waiting
+# on a feed, the feet come round after it at one_timer_stance_turn_deg_s.
 func _update_slapper_aim(input: InputState) -> void:
 	var aim := Vector2(input.bot_slapper_aim_dir.x, input.bot_slapper_aim_dir.z)
 	if aim.length_squared() <= 0.0001:
@@ -3563,8 +3577,12 @@ func _update_slapper_aim(input: InputState) -> void:
 			and _sm.get_state() == State.SLAPPER_CHARGE_WITHOUT_PUCK and _hips_set_for_slapper():
 		_aiming.slapper_stance_line = _sm.locked_slapper_dir
 	if _aiming.slapper_stance_line != Vector2.ZERO:
-		aim = SlapperRules.clamp_aim(aim, _aiming.slapper_stance_line,
-				deg_to_rad(slapper_aim_arc_deg))
+		var arc: float = deg_to_rad(slapper_aim_arc_deg)
+		# The live line is saved round a replay, so a replayed tick must not turn it.
+		if not is_replaying and _sm.get_state() == State.SLAPPER_CHARGE_WITHOUT_PUCK:
+			_aiming.slapper_stance_line = SlapperRules.turn_line(_aiming.slapper_stance_line,
+					aim, arc, deg_to_rad(one_timer_stance_turn_deg_s) * input.delta)
+		aim = SlapperRules.clamp_aim(aim, _aiming.slapper_stance_line, arc)
 	_sm.locked_slapper_dir = aim
 	skater.slapper_aim_dir = Vector3(aim.x, 0.0, aim.y)
 
@@ -3750,9 +3768,7 @@ func _fire_quick_pass(input: InputState) -> void:
 	_sm.follow_through_duration_total = quick_pass_follow_through_duration
 
 # The slapshot's shot half — everything up to and including the release emit,
-# with no state transition. Split out of _release_slapper so the retained
-# one-timer can fire the identical shot at the end of its hold while owning its
-# own follow-through hand-off. Returns whether a puck actually left.
+# with no state transition. Returns whether a puck actually left.
 func _fire_slapper_shot(input: InputState) -> bool:
 	if not has_puck:
 		return false
@@ -3784,7 +3800,7 @@ func _fire_slapper_shot(input: InputState) -> bool:
 		var puck_xz := Vector2(_tick_read_view.position.x, _tick_read_view.position.z)
 		result.power = ShotReleaseRules.one_timer_power(
 				result.power, one_timer_center_power_bonus,
-				zone_xz, puck_xz, slapper_zone_radius)
+				zone_xz.distance_to(puck_xz), slapper_zone_radius)
 	_sm.aim_finish(result.direction)
 	_do_release(result.direction, result.power)
 	return true
@@ -3812,21 +3828,6 @@ func _strike_moving_puck(result: ShotMechanics.ShotResult, feed: Vector2) -> voi
 	if result.power > 0.0001:
 		result.direction = struck / result.power
 
-
-func _release_slapper(input: InputState) -> void:
-	_fire_slapper_shot(input)
-	_sm.follow_through_is_slapper = true
-	# A slap swing is always full-bodied: power sets how long the finish takes to
-	# come back down, never how big it is.
-	_sm.follow_through_power = 1.0
-	var finish_s: float = _slapper_finish_time()
-	_sm.set_state(State.FOLLOW_THROUGH)
-	_sm.follow_through_timer = finish_s
-	_sm.follow_through_duration_total = finish_s
-	# Hide the slapshot HUD the moment the shot fires: left up through the
-	# follow-through, the ring/arrow appear to rotate with the skater.
-	# _transition_to_skating still hides everything at the end as a safety net.
-	_hide_slapshot_hud()
 
 # Seconds a finish runs for a release whose shot_charge is `charge`. Read off
 # the replicated shot_charge, so every machine's legs (GaitShotLayer) end with
@@ -4007,78 +4008,178 @@ func _sample_live_puck_view(out: PuckView) -> void:
 	out.velocity = puck.linear_velocity
 
 
-# Arms the committed catch-and-load hold. Called on the slap-release edge of
-# either one-timer wind-up (puck already caught mid-charge, or still inbound);
-# the state machine flips to ONE_TIMER_RETENTION and the shot fires when this
-# timer runs out. The one-timer window timer is deliberately left running-but-
-# unticked through the hold so the graded centre bonus still applies at the
-# release — the catch that earned it already happened.
-func _enter_one_timer_retention() -> void:
-	_aiming.one_timer_retention_timer = one_timer_retention_time
-
-
-# End of the hold: fire whichever one-timer path the puck's actual whereabouts
-# select. Caught (pinned on the blade through the beat) fires the ordinary
-# carried slapshot; still loose fires the leniency redirect. Both were already
-# the two one-timer releases — retention only moved WHEN they run.
-func _release_retained_one_timer(input: InputState) -> Dictionary:
-	if not has_puck:
-		return _try_one_timer_release(input)
-	var fired: bool = _fire_slapper_shot(input)
+# Commits the swing on the slap-release edge of a wind-up, and times it: a puck
+# he has takes the whole downswing, and the blade comes down on a loose feed as
+# the puck arrives. The
+# one-timer window timer is left running but unticked, so the graded centre bonus
+# still applies to a feed already caught.
+func _enter_one_timer_retention(input: InputState) -> void:
+	_sm.follow_through_is_slapper = true
+	# A slap swing is always full-bodied: power sets how long the finish takes to
+	# come back down, never how big it is.
 	_sm.follow_through_power = 1.0
+	_aiming.one_timer_swing_s = one_timer_retention_time
+	_aiming.one_timer_contact_local = Vector2.INF
+	if not has_puck:
+		_time_one_timer_to_feed(input)
+	_aiming.one_timer_retention_timer = _aiming.one_timer_swing_s
+
+
+func _time_one_timer_to_feed(input: InputState) -> void:
+	_read_feed(input)
+	if skater.stick_tied or not OneTimerSwingRules.meets(_feed_spot, _feed_puck, _feed_vel,
+			_feed_airborne, slapper_zone_radius, one_timer_late_reach_m, one_timer_early_time):
+		return
+	var t: float = minf(OneTimerSwingRules.time_to_spot(_feed_spot, _feed_puck, _feed_vel),
+			one_timer_early_time)
+	var struck: Vector2 = _feed_puck + _feed_vel * maxf(t, 0.0)
+	var local: Vector3 = skater.to_local(Vector3(struck.x, skater.global_position.y, struck.y))
+	_aiming.one_timer_contact_local = Vector2(local.x, local.z)
+	# Half a tick short of a whole number of them, so the last tick is the one the
+	# puck arrives on.
+	_aiming.one_timer_swing_s = (roundf(maxf(t, one_timer_swing_min_time) / input.delta) - 0.5) \
+			* input.delta
+
+
+# The loose puck as the shooter sees it against his strike spot, world XZ, its
+# velocity in his frame. Filled by _read_feed.
+var _feed_spot: Vector2 = Vector2.ZERO
+var _feed_puck: Vector2 = Vector2.ZERO
+var _feed_vel: Vector2 = Vector2.ZERO
+var _feed_airborne: bool = false
+
+
+func _read_feed(input: InputState) -> void:
+	sample_shooter_puck_view(input, _one_timer_puck_view)
+	_fill_feed(_one_timer_puck_view)
+
+
+func _fill_feed(view: PuckView) -> void:
+	var spot: Vector3 = skater.get_slapper_zone_global_position()
+	_feed_spot = Vector2(spot.x, spot.z)
+	_feed_puck = Vector2(view.position.x, view.position.z)
+	_feed_vel = Vector2(view.velocity.x - skater.velocity.x, view.velocity.z - skater.velocity.z)
+	_feed_airborne = view.position.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M
+
+
+# A committed one-timer whose feed got there first: the puck is held on the ice
+# against the blade coming through it. Still loose, so has_puck is false.
+func has_trapped_feed() -> bool:
+	return skater.is_slapshot_pinning() and not has_puck
+
+
+# A tick of the committed swing with the feed still loose. A puck further off
+# than the button read it (a hop, a board, a client's picture catching up) holds
+# the stick where it is, up to one_timer_early_time in all; one that is as near as
+# it gets with the blade not there yet stops where it is.
+# Live ticks only: the pin is saved round a replay, which has no feed to read.
+func _track_one_timer_feed(input: InputState, delta: float) -> void:
+	if is_replaying or has_puck or skater.is_slapshot_pinning() \
+			or not _aiming.one_timer_contact_local.is_finite():
+		return
+	_read_feed(input)
+	var arrives_in: float = OneTimerSwingRules.time_to_spot(_feed_spot, _feed_puck, _feed_vel)
+	if arrives_in > _aiming.one_timer_retention_timer + delta \
+			and _aiming.one_timer_swing_s + delta <= one_timer_early_time:
+		_aiming.one_timer_retention_timer += delta
+		_aiming.one_timer_swing_s += delta
+		return
+	if arrives_in > 0.5 * delta or _aiming.one_timer_retention_timer <= delta:
+		return
+	if not OneTimerSwingRules.meets(_feed_spot, _feed_puck, _feed_vel, _feed_airborne,
+			slapper_zone_radius, one_timer_late_reach_m + _feed_vel.length() * delta, 0.0):
+		_aiming.one_timer_contact_local = Vector2.INF
+		return
+	_one_timer_feed = _feed_vel
+	_pin_feed()
+	one_timer_trap_requested.emit(Vector3(_feed_puck.x, puck.ice_height, _feed_puck.y))
+
+
+# Pins the loose puck where the shooter sees it, so the shot leaves from there
+# (Puck.release_origin) and never from anywhere it has to jump to.
+func _pin_feed() -> void:
+	var local: Vector3 = skater.to_local(
+			Vector3(_feed_puck.x, skater.global_position.y, _feed_puck.y))
+	skater.enter_slapshot_pinning(Vector2(local.x, local.z))
+
+
+# Contact: a caught feed fires as the carried slapshot, a loose one as the
+# one-timer.
+func _release_retained_one_timer(input: InputState) -> Dictionary:
+	var fired: bool = _fire_slapper_shot(input) if has_puck else _try_one_timer_release(input)
 	_hide_slapshot_hud()
+	var finish_s: float = _slapper_finish_time()
 	return {
 		fired = fired,
-		direction = _sm.shot_dir,
-		follow_through_duration = _slapper_finish_time(),
+		direction = _sm.shot_dir if fired else Vector3.ZERO,
+		follow_through_duration = finish_s,
+		# The downswing is behind him: the finish starts at contact.
+		follow_through_left = finish_s * (1.0 - slap_contact_t(finish_s)),
 	}
 
 
-func _try_one_timer_release(input: InputState) -> Dictionary:
-	# The zone is measured at ground level in XZ — matching the ring indicator the
-	# player sees, and not penalising the blade's wind-up height. The puck's own
-	# HEIGHT is a separate question and one_timer_connects owns it.
-	sample_shooter_puck_view(input, _one_timer_puck_view)
-	var view: PuckView = _one_timer_puck_view
-	var zone_world: Vector3 = skater.get_slapper_zone_global_position()
-	var zone_xz := Vector2(zone_world.x, zone_world.z)
-	var puck_xz := Vector2(view.position.x, view.position.z)
-	# A tied stick swings through nothing: the tie holds the blade off the line.
-	if skater.stick_tied \
-			or not ShotReleaseRules.one_timer_connects(
-			zone_xz, slapper_zone_radius, puck_xz,
-			Vector2(view.velocity.x, view.velocity.z),
-			view.position.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M,
-			one_timer_contact_back_time(), one_timer_leniency_time):
-		# Whiff: no shot fires, but the state machine still commits the swing
-		# to a full follow-through — hand it the same duration/power and drop
-		# the HUD now, exactly like a connected release.
-		_sm.follow_through_power = 1.0
-		_hide_slapshot_hud()
-		return {fired = false, follow_through_duration = _slapper_finish_time()}
-	# The swing meets the puck at the strike spot, as it meets a caught one
-	# (on_puck_picked_up_network): pinned there, the shot leaves from it on every
-	# machine (Puck.release_origin) rather than from under the raised blade.
-	skater.enter_slapshot_pinning(slapper_strike_local())
-	var blade_world: Vector3 = skater.upper_body_to_global(skater.get_blade_position())
+func _try_one_timer_release(input: InputState) -> bool:
+	if skater.stick_tied or not _aiming.one_timer_contact_local.is_finite():
+		return false
+	var trapped: bool = has_trapped_feed()
+	if trapped:
+		# The trap moved the puck itself, which a remote shooter's buffered view
+		# has not caught up with. Anyone who has played it since took it away.
+		_sample_live_puck_view(_one_timer_puck_view)
+		_fill_feed(_one_timer_puck_view)
+		var pinned: Vector3 = skater.get_carry_target_global()
+		if _feed_airborne or _feed_puck.distance_to(Vector2(pinned.x, pinned.z)) \
+				> slapper_zone_radius:
+			return false
+		_feed_puck = Vector2(pinned.x, pinned.z)
+		_feed_vel = _one_timer_feed
+	else:
+		_read_feed(input)
+		if not OneTimerSwingRules.meets(_feed_spot, _feed_puck, _feed_vel, _feed_airborne,
+				slapper_zone_radius, one_timer_late_reach_m, ONE_TIMER_CONTACT_SLACK_S):
+			return false
+		_pin_feed()
 	var locked_dir_3d := Vector3(_sm.locked_slapper_dir.x, 0.0, _sm.locked_slapper_dir.y)
-	var cfg: ShotMechanics.SlapperConfig = _slapper_config()
 	var result := ShotMechanics.release_slapper(
-			blade_world, input.mouse_world_pos,
-			_elevation_level, _aiming.slapper_charge_timer, cfg, locked_dir_3d)
-	_strike_moving_puck(result, Vector2(view.velocity.x - skater.velocity.x,
-			view.velocity.z - skater.velocity.z))
-	result.power = ShotReleaseRules.one_timer_power(
-			result.power, one_timer_center_power_bonus, zone_xz, puck_xz, slapper_zone_radius)
+			skater.get_carry_target_global(), input.mouse_world_pos,
+			_elevation_level, _aiming.slapper_charge_timer, _slapper_config(), locked_dir_3d)
+	_strike_moving_puck(result, _feed_vel)
+	result.power = ShotReleaseRules.one_timer_power(result.power, one_timer_center_power_bonus,
+			OneTimerSwingRules.off_centre(_feed_spot, _feed_puck, _feed_vel,
+					ONE_TIMER_CONTACT_SLACK_S), slapper_zone_radius)
+	_sm.aim_finish(result.direction)
 	if not is_replaying:
 		last_release_was_shot = true  # a one-timer is a shot
 		one_timer_release_requested.emit(result.direction, result.power)
-	# Same as _release_slapper — hide the HUD as soon as the shot fires so it
-	# doesn't ride along through the follow-through. The state machine copies the
-	# returned duration into follow_through_duration_total; power is set here.
-	_sm.follow_through_power = 1.0
-	_hide_slapshot_hud()
-	return {fired = true, direction = result.direction, follow_through_duration = _slapper_finish_time()}
+	return true
+
+
+# How far off the puck may be when the blade lands (s of its own travel): the
+# swing is timed in whole ticks, and a feed loses a little pace on the ice.
+const ONE_TIMER_CONTACT_SLACK_S: float = 0.025
+
+
+# The share of a slapshot finish `total` seconds long that is its downswing.
+func slap_contact_t(total: float) -> float:
+	return clampf(slapper_downswing_time / maxf(total, 0.001), 0.05, 0.9)
+
+
+# How far through the slapshot's swing and finish the body is, 0..1 of
+# `slap_finish_total`. A one-timer's committed swing is the downswing: it waits at
+# the top for a feed still on its way and lands on the tick the shot leaves.
+func slap_finish_t() -> float:
+	if _sm.get_state() != State.ONE_TIMER_RETENTION:
+		return clampf(1.0 - _sm.follow_through_timer / slap_finish_total(), 0.0, 1.0)
+	var swing_s: float = minf(_aiming.one_timer_swing_s, slapper_downswing_time)
+	return slap_contact_t(slap_finish_total()) * clampf(
+			1.0 - _aiming.one_timer_retention_timer / maxf(swing_s, 0.001), 0.0, 1.0)
+
+
+func slap_finish_total() -> float:
+	if _sm.get_state() == State.ONE_TIMER_RETENTION:
+		return slapper_follow_through_time(skater.shot_charge)
+	return maxf(_sm.follow_through_duration_total, 0.001)
+
 
 func _apply_block_movement(_input: InputState, delta: float) -> void:
 	# Committed stance: no directional thrust. Whatever momentum you carried in
@@ -4097,30 +4198,13 @@ func _apply_block_movement(_input: InputState, delta: float) -> void:
 				skater.velocity, Vector2.ZERO, skater.rotation.y,
 				false, true, delta, block_cfg)
 
-# How far BEHIND the strike instant the contact test still looks along the puck's
-# path. The test runs at the END of the retention hold rather than on the button
-# edge, so a puck struck dead-centre at the commit has already carried
-# `one_timer_retention_time` past the zone by the time it is judged; without
-# folding the hold in, the cleanest possible one-timer would read as a whiff.
-# The forward half of the window is `one_timer_leniency_time` alone, which makes
-# the tolerance ±one_timer_leniency_time around the ideal commit.
-func one_timer_contact_back_time() -> float:
-	return one_timer_leniency_time + one_timer_retention_time
-
-
-# Would a swing landing right now connect? The HUD's ready tell (and nothing
-# else) asks this — the release path asks one_timer_connects directly with its
-# own view of the puck.
+# Would a swing let go right now meet the puck? The HUD's ready tell (and nothing
+# else) asks this.
 func one_timer_would_connect() -> bool:
-	var view: PuckView = _live_puck_view
-	_sample_live_puck_view(view)
-	var zone_world: Vector3 = skater.get_slapper_zone_global_position()
-	return ShotReleaseRules.one_timer_connects(
-			Vector2(zone_world.x, zone_world.z), slapper_zone_radius,
-			Vector2(view.position.x, view.position.z),
-			Vector2(view.velocity.x, view.velocity.z),
-			view.position.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M,
-			one_timer_contact_back_time(), one_timer_leniency_time)
+	_sample_live_puck_view(_live_puck_view)
+	_fill_feed(_live_puck_view)
+	return OneTimerSwingRules.meets(_feed_spot, _feed_puck, _feed_vel, _feed_airborne,
+			slapper_zone_radius, one_timer_late_reach_m, one_timer_early_time)
 
 
 # A fight's role and rattle are the host's to set (FightTracker,
@@ -4209,6 +4293,9 @@ func _apply_movement(input: InputState, delta: float) -> void:
 	# cfg.thrust is set from `thrust` every tick (cheap, no allocation), so the
 	# penalty is transient and never compounds into the cached config.
 	cfg.thrust = thrust * BodyCheckRules.thrust_mult(stagger_timer, bc)
+	if move_state == State.SLAPPER_CHARGE_WITHOUT_PUCK and not brake:
+		skater.velocity = SlapperRules.walk_steer(skater.velocity, input.move_vector,
+				cfg.shuffle_speed, one_timer_walk_steer_m_s2 * grip_scale * delta)
 	if _native_move != null:
 		skater.velocity = _native_move.apply_movement_staggered(
 				skater.velocity, stick, skater.rotation.y,
@@ -4313,8 +4400,10 @@ func _find_press_partner(_host_ts: float, out: PressBody) -> bool:
 
 # Wound up, the hands are on the stick and the legs cannot stride: a skater
 # glides on whatever momentum the wind-up found. Waiting on a feed with no puck
-# yet he can still stop, and step-together onto the feed's line under
-# SkaterMovementRules.SHUFFLE_MAX_SPEED (the brake with a stick), never skate.
+# yet he can still stop, step-together onto the feed's line under
+# SkaterMovementRules.SHUFFLE_MAX_SPEED (the brake with a stick, which
+# ShuffleStepShaper holds for a player's), and drag a faster glide round toward it
+# (SlapperRules.walk_steer), never skate.
 # Published as the intent so the gait, and every peer's forward prediction,
 # skate what the body does.
 func _loaded_glide_intent(move_state: SkaterStateMachine.State) -> void:

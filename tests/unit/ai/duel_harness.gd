@@ -119,11 +119,13 @@ const CONTEST_MAX_M_S: float = 9.0
 const CONTEST_DEADLOCK_M_S: float = 1.2
 const CONTEST_DEADLOCK_THRESHOLD_M_S: float = 0.5
 # A puckless slapper wind-up holds the blade overhead, out of the catch's reach;
-# the swing meets a loose puck in the slapper zone (the build's strike spot)
-# after the retention hold (SkaterController._try_one_timer_release).
+# the swing is timed to meet a loose puck at the build's strike spot
+# (SkaterController._time_one_timer_to_feed).
 const SLAPPER_ZONE_RADIUS_M: float = 0.5
-const ONE_TIMER_LENIENCY_S: float = 0.08
-const ONE_TIMER_RETENTION_TICKS: int = (_PhysicsConstants.PHYSICS_TICK * 11 + 50) / 100
+const ONE_TIMER_EARLY_S: float = 0.2
+const ONE_TIMER_LATE_REACH_M: float = 1.25
+const ONE_TIMER_SWING_MIN_S: float = 0.055
+const ONE_TIMER_WHIFF_S: float = 0.11
 # Where Puck.release seats a lofted release.
 const LOFT_SEAT_M: float = 0.1
 # TeamBrain re-slot cadence (~6 Hz, the production rhythm).
@@ -171,6 +173,10 @@ class SimSkater:
 	# The tick a puckless slapper swing lands (-1: none coming) and its aim.
 	var swing_at: int = -1
 	var swing_aim: Vector3 = Vector3.ZERO
+	# The feed the swing committed on, in his frame (INF: it meets nothing), and
+	# whether it got there first and is held on the ice for the blade.
+	var swing_feed: Vector2 = Vector2.INF
+	var swing_trapped: bool = false
 	# Seconds the slapper has been wound up this charge (puck or not), and the
 	# charge a puckless swing carries into its hold.
 	var slap_charge_s: float = 0.0
@@ -1403,31 +1409,49 @@ func _hop(vy: float) -> void:
 	_airborne_keep = 1.0
 
 
-# A puckless slapper swing: armed as the button drops, it lands after the
-# retention hold and fires a loose puck it meets in the slapper zone
-# (ShotReleaseRules.one_timer_connects) from there, along its committed aim.
+# A puckless slapper swing: timed as the button drops to land with the feed
+# (OneTimerSwingRules), it holds a puck that beat it there and fires along its
+# committed aim from where the puck lies.
 func _puckless_swings() -> void:
 	for s: SimSkater in skaters:
 		if s.agent == null or carrier_id == s.peer_id:
 			continue
+		var spot: Vector3 = _strike_spot(s)
+		var spot_xz := Vector2(spot.x, spot.z)
+		var puck_xz := Vector2(puck_pos.x, puck_pos.z)
+		var feed := Vector2(puck_vel.x - s.vel.x, puck_vel.z - s.vel.z)
 		# The swing commits: a press through its retention hold is ignored
 		# (SkaterStateMachine._state_one_timer_retention).
 		if s.was_holding_slap and not s.input.slap_held and not s.input.shoot_pressed \
 				and s.swing_at < ticks:
-			s.swing_at = ticks + ONE_TIMER_RETENTION_TICKS
+			var lands_s: float = ONE_TIMER_WHIFF_S
+			s.swing_feed = Vector2.INF
+			s.swing_trapped = false
+			if carrier_id == -1 and OneTimerSwingRules.meets(spot_xz, puck_xz, feed,
+					airborne_ticks > 0, SLAPPER_ZONE_RADIUS_M, ONE_TIMER_LATE_REACH_M,
+					ONE_TIMER_EARLY_S):
+				s.swing_feed = feed
+				lands_s = clampf(OneTimerSwingRules.time_to_spot(spot_xz, puck_xz, feed),
+						ONE_TIMER_SWING_MIN_S, ONE_TIMER_EARLY_S)
+			s.swing_at = ticks + roundi(lands_s / DT)
 			s.swing_aim = s.input.bot_slapper_aim_dir
 			s.swing_charge_s = s.slap_charge_s
-		if s.swing_at != ticks:
+		if s.swing_at < ticks:
+			continue
+		var playable: bool = carrier_id == -1 and s.swing_feed.is_finite() \
+				and airborne_ticks <= 0 and ticks >= int(_release_grace.get(s.peer_id, 0))
+		if s.swing_at > ticks:
+			if playable and not s.swing_trapped \
+					and OneTimerSwingRules.time_to_spot(spot_xz, puck_xz, feed) <= 0.5 * DT:
+				s.swing_trapped = true
+				s.swing_feed = feed
+				puck_vel = Vector3(s.vel.x, 0.0, s.vel.z)
 			continue
 		s.swing_at = -1
-		if carrier_id != -1 or ticks < int(_release_grace.get(s.peer_id, 0)):
+		if not playable or spot_xz.distance_to(puck_xz) > ONE_TIMER_LATE_REACH_M:
 			continue
-		var zone: Vector3 = _strike_spot(s)
-		if not ShotReleaseRules.one_timer_connects(Vector2(zone.x, zone.z),
-				SLAPPER_ZONE_RADIUS_M, Vector2(puck_pos.x, puck_pos.z),
-				Vector2(puck_vel.x, puck_vel.z), airborne_ticks > 0,
-				ONE_TIMER_LENIENCY_S + ONE_TIMER_RETENTION_TICKS * DT, ONE_TIMER_LENIENCY_S):
-			continue
+		if not s.swing_trapped:
+			s.swing_feed = feed
 		releases.append({"tick": ticks, "peer": s.peer_id, "team": s.team_id,
 				"pos": s.pos, "decision": "ONE_TIMER"})
 		loose_released_by = s.peer_id
@@ -1435,12 +1459,12 @@ func _puckless_swings() -> void:
 		var aim := Vector3(s.swing_aim.x, 0.0, s.swing_aim.z)
 		if aim.length_squared() < 0.0001:
 			aim = Vector3(s.facing.x, 0.0, s.facing.y)
-		var result: ShotMechanics.ShotResult = ShotMechanics.release_slapper(zone,
+		var result: ShotMechanics.ShotResult = ShotMechanics.release_slapper(puck_pos,
 				s.input.mouse_world_pos, s.input.elevation_level, s.swing_charge_s,
 				_shot_kit.slapper, aim)
 		result.power = ShotReleaseRules.one_timer_power(result.power, _shot_kit.one_timer_bonus,
-				Vector2(zone.x, zone.z), Vector2(puck_pos.x, puck_pos.z), SLAPPER_ZONE_RADIUS_M)
-		puck_pos = Vector3(zone.x, puck_pos.y, zone.z)
+				OneTimerSwingRules.off_centre(spot_xz, puck_xz, s.swing_feed,
+						SkaterController.ONE_TIMER_CONTACT_SLACK_S), SLAPPER_ZONE_RADIUS_M)
 		s.follow_until = ticks + roundi(ShotMechanics.follow_through_time(
 				ShotMechanics.slapper_power_t(s.swing_charge_s, _shot_kit.slapper),
 				_shot_kit.slapper_finish_min, _shot_kit.slapper_finish_max) / DT)

@@ -9,6 +9,7 @@ extends Node
 # each capture is three tiles — behind, beside (the travel's right) and ahead —
 # so the strip is FRAMES columns by three rows.
 
+const State = SkaterStateMachine.State
 const DT: float = 1.0 / 120.0
 const FRAMES: int = 8
 const VIEWS: int = 3
@@ -102,9 +103,20 @@ const SCENARIOS: Array[Dictionary] = [
 	# release and downswing tick by tick — whether the stick turns as one piece.
 	{"name": "slapshot", "warm": SLAP_AT + 10, "step": 30},
 	{"name": "slapdown", "warm": SLAP_RELEASE_AT - 4, "step": 3},
+	# From contact: the finish, and the stick coming back down.
+	{"name": "slapdone", "warm": SLAP_RELEASE_AT + 8, "step": 8},
 	# The same wind-up called off at SLAP_RELEASE_AT (the wrister button): the
 	# fake, and the stick coming back down to the puck over the recovery.
 	{"name": "slapfake", "warm": SLAP_RELEASE_AT - 2, "step": 8},
+	# Standing, wound up for a feed sent across the circle, the button let go on
+	# FEED_AT's beat: the whole one-timer, then the swing and the finish frame by
+	# frame. The line printed under each frame is where the puck and blade are.
+	{"name": "onetimer", "warm": SLAP_AT + 40, "step": 15},
+	{"name": "onetimerhit", "warm": ONE_TIMER_RELEASE_AT - 4, "step": 4},
+	# Its finish, and the stick coming back down.
+	{"name": "onetimerdone", "warm": FEED_AT, "step": 18},
+	# The same swing let go late, the puck already through the circle.
+	{"name": "onetimerlate", "warm": ONE_TIMER_RELEASE_AT + 3, "step": 3},
 	# Skating with the puck, a wrister up-ice and to the forehand: pressed at
 	# WRIST_AT, let go at WRIST_RELEASE_AT. The whole shot, then the release and
 	# the finish tick by tick, then the stick coming back to the ice. Seen from
@@ -120,6 +132,11 @@ const SCENARIOS: Array[Dictionary] = [
 # wind-up.
 const SLAP_AT: int = 60
 const SLAP_RELEASE_AT: int = 190
+# The tick the one-timer's feed reaches the strike spot, its pace, and the tick
+# the button goes.
+const FEED_AT: int = 160
+const FEED_SPEED: float = 18.0
+const ONE_TIMER_RELEASE_AT: int = FEED_AT - 6
 const WRIST_AT: int = 200
 const WRIST_RELEASE_AT: int = 260
 # The dangle scenario's sweep: ~4.4 m/s across the middle, a hard dangle.
@@ -247,10 +264,22 @@ func _build_actor() -> void:
 	add_child(_controller)
 	_controller.setup(_skater, _puck, _state)
 	_controller.apply_attributes(attrs)
-	if _dangling() or _slapping() or _wristing():
+	if _one_timing():
+		_puck.visible = true
+		_controller.one_timer_release_requested.connect(_strike)
+		_controller.one_timer_trap_requested.connect(func(position: Vector3) -> void:
+			_puck.global_position = position
+			_puck.linear_velocity = _skater.velocity)
+	elif _dangling() or _slapping() or _wristing():
 		_puck.visible = true
 		_puck.set_carrier(_skater)
 		_controller.on_puck_picked_up_network()
+		if _slapping():
+			_controller.puck_release_requested.connect(
+					func(direction: Vector3, power: float, _is_slapper: bool) -> void:
+						_strike(direction, power)
+						_puck.clear_carrier()
+						_controller.on_puck_released_network())
 	# Facing up-ice, as a spawn leaves it. From the default facing the cursor
 	# ahead sits in the wedge behind the body that freezes facing, and the
 	# skater would skate the whole strip backward.
@@ -359,6 +388,14 @@ func _steer(input: InputState) -> void:
 			input.slap_held = true
 			input.shoot_pressed = true
 			input.shoot_held = true
+	if _one_timing():
+		move = Vector2.ZERO
+		aim = up_ice
+		var let_go: int = ONE_TIMER_RELEASE_AT
+		if String(_scenarios[_index]["name"]) == "onetimerlate":
+			let_go = FEED_AT + 4
+		input.slap_pressed = _tick == SLAP_AT
+		input.slap_held = _tick >= SLAP_AT and _tick < let_go
 	if _wristing():
 		aim = Vector2(0.26, -0.97)
 		input.elevation_level = ShotMechanics.ELEVATION_HIGH \
@@ -380,11 +417,15 @@ func _skate(ticks: int) -> void:
 	var input := InputState.new()
 	for _t: int in ticks:
 		_steer(input)
+		if _one_timing():
+			_fly_feed()
 		_controller._process_input(input, DT)
 		_skater._physics_process(DT)
 		_skater._process(DT)
-		if _dangling():
+		if _dangling() or (_slapping() and _controller.has_puck):
 			_puck.global_position = _skater.get_carry_target_global()
+		elif _slapping():
+			_puck.global_position += _puck.linear_velocity * DT
 		_tick += 1
 
 
@@ -392,12 +433,36 @@ func _dangling() -> bool:
 	return String(_scenarios[_index]["name"]) == "dangle"
 
 
+func _one_timing() -> bool:
+	return String(_scenarios[_index]["name"]).begins_with("onetimer")
+
+
+# The feed comes from up-ice and across, through the strike spot on FEED_AT; the
+# shot flies on at the velocity it left with.
+func _fly_feed() -> void:
+	if _tick <= FEED_AT - 40:
+		var spot: Vector3 = _skater.get_slapper_zone_global_position()
+		_puck.linear_velocity = Vector3(0.55, 0.0, 0.835) * FEED_SPEED
+		_puck.global_position = spot - _puck.linear_velocity * DT * (FEED_AT - _tick)
+	else:
+		_puck.global_position += _puck.linear_velocity * DT
+	_puck.global_position.y = _puck.ice_height
+
+
+func _strike(direction: Vector3, power: float) -> void:
+	var from: Vector3 = _puck.global_position
+	_puck.global_position = _puck.release_origin(_skater)
+	_puck.linear_velocity = direction * power
+	print("      shot at t%d: the puck moved %.2f m to be struck" % [
+			_tick, Vector2(_puck.global_position.x - from.x, _puck.global_position.z - from.z).length()])
+
+
 func _wristing() -> bool:
 	return String(_scenarios[_index]["name"]) in ["wristshot", "wristdown", "wristup", "wristhigh"]
 
 
 func _slapping() -> bool:
-	return String(_scenarios[_index]["name"]) in ["slapshot", "slapdown", "slapfake"]
+	return String(_scenarios[_index]["name"]) in ["slapshot", "slapdown", "slapdone", "slapfake"]
 
 
 func _place_camera(view: int) -> void:
@@ -436,6 +501,12 @@ func _report() -> void:
 			_frame, _tick, v.length(), rad_to_deg(atan2(v.x, -v.y)), m.glide, m.stride,
 			m.crossover, m.carve, m.backward, m.shuffle, m.skid, m.tight, m.stop,
 			rad_to_deg(_skater.balance_tilt().length())])
+	if _one_timing() or _slapping():
+		var blade: Vector3 = _skater.get_blade_contact_global()
+		var state: String = State.keys()[_skater.current_shot_state]
+		print("      %s, puck %.2f m from the blade, blade %.2f m up" % [state,
+				Vector2(blade.x - _puck.global_position.x, blade.z - _puck.global_position.z).length(),
+				blade.y])
 	if _dangling():
 		print("      carry side %+.2f hop %.2f gap %.2f %s" % [_skater.get_carry_forehand_factor(),
 				_skater.get_carry_transit_factor(), _skater._free_gap_blend,
