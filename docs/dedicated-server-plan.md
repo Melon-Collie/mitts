@@ -551,6 +551,19 @@ minutes the server held 90.0 ticks a second (85.5 in its worst), its snapshots'
 against 76 in the 5v5 on one vCPU. A 5v5 has not been played on 1.5; the table says
 it nearly fits, and wants two, which needs a paid account.
 
+**A whole 5v5 on 1.5 mostly holds** (2026-12-31, 19 minutes, one player). Its ticks
+kept up, 90.0 a second and 82.8 in the worst, but twice for about a second each took
+10 to 11 ms with everything in it slow at once, against the 11.1 there is, and
+snapshots went out in clumps 70 to 105 ms apart.
+
+**ENet's throttle is off** (`DedicatedServer.send_everything`). It drops unreliable
+packets at the sender after late acknowledgements, and a whistle's reliable messages
+are enough of those at once to stop nearly all of them. In that same match the player
+had a spike at a faceoff with half his snapshots lost, and no slow tick on the server.
+Played through a relay that delays packets by 120 ms for 1.5 s in 8 and loses none, a
+server with the throttle on delivered 2 of 47 snapshots in its worst second and lost
+4.9% overall; with it off, 1 of 1241.
+
 Of the main thread's 5.2 ms a tick in a 5v5 of bots, 3.5 is the tick and 1.6 the
 frame, and about 1 ms of the frame was effects, sounds and HUD nobody sees, which a
 server no longer builds (§8).
