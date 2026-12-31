@@ -60,6 +60,8 @@ var _stage: Stage = Stage.WAITING
 var _stage_since_s: float = 0.0
 var _empty_since_s: float = -1.0
 var _games_played: int = 0
+# Counted by the HUD on a player's machine, which a server has none of.
+var _votes: HudRematchVotes = HudRematchVotes.new()
 
 
 static func launch_requested() -> bool:
@@ -128,6 +130,7 @@ func _ready() -> void:
 	NetworkManager.sent_party_home.connect(_enter.bind(Stage.CLOSING))
 	GameManager.game_over.connect(_on_game_over)
 	GameManager.game_reset.connect(_on_rematch)
+	_count_votes()
 	set_up(_config)
 	_enter(Stage.WAITING)
 	if not _config.human_seats().is_empty() and not _listen():
@@ -239,6 +242,22 @@ func _on_game_over() -> void:
 	_games_played += 1
 	print(RESULT_TAG + JSON.stringify(GameManager.match_result()))
 	_enter(Stage.POSTGAME)
+	_votes.reset()
+
+
+func _count_votes() -> void:
+	NetworkManager.rematch_vote_changed.connect(_votes.on_vote_changed)
+	NetworkManager.peer_disconnected.connect(_votes.on_peer_disconnected)
+	_votes.resolved.connect(_on_vote_resolved)
+
+
+func _on_vote_resolved(choice: int) -> void:
+	if _stage != Stage.POSTGAME:
+		return
+	if choice == RematchVoteRules.Choice.REMATCH:
+		GameManager.reset_game()
+	else:
+		GameManager.return_to_lobby()
 
 
 func _on_rematch() -> void:
