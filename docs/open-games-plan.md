@@ -15,7 +15,9 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 | Custom games (2026-12-31) | On a server or the host's machine, open or closed. Quick Play can match into an open one. |
 | Seasons and tournaments (2026-12-31) | On a server or the host's machine, for the party only. A server by default with friends along, the player's own machine alone. |
 | Bots (2026-12-31) | Hold every empty seat of an open game, always. Anyone may move to any bot's seat, on either side, at a whistle. |
-| A party | The leader picks a game with a seat for everyone and all of them go. |
+| A party | The leader picks a game with a seat for everyone and all of them go. It stays a party of its own there (2026-12-31). |
+| A leader who goes (2026-12-31) | The next one in the lobby leads, and everyone regroups in that player's free play. |
+| An invite accepted (2026-12-31) | Asked about if there is something to leave. A leader brings everyone or goes alone. |
 | Where a public game runs | A Mitts server, or the host's machine when there is none. |
 | The list itself | Stays on Steam lobbies wherever the match runs. |
 
@@ -29,6 +31,7 @@ offer, so most of this is about getting into one. Agreed 2026-12-30.
 6. **Taking a bot's seat** in Change Position. Built, below.
 7. **Where a custom game is played**, and open or closed, as two settings. Built, below.
 8. **Seasons and tournaments on a server.** Built, below.
+9. **Parties that stay together.** Built, below.
 
 A vs-humans queue can use the second step too: a seat a bot holds in a running
 game is a place for someone waiting.
@@ -90,14 +93,14 @@ season's or a tournament's (§8).
 and whichever of them owns the Steam lobby writes it there (`PartyTransport.list`), so
 the job passes on with the lobby. Beside it goes the server's address
 (`LOBBY_KEY_SERVER`), which tells a reader to connect there and not to the lobby's
-owner. A reader takes only an address under `edgegap.net`: anyone can write a lobby's
-data. A leader who came alone has no lobby until there is a game to list.
+owner. A reader takes only an address under `edgegap.net`, or a player's SteamID (§4):
+anyone can write a lobby's data. A leader who came alone has no lobby until there is a game to list.
 
 **Two ways in**, both `PartyTrip`'s.
 
 | | |
 |---|---|
-| From Open Games (`visit`) | Straight to the address, never joining the Steam lobby, so he is not in the party and leaves to his own free play. |
+| From Open Games (`go`, as a visit) | Straight to the address, never joining the Steam lobby, so he is not in the party and leaves to his own free play. |
 | From a friend's invite | Into the Steam lobby, then to the address. He is in the party and goes home with it. |
 
 **The leader leaving** takes home the players the config names. The match plays on for
@@ -122,7 +125,7 @@ stranger could give a player's SteamID and take over his seat.
 
 `stage-net.sh server-open` and `server-remove` run it over loopback with a real server
 process: a stranger joins from the listing, and either plays on after the leader has gone
-or is put out and refused. A file stands in for the Steam lobby. **Not run over Steam or
+or is put out and refused. Files stand in for the Steam lobbies. **Not run over Steam or
 Edgegap**: the list, an invite into a game on a server, and the lobby made for a leader
 alone.
 
@@ -131,22 +134,28 @@ alone.
 The leader picks a game and everyone goes. Open Games offers a party only the games
 with a bot's seat or an empty one for each of them, those first, and never to watch.
 
-| The game | What the party does |
-|---|---|
-| On a server | Goes to the address together as visitors (`PartyTrip.visit`), keeping its own Steam lobby, and comes home to its own leader. |
-| On somebody's machine, a lobby waiting to start included | Everyone moves into that host's Steam lobby. They are in his party from then on and the old one is over. |
+It goes as visitors (`PartyTrip.go`, `visits`), straight to the game's address and never
+into its host's Steam lobby, keeping its own. The address (`OpenGame.game_address`) is a
+server's `host:port`, or `steam:<SteamID64>` for a player's machine: Steam connects two
+players by SteamID, in the same lobby or not. A game's host puts his SteamID on his lobby
+(`LOBBY_KEY_HOST`), since Steam names a lobby's owner only to its members. A lobby
+waiting to start is visited the same way, and so is the server it then goes to.
 
-**A visiting leader takes his party home by going.** The server answers only to the
-leader its config names, so his friends watch their own lobby instead: he marks it when
-he goes to the server and clears it when he is home again
-(`PartyTrip._follow_leader_home`).
+**A visiting leader takes his party home by going.** The host answers only to his own
+party, so the visitors watch their own lobby instead: its leader marks it on arriving
+and clears it when he is home again (`PartyTrip._follow_leader`).
+
+**A host who goes back to free play** takes his own party there and sends the visitors to
+theirs (`PartySession.bring_back`). He tells them apart by the lobby each joined from
+(`PartySession.is_visitor`). One who ends the game some other way, or crashes, leaves
+them to find their own way home, as a server that goes does.
 
 **What it does not do.** The seats are not held while the party connects, so a game that
 fills in between leaves somebody watching.
 
 `stage-net.sh server-visit` runs it over loopback with four processes: a leader at his
-own open game on a real server, and two friends who join it and go home. **Not run over
-Steam**, and moving a party into a host's Steam lobby has not been run at all.
+own open game on a real server, and two friends who join it and go home. `party-visit` is
+the same at a game on a player's machine. **Not run over Steam.**
 
 ## 5. Quick Play, as built
 
@@ -232,7 +241,7 @@ as private as the lobby: Steam does not list a friends-only one, but its documen
 does not say that somebody who has the lobby's id is kept from reading its data.
 
 `stage-net.sh server-invite` runs the invite over loopback with a real server process,
-with a file for the Steam lobby. **Not run over Steam.**
+with files for the Steam lobbies. **Not run over Steam.**
 
 ## 8. Seasons and tournaments on a server, as built
 
@@ -266,3 +275,46 @@ reaches him, and the game is played again.
 game's lobby over loopback, with the real backend function and a real server process.
 `server-season-leave` has the leader leave in the middle of it.
 **Not run over Steam or Edgegap.**
+
+## 9. Parties that stay together, as built
+
+A party is the people in one Steam lobby, wherever they play and whoever leads it.
+
+**Friends can always follow.** Whoever leads a party at somebody else's game keeps the
+game's address on the party's lobby, a player alone included, whose lobby is made for it
+(`PartyTrip.let_friends_in`). A friend who joins the lobby goes on to the game and takes a
+seat as anyone does (§2). Inviting is in the party's own screen, the custom lobby's bar
+and the pause menu (`PartySession.invite`). It is off in a match being played offline.
+
+**When the leader goes**, by choice or in a crash, Steam passes the lobby on. Anyone who
+loses the connection to his leader looks for whoever leads now (`PartyTrip.take_loss`):
+
+| | |
+|---|---|
+| The leader is still there | It was only this connection. He is back in the seat being kept for him, without being asked. |
+| Somebody else leads now | They host their free play and the rest join it. Both are told. |
+| Steam has not noticed yet | They keep trying the old leader for up to a minute, looking again each second. |
+| He was put out | He is on his own, and out of the party. |
+
+At a game on a server nothing stops, and the next one leads from there: the lobby, the
+listing and the way home are his. The match or lobby the old leader was hosting is over.
+
+**An invite accepted** (`PartyInvites`, `PartyInviteRules`, `InviteDialog`):
+
+| The player is | |
+|---|---|
+| Alone in free play or practice | Taken straight in. |
+| Alone in a lobby or a match | Asked whether to leave it. |
+| In somebody's party | Asked whether to leave the party. |
+| Leading a party | Asked whether to bring everyone, go alone, or stay. Going alone leaves the party to the next one. |
+
+To bring everyone, the leader writes the friend's lobby on his own (`LOBBY_KEY_SENT_ON`)
+and goes; each member reads it there, wherever the party is, and follows.
+
+**What it does not do.** A friend's lobby with no room for the whole party takes as many as
+fit, and the rest are left in free play. The question does not say who is asking.
+
+`stage-net.sh party-handover`, `party-visit` and `party-invite` run it over loopback with
+three processes, and files for the Steam lobbies. **Not run over Steam**: the invites
+themselves, how soon Steam passes on a crashed player's lobby, and a connection between
+two players who share no lobby, which its documentation allows.

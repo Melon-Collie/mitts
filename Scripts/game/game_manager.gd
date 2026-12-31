@@ -5656,11 +5656,9 @@ func _finalize_game_stats() -> void:
 		if _achievements_active() and _trophies != null and _stat_recorder != null:
 			var totals_before: Dictionary = _stat_recorder.totals()
 			_stat_recorder.record_game(local.stats, outcome)
-			# The roster comes from the live Steam lobby membership, so any machine
-			# (host or client) can award "played a game with X".
 			_trophies.evaluate_game_over(local.stats,
 					{"outcome": outcome, "goals_for": gf, "goals_against": ga},
-					SteamManager.lobby_member_steam_ids(), SteamManager.steam_id, totals_before)
+					Array(NetworkManager.steam_ids_here()), SteamManager.steam_id, totals_before)
 	# Supabase career row: EVERY real match counts, offline vs bots exactly like
 	# online. Most play happens offline, and a career page that ignores it isn't
 	# the player's career. The online/offline distinction is preserved as a column

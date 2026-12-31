@@ -73,9 +73,19 @@ func test_the_games_to_play_in_come_first_then_the_fullest_then_the_nearest() ->
 	assert_eq(games.map(func(g: OpenGame) -> int: return g.lobby_id), [1, 2, 3, 4, 5, 6])
 
 
-func test_only_our_own_servers_can_be_joined_by_address() -> void:
-	assert_eq(OpenGame.server_address("a1b2c3d4e5f6.pr.edgegap.net:30123"),
+func test_only_our_own_servers_and_players_can_be_joined_by_address() -> void:
+	assert_eq(OpenGame.game_address("a1b2c3d4e5f6.pr.edgegap.net:30123"),
 			"a1b2c3d4e5f6.pr.edgegap.net:30123")
 	for raw: String in ["", "10.0.0.1:24600", "evil.com:80", "a.edgegap.net.evil.com:80",
+			"steam:", "steam:1", "steam:76561197960265729:80", "steam:76561197960265729\n",
 			"edgegap.net:80", "a.edgegap.net", "a.edgegap.net:80:81", "a.edgegap.net:80\n"]:
-		assert_eq(OpenGame.server_address(raw), "", raw)
+		assert_eq(OpenGame.game_address(raw), "", raw)
+
+
+func test_a_player_is_an_address_of_his_own() -> void:
+	const PLAYER: int = 76561197960265729
+	var address: String = OpenGame.player_address(PLAYER)
+	assert_eq(OpenGame.game_address(address), address)
+	assert_eq(OpenGame.player_at(address), PLAYER)
+	assert_eq(OpenGame.player_at("a1b2c3d4e5f6.pr.edgegap.net:30123"), 0)
+	assert_eq(OpenGame.player_address(0), "", "no Steam")

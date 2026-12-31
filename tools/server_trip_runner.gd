@@ -11,44 +11,18 @@ extends "res://tools/party_pair_runner.gd"
 # minutes out. As `server-cup` and `server-season` he starts a tournament or a season
 # from his menu and its game from its lobby, which finds the server the same way; they
 # play it out, vote to continue, and are both in the lobby of the next one. As
-# `server-season-leave` he goes back to free play in the middle of it. The Steam lobby they would keep is stood in for by a loopback port.
+# `server-season-leave` he goes back to free play in the middle of it. Files stand in for
+# the Steam lobby they keep (tools/file_lobby.gd).
 
-const LEADER_ID: int = 76561197960265729
-const FRIEND_ID: int = 76561197960265730
 # Overtime is sudden death, and as long as it takes.
 const _CUP_GAME_S: float = 420.0
-
-
-class LoopbackTransport extends PartyTransport:
-	var port: int = 0
-	var leads: bool = false
-
-	func is_open() -> bool:
-		return true
-
-	func is_leader() -> bool:
-		return leads
-
-	func host() -> MultiplayerPeer:
-		var peer := ENetMultiplayerPeer.new()
-		return peer if peer.create_server(port, GameRules.MAX_CONNECTIONS) == OK else null
-
-	func join() -> MultiplayerPeer:
-		var peer := ENetMultiplayerPeer.new()
-		return peer if peer.create_client("127.0.0.1", port) == OK else null
 
 
 func begin(role: String, port: int, opts: Dictionary) -> void:
 	_role = role
 	var leads: bool = role == "host"
-	SteamManager.steam_id = LEADER_ID if leads else FRIEND_ID
-	PlayerPrefs.player_name = "Leader" if leads else "Friend"
-	NetworkManager.local_player_name = PlayerPrefs.player_name
-	var transport := LoopbackTransport.new()
-	transport.port = port
-	transport.leads = leads
-	GameManager.party.trip.transport = transport
-	var together: bool = await _open_party(port) if leads else await _join_party(port)
+	play_as(LEADER_ID if leads else FRIEND_ID, "Leader" if leads else "Friend", port, opts)
+	var together: bool = await _open_party() if leads else await _join_party(LEADER_ID)
 	if together:
 		if opts.get("scenario", "") in ["server-cup", "server-season", "server-season-leave"]:
 			MatchServers.url = "http://127.0.0.1:%d/match" % (port + 1)
@@ -62,7 +36,7 @@ func begin(role: String, port: int, opts: Dictionary) -> void:
 			await _at_a_server_asked_for(leads)
 		else:
 			if leads:
-				GameManager.party.trip.go("127.0.0.1", port + 1)
+				GameManager.party.trip.go("127.0.0.1:%d" % (port + 1))
 			await _at_the_server(leads)
 	get_tree().quit()
 

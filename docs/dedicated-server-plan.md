@@ -437,11 +437,12 @@ play, and that the leader can move everyone at once.
   to a custom game. It is a `MatchConfig`, the same thing a server boots from,
   and it leaves the host's lobby preferences alone. The next one starts by itself
   when it is over.
-- **It ends with the leader.** §4's hand-over to another member is not built.
+- **It outlives its leader.** When he goes the next one in the lobby leads
+  (`docs/open-games-plan.md`, §9).
 
 Checked 2026-12-29 over loopback, two processes (`stage-net.sh party`): a friend
 joined, skated, went to the lobby, its match and back, skated again, played a
-standard game beside the leader and came back, and was told when the party ended. Both sides had the same seats at every stop and the same
+standard game beside the leader and came back, and led the party when the leader left. Both sides had the same seats at every stop and the same
 distance skated within 0.1 m. **Not run over Steam**: the invite, the overlay and
 the relay need two accounts.
 
@@ -484,7 +485,7 @@ minute. A connection lost mid-game is retried for 15 s and then the trip turns
 home. Home is whoever Steam now says owns the lobby: he listens again once his
 rink is up, and the rest knock until he does. A member who leaves by himself
 leaves the party, as he does from a match on the leader's machine. A friend who
-accepts an invite meanwhile is told they are in a game.
+accepts an invite meanwhile follows them there (`docs/open-games-plan.md`, §9).
 
 **Telemetry.** The server files a `server` row, named for its city and
 deployment, and `match_health` reads it where it would read a host's. It also

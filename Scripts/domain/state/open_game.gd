@@ -17,6 +17,9 @@ const _MAX_COUNT: int = 999
 # Every server is Edgegap's and is under this name. Without the check a listing
 # could send whoever joins it to any machine its writer likes.
 const _SERVER_ADDRESS: String = "^[a-z0-9.-]+\\.edgegap\\.net:[0-9]{1,5}\\z"
+# A player's machine, by his SteamID64: Steam connects to him, not to an address.
+const _PLAYER_ADDRESS: String = "steam:%d"
+const _PLAYER: String = "^steam:(7656[0-9]{13})\\z"
 
 var team_size: int = GameRules.DEFAULT_TEAM_SIZE
 var rule_set: int = GameRules.DEFAULT_RULE_SET
@@ -41,8 +44,8 @@ var goes_on: bool = false
 var lobby_id: int = 0
 var name: String = ""
 var ping_ms: int = UNKNOWN_PING
-# "host:port" of the server it is played on, or "" for its host's own machine.
-var server: String = ""
+# Where it is played (game_address).
+var address: String = ""
 
 
 func seats() -> int:
@@ -116,9 +119,22 @@ static func from_text(text: String) -> OpenGame:
 	return game
 
 
-# `raw` if it is the address of one of our servers, else "".
-static func server_address(raw: String) -> String:
+# `raw` if it is where a game can be: one of our servers, or a player's machine. Else "".
+static func game_address(raw: String) -> String:
+	if player_at(raw) != 0:
+		return raw
 	return raw if RegEx.create_from_string(_SERVER_ADDRESS).search(raw) != null else ""
+
+
+# The address of the game this player hosts, "" for no SteamID.
+static func player_address(steam_id: int) -> String:
+	return game_address(_PLAYER_ADDRESS % steam_id)
+
+
+# The SteamID of whoever hosts at `where`, 0 for a server.
+static func player_at(where: String) -> int:
+	var found: RegExMatch = RegEx.create_from_string(_PLAYER).search(where)
+	return found.get_string(1).to_int() if found != null else 0
 
 
 # A name to set on one line, whatever its host called it.

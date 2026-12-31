@@ -8,8 +8,9 @@ extends RefCounted
 
 signal changed
 
-# To a game on a server and back.
+# To somebody else's machine and back.
 var trip: PartyTrip = null
+var invites: PartyInvites = null
 
 var _roster: Callable = Callable()
 var _leave_scene: Callable = Callable()
@@ -21,6 +22,7 @@ func _init(roster: Callable, leave_scene: Callable) -> void:
 	_roster = roster
 	_leave_scene = leave_scene
 	trip = PartyTrip.new(leave_scene)
+	invites = PartyInvites.new()
 	NetworkManager.host_lobby_ready.connect(changed.emit)
 	NetworkManager.peer_joined.connect(func(_id: int) -> void: changed.emit())
 	NetworkManager.peer_disconnected.connect(func(_id: int) -> void: changed.emit())
@@ -47,7 +49,7 @@ func has_others() -> bool:
 
 # How many other people are in this session. A server is a peer and not a person.
 func other_players() -> int:
-	return maxi(NetworkManager.connected_peer_ids().size() - (1 if trip.is_away() else 0), 0)
+	return maxi(NetworkManager.connected_peer_ids().size() - (1 if trip.is_at_a_server() else 0), 0)
 
 
 # In a lobby or a match too: whether this machine hosts anyone else, who then
@@ -70,11 +72,22 @@ func members() -> Array[Dictionary]:
 	return out
 
 
-# Opens the session to friends. NetworkManager.host_lobby_ready or
-# host_lobby_failed answers.
-func open() -> void:
-	if NetworkManager.is_free_play_mode and NetworkManager.is_offline_mode:
-		NetworkManager.attach_online(false)
+# Whether a friend could come in. Not in a match being played offline: going online
+# restarts the clock it runs on.
+func may_invite() -> bool:
+	return SteamManager.is_available and (trip.transport.is_open() or trip.is_away()
+			or NetworkManager.is_free_play_mode or not GameManager.is_world_up())
+
+
+# Steam's list of friends to ask, once there is a lobby for them to join. Returns ""
+# or why there is none.
+func invite() -> String:
+	if not trip.transport.is_open():
+		var why: String = await _make_a_lobby()
+		if not why.is_empty():
+			return why
+	SteamManager.open_invite_overlay()
+	return ""
 
 
 # Leader: everyone into a lobby. `begin` starts the tournament or season it is
@@ -139,7 +152,7 @@ func go_to_a_server(config: MatchConfig) -> bool:
 
 # Leader: puts a player out of the party, or of the match.
 func remove(peer_id: int, why: String) -> void:
-	if trip.is_away():
+	if trip.is_at_a_server():
 		NetworkManager.ask_to_remove(peer_id)
 	else:
 		NetworkManager.kick_peer(peer_id, why)
@@ -153,17 +166,30 @@ func may_remove() -> bool:
 # none. Without Steam it stays as it was.
 func _open_to_everyone() -> void:
 	if NetworkManager.is_offline_mode:
-		var refused: Array[bool] = [false]
-		var on_refused: Callable = func(_why: String) -> void: refused[0] = true
-		NetworkManager.host_lobby_failed.connect(on_refused, CONNECT_ONE_SHOT)
-		open()
-		while NetworkManager.is_free_play_mode and NetworkManager.is_offline_mode \
-				and not refused[0]:
-			await (Engine.get_main_loop() as SceneTree).process_frame
-		if NetworkManager.host_lobby_failed.is_connected(on_refused):
-			NetworkManager.host_lobby_failed.disconnect(on_refused)
+		await _make_a_lobby()
 	if NetworkManager.is_free_play_mode and not NetworkManager.is_offline_mode:
 		SteamManager.set_lobby_visibility(true)
+
+
+# For friends, wherever the player is. "" once it is there, or why it is not.
+func _make_a_lobby() -> String:
+	var failures: Array[String] = []
+	var on_failed: Callable = func(why: String) -> void: failures.append(why)
+	# Ended or taken elsewhere, and what was being made with it.
+	var on_reset: Callable = on_failed.bind(tr(&"PARTY_TRIP_LOST"))
+	SteamManager.lobby_create_failed.connect(on_failed)
+	NetworkManager.host_lobby_failed.connect(on_failed)
+	NetworkManager.session_reset.connect(on_reset)
+	if trip.is_away():
+		trip.let_friends_in()
+	elif not SteamManager.is_waiting_for_lobby():
+		NetworkManager.attach_online(false)
+	while failures.is_empty() and not trip.transport.is_open():
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	SteamManager.lobby_create_failed.disconnect(on_failed)
+	NetworkManager.host_lobby_failed.disconnect(on_failed)
+	NetworkManager.session_reset.disconnect(on_reset)
+	return failures[0] if not failures.is_empty() else ""
 
 
 func _standard_config(team_size: int, difficulty: int) -> MatchConfig:
@@ -193,13 +219,25 @@ func _play_standard_here(config: MatchConfig) -> void:
 	NetworkManager.send_game_start(config.to_game_start(), true, config.goes_on)
 
 
-# Leader, from a lobby or a match: everyone still connected back to free play.
+# Host: whether this peer came to the game from a party of his own, or alone.
+func is_visitor(peer_id: int) -> bool:
+	return NetworkManager.get_peer_party(peer_id) != trip.transport.party_id()
+
+
+# Leader, from a lobby or a match: the party back to free play, and everyone else to
+# where he came from.
 func bring_back() -> void:
 	if not NetworkManager.is_host or NetworkManager.is_offline_mode:
 		return
 	# A lobby opened to the public closes to it again.
 	SteamManager.set_lobby_visibility(false)
-	NetworkManager.send_party_free_play(_slots(_seats(PlayerRules.MAX_PER_TEAM)))
+	var ours: Array[int] = []
+	var visitors: Array[int] = []
+	for peer_id: int in NetworkManager.connected_peer_ids():
+		(visitors if is_visitor(peer_id) else ours).append(peer_id)
+	NetworkManager.send_home(visitors)
+	NetworkManager.send_party_free_play(ours,
+			_slots(_seats(PlayerRules.MAX_PER_TEAM, PartySeats.BOTH_SIDES, visitors)))
 
 
 # Every machine, the leader's included.
@@ -236,11 +274,13 @@ static func slot_row(peer_id: int, team_id: int, team_slot: int) -> Dictionary:
 	}
 
 
-func _seats(team_size: int,
-		sides: Array[int] = PartySeats.BOTH_SIDES) -> Dictionary[int, Vector2i]:
+func _seats(team_size: int, sides: Array[int] = PartySeats.BOTH_SIDES,
+		without: Array[int] = []) -> Dictionary[int, Vector2i]:
 	var peers: Array[int] = [NetworkManager.local_peer_id()]
 	var positions: Dictionary[int, int] = {}
-	peers.append_array(Array(NetworkManager.connected_peer_ids()))
+	for peer_id: int in NetworkManager.connected_peer_ids():
+		if not without.has(peer_id):
+			peers.append(peer_id)
 	for peer_id: int in peers:
 		positions[peer_id] = NetworkManager.get_peer_position(peer_id)
 	return PartySeats.seat(peers, positions, team_size, sides)

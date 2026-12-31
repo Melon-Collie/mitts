@@ -6,6 +6,7 @@ extends EdgeMenu
 
 var _score: PauseScoreCard = null
 var _pause_row: SideMenuRow = null
+var _invite_row: SideMenuRow = null
 # A tutorial's or a drill's own, up while offer_practice has given them something
 # to do.
 var _restart_row: SideMenuRow = null
@@ -118,6 +119,7 @@ func _sync_pause() -> void:
 	_pause_row.visible = NetworkManager.is_host and (paused or GameManager.can_pause_match())
 	_pause_row.set_title(tr(&"PAUSE_MENU_UNPAUSE") if paused else tr(&"PAUSE_MENU_PAUSE"))
 	_pause_row.set_usable(not GameManager.is_match_resuming())
+	_invite_row.set_usable(GameManager.party.may_invite())
 	# The host refuses a seat change through a pause.
 	_spectate_row.set_usable(not paused)
 	if _position_popup.visible:
@@ -144,6 +146,9 @@ func _build_panel() -> void:
 			func() -> void: _position_popup.open(_panel)))
 	_spectate_row = _add_row(tr(&"LOBBY_SPECTATE"), SideMenuRow.Rank.MAIN, _on_spectate_pressed)
 	_match_rows.append(_spectate_row)
+	_invite_row = _add_row(tr(&"PARTY_INVITE"), SideMenuRow.Rank.MAIN,
+			func() -> void: GameManager.party.invite())
+	_match_rows.append(_invite_row)
 	if NetworkManager.is_host:
 		_match_rows.append(_add_row(tr(&"GAME_OVER_REMATCH"), SideMenuRow.Rank.MAIN,
 				_on_rematch_pressed))

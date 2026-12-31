@@ -23,7 +23,7 @@ class_name GamePucks
 ##               GamePuckRules._special_met.
 ##   "event"   — a moment named by `key`, fired by a TrophyService hook; `min`,
 ##               when present, is its threshold.
-##   "roster"  — a match whose lobby holds `steam_id`, never earned by that
+##   "roster"  — a match with `steam_id` in it, never earned by that
 ##               player themselves.
 ##   "feat"    — a specific play, detected on the host when a goal is credited
 ##               (FeatRules, which names every one) and sent to the player who
