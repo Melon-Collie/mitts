@@ -391,6 +391,29 @@ func test_contested_deadlock_coincident_blades_uses_fallback() -> void:
 	assert_almost_eq(result.length(), 3.0, 0.01, "coincident deadlock still squirts at deadlock_speed")
 
 
+func test_contest_side_ignores_which_blade_is_named_first() -> void:
+	# The side is a sign on a line that flips with the order, so the POP is what
+	# must hold still.
+	var a := Vector3(0.2, 0, 0.1)
+	var b := Vector3(-0.1, 0, -0.2)
+	for vels: Array in [[Vector3(3, 0, 0), Vector3(-2.9, 0, 0)], [Vector3.ZERO, Vector3.ZERO]]:
+		for puck_vel: Vector3 in [Vector3(4, 0, -1), Vector3.ZERO]:
+			var ab: Vector3 = _deadlock(vels[0], vels[1], a, b, puck_vel)
+			var ba: Vector3 = _deadlock(vels[1], vels[0], b, a, puck_vel)
+			assert_almost_eq(ab, ba, Vector3.ONE * 0.0001)
+
+
+func test_a_dead_even_contest_lets_the_puck_go_the_way_it_was_going() -> void:
+	var out: Vector3 = _deadlock(Vector3.ZERO, Vector3.ZERO,
+			Vector3(0, 0, 0.1), Vector3(0, 0, -0.1), Vector3(-3, 0, 1))
+	assert_lt(out.x, 0.0)
+
+
+func _deadlock(va: Vector3, vb: Vector3, a: Vector3, b: Vector3, puck_vel: Vector3) -> Vector3:
+	return PuckCollisionRules.contested_pickup_velocity(va, vb, a, b, 1.5, 9.0, 1.2, 0.5,
+			PuckCollisionRules.contest_side(va, vb, a, b, puck_vel), puck_vel)
+
+
 # ── pinch_lift_speed ─────────────────────────────────────────────────────────
 # Upward pop from two blades squeezing the puck. Args: (a_vel, b_vel, a_pos,
 # b_pos, threshold, gain, max_speed). Blades sit 0.2 m apart on X throughout.

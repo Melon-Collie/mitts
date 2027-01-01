@@ -7,6 +7,7 @@
 #   .claude/hooks/stage-net.sh                  # skate: 4 s, each side's distance
 #   .claude/hooks/stage-net.sh catch 4          # a staged touch at latency preset 4
 #       catch | hard-catch | tip | hot          the puck slid across his still blade
+#       hop                                     flipped in to land just short of his blade
 #       dangle-catch | dangle-hard              his cursor swinging across its line
 #       skate-catch | skate-hard | skate-tip    fed across his line as he skates laps
 #       hit | hit-still                         left click held without the puck
@@ -103,7 +104,7 @@ if [ "$SCENARIO" = "all" ]; then
   mkdir -p "$(dirname "$ALL_OUT")"
   : > "$ALL_OUT"
   for preset in ${2:-0 4}; do
-    for touch in catch hard-catch tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip hit hit-still block poke poke-dangle poke-skate poke-pass lift check; do
+    for touch in catch hard-catch hop tip hot dangle-catch dangle-hard skate-catch skate-hard skate-tip hit hit-still block poke poke-dangle poke-skate poke-pass lift check; do
       "$0" "$touch" "$preset" | grep -v "^\[" >> "$ALL_OUT" || true
     done
   done

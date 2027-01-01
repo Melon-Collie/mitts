@@ -62,6 +62,16 @@ var bobble_pace_retain: float = 0.45
 var bobble_lift_threshold: float = 6.0
 var bobble_lift_gain: float = 0.15
 var bobble_lift_max_speed: float = 1.9
+# The hop (PuckReceptionRules.hop_height) that alone fills a blade's catch
+# capacity. At 7 cm a soft saucer's first bounce (2–3 cm) only settles, and
+# anything that hops over a blade bobbles when met on its way up or down.
+var hop_catch_ceiling: float = 0.07
+# A puck bobbled for its hop, not its pace, drops close: at least this fast off
+# him, hopping at this share of the speed it had, his again after the lockout.
+# Half the speed is a quarter of the height, so a second try nearly always holds.
+var live_bobble_min_pace: float = 2.5
+var live_bobble_hop_retain: float = 0.5
+var live_bobble_cooldown: float = 0.22
 @export var alignment_receive_bonus: float = 8.0
 # Passive-blade deflection via a normal/tangential decomposition (see
 # PuckCollisionRules.deflect_velocity). The component INTO the blade face rebounds
@@ -660,12 +670,14 @@ func _tip_face(skater: Skater, vel: Vector3) -> Vector3:
 # would have cost him. Anyone else can.
 func apply_reception_bobble(skater: Skater) -> void:
 	var before: Vector3 = linear_velocity
-	linear_velocity = bobble_exit(skater, before)
-	_set_cooldown(skater, settle_max_s)
+	var hop: float = PuckReceptionRules.hop_height(global_position, before)
+	linear_velocity = bobble_exit(skater, before, hop)
+	_set_cooldown(skater, bobble_lockout_s(skater, before))
 	_queue_blade_touch(skater, before)
 
 
-func bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
+# `hop` is the puck's PuckReceptionRules.hop_height as he met it.
+func bobble_exit(skater: Skater, vel: Vector3, hop: float) -> Vector3:
 	var rel: Vector3 = vel - skater.velocity
 	rel.y = 0.0
 	var face: Vector3 = skater.get_blade_face_normal(rel)
@@ -674,7 +686,27 @@ func bobble_exit(skater: Skater, vel: Vector3) -> Vector3:
 			bobble_tangential_retain, bobble_pace_retain)
 	out.y = PuckCollisionRules.squeeze_lift_speed(-rel.dot(face),
 			bobble_lift_threshold, bobble_lift_gain, bobble_lift_max_speed)
+	if _bobbled_for_its_hop(skater, rel):
+		var lift: float = maxf(out.y, live_bobble_hop_retain
+				* sqrt(2.0 * GameRules.GRAVITY_M_S2 * hop))
+		out.y = 0.0
+		out = PuckCollisionRules.live_bobble_velocity(out, face, live_bobble_min_pace)
+		out.y = lift
 	return Vector3(skater.velocity.x, 0.0, skater.velocity.z) + out
+
+
+# How long `skater` cannot play the puck moving at `vel` he just bobbled.
+func bobble_lockout_s(skater: Skater, vel: Vector3) -> float:
+	return live_bobble_cooldown if _bobbled_for_its_hop(skater, vel - skater.velocity) \
+			else settle_max_s
+
+
+# Whether a puck he bobbled at `rel` (his frame) closed too slowly for a flat one
+# to have bobbled anywhere on his reach.
+func _bobbled_for_its_hop(skater: Skater, rel: Vector3) -> bool:
+	return Vector2(rel.x, rel.z).length() < deflect_min_speed * skater.reception_ceiling_mult \
+			* sqrt(PuckReceptionRules.bobble_load_at(1.0, bobble_load, bobble_edge_share))
+
 
 # A tied blade's touch: the same deflect off the face, laid flat and cut to
 # StickCheckRules.TIE_BOBBLE_RETAIN of its pace, so the puck dies at the tied
@@ -787,7 +819,7 @@ func apply_poke_check(checker_skater: Skater) -> void:
 
 # The velocity a puck poked off `ex_carrier` by `checker_skater` leaves with.
 func poke_exit(checker_skater: Skater, ex_carrier: Skater) -> Vector3:
-	var fallback_dir := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	var fallback_dir: Vector3 = -ex_carrier.global_transform.basis.z
 	var exit: Vector3 = PuckCollisionRules.poke_strip_velocity(
 			checker_skater.blade_world_velocity,
 			ex_carrier.blade_world_velocity,

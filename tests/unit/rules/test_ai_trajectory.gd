@@ -294,20 +294,76 @@ func test_step_puck_3d_gravity_pulls_a_rising_puck_down() -> void:
 	assert_almost_eq(stepped.basis.x.x, 10.0, 1e-6, "no ice friction in the air — horizontal pace held")
 
 
+# The highest the puck rises after it first lands, launched up at `vy` m/s while
+# crossing the ice at `travel`, stepped at `dt`.
+func _hop_after_landing(vy: float, travel: float, dt: float) -> float:
+	var p := Vector3(0, _REST, 0)
+	var v := Vector3(0, vy, travel)
+	var landed: bool = false
+	var top: float = 0.0
+	for _i: int in roundi(2.0 / dt):
+		var falling: bool = v.y < 0.0
+		var s: Transform3D = AITrajectory.step_puck_3d(p, v, dt)
+		p = s.origin
+		v = s.basis.x
+		landed = landed or (falling and v.y >= 0.0)
+		if landed:
+			top = maxf(top, p.y - _REST)
+	return top
+
+
+func test_a_landing_puck_hops_off_the_frozen_pucks_restitution() -> void:
+	var rebound: float = 4.0 * PuckRestitution.rigid_wall(4.0)
+	assert_almost_eq(_hop_after_landing(4.0, 15.0, 1.0 / 90.0),
+			rebound * rebound / (2.0 * GameRules.GRAVITY_M_S2), 0.015)
+
+
+func test_a_puck_dropped_straight_down_stays_down() -> void:
+	assert_eq(_hop_after_landing(4.0, 0.0, 1.0 / 90.0), 0.0, "the faceoff drop does not hop")
+
+
+func test_a_hopping_puck_comes_to_rest() -> void:
+	var p := Vector3(0, 1.5, 0)
+	var v := Vector3(0, 0, 10)
+	for _i: int in 180:
+		var s: Transform3D = AITrajectory.step_puck_3d(p, v, 1.0 / 90.0)
+		p = s.origin
+		v = s.basis.x
+	assert_false(AITrajectory.is_puck_airborne(p, v), "flat on the ice inside two seconds")
+
+
+func test_blade_plane_time_counts_the_hop_that_clears_it() -> void:
+	# Launched hard enough that the first bounce goes over a blade again.
+	var vel := Vector3(0, 4.0, 15.0)
+	var p := Vector3(0, _REST, 0)
+	var v: Vector3 = vel
+	var last_over: float = 0.0
+	var dt: float = 1.0 / 360.0
+	for i: int in 720:
+		var s: Transform3D = AITrajectory.step_puck_3d(p, v, dt)
+		p = s.origin
+		v = s.basis.x
+		if p.y > _REST + GameRules.PUCK_AIRBORNE_HEIGHT_M:
+			last_over = float(i + 1) * dt
+	assert_gt(last_over, 2.0 * 4.0 / GameRules.GRAVITY_M_S2, "the bounce is the last of it")
+	assert_almost_eq(AITrajectory.time_until_on_blade_plane(Vector3(0, _REST, 0), vel),
+			last_over, 0.02)
+
+
 func test_step_puck_3d_lands_and_slides() -> void:
 	# A puck just above the ice with a small downward vy lands THIS tick: clamped to rest
-	# height, vy killed (no vertical bounce), and horizontal speed preserved for the slide.
+	# height, too slow to hop, and horizontal speed preserved for the slide.
 	var dt: float = 1.0 / 120.0
 	var stepped: Transform3D = AITrajectory.step_puck_3d(
-			Vector3(0, _REST + 0.005, 0), Vector3(6, -2.0, 0), dt)
+			Vector3(0, _REST + 0.005, 0), Vector3(6, -0.7, 0), dt)
 	assert_almost_eq(stepped.origin.y, _REST, 1e-6, "clamped to rest height on landing")
-	assert_eq(stepped.basis.x.y, 0.0, "vertical speed killed — land-and-slide, no bounce")
+	assert_eq(stepped.basis.x.y, 0.0, "too slow a landing to hop")
 	assert_gt(stepped.basis.x.x, 0.0, "horizontal slide continues")
 
 
 func test_step_puck_3d_ballistic_flight_time_matches_closed_form() -> void:
-	# Chained airborne steps: a puck launched with vy = v0 lands after ~2·v0/g (no vertical
-	# restitution), and with no ice friction its horizontal range is vx·flight_time. Verify
+	# Chained airborne steps: a puck launched with vy = v0 lands after ~2·v0/g,
+	# and with no ice friction its horizontal range is vx·flight_time. Verify
 	# against the closed form to a tick's tolerance.
 	var dt: float = 1.0 / 240.0
 	var v0: float = 4.0     # up
@@ -322,7 +378,7 @@ func test_step_puck_3d_ballistic_flight_time_matches_closed_form() -> void:
 		v = s.basis.x
 		t += dt
 		apex = maxf(apex, p.y)
-		if v.y == 0.0 and p.y <= _REST + 1e-6 and t > dt:
+		if p.y <= _REST + 1e-6 and t > dt:
 			break  # landed
 	var expected_flight: float = 2.0 * v0 / GameRules.GRAVITY_M_S2
 	assert_almost_eq(t, expected_flight, 3.0 * dt, "flight time ≈ 2·v0/g")

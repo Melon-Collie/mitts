@@ -44,6 +44,8 @@ func _make_native() -> RefCounted:
 			GameRules.PUCK_BOARD_COR_SCALE, GameRules.PUCK_BOARD_FRICTION,
 			GameRules.PUCK_ICE_DECEL_M_S2, GameRules.GRAVITY_M_S2,
 			AITrajectory.PUCK_REST_HEIGHT_M)
+	native.set_landing_params(
+			GameRules.PUCK_MIN_REBOUND_M_S, GameRules.PUCK_HOP_MIN_TRAVEL_M_S)
 	native.set_net_geometry(
 			GameRules.GOAL_LINE_Z, GameRules.NET_HALF_WIDTH,
 			GameRules.NET_POST_RADIUS, GameRules.NET_DEPTH,

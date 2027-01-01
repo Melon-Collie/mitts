@@ -66,7 +66,7 @@ func _controller(is_server: bool) -> PuckController:
 
 # Fires a puck at `speed` square onto the middle of the still blade, on both
 # machines. Returns whether the client predicted a seed.
-func _fire(speed: float) -> bool:
+func _fire(speed: float, hop_m_s: float = 0.0) -> bool:
 	var mid: Vector3 = _skater.get_blade_contact_global()
 	var axis: Vector3 = PuckReceptionRules.blade_axis(mid,
 			_skater.top_hand.global_position, Vector3.FORWARD)
@@ -76,12 +76,13 @@ func _fire(speed: float) -> bool:
 	var at: Vector3 = line + normal * 0.05
 	_host._prev_puck_pos = from
 	_host.puck.set_puck_position(at)
-	_host.puck.set_puck_velocity(-normal * speed)
+	var vel: Vector3 = -normal * speed + Vector3.UP * hop_m_s
+	_host.puck.set_puck_velocity(vel)
 	_host._check_interactions()
 	_client._own_prev_pos = from
 	_client._own_prev_frame = Engine.get_physics_frames() - 1
 	_client._sim_pos = at
-	_client._sim_vel = -normal * speed
+	_client._sim_vel = vel
 	_client._sim_stopped = false
 	_client.own_blade_skater = _skater
 	return _client._predict_own_touch()
@@ -118,6 +119,25 @@ func test_a_hard_catch_pins_on_the_client() -> void:
 	assert_false(_fire(20.0), "a catch seeds no flight")
 	assert_eq(_host.puck.carrier, _skater, "the host holds a puck on the line at 20 m/s")
 	assert_eq(_client.drawn_carrier(), _skater, "and the client draws it held at once")
+
+
+func test_a_slow_puck_hopping_high_bobbles_alike_on_both() -> void:
+	_bot._process_input(_input, DT)
+	assert_true(_fire(6.0, 1.2), "the client predicts the bobble")
+	assert_null(_host.puck.carrier, "a 7 cm hop cannot be corralled, however slow")
+	var out: Vector3 = _host.puck.get_puck_velocity()
+	assert_almost_eq(_client._release_seed_vel, out, Vector3.ONE * 0.001)
+	assert_almost_eq(Vector2(out.x, out.z).length(), _host.puck.live_bobble_min_pace, 0.01,
+			"it comes off him close by")
+	assert_gt(out.y, 0.0, "still hopping")
+	assert_lt(_host.hop_load_of(_host.puck.get_puck_position(), out), _host.puck.settle_clean_load,
+			"but low enough to gather clean at the second try")
+
+
+func test_a_soft_saucers_bounce_is_still_caught() -> void:
+	_bot._process_input(_input, DT)
+	assert_false(_fire(12.0, 0.67))
+	assert_eq(_host.puck.carrier, _skater, "a 2 cm hop settles on the blade")
 
 
 func test_no_touch_is_predicted_on_the_cooldown_of_the_last() -> void:

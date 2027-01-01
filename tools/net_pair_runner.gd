@@ -19,6 +19,9 @@ extends Node
 const SCENARIOS: Dictionary = {
 	"catch": {"speed": 6.0},
 	"hard-catch": {"speed": 16.0},
+	# A flip that lands just short of his blade, so he meets it on the hop: each
+	# trial comes down from higher than the last.
+	"hop": {"speed": 8.0, "hop": true},
 	"tip": {"speed": 16.0, "deflect": true},
 	"hot": {"speed": 30.0},
 	"dangle-catch": {"speed": 6.0, "sweep": "across"},
@@ -84,6 +87,11 @@ const _LAUNCH_MAX_M: float = 9.0
 const _REST_S: float = 1.0
 const _TRIAL_S: float = 2.0
 const _LINGER_S: float = 1.5
+# A hopped feed's time in the air, shortest and longest (bounces of about 2 and
+# 10 cm), and how long before his blade it lands.
+const _HOP_FLIGHT_MIN_S: float = 0.35
+const _HOP_FLIGHT_MAX_S: float = 0.8
+const _HOP_LANDS_AHEAD_S: float = 0.06
 # The swung cursor: this far each side of rest, this many swings a second.
 const _SWEEP_M: float = 0.45
 const _SWEEP_HZ: float = 1.2
@@ -389,6 +397,12 @@ func _stage_touches(client_id: int) -> void:
 			heading = -Vector3(-stick.z, 0.0, stick.x).normalized()
 			var target: Vector3 = _skater.global_position if scenario.get("block", false) else blade
 			start = target - heading * clampf(speed * _LAUNCH_FLIGHT_S, _LAUNCH_MIN_M, _LAUNCH_MAX_M)
+		var rise: float = 0.0
+		if scenario.get("hop", false):
+			var flight: float = lerpf(_HOP_FLIGHT_MIN_S, _HOP_FLIGHT_MAX_S,
+					float(i) / maxf(float(_opts.trials as int) - 1.0, 1.0))
+			rise = GameRules.GRAVITY_M_S2 * flight * 0.5
+			start = _skater.get_blade_contact_global() - heading * speed * (flight + _HOP_LANDS_AHEAD_S)
 		start.y = puck.ice_height
 		# A scripted restage drops the carry without the event a match's own
 		# drops send, and the client holds its carry until that event.
@@ -400,7 +414,7 @@ func _stage_touches(client_id: int) -> void:
 		if skating:
 			await _until_blade_due(start, speed)
 		_trial = i
-		puck.apply_release_velocity(heading * speed)
+		puck.apply_release_velocity(heading * speed + Vector3.UP * rise)
 		_event({"ev": "launch", "t": NetworkManager.local_time(), "trial": i,
 				"speed": speed, "dx": heading.x, "dz": heading.z})
 		await _play(_TRIAL_S)

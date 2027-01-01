@@ -290,6 +290,26 @@ func test_lifted_blade_interacts_with_airborne_puck() -> void:
 	assert_true(PuckReceptionRules.blade_can_interact(true, true))
 
 
+# ── hop_height — how live the puck is ───────────────────────────────────────
+
+func test_a_hop_reads_the_same_all_the_way_through() -> void:
+	var p := Vector3(0, GameRules.PUCK_COLLISION_HALF_HEIGHT, 0)
+	var v := Vector3(0, 1.2, 8)
+	var at_start: float = PuckReceptionRules.hop_height(p, v)
+	var top: float = 0.0
+	while v.y > -1.0:
+		var s: Transform3D = AITrajectory.step_puck_3d(p, v, 1.0 / Constants.PHYSICS_TICK)
+		p = s.origin
+		v = s.basis.x
+		assert_almost_eq(PuckReceptionRules.hop_height(p, v), at_start, 0.0001)
+		top = maxf(top, p.y - GameRules.PUCK_COLLISION_HALF_HEIGHT)
+	assert_almost_eq(at_start, top, 0.001, "and it is the height the hop peaks at")
+
+
+func test_a_flat_puck_has_no_hop() -> void:
+	assert_eq(PuckReceptionRules.hop_height(GameRules.PUCK_START_POS, Vector3(20, 0, 0)), 0.0)
+
+
 # ── blade_face_normal ────────────────────────────────────────────────────────
 
 func test_blade_face_normal_opposes_incoming_puck() -> void:
