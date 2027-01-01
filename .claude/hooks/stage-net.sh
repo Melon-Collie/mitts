@@ -97,6 +97,15 @@ if [ -z "$GODOT" ]; then
   echo "[stage-net] Godot not found. Set GODOT_BIN, or add 'godot' to PATH." >&2
   exit 1
 fi
+# A stale global class cache leaves every class_name the tool touches "not
+# declared", and a side whose scripts did not parse runs on with nothing to do
+# and never exits — the same guard as run-gut.sh.
+CACHE="$POSIX_DIR/.godot/global_script_class_cache.cfg"
+if [ ! -f "$CACHE" ] \
+    || [ -n "$(find "$POSIX_DIR/Scripts" "$POSIX_DIR/tools" -name '*.gd' -newer "$CACHE" -print -quit 2>/dev/null)" ]; then
+  echo "[stage-net] class cache stale — reimporting..." >&2
+  "$GODOT" --headless --path "$PROJECT_DIR" --import --quit >/dev/null 2>&1 || true
+fi
 SCENARIO="${1:-skate}"
 LATENCY="${2:-0}"
 PORT="${NET_PORT:-24565}"
@@ -181,9 +190,17 @@ fi
 side host &
 HOST_PID=$!
 for _ in $(seq 1 120); do
-  grep -q "\[net-pair\] listening" "$OUT/host.log" 2>/dev/null && break
+  grep -q "\[net-pair\] listening\|Parse Error" "$OUT/host.log" 2>/dev/null && break
   sleep 0.5
 done
+if ! grep -q "\[net-pair\] listening" "$OUT/host.log"; then
+  echo "[stage-net] the host never came up; its first errors:" >&2
+  grep -m 5 "SCRIPT ERROR" "$OUT/host.log" >&2 || true
+  pkill -P "$HOST_PID" 2>/dev/null || true
+  [ -n "$SERVER_PID" ] && pkill -P "$SERVER_PID" 2>/dev/null || true
+  [ -n "$FAKE_PID" ] && kill "$FAKE_PID" 2>/dev/null || true
+  exit 1
+fi
 side client &
 CLIENT_PID=$!
 FRIEND_PID=""
