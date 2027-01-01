@@ -10,12 +10,15 @@ enum Foul { NONE, BOARDING, INTERFERENCE, FIGHTING, ROUGHING }
 # How far off the boards a man can be thrown into them (body edge to board):
 # about a stride, so a hit from behind further off the wall is not boarding.
 const BOARDING_ZONE_M: float = 1.0
-# The hitter is behind his man when the man faces within 30° of the way he is
-# driven (cos 30°): the rear 60°, square from behind. A hit from behind and
-# beside him is the angling that puts a man on the wall, and is legal.
-const BOARDING_REAR_COS: float = 0.8660
-# Boarding reads the victim's facing this long before the contact, so turning
-# his back as the hit arrives draws nothing.
+# The hit lands on his numbers when he faces within 20° of the way he is driven
+# (cos 20°), about the width of the number on his back. Off it is a shoulder:
+# the angling that puts a man on the wall, and legal.
+const BOARDING_NUMBERS_COS: float = 0.9397
+# The hit goes into the boards within 30° of square (cos 30°). Wider than that
+# it rides him along them.
+const BOARDING_INTO_WALL_COS: float = 0.8660
+# His back has to have been turned this long before the contact as well as at
+# it, so turning it as the hit arrives draws nothing.
 const BOARDING_TURN_GRACE_S: float = 0.3
 # A man this close to a loose puck is playing it, and may be hit.
 const INTERFERENCE_PUCK_REACH_M: float = 2.0
@@ -84,12 +87,16 @@ static func max_serving(team_size: int) -> int:
 # normal of the boards he is within BOARDING_ZONE_M of, ZERO in open ice.
 static func is_driven_into_boards(hit_dir: Vector2, wall_out: Vector2) -> bool:
 	return wall_out != Vector2.ZERO \
-			and hit_dir.dot(wall_out) >= BoardWallRules.BACKSTOP_MIN_INTO_WALL
+			and hit_dir.dot(wall_out) >= BOARDING_INTO_WALL_COS
 
 
-# `victim_facing` is his facing BOARDING_TURN_GRACE_S before the contact.
-static func is_hit_from_behind(victim_facing: Vector2, hit_dir: Vector2) -> bool:
-	return victim_facing.dot(hit_dir) >= BOARDING_REAR_COS
+# `facing_before` is the victim's facing BOARDING_TURN_GRACE_S before the
+# contact, `facing_at_contact` his facing as it lands: a man who has turned to
+# take the hit by then is not hit from behind.
+static func is_hit_from_behind(facing_before: Vector2, facing_at_contact: Vector2,
+		hit_dir: Vector2) -> bool:
+	return facing_before.dot(hit_dir) >= BOARDING_NUMBERS_COS \
+			and facing_at_contact.dot(hit_dir) >= BOARDING_NUMBERS_COS
 
 
 # A man may be checked while he has the puck, just after he lost or released

@@ -24,7 +24,7 @@ out" line of `docs/defensive-play-plan.md`, and the rule-set paragraph of
 | The referee | **Deterministic.** A foul is a rule a player can learn and read before he commits; nothing is missed and nothing is rolled. |
 | Length | **A minor is a tenth of a period**, the share two minutes is of twenty: 24 s at the default 4-minute period, floored at 15 s (`PENALTY_MINOR_MIN_S`) so a 1-minute period still has a penalty worth killing. |
 | The whistle | **The call is delayed** until the offending team has the puck, with no extra attacker (goalies are AI-only and never leave the net). |
-| Drawing a call | **Boarding reads the victim's facing 0.3 s before the contact**, so turning your back as the hit arrives draws nothing. |
+| Drawing a call | **The victim's back must be turned 0.3 s before the contact and at it**, so turning it as the hit arrives draws nothing. |
 | Stacked minors | **The floor is three skaters** in 5v5: a third minor is queued until the first ends. |
 | First build | **Real calls from the start.** No silent phase that only reports what it would have called. |
 | Faceoffs a man short | **A winger takes the draw** when the centre is off the ice, and **both hash marks are always filled**: an empty one costs the draw's scramble, so somebody moves into it. They are the wing spots everywhere but a team's own end, where the boards one is a defenseman's. He is still a defenseman to the team brain. |
@@ -83,14 +83,16 @@ prices its own velocity as the run-up.
   the strength that strips and rocks);
 - the victim is within `BOARDING_ZONE_M` of the boards (1.0 m, about a stride: the
   distance a man is thrown into them, wider than `BACKSTOP_MARGIN_M`) and the hit
-  drives him toward them (more than 45° into the wall, the backstop's own test);
-- the victim had his back to the hitter: the hitter sat in his rear cone
-  (`BOARDING_REAR_COS`, the rear 60°: square from behind, so a hit from behind
-  and beside him is the legal angling).
+  drives him into them, within 30° of square (`BOARDING_INTO_WALL_COS`), not
+  along them;
+- the hit lands on his numbers: he faces within 20° of the way he is driven
+  (`BOARDING_NUMBERS_COS`), about the width of the number on his back, so a hit
+  from behind the shoulder is the legal angling.
 
-His facing is read `BOARDING_TURN_GRACE_S` (proposed 0.3 s) **before** the
-contact, from the state buffer the claim resolvers already rewind, so a man who
-turns his back as the hit arrives does not draw the call.
+His facing has to pass **both** `BOARDING_TURN_GRACE_S` (0.3 s) before the
+contact, from the state buffer the claim resolvers already rewind, and at the
+contact. A man who turns his back as the hit arrives does not draw the call, and
+neither does one who has turned to take it.
 
 **Interference** — all of:
 
@@ -531,10 +533,10 @@ The bots learn each rule in the phase that adds it.
   dump or a rim down the ice is no longer priced as a whistle against them.
 - **The thresholds started as the proposal's**: the 1.5 m boarding zone, the
   rear 90°, the 0.3 s turn grace, the 2 m loose-puck reach. Playtests have moved
-  four: a foul is judged on the hitter's run-up, a check may be finished up to
-  1.0 s after the pass (section 1), and boarding takes a hit square from behind
-  (the rear 60°) within 1.0 m of the boards. The turn grace and the loose-puck
-  reach are still the proposal's.
+  these: a foul is judged on the hitter's run-up, a check may be finished up to
+  1.0 s after the pass (section 1), and boarding takes a hit on the numbers
+  (the rear 40°), driven within 30° of square into boards within 1.0 m. The turn
+  grace and the loose-puck reach are still the proposal's.
 
 Known gaps, each small enough to leave for the playtest to rank:
 
