@@ -37,10 +37,11 @@ var _drawn: bool = true
 
 func _ready() -> void:
 	_gear = KeeperGearView.new()
+	# Before it is built, which it is with his face.
+	_gear.apply_jersey_info(_player_name, _jersey_number)
 	add_child(_gear)
 	if not _colors.is_empty():
 		_gear.apply_uniform(_colors)
-	_gear.apply_jersey_info(_player_name, _jersey_number)
 	if show_boxes:
 		_boxes = KeeperBoxView.new()
 		add_child(_boxes)

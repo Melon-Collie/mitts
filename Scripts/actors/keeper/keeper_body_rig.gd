@@ -41,8 +41,9 @@ static func first_fold_bone() -> int:
 # Builds the body from the zones' material records (`slots`, the plain slots
 # and the jersey's zones, KeeperJerseyMesh.ZONE_COUNT)
 # and `kit_material`, (part, slot) -> the kit-shader material that surface
-# wears, or null for its slot's.
-func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: bool) -> void:
+# wears, or null for its slot's, with the face of the man called `wearer`.
+func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: bool,
+		wearer: String) -> void:
 	var turn := Transform3D(Basis.from_scale(Vector3(-1.0, 1.0, 1.0)) if mirrored else Basis.IDENTITY,
 			Vector3.ZERO)
 	var zones := BodyZoneMesh.new()
@@ -65,6 +66,9 @@ func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: b
 				painted[kit] = _Painted.new()
 				order.append(kit)
 			(painted[kit] as _Painted).add(arrays, part, mirrored)
+	# Not turned over: his face is the same whichever hand he catches with.
+	for surface: Array in KeeperMask.head_surfaces(wearer):
+		zones.add(surface, KeeperMeshKit.Slot.SKIN, KeeperGear.Part.MASK, KeeperMask.head_place())
 	zones.add(KeeperMask.neck_arrays(), KeeperMeshKit.Slot.STRAP)
 	var jersey: Array = KeeperJerseyMesh.shared_mesh().surface_get_arrays(0)
 	var bones: PackedInt32Array = (jersey[Mesh.ARRAY_BONES] as PackedInt32Array).duplicate()

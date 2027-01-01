@@ -27,9 +27,7 @@ func _init() -> void:
 	for i: int in SLOT_COUNT:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		# The skin is a mesh appended whole (`append`), which carries no facets.
-		if i != Slot.SKIN:
-			st.set_custom_format(0, SurfaceTool.CUSTOM_RGB_FLOAT)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGB_FLOAT)
 		_tools.append(st)
 		_used.append(false)
 
@@ -131,13 +129,6 @@ func box(slot: int, center: Vector3, half: Vector3, basis: Basis = Basis.IDENTIT
 			[0, 2, 6, 4], [1, 3, 7, 5]]
 	for f: Array in faces:
 		quad(slot, c[f[0]], c[f[1]], c[f[2]], c[f[3]], center)
-
-
-# A prebuilt mesh's first surface into `slot`, placed by `xform`. Its own
-# vertex colours stay its tints.
-func append(slot: int, mesh: ArrayMesh, xform: Transform3D) -> void:
-	_tools[slot].append_from(mesh, 0, xform)
-	_used[slot] = true
 
 
 # A square bar of half thickness `r` from `a` to `b`.

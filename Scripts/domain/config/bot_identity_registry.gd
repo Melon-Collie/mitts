@@ -67,6 +67,7 @@ class_name BotIdentityRegistry
 # "goalies" is a second list, one goalie a club: { "team": "Lemon", "name":
 # "Nylund", "number": 30 }. An edited roster need only list the ones it changes;
 # a club it leaves out, or a field, is the bundled file's.
+# His face, beard and hair colour are his name's, as an unpinned card's are.
 #
 # A well-formed file with zero entries is valid — the caller treats an empty
 # pool as "use the built-in deterministic defaults".

@@ -87,10 +87,6 @@ static func build(k: KeeperMeshKit, h: Vector3) -> void:
 	mask._shell()
 	mask._inside()
 	mask._cage()
-	# The face's mesh is laid out about the helmet's centre, behind the head's.
-	k.append(S.SKIN, SkaterFaceMesh.shared_head(FaceConfig.new(), 0, false, false),
-			Transform3D(Basis.from_scale(_FACE_SCALE), mask._o + _FACE_CENTER
-			+ Vector3(0.0, 0.0, SkaterMeshBuilder.HEAD_FORWARD_M * _FACE_SCALE.z)))
 
 
 # The head bone's origin in the mask's box frame.
@@ -214,6 +210,41 @@ func _bar(a: Vector2, b: Vector2, half: float) -> void:
 func _on_cage(p: Vector2) -> Vector3:
 	var back: float = clampf(inverse_lerp(_CAGE_FOLD.x, _CAGE_SIDE.x, absf(p.x)), 0.0, 1.0)
 	return _o + Vector3(p.x, p.y, lerpf(_CAGE_FOLD.y, _CAGE_SIDE.y, back))
+
+
+# ── His face ──────────────────────────────────────────────────────────────────
+
+# The head and any facial hair of the man called `wearer`, as surfaces' arrays
+# with every colour baked in, for the SKIN slot; `head_place` seats them. His name
+# is all a client or a replay is told of him, and the face a bot of that name
+# would have follows from it.
+static func head_surfaces(wearer: String) -> Array[Array]:
+	var face: FaceConfig = FaceConfig.from_code(BotIdentityRegistry.fallback_face_code(wearer))
+	var gear: GearStyleConfig = GearStyleConfig.from_code(
+			BotIdentityRegistry.fallback_gear_style_code(wearer))
+	var found: Array[Array] = [SkaterFaceMesh.shared_head(face, gear.hair_color, false, false)
+			.surface_get_arrays(0)]
+	var beard: ArrayMesh = SkaterHeadPieces.mesh(SkaterHeadPieces.Piece.FACIAL_HAIR, face, gear)
+	if beard != null:
+		var color: Color = HairStyleRegistry.color_for(gear.hair_color)
+		# The body's surface is opaque: stubble is its shade on his skin.
+		if SkaterHairMesh.is_translucent(gear.facial_hair):
+			color = SkinToneRegistry.color_for(face.skin_tone).lerp(color, SkaterHairMesh.STUBBLE_ALPHA)
+		var arrays: Array = beard.surface_get_arrays(0)
+		var colors := PackedColorArray()
+		colors.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		colors.fill(color)
+		arrays[Mesh.ARRAY_COLOR] = colors
+		found.append(arrays)
+	return found
+
+
+# Where a head's meshes sit in the mask's box frame. They are laid out about the
+# helmet's centre, behind the head's.
+static func head_place() -> Transform3D:
+	return Transform3D(Basis.from_scale(_FACE_SCALE),
+			head_origin(KeeperGear.half_extents(KeeperGear.Part.MASK)) + _FACE_CENTER
+			+ Vector3(0.0, 0.0, SkaterMeshBuilder.HEAD_FORWARD_M * _FACE_SCALE.z))
 
 
 # ── The neck guard ────────────────────────────────────────────────────────────
