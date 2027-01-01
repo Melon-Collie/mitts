@@ -425,14 +425,21 @@ const BLUE_LINE_NEUTRAL_EDGE_Z: float = BLUE_LINE_Z - THICK_LINE_WIDTH_M * 0.5
 # Goal line: 2 in in the NHL book, centred on GOAL_LINE_Z. A goal (78.1) and an
 # icing (81.1) need the whole puck past its far edge.
 const GOAL_LINE_WIDTH_M: float = 0.05
-# Hybrid icing race (NHL Rule 81). A race too close to call at the end-zone dots
-# is icing: the attacker must reach the dots this far ahead of the nearest
-# defender to wave it off — about a stride at race pace.
+# Hybrid icing race (NHL Rule 81). A race too close to call is icing: the
+# attacker must be due on the puck this far ahead of the nearest defender to wave
+# it off — about a stride at race pace.
 const ICING_RACE_CLEAR_MARGIN_S: float = 0.2
+# A puck a defender could have played before it crossed the goal line is no icing
+# (81.5). "Could have" is a play no sooner after the release than he can read it
+# and move, and this clear of the line.
+const ICING_PLAY_NOTICE_S: float = 0.5
+const ICING_PLAY_CLEAR_MARGIN_S: float = 0.25
+# How often the loose puck's path is walked for either read.
+const ICING_READ_INTERVAL_S: float = 0.25
 # An icing-team skater closing on the end slower than this isn't racing; with
-# nobody racing, icing is whistled as the puck crosses.
+# nobody racing, icing is whistled as the puck crosses unless it is coming to one.
 const ICING_RACE_PURSUIT_SPEED_M_S: float = 3.0
-# Nobody has reached the dots this long after the crossing: whistle it.
+# Nobody has reached the dots this long after the crossing: judge it as it stands.
 const ICING_RACE_MAX_S: float = 4.0
 # Crease protection — ARCADE-only anti-camp mechanic, not a real NHL rule. A
 # field skater (carrier exempt — see compute_ghost_state) who lingers in a

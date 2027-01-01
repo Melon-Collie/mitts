@@ -1563,10 +1563,10 @@ func _update_host_puck_tracking() -> void:
 			_state_machine.notify_puck_carried(carrier_team.team_id,
 					puck.global_position.z, puck.global_position.x)
 	elif _state_machine.current_phase == GamePhase.Phase.PLAYING:
-		_registry.fill_positions_by_peer_id(_positions_scratch)
-		_registry.fill_velocities_by_peer_id(_velocities_scratch)
+		_registry.fill_puck_racers(_positions_scratch, _velocities_scratch)
 		_state_machine.check_icing_for_loose_puck(
-				puck.global_position.z, _positions_scratch, _velocities_scratch)
+				puck.global_position, puck.get_release_velocity(),
+				_positions_scratch, _velocities_scratch)
 		if _state_machine.icing.races_opened != _icing_races_seen:
 			_icing_races_seen = _state_machine.icing.races_opened
 			_icing_releaser = _shot_tracker.get_last_toucher() if _shot_tracker != null else -1

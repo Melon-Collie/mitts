@@ -257,7 +257,7 @@ func test_reset_all_clears_reservations() -> void:
 
 # ── Icing ────────────────────────────────────────────────────────────────────
 # Icing detection only runs in NHL rule mode; tests force it explicitly. Team 0
-# ices toward -Z, so its race is judged at the dot line z = -ICING_FACEOFF_DOT_Z.
+# ices toward -Z, so its race is called at the dot line z = -ICING_FACEOFF_DOT_Z.
 
 const _DOT_Z: float = GameRules.ICING_FACEOFF_DOT_Z
 
@@ -274,13 +274,13 @@ func _open_race() -> void:
 			Vector3(0, 0, -15.0), Vector3(0, 0, -5.0))
 
 func _race_tick(icer_pos: Vector3, icer_vel: Vector3, defender_pos: Vector3, defender_vel: Vector3) -> void:
-	sm.check_icing_for_loose_puck(-30.0, {1: icer_pos, 100: defender_pos},
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0), Vector3.ZERO, {1: icer_pos, 100: defender_pos},
 			{1: icer_vel, 100: defender_vel})
 
 func test_uncontested_icing_is_whistled_on_the_crossing() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING,
 			"nobody racing for it — icing on the crossing")
 
@@ -288,7 +288,7 @@ func test_a_short_handed_team_may_ice_the_puck() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.short_handed_team_id = 0
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 
 func test_a_puck_released_short_handed_is_not_iced_by_the_man_stepping_out() -> void:
@@ -296,14 +296,14 @@ func test_a_puck_released_short_handed_is_not_iced_by_the_man_stepping_out() -> 
 	sm.set_short_handed_team(0)
 	sm.notify_puck_carried(0, 5.0)
 	sm.set_short_handed_team(-1)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 
 func test_a_puck_released_at_even_strength_is_iced_by_a_team_that_goes_short() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 5.0)
 	sm.set_short_handed_team(0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 
 func test_a_team_going_short_gives_the_other_a_power_play() -> void:
@@ -353,7 +353,7 @@ func test_the_team_on_the_power_play_is_still_called_for_icing() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.short_handed_team_id = 1
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 
 func test_race_keeps_the_puck_live_until_someone_reaches_the_dots() -> void:
@@ -383,6 +383,64 @@ func test_too_close_to_call_is_icing() -> void:
 	_race_tick(Vector3(0, 0, -_DOT_Z - 0.5), Vector3(0, 0, -9.0),
 			Vector3(0, 0, -_DOT_Z + 0.25), Vector3(0, 0, -9.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
+
+func test_the_dots_go_to_the_side_nearer_the_puck() -> void:
+	# The defender is at the dots across the ice; the puck lies in the corner
+	# the attacker is skating into.
+	_nhl_with_two_skaters()
+	sm.notify_puck_carried(0, 5.0)
+	sm.check_icing_for_loose_puck(Vector3(-10.0, 0, -27.6), Vector3.ZERO,
+			{1: Vector3(-10.0, 0, -17.0), 100: Vector3(4.0, 0, -_DOT_Z - 2.0)},
+			{1: Vector3(0, 0, -9.0), 100: Vector3.ZERO})
+	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
+	assert_eq(sm.icing.last_call, InfractionRules.IcingCall.WAVED_OFF)
+
+func test_an_attacker_at_the_dots_far_from_the_puck_does_not_wave_it_off() -> void:
+	_nhl_with_two_skaters()
+	sm.notify_puck_carried(0, 5.0)
+	sm.check_icing_for_loose_puck(Vector3(-10.0, 0, -27.6), Vector3.ZERO,
+			{1: Vector3(2.0, 0, -_DOT_Z - 3.0), 100: Vector3(-10.0, 0, -16.0)},
+			{1: Vector3.ZERO, 100: Vector3(0, 0, -9.0)})
+	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
+
+func test_a_puck_coming_round_to_a_waiting_attacker_is_not_whistled_on_the_crossing() -> void:
+	# Nobody is racing, but the rim is on its way out to the icing team's man.
+	_nhl_with_two_skaters()
+	sm.notify_puck_carried(0, 5.0)
+	sm.check_icing_for_loose_puck(Vector3(-9.0, 0, -29.5), Vector3(18.0, 0, 0),
+			{1: Vector3(12.0, 0, -14.0), 100: Vector3(-9.0, 0, -5.0)},
+			{1: Vector3.ZERO, 100: Vector3.ZERO})
+	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
+	assert_eq(sm.icing.pending_team_id, 0, "the race runs on")
+
+# Flies the puck from team 0's half to past the far goal line at `pace`, the
+# defender (peer 100) standing at `defender_pos`, and returns the call.
+func _ice_past(defender_pos: Vector3, pace: float) -> InfractionRules.IcingCall:
+	_nhl_with_two_skaters()
+	sm.notify_puck_carried(0, 5.0)
+	const DT: float = 1.0 / 90.0
+	var puck := Vector3(0.0, 0.0, 5.0)
+	var vel := Vector3(0.0, 0.0, -pace)
+	while sm.icing.races_opened == 0 and vel.z < 0.0:
+		sm.tick(DT)
+		sm.check_icing_for_loose_puck(puck, vel, {1: Vector3(0, 0, 10.0), 100: defender_pos},
+				{1: Vector3.ZERO, 100: Vector3.ZERO})
+		var stepped: Transform3D = AITrajectory.step_puck(puck, vel, DT)
+		puck = stepped.origin
+		vel = stepped.basis.x
+	return sm.icing.last_call
+
+func test_a_puck_a_defender_could_have_played_before_the_line_is_waved_off() -> void:
+	assert_eq(_ice_past(Vector3(5.0, 0, -18.0), 12.0), InfractionRules.IcingCall.WAVED_OFF,
+			"he lets a slow puck slide by from 5 m off its line")
+	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
+
+func test_a_puck_no_defender_could_catch_is_icing() -> void:
+	assert_eq(_ice_past(Vector3(5.0, 0, 2.0), 25.0), InfractionRules.IcingCall.ICING,
+			"it is by him before he can move on it")
+
+func test_a_forechecker_at_the_release_could_not_have_played_it() -> void:
+	assert_eq(_ice_past(Vector3(1.0, 0, 3.0), 25.0), InfractionRules.IcingCall.ICING)
 
 func test_icing_team_pulling_up_is_whistled() -> void:
 	_open_race()
@@ -419,7 +477,7 @@ func test_goalie_save_before_the_line_is_not_icing() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 5.0)
 	sm.notify_icing_touch(1, -25.0, 0.5, true)  # team 1's goalie kicks it wide
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE,
 			"the defending team touched it before the goal line")
 
@@ -427,14 +485,14 @@ func test_teammate_deflection_in_own_half_is_still_icing() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 10.0)
 	sm.notify_icing_touch(0, 3.0, 0.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 
 func test_teammate_deflection_past_the_red_line_is_not_icing() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 10.0)
 	sm.notify_icing_touch(0, -3.0, 0.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 
 func test_race_records_how_it_ended() -> void:
@@ -458,26 +516,26 @@ func test_icing_not_triggered_during_dead_puck_phase() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.on_goal_scored(1)  # → GOAL_CELEBRATION (still not PLAYING — icing path returns early)
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.icing.pending_team_id, -1, "icing only detects during PLAYING")
 
 func test_icing_not_triggered_from_attacking_half() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, -5.0)  # already past center
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 
 func test_arcade_mode_skips_icing_detection() -> void:
 	sm.rule_set = GameRules.RuleSet.ARCADE
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE,
 			"ARCADE must not detect icing")
 
 func test_off_mode_skips_icing_detection() -> void:
 	sm.rule_set = GameRules.RuleSet.OFF
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE,
 			"OFF must not detect icing")
 
@@ -486,7 +544,7 @@ func test_off_mode_skips_icing_detection() -> void:
 func test_icing_sets_pending_faceoff_dot_in_nhl() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 5.0, 4.0)  # released from +X side
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 	# Offender (team 0) defends +Z; carrier was on +X side → dot at (+X, +Z).
 	assert_eq(sm.pending_faceoff_dot,
@@ -495,7 +553,7 @@ func test_icing_sets_pending_faceoff_dot_in_nhl() -> void:
 func test_icing_pending_dot_mirrors_carrier_side_team_1() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(1, -5.0, -4.0)  # team 1 released from -X side
-	sm.check_icing_for_loose_puck(30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, 30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 	# Team 1 defends -Z; -X side carrier → dot at (-X, -Z).
 	assert_eq(sm.pending_faceoff_dot,
@@ -504,7 +562,7 @@ func test_icing_pending_dot_mirrors_carrier_side_team_1() -> void:
 func test_consume_pending_faceoff_clears_state() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.notify_puck_carried(0, 5.0, 4.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE,
 			"second consume in the same stoppage must return NONE")
@@ -1070,7 +1128,7 @@ func test_a_penalty_shot_that_misses_the_net_is_not_an_icing() -> void:
 	sm.rule_set = GameRules.RuleSet.NHL
 	sm.clock_held = true
 	sm.notify_puck_carried(0, 5.0)
-	sm.check_icing_for_loose_puck(-30.0)
+	sm.check_icing_for_loose_puck(Vector3(0, 0, -30.0))
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 
 
