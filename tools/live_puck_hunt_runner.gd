@@ -80,13 +80,11 @@ func _physics_process(_delta: float) -> void:
 # never stops it: a run of ticks of what is touching it.
 func _watch_hang(puck: Puck) -> void:
 	var at: Vector3 = puck.global_position
-	if puck.carrier == null and not puck.motion_pinned and absf(puck.linear_velocity.y) > 0.5 \
-			and Vector2(at.x - _hang_at.x, at.z - _hang_at.z).length() < _HANG_M:
-		_hang_ticks += 1
-	elif absf(puck.linear_velocity.y) > 0.5 or puck.carrier != null \
-			or Vector2(at.x - _hang_at.x, at.z - _hang_at.z).length() >= _HANG_M:
+	if puck.carrier != null or puck.motion_pinned or at.distance_to(_hang_at) >= _HANG_M:
 		_hang_ticks = 0
 		_hang_at = at
+	elif absf(puck.linear_velocity.y) > 0.5:
+		_hang_ticks += 1
 	if _hang_ticks >= _HANG_TICKS:
 		if _hang_ticks == _HANG_TICKS:
 			_hangs += 1

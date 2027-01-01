@@ -6,7 +6,7 @@ import sys
 ORDER = ["caught", "bobbled", "struck", "tipped", "feet"]
 HOPS = ["flat", "low", "high"]
 
-minutes = goals = loose = live = 0
+minutes = goals = loose = live = hangs = 0
 rows = {}
 for path in sys.argv[1:]:
     for line in open(path, errors="replace"):
@@ -17,6 +17,7 @@ for path in sys.argv[1:]:
         goals += match["goals"]
         loose += match["loose_ticks"]
         live += match["live_loose_ticks"]
+        hangs += match.get("hangs", 0)
         for key, row in match["touches"].items():
             total = rows.setdefault(key, [0] * 7)
             for i, value in enumerate(row):
@@ -24,7 +25,8 @@ for path in sys.argv[1:]:
 if not minutes:
     sys.exit("(no summary: see the logs)")
 print(f"{minutes:.1f} live minutes, {goals} goals, "
-      f"puck loose and hopping {100.0 * live / max(loose, 1):.0f}% of the time it is loose")
+      f"puck loose and hopping {100.0 * live / max(loose, 1):.0f}% of the time it is loose, "
+      f"{hangs} hung in place")
 print(f"{'touch':<24}{'n':>6}{'/min':>7}{'self':>7}{'mate':>7}{'them':>7}{'nobody':>8}{'touched':>9}{'next s':>8}")
 for key in sorted(rows, key=lambda k: (ORDER.index(k.split()[0]), HOPS.index(k.split()[1]), k)):
     n, own, mate, them, nobody, seconds, again = rows[key]
