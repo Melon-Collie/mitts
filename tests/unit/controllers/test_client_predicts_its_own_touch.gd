@@ -134,6 +134,19 @@ func test_a_slow_puck_hopping_high_bobbles_alike_on_both() -> void:
 			"but low enough to gather clean at the second try")
 
 
+func test_a_puck_fumbled_in_the_air_is_not_popped_back_up_from_there() -> void:
+	_bot._process_input(_input, DT)
+	var puck: Puck = _host.puck
+	# Coming down through the top of the blade's plane, the height two sticks
+	# meet a hopping puck at again and again.
+	var at := Vector3(0.0, puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M, 0.0)
+	var vel := Vector3(2.0, -0.5, 0.0)
+	var out: Vector3 = puck.bobble_exit(_skater, vel, at)
+	assert_eq(out.y, 0.0, "it falls from where it was met")
+	assert_lt(PuckReceptionRules.hop_height(at, out), PuckReceptionRules.hop_height(at, vel),
+			"every fumble leaves less of the hop")
+
+
 func test_a_soft_saucers_bounce_is_still_caught() -> void:
 	_bot._process_input(_input, DT)
 	assert_false(_fire(12.0, 0.67))

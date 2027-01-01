@@ -1591,8 +1591,7 @@ func _predict_own_touch() -> bool:
 			exit_vel = puck.tied_bobble_exit(skater, _sim_vel)
 			_own_touch_quiet_until = now + puck.bobble_cooldown
 		Touch.BOBBLE:
-			exit_vel = puck.bobble_exit(skater, _sim_vel,
-					PuckReceptionRules.hop_height(_sim_pos, _sim_vel))
+			exit_vel = puck.bobble_exit(skater, _sim_vel, _sim_pos)
 			_own_touch_quiet_until = now + puck.bobble_lockout_s(skater, _sim_vel)
 	var change: float = (exit_vel - _sim_vel).length()
 	_seed_release_prediction(_sim_pos, exit_vel, true)

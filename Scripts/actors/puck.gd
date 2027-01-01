@@ -67,7 +67,8 @@ var bobble_lift_max_speed: float = 1.9
 # anything that hops over a blade bobbles when met on its way up or down.
 var hop_catch_ceiling: float = 0.07
 # A puck bobbled for its hop, not its pace, drops close: at least this fast off
-# him, hopping at this share of the speed it had, his again after the lockout.
+# him, in a hop this share of the last one's speed off the ice, his again after
+# the lockout.
 # Half the speed is a quarter of the height, so a second try nearly always holds.
 var live_bobble_min_pace: float = 2.5
 var live_bobble_hop_retain: float = 0.5
@@ -703,14 +704,13 @@ func _tip_face(skater: Skater, vel: Vector3) -> Vector3:
 # would have cost him. Anyone else can.
 func apply_reception_bobble(skater: Skater) -> void:
 	var before: Vector3 = linear_velocity
-	var hop: float = PuckReceptionRules.hop_height(global_position, before)
-	linear_velocity = bobble_exit(skater, before, hop)
+	linear_velocity = bobble_exit(skater, before, global_position)
 	_set_cooldown(skater, bobble_lockout_s(skater, before))
 	_queue_blade_touch(skater, before)
 
 
-# `hop` is the puck's PuckReceptionRules.hop_height as he met it.
-func bobble_exit(skater: Skater, vel: Vector3, hop: float) -> Vector3:
+# `at` is where the puck was as he met it.
+func bobble_exit(skater: Skater, vel: Vector3, at: Vector3) -> Vector3:
 	var rel: Vector3 = vel - skater.velocity
 	rel.y = 0.0
 	var face: Vector3 = skater.get_blade_face_normal(rel)
@@ -720,8 +720,11 @@ func bobble_exit(skater: Skater, vel: Vector3, hop: float) -> Vector3:
 	out.y = PuckCollisionRules.squeeze_lift_speed(-rel.dot(face),
 			bobble_lift_threshold, bobble_lift_gain, bobble_lift_max_speed)
 	if _bobbled_for_its_hop(skater, rel):
-		var lift: float = maxf(out.y, live_bobble_hop_retain
-				* sqrt(2.0 * GameRules.GRAVITY_M_S2 * hop))
+		# Off the ice, not off the height he met it at: popped again from there,
+		# two sticks juggle it at the blade plane.
+		var rise: float = PuckReceptionRules.hop_height(at, vel) \
+				* live_bobble_hop_retain * live_bobble_hop_retain - (at.y - ice_height)
+		var lift: float = maxf(out.y, sqrt(2.0 * GameRules.GRAVITY_M_S2 * maxf(rise, 0.0)))
 		out.y = 0.0
 		out = PuckCollisionRules.live_bobble_velocity(out, face, live_bobble_min_pace)
 		out.y = lift
