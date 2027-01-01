@@ -60,6 +60,8 @@ var _late_presses: InputState = InputState.new()
 # per client). Built lazily — see there — and never escapes the call.
 var _input_dedupe_scratch: Dictionary = {}
 var _fallback_input: InputState = InputState.new()
+var _slip: InputSlip = InputSlip.new(Constants.TICK_DURATION)
+var _margin_estimator: InputMarginEstimator = InputMarginEstimator.new(Constants.PHYSICS_TICK)
 var _state_buffer: Array[BufferedSkaterState] = []
 var is_extrapolating: bool = false
 
@@ -228,11 +230,11 @@ static func _input_ts_less(a: InputState, b: InputState) -> bool:
 # peer id (GameManager._on_input_batch_received).
 func receive_input_batch(batch: Array[InputState]) -> float:
 	# Reject inputs whose timestamps fall outside a plausible window around the
-	# host clock. Legitimate timestamps land in [now - RTT, now + INPUT_LEAD_SEC];
+	# host clock. Legitimate timestamps land in [now - RTT, now + the input margin];
 	# anything wildly outside is either a malicious peer or a desynced clock and
 	# would otherwise sit in the queue indefinitely (future) or fail the gate
 	# forever (past). The queue cap below already truncates older stragglers.
-	const FUTURE_SLACK_S: float = 0.1   # INPUT_LEAD_SEC (~28 ms) + slack for jitter / clock convergence
+	const FUTURE_SLACK_S: float = 0.1   # the largest margin (44 ms) + slack for jitter / clock convergence
 	const PAST_SLACK_S: float = 2.0     # generous: queue cap is ~0.5 s, this is 4x
 	var now: float = NetworkManager.estimated_host_time()
 	# The queue is kept sorted below, so its last entry is the newest stamp in it.
@@ -245,6 +247,7 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 	var seen: Dictionary = _input_dedupe_scratch
 	var seen_built: bool = false
 	var out_of_order: bool = false
+	_measure_margin(batch, now - PAST_SLACK_S)
 	for state: InputState in batch:
 		if state.host_timestamp <= maxf(last_processed_host_timestamp,
 				_stood_in_to_ts + _SAME_STAMP_S):
@@ -281,6 +284,21 @@ func receive_input_batch(batch: Array[InputState]) -> float:
 	# Never the ack: a stand-in moves it past inputs that have not arrived, and
 	# their presses are still wanted.
 	return _newest_received_ts
+
+
+# How early each input met for the first time came in, against the margin it was
+# stamped with. Live play only: a locked phase's inputs follow its own cadence.
+func _measure_margin(batch: Array[InputState], oldest: float) -> void:
+	if _game_state == null or _movement_locked():
+		return
+	var margin: float = NetworkManager.peer_input_margin_s(net_peer_id)
+	var now: float = NetworkManager.sim_time()
+	for state: InputState in batch:
+		if state.host_timestamp > _newest_received_ts and state.host_timestamp > oldest:
+			_margin_estimator.note(margin, state.host_timestamp - now)
+	if _margin_estimator.is_ready():
+		NetworkManager.ask_input_margin(net_peer_id, _margin_estimator.target_s())
+		NetworkTelemetry.record_input_margin_need(_margin_estimator.need_s())
 
 
 # An input already played, or whose tick has been. The second kind is met once,
@@ -350,6 +368,11 @@ const _SAME_STAMP_S: float = 0.5 * Constants.TICK_DURATION
 # designed catch-up, and counting it buried the ratchet-fix signal the metric
 # exists to show.
 const _DRAIN_TELEMETRY_MAX_S: float = 1.0
+# How far behind a queue may sit before its client's margin is measured: what the
+# margin may yet rise by, the only cushion a rough link has until it does.
+const _UNMEASURED_SLIP_S: float = _ClockSyncScript.MAX_MARGIN_S - _ClockSyncScript.INPUT_LEAD_SEC
+# The states an input may be played on top of another in (_catch_up).
+const _PLAIN_STATES: Array[int] = [State.SKATING_WITHOUT_PUCK, State.SKATING_WITH_PUCK]
 
 
 # `live` is false while movement is locked: the drain still runs there, but
@@ -391,6 +414,28 @@ func _drain_backlog(now: float, live: bool = true) -> void:
 			NetworkTelemetry.record_input_drain()
 
 
+# Plays one input on top of the tick's own when the queue sits behind its stamps.
+# Both are inputs the client predicted with, so he sees no correction; everyone
+# else sees a tick more of his travel, once. Only through plain skating: a press, a
+# shot, a check or a fall gets ticks of its own.
+func _catch_up(now: float, delta: float) -> void:
+	if not _slip.wants_catch_up() or _input_queue.size() < 2 \
+			or _input_queue[1].host_timestamp > now or not _is_plainly_skating() \
+			or _input_queue[0].has_edges():
+		return
+	_slip.reset()
+	var extra: InputState = _input_queue.pop_front()
+	last_processed_host_timestamp = extra.host_timestamp
+	_process_input(extra, delta)
+	skater.step(delta)
+	NetworkTelemetry.record_input_catch_up()
+
+
+func _is_plainly_skating() -> bool:
+	return _sm.get_state() in _PLAIN_STATES and not skater.is_knocked_down \
+			and not skater.is_draw_tracking() and not skater.hit_committed
+
+
 func _drive_from_input(delta: float) -> void:
 	# Pop one input per physics tick so every client input gets simulated on the
 	# host in order. last_processed_host_timestamp advances only for inputs that
@@ -407,6 +452,10 @@ func _drive_from_input(delta: float) -> void:
 	# NTP warmup.
 	if NetworkManager.is_clock_ready():
 		_drain_backlog(NetworkManager.sim_time(), not _movement_locked())
+		if _movement_locked():
+			_slip.reset()
+		else:
+			_catch_up(NetworkManager.sim_time(), delta)
 	var input_due: bool = _input_queue.size() > 0 and (
 			not NetworkManager.is_clock_ready() or
 			_input_queue.front().host_timestamp <= NetworkManager.sim_time())
@@ -422,8 +471,9 @@ func _drive_from_input(delta: float) -> void:
 			# sim_time, not wall: overdue is stamp-vs-consumption, both tick-domain.
 			# On wall time this reads the frame-bunching offset as lateness (see
 			# NetworkManager's sim clock).
-			NetworkTelemetry.record_input_lead(
-					NetworkManager.sim_time() - input.host_timestamp)
+			var overdue: float = NetworkManager.sim_time() - input.host_timestamp
+			NetworkTelemetry.record_input_lead(overdue)
+			_slip.note_played(overdue, 0.0 if _margin_estimator.is_ready() else _UNMEASURED_SLIP_S)
 		if not _movement_locked():
 			_process_input(input, delta)
 		elif not tick_faceoff_approach(delta):
@@ -456,6 +506,7 @@ func _drive_from_input(delta: float) -> void:
 		# Empty, or the front not due yet: either way no input for this tick, the
 		# fallback runs, and the client may pay a reconcile for it.
 		NetworkTelemetry.record_input_starvation()
+		_slip.reset()
 		if NetworkManager.is_clock_ready():
 			_stand_in_for_due_input(NetworkManager.sim_time())
 		_process_input(_fallback_input, delta)

@@ -34,9 +34,10 @@ var _host_stall_count: int = 0
 var current_delay_spread_ms: float = 0.0
 # Client-side: last clock-sync offset correction magnitude (see ClockSync).
 var current_clock_correction_ms: float = 0.0
-# Client-side: the stamp lead above the fixed INPUT_LEAD_SEC margin — the
+# Client-side: the margin in the stamps, and the lead above it — the
 # one-way share, rtt/2 bounded by ClockSync.MAX_ONE_WAY_S (ms).
 var current_input_lead_extra_ms: float = 0.0
+var current_input_margin_ms: float = 0.0
 # Host-side: worst per-peer link this instant, so the host row carries a real
 # link picture instead of degenerate zeros (its own RTT/loss are 0).
 var current_worst_peer_rtt_ms: float = 0.0
@@ -93,6 +94,8 @@ var _input_lead_sum: float = 0.0
 var _input_lead_n: int = 0
 var _starvation_count: int = 0
 var _input_drain_count: int = 0
+var _input_catch_up_count: int = 0
+var _input_margin_need_max: float = 0.0
 # Loose-puck prediction quality (client): the residual between the analytic
 # prediction target and the rendered position, measured BEFORE the SmoothDamp
 # tail absorbs it.
@@ -257,6 +260,8 @@ var host_input_queue_depth_samples: int = 0
 var input_lead_avg_ms: float = 0.0
 var input_starvations_per_sec: float = 0.0
 var input_drains_per_sec: float = 0.0
+var input_catch_ups_per_sec: float = 0.0
+var input_margin_need_ms: float = 0.0
 var puck_predict_residual_avg_m: float = 0.0
 var puck_predict_residual_max_m: float = 0.0
 var remote_correction_avg_m: float = 0.0
@@ -509,6 +514,17 @@ static func record_input_starvation() -> void:
 static func record_input_drain() -> void:
 	if instance: instance._input_drain_count += 1
 
+# input_catch_up: a client's queue sat behind its stamps and the host played two of
+# its inputs in one tick (RemoteController._catch_up).
+static func record_input_catch_up() -> void:
+	if instance: instance._input_catch_up_count += 1
+
+# input_margin_need: the margin a client's inputs were measured to need, s; the
+# window keeps the most any client did.
+static func record_input_margin_need(need_s: float) -> void:
+	if instance:
+		instance._input_margin_need_max = maxf(instance._input_margin_need_max, need_s)
+
 # puck_predict_residual: per-frame pre-damp error between the analytic
 # prediction target and the rendered puck (predicted mode only).
 static func record_puck_predict_residual(meters: float) -> void:
@@ -720,6 +736,8 @@ func tick(delta: float) -> void:
 	input_lead_avg_ms = (_input_lead_sum / _input_lead_n * 1000.0) if _input_lead_n > 0 else 0.0
 	input_starvations_per_sec = _starvation_count / _window_timer
 	input_drains_per_sec = _input_drain_count / _window_timer
+	input_catch_ups_per_sec = _input_catch_up_count / _window_timer
+	input_margin_need_ms = _input_margin_need_max * 1000.0
 	puck_predict_residual_avg_m = (_puck_predict_residual_sum / _puck_predict_residual_n) \
 			if _puck_predict_residual_n > 0 else 0.0
 	puck_predict_residual_max_m = _puck_predict_residual_max
@@ -809,6 +827,8 @@ func tick(delta: float) -> void:
 	_input_lead_n = 0
 	_starvation_count = 0
 	_input_drain_count = 0
+	_input_catch_up_count = 0
+	_input_margin_need_max = 0.0
 	_host_queue_depth_window_max = 0
 	_host_queue_depth_window_samples = 0
 	_puck_predict_residual_sum = 0.0
@@ -891,6 +911,7 @@ func _fold_session_sample() -> void:
 		"clock_correction_ms": current_clock_correction_ms,
 		# Client only; hosts fold 0s.
 		"input_lead_extra_ms": current_input_lead_extra_ms,
+		"input_margin_ms": current_input_margin_ms,
 		"worst_peer_rtt_ms": current_worst_peer_rtt_ms,
 		"worst_peer_loss_pct": current_worst_peer_loss_pct,
 		"reconcile_per_sec": reconcile_per_sec,
@@ -911,6 +932,8 @@ func _fold_session_sample() -> void:
 		"bytes_sent_per_sec": bytes_sent_per_sec,
 		"input_starvations_per_sec": input_starvations_per_sec,
 		"input_drains_per_sec": input_drains_per_sec,
+		"input_catch_ups_per_sec": input_catch_ups_per_sec,
+		"input_margin_need_ms": input_margin_need_ms,
 		# Regular keys → the view takes avg/max.
 		"puck_predict_residual_m": puck_predict_residual_avg_m,
 		"puck_predict_residual_peak_m": puck_predict_residual_max_m,

@@ -179,3 +179,80 @@ func test_a_frame_that_ran_a_tick_sends_and_only_that_one() -> void:
 	assert_true(nm.take_input_send(), "two ticks in a frame are one batch")
 	assert_false(nm.take_input_send(), "and a frame without one sends nothing")
 	nm.free()
+
+
+# ── The margin measured for each client ──────────────────────────────────────
+
+# Each way's jitter, loss %, and both ends' framerates, frames straying by a third.
+const LINKS: Array[Array] = [[4.0, 0.0, 144.3, 144.2], [16.0, 1.0, 80.3, 80.2],
+		[16.0, 1.0, 240.3, 90.2], [40.0, 6.0, 60.3, 60.2]]
+
+
+func _uneven(link: Array, duration_s: float) -> RefCounted:
+	var cfg: RefCounted = H.Config.new()
+	cfg.jitter_ms = link[0]
+	cfg.loss_pct = link[1]
+	cfg.client_fps = link[2]
+	cfg.host_fps = link[3]
+	cfg.rtt_ms = 60.0
+	cfg.frame_wobble = 0.3
+	cfg.duration_s = duration_s
+	return cfg
+
+
+func test_the_measured_need_does_not_depend_on_the_margin() -> void:
+	# What keeps it from being a loop: if this fails, the margin chases itself.
+	for link: Array in LINKS:
+		var needs: Array[float] = []
+		for ticks: float in [1.0, 2.5, 4.0]:
+			var cfg: RefCounted = _uneven(link, 30.0)
+			cfg.margin_s = ticks * Constants.TICK_DURATION
+			needs.append(H.new().run(cfg).need_ms)
+		assert_almost_eq(needs[0], needs[1], 1.01, "%s" % [link])
+		assert_almost_eq(needs[2], needs[1], 1.01, "%s" % [link])
+
+
+func test_the_margin_settles_on_the_need_and_stays() -> void:
+	for link: Array in LINKS:
+		for start_ticks: float in [1.0, 4.0]:
+			var cfg: RefCounted = _uneven(link, 90.0)
+			cfg.margin_s = start_ticks * Constants.TICK_DURATION
+			cfg.adaptive = true
+			cfg.lock_at_s = 35.0
+			cfg.measure_from_s = 40.0
+			var res: RefCounted = H.new().run(cfg)
+			var at: String = "%s from %.0f ticks: margin %.1f, need %.1f, moves %s" % [
+					link, start_ticks, res.margin_ms, res.need_ms, res.margins_ms]
+			var settled: float = clampf(res.need_ms + 2.0, Constants.TICK_DURATION * 1000.0,
+					4000.0 * Constants.TICK_DURATION)
+			assert_almost_eq(res.margin_ms, settled, 5.0, at)
+			assert_lte(res.margins_ms.size(), 4, "it hunts: " + at)
+			assert_lt(res.starvations / 50.0, 0.5, at)
+
+
+func test_the_margin_falls_only_while_play_is_locked() -> void:
+	var cfg: RefCounted = _uneven(LINKS[0], 50.0)
+	cfg.adaptive = true
+	var held: RefCounted = H.new().run(cfg)
+	assert_almost_eq(held.margin_ms, H._ClockSyncScript.INPUT_LEAD_SEC * 1000.0, 0.01,
+			"no stoppage, no fall")
+	cfg.lock_at_s = 30.0
+	cfg.measure_from_s = 35.0
+	var fell: RefCounted = H.new().run(cfg)
+	assert_lt(fell.margin_ms, held.margin_ms - 10.0)
+	assert_lt(fell.overdue_mean_ms, 1.25 * Constants.TICK_DURATION * 1000.0,
+			"the queue let go of what the margin did")
+
+
+func test_a_queue_left_behind_catches_up() -> void:
+	# A joiner's first round trip reads long, and its stamps move back as it
+	# settles: as many inputs wait as before, each now due earlier.
+	var cfg: RefCounted = _uneven(LINKS[1], 45.0)
+	cfg.rtt_first_over_ms = 60.0
+	cfg.measure_from_s = 30.0
+	var with: RefCounted = H.new().run(cfg)
+	cfg.catch_up = false
+	var without: RefCounted = H.new().run(cfg)
+	assert_gt(without.overdue_mean_ms, 20.0, "the teeth: left alone it stays. " + without.summary())
+	assert_lt(with.overdue_mean_ms, 1.25 * Constants.TICK_DURATION * 1000.0, with.summary())
+	assert_lte(with.catch_ups, 4, "a tick at a time, and no more than it needs")

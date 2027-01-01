@@ -1,8 +1,8 @@
-# Adaptive input margin — design plan
+# Adaptive input margin — design record
 
-Proposed, not built. What the code does today is in `Scripts/networking/CLAUDE.md`
-(the paragraph on `estimated_input_stamp_time()`); the numbers behind the fixed
-margin are in `docs/performance-findings.md` → *The input margin*.
+Built, protocol 131. The rules to keep are in `Scripts/networking/CLAUDE.md`; the
+numbers behind the 2.5 ticks everyone starts at are in
+`docs/performance-findings.md` → *The input margin*. "Today" below is before it.
 
 ## What it is
 
@@ -79,9 +79,10 @@ It matters here in three ways:
   host should have played the input with that stamp. Two ticks behind, at 9 m/s,
   his body there is 20 cm from where he saw it.
 
-What starts a slip was not traced. A lead that falls as the RTT estimate settles,
-and a first input that lands late (`_stand_in_for_due_input` needs an earlier one
-to count from), are the two to check first.
+Two things start one. A joiner's first round trip reads long, and as it settles the
+lead falls (53 to 28 ms in one run): the stamps move back with no input taken out
+of the queue. And an input due a hair after a tick waits for the next one, and
+every input after it waits too.
 
 ## The one idea: measure the need, not the error
 
@@ -112,13 +113,14 @@ The clock offset stays pure NTP. Only the stamp lead moves.
 0.25 ms steps. The host needs it for the sum above.
 
 **Host: the estimate, per client.** A histogram of `need` in 1 ms bins, one entry
-for each new input, fading with a half-life of about 10 s. Once per ping:
+for each new input, fading with a half-life of 15 s. Once per ping:
 
     target = clamp(the 99.5th percentile + 2 ms, 1 tick, 4 ticks)
 
-- A single 100 ms hitch is nine inputs, about 0.5% of 20 s, so one is ignored and
-  hitches that keep coming are not.
-- Nothing is counted in the first second after a join or a resume. Until 10 s are
+- A single 100 ms hitch is nine inputs, about 0.5% of what the histogram holds, so
+  one is ignored and hitches that keep coming are not. At a 10 s half-life one of
+  70 ms was enough to move it.
+- Nothing is counted in the first second of a client's play. Until 20 s more are
   in, the target is today's 2.5 ticks.
 - It is an array of integers a client: nothing is allocated in the tick.
 
@@ -159,21 +161,39 @@ everybody else predicted further ahead for it.
 
 **Bots and the host's own player** have no margin and are untouched.
 
-## Phases
+## Catching a slipped queue up
 
-1. **Measure.** The histogram on the host and two telemetry keys per client, the
-   need and the slip, with no change in play. The margin is still fixed, so no
-   wire change. Then a few real Steam sessions.
-2. **Fix the slip** (#676). Worth doing whatever phase 1 says. Trace what starts
-   it first. Where it still happens in live play, the candidate is playing two
-   inputs in one tick: the owner sees no correction, since both are inputs he
-   predicted with, and everyone else sees up to 10 cm of extra travel that the
-   remote smoothing spreads out.
-3. **Adapt the margin**, as above, if phase 1 supports it.
+Once a client has been more than 1¼ ticks behind for half a second, the host plays
+two of its inputs in one tick, a whole body step each. He predicted with both, so
+he sees no correction; everyone else sees up to 10 cm of extra travel, once, which
+the remote smoothing spreads out. Only through plain skating, and never an input
+with a press in it.
 
-**What decides phase 3.** Worth building if a good share of real clients need under
-20 ms (a saving of 6 ms or more) or over 32 ms (rough links starved today). If
-nearly everyone sits between, 2.5 ticks is right: stop after phase 2.
+**Until the client's margin is measured it allows 1.5 ticks more**, what the margin
+may yet rise by. Staged without that allowance the host ran out of inputs 4 to 15
+times a second until the margin came up: the slip had been the only cushion the
+link had. Staged with no catching up at all until then, queues drifted to 60 ms.
+
+## What it measured
+
+`stage-net.sh`, one run each, one pair at a time on a busy four-core machine, split
+at 23 s, once the measured margin is in. Every run asked for more than the 4-tick
+ceiling or close to it, so these show a margin going up; only the harness has shown
+one come down. Runs of one build vary by several-fold, so read the change across
+each row, not one row against another.
+
+| | inputs late, a second | starved ticks a second | played behind its stamp, median ms |
+|---|---|---|---|
+| `self`, preset 1 | 39.1 → 0.3 | 2.9 → 0.1 | 19 → 6 |
+| `self`, preset 4 | 16.4 → 1.1 | 0.5 → 0.4 | 26 → 9 |
+| `self`, preset 5 | 47.6 → 19.8 | 19.4 → 7.5 | 17 → 5 |
+| `check`, preset 4 | 13.3 → 5.9 | 4.5 → 1.3 | 19 → 5 |
+| before, `self`, preset 1 | 14.7 → 5.5 | 0.1 → 0.0 | 29 → 28 |
+| before, `self`, preset 4 | 48.9 → 28.4 | 16.9 → 12.8 | 12 → 21 |
+| before, `self`, preset 5 | 59.2 → 31.6 | 32.4 → 18.3 | 11 → 11 |
+
+The old build's low starvation at preset 1 is the slip: its inputs were late and
+were played 28 ms late instead of missed.
 
 ## Tests
 
@@ -193,11 +213,11 @@ nearly everyone sits between, 2.5 ticks is right: stop after phase 2.
 
 ## Open questions
 
-- **99.5%, 2 ms of guard, 10 s half-life.** Reasoned, not tuned. Phase 1's data
-  can replay any choice offline.
-- **Is 4 ticks enough of a ceiling?** The harness asks for 39 ms with both ends at
-  60 fps on a rough link, and preset 5 for 56. Past some point a longer guess is
-  worse than a repeated input.
-- **Dedicated servers.** They run a frame a tick (90 fps), so every client there
-  waits on a steadier host than most players' machines. Phase 1 should report
-  them separately.
+- **What players' machines need.** The staged pair shares four cores between both
+  ends and asks for more than the ceiling on every preset. `input_margin_need_ms`
+  from real sessions says whether most clients sit under 20 ms (this is a latency
+  saving) or over 32 (it is a cure for rough links), and whether dedicated servers,
+  which run a frame a tick, ask for less.
+- **99.5%, 2 ms of guard, 15 s half-life.** Reasoned, not tuned.
+- **Is 4 ticks enough of a ceiling?** Past some point a longer guess is worse than a
+  repeated input. Where that is was not measured.

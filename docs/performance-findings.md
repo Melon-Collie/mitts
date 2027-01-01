@@ -460,12 +460,13 @@ up to a tick, out of the margin. By these numbers a send at the end of the frame
 that made it would let the margin go to 2 ticks, at a cost only under 90 fps on a
 rough link. The harness draws even frames, though, and real ones are not: staged
 over `stage-net.sh` with both sides at 74–83 fps, getting 99.5% of inputs to the
-host by their stamps took 27 to 56 ms across the presets, so the margin stays at 2.5
-ticks (27.8 ms).
+host by their stamps took 27 to 56 ms across the presets, so 2.5 ticks (27.8 ms) is
+where a client starts, until the host has measured what its own inputs need
+(`docs/adaptive-input-margin-plan.md`).
 
 Starved ticks over the same pairs, two runs of each a column, **do not rank the
-three**. Under 90 fps the timer and the tick send alike, and the host's queue can
-run a tick or two behind its stamps (#676), where a late input is played late
+three**. Under 90 fps the timer and the tick send alike, and the host's queue could
+run a tick or two behind its stamps for good (nothing caught it up), where a late input is played late
 instead of missed. At preset 5 the two lowest counts are the two runs whose inputs
 were played furthest behind their stamps, given in brackets (ms, mean):
 

@@ -25,7 +25,7 @@ const STALLED_START_S: float = 0.025
 # Stalled pongs a resync turns away before it takes the link to be slower now.
 const RESYNC_REFUSAL_LIMIT: int = 3
 
-# Input stamps lead host-present by the one-way trip plus a fixed margin, so an
+# Input stamps lead host-present by the one-way trip plus a margin, so an
 # input lands at the host before its stamp comes due. estimated_host_time() is
 # the host's clock NOW, not when the input arrives — the trip is not already in
 # it, and rtt/2 is the exact amount even on an asymmetric link, because the NTP
@@ -39,35 +39,65 @@ const RESYNC_REFUSAL_LIMIT: int = 3
 const _PhysicsConstants: GDScript = preload("res://Scripts/game/constants.gd")
 const BUFFER_TICKS: float = 2.5
 const TICK_DURATION: float = 1.0 / _PhysicsConstants.PHYSICS_TICK
-const INPUT_LEAD_SEC: float = BUFFER_TICKS * TICK_DURATION  # the margin: ~28 ms
+const INPUT_LEAD_SEC: float = BUFFER_TICKS * TICK_DURATION  # the margin until the host has measured one: ~28 ms
+# What the host may ask for (InputMarginEstimator). Past the top a longer guess at
+# everything on screen costs more than an input played twice.
+const MIN_MARGIN_S: float = TICK_DURATION
+const MAX_MARGIN_S: float = 4.0 * TICK_DURATION
+# A target this close to the margin in use is the same one.
+const MARGIN_DEADBAND_S: float = 0.002
 # One-way trips past this are not covered: inputs from such a link land overdue
 # and the host's backlog drain absorbs them. Also the bound a claim-carried lead
 # is clamped to, so a modified client cannot buy a deeper rewind.
 const MAX_ONE_WAY_S: float = 0.1
-const MAX_INPUT_LEAD_SEC: float = INPUT_LEAD_SEC + MAX_ONE_WAY_S
+const MIN_INPUT_LEAD_SEC: float = MIN_MARGIN_S
+const MAX_INPUT_LEAD_SEC: float = MAX_MARGIN_S + MAX_ONE_WAY_S
 # Per-tick cap on how far the lead moves when the RTT estimate changes. Stamps
 # then stay within a hair of one tick apart, so a falling lead never reorders
 # them and a rising one never opens a gap the host's queue starves through.
 const _LEAD_SLEW_S: float = 0.0001
 var _lead: float = INPUT_LEAD_SEC
 var _lead_started: bool = false
+var _margin: float = INPUT_LEAD_SEC
+var _margin_target: float = INPUT_LEAD_SEC
 
 
 # The lead for a link of this RTT. The client feeds its own estimate; the host
-# feeds the ping it measures to that client, to recover the lead a remote
-# stamped with where nothing on the wire carries it.
-static func input_lead_for_rtt(link_rtt_ms: float) -> float:
-	if not is_finite(link_rtt_ms):
-		return INPUT_LEAD_SEC
-	return INPUT_LEAD_SEC + clampf(link_rtt_ms / 2000.0, 0.0, MAX_ONE_WAY_S)
+# feeds the ping it measures to that client and the margin that client reports,
+# to recover the lead a remote stamped with where nothing on the wire carries it.
+static func input_lead_for_rtt(link_rtt_ms: float, margin_s: float = INPUT_LEAD_SEC) -> float:
+	return margin_s + _one_way_s(link_rtt_ms)
+
+
+static func _one_way_s(link_rtt_ms: float) -> float:
+	return clampf(link_rtt_ms / 2000.0, 0.0, MAX_ONE_WAY_S) if is_finite(link_rtt_ms) else 0.0
+
+
+static func clamped_margin_s(margin_s: float) -> float:
+	return clampf(margin_s, MIN_MARGIN_S, MAX_MARGIN_S) if is_finite(margin_s) else INPUT_LEAD_SEC
+
+
+# The margin the host asks this client to stamp with.
+func set_margin_target(margin_s: float) -> void:
+	_margin_target = clamped_margin_s(margin_s)
+
+
+# The margin in the stamps now: what the lead holds over the trip, slew included.
+func current_margin_s() -> float:
+	return _lead - _one_way_s(rtt_ms)
 
 
 # One physics step: slew the lead toward this link's target. Snaps on the first
-# step after sync, before any stamp has been issued against it.
-func advance_input_lead() -> void:
+# step after sync, before any stamp has been issued against it. The margin comes
+# down only when `may_fall`: the host's queue then holds an input too many, and
+# loses it for free only while nobody can move.
+func advance_input_lead(may_fall: bool = false) -> void:
 	if not is_ready:
 		return
-	var target: float = input_lead_for_rtt(rtt_ms)
+	if _margin_target > _margin + MARGIN_DEADBAND_S \
+			or (may_fall and _margin_target < _margin - MARGIN_DEADBAND_S):
+		_margin = _margin_target
+	var target: float = input_lead_for_rtt(rtt_ms, _margin)
 	_lead = move_toward(_lead, target, _LEAD_SLEW_S) if _lead_started else target
 	_lead_started = true
 

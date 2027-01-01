@@ -21,7 +21,7 @@ const INPUT_MODE: int = FileAccess.COMPRESSION_DEFLATE
 # (KeeperWireTail) ~2.5 KB each; an input batch is at most its header and
 # 120 × 24 B.
 const SNAPSHOT_MAX_RAW: int = 8192
-const INPUT_MAX_RAW: int = 6 + 120 * InputState.BYTES_SIZE
+const INPUT_MAX_RAW: int = 7 + 120 * InputState.BYTES_SIZE
 const _HEADER: int = 2
 
 

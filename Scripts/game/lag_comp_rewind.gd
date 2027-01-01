@@ -100,15 +100,22 @@ const _INPUT_LEAD_ALLOWANCE_MS: float = 25.0
 # instant is stamp + lead: reporting the minimum lead with a backdated stamp
 # moved a reach ~rtt/2 + 100 ms earlier than an honest one and won contested
 # pickups. The lead the client SHOULD stamp with is the host's own
-# reconstruction (ClockSync.input_lead_for_rtt on its ping, as
-# NetworkManager.peer_input_lead_s), so the report is held within the allowance
-# of it. No ping sample yet → only clamped_lead_s's absolute range.
-static func plausible_input_lead_ms(reported_ms: float, peer_rtt_ms: float) -> float:
+# reconstruction (ClockSync.input_lead_for_rtt on its ping), at the margin the
+# host asked it for and never the one it reports, so the report is held within the
+# allowance of it. An honest client may still be on its way from the starting
+# margin or an earlier target, which the span from the starting one covers. No
+# ping sample yet → only clamped_lead_s's absolute range.
+static func plausible_input_lead_ms(reported_ms: float, peer_rtt_ms: float,
+		asked_margin_s: float = _ClockSyncScript.INPUT_LEAD_SEC) -> float:
 	if not is_finite(reported_ms) or peer_rtt_ms <= 0.0:
 		return reported_ms
-	var expected_ms: float = _ClockSyncScript.input_lead_for_rtt(peer_rtt_ms) * 1000.0
-	return clampf(reported_ms, expected_ms - _INPUT_LEAD_ALLOWANCE_MS,
-			expected_ms + _INPUT_LEAD_ALLOWANCE_MS)
+	var base: float = _ClockSyncScript.INPUT_LEAD_SEC
+	var low_ms: float = _ClockSyncScript.input_lead_for_rtt(
+			peer_rtt_ms, minf(asked_margin_s, base)) * 1000.0
+	var high_ms: float = _ClockSyncScript.input_lead_for_rtt(
+			peer_rtt_ms, maxf(asked_margin_s, base)) * 1000.0
+	return clampf(reported_ms, low_ms - _INPUT_LEAD_ALLOWANCE_MS,
+			high_ms + _INPUT_LEAD_ALLOWANCE_MS)
 
 
 # The claim-carried input lead, in seconds, bounded to the range a legitimate
@@ -120,7 +127,7 @@ static func clamped_lead_s(input_lead_ms: float = -1.0) -> float:
 	if input_lead_ms < 0.0 or not is_finite(input_lead_ms):
 		return NetworkManager.INPUT_LEAD_SEC
 	return clampf(input_lead_ms / 1000.0,
-			NetworkManager.INPUT_LEAD_SEC, NetworkManager.MAX_INPUT_LEAD_SEC)
+			_ClockSyncScript.MIN_INPUT_LEAD_SEC, NetworkManager.MAX_INPUT_LEAD_SEC)
 
 
 # Host-time of the claimant's interpolated past: where it drew the goalie, and

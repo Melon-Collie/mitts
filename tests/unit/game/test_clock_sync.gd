@@ -111,7 +111,8 @@ func test_lead_covers_the_one_way_trip() -> void:
 
 
 func test_lead_is_bounded() -> void:
-	assert_almost_eq(ClockSyncScript.input_lead_for_rtt(10000.0), ClockSyncScript.MAX_INPUT_LEAD_SEC, 1e-9)
+	assert_almost_eq(ClockSyncScript.input_lead_for_rtt(10000.0, ClockSyncScript.MAX_MARGIN_S),
+			ClockSyncScript.MAX_INPUT_LEAD_SEC, 1e-9)
 	assert_almost_eq(ClockSyncScript.input_lead_for_rtt(NAN), ClockSyncScript.INPUT_LEAD_SEC, 1e-9,
 			"a garbage RTT falls back to the margin")
 
@@ -120,6 +121,33 @@ func test_lead_snaps_to_the_link_on_the_first_step() -> void:
 	var cs := _ready_clock()  # rtt 100 ms
 	cs.advance_input_lead()
 	assert_almost_eq(cs.current_input_lead_s(), ClockSyncScript.input_lead_for_rtt(cs.rtt_ms), 1e-9)
+
+
+func test_a_bigger_margin_is_taken_up_at_once_and_a_smaller_one_in_a_lock() -> void:
+	var cs := _ready_clock()
+	cs.advance_input_lead()
+	cs.set_margin_target(0.040)
+	for _i in range(200):
+		cs.advance_input_lead()
+	assert_almost_eq(cs.current_margin_s(), 0.040, 1e-9)
+	cs.set_margin_target(0.015)
+	for _i in range(400):
+		cs.advance_input_lead()
+	assert_almost_eq(cs.current_margin_s(), 0.040, 1e-9, "in play it stays")
+	for _i in range(400):
+		cs.advance_input_lead(true)
+	assert_almost_eq(cs.current_margin_s(), 0.015, 1e-9)
+
+
+func test_a_margin_target_is_bounded_and_a_near_one_ignored() -> void:
+	var cs := _ready_clock()
+	cs.advance_input_lead()
+	cs.set_margin_target(cs.INPUT_LEAD_SEC + 0.001)
+	cs.advance_input_lead()
+	assert_almost_eq(cs.current_margin_s(), cs.INPUT_LEAD_SEC, 1e-9)
+	assert_eq(cs.clamped_margin_s(1.0), cs.MAX_MARGIN_S)
+	assert_eq(cs.clamped_margin_s(0.0), cs.MIN_MARGIN_S)
+	assert_eq(cs.clamped_margin_s(NAN), cs.INPUT_LEAD_SEC)
 
 
 func test_lead_waits_for_the_clock() -> void:

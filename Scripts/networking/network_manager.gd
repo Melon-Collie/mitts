@@ -493,6 +493,12 @@ var packet_loss_pct: float = 0.0
 # it here verbatim rather than re-deriving it from an echoed seq, which undersamples
 # a stream that broadcasts far faster than the echo. Read by get_peer_loss_rate.
 var _peer_loss_rates: Dictionary = {}
+# Host-side: the margin each peer's stamps hold over the trip, from its batch
+# headers, and the one its inputs were measured to need, sent back on host_ping.
+var _peer_input_margins: Dictionary[int, float] = {}
+var _asked_input_margins: Dictionary[int, float] = {}
+# Client: this player cannot move, so the input margin may come down.
+var _margin_may_fall: bool = false
 # peer_id -> newest input stamp that peer's RemoteController already holds, in
 # raw wire units (u32 @ 0.1 ms). The input decoder's skip gate — see
 # report_input_watermark. Torn down with the rest of the per-peer books.
@@ -941,6 +947,8 @@ func _on_peer_disconnected(id: int) -> void:
 	_peer_shot_sensitivity.erase(id)
 	_last_smart_ping_ms.erase(id)
 	_peer_loss_rates.erase(id)
+	_peer_input_margins.erase(id)
+	_asked_input_margins.erase(id)
 	_peer_input_watermarks.erase(id)
 	_peer_snapshot_acks.erase(id)
 	_claim_rate_window_start.erase(id)
@@ -1182,6 +1190,8 @@ func _reset_session() -> void:
 	_peer_shot_sensitivity.clear()
 	_last_smart_ping_ms.clear()
 	_peer_loss_rates.clear()
+	_peer_input_margins.clear()
+	_asked_input_margins.clear()
 	_peer_input_watermarks.clear()
 	_claim_rate_window_start.clear()
 	_claim_rate_count.clear()
@@ -1304,6 +1314,7 @@ func _process(delta: float) -> void:
 			# The newest snapshot this client rebuilt: the host's delta baseline.
 			buf.encode_u8(3, 1 if _delta_receiver.newest_seq >= 0 else 0)
 			buf.encode_u16(4, maxi(_delta_receiver.newest_seq, 0))
+			buf.encode_u8(6, clampi(roundi(input_margin_s() * INPUT_MARGIN_WIRE_SCALE), 0, 255))
 			for i: int in batch.size():
 				batch[i].write_bytes(buf, INPUT_BATCH_HEADER + i * InputState.BYTES_SIZE)
 			NetworkTelemetry.record_input_sent()
@@ -1509,7 +1520,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	# _PING_INTERVAL (2 s): until the first sample lands, claim-stamp
 	# plausibility runs on the conservative 150 ms no-sample fallback — a
 	# needlessly wide backdate window for the joiner's first scrambles.
-	host_ping.rpc_id(sender_id, local_time())
+	host_ping.rpc_id(sender_id, local_time(), _asked_margin_s(sender_id))
 	peer_joined.emit(sender_id)
 
 
@@ -1863,9 +1874,10 @@ func _hold_position(peer_id: int, position: int) -> void:
 	_peer_positions[peer_id] = clampi(position, 0, PlayerRules.POSITION_NAMES.size() - 1)
 
 
-# u16 downstream loss, u8 count, u8 has-ack, u16 newest rebuilt snapshot; then
-# the inputs.
-const INPUT_BATCH_HEADER: int = 6
+# u16 downstream loss, u8 count, u8 has-ack, u16 newest rebuilt snapshot, u8 the
+# margin the stamps hold (0.25 ms steps); then the inputs.
+const INPUT_BATCH_HEADER: int = 7
+const INPUT_MARGIN_WIRE_SCALE: float = 4000.0
 
 # Cap on inputs per RPC, well above the 24-frame redundant window a client
 # sends, so a malicious peer can't force the loop into hundreds of failed decode
@@ -1901,6 +1913,7 @@ func _apply_input_batch(packed: PackedByteArray, sid: int) -> void:
 	_peer_loss_rates[sid] = float(d.decode_u16(0)) / 100.0
 	if d.decode_u8(3) == 1:
 		_note_snapshot_ack(sid, d.decode_u16(4))
+	_peer_input_margins[sid] = float(d.decode_u8(6)) / INPUT_MARGIN_WIRE_SCALE
 	var count: int = d.decode_u8(2)
 	if count > _MAX_INPUTS_PER_BATCH:
 		push_warning("oversized input batch from peer %d: count=%d" % [sid, count])
@@ -2072,7 +2085,7 @@ func _send_host_pings() -> void:
 	var t: float = local_time()
 	for peer_id: int in connected_peer_ids():
 		note_host_ping_sent(_host_pings_out, peer_id, t)
-		host_ping.rpc_id(peer_id, t)
+		host_ping.rpc_id(peer_id, t, _asked_margin_s(peer_id))
 
 
 static func note_host_ping_sent(out: Dictionary[int, PackedFloat64Array],
@@ -2100,9 +2113,11 @@ static func take_host_ping(out: Dictionary[int, PackedFloat64Array],
 	return true
 
 @rpc("authority", "unreliable")
-func host_ping(host_send_time: float) -> void:
+func host_ping(host_send_time: float, asked_margin_s: float) -> void:
 	if is_host:
 		return
+	if _clock_sync != null:
+		_clock_sync.set_margin_target(asked_margin_s)
 	# Echo the host's own timestamp straight back so it can measure the round trip.
 	NetworkSimManager.send(
 		func(t: float) -> void:
@@ -2228,7 +2243,7 @@ func receive_pickup_claim(host_timestamp: float, interp_delay_ms: float, input_l
 		send_pickup_claim_nack(peer_id)
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	pickup_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, blade_curr, blade_prev)
 
 func send_poke_claim(host_timestamp: float, interp_delay_ms: float, expected_carrier_peer_id: int,
@@ -2250,7 +2265,7 @@ func receive_poke_claim(host_timestamp: float, interp_delay_ms: float, input_lea
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	poke_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr, blade_prev)
 
 func send_stick_lift_claim(host_timestamp: float, interp_delay_ms: float, expected_carrier_peer_id: int,
@@ -2272,7 +2287,7 @@ func receive_stick_lift_claim(host_timestamp: float, interp_delay_ms: float, inp
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	stick_lift_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr)
 
 func send_stick_tie_claim(host_timestamp: float, interp_delay_ms: float, target_peer_id: int,
@@ -2294,7 +2309,7 @@ func receive_stick_tie_claim(host_timestamp: float, interp_delay_ms: float, inpu
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	stick_tie_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, target_peer_id, blade_curr)
 
 func send_hit_claim(victim_peer_id: int, host_timestamp: float, interp_delay_ms: float) -> void:
@@ -2315,7 +2330,7 @@ func receive_hit_claim(victim_peer_id: int, host_timestamp: float, interp_delay_
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(hitter_peer_id)))
+			float(get_peer_ping_ms(hitter_peer_id)), _asked_margin_s(hitter_peer_id))
 	hit_claim_received.emit(hitter_peer_id, victim_peer_id, host_timestamp, interp_delay_ms, input_lead_ms)
 
 func start_replay_mode(initial_ts: float) -> void:
@@ -2521,7 +2536,7 @@ func _advance_sim_tick() -> void:
 	if not is_clock_ready():
 		return
 	if _clock_sync != null:
-		_clock_sync.advance_input_lead()
+		_clock_sync.advance_input_lead(_margin_may_fall)
 	var wall: float = estimated_host_time()
 	if not _sim_started:
 		_sim_started = true
@@ -2616,9 +2631,35 @@ func get_peer_ping_ms(peer_id: int) -> int:
 	return _peer_ping_ms.get(peer_id, 0)
 
 # Host: the stamp lead a remote is running, reconstructed from the ping the host
-# measures to it — for the anchors that need it where no claim carries it.
+# measures to it and the margin it reports — for the anchors that need it where no
+# claim carries it.
 func peer_input_lead_s(peer_id: int) -> float:
-	return _ClockSyncScript.input_lead_for_rtt(float(get_peer_ping_ms(peer_id)))
+	return _ClockSyncScript.input_lead_for_rtt(float(get_peer_ping_ms(peer_id)),
+			_ClockSyncScript.clamped_margin_s(peer_input_margin_s(peer_id)))
+
+
+# Host: the margin in this peer's stamps, as it reports it.
+func peer_input_margin_s(peer_id: int) -> float:
+	return _peer_input_margins.get(peer_id, INPUT_LEAD_SEC)
+
+
+# Host: the margin a peer's inputs were measured to need, bounded to what a
+# client takes. Survives into the next match, as the ping does: both are the link's.
+func ask_input_margin(peer_id: int, margin_s: float) -> void:
+	_asked_input_margins[peer_id] = _ClockSyncScript.clamped_margin_s(margin_s)
+
+
+func _asked_margin_s(peer_id: int) -> float:
+	return _asked_input_margins.get(peer_id, INPUT_LEAD_SEC)
+
+
+# Client: the margin in its own stamps.
+func input_margin_s() -> float:
+	return _clock_sync.current_margin_s() if _clock_sync != null else INPUT_LEAD_SEC
+
+
+func let_input_margin_fall(may_fall: bool) -> void:
+	_margin_may_fall = may_fall
 
 func get_clock_offset_ms() -> float:
 	if _clock_sync == null:
