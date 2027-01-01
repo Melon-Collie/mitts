@@ -125,7 +125,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   scapulohumeral rhythm), the shoulder's middle two thirds, the upper arm all
   of it and half the twist, the elbow the rest. Blending the chest straight
   into the arm collapses the pad into a fin past ~90°; putting the whole twist
-  on one ring pinches the sleeve shut.
+  on one ring pinches the sleeve shut. The girdle's share goes on rising all
+  the way to straight up: stopping short, it leaves the last of the turn to the
+  sleeve's first rings, whose front folds inside out beside the neck
+  (`test_raised_arm_has_no_holes.gd`).
 - **The sleeve is cloth hung between the armhole and the elbow, not a tube on
   the arm** (`SleeveHang`, which hangs the keeper's sleeves too). Round from
   over the arm to under it, each column of it is laid toward the straight line

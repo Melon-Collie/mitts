@@ -10,6 +10,9 @@ const _UpperBone = SkaterMeshBuilder.UpperBone
 # forearm in the chest's frame, as a right arm's.
 const _ARMS: Dictionary[String, Array] = {
 	"celebrating, the stick arm": [Vector3(0.198, 0.266, -0.05), Vector3(-0.097, 0.311, -0.063)],
+	"celebrating, the stick arm at its highest": [Vector3(0.327, 0.943, -0.062),
+			Vector3(-0.162, 0.979, -0.127)],
+	"straight up": [Vector3(0.0, 1.0, 0.0), Vector3(-0.16, 0.98, -0.13)],
 	"celebrating, the fist": [Vector3(0.31, 0.143, 0.003), Vector3(-0.236, 0.223, -0.095)],
 	"a jab at full reach": [Vector3(0.331, 0.006, -0.094), Vector3(0.284, 0.16, -0.101)],
 	"a slapshot's wind-up": [Vector3(0.323, 0.091, -0.073), Vector3(-0.091, 0.306, -0.088)],
