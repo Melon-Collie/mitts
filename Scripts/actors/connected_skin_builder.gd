@@ -7,8 +7,8 @@ extends RefCounted
 # is the point of a connected skin. Each face carries its own normal, UVs and
 # BodyZonePaint zone (UV2.x), the way the rig's other bodies are drawn.
 #
-# Faces are wound outward from the `inside` point each is given, so a builder
-# laying rings need not track which way round each one runs.
+# Faces are wound outward from the `inside` point each is given (a quad as one),
+# so a builder laying rings need not track which way round each one runs.
 #
 # A quad is ONE facet: both its halves carry the quad's normal and, per corner
 # (CUSTOM0, FACET_FORMAT), its share on each end of the split and the quad flag,
@@ -129,6 +129,13 @@ func quad(a: int, b: int, c: int, d: int, uva: Vector2, uvb: Vector2, uvc: Vecto
 	var facing: Vector3 = (_pos[c] - _pos[a]).cross(_pos[b] - _pos[d])
 	if facing.dot((_pos[a] + _pos[b] + _pos[c] + _pos[d]) * 0.25 - inside) < 0.0:
 		facing = -facing
+		# Run the other way round, so its corners wind outward in order.
+		var corner: int = b
+		b = d
+		d = corner
+		var uv: Vector2 = uvb
+		uvb = uvd
+		uvd = uv
 	facing = facing.normalized()
 	var proud: float = (_pos[b] + _pos[d] - _pos[a] - _pos[c]).dot(facing)
 	if proud > _SPLIT_EPSILON_M:
@@ -153,8 +160,11 @@ func _halves(a: int, b: int, c: int, d: int, uva: Vector2, uvb: Vector2, uvc: Ve
 			FACET_SPLIT_A, FACET_SPLIT_C, FACET_OFF_SPLIT)
 
 
-# One triangle, wound outward from `inside`. `facing` is the normal it carries
-# (its own where zero); `fa`, `fb` and `fc` its corners' FACET_* kinds.
+# One triangle. `facing` is its quad's, which it carries as its normal, its corners
+# already in order; where zero it is a lone one, wound outward from `inside` and
+# carrying its own. A quad's half is never wound by its own facing: one folded over
+# the other at the bind would wind against it, and be a hole once a pose unfolds
+# them. `fa`, `fb` and `fc` are its corners' FACET_* kinds.
 func _lay(a: int, b: int, c: int, uva: Vector2, uvb: Vector2, uvc: Vector2, zone: int,
 		inside: Vector3, facing: Vector3, fa: int, fb: int, fc: int) -> void:
 	var pa: Vector3 = _pos[a]
@@ -164,7 +174,7 @@ func _lay(a: int, b: int, c: int, uva: Vector2, uvb: Vector2, uvc: Vector2, zone
 	var n: Vector3 = (pc - pa).cross(pb - pa)
 	if n.length_squared() < 1e-14:
 		return
-	if n.dot((pa + pb + pc) / 3.0 - inside) < 0.0:
+	if facing == Vector3.ZERO and n.dot((pa + pb + pc) / 3.0 - inside) < 0.0:
 		var t: int = b
 		b = c
 		c = t

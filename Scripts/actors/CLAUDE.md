@@ -66,7 +66,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   joint) shows its diagonal, and the skin reads as triangles there and as
   facets on the limbs. A bent quad is split along the diagonal that stands
   proud, so the two sleeves are each other's mirror
-  (`test_skin_quads_are_facets.gd`). The helmet's shell takes the same
+  (`test_skin_quads_are_facets.gd`). Its halves are wound together, by the
+  quad's facing: wound each by its own, a half that lies folded over the other at
+  the bind faces in, and is a hole at the front of the armpit once the arm lifts
+  (`test_raised_arm_has_no_holes.gd`). The helmet's shell takes the same
   (`ConnectedSkinBuilder.facet_pairs`); the other rigid parts are lit a
   triangle at a time.
 - **It is authored in a bind pose**, the body skeleton with HIPS/WAIST/SPINE at
