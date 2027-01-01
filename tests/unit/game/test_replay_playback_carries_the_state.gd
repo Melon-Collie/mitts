@@ -157,6 +157,35 @@ func test_a_replayed_carry_keeps_the_recorded_side() -> void:
 			"with no recorded side coming, the skater decides it again")
 
 
+# The render hook that turns a live head yields to a replay, which has to turn it
+# itself: a shooter's to the net he shoots at, anyone else's to the puck.
+func test_a_replayed_head_looks_where_a_live_one_does() -> void:
+	var controller: SkaterController = _replayed_skater()
+	var skater: Skater = controller.skater
+	skater.set_team_id_resolver(func() -> int: return 0)
+	var net: Vector3 = HeadLookRules.attacking_net(0)
+	# Turned 40° off the net, with the puck off his other shoulder.
+	var off_net: Vector2 = Vector2(0.0, signf(net.z)).rotated(deg_to_rad(40.0))
+	var beside: Vector2 = off_net.rotated(deg_to_rad(40.0))
+	controller.puck.global_position = skater.global_position + Vector3(beside.x, 0.0, beside.y) * 5.0
+	var state := SkaterNetworkState.new()
+	state.position = skater.global_position
+	state.facing = off_net
+	state.blade_position = Vector3(0.3, -0.85, -1.0)
+	state.top_hand_position = Vector3(0.2, -0.1, -0.2)
+	for shooting: bool in [true, false]:
+		state.shot_state = SkaterStateMachine.State.WRISTER_AIM if shooting \
+				else SkaterStateMachine.State.SKATING_WITHOUT_PUCK
+		for _i: int in 90:
+			controller.apply_replay_state(state, 1.0 / 60.0)
+		var target: Vector3 = net if shooting else controller.puck.global_position
+		var local: Vector3 = skater.upper_body_to_local(target)
+		var bearing: float = atan2(local.x, -local.z)
+		assert_gt(absf(bearing), deg_to_rad(20.0), "the target is off to one side")
+		assert_almost_eq(controller._pose.head_angle, bearing, deg_to_rad(2.0),
+				"his head is on the %s" % ("net" if shooting else "puck"))
+
+
 # A live skater and its controller, both still, for apply_replay_state to drive.
 func _replayed_skater() -> SkaterController:
 	var puck: Puck = load("res://Scenes/Puck.tscn").instantiate() as Puck

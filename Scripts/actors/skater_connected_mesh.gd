@@ -27,7 +27,7 @@ static var preview_pants_only: bool = false
 # the elbow's middle (half the bend, so the joint does not collapse), the
 # forearm from the elbow; then each knee's middle, a child of its LEG bone; then
 # each shoulder's middle, two thirds of the way from the chest to the upper arm,
-# for the same reason as the elbow's; then each shoulder girdle, the third of
+# for the same reason as the elbow's; then each shoulder girdle, the share of
 # the arm's swing the collarbone and the shoulder blade take (the scapulohumeral
 # rhythm), which the armhole and the top of the shoulder ride; then the neck's
 # foot, which the rigid parts' neck stands in the collar on (SkaterRigidParts);
@@ -45,8 +45,8 @@ const DEFORM_COUNT: int = 14
 # fold into the chest when it comes down. Between the two the girdle eases by
 # how far the arm's direction has risen against the chest from the bind's.
 const SHOULDER_SWING_SHARE: float = 2.0 / 3.0
-const GIRDLE_SWING_SHARE := Vector2(0.1, 0.6)   # arm hanging, arm overhead
-const GIRDLE_RISE_SPAN := Vector2(-0.2, 1.0)
+const GIRDLE_SWING_SHARE := Vector2(0.1, 0.8)   # arm hanging, arm overhead
+const GIRDLE_RISE_SPAN := Vector2(-0.2, 1.8)
 
 # The skin's binds: the bone and its rest in the bind pose, by index.
 enum Bind {

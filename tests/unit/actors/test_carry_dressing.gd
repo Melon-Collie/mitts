@@ -111,3 +111,14 @@ func test_skating_puts_the_eyes_up() -> void:
 	var standing: float = _settled_nod(Vector3(0.0, 0.0, -0.45), Vector2.ZERO)
 	var skating: float = _settled_nod(Vector3(0.0, 0.0, -0.45), Vector2(0.0, -1.0))
 	assert_lt(skating, standing * 0.5, "at speed the head comes up off the puck")
+
+
+func test_aiming_a_wrister_brings_the_eyes_up_off_a_tight_puck() -> void:
+	var c: SkaterController = _make_carrier()
+	_run(c, 240, func(_t: int) -> Vector3: return Vector3(0.0, 0.0, -0.45), Vector2.ZERO,
+			func(_t: int) -> void: pass)
+	assert_gt(rad_to_deg(c._pose.head_nod), 15.0, "down on it before the shot")
+	c.skater.current_shot_state = SkaterStateMachine.State.WRISTER_AIM
+	for _i: int in 120:
+		c._pose.apply_head_tracking(DT)
+	assert_almost_eq(rad_to_deg(c._pose.head_nod), 0.0, 1.0, "up at the net while he aims")

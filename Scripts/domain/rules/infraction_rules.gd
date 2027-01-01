@@ -3,7 +3,7 @@ class_name InfractionRules
 # Pure rules for hockey infractions that trigger ghost mode.
 # Offside: skater in attacking zone before the puck.
 # Icing: puck shot from own half past the opponent's goal line, then the hybrid
-# race to the end-zone dots (IcingRace runs it).
+# race, called at the end-zone dots (IcingRace runs it).
 #
 # Team 0 attacks toward -Z (defends +Z goal at z = +GoalLineZ).
 # Team 1 attacks toward +Z (defends -Z goal at z = -GoalLineZ).
@@ -42,45 +42,27 @@ static func is_offside(
 
 enum IcingCall { NONE, ICING, WAVED_OFF }
 
-# Seconds until a skater's body reaches the end-zone dot line of the end
-# `offender_team_id` iced toward; 0 once on or past it. Straight-line along the
-# rink's length from the skater's current speed toward that end, at the league
-# default thrust and top speed — lateral motion and the skater's own build are
-# not modelled.
-static func time_to_icing_dot_line(skater_z: float, skater_vz: float, offender_team_id: int) -> float:
+# Whether a skater's body has reached the end-zone dots at the end
+# `offender_team_id` iced toward: where the hybrid race is called.
+static func at_icing_dots(skater_z: float, offender_team_id: int) -> bool:
 	var end_sign: float = -1.0 if offender_team_id == 0 else 1.0
-	var remaining: float = GameRules.ICING_FACEOFF_DOT_Z - skater_z * end_sign
-	if remaining <= 0.0:
-		return 0.0
-	var v_max: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
-	var a: float = GameRules.DEFAULT_SKATER_THRUST_M_S2
-	var v: float = minf(skater_vz * end_sign, v_max)
-	var t_top: float = (v_max - v) / a
-	var d_top: float = (v_max * v_max - v * v) / (2.0 * a)
-	if remaining <= d_top:
-		return (sqrt(v * v + 2.0 * a * remaining) - v) / a
-	return t_top + (remaining - d_top) / v_max
+	return skater_z * end_sign >= GameRules.ICING_FACEOFF_DOT_Z
 
 
 # Whether an icing-team skater is in the race: at the dots already, or skating
 # at the end hard enough to be going for the puck.
 static func is_racing_icing(skater_z: float, skater_vz: float, offender_team_id: int) -> bool:
 	var end_sign: float = -1.0 if offender_team_id == 0 else 1.0
-	return skater_z * end_sign >= GameRules.ICING_FACEOFF_DOT_Z \
+	return at_icing_dots(skater_z, offender_team_id) \
 			or skater_vz * end_sign >= GameRules.ICING_RACE_PURSUIT_SPEED_M_S
 
 
-# Hybrid icing: the race is decided the instant the first skater reaches the
-# end-zone dots (each team's best `time_to_icing_dot_line`). A defender there
-# first, or level, is icing; an attacker there first waves it off only if he
-# leads by ICING_RACE_CLEAR_MARGIN_S — too close to call is icing. NONE while
-# nobody has reached the dots.
-static func judge_icing_race(icing_eta: float, defending_eta: float) -> IcingCall:
-	if defending_eta <= 0.0:
-		return IcingCall.ICING
-	if icing_eta > 0.0:
-		return IcingCall.NONE
-	if defending_eta >= GameRules.ICING_RACE_CLEAR_MARGIN_S:
+# Hybrid icing: who would have touched the puck first (each team's soonest
+# meeting with it, seconds; INF for nobody). The icing team waves it off only by
+# being first by ICING_RACE_CLEAR_MARGIN_S — too close to call is icing.
+static func judge_icing_race(icing_meet_s: float, defending_meet_s: float) -> IcingCall:
+	if is_finite(icing_meet_s) \
+			and defending_meet_s - icing_meet_s >= GameRules.ICING_RACE_CLEAR_MARGIN_S:
 		return IcingCall.WAVED_OFF
 	return IcingCall.ICING
 

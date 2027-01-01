@@ -2799,7 +2799,7 @@ func get_queue_depth() -> int:
 func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	if skater == null:
 		return
-	# This path poses the gait + off-hand itself (below), so the render-rate
+	# This path poses the gait, head and off-hand itself (below), so the render-rate
 	# cosmetic hook yields to it while a replay is driving this skater.
 	_self_posing = true
 	# The replay poses the recorded body; a live celebration's knee bounce and
@@ -2868,6 +2868,7 @@ func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	# scrub) so the stride cadence tracks the visible motion rather than wall time.
 	_skating.apply(delta)
 	_apply_knockdown_fall()
+	_pose.apply_head_tracking(delta)
 	# Lower-body yaw channels the gait publishes (hockey-stop skid, hip-to-travel
 	# alignment, wrist-shot hip coil). On the simulating machine the pose
 	# coordinator writes these in apply_facing, which never runs on this path —

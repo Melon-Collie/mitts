@@ -396,7 +396,7 @@ and reports the client's clock and its own skater against the host's each side
 of it; `stage-net.sh join-pause <preset>` joins the client into a match
 already paused; `stage-net.sh break <preset>` calls saves and hits in a short
 period and prints the break after it as each side has it, clip by clip;
-`stage-net.sh drop-in` joins the client into a match full of bots, where it takes a seat at the next whistle, both sides move to a bot's seat, and it leaves (`tools/drop_in_runner.gd`);
+`stage-net.sh drop-in` joins the client into a match full of bots, where it takes a seat at the next whistle, both sides move to a bot's seat, and it leaves, or as `drop-back` loses its connection and gets its seat back (`tools/drop_in_runner.gd`);
 `stage-net.sh party` walks a party round (joining a friend's free play, a custom
 lobby, its match, back to free play, a standard game against bots, the party ending) and prints where each side
 is at every stop (`tools/party_pair_runner.gd`), and `party-cup` and `party-season`

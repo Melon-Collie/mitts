@@ -728,10 +728,12 @@ func _turn_look() -> float:
 
 
 # How far a carrier's head nods down to the puck: the larger of the hands
-# working it and it coming in tight, eased off by skating speed. Gated on the
-# replicated shot state: a client never sets has_puck on another player's controller.
+# working it and it coming in tight, eased off by skating speed, and none while he
+# aims a wrister: his eyes are on the net. Gated on the replicated shot state: a
+# client never sets has_puck on another player's controller.
 func _puck_nod() -> float:
-	if not SkaterStateMachine.state_has_puck(_skater.current_shot_state):
+	var state: int = _skater.current_shot_state
+	if not SkaterStateMachine.state_has_puck(state) or state == State.WRISTER_AIM:
 		return 0.0
 	var c: SkaterController = _controller
 	var hands: float = smoothstep(c.head_puck_hands_band.x, c.head_puck_hands_band.y,

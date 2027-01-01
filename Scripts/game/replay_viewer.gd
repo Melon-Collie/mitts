@@ -228,6 +228,7 @@ func _spawn_skater_from_roster(entry: Dictionary) -> void:
 	# apply_replay_state covers all visual updates (position, blade, IK) itself.
 	skater.set_physics_process(false)
 	_draw_as_posed(skater)
+	skater.set_team_id_resolver(func() -> int: return team_id)
 	# Latch off the flat-on-ice slot rings, name labels, and
 	# slapper indicators — they're designed for the local player's top-down
 	# gameplay camera and look wrong (or misleading, in the top-down POV cam)

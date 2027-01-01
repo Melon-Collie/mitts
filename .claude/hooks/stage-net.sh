@@ -40,6 +40,9 @@
 #       drop-in                                 the client joins a match full of bots,
 #                                               takes a seat at the next whistle and
 #                                               leaves; who each side has in which seat
+#       drop-back                               the same, and he drops with stats to his
+#                                               name and gets his seat back; the stat
+#                                               callouts each side shows for it
 #       party                                   the client joins the host's free play and
 #                                               they go to a lobby, its match and back
 #                                               together; where each side is at every stop
