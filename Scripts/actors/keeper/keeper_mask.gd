@@ -4,7 +4,7 @@ extends RefCounted
 # The keeper's mask: a shell in broad flat panels, as the skaters' helmets are
 # (SkaterHelmetForm), its face opening cut out of it and spanned by a cage of a
 # few square bars, his face behind that; and the guard round his neck. Built in
-# the mask's box frame from sections in the head bone's (origin on the neck's line
+# the mask's box frame from corners in the head bone's (origin on the neck's line
 # at chin height, −Z forward), inside the box.
 #
 # A grid of panels: columns run down the wall from the cap to the rim, and each
@@ -12,40 +12,42 @@ extends RefCounted
 
 const S := KeeperMeshKit.Slot
 
-# One side's columns from the front, (degrees off dead front, how far proud (m)):
-# a raised strip runs from the brow over the crown and down the back. Column i is
-# joined over the cap to the i-th from the back.
-const _COLUMNS: Array[Vector2] = [
-	Vector2(17.0, 0.005), Vector2(21.0, 0.0), Vector2(44.0, 0.0), Vector2(80.0, 0.0),
-	Vector2(112.0, 0.0), Vector2(142.0, 0.0), Vector2(159.0, 0.0), Vector2(163.0, 0.005),
+# One side's columns from the front round to the back, each its corners from the
+# crown down to the rim. The cheeks run flat from the ear in to a narrow chin,
+# ahead of the brow at the opening and tapering back to a point below it; the rim
+# climbs from there to under the ear, and the backplate comes down to the nape. Column i is joined over the cap to the
+# i-th from the back. (Inside the opening, the corners are never drawn.)
+const _COLUMNS: Array[Array] = [
+	[Vector3(0.022, 0.246, -0.096), Vector3(0.026, 0.205, -0.146), Vector3.ZERO,
+			Vector3(0.016, 0.080, -0.156), Vector3(0.014, 0.030, -0.157), Vector3(0.010, -0.043, -0.136)],
+	[Vector3(0.056, 0.242, -0.084), Vector3(0.058, 0.202, -0.134), Vector3.ZERO,
+			Vector3(0.036, 0.083, -0.141), Vector3(0.040, 0.026, -0.132), Vector3(0.030, -0.036, -0.120)],
+	[Vector3(0.082, 0.232, -0.056), Vector3(0.088, 0.191, -0.109), Vector3(0.105, 0.150, -0.092),
+			Vector3(0.058, 0.098, -0.123), Vector3(0.071, 0.034, -0.095), Vector3(0.056, -0.014, -0.086)],
+	[Vector3(0.099, 0.225, -0.020), Vector3(0.112, 0.195, -0.050), Vector3(0.118, 0.148, -0.034),
+			Vector3(0.114, 0.100, -0.049), Vector3(0.095, 0.050, -0.040), Vector3(0.082, 0.014, -0.040)],
+	[Vector3(0.100, 0.225, 0.022), Vector3(0.115, 0.196, 0.022), Vector3(0.119, 0.152, 0.018),
+			Vector3(0.112, 0.108, 0.014), Vector3(0.103, 0.074, 0.010), Vector3(0.095, 0.044, 0.006)],
+	[Vector3(0.082, 0.231, 0.060), Vector3(0.099, 0.198, 0.074), Vector3(0.104, 0.155, 0.078),
+			Vector3(0.100, 0.110, 0.074), Vector3(0.092, 0.074, 0.068), Vector3(0.084, 0.044, 0.062)],
+	[Vector3(0.050, 0.240, 0.078), Vector3(0.063, 0.202, 0.104), Vector3(0.066, 0.155, 0.111),
+			Vector3(0.064, 0.110, 0.108), Vector3(0.058, 0.070, 0.101), Vector3(0.052, 0.032, 0.092)],
+	[Vector3(0.018, 0.244, 0.084), Vector3(0.022, 0.204, 0.115), Vector3(0.022, 0.155, 0.123),
+			Vector3(0.022, 0.110, 0.120), Vector3(0.020, 0.070, 0.113), Vector3(0.018, 0.026, 0.104)],
 ]
-# Each column's heights, crown down to the rim: the chin in front, the jaw cut up
-# under the ear, the backplate down to the nape.
-const _HEIGHTS: Array[Array] = [
-	[0.238, 0.203, 0.140, 0.068, 0.018, -0.040], [0.238, 0.203, 0.140, 0.068, 0.018, -0.040],
-	[0.238, 0.197, 0.140, 0.084, 0.022, -0.030], [0.238, 0.197, 0.145, 0.090, 0.045, 0.006],
-	[0.238, 0.200, 0.155, 0.112, 0.075, 0.046], [0.238, 0.200, 0.155, 0.110, 0.070, 0.034],
-	[0.238, 0.200, 0.155, 0.110, 0.068, 0.030], [0.238, 0.200, 0.155, 0.110, 0.068, 0.030],
-]
-# The wall's section by height, crown down: (height, depth to the front, half
-# width, depth to the back).
-const _SECTIONS: Array[Vector4] = [
-	Vector4(0.238, 0.108, 0.092, 0.092), Vector4(0.200, 0.142, 0.113, 0.113),
-	Vector4(0.140, 0.149, 0.119, 0.119), Vector4(0.070, 0.151, 0.114, 0.112),
-	Vector4(0.018, 0.150, 0.094, 0.092), Vector4(-0.040, 0.132, 0.066, 0.070),
-]
-# How square it is seen from above (a superellipse's exponent).
-const _SQUARENESS: float = 2.3
 const _CROWN_Y: float = 0.2655
 const _CROWN_FALL_M: float = 0.014
-const _CAP_HALF_WIDTH_M: float = 0.092
+const _CAP_HALF_WIDTH_M: float = 0.080
+# How far in over the crown the cap's line comes from the corners beneath it.
+const _CAP_IN: float = 0.8
 const _CAP_ROW: int = -1
 const _RIM_ROW: int = 5
-# The face opening: out to this column either side, between these rows.
+# The face opening: out to this column either side, between these rows. Widest at
+# the eyes, its sides come in to just under his mouth.
 const _OPEN_COLUMN: int = 2
 const _OPEN_ROWS := Vector2i(1, 3)
 # The dark inside of the shell, behind the front of the face.
-const _INSIDE_Z: float = -0.090
+const _INSIDE_Z: float = -0.065
 # The underside closes to a point here, flat across his chin and nape.
 const _LINER_Y: float = 0.02
 
@@ -54,20 +56,23 @@ const _LINER_Y: float = 0.02
 const _FACE_SCALE := Vector3(0.85, 0.83, 0.75)
 const _FACE_CENTER := Vector3(0.0, 0.147, -0.024)
 
-# The cage, flat across the front and folded back to the shell at each side:
-# where it folds, and where it meets the shell, (half width, z). Its bars are
-# square, half a side thick.
-const _CAGE_FOLD := Vector2(0.046, -0.161)
-const _CAGE_SIDE := Vector2(0.099, -0.106)
+# The cage, one side of it, each bar its bends from end to end. Its frame stands
+# round the opening's edge, ahead of it.
+const _CAGE_FRAME: Array[Vector3] = [
+	Vector3(0.0, 0.208, -0.158), Vector3(0.028, 0.208, -0.158), Vector3(0.090, 0.193, -0.118),
+	Vector3(0.108, 0.150, -0.100), Vector3(0.060, 0.092, -0.134), Vector3(0.024, 0.074, -0.167),
+	Vector3(0.0, 0.074, -0.167)]
+# Cat's eyes: a bar under each from the temple to the nose, and one down inside
+# each from the brow; then one over the mouth, and one from it to the frame.
+const _CAGE_BARS: Array[Array] = [
+	[Vector3(0.106, 0.154, -0.102), Vector3(0.062, 0.126, -0.142), Vector3(0.0, 0.115, -0.170)],
+	[Vector3(0.028, 0.206, -0.154), Vector3(0.0, 0.115, -0.170)],
+	[Vector3(0.084, 0.121, -0.117), Vector3(0.040, 0.097, -0.153), Vector3(0.0, 0.094, -0.169)],
+	[Vector3(0.0, 0.115, -0.170), Vector3(0.0, 0.074, -0.167)],
+]
+# Its bars are square, half a side thick.
 const _BAR_M: float = 0.0038
 const _FRAME_M: float = 0.0050
-# The frame's top and bottom, in the middle and at its sides.
-const _CAGE_TOP := Vector2(0.207, 0.198)
-const _CAGE_BOTTOM := Vector2(0.066, 0.084)
-# The bars across: the one under the eyes, dipped at the nose, and one over the
-# mouth, each (height in the middle, at the sides). The eyes look out over the
-# first, either side of the middle bar.
-const _CAGE_BARS: Array[Vector2] = [Vector2(0.126, 0.148), Vector2(0.095, 0.113)]
 
 # The neck guard, a tube from inside the shell to inside the collar: (half width,
 # half depth, height, z) at its top in the head's frame, and at its foot, its height down
@@ -121,29 +126,14 @@ func _panel(c: Array[Vector3]) -> void:
 # A grid corner on the `side` (+1, −1) half, in the box's frame.
 func _at(column: int, row: int, side: float) -> Vector3:
 	var p: Vector3
-	var proud: float = _COLUMNS[column].y
 	if row == _CAP_ROW:
-		p = (_wall(column, 0) + _wall(_COLUMNS.size() - 1 - column, 0)) * 0.5
-		p.y = _CROWN_Y - _CROWN_FALL_M * pow(p.x / _CAP_HALF_WIDTH_M, 2.0) + proud
+		var behind: Vector3 = _COLUMNS[_COLUMNS.size() - 1 - column][0]
+		p = ((_COLUMNS[column][0] as Vector3) + behind) * 0.5
+		p.x *= _CAP_IN
+		p.y = _CROWN_Y - _CROWN_FALL_M * pow(p.x / _CAP_HALF_WIDTH_M, 2.0)
 	else:
-		p = _wall(column, row)
-		p += (p - Vector3(0.0, 0.12, 0.0)).normalized() * proud
+		p = _COLUMNS[column][row]
 	return _o + Vector3(p.x * side, p.y, p.z)
-
-
-static func _wall(column: int, row: int) -> Vector3:
-	var off: float = deg_to_rad(_COLUMNS[column].x)
-	var y: float = _HEIGHTS[column][row]
-	var section: Vector4 = _SECTIONS[_SECTIONS.size() - 1]
-	for i: int in _SECTIONS.size() - 1:
-		if y >= _SECTIONS[i + 1].x:
-			section = _SECTIONS[i].lerp(_SECTIONS[i + 1],
-					inverse_lerp(_SECTIONS[i].x, _SECTIONS[i + 1].x, y))
-			break
-	var depth: float = section.y if cos(off) > 0.0 else section.w
-	var out: float = pow(pow(absf(sin(off)) / section.z, _SQUARENESS)
-			+ pow(absf(cos(off)) / depth, _SQUARENESS), -1.0 / _SQUARENESS)
-	return Vector3(sin(off) * out, y, -cos(off) * out)
 
 
 # The dark lining: from the opening's edge back to a wall the face stands out of,
@@ -183,33 +173,16 @@ func _inside() -> void:
 
 
 func _cage() -> void:
-	_bar_across(_CAGE_TOP, _FRAME_M)
-	_bar_across(_CAGE_BOTTOM, _FRAME_M)
-	for bar: Vector2 in _CAGE_BARS:
-		_bar_across(bar, _BAR_M)
-	_bar(Vector2(0.0, _CAGE_TOP.x), Vector2(0.0, _CAGE_BOTTOM.x), _BAR_M)
 	for side: float in [-1.0, 1.0]:
-		_bar(Vector2(side * _CAGE_SIDE.x, _CAGE_TOP.y), Vector2(side * _CAGE_SIDE.x, _CAGE_BOTTOM.y),
-				_FRAME_M)
-		_bar(Vector2(side * _CAGE_FOLD.x, _CAGE_BARS[0].x), Vector2(side * _CAGE_FOLD.x, _CAGE_BOTTOM.x),
-				_BAR_M)
+		_bar(_CAGE_FRAME, side, _FRAME_M)
+		for bends: Array in _CAGE_BARS:
+			_bar(bends, side, _BAR_M)
 
 
-# A bar from side to side, its height `at` across the front (x) and at its ends
-# (y).
-func _bar_across(at: Vector2, half: float) -> void:
-	_bar(Vector2(-_CAGE_FOLD.x, at.x), Vector2(_CAGE_FOLD.x, at.x), half)
-	for side: float in [-1.0, 1.0]:
-		_bar(Vector2(side * _CAGE_FOLD.x, at.x), Vector2(side * _CAGE_SIDE.x, at.y), half)
-
-
-func _bar(a: Vector2, b: Vector2, half: float) -> void:
-	_k.rod(S.CAGE, _on_cage(a), _on_cage(b), half)
-
-
-func _on_cage(p: Vector2) -> Vector3:
-	var back: float = clampf(inverse_lerp(_CAGE_FOLD.x, _CAGE_SIDE.x, absf(p.x)), 0.0, 1.0)
-	return _o + Vector3(p.x, p.y, lerpf(_CAGE_FOLD.y, _CAGE_SIDE.y, back))
+func _bar(bends: Array, side: float, half: float) -> void:
+	var turn := Vector3(side, 1.0, 1.0)
+	for i: int in bends.size() - 1:
+		_k.rod(S.CAGE, _o + (bends[i] as Vector3) * turn, _o + (bends[i + 1] as Vector3) * turn, half)
 
 
 # ── His face ──────────────────────────────────────────────────────────────────
