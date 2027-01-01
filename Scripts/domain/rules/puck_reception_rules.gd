@@ -1,5 +1,7 @@
 class_name PuckReceptionRules
 
+const _PhysicsConstants: GDScript = preload("res://Scripts/game/constants.gd")
+
 # Pure decision: when a loose puck overlaps a blade, does the skater receive it
 # (set as carrier) or deflect it (bounce off via PuckCollisionRules)?
 #
@@ -31,8 +33,8 @@ class_name PuckReceptionRules
 # defaults: deflect_min 22 (a blade at the rim of its reach ≈ 49 mph closing) +
 # bonus 8 (on the line, 30 ≈ 67 mph closing).
 #
-# Reception is still REACTIVE: relative speed and where the blade sits against
-# the puck's path at contact, nothing else — deliberately no blade-velocity /
+# Reception is still REACTIVE: relative speed, where the blade sits against the
+# puck's path and how high it is hopping — deliberately no blade-velocity /
 # cushion term (a preemptive backswing gesture felt fiddly and unintuitive). The
 # skater's own velocity is a frame correction, not a gesture: it changes what
 # "incoming speed" means, it doesn't reward stick wind-up.
@@ -69,6 +71,25 @@ static func reception_load(
 		return INF
 	var ratio: float = relative_speed / threshold
 	return ratio * ratio
+
+
+# Pure: the height (m above rest) the puck's current hop peaks at, 0 lying flat.
+# Read off height and vertical speed together, so it is one number for the whole
+# hop: a contact a tick early or late is judged the same. The last term is the
+# half tick of rise AITrajectory's step (velocity first, then position) leaves
+# out; without it a hop reads v·dt lower coming down than going up.
+static func hop_height(puck_pos: Vector3, puck_velocity: Vector3) -> float:
+	var vy: float = puck_velocity.y
+	return maxf(puck_pos.y - GameRules.PUCK_COLLISION_HALF_HEIGHT
+			+ vy * vy / (2.0 * GameRules.GRAVITY_M_S2)
+			- vy * 0.5 / float(_PhysicsConstants.PHYSICS_TICK), 0.0)
+
+
+# Pure: the share of the catch capacity a hopping puck takes up before any
+# closing speed, added to reception_load: a blade holds a puck by its flat face,
+# and one peaking at `ceiling` leaves it none to hold.
+static func hop_load(hop: float, ceiling: float) -> float:
+	return hop / ceiling if ceiling > 0.0 else 0.0
 
 
 # Pure: seconds a catch at `catch_load` leaves the receiver settling — unable to act

@@ -9,6 +9,9 @@ extends RefCounted
 # How near the blade a puck is touched (PuckController.PICKUP_RADIUS;
 # test_bot_one_touch.gd holds the pair).
 const TOUCH_M: float = 0.5
+# How high over the blade a swing takes a hopping puck
+# (PuckController.HIT_REACH_UP_M; the same test holds it).
+const REACH_UP_M: float = 0.35
 # The blade is drawn this far back off the strike point along the swing's line:
 # clear of the touch until the swing, and far enough for the blade to be at pace
 # when it gets there (Skater.SWING_SMOOTH_S of travel at the hands' speed).
@@ -80,9 +83,7 @@ func update(snapshot: WorldSnapshot, chasing: bool, own_goal_dir: float, reach: 
 	var me: SkaterNetworkState = snapshot.skater_states.get(_peer_id)
 	var puck: PuckNetworkState = snapshot.puck_state
 	if not chasing or me == null or me.knockdown_timer > 0.0 \
-			or snapshot.real_puck_carrier_peer_id != -1 \
-			or puck.position.y > GameRules.PUCK_COLLISION_HALF_HEIGHT \
-					+ GameRules.PUCK_AIRBORNE_HEIGHT_M:
+			or snapshot.real_puck_carrier_peer_id != -1:
 		reset()
 		return
 	var body := Vector3(me.position.x, 0.0, me.position.z)
@@ -95,7 +96,8 @@ func update(snapshot: WorldSnapshot, chasing: bool, own_goal_dir: float, reach: 
 		return
 	var meet_s: float = AIOneTouchRead.meet_time(me.position, me.velocity,
 			puck.position, puck.velocity, reach)
-	if meet_s > HORIZON_S:
+	if meet_s > HORIZON_S \
+			or AIHopRead.height_at(puck.position, puck.velocity, meet_s) > REACH_UP_M:
 		reset()
 		return
 	if not swinging and not _commits(snapshot, me, puck, meet_s, own_goal_dir, reaction_s):
@@ -126,7 +128,11 @@ func _commits(snapshot: WorldSnapshot, me: SkaterNetworkState, puck: PuckNetwork
 			puck.position.z + puck.velocity.z * meet_s)
 	if not AIOneTouchRead.no_time_to_catch(snapshot, _team_id, _team_id_by_peer,
 			_caps_by_peer, meet, me.velocity, meet_s,
-			reaction_s + AIOneTouchRead.RELEASE_S):
+			reaction_s + AIOneTouchRead.RELEASE_S + AIHopRead.cost_s(puck.position,
+					puck.velocity, Vector2(puck.velocity.x - me.velocity.x,
+							puck.velocity.z - me.velocity.z).length(),
+					AIFeedReception.receiver_ceiling_mult(_caps_by_peer.get(_peer_id)),
+					meet_s)):
 		return false
 	var to: Vector3 = AIOneTouchRead.strike_target(snapshot, _team_id, _team_id_by_peer,
 			meet, own_goal_dir)

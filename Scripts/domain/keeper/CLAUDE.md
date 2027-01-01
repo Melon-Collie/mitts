@@ -335,7 +335,8 @@ Nothing his own gear's motion does carries a puck toward his goal line: a pad,
 skate or stick moving through a puck at his feet pushes it across or out but
 never in (`GoalieSaveRules.keep_out_of_own_net`, on the puck's host tick), and
 one his moving gear ends up overlapping is put back out across or in front,
-never behind (`eject_out_of_own_net`). A puck already sliding at his net, or a
+never behind (`eject_out_of_own_net`): one caught behind it falls past it to the
+ice, and one lying on the slope of it slides off. A puck already sliding at his net, or a
 shot, comes off him as the contact sends it, in off a pad included.
 A loose puck in front of him is his D's first (`KeeperFetch`): one a teammate
 gets to before an opponent he leaves, however near. One nobody on his side

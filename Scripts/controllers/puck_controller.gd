@@ -2,6 +2,9 @@ class_name PuckController
 extends Node
 
 const PICKUP_RADIUS: float = 0.5
+# How far over the ice a swung blade (Skater.hit_intent) strikes a hopping puck:
+# the biggest pop a stick battle gives (~25 cm) and the lift of the swing's arc.
+const HIT_REACH_UP_M: float = 0.35
 # What a loose puck does on meeting a blade (_judge_touch).
 enum Touch { DEFLECT, HIT, TIED_BOBBLE, BOBBLE, CATCH }
 const POKE_RADIUS: float = GameRules.POKE_RADIUS_M
@@ -136,6 +139,8 @@ var _own_prev_frame: int = -2
 # local_time() until which his blade's next touch is not predicted: the cooldown
 # the host puts on him at the touch this one predicted.
 var _own_touch_quiet_until: float = 0.0
+# The same for his own feet, which his stick does not wait on.
+var _own_feet_quiet_until: float = 0.0
 # Client: the local skater whose blade is tested against the puck a remote
 # carrier holds. LocalController names him on each tick his stick could poke
 # it, and the test consumes it.
@@ -523,7 +528,8 @@ func _cushion_from_rendered(skater: Skater, hold_s: float) -> void:
 			skater.velocity, path_offset_for(skater, puck.get_puck_position(), relative_vel,
 					skater.get_blade_contact_global()),
 			puck.deflect_min_speed * skater.reception_ceiling_mult,
-			puck.alignment_receive_bonus * skater.reception_ceiling_mult)
+			puck.alignment_receive_bonus * skater.reception_ceiling_mult) \
+			+ hop_load_of(puck.get_puck_position(), rendered_loose_velocity)
 	if hold_s < 0.0:
 		hold_s = PuckReceptionRules.settle_time(catch_load, puck.settle_clean_load, puck.settle_max_s)
 	skater.trigger_reception_cushion(relative_vel, catch_load, hold_s)
@@ -570,6 +576,13 @@ func path_offset_for(skater: Skater, puck_pos: Vector3, relative_velocity: Vecto
 		blade_mid: Vector3) -> float:
 	return PuckReceptionRules.path_offset(puck_pos, relative_velocity, blade_mid,
 			skater.blade_length * 0.5, PICKUP_RADIUS)
+
+
+# What the hop of a puck at `puck_pos` moving at `puck_vel` adds to a catch's
+# load, on every verdict path.
+func hop_load_of(puck_pos: Vector3, puck_vel: Vector3) -> float:
+	return PuckReceptionRules.hop_load(
+			PuckReceptionRules.hop_height(puck_pos, puck_vel), puck.hop_catch_ceiling)
 
 
 # Lag-comp counterpart for the bobble verdict: idempotent as the deflect's
@@ -656,8 +669,7 @@ func stick_lift_forced_seconds() -> float:
 # possession — the puck squirts free — but its heading is biased toward the
 # stronger blade (the vector sum of the two blade momenta) and paced by that
 # momentum; a true 50/50 pops out sideways like a pinched seed. All the math is in
-# PuckCollisionRules.contested_pickup_velocity; the randomness (deadlock side +
-# degenerate fallback) is supplied here so the rule stays deterministic/testable.
+# PuckCollisionRules.contested_pickup_velocity, the 50/50's side in contest_side.
 #
 # Blade kinematics (raw per-tick velocity + world contact point) for BOTH
 # contestants are passed in rather than read off the live skaters, so the claim
@@ -673,15 +685,17 @@ func apply_contested_pickup(
 		blade_pos_a: Vector3, blade_pos_b: Vector3) -> void:
 	if not is_instance_valid(skater_a) or not is_instance_valid(skater_b):
 		return
-	var perp_sign: float = 1.0 if randf() > 0.5 else -1.0
-	var fallback := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+	var contest_a: Vector3 = _contest_blade_velocity(skater_a, blade_vel_a)
+	var contest_b: Vector3 = _contest_blade_velocity(skater_b, blade_vel_b)
+	var incoming: Vector3 = puck.get_puck_velocity()
+	var perp_sign: float = PuckCollisionRules.contest_side(
+			contest_a, contest_b, blade_pos_a, blade_pos_b, incoming)
 	var exit: Vector3 = PuckCollisionRules.contested_pickup_velocity(
-			_contest_blade_velocity(skater_a, blade_vel_a),
-			_contest_blade_velocity(skater_b, blade_vel_b),
+			contest_a, contest_b,
 			blade_pos_a, blade_pos_b,
 			contest_min_speed, contest_max_speed,
 			contest_deadlock_speed, contest_deadlock_threshold,
-			perp_sign, fallback)
+			perp_sign, incoming)
 	# Raw blade velocities, not the draw crest: the hop is the squeeze the blades
 	# actually made, and a well-timed draw must not earn a bigger pop.
 	exit.y = PuckCollisionRules.pinch_lift_speed(blade_vel_a, blade_vel_b,
@@ -850,7 +864,51 @@ func _check_interactions() -> void:
 						puck.apply_reception_bobble(skater)
 					Touch.CATCH:
 						_grant_or_contest(skater, skaters, puck_curr, puck_airborne, now)
-				break
+				return
+			_check_feet(skaters, puck_curr, now)
+
+
+# The feet take what no stick did (FeetRules).
+func _check_feet(skaters: Array, puck_curr: Vector3, now: float) -> void:
+	for skater: Skater in skaters:
+		if puck.is_on_cooldown_at(skater, now) or not puck.feet_ready_at(skater, now):
+			continue
+		var share: float = _feet_meet(skater, _prev_puck_pos, puck_curr, puck.get_puck_velocity())
+		if share >= 0.0:
+			puck.apply_feet(skater, _feet_normal(skater, _prev_puck_pos, puck_curr, share),
+					_can_kick(skater))
+			return
+
+
+# Where along its travel this tick a loose puck meets `skater`'s feet, or -1. They
+# let by a puck his stick is about to play, and a feed he is wound up to one-time.
+func _feet_meet(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
+		puck_vel: Vector3) -> float:
+	if skater.is_ghost or skater.dive_laid_out \
+			or SkaterStateMachine.state_loads_one_timer(skater.current_shot_state):
+		return -1.0
+	var share: float = FeetRules.contact_share(puck_prev, puck_curr, skater.global_position,
+			skater.velocity, 1.0 / Constants.PHYSICS_TICK, skater.get_body_block_y_range().x)
+	if share < 0.0 or not _can_kick(skater):
+		return share
+	var blade: Vector3 = skater.get_blade_contact_global()
+	var relative_vel: Vector3 = puck_vel - skater.velocity
+	var is_coming: bool = (blade - puck_curr).dot(relative_vel) > 0.0
+	if is_coming and path_offset_for(skater, puck_curr, relative_vel, blade) < 1.0:
+		return -1.0
+	return share
+
+
+func _feet_normal(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
+		share: float) -> Vector3:
+	return FeetRules.contact_normal(puck_prev, puck_curr, skater.global_position,
+			skater.velocity, 1.0 / Constants.PHYSICS_TICK, share)
+
+
+# Whether he has a stick on the ice to kick the puck to.
+func _can_kick(skater: Skater) -> bool:
+	return _stick_plays_loose(skater) and not skater.stick_tied \
+			and not skater.is_forced_lift_active()
 
 
 # Whether `skater`'s stick can play a loose puck at all, his cooldown aside. A
@@ -875,19 +933,21 @@ func _stick_plays_loose(skater: Skater) -> bool:
 # Whether the puck's travel this tick, `puck_prev` to `puck_curr`, meets
 # `skater`'s blade over its own. Grounded blade meets grounded puck and lifted
 # meets airborne, so a saucer flies over a grounded blade; a deflect rises to
-# the puck instead.
+# the puck instead, and a swung blade takes one hopping up to HIT_REACH_UP_M.
 func _blade_meets(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
 		puck_airborne: bool) -> bool:
-	var deflect_reach: bool = skater.deflect_intent and not skater.stick_tied \
-			and not skater.is_forced_lift_active()
-	if not deflect_reach and not PuckReceptionRules.blade_can_interact(
+	var stick_free: bool = not skater.stick_tied and not skater.is_forced_lift_active()
+	var deflect_reach: bool = skater.deflect_intent and stick_free
+	var hit_reach: bool = skater.hit_intent and stick_free
+	if not deflect_reach and not hit_reach and not PuckReceptionRules.blade_can_interact(
 			skater.blade_up or skater.stick_tied, puck_airborne):
 		return false
 	var blade_curr: Vector3 = skater.get_blade_contact_global()
 	var blade_prev: Vector3 = skater.get_prev_blade_contact_global()
-	if deflect_reach:
+	if deflect_reach or hit_reach:
 		return PuckInteractionRules.check_deflect(puck_prev, puck_curr, blade_prev, blade_curr,
-				PICKUP_RADIUS, DeflectReachRules.VERTICAL_REACH_M)
+				PICKUP_RADIUS,
+				DeflectReachRules.VERTICAL_REACH_M if deflect_reach else HIT_REACH_UP_M)
 	return PuckInteractionRules.check_pickup(puck_prev, puck_curr, blade_prev, blade_curr,
 			PICKUP_RADIUS)
 
@@ -920,7 +980,7 @@ func _judge_touch(skater: Skater, puck_pos: Vector3, puck_vel: Vector3) -> Touch
 			puck.pickup_max_speed, ceiling, align_bonus):
 		return Touch.DEFLECT
 	_touch_load = PuckReceptionRules.reception_load(puck_vel, skater.velocity, offset,
-			ceiling, align_bonus)
+			ceiling, align_bonus) + hop_load_of(puck_pos, puck_vel)
 	# Nearly held: it bobbles by his stick, nobody's yet.
 	if _touch_load >= PuckReceptionRules.bobble_load_at(
 			offset, puck.bobble_load, puck.bobble_edge_share):
@@ -1080,7 +1140,7 @@ func notify_local_trap(position: Vector3, velocity: Vector3) -> void:
 # notify_local_release. Same release-seed handoff, but the puck takes the full
 # controller-computed velocity (momentum + stick push) instead of direction ×
 # power, and the post-nudge re-grab lockout uses the short nudge_cooldown so
-# the carrier can scoop it back up after the nutmeg.
+# the carrier can scoop it back up past the defender.
 func notify_local_nudge(velocity: Vector3) -> void:
 	var release_pos: Vector3 = puck.get_puck_position()
 	if _local_carrier_skater != null:
@@ -1169,7 +1229,8 @@ func try_provisional_pickup(local_skater: Skater, judged_catch: bool = false) ->
 		return
 	# A catch _predict_own_touch judged needs no speed bound: the verdict is the
 	# host's own. A claim's pin has only the bound to go by.
-	if not judged_catch and (puck.is_airborne() or _estimated_puck_speed() >= puck.pickup_max_speed):
+	if not judged_catch and (puck.is_airborne() or _newest_puck_may_bobble()
+			or _estimated_puck_speed() >= puck.pickup_max_speed):
 		return
 	# Mid follow-through the stick can't corral (mirrors the host's pickup
 	# gate) — don't pin a puck the host is guaranteed not to grant.
@@ -1217,6 +1278,15 @@ func _is_pickup_contested(local_skater: Skater) -> bool:
 		if s.get_blade_contact_global().distance_to(puck_pos) <= contest_danger_radius:
 			return true
 	return false
+
+
+# Whether the newest snapshot's puck hops high enough to bobble at the rim of a
+# blade's reach, where the least holds it.
+func _newest_puck_may_bobble() -> bool:
+	if _state_buffer.is_empty():
+		return true
+	var state: PuckNetworkState = _state_buffer.back().state
+	return hop_load_of(state.position, state.velocity) >= puck.settle_clean_load
 
 
 # During interpolation the RigidBody is frozen (velocity ~0), so read the host's
@@ -1499,10 +1569,10 @@ func _predict_own_touch() -> bool:
 		predicted_body_block.emit(_sim_pos, _sim_vel.length())
 		return true
 	if not is_instance_valid(skater):
-		return false
+		return _predict_own_feet(body, prev_pos, now)
 	var airborne: bool = _sim_pos.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M
 	if not _stick_plays_loose(skater) or not _blade_meets(skater, prev_pos, _sim_pos, airborne):
-		return false
+		return _predict_own_feet(body, prev_pos, now)
 	var exit_vel: Vector3
 	match _judge_touch(skater, _sim_pos, _sim_vel):
 		Touch.CATCH:
@@ -1514,14 +1584,31 @@ func _predict_own_touch() -> bool:
 			_own_touch_quiet_until = now + (puck.bobble_cooldown \
 					if exit_vel.length() < puck.bobble_speed_threshold else puck.deflect_cooldown)
 		Touch.HIT:
-			exit_vel = puck.hit_exit(skater, _sim_vel, airborne)
+			exit_vel = puck.hit_exit(skater, _sim_vel,
+					PuckReceptionRules.hop_height(_sim_pos, _sim_vel))
 			_own_touch_quiet_until = now + puck.deflect_cooldown
 		Touch.TIED_BOBBLE:
 			exit_vel = puck.tied_bobble_exit(skater, _sim_vel)
 			_own_touch_quiet_until = now + puck.bobble_cooldown
 		Touch.BOBBLE:
-			exit_vel = puck.bobble_exit(skater, _sim_vel)
-			_own_touch_quiet_until = now + puck.settle_max_s
+			exit_vel = puck.bobble_exit(skater, _sim_vel, _sim_pos)
+			_own_touch_quiet_until = now + puck.bobble_lockout_s(skater, _sim_vel)
+	var change: float = (exit_vel - _sim_vel).length()
+	_seed_release_prediction(_sim_pos, exit_vel, true)
+	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())
+	return true
+
+
+# The feet's half of _predict_own_touch: the host's _check_feet on `body`.
+func _predict_own_feet(body: Skater, prev_pos: Vector3, now: float) -> bool:
+	if not is_instance_valid(body) or now < _own_feet_quiet_until:
+		return false
+	var share: float = _feet_meet(body, prev_pos, _sim_pos, _sim_vel)
+	if share < 0.0:
+		return false
+	var exit_vel: Vector3 = puck.feet_exit(body, _sim_pos, _sim_vel,
+			_feet_normal(body, prev_pos, _sim_pos, share), _can_kick(body))
+	_own_feet_quiet_until = now + puck.feet_cooldown
 	var change: float = (exit_vel - _sim_vel).length()
 	_seed_release_prediction(_sim_pos, exit_vel, true)
 	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())

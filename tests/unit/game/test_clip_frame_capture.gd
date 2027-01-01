@@ -22,3 +22,22 @@ func test_the_buffer_holds_the_longest_goal_cinematic() -> void:
 	var needed: int = ceili(_longest_cinematic_s() * ClipFrameCapture.CAPTURE_FPS)
 	assert_gte(ClipFrameCapture.MAX_FRAMES, needed,
 			"a capped segment loses the goal at its end")
+
+
+# The suite runs with no display; reading a picture there logs an engine error,
+# which fails the test.
+func test_with_no_display_it_asks_for_no_picture() -> void:
+	if DisplayServer.get_name() != "headless":
+		pass_test("there is a display to capture")
+		return
+	var live := Camera3D.new()
+	add_child_autofree(live)
+	live.make_current()
+	var capture := ClipFrameCapture.new()
+	add_child_autofree(capture)
+	capture.start(Color.BLACK, Color.WHITE)
+	for _i: int in 4:
+		capture._process(0.1)
+	assert_true(capture.is_capturing())
+	assert_eq(capture.frame_count(), 0)
+	capture.discard()

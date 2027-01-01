@@ -16,6 +16,8 @@ const NET_GEOMETRY_ARITY: int = 13
 # Argument count of set_restitution_curve. A binary without it would read the
 # boards' and iron's COR SCALE (1.0) as a flat restitution — perfectly elastic.
 const RESTITUTION_CURVE_ARITY: int = 4
+# Argument count of set_landing_params. A binary without it lands every puck dead.
+const LANDING_PARAMS_ARITY: int = 2
 
 
 # Argument count of a ClassDB-bound method, or -1 when the class does not expose it.
@@ -43,7 +45,8 @@ static func make_configured() -> RefCounted:
 	# disables the kernel outright. Runs once per puck spawn, so the method-list
 	# walk is not on any hot path.
 	if _bound_arity(native, &"set_net_geometry") != NET_GEOMETRY_ARITY \
-			or _bound_arity(native, &"set_restitution_curve") != RESTITUTION_CURVE_ARITY:
+			or _bound_arity(native, &"set_restitution_curve") != RESTITUTION_CURVE_ARITY \
+			or _bound_arity(native, &"set_landing_params") != LANDING_PARAMS_ARITY:
 		push_warning("NativePuckStep predates the current puck model — "
 				+ "using the GDScript puck step. Rebuild native/ (bash native/build.sh); "
 				+ "if you just did, restart the editor so the reload takes.")
@@ -56,6 +59,8 @@ static func make_configured() -> RefCounted:
 			GameRules.PUCK_BOARD_COR_SCALE, GameRules.PUCK_BOARD_FRICTION,
 			GameRules.PUCK_ICE_DECEL_M_S2, GameRules.GRAVITY_M_S2,
 			AITrajectory.PUCK_REST_HEIGHT_M)
+	native.set_landing_params(
+			GameRules.PUCK_MIN_REBOUND_M_S, GameRules.PUCK_HOP_MIN_TRAVEL_M_S)
 	native.set_net_geometry(
 			GameRules.GOAL_LINE_Z, GameRules.NET_HALF_WIDTH,
 			GameRules.NET_POST_RADIUS, GameRules.NET_DEPTH,

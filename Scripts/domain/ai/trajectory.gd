@@ -414,8 +414,8 @@ const _AIRBORNE_VY_EPS_M_S: float = 0.05
 #  - AIRBORNE (off the ice or moving vertically): ballistic — gravity on Y, board
 #    reflection on XZ, and NO ice friction (no ice contact means no normal force, so a
 #    puck in flight keeps its horizontal pace).
-#  - LANDING: the puck lands and slides — Puck.gd zeroes linear_velocity.y and pins the
-#    height the instant it's back on the ice, so there is NO vertical restitution/bounce.
+#  - LANDING: the puck hops (landing_rebound), keeping its horizontal pace, each hop
+#    lower than the last until it slides.
 #  - GROUNDED (at rest height, no vertical speed): identical to step_puck (ice friction +
 #    board reflection); the height passes through unchanged.
 # Returns (pos, vel) packed into a Transform3D (origin = pos, basis.x = vel) — the same
@@ -433,9 +433,25 @@ static func step_puck_3d(pos: Vector3, vel: Vector3, dt: float,
 	var p: Vector3 = stepped.origin
 	var v: Vector3 = stepped.basis.x
 	if p.y <= rest_height:
+		# The step overshot the ice; the speed it met the ice at is the one it had
+		# at rest_height, or a coarse walk would hop higher than the host's.
+		if v.y < 0.0:
+			var fell_past: float = rest_height - p.y
+			v.y = landing_rebound(
+					sqrt(maxf(v.y * v.y - 2.0 * GameRules.GRAVITY_M_S2 * fell_past, 0.0)),
+					Vector2(v.x, v.z).length())
 		p.y = rest_height
-		v.y = 0.0
 	return Transform3D(Basis(v, Vector3.ZERO, Vector3.ZERO), p)
+
+
+# Upward speed (m/s) a puck leaves the ice at after landing at `impact` m/s
+# while crossing it at `travel` m/s: the frozen puck's rigid-wall COR, as off any
+# other hard surface. 0 once it lies flat.
+static func landing_rebound(impact: float, travel: float) -> float:
+	if travel < GameRules.PUCK_HOP_MIN_TRAVEL_M_S:
+		return 0.0
+	var rebound: float = impact * PuckRestitution.rigid_wall(impact)
+	return rebound if rebound >= GameRules.PUCK_MIN_REBOUND_M_S else 0.0
 
 
 # Whether a puck at (pos, vel) integrates ballistically (off the ice or moving
@@ -448,12 +464,24 @@ static func is_puck_airborne(pos: Vector3, vel: Vector3,
 
 # Seconds until a puck is back under the blade plane for good (GameRules.
 # PUCK_AIRBORNE_HEIGHT_M above rest — the gate PuckReceptionRules.
-# blade_can_interact holds a grounded blade to), i.e. the descending root of
-# y(t) = y0 + vy·t − ½gt² at that height. 0 for a puck that never rises above it.
+# blade_can_interact holds a grounded blade to): the descending root of
+# y(t) = y0 + vy·t − ½gt² at that height, on the last hop that clears it. 0 for a
+# puck that never rises above it.
 static func time_until_on_blade_plane(pos: Vector3, vel: Vector3,
 		rest_height: float = PUCK_REST_HEIGHT_M) -> float:
-	var h: float = pos.y - rest_height - GameRules.PUCK_AIRBORNE_HEIGHT_M
-	var disc: float = vel.y * vel.y + 2.0 * GameRules.GRAVITY_M_S2 * h
-	if disc <= 0.0 or (h <= 0.0 and vel.y <= 0.0):
-		return 0.0
-	return maxf((vel.y + sqrt(disc)) / GameRules.GRAVITY_M_S2, 0.0)
+	var g: float = GameRules.GRAVITY_M_S2
+	var travel: float = Vector2(vel.x, vel.z).length()
+	var height: float = maxf(pos.y - rest_height, 0.0)
+	var vy: float = vel.y
+	var hop_start: float = 0.0
+	var playable_at: float = 0.0
+	while height > 0.0 or vy > 0.0:
+		var above: float = height - GameRules.PUCK_AIRBORNE_HEIGHT_M
+		var disc: float = vy * vy + 2.0 * g * above
+		if disc > 0.0 and (above > 0.0 or vy > 0.0):
+			playable_at = hop_start + (vy + sqrt(disc)) / g
+		var impact: float = sqrt(vy * vy + 2.0 * g * height)
+		hop_start += (vy + impact) / g
+		height = 0.0
+		vy = landing_rebound(impact, travel)
+	return playable_at

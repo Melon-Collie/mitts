@@ -361,7 +361,7 @@ var max_blade_accel: float = 250.0
 # (scalpel↔scythe contrast reads clearly without breaking the scythe).
 var blade_inertia_exponent: float = 1.6
 
-# ── Nudge (self-tap, nutmeg setup) ────────────────────────────────────────────
+# ── Nudge (self-tap) ────────────────────────────────────────────
 # Speed (m/s) the tapped puck leaves at in the carrier's own frame, at any
 # skating speed. A grounded puck passes under the body block's torso band, so
 # it threads a defender's legs or the carrier's own.
@@ -2154,7 +2154,7 @@ func _process_input(input: InputState, delta: float) -> void:
 	skater.blade_up = skater.deflect_lift_share > 0.0 or skater.is_forced_lift_active()
 
 	# Nudge: a deflect-button TAP while carrying pushes the puck off the blade as a
-	# soft self-pass (nutmeg setup). Edge-triggered and gated to plain carry so
+	# soft self-pass. Edge-triggered and gated to plain carry so
 	# it never fires mid-charge; the is_replaying guard inside keeps it from
 	# re-emitting during reconcile (same discipline as _do_release).
 	if (input.stick_lift_pressed or _settle.unqueued == SkaterSettleGate.Press.NUDGE) \
@@ -2799,7 +2799,7 @@ func get_queue_depth() -> int:
 func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	if skater == null:
 		return
-	# This path poses the gait + off-hand itself (below), so the render-rate
+	# This path poses the gait, head and off-hand itself (below), so the render-rate
 	# cosmetic hook yields to it while a replay is driving this skater.
 	_self_posing = true
 	# The replay poses the recorded body; a live celebration's knee bounce and
@@ -2868,6 +2868,7 @@ func apply_replay_state(state: SkaterNetworkState, delta: float) -> void:
 	# scrub) so the stride cadence tracks the visible motion rather than wall time.
 	_skating.apply(delta)
 	_apply_knockdown_fall()
+	_pose.apply_head_tracking(delta)
 	# Lower-body yaw channels the gait publishes (hockey-stop skid, hip-to-travel
 	# alignment, wrist-shot hip coil). On the simulating machine the pose
 	# coordinator writes these in apply_facing, which never runs on this path —

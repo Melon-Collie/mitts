@@ -21,7 +21,7 @@ const STEP_BRAKE:       int = 3
 const STEP_STICKHANDLE: int = 4
 const STEP_DEFLECT:     int = 5   # LOW-loft tip on a grounded feed
 const STEP_BLADE_LIFT:  int = 6   # HIGH-loft raise — bat an airborne lob down
-const STEP_DROP_PUCK:   int = 7   # Q-tap nudge off the blade (the nutmeg)
+const STEP_DROP_PUCK:   int = 7   # Q-tap nudge off the blade
 # Shooting — drill-based: target waves, the backhand, the stationary goalie,
 # the live finish.
 const STEP_SHOOT_WRIST:    int = 8

@@ -196,6 +196,19 @@ static func bobble_velocity(
 	return deflect_velocity(relative_velocity, face_normal, normal_restitution,
 			normal_restitution_min, tangential_retain, speed_ref) * pace_retain
 
+# A hopping puck the blade only knocks down, in the receiver's frame: `bobble`
+# (bobble_velocity's exit) at no less than `min_pace`, along the face's normal when
+# it has no heading of its own, so it always comes off the blade rather than
+# dying under it.
+static func live_bobble_velocity(bobble: Vector3, face_normal: Vector3,
+		min_pace: float) -> Vector3:
+	var pace: float = bobble.length()
+	if pace >= min_pace:
+		return bobble
+	var heading: Vector3 = bobble / pace if pace > 0.1 \
+			else Vector3(face_normal.x, 0.0, face_normal.z).normalized()
+	return heading * min_pace
+
 # The same decomposition in 3D, for a surface whose normal can point anywhere —
 # a goalie's pad, blocker, chest or paddle (GoalieSaveRules.rebound_velocity).
 # `deflect_velocity` is horizontal-only because a blade's lift is a separate,
@@ -396,6 +409,23 @@ static func contested_pickup_velocity(
 			along = Vector3(1.0, 0.0, 0.0)
 	var perp := Vector3(-along.z, 0.0, along.x).normalized()
 	return perp * perp_sign * deadlock_speed
+
+
+# Which side a deadlocked contest pops out on (contested_pickup_velocity's
+# `perp_sign`): the way the blades' leftover momentum leans, else the way the
+# puck was already going, else +X/+Z. The same pop whichever blade is named first.
+static func contest_side(
+		blade_a_vel: Vector3, blade_b_vel: Vector3,
+		blade_a_pos: Vector3, blade_b_pos: Vector3,
+		puck_velocity: Vector3) -> float:
+	var perp := Vector2(blade_b_pos.z - blade_a_pos.z, blade_a_pos.x - blade_b_pos.x)
+	var net := Vector2(blade_a_vel.x + blade_b_vel.x, blade_a_vel.z + blade_b_vel.z)
+	var lean: float = net.dot(perp)
+	if is_zero_approx(lean):
+		lean = Vector2(puck_velocity.x, puck_velocity.z).dot(perp)
+	if is_zero_approx(lean):
+		lean = perp.x if not is_zero_approx(perp.x) else perp.y
+	return 1.0 if lean >= 0.0 else -1.0
 
 
 # Upward launch speed (m/s) for a puck squeezed between two blades — the pinched
