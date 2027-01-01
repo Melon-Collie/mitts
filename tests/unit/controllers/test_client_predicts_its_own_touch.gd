@@ -163,7 +163,9 @@ func test_a_touch_seed_waits_for_a_snapshot_past_the_touch() -> void:
 
 
 func test_a_puck_into_his_chest_leaves_both_bodies_alike() -> void:
-	var chest: Vector3 = _skater.global_position + Vector3(0.0, _skater.body_block_height, 0.0)
+	_skater.global_position.y = GameRules.FACEOFF_SPAWN_HEIGHT
+	var chest := Vector3(_skater.global_position.x, _skater.body_block_height,
+			_skater.global_position.z)
 	var from: Vector3 = chest + Vector3(1.0, 0.0, 0.0)
 	var at: Vector3 = chest + Vector3(0.3, 0.0, 0.0)
 	var vel := Vector3(-20.0, 0.0, 3.0)
@@ -183,6 +185,19 @@ func test_a_puck_into_his_chest_leaves_both_bodies_alike() -> void:
 	assert_almost_eq(_client._release_seed_vel, _host.puck.get_puck_velocity(),
 			Vector3.ONE * 0.001, "and the client seeds the host's exit")
 	assert_signal_emitted(_client, "predicted_body_block")
+
+
+func test_a_standing_body_blocks_from_the_shins_to_the_chest() -> void:
+	# Stood where a match stands him, his origin well off the ice.
+	_skater.global_position.y = GameRules.FACEOFF_SPAWN_HEIGHT
+	for height: float in [0.3, 0.6, 1.1]:
+		assert_true(_shot_hits_him(height), "%.1f m up is his body" % height)
+	assert_false(_shot_hits_him(_host.puck.ice_height), "along the ice goes between his legs")
+
+
+func _shot_hits_him(height: float) -> bool:
+	var through := Vector3(_skater.global_position.x, height, _skater.global_position.z)
+	return _host._body_blocks(_skater, through + Vector3.RIGHT, through + Vector3.LEFT)
 
 
 func test_a_puck_along_the_ice_passes_under_a_standing_body() -> void:
