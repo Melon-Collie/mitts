@@ -12,7 +12,7 @@ class_name PuckAuthorityRules
 
 
 # Advance a free loose puck one tick under the analytic sim. step_puck_3d already applies
-# ice friction, gravity, board caroms, and the hop off a landing; this wraps it with the two
+# ice friction, gravity, board caroms, and land-and-slide; this wraps it with the two
 # post-integration safety clamps a free puck needs — max speed and max height.
 # (Deliberately NO goal-line clamp, here or in Puck._drive_analytic: parking the puck at the
 # line is CLIENT-only render suppression and lives on the client's prediction path, as
