@@ -66,7 +66,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   joint) shows its diagonal, and the skin reads as triangles there and as
   facets on the limbs. A bent quad is split along the diagonal that stands
   proud, so the two sleeves are each other's mirror
-  (`test_skin_quads_are_facets.gd`). The helmet's shell takes the same
+  (`test_skin_quads_are_facets.gd`). Its halves are wound together, by the
+  quad's facing: wound each by its own, a half that lies folded over the other at
+  the bind faces in, and is a hole at the front of the armpit once the arm lifts
+  (`test_raised_arm_has_no_holes.gd`). The helmet's shell takes the same
   (`ConnectedSkinBuilder.facet_pairs`); the other rigid parts are lit a
   triangle at a time.
 - **It is authored in a bind pose**, the body skeleton with HIPS/WAIST/SPINE at
@@ -122,7 +125,10 @@ them every frame. `.claude/hooks/render-body.sh` draws it.
   scapulohumeral rhythm), the shoulder's middle two thirds, the upper arm all
   of it and half the twist, the elbow the rest. Blending the chest straight
   into the arm collapses the pad into a fin past ~90°; putting the whole twist
-  on one ring pinches the sleeve shut.
+  on one ring pinches the sleeve shut. The girdle's share goes on rising all
+  the way to straight up: stopping short, it leaves the last of the turn to the
+  sleeve's first rings, whose front folds inside out beside the neck
+  (`test_raised_arm_has_no_holes.gd`).
 - **The sleeve is cloth hung between the armhole and the elbow, not a tube on
   the arm** (`SleeveHang`, which hangs the keeper's sleeves too). Round from
   over the arm to under it, each column of it is laid toward the straight line
