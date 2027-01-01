@@ -341,6 +341,13 @@ by side, headless, and prints a period's saves, checks and goals, how many of ea
 clear `HighlightRules`' bars, and how many are left once a play counts once
 (`tools/highlight_hunt_runner.gd`; every one listed in `.preview/highlights/`).
 
+**To see what the bots do with a hopping puck, measure it.**
+`.claude/hooks/measure-live-pucks.sh [sizes] [seconds]` plays all-bot matches
+side by side, headless, and classes every time a loose puck meets a stick or a
+skate by how high it was hopping and what came of it (caught, bobbled, struck,
+tipped, off his feet), who had it next and how soon; `LIVE_PUCK_TRACE=1` adds a
+line a touch (`tools/live_puck_hunt_runner.gd`; logs to `.preview/live_pucks/`).
+
 **To count the rushes the bots give up off a faceoff, measure them.**
 `.claude/hooks/measure-faceoff-rushes.sh [size] [trials]` whistles a draw at
 every dot in turn in an all-bot match and classes the entries of the next eight

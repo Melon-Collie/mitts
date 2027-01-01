@@ -202,6 +202,46 @@ func test_no_error_draws_nothing() -> void:
 
 func test_the_swing_is_timed_on_the_touch_the_host_judges() -> void:
 	assert_eq(SkaterAgentOneTouch.TOUCH_M, PuckController.PICKUP_RADIUS)
+	assert_eq(SkaterAgentOneTouch.REACH_UP_M, PuckController.HIT_REACH_UP_M)
+
+
+# A puck hopping at `up` m/s, sliding at his blade from up the ice.
+func _hopping_at_him(up: float) -> void:
+	var blade: Vector3 = _skater.get_blade_contact_global()
+	_puck.set_puck_position(Vector3(blade.x, _puck.ice_height, blade.z - 2.0))
+	_puck.set_puck_velocity(Vector3(0.0, up, 8.0))
+
+
+func _commits_on(opp_at: Vector3) -> bool:
+	_touch.update(_snapshot(opp_at), true, OWN_DIR, 1.6, BLADE_SPEED, 0.05, DT)
+	return _touch.swinging
+
+
+func test_he_swings_at_a_puck_hopping_over_his_blade() -> void:
+	_hopping_at_him(1.6)
+	assert_true(_commits_on(PRESSER))
+
+
+func test_he_does_not_swing_under_one_past_his_reach() -> void:
+	_hopping_at_him(3.5)
+	assert_false(_commits_on(PRESSER))
+
+
+func test_a_man_late_to_a_flat_puck_is_in_time_for_one_he_would_fumble() -> void:
+	# Close enough to get there while he waits for it to settle, not before he
+	# could catch a flat one and move it.
+	var opp: Vector3 = Vector3.INF
+	for off: float in range(20, 90):
+		var at: Vector3 = STAND + Vector3(-0.1 * off, 0.0, -1.0)
+		_touch.reset()
+		_hopping_at_him(0.0)
+		if not _commits_on(at):
+			opp = at
+			break
+	assert_true(opp.is_finite())
+	_touch.reset()
+	_hopping_at_him(1.6)
+	assert_true(_commits_on(opp))
 
 
 func test_with_nobody_near_he_catches_it() -> void:

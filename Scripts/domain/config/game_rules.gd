@@ -358,6 +358,11 @@ const GRAVITY_M_S2: float = 9.8
 # so AI trajectory prediction and client puck extrapolation decelerate exactly as
 # the host's drive does — all three read this one derivation from ICE_FRICTION.
 const PUCK_ICE_DECEL_M_S2: float = ICE_FRICTION * GRAVITY_M_S2
+# A landing's rebound below this (m/s, a 4 mm hop) is over: the puck lies flat.
+const PUCK_MIN_REBOUND_M_S: float = 0.3
+# A puck crossing the ice slower than this as it lands has come straight down on
+# its flat face and stays there: the linesman throws the faceoff puck down so.
+const PUCK_HOP_MIN_TRAVEL_M_S: float = 0.5
 # Height above the ice at which a puck counts as AIRBORNE — the blade-plane
 # gate: a grounded blade only plays pucks below this plane, a lifted blade
 # only above it (Puck.is_airborne / PuckReceptionRules.blade_can_interact).

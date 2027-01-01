@@ -4533,7 +4533,7 @@ func _on_puck_release_requested(direction: Vector3, power: float, is_slapper: bo
 		puck_controller.notify_local_release(direction, power)
 
 
-# Nudge (self-tap nutmeg setup). Mirrors the shot-release split — host fires the
+# Nudge (self-tap). Mirrors the shot-release split — host fires the
 # authoritative tap, a client seeds local puck prediction — but it is NOT a
 # shot: no shot-on-goal tracking, no shot RPC, and a soft stick-lift cue rather
 # than a wrister/slapper crack. The host re-derives a remote player's nudge from

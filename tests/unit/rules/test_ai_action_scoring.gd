@@ -1092,17 +1092,31 @@ func test_saucer_max_launch_speed_bounds_receivable_flips() -> void:
 	# landing-run short of the tape; below the softest feed (~4 m feeds and
 	# shorter) no saucer is offered.
 	var bound: float = AIPuckLane.saucer_max_launch_speed(10.0)
-	assert_almost_eq(
-			AIPuckLane.saucer_airborne_distance_m(bound)
-					+ AIPuckLane.SAUCER_LANDING_RUN_M,
-			10.0, 0.0001,
-			"at the bound the flip lands exactly a landing-run before the tape")
+	var carry: float = AIPuckLane.saucer_airborne_distance_m(bound)
+	assert_almost_eq(carry + AIPuckLane.saucer_runway_m(carry), 10.0, 0.0001,
+			"at the bound the flip lands exactly its runway before the tape")
 	assert_gt(AIPuckLane.saucer_max_launch_speed(5.0),
 			AIPuckLane.SOFTEST_FEED_M_S,
 			"a 5 m feed still admits a soft saucer above the softest feed")
 	assert_lt(AIPuckLane.saucer_max_launch_speed(3.5),
 			AIPuckLane.SOFTEST_FEED_M_S,
 			"a 3.5 m feed can't be saucered — even the softest flip lands too late")
+
+
+func test_a_bound_saucer_arrives_where_a_blade_holds_it() -> void:
+	# Flown on the host's own puck: at any distance the bound's launch reaches
+	# the tape on a hop a standing receiver does not bobble.
+	for distance: float in [5.0, 7.0, 9.0, 11.0, 14.0]:
+		var speed: float = minf(AIPuckLane.saucer_max_launch_speed(distance),
+				GameRules.DEFAULT_WRISTER_POWER_MAX_M_S)
+		var vy: float = AIPuckLane.saucer_launch_vy(speed)
+		var pos := Vector3(0.0, AITrajectory.PUCK_REST_HEIGHT_M, 0.0)
+		var vel := Vector3(0.0, vy, sqrt(speed * speed - vy * vy))
+		while pos.z < distance:
+			var step: Transform3D = AITrajectory.step_puck_3d(pos, vel, 1.0 / 90.0)
+			pos = step.origin
+			vel = step.basis.x
+		assert_eq(AIHopRead.settles_in(pos, vel, vel.z, 1.0), 0.0, "over %.0f m" % distance)
 
 
 func test_a_saucer_carries_what_a_charged_low_release_flies() -> void:

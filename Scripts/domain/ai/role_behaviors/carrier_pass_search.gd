@@ -426,7 +426,7 @@ static func receiver_gate_m(caps: AISkaterCaps) -> float:
 #   - Carrier in OZ → lead must sit AICarrierField.OZ_RECEIVE_LINE_BUFFER_M inside the line.
 #   - Carrier outside with a delayed offside up → lead must stay outside.
 #   - Saucer only: the lead must leave the flip landing runway before his gate
-#     (airborne carry + SAUCER_LANDING_RUN_M + receiver_gate_m — a closing
+#     (airborne carry + saucer_runway_m + receiver_gate_m — a closing
 #     receiver can shrink the solved lead
 #     under what the current distance allowed), the flat lane must be contested
 #     (SAUCER_SKIP_WHEN_LANE_CLEAR), and the loft must clear MORE of the lane
@@ -492,9 +492,9 @@ func _pass_variant_ev(ctx: RoleContext, receiver_state: SkaterNetworkState,
 	if saucer:
 		# Small tolerance: a speed sitting exactly on the receivability
 		# bound round-trips through the kinematics to the exact distance.
+		var carry: float = AIPuckLane.saucer_airborne_distance_m(pass_speed)
 		if pass_origin.distance_to(receiver) - receiver_gate_m(receiver_caps) \
-				< AIPuckLane.saucer_airborne_distance_m(pass_speed) \
-				+ AIPuckLane.SAUCER_LANDING_RUN_M - 0.01:
+				< carry + AIPuckLane.saucer_runway_m(carry) - 0.01:
 			return 0.0
 		var lane_flat: float = AIPuckLane.lane_clear(
 				pass_origin, receiver, _field.opponents_release, pass_speed,

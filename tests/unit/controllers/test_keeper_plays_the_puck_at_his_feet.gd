@@ -55,6 +55,48 @@ func test_a_dead_puck_round_his_feet_he_covers_where_it_lies() -> void:
 		assert_lt(moved, NUDGE_M, what + ": not knocked first")
 
 
+# A puck caught up behind his gear, which may not shove it at his own net, or
+# lying on the slope of it, comes down: left up there no stick can pick it up.
+func test_a_puck_caught_behind_his_gear_falls_to_the_ice() -> void:
+	var tried: int = 0
+	for on: Vector2 in [Vector2(-3.0, 0.4), Vector2(3.0, 0.4), Vector2(0.0, -6.0)]:
+		_settle(on)
+		for spot: Vector3 in _spots_behind_his_gear():
+			_puck.motion_pinned = false
+			_puck.pickup_locked = false
+			_puck.clear_carrier()
+			_puck.global_position = spot
+			_puck.set_puck_velocity(Vector3.ZERO)
+			var fell: bool = false
+			for _i: int in 90:
+				_tick_puck()
+				fell = fell or _puck.motion_pinned \
+						or _puck.global_position.y - _puck.ice_height < 0.005
+			assert_true(fell, "set on %s, the puck left at %s hangs at %s" % [
+					on, spot, _puck.global_position])
+			tried += 1
+	assert_gt(tried, 5)
+
+
+# Just inside the net-side face of each piece of his gear a few cm up.
+func _spots_behind_his_gear() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for cs: CollisionShape3D in _goalie.get_collision_parts():
+		if cs.disabled:
+			continue
+		var half: Vector3 = (cs.shape as BoxShape3D).size * 0.5
+		var at: Transform3D = cs.global_transform
+		for axis: int in 3:
+			var face: Vector3 = at.basis[axis].normalized()
+			if absf(face.z) < 0.9:
+				continue
+			var reach: float = half[axis] + GameRules.PUCK_COLLISION_RADIUS - 0.005
+			var spot: Vector3 = at.origin + face * signf(face.z) * reach
+			if spot.y > 0.06 and spot.y < 0.6:
+				out.append(spot)
+	return out
+
+
 # Starting him over from his crease leaves nothing of what he did before: set
 # on a puck at the near post, he solves to the same gear whether or not he had
 # covered a puck by his feet first.

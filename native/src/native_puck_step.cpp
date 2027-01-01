@@ -41,6 +41,11 @@ void NativePuckStep::set_puck_params(double p_board_cor_scale, double p_board_fr
 	rest_height = p_rest_height;
 }
 
+void NativePuckStep::set_landing_params(double p_min_rebound, double p_hop_min_travel) {
+	min_rebound = p_min_rebound;
+	hop_min_travel = p_hop_min_travel;
+}
+
 void NativePuckStep::set_net_geometry(double p_goal_line_z, double p_net_half_width,
 		double p_net_post_radius, double p_net_depth, double p_net_back_half_width,
 		double p_net_height, double p_net_crown_half_width,
@@ -242,9 +247,23 @@ void NativePuckStep::step_puck_3d(Vector3 &p, Vector3 &v, double dt, double ice_
 	step_core(p, v, dt, 0.0, board_cor_scale,
 			Vector3(0.0f, (real_t)-gravity, 0.0f), 0.0, board_friction, puck_radius);
 	if ((double)p.y <= ice_height) {
+		const double vy = (double)v.y;
+		if (vy < 0.0) {
+			const double fell_past = ice_height - (double)p.y;
+			const double impact = Math::sqrt(MAX(vy * vy - 2.0 * gravity * fell_past, 0.0));
+			const double travel = Math::sqrt((double)v.x * (double)v.x + (double)v.z * (double)v.z);
+			v.y = (real_t)landing_rebound(impact, travel);
+		}
 		p.y = (real_t)ice_height;
-		v.y = 0.0f;
 	}
+}
+
+double NativePuckStep::landing_rebound(double impact, double travel) const {
+	if (travel < hop_min_travel) {
+		return 0.0;
+	}
+	const double rebound = impact * rigid_wall_cor(impact);
+	return rebound >= min_rebound ? rebound : 0.0;
 }
 
 // ── PuckAuthorityRules.advance_loose_puck ────────────────────────────────────
@@ -657,6 +676,8 @@ void NativePuckStep::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_puck_params",
 			"board_cor_scale", "board_friction", "ice_decel", "gravity", "rest_height"),
 			&NativePuckStep::set_puck_params);
+	ClassDB::bind_method(D_METHOD("set_landing_params", "min_rebound", "hop_min_travel"),
+			&NativePuckStep::set_landing_params);
 	ClassDB::bind_method(D_METHOD("set_net_geometry",
 			"goal_line_z", "net_half_width", "net_post_radius", "net_depth",
 			"net_back_half_width", "net_height", "net_crown_half_width",
