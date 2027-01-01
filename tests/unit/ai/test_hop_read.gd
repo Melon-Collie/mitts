@@ -1,38 +1,9 @@
 extends GutTest
 
-# AIHopRead: how long a hopping puck takes to settle, and when a man leaves it
-# alone until it does.
+# AIHopRead: how long a hopping puck takes to settle, and how high it is
+# meanwhile, against the host's own puck step.
 
-const SELF_ID := 1
-const OPP_ID := 11
-const REACH: float = 1.6
-const FAR := Vector3(-12.0, 0.0, 10.0)
 const REST: float = GameRules.PUCK_COLLISION_HALF_HEIGHT
-var _team_map := {SELF_ID: 0, OPP_ID: 1}
-
-
-func _snap(puck_pos: Vector3, puck_vel: Vector3, opp_pos: Vector3) -> WorldSnapshot:
-	var s := WorldSnapshot.new()
-	s.puck_state = PuckNetworkState.new()
-	s.puck_state.position = puck_pos
-	s.puck_state.velocity = puck_vel
-	s.puck_state.carrier_peer_id = -1
-	s.real_puck_carrier_peer_id = -1
-	s.skater_states[SELF_ID] = SkaterNetworkState.new()
-	var opp := SkaterNetworkState.new()
-	opp.position = opp_pos
-	s.skater_states[OPP_ID] = opp
-	return s
-
-
-func _waits(s: WorldSnapshot) -> bool:
-	return AIHopRead.waits(s, SELF_ID, 0, _team_map, {}, REACH)
-
-
-# A puck rising at the speed that peaks it at `hop`, a metre ahead of him.
-func _hopping(hop: float, pace: float = 1.0) -> WorldSnapshot:
-	return _snap(Vector3(0.0, REST, -1.0),
-			Vector3(pace, sqrt(2.0 * GameRules.GRAVITY_M_S2 * hop), 0.0), FAR)
 
 
 func test_it_settles_when_the_hosts_puck_does() -> void:
@@ -72,30 +43,3 @@ func test_a_flat_puck_or_a_low_hop_is_held_now() -> void:
 
 func test_a_puck_too_hard_to_hold_flat_is_not_waited_on() -> void:
 	assert_eq(AIHopRead.settles_in(Vector3(0.0, REST, 0.0), Vector3(27.0, 1.5, 0.0), 27.0, 1.0), 0.0)
-
-
-func test_he_leaves_a_live_puck_alone_until_it_settles() -> void:
-	assert_true(_waits(_hopping(0.08)))
-	assert_false(_waits(_hopping(0.0)), "a flat one he takes")
-
-
-func test_he_knocks_down_one_that_would_take_longer_to_settle() -> void:
-	assert_false(_waits(_hopping(0.5)))
-
-
-func test_he_does_not_wait_on_one_going_by_him() -> void:
-	assert_false(_waits(_hopping(0.08, 9.0)))
-
-
-func test_he_does_not_wait_with_a_stick_on_the_way() -> void:
-	var s: WorldSnapshot = _hopping(0.08)
-	s.skater_states[OPP_ID].position = Vector3(1.0, 0.0, -2.0)
-	assert_false(_waits(s))
-
-
-func test_the_blade_waits_clear_of_the_puck_on_his_side() -> void:
-	var at: Vector3 = AIHopRead.hold_off_point(Vector3.ZERO, Vector3(0.0, 0.1, -1.4))
-	assert_gt(at.distance_to(Vector3(0.0, 0.0, -1.4)), PuckController.PICKUP_RADIUS)
-	assert_lt(at.z, 0.0)
-	assert_almost_eq(AIHopRead.hold_off_point(Vector3.ZERO, Vector3(0.0, 0.0, -0.4)).length(),
-			0.0, 0.001, "never behind him")

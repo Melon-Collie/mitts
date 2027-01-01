@@ -591,7 +591,6 @@ var _ties_sticks: bool = true
 var _blocks_shots: bool = true
 var _shot_block := SkaterAgentShotBlock.new()
 var _one_touches: bool = true
-var _waits_out_hops: bool = true
 var _one_touch := SkaterAgentOneTouch.new()
 # The feed he is chasing is one to shoot off (_try_shot_reception): never struck away.
 var _shot_reception_on: bool = false
@@ -800,7 +799,6 @@ func apply_profile(profile: BotSkillProfile) -> void:
 	_ties_sticks = profile.ties_sticks
 	_blocks_shots = profile.blocks_shots
 	_one_touches = profile.one_touches
-	_waits_out_hops = profile.waits_out_hops
 	_one_touch.set_hands(_rng, profile.strike_aim_error_rad, profile.strike_timing_error_s)
 	# The shot error is the tier's scoring dial; the pass error stays small so
 	# passes keep connecting.
@@ -1541,8 +1539,6 @@ func _chase_reception_aim_target(snapshot: WorldSnapshot, self_pos: Vector3) -> 
 	if _one_touch.swinging:
 		return _one_touch.blade_target
 	var puck_pos: Vector3 = snapshot.puck_state.position
-	if _waits_out_the_hop(snapshot):
-		return AIHopRead.hold_off_point(self_pos, puck_pos)
 	# A teammate's blade is first to it: take the stick OFF the puck (see
 	# Scripts/domain/ai/CLAUDE.md → "Teammates don't stab at each other's puck").
 	if _teammate_first_to_puck(snapshot, puck_pos):
@@ -1730,15 +1726,8 @@ func _pass_receive_aim_and_steer(input: InputState, snapshot: WorldSnapshot, sel
 			_reception.pass_overruns)
 	if _reception.pass_give:
 		input.brake = true
-	input.mouse_world_pos = _step_mouse_toward(
-			AIHopRead.hold_off_point(self_pos, snapshot.puck_state.position)
-			if _waits_out_the_hop(snapshot) else _reception.pass_blade_aim)
+	input.mouse_world_pos = _step_mouse_toward(_reception.pass_blade_aim)
 	return true
-
-
-func _waits_out_the_hop(snapshot: WorldSnapshot) -> bool:
-	return _waits_out_hops and AIHopRead.waits(snapshot, _peer_id, _team_id,
-			_team_id_by_peer, _caps_by_peer, _blade_reach)
 
 
 # Shot-aware reception decision (SkaterAgentReception.read_shot). Returns one of
@@ -1765,11 +1754,9 @@ func _try_shot_reception(input: InputState, snapshot: WorldSnapshot, self_pos: V
 	# sits net-ward of the body, so facing stays net-ward. No brake: keep momentum
 	# to drive in.
 	_apply_steering(input, snapshot, self_pos, _reception.shot_anchor)
-	input.mouse_world_pos = _step_mouse_toward(
-			AIHopRead.hold_off_point(self_pos, snapshot.puck_state.position)
-			if _waits_out_the_hop(snapshot) else SkaterAgentReception.blade_gate(
-					self_pos, _reception.shot_self_vel, snapshot.puck_state.position,
-					snapshot.puck_state.velocity, _blade_reach))
+	input.mouse_world_pos = _step_mouse_toward(SkaterAgentReception.blade_gate(
+			self_pos, _reception.shot_self_vel, snapshot.puck_state.position,
+			snapshot.puck_state.velocity, _blade_reach))
 	return _RECV_CATCH_STRIDE
 
 

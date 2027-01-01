@@ -2,7 +2,7 @@ class_name AIHopRead
 extends RefCounted
 
 # A hopping puck as a man about to play it reads it: how long until his blade
-# would hold it rather than fumble it, and whether he leaves it alone until then.
+# would hold it rather than fumble it, and how high it is when he gets there.
 # The host's own numbers (PuckReceptionRules.hop_load, AITrajectory.landing_rebound).
 
 # Puck.hop_catch_ceiling, live_bobble_cooldown and live_bobble_min_pace;
@@ -14,9 +14,6 @@ const FUMBLE_PACE_M_S: float = 2.5
 # while it slides off the face, then chased down.
 const REGATHER_S: float = FUMBLE_LOCKOUT_S + FUMBLE_PACE_M_S * FUMBLE_LOCKOUT_S \
 		/ (AISkaterCaps.LEAGUE_BLADE_SPEED_M_S - FUMBLE_PACE_M_S)
-# How far short of the puck the blade is held while he waits: its touch radius
-# (SkaterAgentOneTouch.TOUCH_M) and what the blade trails the cursor by.
-const HOLD_OFF_M: float = 0.75
 
 
 # Seconds until a blade closing on the puck at `closing` m/s holds it: 0 for one
@@ -66,32 +63,3 @@ static func height_at(pos: Vector3, vel: Vector3, after_s: float) -> float:
 static func cost_s(pos: Vector3, vel: Vector3, closing: float, ceiling_mult: float,
 		meet_s: float) -> float:
 	return minf(maxf(settles_in(pos, vel, closing, ceiling_mult) - meet_s, 0.0), REGATHER_S)
-
-
-# Whether skater `pid` leaves the puck alone until it settles: his blade would
-# fumble it now, it settles sooner than he would have a fumble back, still in
-# his reach, and none of their sticks gets there first.
-static func waits(snapshot: WorldSnapshot, pid: int, team_id: int,
-		team_id_by_peer: Dictionary, caps_by_peer: Dictionary, reach: float) -> bool:
-	var me: SkaterNetworkState = snapshot.skater_states.get(pid)
-	if me == null or snapshot.real_puck_carrier_peer_id != -1:
-		return false
-	var at: Vector3 = snapshot.puck_state.position
-	var vel: Vector3 = snapshot.puck_state.velocity
-	var closing: float = Vector2(vel.x - me.velocity.x, vel.z - me.velocity.z).length()
-	var settle_s: float = settles_in(at, vel, closing,
-			AIFeedReception.receiver_ceiling_mult(caps_by_peer.get(pid)))
-	if settle_s <= 0.0 or settle_s > REGATHER_S \
-			or AIOneTouchRead.meet_time(me.position, me.velocity, at, vel, reach) >= settle_s \
-			or AIOneTouchRead.leave_time(me.position, me.velocity, at, vel, reach) < settle_s:
-		return false
-	return not AIOneTouchRead.no_time_to_catch(snapshot, team_id, team_id_by_peer,
-			caps_by_peer, Vector3(at.x + vel.x * settle_s, 0.0, at.z + vel.z * settle_s),
-			Vector3.ZERO, settle_s, 0.0)
-
-
-# Where the blade waits: on his side of the puck, clear of it.
-static func hold_off_point(self_pos: Vector3, puck_pos: Vector3) -> Vector3:
-	var out := Vector3(puck_pos.x - self_pos.x, 0.0, puck_pos.z - self_pos.z)
-	return Vector3(self_pos.x, 0.0, self_pos.z) \
-			+ out.limit_length(maxf(out.length() - HOLD_OFF_M, 0.0))

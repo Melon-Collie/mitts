@@ -169,9 +169,6 @@ var ties_up_arms: bool = true
 # before he could catch it and move it strikes it instead (AIOneTouchRead).
 # False = he always goes to catch it.
 var one_touches: bool = true
-# COGNITION: leaves a hopping puck alone until his blade would hold it
-# (AIHopRead.waits). False = he grabs at it live and fumbles it.
-var waits_out_hops: bool = true
 # Execution error on the one-touch's swing, sampled once a strike: its line
 # turned by up to this (radians, uniform ±), far wider than a set shot's since
 # nothing is settled first.
@@ -283,7 +280,6 @@ static func easy() -> BotSkillProfile:
 			false, false, false, false, false, false, false, false, false, false)
 	p.ties_up_arms = false
 	p.one_touches = false
-	p.waits_out_hops = false
 	return p
 
 

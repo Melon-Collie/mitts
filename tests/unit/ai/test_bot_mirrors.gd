@@ -100,7 +100,6 @@ func test_the_hop_the_bots_read_is_the_pucks() -> void:
 	assert_eq(AIHopRead.CATCH_CEILING_M, puck.hop_catch_ceiling)
 	assert_eq(AIHopRead.FUMBLE_LOCKOUT_S, puck.live_bobble_cooldown)
 	assert_eq(AIHopRead.FUMBLE_PACE_M_S, puck.live_bobble_min_pace)
-	assert_gt(AIHopRead.HOLD_OFF_M, PuckController.PICKUP_RADIUS)
 	puck.free()
 
 
