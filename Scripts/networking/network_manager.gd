@@ -327,6 +327,9 @@ var pending_team_options: Array[TeamOptions] = []
 var pending_bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var pending_goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var pending_join_players: Array = []     # sync_existing_players data for join-in-progress
+# The newest stats payload a client got before its match was built, whole: each
+# one carries everything the one before it did.
+var pending_join_stats: Array = []
 
 # Client: true between learning that a Hockey-scene (re)load is coming
 # (join-in-progress / game-start RPC) and the new scene's on_game_scene_ready.
@@ -1136,6 +1139,7 @@ func _reset_session() -> void:
 	pending_lobby_roster = []
 	pending_join_slot = {}
 	pending_join_players = []
+	pending_join_stats = []
 	scene_swap_pending = false
 	pending_home_color_slot = TeamColorRegistry.DEFAULT_HOME_SLOT
 	pending_away_color_slot = TeamColorRegistry.DEFAULT_AWAY_SLOT
@@ -2967,6 +2971,9 @@ func notify_reset_to_all(new_game_id: String = "") -> void:
 @rpc("authority", "reliable")
 func notify_game_reset(new_game_id: String = "") -> void:
 	game_reset_received.emit(new_game_id)
+
+func send_stats_to(peer_id: int, data: Array) -> void:
+	receive_stats.rpc_id(peer_id, data)
 
 func send_stats_to_all(data: Array) -> void:
 	for peer_id in connected_peer_ids():

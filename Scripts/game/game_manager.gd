@@ -586,6 +586,9 @@ var _local_check_victim: int = -1
 # Coalesces contact-path stat syncs to one flush per broadcast interval
 # (see StatsSyncGate); flushed in _capture_and_broadcast_post_physics.
 var _stats_sync_gate := StatsSyncGate.new()
+# Client: whether this match's first stats have landed. They are a joiner's only
+# word of the goals scored before he came.
+var _has_box_score: bool = false
 
 # ── Replay audio-event queue ──────────────────────────────────────────────────
 # _record_replay_audio_event is reached from physics-tick paths (shot releases,
@@ -673,6 +676,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.tournament_synced.connect(_on_tournament_synced)
 	NetworkManager.peer_joined.connect(on_player_connected)
 	# After the roster, on the same ordered channel.
+	NetworkManager.peer_joined.connect(_send_stats_to_joiner)
 	NetworkManager.peer_joined.connect(_send_pause_to_joiner)
 	NetworkManager.peer_joined.connect(_send_intermission_to_joiner)
 	NetworkManager.peer_disconnected.connect(on_player_disconnected)
@@ -1735,6 +1739,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 	var peer_id: int = NetworkManager.local_peer_id()
 	if team_id == GameRules.SPECTATOR_TEAM_ID:
 		_become_local_spectator()
+		_apply_pending_stats()
 		_apply_pending_remote_pause()
 		return
 	if _is_local_spectator:
@@ -1750,6 +1755,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 			NetworkManager.get_peer_attributes(peer_id))
 	if is_mid_game_promote:
 		_start_at_bench(peer_id)
+	_apply_pending_stats()
 	_apply_pending_remote_pause()
 
 
@@ -1985,11 +1991,10 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 			false)
 	if not was_here:
 		return
-	# Carry the pre-drop stats forward onto the fresh record; the next world-state
-	# broadcast propagates them to all clients.
 	var rec: PlayerRecord = _registry.get_record(peer_id)
 	if rec != null:
 		rec.stats = res.stats
+		_stats_sync_gate.mark_dirty()
 	_special_teams.rebind(res.peer_id, peer_id)
 	# A player who dropped mid-penalty comes back into the box.
 	if _penalties != null and _penalties.ledger.is_boxed(res.peer_id):
@@ -2116,6 +2121,7 @@ func _spawn_world() -> void:
 	# scene change records a huge gap (whatever wall time elapsed during the
 	# scene transition) and pollutes the p95/p99 for the first second.
 	_last_phys_tick_us = 0
+	_has_box_score = false
 	_seen_first_prep = false  # fresh world → next prep is the opening faceoff
 	_ranked_match = false  # re-latches as players spawn (_on_registry_player_added)
 	_peak_humans = 0
@@ -3964,6 +3970,10 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 
 
 func _on_registry_player_added(record: PlayerRecord) -> void:
+	# Ahead of the signal: the HUD's stat feed calls out whatever a player has
+	# beyond what it first saw him with.
+	if not NetworkManager.pending_join_stats.is_empty() and _codec != null:
+		_codec.decode_stats(NetworkManager.pending_join_stats)
 	stats_updated.emit()
 	if NetworkManager.is_host:
 		_sync_stats_to_clients()
@@ -5111,9 +5121,31 @@ func _on_world_state_received(data: PackedByteArray) -> void:
 
 
 func _on_stats_received(data: Array) -> void:
-	if _codec != null:
-		_codec.decode_stats(data)
+	if _codec == null or NetworkManager.scene_swap_pending:
+		NetworkManager.pending_join_stats = data
+		return
+	_codec.decode_stats(data)
+	# After these, each goal's own RPC moves the score.
+	if not _has_box_score:
+		_has_box_score = true
+		score_changed.emit(_state_machine.goals_on_the_board(0),
+				_state_machine.goals_on_the_board(1))
 	stats_updated.emit()
+
+
+func _apply_pending_stats() -> void:
+	if NetworkManager.pending_join_stats.is_empty():
+		return
+	var data: Array = NetworkManager.pending_join_stats
+	NetworkManager.pending_join_stats = []
+	_on_stats_received(data)
+
+
+# Host: the score and the box score as they stand, for a peer that has just
+# joined the match.
+func _send_stats_to_joiner(peer_id: int) -> void:
+	if NetworkManager.is_host and _codec != null:
+		NetworkManager.send_stats_to(peer_id, _codec.encode_stats())
 
 
 func _on_remote_phase_changed(new_phase: GamePhase.Phase) -> void:

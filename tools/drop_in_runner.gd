@@ -5,7 +5,8 @@ extends Node
 # he has loaded, which is when he takes a bot's seat; again once each of them has
 # asked for another bot's, the client's across the ice; and again after he has hung
 # up, which is when a bot takes his back. Each side prints who it has in which seat
-# at every step, and where it has the two players' skaters.
+# at every step, where it has the two players' skaters, the score on its scorebug,
+# and the goals and shots in its box score. The host is 2-1 up before he joins.
 
 const _LOG: String = "[net-pair] %s"
 const _TIMEOUT_S: float = 30.0
@@ -43,6 +44,7 @@ func _host(port: int) -> void:
 	lobby.call("_on_start_pressed")
 	if not await _until("live play", _is_live):
 		return
+	_put_goals_on_the_board()
 	_say("start")
 	print(_LOG % "listening")
 	if not await _until("a joiner", func() -> bool:
@@ -121,6 +123,31 @@ func _whistle() -> void:
 	GameManager.call("_whistle_and_faceoff", GameRules.END_ZONE_FACEOFF_DOTS[0])
 
 
+func _put_goals_on_the_board() -> void:
+	var state: GameStateMachine = GameManager.get("_state_machine")
+	for team_id: int in [0, 0, 1]:
+		state.scores[team_id] += 1
+		state.period_scores[team_id][0] += 1
+		state.team_shots[team_id] += 1
+		for record: PlayerRecord in GameManager.get_players().values():
+			if record.team.team_id == team_id:
+				record.stats.goals += 1
+				record.stats.shots_on_goal += 1
+				break
+	GameManager.score_changed.emit(state.scores[0], state.scores[1])
+
+
+func _board() -> String:
+	var hud: HUD = get_tree().current_scene.get_node("Hud") as HUD
+	var bug: HudScorebug = hud.get("_scorebug")
+	var goals: int = 0
+	for record: PlayerRecord in GameManager.get_players().values():
+		goals += record.stats.goals
+	return "%d-%d on the bug, periods %s, shots %d-%d, %d goals credited" % [
+			bug.home_score(), bug.away_score(), GameManager.get_period_scores(),
+			GameManager.get_team_shots(0), GameManager.get_team_shots(1), goals]
+
+
 func _is_live() -> bool:
 	return _in_scene(Constants.SCENE_HOCKEY) and GameManager.get_puck() != null \
 			and not GameManager.is_movement_locked()
@@ -137,8 +164,8 @@ func _say(step: String) -> void:
 			var at: Vector3 = record.skater.global_position
 			where += " %s at (%.1f, %.1f)" % ["host" if record.peer_id == 1 else "client", at.x, at.z]
 	seats.sort()
-	print(_LOG % ("%-6s %-8s %s | watching %s, waiting %s%s" % [_role, step, ", ".join(seats),
-			GameManager.is_local_spectator(), NetworkManager.is_waiting_for_seat, where]))
+	print(_LOG % ("%-6s %-8s %s | watching %s, waiting %s%s | %s" % [_role, step, ", ".join(seats),
+			GameManager.is_local_spectator(), NetworkManager.is_waiting_for_seat, where, _board()]))
 
 
 func _in_scene(path: String) -> bool:

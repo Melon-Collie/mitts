@@ -633,6 +633,14 @@ func try_swap_slot(peer_id: int, new_team_id: int, new_slot: int) -> Dictionary:
 			 "new_team_id": new_team_id, "new_slot": new_slot }
 
 
+# A team's goals, added up over the periods.
+func goals_on_the_board(team_id: int) -> int:
+	var goals: int = 0
+	for in_period: int in period_scores[team_id]:
+		goals += in_period
+	return goals
+
+
 # ── Reset ────────────────────────────────────────────────────────────────────
 
 func reset_scores() -> void:
