@@ -25,10 +25,6 @@ var _t_by_k: PackedFloat64Array = PackedFloat64Array()
 var _lane_by_k: PackedFloat64Array = PackedFloat64Array()
 var _miss_by_k: PackedFloat64Array = PackedFloat64Array()
 
-# Our side at the release, for the icing race to the dots (ices).
-var _ours_pos: Array[Vector3] = []
-var _ours_vel: Array[Vector3] = []
-var _ours_caps: Array[AISkaterCaps] = []
 
 var _field: AICarrierField
 
@@ -123,22 +119,19 @@ func launch_for(ctx: RoleContext, receiver_state: SkaterNetworkState,
 func ices(ctx: RoleContext, origin: Vector3, k: int) -> bool:
 	var attack_z: float = signf(ctx.attacking_goal_pos.z)
 	var path: Array[Vector3] = AIRimPass.paths[k]
-	var crossed_s: float = AIIcingRead.crossing_s(path, AIRimPass.STEP_DT, attack_z)
+	var crossed_s: float = AIIcingRead.crossing_s(path, AIRimPass.STEP_DT, attack_z, origin)
 	var touched_s: float = AIRimPass.opp_time(k)
 	if crossed_s >= touched_s:
 		return false
-	_ours_pos.clear()
-	_ours_vel.clear()
-	_ours_caps.clear()
+	var ours_s: float = INF
 	for pid: int in ctx.snapshot.skater_states:
 		if ctx.team_id_by_peer.get(pid, -1) != ctx.team_id \
 				or (pid != ctx.peer_id and ctx.snapshot.is_out_of_play(pid)):
 			continue
 		var st: SkaterNetworkState = ctx.snapshot.skater_states[pid]
-		_ours_pos.append(st.position)
-		_ours_vel.append(st.velocity)
-		_ours_caps.append(ctx.caps_by_peer.get(pid))
-	return AIIcingRead.ices(origin.z, attack_z, crossed_s, touched_s,
-			AIIcingRead.first_to_dots(attack_z, _ours_pos, _ours_vel, _ours_caps),
-			AIIcingRead.first_to_dots(attack_z, _field.opponents_release,
-					_field.opponent_vels, _field.opponent_caps))
+		var t: float = AIRimPass.meet_time(k, st.position, st.velocity,
+				AILoosePuckChase.race_vmax(ctx.caps_by_peer.get(pid)))
+		# A man due on it before the line is the receiver it got by.
+		if t > crossed_s:
+			ours_s = minf(ours_s, t)
+	return AIIcingRead.ices(origin.z, attack_z, crossed_s, touched_s, ours_s, touched_s)

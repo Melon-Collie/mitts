@@ -410,16 +410,17 @@ func ring_relation_for_peer(peer_id: int) -> int:
 			else SkaterHUDCoordinator.RingRelation.ENEMY
 
 
-func fill_positions_by_peer_id(out: Dictionary) -> void:
-	out.clear()
+# Where everybody who can play a loose puck is and how he moves, by peer id: not
+# a ghost, a boxed man nor a man knocked down.
+func fill_puck_racers(positions: Dictionary, velocities: Dictionary) -> void:
+	positions.clear()
+	velocities.clear()
 	for peer_id: int in _players:
-		out[peer_id] = _players[peer_id].skater.global_position
-
-
-func fill_velocities_by_peer_id(out: Dictionary) -> void:
-	out.clear()
-	for peer_id: int in _players:
-		out[peer_id] = _players[peer_id].skater.velocity
+		var skater: Skater = _players[peer_id].skater
+		if skater.is_ghost or skater.in_box or skater.is_knocked_down:
+			continue
+		positions[peer_id] = skater.global_position
+		velocities[peer_id] = skater.velocity
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────────
