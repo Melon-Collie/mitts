@@ -15,15 +15,15 @@ const S := KeeperMeshKit.Slot
 # One side's columns from the front round to the back, each its corners from the
 # crown down to the rim. The cheeks run flat from the ear in to a narrow chin,
 # ahead of the brow at the opening and tapering back to a point below it; the rim
-# climbs from there to under the ear, and the backplate comes down to the nape. Column i is joined over the cap to the
-# i-th from the back. (Inside the opening, the corners are never drawn.)
+# climbs from there to under the ear, and the backplate comes down to the nape.
+# Column i is joined over the cap to the i-th from the back. (Inside the opening, the corners are never drawn.)
 const _COLUMNS: Array[Array] = [
 	[Vector3(0.022, 0.246, -0.096), Vector3(0.026, 0.205, -0.146), Vector3.ZERO,
-			Vector3(0.016, 0.080, -0.156), Vector3(0.014, 0.030, -0.157), Vector3(0.010, -0.043, -0.136)],
+			Vector3(0.016, 0.077, -0.156), Vector3(0.014, 0.030, -0.157), Vector3(0.010, -0.043, -0.136)],
 	[Vector3(0.056, 0.242, -0.084), Vector3(0.058, 0.202, -0.134), Vector3.ZERO,
-			Vector3(0.036, 0.083, -0.141), Vector3(0.040, 0.026, -0.132), Vector3(0.030, -0.036, -0.120)],
-	[Vector3(0.082, 0.232, -0.056), Vector3(0.088, 0.191, -0.109), Vector3(0.105, 0.150, -0.092),
-			Vector3(0.058, 0.098, -0.123), Vector3(0.071, 0.034, -0.095), Vector3(0.056, -0.014, -0.086)],
+			Vector3(0.046, 0.081, -0.138), Vector3(0.040, 0.026, -0.132), Vector3(0.030, -0.036, -0.120)],
+	[Vector3(0.082, 0.232, -0.056), Vector3(0.088, 0.191, -0.109), Vector3(0.105, 0.146, -0.092),
+			Vector3(0.082, 0.098, -0.108), Vector3(0.077, 0.036, -0.093), Vector3(0.056, -0.014, -0.086)],
 	[Vector3(0.099, 0.225, -0.020), Vector3(0.112, 0.195, -0.050), Vector3(0.118, 0.148, -0.034),
 			Vector3(0.114, 0.100, -0.049), Vector3(0.095, 0.050, -0.040), Vector3(0.082, 0.014, -0.040)],
 	[Vector3(0.100, 0.225, 0.022), Vector3(0.115, 0.196, 0.022), Vector3(0.119, 0.152, 0.018),
@@ -59,20 +59,35 @@ const _FACE_CENTER := Vector3(0.0, 0.147, -0.024)
 # The cage, one side of it, each bar its bends from end to end. Its frame stands
 # round the opening's edge, ahead of it.
 const _CAGE_FRAME: Array[Vector3] = [
-	Vector3(0.0, 0.208, -0.158), Vector3(0.028, 0.208, -0.158), Vector3(0.090, 0.193, -0.118),
-	Vector3(0.108, 0.150, -0.100), Vector3(0.060, 0.092, -0.134), Vector3(0.024, 0.074, -0.167),
-	Vector3(0.0, 0.074, -0.167)]
-# Cat's eyes: a bar under each from the temple to the nose, and one down inside
-# each from the brow; then one over the mouth, and one from it to the frame.
+	Vector3(0.0, 0.210, -0.162), Vector3(0.028, 0.210, -0.161), Vector3(0.090, 0.194, -0.119),
+	Vector3(0.109, 0.146, -0.100), Vector3(0.086, 0.092, -0.120), Vector3(0.048, 0.074, -0.152),
+	Vector3(0.0, 0.070, -0.166)]
+# The cat's eyes, seen from the front (x, y), from the middle out.
 const _CAGE_BARS: Array[Array] = [
-	[Vector3(0.106, 0.154, -0.102), Vector3(0.062, 0.126, -0.142), Vector3(0.0, 0.115, -0.170)],
-	[Vector3(0.028, 0.206, -0.154), Vector3(0.0, 0.115, -0.170)],
-	[Vector3(0.084, 0.121, -0.117), Vector3(0.040, 0.097, -0.153), Vector3(0.0, 0.094, -0.169)],
-	[Vector3(0.0, 0.115, -0.170), Vector3(0.0, 0.074, -0.167)],
+	# An arch over both eyes, down inside the frame's sides to its lower corners.
+	[Vector2(0.0, 0.190), Vector2(0.044, 0.188), Vector2(0.074, 0.177), Vector2(0.088, 0.154),
+			Vector2(0.091, 0.128), Vector2(0.089, 0.100)],
+	# A bowl under them, hung from the frame's top.
+	[Vector2(0.0, 0.116), Vector2(0.027, 0.119), Vector2(0.051, 0.129), Vector2(0.070, 0.147),
+			Vector2(0.081, 0.171), Vector2(0.083, 0.196)],
+	# A lower bowl across his mouth, hung from the arch.
+	[Vector2(0.0, 0.087), Vector2(0.029, 0.089), Vector2(0.056, 0.097), Vector2(0.077, 0.112),
+			Vector2(0.091, 0.132)],
+	# A small arch up from the frame's bottom to the first bowl.
+	[Vector2(0.0, 0.112), Vector2(0.018, 0.110), Vector2(0.034, 0.101), Vector2(0.044, 0.088),
+			Vector2(0.048, 0.074)],
+	# The bar down the middle, forked at the brow.
+	[Vector2(0.013, 0.210), Vector2(0.0, 0.192), Vector2(0.0, 0.070)],
 ]
+# How far ahead the bars stand, (x, z): bowed round his face to the frame's sides.
+const _CAGE_BOW: Array[Vector2] = [
+	Vector2(0.0, -0.168), Vector2(0.030, -0.163), Vector2(0.060, -0.145), Vector2(0.085, -0.124),
+	Vector2(0.110, -0.102)]
 # Its bars are square, half a side thick.
-const _BAR_M: float = 0.0038
-const _FRAME_M: float = 0.0050
+const _BAR_M: float = 0.0032
+const _FRAME_M: float = 0.0045
+# How far past a bend a length runs, of its half thickness.
+const _PAST_BEND: float = 0.35
 
 # The neck guard, a tube from inside the shell to inside the collar: (half width,
 # half depth, height, z) at its top in the head's frame, and at its foot, its height down
@@ -175,14 +190,29 @@ func _inside() -> void:
 func _cage() -> void:
 	for side: float in [-1.0, 1.0]:
 		_bar(_CAGE_FRAME, side, _FRAME_M)
-		for bends: Array in _CAGE_BARS:
+		for bar: Array in _CAGE_BARS:
+			var bends: Array[Vector3] = []
+			for p: Vector2 in bar:
+				bends.append(_on_cage(p))
 			_bar(bends, side, _BAR_M)
 
 
-func _bar(bends: Array, side: float, half: float) -> void:
+static func _on_cage(p: Vector2) -> Vector3:
+	var i: int = 0
+	while i < _CAGE_BOW.size() - 2 and p.x > _CAGE_BOW[i + 1].x:
+		i += 1
+	return Vector3(p.x, p.y, remap(p.x, _CAGE_BOW[i].x, _CAGE_BOW[i + 1].x, _CAGE_BOW[i].y,
+			_CAGE_BOW[i + 1].y))
+
+
+# Each length runs on a little past its bends, which closes the notch outside them.
+func _bar(bends: Array[Vector3], side: float, half: float) -> void:
 	var turn := Vector3(side, 1.0, 1.0)
 	for i: int in bends.size() - 1:
-		_k.rod(S.CAGE, _o + (bends[i] as Vector3) * turn, _o + (bends[i + 1] as Vector3) * turn, half)
+		var a: Vector3 = _o + bends[i] * turn
+		var b: Vector3 = _o + bends[i + 1] * turn
+		var past: Vector3 = (b - a).normalized() * half * _PAST_BEND
+		_k.rod(S.CAGE, a - past, b + past, half)
 
 
 # ── His face ──────────────────────────────────────────────────────────────────
