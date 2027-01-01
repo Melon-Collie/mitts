@@ -390,7 +390,7 @@ func test_the_dots_go_to_the_side_nearer_the_puck() -> void:
 	_nhl_with_two_skaters()
 	sm.notify_puck_carried(0, 5.0)
 	sm.check_icing_for_loose_puck(Vector3(-10.0, 0, -27.6), Vector3.ZERO,
-			{1: Vector3(-10.0, 0, -18.0), 100: Vector3(10.0, 0, -_DOT_Z - 0.5)},
+			{1: Vector3(-10.0, 0, -17.0), 100: Vector3(4.0, 0, -_DOT_Z - 2.0)},
 			{1: Vector3(0, 0, -9.0), 100: Vector3.ZERO})
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.NONE)
 	assert_eq(sm.icing.last_call, InfractionRules.IcingCall.WAVED_OFF)
@@ -399,7 +399,7 @@ func test_an_attacker_at_the_dots_far_from_the_puck_does_not_wave_it_off() -> vo
 	_nhl_with_two_skaters()
 	sm.notify_puck_carried(0, 5.0)
 	sm.check_icing_for_loose_puck(Vector3(-10.0, 0, -27.6), Vector3.ZERO,
-			{1: Vector3(10.0, 0, -_DOT_Z - 0.5), 100: Vector3(-10.0, 0, -18.0)},
+			{1: Vector3(2.0, 0, -_DOT_Z - 3.0), 100: Vector3(-10.0, 0, -16.0)},
 			{1: Vector3.ZERO, 100: Vector3(0, 0, -9.0)})
 	assert_eq(sm.consume_pending_faceoff(), GameStateMachine.FaceoffReason.ICING)
 
