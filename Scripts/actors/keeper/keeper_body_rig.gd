@@ -65,6 +65,7 @@ func build(slots: Array[StandardMaterial3D], kit_material: Callable, mirrored: b
 				painted[kit] = _Painted.new()
 				order.append(kit)
 			(painted[kit] as _Painted).add(arrays, part, mirrored)
+	zones.add(KeeperMask.neck_arrays(), KeeperMeshKit.Slot.STRAP)
 	var jersey: Array = KeeperJerseyMesh.shared_mesh().surface_get_arrays(0)
 	var bones: PackedInt32Array = (jersey[Mesh.ARRAY_BONES] as PackedInt32Array).duplicate()
 	for i: int in bones.size():

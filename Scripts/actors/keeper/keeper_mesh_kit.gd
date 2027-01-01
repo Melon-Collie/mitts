@@ -6,6 +6,9 @@ extends RefCounted
 # kit colours it; vertex colour is a tint under the paint (white takes the slot's
 # colour as is, grey darkens it for a crease or a panel line).
 #
+# A quad is one facet (ConnectedSkinBuilder): both its halves carry its normal and
+# the corner shares the body's shader lights them by, so its split never shows.
+#
 # Every triangle is wound outward from a centre the caller names, so convex-ish
 # shells come out right whichever order their vertices were listed in.
 
@@ -24,6 +27,9 @@ func _init() -> void:
 	for i: int in SLOT_COUNT:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# The skin is a mesh appended whole (`append`), which carries no facets.
+		if i != Slot.SKIN:
+			st.set_custom_format(0, SurfaceTool.CUSTOM_RGB_FLOAT)
 		_tools.append(st)
 		_used.append(false)
 
@@ -34,26 +40,52 @@ func tri(slot: int, a: Vector3, b: Vector3, c: Vector3, inside: Vector3) -> void
 	var n: Vector3 = (b - a).cross(c - a)
 	if n.length_squared() < 1e-14:
 		return
-	n = n.normalized()
-	var mid: Vector3 = (a + b + c) / 3.0
-	if n.dot(mid - inside) < 0.0:
+	if n.dot((a + b + c) / 3.0 - inside) < 0.0:
 		n = -n
-		var t: Vector3 = b
+	_emit(slot, [a, b, c], n.normalized(), [_LONE, _LONE, _LONE])
+
+
+# A corner's share on each end of its quad's split and 1 on a quad
+# (ConnectedSkinBuilder.FACET_FORMAT).
+const _LONE := Color(0.0, 0.0, 0.0)
+const _SPLIT_A := Color(1.0, 0.0, 1.0)
+const _SPLIT_C := Color(0.0, 1.0, 1.0)
+const _OFF_SPLIT := Color(0.0, 0.0, 1.0)
+
+
+# A bent quad is split along the diagonal that stands proud of the other.
+func quad(slot: int, a: Vector3, b: Vector3, c: Vector3, d: Vector3, inside: Vector3) -> void:
+	var n: Vector3 = (c - a).cross(d - b)
+	if n.dot((a + b + c + d) * 0.25 - inside) < 0.0:
+		n = -n
+	if n.dot((b + d) - (a + c)) > 0.0:
+		var first: Vector3 = a
+		a = b
 		b = c
-		c = t
-	# Godot's front faces wind clockwise seen from outside: the opposite of the
-	# right-hand cross that `n` was taken from.
+		c = d
+		d = first
+	var half_b: float = (b - a).cross(c - a).length_squared()
+	var half_d: float = (c - a).cross(d - a).length_squared()
+	if half_b < 1e-14 or half_d < 1e-14:
+		tri(slot, a, b, c, inside)
+		tri(slot, a, c, d, inside)
+		return
+	n = n.normalized()
+	_emit(slot, [a, b, c], n, [_SPLIT_A, _OFF_SPLIT, _SPLIT_C])
+	_emit(slot, [a, c, d], n, [_SPLIT_A, _SPLIT_C, _OFF_SPLIT])
+
+
+# A triangle lit by `n` and wound to face along it: Godot's front faces wind
+# clockwise seen from outside, against the right-hand cross.
+func _emit(slot: int, corners: Array[Vector3], n: Vector3, facets: Array[Color]) -> void:
+	var out: bool = (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(n) > 0.0
 	var st: SurfaceTool = _tools[slot]
 	_used[slot] = true
-	for v: Vector3 in [a, c, b]:
+	for i: int in ([0, 2, 1] if out else [0, 1, 2]):
 		st.set_color(tint)
 		st.set_normal(n)
-		st.add_vertex(v)
-
-
-func quad(slot: int, a: Vector3, b: Vector3, c: Vector3, d: Vector3, inside: Vector3) -> void:
-	tri(slot, a, b, c, inside)
-	tri(slot, a, c, d, inside)
+		st.set_custom(0, facets[i])
+		st.add_vertex(corners[i])
 
 
 # A shell swept through `rings` (each a closed loop of the same count, in

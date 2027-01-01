@@ -6,7 +6,8 @@ extends RefCounted
 # and kept inside the box the puck meets, so what he looks like is what he
 # saves with. Built once and shared by every keeper. The jersey over the
 # chest and the arms is not a piece but a skin across them (KeeperJerseyMesh),
-# so those parts draw only the glove's cuff on the forearm.
+# so those parts draw only the glove's cuff on the forearm. The mask is KeeperMask's
+# and the trapper KeeperTrapper's.
 
 const S := KeeperMeshKit.Slot
 const P := KeeperGear.Part
@@ -51,7 +52,7 @@ static func _build(part: int) -> ArrayMesh:
 		P.BLOCKER:
 			_blocker(k, h)
 		P.MASK:
-			_mask(k, h)
+			KeeperMask.build(k, h)
 		P.BLADE:
 			_blade(k, h)
 		P.PADDLE:
@@ -190,7 +191,7 @@ static func _sock(k: KeeperMeshKit, h: Vector3) -> void:
 	for st: Vector2 in _SOCK_PROFILE:
 		var r: float = _SOCK_RADIUS_M * st.y
 		rings.append(KeeperMeshKit.ellipse(1, Vector3(0.0, bottom + KeeperAnatomy.SHIN_M * st.x,
-				_PAD_SHIN_Z), r, r * 0.95, 10, PI / 10.0))
+				_PAD_SHIN_Z), r, r * 0.95, 6))
 	k.sweep(S.SOCK, rings, Vector3(0.0, bottom + KeeperAnatomy.SHIN_M * 0.5, _PAD_SHIN_Z))
 
 
@@ -294,7 +295,7 @@ const PANTS_SECTIONS: Array[Vector4] = [
 	Vector4(0.0, 0.98, 0.92, 0.95), Vector4(0.5, 0.90, 0.86, 0.80),
 	Vector4(1.0, 0.80, 0.70, 0.62),
 ]
-const _PANTS_SEGMENTS: int = 16
+const _PANTS_SEGMENTS: int = 8
 
 
 # A piece's half width, front depth and back depth at height `y` in its box
@@ -438,7 +439,7 @@ static func _glove_cuff(k: KeeperMeshKit, h: Vector3) -> void:
 	var band: Array[PackedVector3Array] = []
 	for st: Vector2 in _GLOVE_CUFF:
 		band.append(KeeperMeshKit.ellipse(1, Vector3(0.0, -h.y + st.x, 0.0), h.x * st.y, h.x * st.y,
-				10, PI / 10.0))
+				8, PI / 8.0))
 	k.sweep(S.GLOVES, band, Vector3(0.0, -h.y + 0.04, 0.0))
 
 
@@ -481,138 +482,11 @@ static func _blocker(k: KeeperMeshKit, h: Vector3) -> void:
 	var fist: Array[PackedVector3Array] = []
 	for st: Vector3 in _BLOCKER_FIST:
 		var ring: PackedVector3Array = KeeperMeshKit.rounded(f.y + fh.y * st.x, fh.x * st.y,
-				fh.z * st.z, fh.z * st.z, 12, PANTS_ROUNDNESS)
+				fh.z * st.z, fh.z * st.z, 8, PANTS_ROUNDNESS)
 		for i: int in ring.size():
 			ring[i] += Vector3(f.x, 0.0, f.z)
 		fist.append(ring)
 	k.sweep(S.GLOVES, fist, f)
-
-
-# The mask's shell, in the head's frame (origin on the neck's line at chin
-# height, −Z forward), bottom to top: height, half width, front, back. A long
-# chin and jaw jut forward under the cage, the cheeks run back to the
-# backplate, the brow stands out over the cage and the dome closes over the
-# skull.
-const _MASK_SECTIONS: Array[Vector4] = [
-	Vector4(-0.040, 0.035, -0.135, -0.090),
-	Vector4(-0.005, 0.075, -0.150, -0.020),
-	Vector4(0.040, 0.100, -0.152, 0.055),
-	Vector4(0.080, 0.115, -0.148, 0.095),
-	Vector4(0.110, 0.120, -0.125, 0.115),
-	Vector4(0.160, 0.120, -0.120, 0.125),
-	Vector4(0.205, 0.118, -0.138, 0.125),
-	Vector4(0.235, 0.100, -0.120, 0.115),
-	Vector4(0.258, 0.068, -0.080, 0.085),
-	Vector4(KeeperGear.MASK_TOP_M, 0.020, -0.020, 0.030),
-]
-# The face opening, from the mouth to the brow: the shell's front sits back to
-# the face there and the cage spans it.
-const _MASK_FACE := Vector2(0.095, 0.195)
-const _MASK_FACE_Z: float = -0.095
-const _MASK_SEGMENTS: int = 16
-# A skater's head on the stock face (SkaterFaceMesh) inside the mask:
-# narrowed and flattened to fit the shell, its eyes in the cage's eye openings
-# and its face 4 cm behind the cage, ahead of the dark inside of the shell.
-const _FACE_SCALE := Vector3(0.85, 0.85, 0.75)
-const _FACE_CENTER := Vector3(0.0, 0.147, -0.024)
-# The cage: a cat-eye, flat across the front and wrapped back to the shell at
-# its sides. A brow bar and a chin bar across, twin bars down the middle, and
-# arcs each given as its height at its ends (x) and in the middle (y): an arch
-# from the brow nearly down to the chin bar at the sides and a dip from cheek to
-# cheek under the eyes, so each eye looks out through the lens between them,
-# and a small arch over the mouth standing on the chin bar, its top on the
-# dip. A chin wire on each side rises from the mouth arch's foot and sweeps out
-# to the side clip.
-const _CAGE_HALF_WIDTH: float = 0.088
-const _CAGE_FRONT_Z: float = -0.166
-const _CAGE_FLAT_HALF: float = 0.05
-const _CAGE_BOTTOM: float = 0.09
-const _CAGE_TOP: float = 0.20
-const _CAGE_MID_HALF: float = 0.011
-const _CAGE_ARCH := Vector2(0.10, 0.198)
-const _CAGE_CHEEK_DIP := Vector2(0.165, 0.125)
-const _CAGE_MOUTH_ARCH := Vector2(_CAGE_BOTTOM, _CAGE_CHEEK_DIP.y)
-const _CAGE_MOUTH_HALF: float = 0.044
-# Start, control and end of the left chin wire, mirrored to the right.
-const _CAGE_CHIN_WIRE: Array[Vector2] = [Vector2(_CAGE_MOUTH_HALF, _CAGE_BOTTOM), Vector2(0.075, _CAGE_BOTTOM),
-		Vector2(_CAGE_HALF_WIDTH, 0.14)]
-# How sharply the cage wraps back past its flat front: its edge lands on the
-# shell's cheek, about where the face opening's side is.
-const _CAGE_WRAP: float = 46.0
-
-
-# The mask: a fibreglass shell over the skull and down the jaw, a cat-eye cage
-# across the face opening, his face behind it.
-static func _mask(k: KeeperMeshKit, h: Vector3) -> void:
-	var o := Vector3(0.0, -h.y + KeeperGear.MASK_BELOW_CHIN_M, h.z - KeeperGear.MASK_BACK_M)
-	var rings: Array[PackedVector3Array] = []
-	for s: Vector4 in _MASK_SECTIONS:
-		rings.append(_mask_ring(o, s))
-	k.sweep(S.HELMET, rings, o + Vector3(0.0, 0.12, 0.0))
-	# That mesh is laid out about the helmet's centre, behind the head's.
-	k.append(S.SKIN, SkaterFaceMesh.shared_head(FaceConfig.new(), 0, false, false),
-			Transform3D(Basis.from_scale(_FACE_SCALE), o + _FACE_CENTER
-			+ Vector3(0.0, 0.0, SkaterMeshBuilder.HEAD_FORWARD_M * _FACE_SCALE.z)))
-	var inside := PackedVector2Array([
-		Vector2(-_CAGE_HALF_WIDTH, o.y + _CAGE_BOTTOM), Vector2(_CAGE_HALF_WIDTH, o.y + _CAGE_BOTTOM),
-		Vector2(_CAGE_HALF_WIDTH, o.y + _CAGE_TOP), Vector2(-_CAGE_HALF_WIDTH, o.y + _CAGE_TOP),
-	])
-	k.slab(S.STRAP, inside, o.z + _MASK_FACE_Z - 0.006, o.z + _MASK_FACE_Z - 0.003)
-	for y: float in [_CAGE_BOTTOM, _CAGE_TOP]:
-		_cage_bar(k, o, Vector2(-_CAGE_HALF_WIDTH, y), Vector2(_CAGE_HALF_WIDTH, y))
-	_cage_arc(k, o, _CAGE_HALF_WIDTH, _CAGE_ARCH)
-	_cage_arc(k, o, _CAGE_HALF_WIDTH, _CAGE_CHEEK_DIP)
-	_cage_arc(k, o, _CAGE_MOUTH_HALF, _CAGE_MOUTH_ARCH)
-	for side: float in [-1.0, 1.0]:
-		_cage_bar(k, o, Vector2(side * _CAGE_MID_HALF, _CAGE_BOTTOM), Vector2(side * _CAGE_MID_HALF, _CAGE_TOP))
-		var flip := Vector2(side, 1.0)
-		_cage_bar(k, o, _CAGE_CHIN_WIRE[0] * flip, _CAGE_CHIN_WIRE[2] * flip, _CAGE_CHIN_WIRE[1] * flip)
-		# The clip holding the cage's side to the shell.
-		k.box(S.CAGE, o + Vector3(side * (_CAGE_HALF_WIDTH + 0.003), (_CAGE_BOTTOM + _CAGE_TOP) * 0.5, -0.105),
-				Vector3(0.003, (_CAGE_TOP - _CAGE_BOTTOM) * 0.5 + 0.004, 0.014))
-
-
-# One section of the shell: a squarish loop (a superellipse), front and back
-# reached on the Z axis, its front pushed back to the face inside the opening.
-static func _mask_ring(o: Vector3, s: Vector4) -> PackedVector3Array:
-	var zc: float = (s.z + s.w) * 0.5
-	var rz: float = (s.w - s.z) * 0.5
-	var in_face: bool = s.x > _MASK_FACE.x and s.x < _MASK_FACE.y
-	var out := PackedVector3Array()
-	for i: int in _MASK_SEGMENTS:
-		var t: float = TAU * float(i) / float(_MASK_SEGMENTS)
-		var sx: float = signf(sin(t)) * pow(absf(sin(t)), 0.667)
-		var cz: float = signf(cos(t)) * pow(absf(cos(t)), 0.667)
-		var p := Vector3(sx * s.y, s.x, zc - cz * rz)
-		if in_face and cos(t) > 0.9:
-			p.z = maxf(p.z, _MASK_FACE_Z)
-		out.append(o + p)
-	return out
-
-
-# A cage arc across the middle, its ends `half_width` either side and `arc` its
-# height there (x) and in the middle (y).
-static func _cage_arc(k: KeeperMeshKit, o: Vector3, half_width: float, arc: Vector2) -> void:
-	_cage_bar(k, o, Vector2(-half_width, arc.x), Vector2(half_width, arc.x),
-			Vector2(0.0, 2.0 * arc.y - arc.x))
-
-
-# A cage bar from `a` to `b` (x and height in the head's frame), bowed toward
-# `control` when given, on the cage's surface: flat across the front, wrapping
-# back toward the shell past _CAGE_FLAT_HALF.
-static func _cage_bar(k: KeeperMeshKit, o: Vector3, a: Vector2, b: Vector2,
-		control: Vector2 = Vector2.INF) -> void:
-	const STEPS: int = 16
-	var c: Vector2 = (a + b) * 0.5 if control == Vector2.INF else control
-	var prev := Vector3.ZERO
-	for i: int in STEPS + 1:
-		var t: float = float(i) / float(STEPS)
-		var q: Vector2 = a.lerp(c, t).lerp(c.lerp(b, t), t)
-		var round_by: float = maxf(absf(q.x) - _CAGE_FLAT_HALF, 0.0)
-		var p: Vector3 = o + Vector3(q.x, q.y, _CAGE_FRONT_Z + _CAGE_WRAP * round_by * round_by)
-		if i > 0:
-			k.rod(S.CAGE, prev, p, 0.0035)
-		prev = p
 
 
 static func _blade(k: KeeperMeshKit, h: Vector3) -> void:
