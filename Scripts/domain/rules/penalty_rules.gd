@@ -10,6 +10,9 @@ enum Foul { NONE, BOARDING, INTERFERENCE, FIGHTING, ROUGHING }
 # How far off the boards a man can be thrown into them (body edge to board):
 # about a stride, so a hit from behind further off the wall is not boarding.
 const BOARDING_ZONE_M: float = 1.0
+# How hard a check has to be thrown to be boarding: one that would floor a man,
+# above the full check every other foul is judged from.
+const BOARDING_MIN_IMPULSE: float = HitRules.KNOCKDOWN_IMPULSE
 # The hit lands on his numbers when he faces within 20° of the way he is driven
 # (cos 20°), about the width of the number on his back. Off it is a shoulder:
 # the angling that puts a man on the wall, and legal.
@@ -124,7 +127,8 @@ static func thrown_strength(contact_impulse: float, hitter_weight: float,
 # The foul one contact is, if any. Only a check thrown at full-check strength
 # (`thrown`, thrown_strength) is judged, so banging around the net never reaches
 # it. With the play dead (`puck_in_play` false) any such check is roughing,
-# wherever and on whomever it lands. In play, boarding outranks interference.
+# wherever and on whomever it lands. In play, boarding takes a harder check
+# (BOARDING_MIN_IMPULSE) and outranks interference.
 static func judge(thrown: float, attacker_committed: bool,
 		attacker_has_puck: bool, victim_eligible: bool,
 		driven_into_boards: bool, hit_from_behind: bool,
@@ -135,7 +139,7 @@ static func judge(thrown: float, attacker_committed: bool,
 		return Foul.NONE
 	if not puck_in_play:
 		return Foul.ROUGHING
-	if driven_into_boards and hit_from_behind:
+	if driven_into_boards and hit_from_behind and thrown >= BOARDING_MIN_IMPULSE:
 		return Foul.BOARDING
 	if not victim_eligible:
 		return Foul.INTERFERENCE

@@ -3,6 +3,7 @@ extends GutTest
 # PenaltyRules — which body checks are fouls, and how long a minor is.
 
 const FULL: float = HitRules.FULL_CHECK_IMPULSE
+const BOARDING: float = PenaltyRules.BOARDING_MIN_IMPULSE
 const INTO_WALL := Vector2(1.0, 0.0)
 const WALL_OUT := Vector2(1.0, 0.0)
 
@@ -101,9 +102,15 @@ func test_an_uncommitted_body_and_a_carrier_foul_nobody() -> void:
 
 # ── The fouls ────────────────────────────────────────────────────────────────
 
-func test_a_full_check_from_behind_into_the_boards_is_boarding() -> void:
-	assert_eq(_judge(FULL, true, true, true), PenaltyRules.Foul.BOARDING,
+func test_a_hard_check_from_behind_into_the_boards_is_boarding() -> void:
+	assert_eq(_judge(BOARDING, true, true, true), PenaltyRules.Foul.BOARDING,
 			"the carrier is not fair game from behind on the wall")
+
+
+func test_an_ordinary_full_check_from_behind_into_the_boards_is_not_boarding() -> void:
+	assert_eq(_judge(BOARDING - 0.01, true, true, true), PenaltyRules.Foul.NONE)
+	assert_eq(_judge(BOARDING - 0.01, false, true, true), PenaltyRules.Foul.INTERFERENCE,
+			"still a check on a man who may not be hit")
 
 
 func test_a_full_check_on_a_man_away_from_the_puck_is_interference() -> void:
@@ -111,7 +118,7 @@ func test_a_full_check_on_a_man_away_from_the_puck_is_interference() -> void:
 
 
 func test_boarding_outranks_interference() -> void:
-	assert_eq(_judge(FULL, false, true, true), PenaltyRules.Foul.BOARDING)
+	assert_eq(_judge(BOARDING, false, true, true), PenaltyRules.Foul.BOARDING)
 
 
 # ── Who may be hit ───────────────────────────────────────────────────────────

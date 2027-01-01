@@ -79,8 +79,9 @@ prices its own velocity as the run-up.
 
 **Boarding** — all of:
 
-- the check was thrown at full-check strength or more (`HitRules.FULL_CHECK_IMPULSE`,
-  the strength that strips and rocks);
+- the check was thrown hard enough to knock a man down (`BOARDING_MIN_IMPULSE`,
+  `HitRules.KNOCKDOWN_IMPULSE`), a step above the full check
+  (`HitRules.FULL_CHECK_IMPULSE`) the other fouls are judged from;
 - the victim is within `BOARDING_ZONE_M` of the boards (1.0 m, about a stride: the
   distance a man is thrown into them, wider than `BACKSTOP_MARGIN_M`) and the hit
   drives him into them, within 30° of square (`BOARDING_INTO_WALL_COS`), not
@@ -535,7 +536,8 @@ The bots learn each rule in the phase that adds it.
   rear 90°, the 0.3 s turn grace, the 2 m loose-puck reach. Playtests have moved
   these: a foul is judged on the hitter's run-up, a check may be finished up to
   1.0 s after the pass (section 1), and boarding takes a hit on the numbers
-  (the rear 40°), driven within 30° of square into boards within 1.0 m. The turn
+  (the rear 40°), driven within 30° of square into boards within 1.0 m, at
+  knockdown strength. The turn
   grace and the loose-puck reach are still the proposal's.
 
 Known gaps, each small enough to leave for the playtest to rank:

@@ -6,6 +6,7 @@ extends GutTest
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const FULL: float = HitRules.FULL_CHECK_IMPULSE
+const BOARDING: float = PenaltyRules.BOARDING_MIN_IMPULSE
 const HITTER: int = 1   # team 0
 const VICTIM: int = 2   # team 1
 const SIZE: int = 5
@@ -90,7 +91,7 @@ func _put_victim_by_the_boards(facing: Vector2) -> void:
 # The hitter skates into the man at the speed that lands `force` at his
 # weight, unless `run_up` says otherwise. The tracker has no state buffer, so
 # it reads his run-up off the live skater.
-func _check(force: float = FULL, victim_is_carrier: bool = true,
+func _check(force: float = BOARDING, victim_is_carrier: bool = true,
 		since_loss: float = INF, run_up: float = -1.0) -> void:
 	var hitter: Skater = _skater(HITTER)
 	hitter.velocity = INTO_WALL * (force / hitter.weight if run_up < 0.0 else run_up)
@@ -124,7 +125,7 @@ func test_the_same_hit_on_a_man_who_sees_it_is_clean() -> void:
 func _check_a_turning_man(before: Vector2, at_contact: Vector2) -> void:
 	var buffer := _BufferStub.new()
 	buffer.before.facing = before
-	buffer.before.velocity = INTO_WALL * FULL / _skater(HITTER).weight
+	buffer.before.velocity = INTO_WALL * BOARDING / _skater(HITTER).weight
 	_tracker.setup(_registry, buffer, func() -> Puck: return null)
 	_put_victim_by_the_boards(at_contact)
 	_check()
