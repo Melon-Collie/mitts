@@ -459,18 +459,24 @@ Sent on a timer of its own, out of step with the tick, an input above 90 fps wai
 up to a tick, out of the margin. By these numbers a send at the end of the frame
 that made it would let the margin go to 2 ticks, at a cost only under 90 fps on a
 rough link. The harness draws even frames, though, and real ones are not: staged
-over `stage-net.sh`, two runs of each scenario a column, the smaller margin starves
-the host more than the timer did, and the send alone is what pays:
+over `stage-net.sh` with both sides at 74–83 fps, getting 99.5% of inputs to the
+host by their stamps took 27 to 56 ms across the presets, so the margin stays at 2.5
+ticks (27.8 ms).
+
+Starved ticks over the same pairs, two runs of each a column, **do not rank the
+three**. Under 90 fps the timer and the tick send alike, and the host's queue can
+run a tick or two behind its stamps (#676), where a late input is played late
+instead of missed. At preset 5 the two lowest counts are the two runs whose inputs
+were played furthest behind their stamps, given in brackets (ms, mean):
 
 | starved ticks a second | a send timer, 2.5 ticks (before) | sent by the tick, 2 | by the tick, 2.5 (shipped) |
 |---|---|---|---|
-| `self`, preset 5 (~205 ms RTT) | 2.40, 1.44 | 5.36, 1.50 | 0.86, 0.15 |
-| `self`, preset 4 (~135 ms) | 0.02, 0.00 | 0.29, 0.26 | 0.00, 0.02 |
-| `check`, preset 4 | 0.60, 0.21 | 3.56, 0.15 | 0.10, 0.10 |
+| `self`, preset 5 (~205 ms RTT) | 2.40 (6.2), 1.44 (7.1) | 5.36 (8.6), 1.50 (12.5) | 0.86 (9.5), 0.15 (12.8) |
+| `self`, preset 4 (~135 ms) | 0.02 (9.8), 0.00 (9.3) | 0.29 (7.9), 0.26 (4.1) | 0.00 (10.5), 0.02 (6.8) |
+| `check`, preset 4 | 0.60 (9.2), 0.21 (10.2) | 3.56 (10.7), 0.15 (10.1) | 0.10 (9.3), 0.10 (7.7) |
 
-Corrections a second did not move (0.04–0.29 skating, 0.5–0.65 through the checks).
-Both sides ran headless on one machine at 80–120 fps; a margin fitted to each link
-is what could shorten the lead on a clean one.
+Judge a margin by how early inputs arrive against their stamps.
+`docs/adaptive-input-margin-plan.md` is the design for fitting it to each client.
 
 ## How to measure something new
 
