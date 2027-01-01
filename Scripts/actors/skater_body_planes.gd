@@ -1,7 +1,8 @@
 class_name SkaterBodyPlanes
 extends RefCounted
 
-# The broad flat faces of the skater's cloth. His skin (SkaterConnectedMesh,
+# The broad flat faces of the skater's cloth, and of the keeper's sleeves
+# (KeeperJerseyMesh). The skater's skin (SkaterConnectedMesh,
 # SkaterConnectedPants) has more columns and rows than faces, for its bends to
 # spread over; here their points are laid so that runs of cells share a plane.
 

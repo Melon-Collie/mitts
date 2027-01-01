@@ -11,8 +11,8 @@ extends SceneTree
 # comma-separated subset, which may include the reaches (_REACHES: a hand put up
 # or out, as a save takes it); KEEPER_CAPTURE_SCALE enlarges the tiles;
 # KEEPER_CAPTURE_FOCUS names a KeeperGear part (MASK, BLOCKER...) to look at up
-# close from the same directions; KEEPER_CAPTURE_TEAM picks the team slot whose kit
-# he wears (KEEPER_CAPTURE_AWAY for its away kit); KEEPER_CAPTURE_RIGHT=1 draws a
+# close from the same directions; KEEPER_CAPTURE_TEAM picks the team slot whose
+# goalie he is, in its kit (KEEPER_CAPTURE_AWAY for its away kit); KEEPER_CAPTURE_RIGHT=1 draws a
 # right-catcher; KEEPER_CAPTURE_SHUT (0 to 1) shuts his trapper that far on a
 # puck in its pocket.
 #
@@ -103,7 +103,8 @@ func _init() -> void:
 	_keeper.ready.connect(_keeper.set_process.bind(false))
 	var team: int = OS.get_environment("KEEPER_CAPTURE_TEAM").to_int()
 	_keeper.apply_uniform(TeamColorRegistry.get_colors(team, 1 if OS.has_environment("KEEPER_CAPTURE_AWAY") else 0))
-	_keeper.apply_jersey_info("Mitts", 31)
+	var goalie: Dictionary = BotIdentityRegistry.club_goalie(TeamColorRegistry.get_preset_name(team))
+	_keeper.apply_jersey_info(goalie.name, goalie.number)
 	_hold_a_puck()
 	_views = [
 		["front", Vector3(0.0, 1.0, -4.2)],

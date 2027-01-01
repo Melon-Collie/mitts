@@ -297,6 +297,13 @@ static func _cut_armhole(b: ConnectedSkinBuilder, rings: Array[PackedInt32Array]
 	for c: int in cols.size():
 		b.reweight(rings[a - 1][cols[c]], [Bind.CHEST, shoulder],
 				[1.0 - _TRAP_SHOULDER[c], _TRAP_SHOULDER[c]])
+	# The body's column either side goes halfway to the seam with it: left where it
+	# was, it stands over the seam's corner and the faces between fold under.
+	for way: int in [-1, 1]:
+		var beside: int = posmod(_ARMHOLE_COLUMN[side] + way * (w + 1), TORSO_SIDES)
+		for r: int in range(a, a + 3):
+			b.move(rings[r][beside], (b.position(rings[r][posmod(beside - way, TORSO_SIDES)])
+					+ b.position(rings[r][posmod(beside + way, TORSO_SIDES)])) * 0.5)
 	return hole
 
 
@@ -340,20 +347,21 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: int, hole: PackedInt32A
 	var vs := PackedFloat32Array()
 	for r: Vector3 in _UPPER_RINGS:
 		var frame: Transform3D = SkaterConnectedMesh.round_elbow(frames, r.z * 0.5)
-		rings.append(SkaterConnectedMesh.limb_ring(b, frame, r.x - KeeperAnatomy.UPPER_ARM_M,
-				r.y, _ELBOW_PAD_M * r.z, upper_bind, elbow_bind, r.z))
+		rings.append(SkaterConnectedMesh.limb_ring(b,
+				SkaterBodyPlanes.faced_out(frame, r.x * SleevePaint.ELBOW_M / KeeperAnatomy.UPPER_ARM_M),
+				r.x - KeeperAnatomy.UPPER_ARM_M, r.y, _ELBOW_PAD_M * r.z, upper_bind, elbow_bind, r.z, true))
 		axes.append(frame if rings.size() > 1 else upper)
 		vs.append(_upper_v(r.x))
 	var under: PackedFloat32Array = SleeveHang.under_shares(b, rings[0], upper.basis.y)
 	SleeveHang.ride_shoulder(b, rings[0], under, shoulder_bind, upper_bind)
 	rings.append(SkaterConnectedMesh.limb_ring(b, frames[1], 0.0, _ELBOW_RADIUS_M, _ELBOW_PAD_M,
-			elbow_bind, elbow_bind, 1.0))
+			elbow_bind, elbow_bind, 1.0, true))
 	axes.append(frames[1])
 	vs.append(_upper_v(KeeperAnatomy.UPPER_ARM_M))
 	for r: Vector3 in _FORE_RINGS:
 		var frame: Transform3D = SkaterConnectedMesh.round_elbow(frames, 1.0 - r.z * 0.5)
 		rings.append(SkaterConnectedMesh.limb_ring(b, frame, r.x, r.y, _ELBOW_PAD_M * r.z,
-				fore_bind, elbow_bind, r.z))
+				fore_bind, elbow_bind, r.z, true))
 		axes.append(frame)
 		vs.append(_fore_v(r.x))
 
@@ -361,11 +369,13 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: int, hole: PackedInt32A
 	# joining them, wholly on the shoulder's middle, so the turn between the
 	# chest and the arm bends over two bands, not one. Then the sleeve is hung
 	# from the chest between the seam and the elbow, as the skater's is.
-	var seam: PackedInt32Array = b.aligned(hole, rings[0])
+	var seam: PackedInt32Array = SkaterBodyPlanes.cap_over_number(hole, sx, _ARMHOLE_HALF_WIDTH)
+	SkaterBodyPlanes.flatten_between(b, seam)
 	var between := PackedInt32Array()
 	for m: int in SkaterConnectedMesh.LIMB_SIDES:
 		between.append(b.vertex(b.position(seam[m]).lerp(b.position(rings[0][m]), 0.5),
 				[shoulder_bind], [1.0]))
+	SkaterBodyPlanes.flatten_between(b, between)
 	var columns: Array[PackedInt32Array] = [seam, between]
 	columns.append_array(rings.slice(0, _UPPER_RINGS.size() + 1))
 	var elbow_shares := PackedFloat32Array([0.0, 0.0])
@@ -375,8 +385,11 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: int, hole: PackedInt32A
 	var uv: Callable = func(p: Vector3) -> Vector2:
 		return Vector2(_sleeve_u(p, upper, sx),
 				maxf(_upper_v((p - shoulder).dot(upper.basis.y)), SleeveDecal.TOP_V))
-	b.join(seam, between, ZONE_SLEEVE, uv, (b.centroid(seam) + b.centroid(between)) * 0.5)
-	b.join(between, rings[0], ZONE_SLEEVE, uv, (b.centroid(between) + b.centroid(rings[0])) * 0.5)
+	var tube: Array[Vector3] = [b.position(rings[0][0]), b.position(rings[0][1]),
+			b.position(rings[1][1]), b.position(rings[1][0])]
+	var outward: float = signf(_quad_normal(tube).dot(tube[0] - b.centroid(rings[0])))
+	_join_wound(b, seam, between, uv, outward)
+	_join_wound(b, between, rings[0], uv, outward)
 	var n: int = SkaterConnectedMesh.LIMB_SIDES
 	for i: int in rings.size() - 1:
 		var inside: Vector3 = (b.centroid(rings[i]) + b.centroid(rings[i + 1])) * 0.5
@@ -396,6 +409,26 @@ static func _build_sleeve(b: ConnectedSkinBuilder, side: int, hole: PackedInt32A
 		b.tri(tip, end[m], end[(m + 1) % n], Vector2(0.5, end_v), Vector2(float(m) / n, end_v),
 				Vector2(float(m + 1) / n, end_v), ZONE_SLEEVE,
 				fore * Vector3(0.0, _FORE_END_M - 0.05, 0.0))
+
+
+# Joins two loops across the arm's root, every quad wound the way round the arm's
+# own tube is (`outward`, its sense): the band is warped and near flat, so no one
+# point is inside all of it, and a quad wound by one is a hole once the arm lifts.
+static func _join_wound(b: ConnectedSkinBuilder, from: PackedInt32Array, to: PackedInt32Array,
+		uv: Callable, outward: float) -> void:
+	for m: int in from.size():
+		var m1: int = (m + 1) % from.size()
+		var ids: Array[int] = [from[m], from[m1], to[m1], to[m]]
+		var at: Array[Vector3] = []
+		for id: int in ids:
+			at.append(b.position(id))
+		var inside: Vector3 = (at[0] + at[1] + at[2] + at[3]) * 0.25 - _quad_normal(at) * outward
+		b.quad(ids[0], ids[1], ids[2], ids[3], uv.call(at[0]), uv.call(at[1]), uv.call(at[2]),
+				uv.call(at[3]), ZONE_SLEEVE, inside, true)
+
+
+static func _quad_normal(at: Array[Vector3]) -> Vector3:
+	return (at[2] - at[0]).cross(at[3] - at[1]).normalized()
 
 
 # The sleeve's V (SleevePaint's share of it) `s` down the upper arm from the
