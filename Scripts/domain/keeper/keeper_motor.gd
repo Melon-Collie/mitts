@@ -128,6 +128,7 @@ func shove(push: Vector2) -> void:
 	z += push.y
 	if _frozen:
 		_frozen_at += push
+	slide.drift.velocity = _off(slide.drift.velocity, push)
 	match _mover:
 		Mover.FOOTWORK:
 			_anchor += push
@@ -326,7 +327,7 @@ func _glided_there() -> bool:
 # The fastest way's time to where he is asked to be, from where he is now and
 # at rest; 0 there.
 func time_to_goal() -> float:
-	return route.plan(Vector2(x, z), yaw, rest, post.side) if _goal else 0.0
+	return route.plan(_from_here(), yaw, rest, post.side) if _goal else 0.0
 
 
 # The fastest way's time from here into the RVH on the post at `iron` on
@@ -336,8 +337,15 @@ func time_to_seal(iron: Vector2, side: float) -> float:
 
 
 func _plan() -> int:
-	route.plan(Vector2(x, z), yaw, rest, post.side)
+	route.plan(_from_here(), yaw, rest, post.side)
 	return route.first
+
+
+# Where he sets out from for his goal: where he is, or down and still sliding
+# on the speed he dropped with, where that takes him.
+func _from_here() -> Vector2:
+	var at := Vector2(x, z)
+	return at + slide.drift.reach(at, route.spot) if rest == Rest.DOWN else at
 
 
 # A puck he holds, for the whistle: he stops where he is, turned as he is, and
@@ -381,6 +389,7 @@ func step(dt: float) -> void:
 
 
 func _step_mover(dt: float) -> void:
+	_drift_on(dt)
 	# A move that needs the leg he has out waits for it to come back under him,
 	# and one about to start on the leg asked for keeps it in.
 	var gathers: bool = _mover == Mover.NONE and pad_out.share > 0.0 and _next_takes_the_leg(pad_out.side)
@@ -440,6 +449,8 @@ func _step_mover(dt: float) -> void:
 				var near: bool = Vector2(x, z).distance_to(route.spot) <= KeeperRoute.KNEE_REACH_M
 				if slide.loads() and near and slide.bound_for().distance_to(route.spot) > KeeperRoute.KNEE_REACH_M:
 					slide.turn_instead(route.facing)
+				else:
+					slide.load_for(route.spot)
 			slide.step(dt)
 			x = slide.x
 			z = slide.z
@@ -466,6 +477,7 @@ func _step_mover(dt: float) -> void:
 			z = save_move.z
 			if _landing and save_move.is_set() and not _rides_on():
 				_landing = false
+				slide.drift.start(save_move.velocity)
 				save_move.state = KeeperSaveMove.State.NONE
 				_rest_on(Rest.DOWN)
 			elif save_move.is_done():
@@ -486,6 +498,24 @@ func _step_mover(dt: float) -> void:
 			# Down at rest, the last slide's stop still easing out of him.
 			if rest == Rest.DOWN:
 				slide.step(dt)
+
+
+# Down, he slides on at what is left of the speed he dropped with, whatever his
+# knees are doing (under a slide, its own to step); any move off them ends it.
+func _drift_on(dt: float) -> void:
+	if slide.drift.velocity == Vector2.ZERO:
+		return
+	if rest != Rest.DOWN or _frozen or (_mover != Mover.NONE and _mover != Mover.KNEES and _mover != Mover.SLIDE):
+		slide.drift.stop()
+		return
+	if _mover == Mover.SLIDE and not slide.turns():
+		return
+	if _goal:
+		slide.drift.aim(Vector2(x, z), route.spot)
+	if _mover != Mover.SLIDE:
+		var by: Vector2 = slide.drift.step(dt)
+		x += by.x
+		z += by.y
 
 
 # Whether the goal is one he skates to as it moves: on his feet, standing, near

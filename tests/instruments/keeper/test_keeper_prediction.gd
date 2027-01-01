@@ -139,6 +139,7 @@ const NOT_ON_WIRE: Array[String] = [
 	"KeeperReach._built_mirrored", "KeeperReach._hit",
 	"KeeperDrop.drop_s", "KeeperDrop.rise_s", "KeeperDrop._up", "KeeperDrop._low", "KeeperDrop._skel",
 	"KeeperSlide.push_speed", "KeeperSlide.drop_s", "KeeperSlide.friction", "KeeperSlide.edge_brake",
+	"KeeperDrift.friction", "KeeperDrift.brake",
 	"KeeperPost.drop_s", "KeeperPost.rise_s", "KeeperPost.swing_rad_s", "KeeperPost._ready", "KeeperPost._low",
 	"KeeperPost._rvh", "KeeperPost._standing_edge", "KeeperPost._sealed_edge",
 	"KeeperRoute._pivot_rate", "KeeperRoute._pivot_accel", "KeeperRoute._lead_max",
