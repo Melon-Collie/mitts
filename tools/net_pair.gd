@@ -11,7 +11,7 @@ extends SceneTree
 #                    party, party-cup or party-season (party_pair_runner.gd),
 #                    party-handover, party-visit or party-invite
 #                      (party_moves_runner.gd),
-#                    drop-in (drop_in_runner.gd), or
+#                    drop-in | drop-back (drop_in_runner.gd), or
 #                    server, server-ask (server_trip_runner.gd; the server, or the
 #                      stand-in it is asked of, is the next port), or
 #                    server-open, server-remove, server-visit, server-invite
@@ -67,7 +67,7 @@ func _on_frame() -> void:
 		path = PARTY_MOVES_RUNNER
 	elif (opts.scenario as String).begins_with("server"):
 		path = SERVER_RUNNER
-	elif opts.scenario == "drop-in":
+	elif opts.scenario in ["drop-in", "drop-back"]:
 		path = DROP_IN_RUNNER
 	var runner: Node = (load(path) as GDScript).new() as Node
 	root.add_child(runner)
