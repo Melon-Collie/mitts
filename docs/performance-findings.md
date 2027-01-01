@@ -376,7 +376,7 @@ The delta row sends each client its snapshot XOR the newest one it acked
 Spectators ack through their own 15 Hz message, since they send no input batches.
 
 The other direction is the input batch: 3 B + 12 × 24 B inputs (24 when the
-client measures >10% loss), sent at `INPUT_RATE`: 35 KB/s per client at 120 Hz,
+client measures >10% loss), sent once a tick: 35 KB/s per client at 120 Hz,
 26 KB/s at 90; an all-human 5v5's host downloads ~2.5 Mbps at 120 Hz.
 
 Where the snapshot's bytes are: skaters 67% (of a skater's 63 B, 4 B is the
@@ -386,7 +386,7 @@ peer id), goalies 30% (130 B of each is the keeper's pose).
 
 A remote skater is drawn forward-predicted from a base `rtt/2 + interval + PDV`
 in the past to `rtt/2 + lead` ahead, so the interval is not staleness but
-prediction horizon: `rtt + PDV + interval + 1/INPUT_RATE + 2 ticks`. Its cost is
+prediction horizon: `rtt + PDV + interval + 1/input rate + 2 ticks`. Its cost is
 how far that prediction lands from the host's body. Measured by recording a
 5v5 against bots as the wire carries it and replaying the client's render
 offline (the same hermite base and `integrate_forward`, PDV 3 ms, against the
@@ -428,6 +428,56 @@ than the broadcast rate, is what a pickup pays for. Held at 16.7 ms
 covers input jitter is `NetTimingHarness`'s question. The same cushion is in a
 remote skater's horizon above, where holding it leaves 90/90 3 ms shorter than
 today.
+
+### The input margin
+
+The lead's margin over the trip is paid by every pickup and every predicted body
+(above), and what it buys is a host that has an input for each of its ticks. Ticks
+a second the host had none for (`NetTimingHarness`, 60 ms RTT, the 12-frame
+redundancy, half the runs on a 60 fps host and half on a 144), mean and (worst) of
+eight runs. Under 0.5 is healthy:
+
+| jitter each way, loss | client fps | a send timer, 2.5 ticks (before) | sent by the tick, 2.5 (shipped) | by the tick, 2 | by the tick, 1.5 |
+|---|---|---|---|---|---|
+| 0 ms, 0% | 60 | 0.00 (0.00) | 0.00 (0.00) | 0.03 (0.05) | 0.00 (0.00) |
+| 0 ms, 0% | 75 | 0.03 (0.05) | 0.03 (0.05) | 0.03 (0.05) | 0.03 (0.05) |
+| 0 ms, 0% | 120 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) |
+| 0 ms, 0% | 144 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) |
+| 0 ms, 0% | 240 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) |
+| 16 ms, 1% | 60 | 0.03 (0.10) | 0.03 (0.10) | 0.11 (0.20) | 0.16 (0.25) |
+| 16 ms, 1% | 75 | 0.03 (0.05) | 0.03 (0.05) | 0.02 (0.05) | 0.23 (0.50) |
+| 16 ms, 1% | 120 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.03 (0.10) |
+| 16 ms, 1% | 144 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.05 (0.15) |
+| 16 ms, 1% | 240 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.05 (0.10) |
+| 40 ms, 6% | 60 | 0.36 (0.55) | 0.36 (0.55) | 2.01 (3.00) | 2.18 (3.00) |
+| 40 ms, 6% | 75 | 0.16 (0.25) | 0.16 (0.25) | 0.84 (1.20) | 1.12 (1.40) |
+| 40 ms, 6% | 120 | 0.17 (0.50) | 0.06 (0.20) | 0.20 (0.45) | 1.17 (2.35) |
+| 40 ms, 6% | 144 | 0.16 (0.20) | 0.07 (0.10) | 0.15 (0.45) | 0.99 (1.90) |
+| 40 ms, 6% | 240 | 0.34 (0.80) | 0.06 (0.20) | 0.06 (0.20) | 1.59 (2.55) |
+
+Sent on a timer of its own, out of step with the tick, an input above 90 fps waits
+up to a tick, out of the margin. By these numbers a send at the end of the frame
+that made it would let the margin go to 2 ticks, at a cost only under 90 fps on a
+rough link. The harness draws even frames, though, and real ones are not: staged
+over `stage-net.sh` with both sides at 74–83 fps, getting 99.5% of inputs to the
+host by their stamps took 27 to 56 ms across the presets, so 2.5 ticks (27.8 ms) is
+where a client starts, until the host has measured what its own inputs need
+(`docs/adaptive-input-margin-plan.md`).
+
+Starved ticks over the same pairs, two runs of each a column, **do not rank the
+three**. Under 90 fps the timer and the tick send alike, and the host's queue could
+run a tick or two behind its stamps for good (nothing caught it up), where a late input is played late
+instead of missed. At preset 5 the two lowest counts are the two runs whose inputs
+were played furthest behind their stamps, given in brackets (ms, mean):
+
+| starved ticks a second | a send timer, 2.5 ticks (before) | sent by the tick, 2 | by the tick, 2.5 (shipped) |
+|---|---|---|---|
+| `self`, preset 5 (~205 ms RTT) | 2.40 (6.2), 1.44 (7.1) | 5.36 (8.6), 1.50 (12.5) | 0.86 (9.5), 0.15 (12.8) |
+| `self`, preset 4 (~135 ms) | 0.02 (9.8), 0.00 (9.3) | 0.29 (7.9), 0.26 (4.1) | 0.00 (10.5), 0.02 (6.8) |
+| `check`, preset 4 | 0.60 (9.2), 0.21 (10.2) | 3.56 (10.7), 0.15 (10.1) | 0.10 (9.3), 0.10 (7.7) |
+
+Judge a margin by how early inputs arrive against their stamps.
+`docs/adaptive-input-margin-plan.md` is the design for fitting it to each client.
 
 ## How to measure something new
 

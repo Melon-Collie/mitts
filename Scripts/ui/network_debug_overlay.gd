@@ -550,7 +550,7 @@ func _render_client(t: NetworkTelemetry) -> void:
 		var interp_ms := NetworkManager.get_interpolation_delay() * 1000.0
 		var bcast_ms := NetworkManager.state_delta * 1000.0
 		_info("You → host sim", "%.0f ms" % lead_ms,
-			"input stamp lead, by design — half your RTT plus a fixed cushion, so your input is on the host before its tick; host-side overdue shows on the host's Input lead line")
+			"input stamp lead, by design — half your RTT plus the cushion your inputs need, so your input is on the host before its tick; host-side overdue shows on the host's Input lead line")
 		_info("Host → your screen", "%.0f ms (½rtt %.0f · tick %.0f · cushion %.0f)" % [interp_ms, rtt_avg / 2.0, bcast_ms, pdv],
 			"render age of the authoritative world (remote skaters, loose puck, goalie) — the live smoothing delay; decomposition shows its target terms")
 		_info("Round trip you → you", "%.0f ms" % (lead_ms + interp_ms),
@@ -622,6 +622,10 @@ func _render_host(t: NetworkTelemetry) -> void:
 			"ticks with no client input (reused last); want 0")
 		_metric(_band(t.input_drains_per_sec, 0.5, 5.0), "Backlog drains", "%.1f/s" % t.input_drains_per_sec,
 			"stale inputs dropped by the overdue drain; want 0, bursts after jitter are the fix working")
+		for pid: int in peers:
+			_info("Cushion, %s" % NetworkManager.get_peer_name(pid),
+				"%.0f ms" % (NetworkManager.peer_input_margin_s(pid) * 1000.0),
+				"how far ahead of its turn this client sends, over the trip; fitted to its link and machine, 11 to 44 ms")
 
 	_section("Host frame health")
 	_frame_health(t)
@@ -967,10 +971,13 @@ func _when_positive(value: float, bad: float) -> Health:
 		return Health.WARN
 	return Health.OK
 
-# The depth the input lead's margin holds a client's queue at, in ticks: the lead
-# pays the trip, so only the margin queues.
+# The depth the input lead's margin holds the deepest client's queue at, in ticks:
+# the lead pays the trip, so only the margin queues.
 static func _queue_margin_ticks() -> float:
-	return NetworkManager.INPUT_LEAD_SEC * float(Constants.PHYSICS_TICK)
+	var margin: float = 0.0
+	for pid: int in NetworkManager.connected_peer_ids():
+		margin = maxf(margin, NetworkManager.peer_input_margin_s(pid))
+	return (margin if margin > 0.0 else NetworkManager.INPUT_LEAD_SEC) * float(Constants.PHYSICS_TICK)
 
 
 # The host's peak client input queue this window, judged against the margin:

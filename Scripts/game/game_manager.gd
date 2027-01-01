@@ -5216,9 +5216,9 @@ func _observe_telemetry() -> void:
 			_telemetry.current_rtt_ms = NetworkManager.get_rtt_ms()
 			_telemetry.current_delay_spread_ms = NetworkManager.get_packet_delay_spread_ms()
 			_telemetry.current_clock_correction_ms = NetworkManager.get_clock_correction_ms()
-			# The one-way share of the stamp lead (total − the fixed margin).
+			_telemetry.current_input_margin_ms = NetworkManager.input_margin_s() * 1000.0
 			_telemetry.current_input_lead_extra_ms = NetworkManager.get_input_lead_ms() \
-					- NetworkManager.INPUT_LEAD_SEC * 1000.0
+					- _telemetry.current_input_margin_ms
 
 
 func _sync_stats_to_clients() -> void:

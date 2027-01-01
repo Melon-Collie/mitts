@@ -128,6 +128,11 @@ func clear_edges() -> void:
 	hip_flip_pressed = false
 
 
+func has_edges() -> bool:
+	return shoot_pressed or slap_pressed or stick_lift_pressed or quick_pass_pressed \
+			or stick_check_pressed or fight_pressed or hip_flip_pressed
+
+
 # Carries `dropped`'s presses onto this input, for a frame acked without being
 # applied: the press the player committed still fires, a tick late.
 func fold_edges_from(dropped: InputState) -> void:

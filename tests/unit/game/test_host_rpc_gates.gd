@@ -1,6 +1,9 @@
 extends GutTest
 
 const NetworkManagerScript: GDScript = preload("res://Scripts/networking/network_manager.gd")
+const ClockSyncScript: GDScript = preload("res://Scripts/networking/clock_sync.gd")
+# No peer that connects takes this id.
+const PEER: int = 424242
 
 # Host-only RPC handlers on NetworkManager refuse what reaches them on the wrong
 # peer or at the wrong time. Called directly, outside an RPC, so the sender id
@@ -42,6 +45,22 @@ func test_the_host_decodes_an_input_batch() -> void:
 	NetworkManager.receive_input_batch(_one_input_batch())
 	assert_signal_emitted(NetworkManager, "input_batch_received",
 			"the guard must not refuse the host its own inputs")
+
+
+func test_the_host_reads_the_margin_off_a_batch_and_asks_within_bounds() -> void:
+	var raw := PackedByteArray()
+	raw.resize(NetworkManager.INPUT_BATCH_HEADER)
+	raw.encode_u8(6, roundi(0.035 * NetworkManager.INPUT_MARGIN_WIRE_SCALE))
+	NetworkManager._apply_input_batch(WirePacking.pack(raw, WirePacking.INPUT_MODE), PEER)
+	assert_almost_eq(NetworkManager.peer_input_margin_s(PEER), 0.035, 0.000126)
+	assert_eq(NetworkManager.peer_input_margin_s(PEER + 1), NetworkManager.INPUT_LEAD_SEC)
+	NetworkManager.ask_input_margin(PEER, 1.0)
+	assert_eq(NetworkManager._asked_margin_s(PEER), ClockSyncScript.MAX_MARGIN_S)
+	NetworkManager._peer_input_margins.erase(PEER)
+	NetworkManager._asked_input_margins.erase(PEER)
+	NetworkManager._peer_loss_rates.erase(PEER)
+	# The largest margin fits the byte.
+	assert_lte(ClockSyncScript.MAX_MARGIN_S * NetworkManager.INPUT_MARGIN_WIRE_SCALE, 255.0)
 
 
 func test_a_rematch_vote_outside_game_over_is_not_counted() -> void:

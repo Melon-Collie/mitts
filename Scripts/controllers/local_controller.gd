@@ -267,6 +267,7 @@ func _step_tick(delta: float) -> void:
 	# aim-only prep path and the skate-in glide both do, and neither runs
 	# _process_input. See Skater.capture_prev_blade_contact.
 	skater.capture_prev_blade_contact()
+	NetworkManager.let_input_margin_fall(_movement_locked())
 	if not skater.visual_offset.is_zero_approx():
 		var decay: float = pow(1.0 - _RECONCILE_VISUAL_ALPHA, delta * _RECONCILE_VISUAL_HZ)
 		var new_offset: Vector3 = skater.visual_offset * decay

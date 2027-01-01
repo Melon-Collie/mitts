@@ -15,12 +15,8 @@ const LAYER_GOALIE_STICK: int   = 4
 const LAYER_GOALIE_BODIES: int  = 128
 
 # ── Network (transport-level) ─────────────────────────────────────────────────
-# Client input batches are sent once per physics tick. Matching PHYSICS_TICK
-# minimizes the batch-send wait folded into ClockSync.INPUT_LEAD_SEC, which
-# derives BATCH_INTERVAL from this constant.
-const INPUT_RATE: int = PHYSICS_TICK
-# World-state broadcast rate — deliberately HALF INPUT_RATE. How fresh a client
-# feels does not ride this rate: the loose puck re-predicts from the newest
+# World-state broadcast rate — deliberately HALF the tick rate, which is what
+# client input batches go out at. How fresh a client feels does not ride this rate: the loose puck re-predicts from the newest
 # snapshot to host-present every frame on the shared solver (so a sparser stream
 # costs a slightly larger residual when a host-side bounce/save/deflect lands
 # between packets, not staleness), the local player is predicted and reconciled

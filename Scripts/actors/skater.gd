@@ -1224,6 +1224,12 @@ func _rig_pose_changed() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	step(delta)
+
+
+# One whole tick of this body. The host also runs it for a client's second input
+# of a tick (RemoteController._catch_up).
+func step(delta: float) -> void:
 	var _t0: int = Time.get_ticks_usec()
 	# _prev_blade_contact is captured at the top of each controller's tick, before
 	# the per-tick IK update runs (see Skater.capture_prev_blade_contact()).

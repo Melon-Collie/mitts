@@ -708,3 +708,8 @@ here whenever you bump, in the same format.
 #      is a valid code, but a v129 peer would clamp a packed one to its deepest
 #      tone; mixed builds must be refused. Replay FORMAT_VERSION unchanged: the
 #      roster keeps its `skin_tone` key.
+# v131: an input margin measured for each client (docs/adaptive-input-margin-plan.md).
+#      The input batch header grows a u8, the margin in the stamps in 0.25 ms steps
+#      (6 -> 7 bytes), host_ping carries the margin the host asks for, and a claim's
+#      input_lead_ms may run from 11.1 ms to 144.4. Mixed builds must be refused.
+#      Replay FORMAT_VERSION unchanged.
