@@ -525,7 +525,8 @@ var pending_error: String = ""
 # into the next session's row.
 var pending_session_end_reason: String = ""
 
-var _input_timer: float = 0.0
+# Client: a tick has run since the last input batch went out.
+var _tick_since_send: bool = false
 var _snapshot_ack_timer: float = 0.0
 # A third of a broadcast-window ack lag (SnapshotDelta.MAX_BASELINE_AGE at 45 Hz
 # is ~0.7 s).
@@ -541,7 +542,6 @@ var _last_broadcast_us: int = 0
 var _ping_timer: float = 0.0
 const _PING_INTERVAL: float = 2.0
 var _connect_timer: float = -1.0
-var input_delta: float = 1.0 / Constants.INPUT_RATE
 var state_delta: float = 1.0 / Constants.STATE_RATE
 # Number of physics ticks between broadcasts. PHYSICS_TICK / STATE_RATE
 # (90/45 = 2 — every other tick). Recomputed by `set_broadcast_rate`, a runtime
@@ -1055,7 +1055,7 @@ func prepare_for_new_game() -> void:
 	_input_rate_count.clear()
 	_request_rate_window_start.clear()
 	_request_rate_count.clear()
-	_input_timer = 0.0
+	_tick_since_send = false
 	state_delta = 1.0 / Constants.STATE_RATE
 	_state_tick_divisor = Constants.PHYSICS_TICK / Constants.STATE_RATE
 	_state_tick_counter = 0
@@ -1160,7 +1160,7 @@ func _reset_session() -> void:
 	pending_team_options = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
 	pending_goalie_difficulty = GoalieSkillProfile.Difficulty.NORMAL
-	_input_timer = 0.0
+	_tick_since_send = false
 	state_delta = 1.0 / Constants.STATE_RATE
 	_state_tick_divisor = Constants.PHYSICS_TICK / Constants.STATE_RATE
 	_state_tick_counter = 0
@@ -1210,12 +1210,10 @@ func _notification(what: int) -> void:
 			# duration of the OS freeze. Not during a replay: the host sends none.
 			if not _replay_mode and not SimClock.is_held():
 				_broadcast_state()
-		else:
-			# Reset the input timer so we don't burst-send stale inputs.
-			_input_timer = 0.0
 
 func _physics_process(_delta: float) -> void:
 	_advance_sim_tick()
+	_tick_since_send = true
 	# Single source of truth for the host-side integer tick counter. Increments
 	# at the engine's physics rate (Constants.PHYSICS_TICK). AI agents salt their per-tick RNG
 	# with this value; consumers must tolerate the counter being zero before
@@ -1288,20 +1286,13 @@ func _process(delta: float) -> void:
 			_broadcast_all_pings()  # distribute the measured pings (display)
 
 	if not is_host and _input_batch_provider.is_valid():
-		_input_timer += capped_delta
-		if _input_timer >= input_delta:
-			# One batch per _process call, so below INPUT_RATE fps the remainder can
-			# only grow — cap it at one interval or a long low-fps stretch banks
-			# minutes of "owed" sends and the client double-sends (one per render
-			# frame) long after the frame rate recovers. The 12/24-frame batch
-			# redundancy already covers the low-fps cadence itself.
-			_input_timer = minf(_input_timer - input_delta, input_delta)
+		if take_input_send():
 			var batch_frames: int = 24 if get_peer_loss_rate() > 10.0 else 12
 			var batch: Array[InputState] = _input_batch_scratch
 			_input_batch_provider.call(batch, batch_frames)
 			# Pre-sized once and written at offsets, rather than append_array-ing a
 			# fresh PackedByteArray per input (a throwaway buffer per input per
-			# batch, plus a realloc per append, INPUT_RATE times a second).
+			# batch, plus a realloc per append, once a tick).
 			var buf: PackedByteArray = _input_batch_buf
 			buf.resize(INPUT_BATCH_HEADER + batch.size() * InputState.BYTES_SIZE)
 			# u16 client-measured downstream loss in basis points (0..10000 = 0..100%),
@@ -1341,6 +1332,15 @@ func _process(delta: float) -> void:
 			_ws_drop_window = 0
 			_ws_recv_window = 0
 			_ws_loss_window_timer = 0.0
+
+# Whether this frame ships an input batch: one that ran a tick does, in _process,
+# which follows the frame's ticks. On a timer of its own instead, an input waits
+# up to a tick for it, out of the margin the lead keeps for jitter.
+func take_input_send() -> bool:
+	var due: bool = _tick_since_send
+	_tick_since_send = false
+	return due
+
 
 # Runtime broadcast-rate knob. No callers today — retained as the hook for
 # future congestion response (see `_state_tick_divisor`).
@@ -2171,8 +2171,8 @@ func notify_pickup_claim_rejected() -> void:
 # StateBufferManager world-snapshot reconstructions and every input batch a
 # decode loop, so a modified client spamming them is a CPU lever. Caps sit
 # well above legitimate maxima (claims: client floors allow ~20/s per type →
-# 60/s combined headroom; input batches: ≤INPUT_RATE (90/s) by the send-timer
-# clamp → 200/s headroom) and drop silently beyond — a legit client can never hit them.
+# 60/s combined headroom; input batches: at most one a tick, 90/s → 200/s
+# headroom) and drop silently beyond — a legit client can never hit them.
 const _CLAIM_RATE_CAP_PER_S: int = 60
 const _INPUT_BATCH_RATE_CAP_PER_S: int = 200
 var _claim_rate_window_start: Dictionary[int, float] = {}

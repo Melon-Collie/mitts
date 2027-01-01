@@ -30,18 +30,16 @@ const RESYNC_REFUSAL_LIMIT: int = 3
 # the host's clock NOW, not when the input arrives — the trip is not already in
 # it, and rtt/2 is the exact amount even on an asymmetric link, because the NTP
 # offset's asymmetry error cancels against it.
-# BATCH_INTERVAL: worst-case send delay (input stamped right after a batch went
-#   out). Derived from Constants.INPUT_RATE, never hardcoded — a send-rate change
-#   must not silently strand the lead at the old rate's value.
-# BUFFER_TICKS: jitter cushion — the host queue depth left once the trip is paid.
-#   1.5 ticks is 16.7 ms at the 90 Hz tick, sized from NetTimingHarness's
-#   lateness under 10–30 ms jitter. Jitter is a time and this is counted in
-#   ticks, so a tick-rate change must re-derive it to keep the cushion.
+# BUFFER_TICKS: what the margin is for — the link's jitter, and the ticks a
+#   client or host drawing below the tick rate runs bunched in one frame. Inputs
+#   go out at the end of the frame that made them, so no send wait is in it.
+#   Sized from staged pairs (docs/performance-findings.md → The input margin):
+#   NetTimingHarness draws even frames and lets a smaller one pass. Jitter is a
+#   time and this is counted in ticks, so a tick-rate change must re-derive it.
 const _PhysicsConstants: GDScript = preload("res://Scripts/game/constants.gd")
-const BATCH_INTERVAL: float = 1.0 / _PhysicsConstants.INPUT_RATE
-const BUFFER_TICKS: float = 1.5
+const BUFFER_TICKS: float = 2.5
 const TICK_DURATION: float = 1.0 / _PhysicsConstants.PHYSICS_TICK
-const INPUT_LEAD_SEC: float = BATCH_INTERVAL + BUFFER_TICKS * TICK_DURATION  # the margin: ~28 ms
+const INPUT_LEAD_SEC: float = BUFFER_TICKS * TICK_DURATION  # the margin: ~28 ms
 # One-way trips past this are not covered: inputs from such a link land overdue
 # and the host's backlog drain absorbs them. Also the bound a claim-carried lead
 # is clamped to, so a modified client cannot buy a deeper rewind.

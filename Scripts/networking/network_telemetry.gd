@@ -203,7 +203,7 @@ var world_state_hz: float = 0.0          # world-state packets RECEIVED per seco
 # the host never receives its own state, and a client never sends one, so each
 # side folds a structural 0 on the other's field.
 var world_state_sent_hz: float = 0.0
-var input_hz: float = 0.0                # ~90/s — input batch send rate (Constants.INPUT_RATE)
+var input_hz: float = 0.0                # ~90/s — input batch send rate (one a tick)
 var reconcile_per_sec: float = 0.0
 # Subset of reconcile_per_sec whose matched prediction was replay-re-recorded.
 var recon_replayed_entry_per_sec: float = 0.0

@@ -39,6 +39,9 @@ const DRAIN_TRIGGER_S: float = RemoteController._DRAIN_TRIGGER_S
 const DRAIN_TARGET_S: float = RemoteController._DRAIN_TARGET_S
 
 
+const BATCH_FRAMES: int = 12  # NetworkManager's redundancy on a link losing under 10%
+
+
 enum StampMode {
 	WALL_CLOCK,   # legacy: Time.get_ticks_msec() at 1 ms resolution
 	TICK_DOMAIN,  # shipping: NetworkManager.sim_time()
@@ -50,7 +53,19 @@ enum LeadMode {
 }
 
 
+# When the client ships the inputs its ticks made.
+enum SendMode {
+	TIMER,  # legacy: a timer of its own at the input rate, so up to a tick after the input
+	TICK,   # shipping: the end of every frame that ran a tick
+}
+
+
 class Config:
+	var send_mode: SendMode = SendMode.TICK
+	# TIMER only: how far into its interval the timer is as the first tick runs, 0..1.
+	var timer_phase: float = 0.0
+	# The lead's margin over the trip, s; negative takes the shipping one.
+	var margin_s: float = -1.0
 	var client_fps: float = 60.0
 	var host_fps: float = 60.0
 	var physics_hz: float = float(Constants.PHYSICS_TICK)
@@ -65,11 +80,11 @@ class Config:
 
 class Result:
 	var produced: int = 0            # inputs the client's physics steps generated
-	var sent: int = 0                # survived the link
+	var sent: int = 0                # batches that survived the link
 	var deduped: int = 0             # dropped as a TRUE duplicate (same stamp already queued)
 	var late_drops: int = 0          # arrived after that instant was already consumed
 	var consumed: int = 0            # actually applied
-	var starvations: int = 0         # gate found an empty queue on a live tick
+	var starvations: int = 0         # live ticks with no input due, after the first
 	var drains: int = 0              # backlog drain fired
 	var drained_inputs: int = 0      # inputs acked-without-applying by the drain
 	var lead_ms: float = 0.0         # the stamp lead the client ran
@@ -85,8 +100,11 @@ class Result:
 				starvations, drains, lead_ms, overdue_mean_ms, queue_depth_max]
 
 
+# A batch: every input's stamp from `first` (its place in the order they were
+# made) on. The client repeats its newest BATCH_FRAMES in each.
 class _Packet:
-	var stamp: float = 0.0
+	var first: int = 0
+	var stamps := PackedFloat64Array()
 	var arrive_wall: float = 0.0
 
 
@@ -169,14 +187,22 @@ func run(cfg: Config) -> Result:
 	var client := _Peer.new(cfg.client_fps, cfg.physics_hz, 0.0)
 	var host := _Peer.new(cfg.host_fps, cfg.physics_hz, 0.0)
 
-	var lead: float = _ClockSyncScript.input_lead_for_rtt(cfg.rtt_ms) \
+	# The round trips a client measures carry the mean jitter of both ways.
+	var lead: float = _ClockSyncScript.input_lead_for_rtt(cfg.rtt_ms + cfg.jitter_ms) \
 			if cfg.lead_mode == LeadMode.RTT else _ClockSyncScript.INPUT_LEAD_SEC
+	if cfg.margin_s >= 0.0:
+		lead += cfg.margin_s - _ClockSyncScript.INPUT_LEAD_SEC
 	res.lead_ms = lead * 1000.0
 
 	var in_flight: Array[_Packet] = []
 	var queue: Array[float] = []          # stamps, sorted
 	var last_processed: float = -INF
+	var stood_in_to: float = -INF
 	var last_stamp: float = -INF
+	var made := PackedFloat64Array()      # every stamp, in order
+	var known: Dictionary[int, bool] = {} # the inputs the host has met
+	var send_timer: float = cfg.timer_phase / cfg.physics_hz
+	var same_stamp: float = 0.5 / cfg.physics_hz
 	var overdue_sum: float = 0.0
 	var overdue_n: int = 0
 
@@ -195,6 +221,7 @@ func run(cfg: Config) -> Result:
 
 		if c_next <= t + EPS:
 			c_next += client.frame_interval()
+			var made_before: int = made.size()
 			for _s: int in client.advance_to(t):
 				client.advance_sim_tick()
 				var stamp: float = client.sim_now() \
@@ -206,10 +233,19 @@ func run(cfg: Config) -> Result:
 				if last_stamp > -INF and absf(stamp - last_stamp) < 0.0001:
 					res.colliding_stamps += 1
 				last_stamp = stamp
-				if cfg.loss_pct > 0.0 and _rng.randf() * 100.0 < cfg.loss_pct:
-					continue
+				made.append(stamp)
+			var send: bool = made.size() > made_before
+			if cfg.send_mode == SendMode.TIMER:
+				var interval: float = 1.0 / cfg.physics_hz
+				send_timer += client.frame_interval()
+				send = send_timer >= interval
+				if send:
+					send_timer = minf(send_timer - interval, interval)
+			if send and not made.is_empty() \
+					and not (cfg.loss_pct > 0.0 and _rng.randf() * 100.0 < cfg.loss_pct):
 				var pkt := _Packet.new()
-				pkt.stamp = stamp
+				pkt.first = maxi(made.size() - BATCH_FRAMES, 0)
+				pkt.stamps = made.slice(pkt.first)
 				var jitter: float = 0.0
 				if cfg.jitter_ms > 0.0:
 					jitter = _rng.randf_range(0.0, cfg.jitter_ms / 1000.0)
@@ -231,19 +267,21 @@ func run(cfg: Config) -> Result:
 						still.append(pkt)
 						continue
 					# Mirrors RemoteController.receive_input_batch: an input whose
-					# instant has already been consumed is gone, but one that merely
-					# arrives OUT OF ORDER is still new and gets inserted (the real
-					# code builds a seen-set rather than dropping everything at or
-					# below the newest queued stamp). Counting them apart matters:
-					# late drops are honest packet reordering, duplicates are a
-					# stamping bug.
-					if pkt.stamp <= last_processed:
-						res.late_drops += 1
-						continue
-					if queue.has(pkt.stamp):
-						res.deduped += 1
-						continue
-					queue.append(pkt.stamp)
+					# instant has already been played is gone, but one that merely
+					# arrives OUT OF ORDER is still new and gets inserted. Counted
+					# apart: a late drop is an honest late packet, a different input
+					# under a stamp already queued is a stamping bug.
+					for i: int in pkt.stamps.size():
+						if known.has(pkt.first + i):
+							continue
+						known[pkt.first + i] = true
+						var got: float = pkt.stamps[i]
+						if got <= maxf(last_processed, stood_in_to + same_stamp):
+							res.late_drops += 1
+						elif queue.has(got):
+							res.deduped += 1
+						else:
+							queue.append(got)
 				in_flight = still
 				queue.sort()
 				res.queue_depth_max = maxi(res.queue_depth_max, queue.size())
@@ -257,10 +295,16 @@ func run(cfg: Config) -> Result:
 						res.drained_inputs += 1
 
 				# Consumption gate.
-				if queue.is_empty():
+				if queue.is_empty() or queue[0] > now:
+					if last_processed == -INF:
+						continue
 					res.starvations += 1
-					continue
-				if queue[0] > now:
+					# Mirrors _stand_in_for_due_input: the tick counts as the input
+					# that was due, which is dropped if it lands late.
+					var due: float = last_processed + 1.0 / cfg.physics_hz
+					if due <= now and (queue.is_empty() or queue[0] > due + same_stamp):
+						last_processed = due
+						stood_in_to = due
 					continue
 				var stamp: float = queue.pop_front()
 				last_processed = stamp

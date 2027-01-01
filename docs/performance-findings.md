@@ -376,7 +376,7 @@ The delta row sends each client its snapshot XOR the newest one it acked
 Spectators ack through their own 15 Hz message, since they send no input batches.
 
 The other direction is the input batch: 3 B + 12 × 24 B inputs (24 when the
-client measures >10% loss), sent at `INPUT_RATE`: 35 KB/s per client at 120 Hz,
+client measures >10% loss), sent once a tick: 35 KB/s per client at 120 Hz,
 26 KB/s at 90; an all-human 5v5's host downloads ~2.5 Mbps at 120 Hz.
 
 Where the snapshot's bytes are: skaters 67% (of a skater's 63 B, 4 B is the
@@ -386,7 +386,7 @@ peer id), goalies 30% (130 B of each is the keeper's pose).
 
 A remote skater is drawn forward-predicted from a base `rtt/2 + interval + PDV`
 in the past to `rtt/2 + lead` ahead, so the interval is not staleness but
-prediction horizon: `rtt + PDV + interval + 1/INPUT_RATE + 2 ticks`. Its cost is
+prediction horizon: `rtt + PDV + interval + 1/input rate + 2 ticks`. Its cost is
 how far that prediction lands from the host's body. Measured by recording a
 5v5 against bots as the wire carries it and replaying the client's render
 offline (the same hermite base and `integrate_forward`, PDV 3 ms, against the
@@ -428,6 +428,49 @@ than the broadcast rate, is what a pickup pays for. Held at 16.7 ms
 covers input jitter is `NetTimingHarness`'s question. The same cushion is in a
 remote skater's horizon above, where holding it leaves 90/90 3 ms shorter than
 today.
+
+### The input margin
+
+The lead's margin over the trip is paid by every pickup and every predicted body
+(above), and what it buys is a host that has an input for each of its ticks. Ticks
+a second the host had none for (`NetTimingHarness`, 60 ms RTT, the 12-frame
+redundancy, half the runs on a 60 fps host and half on a 144), mean and (worst) of
+eight runs. Under 0.5 is healthy:
+
+| jitter each way, loss | client fps | a send timer, 2.5 ticks (before) | sent by the tick, 2.5 (shipped) | by the tick, 2 | by the tick, 1.5 |
+|---|---|---|---|---|---|
+| 0 ms, 0% | 60 | 0.00 (0.00) | 0.00 (0.00) | 0.03 (0.05) | 0.00 (0.00) |
+| 0 ms, 0% | 75 | 0.03 (0.05) | 0.03 (0.05) | 0.03 (0.05) | 0.03 (0.05) |
+| 0 ms, 0% | 120 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) |
+| 0 ms, 0% | 144 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) |
+| 0 ms, 0% | 240 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) |
+| 16 ms, 1% | 60 | 0.03 (0.10) | 0.03 (0.10) | 0.11 (0.20) | 0.16 (0.25) |
+| 16 ms, 1% | 75 | 0.03 (0.05) | 0.03 (0.05) | 0.02 (0.05) | 0.23 (0.50) |
+| 16 ms, 1% | 120 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.03 (0.10) |
+| 16 ms, 1% | 144 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.05 (0.15) |
+| 16 ms, 1% | 240 | 0.00 (0.00) | 0.00 (0.00) | 0.00 (0.00) | 0.05 (0.10) |
+| 40 ms, 6% | 60 | 0.36 (0.55) | 0.36 (0.55) | 2.01 (3.00) | 2.18 (3.00) |
+| 40 ms, 6% | 75 | 0.16 (0.25) | 0.16 (0.25) | 0.84 (1.20) | 1.12 (1.40) |
+| 40 ms, 6% | 120 | 0.17 (0.50) | 0.06 (0.20) | 0.20 (0.45) | 1.17 (2.35) |
+| 40 ms, 6% | 144 | 0.16 (0.20) | 0.07 (0.10) | 0.15 (0.45) | 0.99 (1.90) |
+| 40 ms, 6% | 240 | 0.34 (0.80) | 0.06 (0.20) | 0.06 (0.20) | 1.59 (2.55) |
+
+Sent on a timer of its own, out of step with the tick, an input above 90 fps waits
+up to a tick, out of the margin. By these numbers a send at the end of the frame
+that made it would let the margin go to 2 ticks, at a cost only under 90 fps on a
+rough link. The harness draws even frames, though, and real ones are not: staged
+over `stage-net.sh`, two runs of each scenario a column, the smaller margin starves
+the host more than the timer did, and the send alone is what pays:
+
+| starved ticks a second | a send timer, 2.5 ticks (before) | sent by the tick, 2 | by the tick, 2.5 (shipped) |
+|---|---|---|---|
+| `self`, preset 5 (~205 ms RTT) | 2.40, 1.44 | 5.36, 1.50 | 0.86, 0.15 |
+| `self`, preset 4 (~135 ms) | 0.02, 0.00 | 0.29, 0.26 | 0.00, 0.02 |
+| `check`, preset 4 | 0.60, 0.21 | 3.56, 0.15 | 0.10, 0.10 |
+
+Corrections a second did not move (0.04–0.29 skating, 0.5–0.65 through the checks).
+Both sides ran headless on one machine at 80–120 fps; a margin fitted to each link
+is what could shorten the lead on a clean one.
 
 ## How to measure something new
 

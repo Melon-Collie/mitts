@@ -84,15 +84,19 @@ func test_queue_depth_stays_bounded() -> void:
 
 # ── The stamp lead ───────────────────────────────────────────────────────────
 
-func test_a_margin_only_lead_runs_inputs_overdue() -> void:
+func test_a_margin_only_lead_lands_inputs_after_their_tick() -> void:
 	# This half's teeth. A lead that leaves out the one-way trip — the belief
-	# that estimated_host_time() already carries it — has every input land late,
-	# by the trip less the margin. If this goes green the harness has stopped
-	# modelling transit.
+	# that estimated_host_time() already carries it — has inputs land after their
+	# tick, where the host has played a stand-in and drops them. If this goes
+	# green the harness has stopped modelling transit.
 	var cfg: RefCounted = _cfg(60.0, 120.0)
 	cfg.lead_mode = H.LeadMode.MARGIN_ONLY
-	var r: RefCounted = H.new().run(cfg)
-	assert_gt(r.overdue_mean_ms, 30.0, "margin-only must run overdue at 120 ms: " + r.summary())
+	var short: RefCounted = H.new().run(cfg)
+	assert_gt(short.late_drops, short.produced / 2, "margin-only must land late: " + short.summary())
+	assert_gt(short.starvations, short.produced / 2, "and starve the host: " + short.summary())
+	cfg.lead_mode = H.LeadMode.RTT
+	var full: RefCounted = H.new().run(cfg)
+	assert_lt(full.starvations, 5, "which the trip in the lead does not: " + full.summary())
 
 
 func test_the_lead_keeps_inputs_on_time_at_every_rtt() -> void:
@@ -128,3 +132,50 @@ func test_jitter_and_loss_do_not_desynchronise_the_pipeline() -> void:
 	var r: RefCounted = H.new().run(cfg)
 	assert_eq(r.deduped, 0, "loss and jitter must not cause dedupe drops: " + r.summary())
 	assert_lt(r.queue_depth_max, 60, r.summary())
+
+
+# ── The send and the margin ──────────────────────────────────────────────────
+
+# Live ticks a second the host had no input for, over a link with this much jitter
+# each way: the worst of a 60 and a 144 fps host and of where a send timer starts.
+func _starved_per_s(client_fps: float, send_mode: int, jitter_ms: float, loss_pct: float) -> float:
+	var worst: float = 0.0
+	for phase: float in [0.1, 0.35, 0.6, 0.85]:
+		for host_fps: float in [60.2, 144.2]:
+			var cfg: RefCounted = H.Config.new()
+			cfg.client_fps = client_fps
+			cfg.host_fps = host_fps
+			cfg.rtt_ms = 60.0
+			cfg.jitter_ms = jitter_ms
+			cfg.loss_pct = loss_pct
+			cfg.duration_s = 10.0
+			cfg.send_mode = send_mode
+			cfg.timer_phase = phase
+			worst = maxf(worst, H.new().run(cfg).starvations / cfg.duration_s)
+	return worst
+
+
+func test_the_margin_covers_an_average_link_at_every_framerate() -> void:
+	# 0.5/s is the healthy band docs/telemetry_dictionary.md gives.
+	for fps: float in CLIENT_FPS:
+		if fps < 60.0:
+			continue
+		var starved: float = _starved_per_s(fps + 0.3, H.SendMode.TICK, 16.0, 1.0)
+		assert_lt(starved, 0.5, "client %d fps: %.2f starved ticks a second" % [int(fps), starved])
+
+
+func test_a_send_timer_out_of_step_with_the_tick_eats_the_margin() -> void:
+	# The teeth: the same margin, and inputs that wait for a timer of their own.
+	var ticked: float = _starved_per_s(240.3, H.SendMode.TICK, 40.0, 6.0)
+	var timed: float = _starved_per_s(240.3, H.SendMode.TIMER, 40.0, 6.0)
+	assert_gt(timed, 2.0 * ticked + 0.5, "timer %.2f, tick %.2f" % [timed, ticked])
+
+
+func test_a_frame_that_ran_a_tick_sends_and_only_that_one() -> void:
+	var nm: Node = H.NetworkManagerScript.new()
+	assert_false(nm.take_input_send(), "no tick yet")
+	nm._physics_process(Constants.TICK_DURATION)
+	nm._physics_process(Constants.TICK_DURATION)
+	assert_true(nm.take_input_send(), "two ticks in a frame are one batch")
+	assert_false(nm.take_input_send(), "and a frame without one sends nothing")
+	nm.free()
