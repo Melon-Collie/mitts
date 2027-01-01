@@ -3,6 +3,7 @@ extends GutTest
 # PenaltyRules — which body checks are fouls, and how long a minor is.
 
 const FULL: float = HitRules.FULL_CHECK_IMPULSE
+const BOARDING: float = PenaltyRules.BOARDING_MIN_IMPULSE
 const INTO_WALL := Vector2(1.0, 0.0)
 const WALL_OUT := Vector2(1.0, 0.0)
 
@@ -101,9 +102,15 @@ func test_an_uncommitted_body_and_a_carrier_foul_nobody() -> void:
 
 # ── The fouls ────────────────────────────────────────────────────────────────
 
-func test_a_full_check_from_behind_into_the_boards_is_boarding() -> void:
-	assert_eq(_judge(FULL, true, true, true), PenaltyRules.Foul.BOARDING,
+func test_a_hard_check_from_behind_into_the_boards_is_boarding() -> void:
+	assert_eq(_judge(BOARDING, true, true, true), PenaltyRules.Foul.BOARDING,
 			"the carrier is not fair game from behind on the wall")
+
+
+func test_an_ordinary_full_check_from_behind_into_the_boards_is_not_boarding() -> void:
+	assert_eq(_judge(BOARDING - 0.01, true, true, true), PenaltyRules.Foul.NONE)
+	assert_eq(_judge(BOARDING - 0.01, false, true, true), PenaltyRules.Foul.INTERFERENCE,
+			"still a check on a man who may not be hit")
 
 
 func test_a_full_check_on_a_man_away_from_the_puck_is_interference() -> void:
@@ -111,7 +118,7 @@ func test_a_full_check_on_a_man_away_from_the_puck_is_interference() -> void:
 
 
 func test_boarding_outranks_interference() -> void:
-	assert_eq(_judge(FULL, false, true, true), PenaltyRules.Foul.BOARDING)
+	assert_eq(_judge(BOARDING, false, true, true), PenaltyRules.Foul.BOARDING)
 
 
 # ── Who may be hit ───────────────────────────────────────────────────────────
@@ -183,21 +190,34 @@ func test_no_contact_is_judged_in_a_stoppage_that_holds_the_skaters() -> void:
 		assert_false(PenaltyRules.judges_contact(phase, 10.0), GamePhase.Phase.keys()[phase])
 
 
-func test_a_hit_drives_into_the_boards_within_45_degrees_of_square() -> void:
+func test_a_hit_drives_into_the_boards_within_30_degrees_of_square() -> void:
 	assert_true(PenaltyRules.is_driven_into_boards(INTO_WALL, WALL_OUT))
-	assert_true(PenaltyRules.is_driven_into_boards(Vector2(1.0, 0.9).normalized(), WALL_OUT))
-	assert_false(PenaltyRules.is_driven_into_boards(Vector2(1.0, 1.1).normalized(), WALL_OUT),
+	assert_true(PenaltyRules.is_driven_into_boards(Vector2.from_angle(deg_to_rad(29.0)), WALL_OUT))
+	assert_false(PenaltyRules.is_driven_into_boards(Vector2.from_angle(deg_to_rad(31.0)), WALL_OUT),
 			"along the wall, not into it")
 	assert_false(PenaltyRules.is_driven_into_boards(-INTO_WALL, WALL_OUT), "off the wall")
 	assert_false(PenaltyRules.is_driven_into_boards(INTO_WALL, Vector2.ZERO), "open ice")
 
 
-func test_the_hitter_is_behind_a_man_facing_the_way_he_is_driven() -> void:
-	assert_true(PenaltyRules.is_hit_from_behind(Vector2(1.0, 0.0), INTO_WALL))
-	assert_false(PenaltyRules.is_hit_from_behind(Vector2(0.0, 1.0), INTO_WALL),
-			"side on: he sees it coming")
-	assert_false(PenaltyRules.is_hit_from_behind(Vector2(-1.0, 0.0), INTO_WALL),
-			"face to face")
+func _is_from_behind(facing: Vector2) -> bool:
+	return PenaltyRules.is_hit_from_behind(facing, facing, INTO_WALL)
+
+
+func test_only_a_hit_on_the_numbers_is_from_behind() -> void:
+	assert_true(_is_from_behind(INTO_WALL))
+	assert_true(_is_from_behind(Vector2.from_angle(deg_to_rad(19.0))))
+	assert_false(_is_from_behind(Vector2.from_angle(deg_to_rad(21.0))),
+			"behind the shoulder is angling")
+	assert_false(_is_from_behind(Vector2(0.0, 1.0)), "side on: he sees it coming")
+	assert_false(_is_from_behind(-INTO_WALL), "face to face")
+
+
+func test_his_back_has_to_be_turned_before_the_hit_and_as_it_lands() -> void:
+	var side_on := Vector2(0.0, 1.0)
+	assert_false(PenaltyRules.is_hit_from_behind(side_on, INTO_WALL, INTO_WALL),
+			"he turned his back as the hit arrived")
+	assert_false(PenaltyRules.is_hit_from_behind(INTO_WALL, side_on, INTO_WALL),
+			"he turned to take it")
 
 
 # ── The minor ────────────────────────────────────────────────────────────────

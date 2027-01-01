@@ -120,8 +120,9 @@ func on_opposing_contact(hitter_peer_id: int, victim_peer_id: int, force: float,
 	var wall_out: Vector2 = BoardWallRules.wall_normal(victim_pos,
 			victim.skater.collision_radius(), PenaltyRules.BOARDING_ZONE_M)
 	var facing_before: Vector2 = _facing_before_contact(victim)
+	var facing_now: Vector2 = victim.skater.get_facing()
 	var into_boards: bool = PenaltyRules.is_driven_into_boards(drive, wall_out)
-	var from_behind: bool = PenaltyRules.is_hit_from_behind(facing_before, drive)
+	var from_behind: bool = PenaltyRules.is_hit_from_behind(facing_before, facing_now, drive)
 	var foul: PenaltyRules.Foul = PenaltyRules.judge(thrown, attacker_committed,
 			attacker_has_puck, eligible, into_boards, from_behind, puck_in_play)
 	if foul == PenaltyRules.Foul.NONE:
@@ -130,8 +131,8 @@ func on_opposing_contact(hitter_peer_id: int, victim_peer_id: int, force: float,
 		return
 	last_call_facts = "%s  thrown %.1f (contact %.1f, run-up %.1f m/s)" \
 			% [PenaltyRules.Foul.keys()[foul], thrown, force, run_up] \
-			+ "  into boards %s  from behind %s (facing·drive %.2f)" \
-			% [into_boards, from_behind, facing_before.dot(drive)] \
+			+ "  into boards %s  from behind %s (facing·drive %.2f before, %.2f at contact)" \
+			% [into_boards, from_behind, facing_before.dot(drive), facing_now.dot(drive)] \
 			+ "  eligible %s (carrier %s, lost puck %.2fs ago, puck %.1fm, loose %s)" \
 			% [eligible, victim_is_carrier, seconds_since_victim_lost_puck, puck_dist, puck_loose]
 	foul_called.emit(hitter_peer_id, foul)

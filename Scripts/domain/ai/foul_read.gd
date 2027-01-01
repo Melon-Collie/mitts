@@ -37,5 +37,5 @@ static func would_foul(me_pos: Vector3, me_vel: Vector3, me_weight: float,
 			PenaltyRules.BOARDING_ZONE_M)
 	return PenaltyRules.judge(thrown, true, false, eligible,
 			PenaltyRules.is_driven_into_boards(drive, wall_out),
-			PenaltyRules.is_hit_from_behind(man.facing, drive),
+			PenaltyRules.is_hit_from_behind(man.facing, man.facing, drive),
 			puck_in_play) != PenaltyRules.Foul.NONE

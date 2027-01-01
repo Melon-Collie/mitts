@@ -6,6 +6,7 @@ extends GutTest
 
 const SKATER_SCENE: PackedScene = preload("res://Scenes/Skater.tscn")
 const FULL: float = HitRules.FULL_CHECK_IMPULSE
+const BOARDING: float = PenaltyRules.BOARDING_MIN_IMPULSE
 const HITTER: int = 1   # team 0
 const VICTIM: int = 2   # team 1
 const SIZE: int = 5
@@ -17,6 +18,19 @@ class _TeleportSpy extends SkaterController:
 
 	func teleport_to(pos: Vector3, _facing: Vector2 = Vector2.ZERO) -> void:
 		teleported_to.append(pos)
+
+
+# Holds every skater as he was before the contact, whenever it is asked about.
+class _BufferStub extends StateBufferManager:
+	var before := SkaterNetworkState.new()
+
+	func is_ready() -> bool:
+		return true
+
+	func get_state_at(_host_timestamp: float, out: WorldSnapshot = null) -> WorldSnapshot:
+		out.skater_states[HITTER] = before
+		out.skater_states[VICTIM] = before
+		return out
 
 
 var _registry: PlayerRegistry = null
@@ -77,7 +91,7 @@ func _put_victim_by_the_boards(facing: Vector2) -> void:
 # The hitter skates into the man at the speed that lands `force` at his
 # weight, unless `run_up` says otherwise. The tracker has no state buffer, so
 # it reads his run-up off the live skater.
-func _check(force: float = FULL, victim_is_carrier: bool = true,
+func _check(force: float = BOARDING, victim_is_carrier: bool = true,
 		since_loss: float = INF, run_up: float = -1.0) -> void:
 	var hitter: Skater = _skater(HITTER)
 	hitter.velocity = INTO_WALL * (force / hitter.weight if run_up < 0.0 else run_up)
@@ -103,6 +117,32 @@ func test_a_carrier_hit_from_behind_into_the_boards_is_called_boarding() -> void
 func test_the_same_hit_on_a_man_who_sees_it_is_clean() -> void:
 	_put_victim_by_the_boards(Vector2(-1.0, 0.0))
 	_check()
+	assert_eq(_called, [])
+
+
+# A check into the boards on a man facing `before` ahead of it and `at_contact`
+# as it lands.
+func _check_a_turning_man(before: Vector2, at_contact: Vector2) -> void:
+	var buffer := _BufferStub.new()
+	buffer.before.facing = before
+	buffer.before.velocity = INTO_WALL * BOARDING / _skater(HITTER).weight
+	_tracker.setup(_registry, buffer, func() -> Puck: return null)
+	_put_victim_by_the_boards(at_contact)
+	_check()
+
+
+func test_a_man_with_his_back_turned_all_along_is_boarded() -> void:
+	_check_a_turning_man(Vector2(1.0, 0.0), Vector2(1.0, 0.0))
+	assert_eq(_called, [[HITTER, PenaltyRules.Foul.BOARDING]])
+
+
+func test_a_man_who_turned_to_take_the_hit_draws_no_boarding() -> void:
+	_check_a_turning_man(Vector2(1.0, 0.0), Vector2(0.0, 1.0))
+	assert_eq(_called, [])
+
+
+func test_a_man_who_turned_his_back_on_the_hit_draws_no_boarding() -> void:
+	_check_a_turning_man(Vector2(0.0, 1.0), Vector2(1.0, 0.0))
 	assert_eq(_called, [])
 
 
