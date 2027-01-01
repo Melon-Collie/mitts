@@ -56,12 +56,12 @@ const _LINER_Y: float = 0.02
 const _FACE_SCALE := Vector3(0.85, 0.83, 0.75)
 const _FACE_CENTER := Vector3(0.0, 0.147, -0.024)
 
-# The cage, one side of it, each bar its bends from end to end. Its frame stands
-# round the opening's edge, ahead of it.
+# The cage, one side of it, each bar its bends from end to end. Its frame lies
+# on the shell round the opening's edge, half sunk in it.
 const _CAGE_FRAME: Array[Vector3] = [
-	Vector3(0.0, 0.210, -0.162), Vector3(0.028, 0.210, -0.161), Vector3(0.090, 0.194, -0.119),
-	Vector3(0.109, 0.146, -0.100), Vector3(0.086, 0.092, -0.120), Vector3(0.048, 0.074, -0.152),
-	Vector3(0.0, 0.070, -0.166)]
+	Vector3(0.0, 0.209, -0.144), Vector3(0.027, 0.209, -0.144), Vector3(0.059, 0.205, -0.133),
+	Vector3(0.090, 0.194, -0.109), Vector3(0.108, 0.146, -0.086), Vector3(0.085, 0.093, -0.107),
+	Vector3(0.048, 0.076, -0.139), Vector3(0.017, 0.072, -0.158), Vector3(0.0, 0.072, -0.158)]
 # The cat's eyes, seen from the front (x, y), from the middle out.
 const _CAGE_BARS: Array[Array] = [
 	# An arch over both eyes, down inside the frame's sides to its lower corners.
@@ -81,8 +81,11 @@ const _CAGE_BARS: Array[Array] = [
 ]
 # How far ahead the bars stand, (x, z): bowed round his face to the frame's sides.
 const _CAGE_BOW: Array[Vector2] = [
-	Vector2(0.0, -0.168), Vector2(0.030, -0.163), Vector2(0.060, -0.145), Vector2(0.085, -0.124),
-	Vector2(0.110, -0.102)]
+	Vector2(0.0, -0.155), Vector2(0.030, -0.150), Vector2(0.060, -0.132), Vector2(0.085, -0.109),
+	Vector2(0.110, -0.082)]
+# Above this height they lean back to the frame at the brow, by this much a metre.
+const _CAGE_BROW_Y: float = 0.190
+const _CAGE_BROW_LEAN: float = 0.5
 # Its bars are square, half a side thick.
 const _BAR_M: float = 0.0032
 const _FRAME_M: float = 0.0045
@@ -202,7 +205,7 @@ static func _on_cage(p: Vector2) -> Vector3:
 	while i < _CAGE_BOW.size() - 2 and p.x > _CAGE_BOW[i + 1].x:
 		i += 1
 	return Vector3(p.x, p.y, remap(p.x, _CAGE_BOW[i].x, _CAGE_BOW[i + 1].x, _CAGE_BOW[i].y,
-			_CAGE_BOW[i + 1].y))
+			_CAGE_BOW[i + 1].y) + maxf(p.y - _CAGE_BROW_Y, 0.0) * _CAGE_BROW_LEAN)
 
 
 # Each length runs on a little past its bends, which closes the notch outside them.
