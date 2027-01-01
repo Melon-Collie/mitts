@@ -27,6 +27,11 @@ var _open_by: Skater = null
 var _open_tick: int = 0
 var _loose_ticks: int = 0
 var _live_loose_ticks: int = 0
+const _HANG_TICKS: int = 20
+const _HANG_M: float = 0.05
+var _hang_at: Vector3 = Vector3.ZERO
+var _hang_ticks: int = 0
+var _hangs: int = 0
 
 
 func begin(team_size: int, seconds: float, difficulty: int, trace: bool) -> void:
@@ -39,7 +44,7 @@ func begin(team_size: int, seconds: float, difficulty: int, trace: bool) -> void
 		await get_tree().physics_frame
 	print("[live-puck] SUMMARY %s" % JSON.stringify({
 		"team_size": team_size, "minutes": snappedf(seconds / 60.0, 0.01), "goals": _goals,
-		"loose_ticks": _loose_ticks, "live_loose_ticks": _live_loose_ticks, "touches": _tally}))
+		"loose_ticks": _loose_ticks, "live_loose_ticks": _live_loose_ticks, "hangs": _hangs, "touches": _tally}))
 	get_tree().quit()
 
 
@@ -65,9 +70,33 @@ func _physics_process(_delta: float) -> void:
 		if _was_hop >= puck.hop_catch_ceiling * puck.settle_clean_load:
 			_live_loose_ticks += 1
 		_class_touch(puck, carrier)
+	_watch_hang(puck)
 	_was_loose = carrier == null
 	_was_hop = PuckReceptionRules.hop_height(puck.global_position, puck.linear_velocity)
 	_note_cooldowns(puck)
+
+
+# A loose puck that stays put with vertical speed on it, held by something that
+# never stops it: a run of ticks of what is touching it.
+func _watch_hang(puck: Puck) -> void:
+	var at: Vector3 = puck.global_position
+	if puck.carrier == null and not puck.motion_pinned and absf(puck.linear_velocity.y) > 0.5 \
+			and Vector2(at.x - _hang_at.x, at.z - _hang_at.z).length() < _HANG_M:
+		_hang_ticks += 1
+	elif absf(puck.linear_velocity.y) > 0.5 or puck.carrier != null \
+			or Vector2(at.x - _hang_at.x, at.z - _hang_at.z).length() >= _HANG_M:
+		_hang_ticks = 0
+		_hang_at = at
+	if _hang_ticks >= _HANG_TICKS:
+		if _hang_ticks == _HANG_TICKS:
+			_hangs += 1
+		if _trace and _hang_ticks < _HANG_TICKS + 12:
+			var hit: GoalieContactDetector.Contact = puck.get("_goalie_contact")
+			print("[live-puck] HUNG %.2f at %s v %s | goalie %s %s n %s depth %.3f v %s" % [
+					float(_live_ticks) / Engine.physics_ticks_per_second, at,
+					puck.linear_velocity, puck.get("_contact_latch_goalie"),
+					hit.part.name if hit.part != null else &"none", hit.normal, hit.depth,
+					hit.part_velocity])
 
 
 func _class_touch(puck: Puck, carrier: Skater) -> void:
