@@ -1260,6 +1260,15 @@ func _drive_analytic(dt: float) -> void:
 			else:
 				pos = _goalie_contact.point + GoalieSaveRules.eject_out_of_own_net(
 						_goalie_contact.normal * _goalie_contact.depth, to_goal)
+				# A puck his gear may not push out falls past it, or it hangs where
+				# it is, gathering speed.
+				if _goalie_contact.depth > 0.0 and vel.y < 0.0 \
+						and _goalie_contact.normal.dot(to_goal) > 0.0:
+					pos.y = minf(pos.y, sub_prev.y + vel.y * sub_dt)
+				# Lying on sloped gear it meets it again every tick before it has
+				# moved at all, and the slide is the motion it has left.
+				elif _goalie_contact.normal.y > 0.0 and _goalie_contact.point.is_equal_approx(sub_prev):
+					pos += vel * sub_dt
 			if not _contact_latch_goalie and not touched_goalie:
 				emit_goalie = _goalie_contact.goalie as Goalie
 			# The catch is gated on its own occurrence, NOT the touch latch — a

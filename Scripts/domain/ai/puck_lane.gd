@@ -193,10 +193,8 @@ static func pass_launch_speed(distance: float, max_launch: float,
 # out of its touch-down skip — for a grounded blade to play it.
 const SAUCER_LANDING_RUN_M: float = 2.0
 
-
-# The runway a saucer that flies `carry` metres needs before the tape: a hard
-# one's first hop (PuckRestitution.COR_SLOW of its carry) bobbles off a blade,
-# and has to be over.
+# The runway a saucer that flies `carry` metres needs before the tape: its first
+# hop (PuckRestitution.COR_SLOW of its carry) bobbles off a blade.
 static func saucer_runway_m(carry: float) -> float:
 	return maxf(SAUCER_LANDING_RUN_M, PuckRestitution.COR_SLOW * carry)
 
