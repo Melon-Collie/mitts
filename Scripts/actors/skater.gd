@@ -425,8 +425,8 @@ var block_body_radius: float = 0.9
 # the kneel angles move — test_shot_body_animation pins the two together.
 var block_seal_height: float = 1.45
 # Height above the ice of the middle of a standing body's block band, which runs
-# body_block_radius each way: from the shins, so a puck on the ice slips between
-# his legs, to the chest. World-Y like block_seal_height, never an offset from the
+# body_block_radius each way, shins to chest: below it a puck meets his feet
+# (FeetRules). World-Y like block_seal_height, never an offset from the
 # origin, which rides FACEOFF_SPAWN_HEIGHT up.
 var body_block_height: float = 0.7
 
@@ -3633,7 +3633,7 @@ func set_block_stance(active: bool) -> void:
 
 # The body-block CYLINDER the analytic detector tests against (PuckController) — a vertical
 # cylinder at the skater's XZ axis matching the torso. PASSIVE: radius body_block_radius over a
-# torso band raised off the ice, so a grounded puck slides UNDER (a flat shot passes clean).
+# band raised off the ice, over his feet (FeetRules).
 # SHOT-BLOCK: the wider block_body_radius, banded from the ice up to block_seal_height so a
 # low shot is sealed. Both dimensions are the one-knee pose's — the leg extended along the
 # ice on one side and the stick flat on the other earn the width; the kneeling head caps the

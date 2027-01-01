@@ -22,6 +22,11 @@ const SCENARIOS: Dictionary = {
 	# A flip that lands just short of his blade, so he meets it on the hop: each
 	# trial comes down from higher than the last.
 	"hop": {"speed": 8.0, "hop": true},
+	# The same hop with the blade swinging at it.
+	"hit-hop": {"speed": 8.0, "hop": true, "shoot": true},
+	# Slid into his feet: a kick to his blade, a shot off him.
+	"feet": {"speed": 6.0, "feet": true},
+	"feet-hard": {"speed": 20.0, "feet": true},
 	"tip": {"speed": 16.0, "deflect": true},
 	"hot": {"speed": 30.0},
 	"dangle-catch": {"speed": 6.0, "sweep": "across"},
@@ -395,7 +400,8 @@ func _stage_touches(client_id: int) -> void:
 			var stick: Vector3 = blade - _skater.global_position
 			stick.y = 0.0
 			heading = -Vector3(-stick.z, 0.0, stick.x).normalized()
-			var target: Vector3 = _skater.global_position if scenario.get("block", false) else blade
+			var at_body: bool = scenario.get("block", false) or scenario.get("feet", false)
+			var target: Vector3 = _skater.global_position if at_body else blade
 			start = target - heading * clampf(speed * _LAUNCH_FLIGHT_S, _LAUNCH_MIN_M, _LAUNCH_MAX_M)
 		var rise: float = 0.0
 		if scenario.get("hop", false):

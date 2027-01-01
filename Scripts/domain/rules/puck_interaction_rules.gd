@@ -17,9 +17,8 @@ static func check_pickup(
 	return _swept_reach(puck_prev, puck_curr, blade_prev, blade_curr, radius)
 
 
-# A committed deflect's contact: the closest approach ACROSS the ice within
-# `radius`, and the face and the disc overlapping in height there — the blade
-# rises to the puck (DeflectReachRules), so it reaches out but not up or down.
+# A committed deflect's contact, or a hit's: the closest approach ACROSS the ice
+# within `radius`, and the puck within `vertical_reach` of the blade's height there.
 static func check_deflect(
 		puck_prev: Vector3, puck_curr: Vector3,
 		blade_prev: Vector3, blade_curr: Vector3,
@@ -84,8 +83,7 @@ static func sweep_separation(
 # body as a VERTICAL CYLINDER (matching the real torso, not a floating sphere). Horizontally
 # within `radius` of the body axis at the closest approach, AND — at that same point — inside
 # the [y_bottom, y_top] height band. The band carries the height gate: a raised passive band
-# lets a grounded puck slide UNDER (a flat shot passes clean), a shot-block crouch seals to the
-# ice. Swept (like check_pickup/poke) so a fast puck can't tunnel through the torso in one
+# leaves a grounded puck to the feet (FeetRules), a shot-block crouch seals to the ice. Swept (like check_pickup/poke) so a fast puck can't tunnel through the torso in one
 # tick. `radius` folds in the puck radius. The analytic replacement for the body-block Area3D.
 static func check_body_block(
 		puck_prev: Vector3, puck_curr: Vector3,

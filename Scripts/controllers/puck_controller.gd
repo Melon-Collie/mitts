@@ -2,6 +2,9 @@ class_name PuckController
 extends Node
 
 const PICKUP_RADIUS: float = 0.5
+# How far over the ice a swung blade (Skater.hit_intent) strikes a hopping puck:
+# the biggest pop a stick battle gives (~25 cm) and the lift of the swing's arc.
+const HIT_REACH_UP_M: float = 0.35
 # What a loose puck does on meeting a blade (_judge_touch).
 enum Touch { DEFLECT, HIT, TIED_BOBBLE, BOBBLE, CATCH }
 const POKE_RADIUS: float = GameRules.POKE_RADIUS_M
@@ -136,6 +139,8 @@ var _own_prev_frame: int = -2
 # local_time() until which his blade's next touch is not predicted: the cooldown
 # the host puts on him at the touch this one predicted.
 var _own_touch_quiet_until: float = 0.0
+# The same for his own feet, which his stick does not wait on.
+var _own_feet_quiet_until: float = 0.0
 # Client: the local skater whose blade is tested against the puck a remote
 # carrier holds. LocalController names him on each tick his stick could poke
 # it, and the test consumes it.
@@ -859,7 +864,51 @@ func _check_interactions() -> void:
 						puck.apply_reception_bobble(skater)
 					Touch.CATCH:
 						_grant_or_contest(skater, skaters, puck_curr, puck_airborne, now)
-				break
+				return
+			_check_feet(skaters, puck_curr, now)
+
+
+# The feet take what no stick did (FeetRules).
+func _check_feet(skaters: Array, puck_curr: Vector3, now: float) -> void:
+	for skater: Skater in skaters:
+		if puck.is_on_cooldown_at(skater, now) or not puck.feet_ready_at(skater, now):
+			continue
+		var share: float = _feet_meet(skater, _prev_puck_pos, puck_curr, puck.get_puck_velocity())
+		if share >= 0.0:
+			puck.apply_feet(skater, _feet_normal(skater, _prev_puck_pos, puck_curr, share),
+					_can_kick(skater))
+			return
+
+
+# Where along its travel this tick a loose puck meets `skater`'s feet, or -1. They
+# let by a puck his stick is about to play, and a feed he is wound up to one-time.
+func _feet_meet(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
+		puck_vel: Vector3) -> float:
+	if skater.is_ghost or skater.dive_laid_out \
+			or SkaterStateMachine.state_loads_one_timer(skater.current_shot_state):
+		return -1.0
+	var share: float = FeetRules.contact_share(puck_prev, puck_curr, skater.global_position,
+			skater.velocity, 1.0 / Constants.PHYSICS_TICK, skater.get_body_block_y_range().x)
+	if share < 0.0 or not _can_kick(skater):
+		return share
+	var blade: Vector3 = skater.get_blade_contact_global()
+	var relative_vel: Vector3 = puck_vel - skater.velocity
+	var is_coming: bool = (blade - puck_curr).dot(relative_vel) > 0.0
+	if is_coming and path_offset_for(skater, puck_curr, relative_vel, blade) < 1.0:
+		return -1.0
+	return share
+
+
+func _feet_normal(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
+		share: float) -> Vector3:
+	return FeetRules.contact_normal(puck_prev, puck_curr, skater.global_position,
+			skater.velocity, 1.0 / Constants.PHYSICS_TICK, share)
+
+
+# Whether he has a stick on the ice to kick the puck to.
+func _can_kick(skater: Skater) -> bool:
+	return _stick_plays_loose(skater) and not skater.stick_tied \
+			and not skater.is_forced_lift_active()
 
 
 # Whether `skater`'s stick can play a loose puck at all, his cooldown aside. A
@@ -884,19 +933,21 @@ func _stick_plays_loose(skater: Skater) -> bool:
 # Whether the puck's travel this tick, `puck_prev` to `puck_curr`, meets
 # `skater`'s blade over its own. Grounded blade meets grounded puck and lifted
 # meets airborne, so a saucer flies over a grounded blade; a deflect rises to
-# the puck instead.
+# the puck instead, and a swung blade takes one hopping up to HIT_REACH_UP_M.
 func _blade_meets(skater: Skater, puck_prev: Vector3, puck_curr: Vector3,
 		puck_airborne: bool) -> bool:
-	var deflect_reach: bool = skater.deflect_intent and not skater.stick_tied \
-			and not skater.is_forced_lift_active()
-	if not deflect_reach and not PuckReceptionRules.blade_can_interact(
+	var stick_free: bool = not skater.stick_tied and not skater.is_forced_lift_active()
+	var deflect_reach: bool = skater.deflect_intent and stick_free
+	var hit_reach: bool = skater.hit_intent and stick_free
+	if not deflect_reach and not hit_reach and not PuckReceptionRules.blade_can_interact(
 			skater.blade_up or skater.stick_tied, puck_airborne):
 		return false
 	var blade_curr: Vector3 = skater.get_blade_contact_global()
 	var blade_prev: Vector3 = skater.get_prev_blade_contact_global()
-	if deflect_reach:
+	if deflect_reach or hit_reach:
 		return PuckInteractionRules.check_deflect(puck_prev, puck_curr, blade_prev, blade_curr,
-				PICKUP_RADIUS, DeflectReachRules.VERTICAL_REACH_M)
+				PICKUP_RADIUS,
+				DeflectReachRules.VERTICAL_REACH_M if deflect_reach else HIT_REACH_UP_M)
 	return PuckInteractionRules.check_pickup(puck_prev, puck_curr, blade_prev, blade_curr,
 			PICKUP_RADIUS)
 
@@ -1089,7 +1140,7 @@ func notify_local_trap(position: Vector3, velocity: Vector3) -> void:
 # notify_local_release. Same release-seed handoff, but the puck takes the full
 # controller-computed velocity (momentum + stick push) instead of direction ×
 # power, and the post-nudge re-grab lockout uses the short nudge_cooldown so
-# the carrier can scoop it back up after the nutmeg.
+# the carrier can scoop it back up past the defender.
 func notify_local_nudge(velocity: Vector3) -> void:
 	var release_pos: Vector3 = puck.get_puck_position()
 	if _local_carrier_skater != null:
@@ -1518,10 +1569,10 @@ func _predict_own_touch() -> bool:
 		predicted_body_block.emit(_sim_pos, _sim_vel.length())
 		return true
 	if not is_instance_valid(skater):
-		return false
+		return _predict_own_feet(body, prev_pos, now)
 	var airborne: bool = _sim_pos.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M
 	if not _stick_plays_loose(skater) or not _blade_meets(skater, prev_pos, _sim_pos, airborne):
-		return false
+		return _predict_own_feet(body, prev_pos, now)
 	var exit_vel: Vector3
 	match _judge_touch(skater, _sim_pos, _sim_vel):
 		Touch.CATCH:
@@ -1533,7 +1584,8 @@ func _predict_own_touch() -> bool:
 			_own_touch_quiet_until = now + (puck.bobble_cooldown \
 					if exit_vel.length() < puck.bobble_speed_threshold else puck.deflect_cooldown)
 		Touch.HIT:
-			exit_vel = puck.hit_exit(skater, _sim_vel, airborne)
+			exit_vel = puck.hit_exit(skater, _sim_vel,
+					PuckReceptionRules.hop_height(_sim_pos, _sim_vel))
 			_own_touch_quiet_until = now + puck.deflect_cooldown
 		Touch.TIED_BOBBLE:
 			exit_vel = puck.tied_bobble_exit(skater, _sim_vel)
@@ -1542,6 +1594,22 @@ func _predict_own_touch() -> bool:
 			exit_vel = puck.bobble_exit(skater, _sim_vel,
 					PuckReceptionRules.hop_height(_sim_pos, _sim_vel))
 			_own_touch_quiet_until = now + puck.bobble_lockout_s(skater, _sim_vel)
+	var change: float = (exit_vel - _sim_vel).length()
+	_seed_release_prediction(_sim_pos, exit_vel, true)
+	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())
+	return true
+
+
+# The feet's half of _predict_own_touch: the host's _check_feet on `body`.
+func _predict_own_feet(body: Skater, prev_pos: Vector3, now: float) -> bool:
+	if not is_instance_valid(body) or now < _own_feet_quiet_until:
+		return false
+	var share: float = _feet_meet(body, prev_pos, _sim_pos, _sim_vel)
+	if share < 0.0:
+		return false
+	var exit_vel: Vector3 = puck.feet_exit(body, _sim_pos, _sim_vel,
+			_feet_normal(body, prev_pos, _sim_pos, share), _can_kick(body))
+	_own_feet_quiet_until = now + puck.feet_cooldown
 	var change: float = (exit_vel - _sim_vel).length()
 	_seed_release_prediction(_sim_pos, exit_vel, true)
 	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())

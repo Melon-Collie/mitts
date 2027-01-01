@@ -149,7 +149,7 @@ func _tick_live(delta: float) -> void:
 		# with the puck — you drove into him and got stripped, or a deflected
 		# pickup squirted onto his blade — and then holding it, since he never
 		# gives it back on his own. Auto-fail that instead of softlocking. A puck
-		# merely knocked loose (or a voluntary nutmeg) stays reachable, so it isn't
+		# merely knocked loose (or nudged on purpose) stays reachable, so it isn't
 		# a fail; a caught pass runs with _pass_live true, so it never lands here.
 		if _puppet_record != null and is_instance_valid(_puppet_record.skater) \
 				and _puck.carrier == _puppet_record.skater:

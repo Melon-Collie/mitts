@@ -137,6 +137,12 @@ var hit_swing_full_speed: float = 4.0
 # The most pace a hit gives (m/s), however hard the feed it met: well short of
 # a wrister's, so the one-timer stays the hard finish off a feed.
 var hit_max_speed: float = 20.0
+# A hopping puck comes off a hit hopping higher than it came, by this much of its
+# launch speed, up to the cap (a ~30 cm hop): whacking a live puck keeps it live.
+var hit_hop_gain: float = 1.35
+var hit_hop_max_speed: float = 2.4
+# How long a skater's feet leave a puck they just played alone.
+var feet_cooldown: float = 0.25
 # Poke exit speed scales with the blade-contest momentum (see
 # PuckCollisionRules.poke_strip_velocity): a soft poke floors at min, a hard sweep
 # squirts the puck up to max.
@@ -233,6 +239,8 @@ var linear_velocity: Vector3 = Vector3.ZERO
 # clock on the same wall-time as the snapshot buffer instead of fixed-delta sim
 # seconds (the two diverge under host dilation).
 var _cooldown_timers: Dictionary[int, float] = {}
+# Skater instance id → when his feet may play the puck again.
+var _feet_ready_at: Dictionary[int, float] = {}
 # Time source for cooldown expiry (host local_time). Injected by PuckController so
 # the actor stays engine-clock-agnostic; falls back to monotonic wall-time for
 # standalone use (tests that never run a lag-comp query).
@@ -630,21 +638,46 @@ func _lofted(flat_vel: Vector3, skater: Skater, airborne: bool) -> Vector3:
 # than caught, along the swing.
 func apply_blade_hit(skater: Skater) -> void:
 	var before: Vector3 = linear_velocity
-	linear_velocity = hit_exit(skater, before, is_airborne())
+	linear_velocity = hit_exit(skater, before,
+			PuckReceptionRules.hop_height(global_position, before))
 	_set_cooldown(skater, deflect_cooldown)
 	_queue_blade_touch(skater, before)
 
 
-func hit_exit(skater: Skater, vel: Vector3, airborne: bool) -> Vector3:
+# `hop` is the puck's PuckReceptionRules.hop_height as he met it. A hit lifts by
+# the loft level or the hop, whichever is more, and never drives a puck down.
+func hit_exit(skater: Skater, vel: Vector3, hop: float) -> Vector3:
 	var closing: Vector3 = vel - skater.swing_velocity
 	closing.y = 0.0
-	return _lofted(PuckCollisionRules.hit_velocity(
+	var out: Vector3 = _lofted(PuckCollisionRules.hit_velocity(
 			vel, skater.swing_velocity, skater.velocity,
 			skater.get_blade_face_normal(closing),
 			PuckCollisionRules.deflect_restitution(closing.length(),
 					deflect_normal_restitution, deflect_normal_restitution_min, deflect_speed_ref),
 			deflect_tangential_retain, hit_restitution, hit_feed_grip,
-			hit_swing_min_speed, hit_swing_full_speed, hit_max_speed), skater, airborne)
+			hit_swing_min_speed, hit_swing_full_speed, hit_max_speed), skater, false)
+	out.y = maxf(out.y, minf(hit_hop_gain * sqrt(2.0 * GameRules.GRAVITY_M_S2 * hop),
+			hit_hop_max_speed))
+	return out
+
+
+# A loose puck off `skater`'s feet (FeetRules). Only his feet wait on it again:
+# his stick may play it at once, since that is where he kicks it.
+func apply_feet(skater: Skater, normal: Vector3, can_kick: bool) -> void:
+	var before: Vector3 = linear_velocity
+	linear_velocity = feet_exit(skater, global_position, before, normal, can_kick)
+	_feet_ready_at[skater.get_instance_id()] = _now() + feet_cooldown
+	_queue_blade_touch(skater, before)
+
+
+func feet_exit(skater: Skater, at: Vector3, vel: Vector3, normal: Vector3,
+		can_kick: bool) -> Vector3:
+	return FeetRules.exit_velocity(vel, skater.velocity, normal, at,
+			skater.get_blade_contact_global(), can_kick)
+
+
+func feet_ready_at(skater: Skater, at: float) -> bool:
+	return _feet_ready_at.get(skater.get_instance_id(), -1.0) <= at
 
 
 # The face a puck moving at `vel` comes off. A deliberate tip (Q) presents the
@@ -968,9 +1001,8 @@ func release(direction: Vector3, power: float) -> void:
 # Nudge: a soft self-pass off the carrier's own blade. Unlike release()
 # (a shot, direction × power from the blade) the velocity is a full vector the
 # controller computed from the carrier's momentum + a small stick-direction
-# push. Grounded only (a nutmeg lives on the ice), and the ex-carrier gets only
-# the short nudge_cooldown so they can re-collect the puck after it slips the
-# gap. Reuses _pending_elevation_vel so the drive's next tick launches with
+# push. Grounded only, and the ex-carrier gets only the short nudge_cooldown so
+# they can re-collect the puck past the defender. Reuses _pending_elevation_vel so the drive's next tick launches with
 # the full nudge vector.
 func nudge(velocity: Vector3) -> void:
 	var ex_carrier: Skater = carrier
@@ -1005,6 +1037,7 @@ func reset(at_xz: Vector2 = Vector2.ZERO, hold_height: float = 0.0) -> void:
 	_pending_reset_height = maxf(hold_height, 0.0)
 	_held = hold_height > 0.0
 	_cooldown_timers.clear()
+	_feet_ready_at.clear()
 	linear_velocity = Vector3.ZERO
 	# Discard any release velocity queued this frame — a faceoff / whistle reset
 	# must not inherit a shot fired on the same tick (would launch the dot puck).

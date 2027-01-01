@@ -192,7 +192,7 @@ func test_a_standing_body_blocks_from_the_shins_to_the_chest() -> void:
 	_skater.global_position.y = GameRules.FACEOFF_SPAWN_HEIGHT
 	for height: float in [0.3, 0.6, 1.1]:
 		assert_true(_shot_hits_him(height), "%.1f m up is his body" % height)
-	assert_false(_shot_hits_him(_host.puck.ice_height), "along the ice goes between his legs")
+	assert_false(_shot_hits_him(_host.puck.ice_height), "along the ice is for his feet")
 
 
 func _shot_hits_him(height: float) -> bool:
@@ -200,12 +200,81 @@ func _shot_hits_him(height: float) -> bool:
 	return _host._body_blocks(_skater, through + Vector3.RIGHT, through + Vector3.LEFT)
 
 
-func test_a_puck_along_the_ice_passes_under_a_standing_body() -> void:
-	var feet: Vector3 = _skater.global_position + Vector3(0.0, _host.puck.ice_height, 0.0)
-	_client._own_prev_pos = feet + Vector3(1.0, 0.0, 0.0)
+func test_a_swing_reaches_a_hopping_puck_alike_on_both() -> void:
+	_bot._process_input(_input, DT)
+	_skater.hit_intent = true
+	_skater.swing_velocity = Vector3(3.0, 0.0, 5.0)
+	assert_true(_fire_at_height(0.2))
+	var out: Vector3 = _host.puck.get_puck_velocity()
+	assert_almost_eq(_client._release_seed_vel, out, Vector3.ONE * 0.001)
+	assert_gt(out.y, sqrt(2.0 * GameRules.GRAVITY_M_S2 * 0.2), "and it hops higher for it")
+
+
+func test_a_swing_misses_a_puck_over_its_reach() -> void:
+	_bot._process_input(_input, DT)
+	_skater.hit_intent = true
+	assert_false(_fire_at_height(0.6))
+
+
+# A puck floating past the blade `height` up, on both machines.
+func _fire_at_height(height: float) -> bool:
+	var at: Vector3 = _skater.get_blade_contact_global()
+	at.y = _host.puck.ice_height + height
+	return _meet_both(at + Vector3(0.1, 0.0, 0.0), at, Vector3(-9.0, 0.0, 0.0))
+
+
+func _meet_both(from: Vector3, at: Vector3, vel: Vector3) -> bool:
+	_host._prev_puck_pos = from
+	_host.puck.set_puck_position(at)
+	_host.puck.set_puck_velocity(vel)
+	_host._check_interactions()
+	_client._own_prev_pos = from
 	_client._own_prev_frame = Engine.get_physics_frames() - 1
-	_client._sim_pos = feet + Vector3(0.3, 0.0, 0.0)
-	_client._sim_vel = Vector3(-20.0, 0.0, 0.0)
+	_client._sim_pos = at
+	_client._sim_vel = vel
 	_client._sim_stopped = false
+	_client.own_blade_skater = _skater
 	_client.own_body_skater = _skater
-	assert_false(_client._predict_own_touch())
+	return _client._predict_own_touch()
+
+
+# Slides a puck along the ice at the middle of his feet from behind his stick.
+func _slide_at_his_feet(speed: float) -> bool:
+	_skater.global_position.y = GameRules.FACEOFF_SPAWN_HEIGHT
+	var feet := Vector3(_skater.global_position.x, _host.puck.ice_height,
+			_skater.global_position.z)
+	var to_blade: Vector3 = _skater.get_blade_contact_global() - feet
+	var side: Vector3 = Vector3(to_blade.z, 0.0, -to_blade.x).normalized()
+	return _meet_both(feet + side * 0.35, feet + side * 0.2, -side * speed)
+
+
+func test_a_pass_in_his_feet_is_kicked_to_his_blade_alike_on_both() -> void:
+	_bot._process_input(_input, DT)
+	assert_true(_slide_at_his_feet(6.0), "the client predicts the kick")
+	assert_null(_host.puck.carrier, "loose on the way")
+	var out: Vector3 = _host.puck.get_puck_velocity()
+	assert_almost_eq(_client._release_seed_vel, out, Vector3.ONE * 0.001)
+	var to_blade: Vector3 = _skater.get_blade_contact_global() - _host.puck.get_puck_position()
+	to_blade.y = 0.0
+	assert_gt(out.normalized().dot(to_blade.normalized()), 0.99)
+	assert_false(_host.puck.is_on_cooldown(_skater), "his stick can take it at once")
+
+
+func test_a_shot_into_his_feet_comes_off_alike_on_both() -> void:
+	_bot._process_input(_input, DT)
+	assert_true(_slide_at_his_feet(25.0))
+	assert_almost_eq(_client._release_seed_vel, _host.puck.get_puck_velocity(),
+			Vector3.ONE * 0.001)
+	assert_lt(_host.puck.get_puck_velocity().length(), 10.0)
+
+
+func test_his_feet_let_by_a_puck_bound_for_his_blade() -> void:
+	_bot._process_input(_input, DT)
+	_skater.global_position.y = GameRules.FACEOFF_SPAWN_HEIGHT
+	var feet := Vector3(_skater.global_position.x, _host.puck.ice_height,
+			_skater.global_position.z)
+	var way: Vector3 = _skater.get_blade_contact_global() - feet
+	way.y = 0.0
+	way = way.normalized()
+	assert_false(_meet_both(feet - way * 0.35, feet - way * 0.2, way * 6.0))
+	assert_almost_eq(_host.puck.get_puck_velocity(), way * 6.0, Vector3.ONE * 0.001)
