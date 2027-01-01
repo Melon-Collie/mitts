@@ -1258,6 +1258,7 @@ func _process(delta: float) -> void:
 				GameManager.return_to_free_play()
 
 	if not is_host and _clock_sync != null:
+		_clock_sync.note_frame(local_time())
 		if _clock_sync.tick(capped_delta):
 			send_ping.rpc_id(1, local_time())
 

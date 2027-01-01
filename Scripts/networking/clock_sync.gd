@@ -16,6 +16,12 @@ const STALL_RTT_RATIO: float = 1.5
 const STALL_RTT_SLACK_S: float = 0.01
 # A link whose round trips never agree that closely still gets a clock.
 const READY_PONG_LIMIT: int = SAMPLE_WINDOW * 3
+# A frame this long leaves any pong that lands during it unread until it ends,
+# by which the offset reads behind by half. Well above a slow machine's frame.
+const STALL_FRAME_S: float = 0.05
+# A started clock this far off a much faster round trip's offset was started on
+# stalled ones. Above half the jitter of a rough link, so jitter never reads so.
+const STALLED_START_S: float = 0.025
 # Stalled pongs a resync turns away before it takes the link to be slower now.
 const RESYNC_REFUSAL_LIMIT: int = 3
 
@@ -102,10 +108,31 @@ var _kept: int = 0
 # judged against, the window that would judge it being empty.
 var _resync_best_rtt: float = 0.0
 var _resync_refused: int = 0
+var _last_frame_at: float = -1.0
+var _stall_ended_at: float = -1.0
+var _stalled_pongs: int = 0
+var _start_over: bool = false
 var _session_start_us: int = 0
 
 func init_session(us: int) -> void:
 	_session_start_us = us
+
+# Once a rendered frame, with the session clock.
+func note_frame(wall: float) -> void:
+	if _is_long_frame(wall):
+		_stall_ended_at = wall
+	_last_frame_at = wall
+
+
+func _is_long_frame(wall: float) -> bool:
+	return _last_frame_at >= 0.0 and wall - _last_frame_at > STALL_FRAME_S
+
+
+# Whether a probe was out during one of this client's long frames. Pongs are read
+# ahead of note_frame, so the frame under way is judged here.
+func _waited_on_a_frame(sent: float, recv: float) -> bool:
+	return sent < _stall_ended_at or _is_long_frame(recv)
+
 
 # Warm-up keeps the quick cadence until enough pongs have LANDED, not until
 # enough pings were sent: the probes are unreliable, and one lost in warm-up
@@ -141,7 +168,15 @@ func record_pong(client_send_time: float, host_time: float, recv_time: float) ->
 			and _resync_refused < RESYNC_REFUSAL_LIMIT and rtt > _stalled_from(_resync_best_rtt):
 		_resync_refused += 1
 		return
+	# Bounded, so that a machine that never draws faster still gets a clock.
+	if not is_ready and _stalled_pongs < READY_PONG_LIMIT \
+			and _waited_on_a_frame(client_send_time, recv_time):
+		_stalled_pongs += 1
+		return
 	var offset := (host_time + rtt / 2.0) - recv_time
+	if is_ready and rtt_ms / 1000.0 > _stalled_from(rtt) \
+			and absf(offset - _offset) > STALLED_START_S:
+		_start_over_from(offset)
 	_samples.append({rtt = rtt, offset = offset})
 	if _samples.size() > SAMPLE_WINDOW:
 		_samples.pop_front()
@@ -150,6 +185,18 @@ func record_pong(client_send_time: float, host_time: float, recv_time: float) ->
 	if not is_ready and _samples.size() >= INITIAL_PING_COUNT \
 			and (_kept >= INITIAL_PING_COUNT - OUTLIER_DROP or _pongs >= READY_PONG_LIMIT):
 		is_ready = true
+
+# The clock started on round trips that had all waited, a wait the filter cannot
+# see when every one of them carries it (a host loading does this too). This far
+# faster one shows it: they go, and the clock takes its offset now, since the
+# slew would take tens of seconds to.
+func _start_over_from(offset: float) -> void:
+	_samples.clear()
+	_offset = offset
+	_start_over = true
+	_quick_pings_left = SAMPLE_WINDOW
+	_timer = 0.0
+
 
 func estimated_host_time() -> float:
 	return host_time_at((SimClock.ticks_usec() - _session_start_us) / 1000000.0)
@@ -163,11 +210,12 @@ func host_time_at(wall: float) -> float:
 		_applied_offset = _offset
 	else:
 		var err: float = _offset - _applied_offset
-		if absf(err) > OFFSET_SNAP_S:
+		if _start_over or absf(err) > OFFSET_SNAP_S:
 			_applied_offset = _offset
 		else:
 			var step: float = OFFSET_SLEW_S * maxf(wall - _applied_at_wall, 0.0)
 			_applied_offset += clampf(err, -step, step)
+	_start_over = false
 	_applied_at_wall = wall
 	# Only a snap can step the clock back; the floor holds it there until real
 	# time catches up rather than let a render instant repeat.
