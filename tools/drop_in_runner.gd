@@ -7,16 +7,25 @@ extends Node
 # up, which is when a bot takes his back. Each side prints who it has in which seat
 # at every step, where it has the two players' skaters, the score on its scorebug,
 # and the goals and shots in its box score. The host is 2-1 up before he joins.
+#
+# As `drop-back` the client, once he is playing and has a hit, a takeaway and two
+# blocks to his name, drops and comes back into the seat held for him. Each side
+# prints the stat callouts it put up from there on: none of those four is news.
 
 const _LOG: String = "[net-pair] %s"
 const _TIMEOUT_S: float = 30.0
 const _SETTLE_S: float = 1.5
 
+const _STEAM_ID: int = 76561197960265730
+
 var _role: String = ""
+var _drops_back: bool = false
+var _callouts: PackedStringArray = PackedStringArray()
 
 
 func begin(role: String, port: int, opts: Dictionary) -> void:
 	_role = role
+	_drops_back = opts.get("scenario", "") == "drop-back"
 	NetworkSimManager.apply_preset(clampi(opts.latency as int, 0,
 			NetworkSimManager.PRESETS.size() - 1))
 	if role == "host":
@@ -69,6 +78,9 @@ func _host(port: int) -> void:
 	if not await _until("live play once moved", _is_live):
 		return
 	_say("on")
+	if _drops_back:
+		await _see_him_drop_back()
+		return
 	if not await _until("him gone", func() -> bool:
 			return NetworkManager.connected_peer_ids().is_empty()):
 		return
@@ -80,15 +92,81 @@ func _host(port: int) -> void:
 		_say("after")
 
 
-func _client(port: int) -> void:
+func _see_him_drop_back() -> void:
+	var stats: PlayerStats = _client_record().stats
+	stats.hits += 1
+	stats.takeaways += 1
+	stats.shots_blocked += 2
+	_say("credit")
+	if not await _until("him gone", func() -> bool: return _client_record() == null):
+		return
+	_listen_for_callouts()
+	if not await _until("him back", func() -> bool: return _client_record() != null):
+		return
+	await _wait(_SETTLE_S * 3.0)
+	_say_callouts()
+
+
+func _drop_back(port: int) -> void:
+	multiplayer.multiplayer_peer.close()
+	# Nobody's party is his to go back to, so losing the game lands him here.
+	if not await _until("free play", func() -> bool:
+			return NetworkManager.is_free_play_mode and _in_scene(Constants.SCENE_HOCKEY) \
+					and GameManager.get_local_player() != null):
+		return
+	NetworkManager.reset()
+	_connect_to(port)
+	# His free play is still up until the host answers.
+	if not await _until("the way back", func() -> bool: return NetworkManager.scene_swap_pending) \
+			or not await _until("his seat", func() -> bool:
+					return _in_scene(Constants.SCENE_HOCKEY) and not NetworkManager.scene_swap_pending \
+							and GameManager.get_local_player() != null):
+		return
+	_listen_for_callouts()
+	await _wait(_SETTLE_S * 2.0)
+	_say_callouts()
+	# The host is still listening.
+	await _wait(_SETTLE_S * 3.0)
+
+
+func _client_record() -> PlayerRecord:
+	for record: PlayerRecord in GameManager.get_players().values():
+		if not record.is_bot and record.peer_id != 1:
+			return record
+	return null
+
+
+func _listen_for_callouts() -> void:
+	var hud: HUD = get_tree().current_scene.get_node("Hud") as HUD
+	var feed: HudStatFeed = hud.get("_stat_feed")
+	feed.feed_event.connect(func(subject: String, detail: String, _c: Dictionary) -> void:
+		_callouts.append("%s %s" % [subject, detail]))
+
+
+func _say_callouts() -> void:
+	var stats: PlayerStats = _client_record().stats
+	_say("back")
+	print(_LOG % ("%-6s callouts since: [%s]; he has %d hits, %d takeaways, %d blocks" % [_role,
+			", ".join(_callouts), stats.hits, stats.takeaways, stats.shots_blocked]))
+
+
+func _connect_to(port: int) -> void:
+	if _drops_back:
+		SteamManager.steam_id = _STEAM_ID
+		NetworkManager.local_player_name = "Dropper"
 	var peer := ENetMultiplayerPeer.new()
 	var err: Error = peer.create_client("127.0.0.1", port)
 	if err != OK:
 		return _fail("could not connect to %d: %s" % [port, error_string(err)])
 	NetworkManager.join_in_progress.connect(func(config: Dictionary) -> void:
 		NetworkManager.pending_game_config = config
+		GameManager.on_scene_exit()
 		get_tree().change_scene_to_file(Constants.SCENE_HOCKEY), CONNECT_ONE_SHOT)
 	NetworkManager.start_client_transport(peer)
+
+
+func _client(port: int) -> void:
+	_connect_to(port)
 	if not await _until("the match", func() -> bool:
 			return _in_scene(Constants.SCENE_HOCKEY) and GameManager.is_local_spectator()):
 		return
@@ -112,6 +190,8 @@ func _client(port: int) -> void:
 		return
 	_say("on")
 	await _wait(_SETTLE_S)
+	if _drops_back:
+		await _drop_back(port)
 
 
 # As picking it in Change Position does.

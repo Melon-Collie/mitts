@@ -1988,13 +1988,9 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 			NetworkManager.get_peer_handedness(peer_id),
 			NetworkManager.get_peer_name(peer_id),
 			NetworkManager.get_peer_number(peer_id),
-			false)
+			false, true, false, res.get("stats"))
 	if not was_here:
 		return
-	var rec: PlayerRecord = _registry.get_record(peer_id)
-	if rec != null:
-		rec.stats = res.stats
-		_stats_sync_gate.mark_dirty()
 	_special_teams.rebind(res.peer_id, peer_id)
 	# A player who dropped mid-penalty comes back into the box.
 	if _penalties != null and _penalties.ledger.is_boxed(res.peer_id):
@@ -3843,7 +3839,8 @@ func _on_replay_player_left_event(record: PlayerRecord) -> void:
 # the caller — this helper owns only the shared shape.
 func _spawn_player_and_broadcast(peer_id: int, team_id: int, team_slot: int,
 		is_left: bool, p_name: String, p_number: int, is_local: bool,
-		broadcast: bool = true, from_spectator: bool = false) -> Dictionary:
+		broadcast: bool = true, from_spectator: bool = false,
+		stats: PlayerStats = null) -> Dictionary:
 	var team: Team = teams[team_id]
 	var colors: Dictionary = TeamColorRegistry.get_colors(team.color_slot, team_id)
 	var attrs: PlayerAttributes = NetworkManager.get_peer_attributes(peer_id)
@@ -3859,7 +3856,7 @@ func _spawn_player_and_broadcast(peer_id: int, team_id: int, team_slot: int,
 			colors.jersey_stripe, colors.gloves, colors.pants_stripe,
 			colors.socks, colors.socks_stripe,
 			colors.secondary, colors.text, colors.text_outline,
-			is_left, p_name, is_local, p_number, attrs)
+			is_left, p_name, is_local, p_number, attrs, stats)
 	return colors
 
 
@@ -3881,6 +3878,7 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 	# reaches into an autoload itself.
 	record.skater.is_host_machine = NetworkManager.is_host
 	record.skater.is_local_skater = record.is_local
+	record.awaits_stats = not NetworkManager.is_host
 	# The analytic skater-vs-goalie body block reads his gear as the stick does,
 	# less his stick; empty until goalies exist (tutorial dummy / test), so the
 	# block no-ops there.
@@ -3970,10 +3968,6 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 
 
 func _on_registry_player_added(record: PlayerRecord) -> void:
-	# Ahead of the signal: the HUD's stat feed calls out whatever a player has
-	# beyond what it first saw him with.
-	if not NetworkManager.pending_join_stats.is_empty() and _codec != null:
-		_codec.decode_stats(NetworkManager.pending_join_stats)
 	stats_updated.emit()
 	if NetworkManager.is_host:
 		_sync_stats_to_clients()

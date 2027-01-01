@@ -108,7 +108,8 @@ func spawn(
 		player_name: String,
 		is_local: bool,
 		jersey_number: int = 10,
-		attributes: PlayerAttributes = null) -> PlayerRecord:
+		attributes: PlayerAttributes = null,
+		stats: PlayerStats = null) -> PlayerRecord:
 	var record := PlayerRecord.new(peer_id, team_slot, is_local, team)
 	# Derive is_bot from the peer_id so client-side records (where bots come
 	# in via spawn_remote_skater RPC) match host-side records. The flag
@@ -129,6 +130,8 @@ func spawn(
 	record.player_name = player_name
 	record.jersey_number = jersey_number
 	record.attributes = attributes if attributes != null else PlayerAttributes.neutral()
+	if stats != null:
+		record.stats = stats
 	var faceoff_pos: Vector3 = PlayerRules.faceoff_position(team.team_id, team_slot)
 
 	var puck: Puck = _puck_getter.call() as Puck
