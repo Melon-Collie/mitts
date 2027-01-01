@@ -325,10 +325,17 @@ puck, and waiting for it chases a pass down the lane past the man it is going
 to. This is what lets a defender play a passing lane, and the carrier's lane
 read prices it on the same clock (`AILaneReach`).
 
+**A hopping puck is left alone until it settles.** A blade fumbles a puck on a
+high hop, so a chaser holds his short of it (`AIHopRead.waits`) when the hop dies
+inside his reach before he would have a fumble back and before any of their
+sticks gets there. A longer hop he knocks down, which costs him less than the
+wait; one going by him he plays as it comes.
+
 **A puck there is no time to catch is struck.** A chaser whose stick is about
-to meet a loose puck on the ice reads whether an opponent's stick gets to where
+to meet a loose puck, hopping or not, reads whether an opponent's stick gets to where
 he would be carrying it before he could have caught it and moved it (his
-reaction plus a release's press, `AIOneTouchRead.no_time_to_catch`). If so he
+reaction plus a release's press and what the hop costs a catch,
+`AIOneTouchRead.no_time_to_catch`). If so he
 holds the shoot button without the puck and swings through it
 (`SkaterAgentOneTouch`): at their net inside shooting range, else up the
 clearer wall, and outside his own end straight up the ice when that is clearer

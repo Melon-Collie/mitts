@@ -152,6 +152,7 @@ func test_cognition_gates_close_down_the_tiers() -> void:
 	assert_eq(normal.ties_sticks, hard.ties_sticks)
 	assert_eq(normal.blocks_shots, hard.blocks_shots)
 	assert_eq(normal.one_touches, hard.one_touches)
+	assert_eq(normal.waits_out_hops, hard.waits_out_hops)
 	assert_eq(normal.reads_puck_path, hard.reads_puck_path)
 	assert_true(hard.blocks_shots, "the shared ceiling blocks shots and dives")
 	assert_true(hard.one_touches, "the shared ceiling strikes a puck it has no time to catch")
@@ -170,6 +171,7 @@ func test_cognition_gates_close_down_the_tiers() -> void:
 	assert_false(easy.ties_sticks, "Easy has no stick battle")
 	assert_false(easy.blocks_shots, "Easy never takes a shot or a feed away")
 	assert_false(easy.one_touches, "Easy always goes to catch it")
+	assert_false(easy.waits_out_hops, "Easy grabs at a hopping puck")
 
 
 func test_the_strike_is_rougher_than_a_set_shot_and_rougher_down_the_tiers() -> void:

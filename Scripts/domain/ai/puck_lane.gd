@@ -193,6 +193,14 @@ static func pass_launch_speed(distance: float, max_launch: float,
 # out of its touch-down skip — for a grounded blade to play it.
 const SAUCER_LANDING_RUN_M: float = 2.0
 
+
+# The runway a saucer that flies `carry` metres needs before the tape: a hard
+# one's first hop (PuckRestitution.COR_SLOW of its carry) bobbles off a blade,
+# and has to be over.
+static func saucer_runway_m(carry: float) -> float:
+	return maxf(SAUCER_LANDING_RUN_M, PuckRestitution.COR_SLOW * carry)
+
+
 # If the grounded lane is already this clear, never bother scoring a
 # saucer variant — there's no defender worth lofting over (and the flip
 # carries extra execution risk for nothing).
@@ -223,13 +231,14 @@ static func saucer_airborne_distance_m(launch_speed: float) -> float:
 	return launch_speed / sqrt(1.0 + tan_low * tan_low) * saucer_hang_time_s(launch_speed)
 
 
-# The fastest launch that still LANDS with SAUCER_LANDING_RUN_M of grounded
-# slide before a receiver `distance` away — the receivability bound (an
+# The fastest launch that still LANDS with its runway (saucer_runway_m) before
+# a receiver `distance` away — the receivability bound (an
 # airborne arrival flies over the tape). The carry goes as the launch squared.
 # 0 for a feed no longer than the runway; below the softest feed there is no
 # saucer a bot offers, the floor on saucer distance (~4 m at SOFTEST_FEED_M_S).
 static func saucer_max_launch_speed(distance: float) -> float:
-	var flight: float = distance - SAUCER_LANDING_RUN_M
+	var flight: float = minf(distance - SAUCER_LANDING_RUN_M,
+			distance / (1.0 + PuckRestitution.COR_SLOW))
 	if flight <= 0.0:
 		return 0.0
 	# carry = v² · 2·sin θ·cos θ / g, and sin θ·cos θ = tan θ / (1 + tan² θ).
