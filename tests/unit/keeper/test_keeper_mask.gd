@@ -127,9 +127,12 @@ func test_the_neck_guard_rides_his_mask_and_his_collar() -> void:
 	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var collar: float = KeeperGear.half_extents(KeeperGear.Part.CHEST).y
+	var on_chest: int = 0
 	for i: int in verts.size():
 		if bones[i * 4] == KeeperGear.Part.CHEST:
+			on_chest += 1
 			assert_lt(verts[i].y, collar, "its foot is down inside the collar")
 		else:
 			assert_eq(bones[i * 4], KeeperGear.Part.MASK)
 			assert_gt(verts[i].y, -_h.y, "its top is up inside the mask")
+	assert_eq(on_chest * 2, verts.size(), "half of it rides each")
