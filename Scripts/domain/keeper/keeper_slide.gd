@@ -39,6 +39,9 @@ extends RefCounted
 # would only just land him on the spot, so a slide is a push and a stop, not a
 # coast. A spot too near for the push to be stopped in gets a softer push; one
 # past where friction alone would stop the push is answered with that reach.
+# What is left of the speed he dropped with (`drift`) goes on sliding him through
+# the load and the push, which goes the way that speed does not take him. Until
+# the push goes it can be made for another spot (`load_for`).
 # Places are in the stances' frame, as KeeperFootwork's: x across his line (+
 # toward his blocker side), z his depth (+ back toward his net), and `yaw` his
 # turn about the vertical, as a Node3D's rotation.y; his pose is in his own
@@ -84,6 +87,9 @@ var friction: float = 2.6
 var edge_brake: float = EDGE_WEIGHT_SHARE * GameRules.DEFAULT_GOALIE_LATERAL_ACCEL_M_S2 \
 		* GameRules.GOALIE_EDGE_STOP_DECEL_RATIO
 
+# What is left of the speed he dropped with, sliding him on under all of it.
+var drift := KeeperDrift.new()
+
 var x: float = 0.0
 var z: float = 0.0
 var yaw: float = 0.0
@@ -98,6 +104,8 @@ var _origin := Vector2.ZERO
 var _heading := Vector2.RIGHT
 var _yaw_from: float = 0.0
 var _yaw_to: float = 0.0
+# How far through the load the turn in it set out from `_yaw_from`.
+var _turn_from: float = 0.0
 var _along: float = 0.0
 var _target: float = 0.0
 # The speed this slide's push builds to, how far through its phase he is, how
@@ -119,6 +127,8 @@ var _released_knee := Vector3.ZERO
 # Whether the load is for a rotation, and how long its turn takes.
 var _rotating: bool = false
 var _turn_s: float = 0.0
+# How long the load under way takes, its turn past what a load does in it.
+var _load_s: float = LOAD_S
 
 var _low := KeeperPose.new()
 var _ready := KeeperPose.new()
@@ -142,6 +152,8 @@ var _skel := KeeperSkeleton.new()
 
 
 func _init() -> void:
+	drift.friction = friction
+	drift.brake = _brake()
 	KeeperPoses.butterfly(_low)
 	KeeperPoses.ready(_ready)
 	_skel.pose(_low)
@@ -207,16 +219,22 @@ func _start(spot: Vector2, top: float, from: int) -> Vector2:
 	var here := Vector2(x, z)
 	if phase != Phase.DOWN or here.distance_to(spot) < 1e-4:
 		return here
-	var dist: float = here.distance_to(spot)
+	# The push goes the way the drift does not take him.
+	var left: Vector2 = spot - here - (drift.aim(here, spot) if from == From.BUTTERFLY else Vector2.ZERO)
+	var dist: float = left.length()
+	if dist < 1e-4:
+		return here
 	_origin = here
-	_heading = (spot - here) / dist
+	_heading = left / dist
 	_side = 1.0 if _heading.dot(_across(yaw)) >= 0.0 else -1.0
 	_yaw_from = yaw
 	_yaw_to = facing(_heading, _side)
+	_turn_from = 0.0
 	_along = 0.0
 	_peak = minf(minf(top, push_speed), _stoppable_peak(dist))
 	_target = minf(dist, glide_reach(_peak))
 	_from = from
+	_load_s = _lead_in_s(from) + (turn_s(wrapf(_yaw_to - _yaw_from, -PI, PI)) if from == From.BUTTERFLY else 0.0)
 	match from:
 		From.FEET:
 			phase = Phase.DROP
@@ -265,6 +283,7 @@ func rotate_to(turn: float) -> void:
 	_target = 0.0
 	speed = 0.0
 	_from = From.BUTTERFLY
+	_load_s = LOAD_S
 	phase = Phase.LOAD
 	_clock = 0.0
 	_fold = 0.0
@@ -356,7 +375,31 @@ func loads() -> bool:
 
 # Where the slide under way is going.
 func bound_for() -> Vector2:
-	return _origin + _heading * _target
+	return _origin + _heading * _target + drift.rest()
+
+
+# The push he is loading for made for `spot` instead, where the same side leads
+# it and he can still turn to it in what is left of the load: a turn he has no
+# time for leaves him on the push he has loaded.
+func load_for(spot: Vector2) -> void:
+	if not loads():
+		return
+	var here := Vector2(x, z)
+	var left: Vector2 = spot - here - drift.reach(here, spot)
+	var dist: float = left.length()
+	if dist < 1e-4 or left.dot(_across(yaw)) * _side <= 0.0:
+		return
+	var turn: float = wrapf(facing(left / dist, _side) - yaw, -PI, PI)
+	if absf(turn) > MAX_OFF_LINE_RAD * (1.0 - _clock):
+		return
+	drift.aim(here, spot)
+	_origin = here
+	_heading = left / dist
+	_yaw_from = yaw
+	_yaw_to = yaw + turn
+	_turn_from = minf(_clock, 1.0 - 1e-4)
+	_peak = minf(push_speed, _stoppable_peak(dist))
+	_target = minf(dist, glide_reach(_peak))
 
 
 # The push he is loading for called off: turned as far as the load has
@@ -421,12 +464,12 @@ func time_to(dist: float, top: float = INF, from: int = From.BUTTERFLY, turn: fl
 	var v1: float = sqrt(clampf(v1_sq, 0.0, v0 * v0))
 	# He is down only once the pads have folded, which a short slide outlasts.
 	var turning: float = turn_s(turn) if from == From.BUTTERFLY else 0.0
-	return lead_in_s(from) + turning + PUSH_S + maxf((v0 - v1) / friction + v1 / b, FOLD_S)
+	return _lead_in_s(from) + turning + PUSH_S + maxf((v0 - v1) / friction + v1 / b, FOLD_S)
 
 
 # Seconds from the call to the push setting out `from` (From): from his feet,
 # a push's time before the lead knee lands.
-func lead_in_s(from: int) -> float:
+func _lead_in_s(from: int) -> float:
 	match from:
 		From.FEET:
 			return maxf(_fall_s() - PUSH_S, 0.0)
@@ -440,6 +483,8 @@ func _fall_s() -> float:
 
 
 func step(dt: float) -> void:
+	if phase != Phase.DOWN:
+		_origin += drift.step(dt)
 	if phase == Phase.DOWN or phase == Phase.GLIDE or phase == Phase.STOP:
 		_fold = minf(_fold + dt / FOLD_S, 1.0)
 	if phase != Phase.STOP:
@@ -450,17 +495,15 @@ func step(dt: float) -> void:
 			_clock += dt
 			yaw = lerp_angle(_yaw_from, _yaw_to, smoothstep(0.0, 1.0, minf(_clock / _fall_s(), 1.0)))
 			var was: float = speed
-			var pushed: float = clampf((_clock - lead_in_s(From.FEET)) / PUSH_S, 0.0, 1.0)
+			var pushed: float = clampf((_clock - _lead_in_s(From.FEET)) / PUSH_S, 0.0, 1.0)
 			speed = _peak * pushed
 			_along += 0.5 * (was + speed) * dt
 			if pushed >= 1.0 and _clock >= _fall_s():
 				_release()
 		Phase.LOAD, Phase.OFF_POST:
-			var turning: float = turn_s(wrapf(_yaw_to - _yaw_from, -PI, PI)) \
-					if _from == From.BUTTERFLY and not _rotating else 0.0
-			_clock += dt / (lead_in_s(_from) + turning)
+			_clock += dt / _load_s
 			if not _rotating:
-				yaw = lerp_angle(_yaw_from, _yaw_to, smoothstep(0.0, 1.0, minf(_clock, 1.0)))
+				yaw = lerp_angle(_yaw_from, _yaw_to, smoothstep(_turn_from, 1.0, minf(_clock, 1.0)))
 			if _clock >= 1.0 and _rotating:
 				phase = Phase.TURN
 				_clock = 0.0
@@ -639,6 +682,7 @@ func wire(w: KeeperWire) -> void:
 	z = w.s16(z, KeeperWire.MM)
 	yaw = w.s32(yaw, KeeperWire.ANGLE)
 	speed = w.s16(speed, KeeperWire.SPEED)
+	drift.wire(w)
 	phase = w.s8(phase)
 	_side = w.s16(_side, KeeperWire.MM)
 	_origin = w.v2_16(_origin, KeeperWire.MM)
@@ -659,6 +703,8 @@ func wire(w: KeeperWire) -> void:
 	_released_knee = w.v3_16(_released_knee, KeeperWire.MM)
 	_rotating = w.bit(_rotating)
 	_turn_s = w.s32(_turn_s, KeeperWire.MS)
+	_turn_from = w.s16(_turn_from, KeeperWire.FRACTION)
+	_load_s = w.s32(_load_s, KeeperWire.MS)
 	w.pose(_stance)
 	for i: int in 2:
 		_stance_knees[i] = w.v3_16(_stance_knees[i], KeeperWire.MM)

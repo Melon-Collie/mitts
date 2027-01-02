@@ -112,6 +112,9 @@ func test_a_pad_out_that_meets_the_post_folds_and_he_slides_on() -> void:
 			moving.x = side * minf(absf(moving.x) + WALK_ACCEL_M_S2 * DT, WALK_M_S)
 			_tick(moving, Vector2(side * 0.45, 0.3))
 			pad = maxf(pad, _keeper.motor.pad_out.share)
+		# Held there while the slide runs out and his knees square him to it.
+		for i: int in int(0.4 / DT):
+			_tick(Vector2.ZERO, Vector2(side * 0.45, 0.3))
 		var to: Vector2 = _keeper.motor.route.spot
 		assert_gt(pad, 0.3, "%s: the pad out on the way" % what)
 		assert_almost_eq(Vector2(_keeper.motor.x, _keeper.motor.z), to, Vector2.ONE * 0.12,

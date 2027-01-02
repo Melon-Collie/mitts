@@ -335,6 +335,18 @@ carries on from the matches already there, so delete them after a change to the
 bots. `tools/box_rate_report.py` reads the same logs for what each lineup slot does
 a minute, which is what `SimulatedBox` deals a season's simulated games out by.
 
+**To see how often the goalie is beaten, and by what, measure it.**
+`.claude/hooks/measure-goalie.sh [sizes] [seconds]` plays all-bot matches side by
+side, headless, and prints his save percentage over every shot he faced, split by
+the play that made it (carried, off a pass, one-timer, tip, screen, rebound), the
+range and what he was doing, and why each goal beat him; `GOALIE_TIER` and
+`BOT_TIER` pick the difficulties (`tools/goalie_hunt_runner.gd`,
+`tools/goalie_hunt_report.py`; logs to `.preview/goalie/`). Read it over a hundred
+shots or more. Two versions of him compare on the same shots instead with
+`GOALIE_CLIPS=<those logs> .claude/hooks/run-gut.sh
+-gdir=res://tests/instruments/keeper -gselect=test_live_shots_replay`, which plays
+each shot's last seconds to him again, then that shot and five neutral ones.
+
 **To see how many saves and hits a period make a highlight, measure it.**
 `.claude/hooks/measure-highlights.sh [sizes] [seconds]` plays all-bot matches side
 by side, headless, and prints a period's saves, checks and goals, how many of each

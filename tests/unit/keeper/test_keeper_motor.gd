@@ -5,8 +5,9 @@ extends GutTest
 # him jumping and his gear out of the ice; the pivot turning him at its rate and
 # stopping on its facing; footwork going in his turned frame; a move asked
 # for from the wrong rest refused; asked down while he skates, down at once
-# carrying his speed, the slide ridden to a goal behind him and let go for one
-# across; down pushes one after another, the next going as soon as the last
+# carrying his speed, the slide ridden to a goal behind him and
+# stopped short of one across, the push for that made on top of it; a push still
+# loading made for where its goal has moved to; down pushes one after another, the next going as soon as the last
 # stops; and a goal within his knees' reach scooted to and followed.
 
 const DT: float = preload("res://Scripts/game/constants.gd").TICK_DURATION
@@ -487,6 +488,66 @@ func test_a_goal_across_him_ends_the_slide_he_dropped_with() -> void:
 # slide it leads, and is brought back under him before a slide the other way,
 # a rotation or getting up starts; a save takes it into the pose it cuts in
 # from. Every tick unbroken.
+func _dropped_backing_in(speed: float, back: float) -> void:
+	_motor.z = -1.6
+	_motor.go_to(Vector2(0.0, _motor.z + back), 0.0, R.FEET, Vector2(0.0, speed))
+	while _motor.moving().y < speed * 0.9:
+		_motor.step(DT)
+	_motor.go_to(Vector2(0.0, _motor.z + back), 0.0, R.DOWN)
+	while _motor.rest != R.DOWN and _motor.save_move.state != KeeperSaveMove.State.HELD:
+		_motor.step(DT)
+
+
+# Backing in as he drops, a push across goes on top of the speed he has: he
+# never stops to load, and ends where he was sent.
+func test_a_push_across_keeps_the_speed_he_dropped_with() -> void:
+	for side: float in [-1.0, 1.0]:
+		before_each()
+		var what: String = "%+.0f" % side
+		_dropped_backing_in(2.0, 1.2)
+		var goal := Vector2(side * 0.55, _motor.z + 0.35)
+		_motor.go_to(goal, 0.0, R.DOWN)
+		var was: float = _motor.z
+		while not _motor.slides():
+			_motor.step(DT)
+		var loads: int = 0
+		while _motor.slide.loads():
+			_motor.step(DT)
+			if _motor.slide.loads():
+				loads += 1
+				assert_gt(_motor.moving().y, 0.3, "%s: still sliding back as he loads (tick %d)" % [what, loads])
+		assert_gt(loads, 3, "%s: a push loaded" % what)
+		assert_gt(_motor.z, was, "%s: ground given while he loaded" % what)
+		_run_checked("%s: back and across" % what)
+		assert_almost_eq(Vector2(_motor.x, _motor.z), goal, Vector2.ONE * 0.06, "%s: on his spot" % what)
+		assert_eq(_motor.slide.drift.velocity, Vector2.ZERO, "%s: the speed spent" % what)
+
+
+# A push he is still loading goes to where his goal has moved on to; once it
+# has gone he is committed to it.
+func test_a_push_still_loading_is_made_for_where_the_goal_has_got_to() -> void:
+	for side: float in [-1.0, 1.0]:
+		before_each()
+		var what: String = "%+.0f" % side
+		_motor.z = -0.6
+		_motor.drop_down()
+		_run_checked("%s: down" % what)
+		_motor.go_to(Vector2(side * 0.5, -0.6), 0.0, R.DOWN)
+		while not _motor.slide.loads():
+			_motor.step(DT)
+		for _i: int in 3:
+			_motor.step(DT)
+		var on := Vector2(side * 0.8, -0.6)
+		_motor.go_to(on, 0.0, R.DOWN)
+		_motor.step(DT)
+		assert_almost_eq(_motor.slide.bound_for(), on, Vector2.ONE * 1e-3, "%s: loading, for the new one" % what)
+		while _motor.slide.loads():
+			_motor.step(DT)
+		_motor.go_to(Vector2(side * 0.5, -0.6), 0.0, R.DOWN)
+		_motor.step(DT)
+		assert_almost_eq(_motor.slide.bound_for(), on, Vector2.ONE * 1e-3, "%s: pushed, committed" % what)
+
+
 func test_a_pad_out_rides_what_it_can_and_comes_in_for_what_needs_the_leg() -> void:
 	_motor.z = -1.1
 	_motor.go_to(Vector2(0.0, -1.1), 0.0, R.DOWN)

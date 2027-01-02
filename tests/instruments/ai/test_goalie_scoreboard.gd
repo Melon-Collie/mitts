@@ -338,7 +338,7 @@ func _put_back(tier: int) -> int:
 		for ai: int in FAN_AIMS:
 			_reset(tier)
 			_settle_ready(first[0])
-			var o: int = _h.fire_tracking_rebound(first[0], first[2], first[1], 25.0, 0.0)
+			var o: int = _h.release_tracking_rebound(first[0], first[2], first[1], 25.0, 0.0)
 			if o != Harness.SAVE or _h.rebound_goal or _h.rebound_caught \
 					or _h.rebound_held or _h.rebound_swept:
 				continue

@@ -31,21 +31,14 @@ extends RefCounted
 #
 # In the zone and on the post at a sharp angle, he sinks into the low ready
 # once a shot could reach him sooner than his legs could answer it from the
-# ready stance (`_cannot_react`): the low ready covers more of the net than the
-# ready stance, nothing off its gear goes on in, and its drop is the shorter
-# fall. Standing tall on the post, his body and glove ride over the band behind
-# his near pad that a shot along the goal line comes in through.
+# ready stance (`_cannot_react`).
 #
-# In the zone, a body on his sightline to the puck from his spot he looks
-# round (KeeperScreen): a step across off his angle line, no further than half
-# his chest.
+# In the zone, he looks round a body on his sightline to the puck (KeeperScreen).
 #
 # A pass he reads to an opposing stick (KeeperPlayRead.meets) he plays from
 # where that stick meets it, in the zone it is in: skated to at once, turning
-# as he goes, and stopped on the one-timer's angle rather than following the
-# puck across and sliding past it as it stops. For a stick loaded for the
-# one-timer he digs in to be set as it is struck, wherever that leaves him
-# (`_set_for_strike`), so a hard pass across beats him to the angle.
+# as he goes, and stopped on the one-timer's angle, set as a stick loaded for it
+# strikes (`_set_for_strike`).
 #
 # A carrier driving at a post from wide of it, once at a sharp angle or in
 # tight, he races there (`_race_to_post`): down into the RVH as the drop-in
@@ -155,7 +148,8 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 	planted = tight and absf(puck.x) > GameRules.NET_HALF_WIDTH \
 			and (off_post <= TIGHT_M + MARGIN_M if planted
 					else _racing or (was_down and zone == Zone.SHARP and off_post <= TIGHT_M))
-	# In tight he goes down once he is on the spot he skates to, and stays down
+	# In tight he goes down once he is on the spot he skates to, but not for a
+	# carrier going by him faster than his knees could follow, and stays down
 	# while the carrier stays in tight.
 	var me := Vector2(motor.x, motor.z)
 	var comes: float = -velocity.dot(puck.normalized()) if puck.length() > 1e-4 else 0.0
@@ -163,7 +157,7 @@ func decide(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 	var held: bool = kept_down and (puck.length() <= down_within + MARGIN_M or not _clears_his_hands(puck, me))
 	kept_down = tight and not planted and (held or puck.length() <= down_within) \
 			and (kept_down or motor.rest != KeeperRoute.Rest.FEET or motor.drops() or motor.down_in_a_save()
-					or _covers(me, _spot(_hedged(puck, motor), motor)))
+					or (not _goes_by(puck, velocity, me) and _covers(me, _spot(_hedged(puck, motor), motor))))
 	# A pass he reads to a stick of theirs while he is down in front of his goal
 	# line he plays from his knees, pushed across onto that stick's angle, as he
 	# would the carrier: getting up shows the low net for as long as it takes,
@@ -267,6 +261,18 @@ static func down_range(coming: float, drop_s: float) -> float:
 	return TIGHT_M + maxf(coming, 0.0) * drop_s
 
 
+# Whether a carrier's puck at `puck` moving at `velocity` is going by him at
+# `me`: across him more than at him, and round the net faster than his knees
+# shuffle. Dropped for, that one goes round him while he shuffles after it on
+# his pads, so he stays up and skates with it. One coming at him he drops for
+# however fast its angle opens as it nears the net: it is on him before he could
+# drop for the shot.
+static func _goes_by(puck: Vector2, velocity: Vector2, me: Vector2) -> bool:
+	var to_him: Vector2 = me - puck
+	return absf(velocity.cross(to_him)) > velocity.dot(to_him) \
+			and absf(puck.cross(velocity)) * me.length() > KeeperSlide.KNEE_SHUFFLE_M_S * puck.length_squared()
+
+
 # Whether a puck at `puck` can be lifted over his hands by the time it gets to
 # him at `me`, down. Until it can, standing up covers nothing the butterfly
 # does not and shows the low net for as long as getting up takes, so down he
@@ -344,6 +350,13 @@ func _stay_down(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 			and at.distance_to(to) > KeeperRoute.KNEE_REACH_M + carried * carried / (2.0 * friction):
 		motor.go_to(to, facing(to, led), KeeperRoute.Rest.FEET, Vector2.ZERO, true)
 		return
+	# Standing within his knees' reach of it he drops where he is, turned as he
+	# is, and makes the rest up on his knees: a spot that moves with the puck is
+	# never quite stood on, and each step or turn toward it holds off the drop.
+	if motor.rest == KeeperRoute.Rest.FEET and carried < KeeperMotor.MOVING_M_S \
+			and not motor.drops() and not motor.down_in_a_save():
+		motor.go_to(at, motor.yaw, KeeperRoute.Rest.DOWN)
+		return
 	# A spot as near as half a pad's width to the one he is pushing for is no
 	# new push.
 	if motor.slides() and to.distance_to(motor.route.spot) <= SEAL_NEAR_M:
@@ -353,9 +366,13 @@ func _stay_down(puck: Vector2, velocity: Vector2, motor: KeeperMotor) -> void:
 
 # How fast the speed he drops with slides him back along the line of a puck at
 # `puck`: what he skates at, asked down, and what of it is left on his pads
-# since; nothing once he rests on his knees.
+# since.
 static func _carried_back(puck: Vector2, motor: KeeperMotor) -> float:
-	if motor.rest != KeeperRoute.Rest.FEET or puck.length() < 1e-4:
+	if puck.length() < 1e-4:
+		return 0.0
+	if motor.rest == KeeperRoute.Rest.DOWN:
+		return maxf(-motor.slide.drift.velocity.dot(puck.normalized()), 0.0)
+	if motor.rest != KeeperRoute.Rest.FEET:
 		return 0.0
 	return maxf(-motor.moving().dot(puck.normalized()), 0.0)
 
@@ -366,13 +383,17 @@ static func _carried_back(puck: Vector2, motor: KeeperMotor) -> float:
 # wide round him is pushed back to the post with on a diagonal. No further back
 # than hides both posts from the puck come as near as `nearest` of the net's
 # centre, in tight at the furthest (he dropped outside it to be down there),
-# and never further out than he is.
+# and never further out from the goal line than he is: a puck taken across him
+# he follows across or back, the way the coaches' "Y" has him go to a post,
+# rather than out round an arc with the far side opening behind him.
 static func _down_spot(puck: Vector2, at: Vector2, back: float, nearest: float) -> Vector2:
 	var out: Vector2 = puck.normalized() if puck.length() > 1e-4 else Vector2(0.0, -1.0)
 	var deepest: float = minf(DEPTH_FLOOR_M, crease_edge(out))
 	var hides: float = clampf(closing_depth(out * clampf(nearest, 0.0, TIGHT_M)), deepest, maxf(at.length(), deepest))
 	var pushed: float = absf(at.cross(out)) * tan(KeeperSlide.MAX_OFF_LINE_RAD)
-	return out * maxf(hides, at.dot(out) - maxf(back, pushed))
+	var spot: Vector2 = out * maxf(hides, at.dot(out) - maxf(back, pushed))
+	var depth: float = maxf(-at.y, DEPTH_FLOOR_M)
+	return spot * minf(depth / maxf(-spot.y, 1e-4), 1.0)
 
 
 # How far a carrier skating at `speed` has to go: what stopping as hard as a
@@ -572,9 +593,11 @@ func _cannot_react(puck: Vector2, meeting: bool, motor: KeeperMotor) -> bool:
 
 # How far out along the puck's line he stands in the zone: the top of the
 # crease, or deeper as the puck at `puck` moving at `velocity` asks, from his
-# own skating (`skates`), and no further than his square shuffle keeps on the
-# angle of one moving across him: for a `carried` one, at the fastest it will
-# swing on the way its carrier has to skate (`swing_ahead`).
+# own skating (`skates`), and no further than his T-push keeps on the angle of
+# one moving across him: for a `carried` one, at the fastest it will swing on
+# the way its carrier has to skate (`swing_ahead`). The T-push and not the
+# shuffle: a puck he cannot shuffle with he pushes with, and backing in until a
+# shuffle would do gives up the shot that can come now.
 #
 # A loose puck coming at him: no further out than C-cuts from a standstill set
 # him on the floor by the time it reaches the crease.
@@ -588,6 +611,9 @@ func _cannot_react(puck: Vector2, meeting: bool, motor: KeeperMotor) -> bool:
 # from the speed he already has toward the net (the skaters' stride,
 # AIStrideRamp). Never deeper than the closing depth for a carrier's approach:
 # backed onto the floor he shows a shot from the slot both sides of the net.
+#
+# A `carried` one going by him down to a sharp angle: no further out than gets
+# him to the post side with it (`_beats_to_the_post`).
 #
 # Set for a shot he sees `wound_up`, he backs in for no more of the shooter's
 # approach than one standing there; the swing is answered all the same.
@@ -613,16 +639,45 @@ static func depth_for(puck: Vector2, velocity: Vector2, skates: KeeperFootwork, 
 	if carried:
 		swing = maxf(swing, swing_ahead(puck, velocity))
 	if swing > 1e-4:
-		depth = minf(depth, skates.shuffle_speed / swing)
+		depth = minf(depth, skates.t_push_speed / swing)
+	if carried and not wound_up:
+		depth = minf(depth, _beats_to_the_post(puck, velocity, skates))
 	return clampf(depth, minf(DEPTH_FLOOR_M, top), top)
+
+
+# The furthest out along the line of a carried puck at `puck` moving at
+# `velocity` he can stand and still be where it has to be met, on his C-cuts, by
+# the time its carrier has skated what he cannot stop short of (`_committed`),
+# where that is at a sharp angle; no limit where it is not, or for one that
+# comes in tight on the way, which he backs in for as it comes. Keeping only the
+# angle it has now leaves him well out as it goes sharp, with further to go back
+# to the post than the carrier has to come.
+static func _beats_to_the_post(puck: Vector2, velocity: Vector2, skates: KeeperFootwork) -> float:
+	var speed: float = velocity.length()
+	if speed < 1e-4 or puck.length() < 1e-4:
+		return INF
+	var far: float = _committed(speed)
+	var heading: Vector2 = velocity / speed
+	var on: Vector2 = puck + heading * far
+	on.y = minf(on.y, 0.0)
+	var passes: Vector2 = puck + heading * clampf(-puck.dot(heading), 0.0, far)
+	if passes.length() < TIGHT_M or on.length() < TIGHT_M or absf(_off_out(on)) < SHARP_RAD:
+		return INF
+	var out: Vector2 = puck.normalized()
+	var there: Vector2 = on.normalized()
+	var top: float = crease_edge(there)
+	var met: Vector2 = there * clampf(closing_depth(on), minf(DEPTH_FLOOR_M, top), top)
+	var reach: float = GoaliePushRules.cruise_reach(skates.c_cut_speed, skates.accel, far / speed)
+	var off: float = met.cross(out)
+	return met.dot(out) + sqrt(maxf(reach * reach - off * off, 0.0))
 
 
 # The fastest a carried puck at `puck` moving at `velocity` swings across him
 # (rad/s, round the net's centre) on the stretch of its line its carrier has to
 # skate (`_committed`): at the nearest that stretch comes to the net. A carrier
 # coming across in front from a sharp angle sweeps slowly while wide and fast
-# as he passes in front, so a depth set on the swing he has now is one the
-# shuffle cannot keep by the time he gets there.
+# as he passes in front, so a depth set on the swing he has now is one his
+# skates cannot keep by the time he gets there.
 static func swing_ahead(puck: Vector2, velocity: Vector2) -> float:
 	var speed: float = velocity.length()
 	if speed < 1e-4:

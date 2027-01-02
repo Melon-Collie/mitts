@@ -353,7 +353,7 @@ func test_a_drive_at_the_post_cut_back_out_brings_him_back_up() -> void:
 # His depth from his own skating: the top of the crease unless the play asks
 # for less; against a puck coming at him, no further out than C-cuts from a
 # standstill set him on the floor before it reaches the crease; against one
-# swinging across him, no further out than his shuffle keeps on its angle.
+# swinging across him, no further out than his T-push keeps on its angle.
 func test_his_depth_answers_how_the_puck_moves() -> void:
 	var skates := KeeperFootwork.new()
 	var top: float = KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
@@ -379,14 +379,14 @@ func test_his_depth_answers_how_the_puck_moves() -> void:
 		var puck := Vector2(1.0, -4.0)
 		var v: Vector2 = puck.normalized().orthogonal() * lateral
 		var d: float = depth.call(puck, v)
-		assert_lte(d * lateral / puck.length(), skates.shuffle_speed + 1e-6,
-				"his spot swings no faster than he shuffles (%.0f m/s)" % lateral)
+		assert_lte(d * lateral / puck.length(), skates.t_push_speed + 1e-6,
+				"his spot swings no faster than he T-pushes (%.0f m/s)" % lateral)
 	assert_lt(depth.call(Vector2(1.0, -4.0), Vector2(-9.0, 0.0)), depth.call(Vector2(1.0, -4.0), Vector2(-3.0, 0.0)),
 			"a faster swing deeper")
 
 
 # A carrier of theirs skating across in front of him off a sharp angle, out of
-# the bottom of the circle: his depth is one his shuffle keeps on the angle of
+# the bottom of the circle: his depth is one his T-push keeps on the angle of
 # every point the carrier has to skate through before he could stop, not only
 # where the carrier is, so he backs in as the carrier comes rather than out to
 # meet him; wound up to shoot as he comes, the same. A carrier skating straight
@@ -403,10 +403,10 @@ func test_a_carrier_coming_across_backs_him_in_ahead_of_his_swing() -> void:
 		for i: int in 11:
 			var p: Vector2 = puck + v.normalized() * stops * i / 10.0
 			var swing: float = absf(p.cross(v)) / p.length_squared()
-			assert_lte(d * swing, skates.shuffle_speed + 1e-6,
+			assert_lte(d * swing, skates.t_push_speed + 1e-6,
 					"%s at %.0f m/s: on the angle %.1f m along his way" % [puck, speed, stops * i / 10.0])
 		var now: float = absf(puck.cross(v)) / puck.length_squared()
-		assert_lt(d, skates.shuffle_speed / now - 0.1, "%s: deeper than the swing he has now asks" % puck)
+		assert_lt(d, skates.t_push_speed / now - 0.1, "%s: deeper than the swing he has now asks" % puck)
 	var wide := Vector2(3.0, -3.0)
 	assert_almost_eq(KeeperPositioning.swing_ahead(wide, -wide.normalized() * 8.0), 0.0, 1e-6,
 			"skating straight at the net: no swing")
@@ -494,6 +494,25 @@ func test_a_carrier_coming_backs_him_in_to_where_he_comes_in_tight() -> void:
 			KeeperPositioning.depth_for(Vector2(0.0, -4.0), Vector2.ZERO, skates, true) + 1e-6, "coming at him already: no further out")
 
 
+# A carrier sprinting down the wall to a sharp angle has him backed in before he
+# gets there: from where he stands, his C-cuts have the ground back to the post
+# side in the time the carrier cannot stop in. The same carrier standing, or
+# coming at the net, draws no such retreat.
+func test_a_carrier_going_by_to_a_sharp_angle_backs_him_in_early() -> void:
+	var skates := KeeperFootwork.new()
+	var down := Vector2(0.0, GameRules.DEFAULT_SKATER_MAX_SPEED_M_S)
+	for side: float in [-1.0, 1.0]:
+		var wide := Vector2(side * 4.0, -6.0)
+		var still: float = KeeperPositioning.depth_for(wide, Vector2.ZERO, skates, true)
+		var going: float = KeeperPositioning.depth_for(wide, down, skates, true)
+		assert_lt(going, still - 0.2, "%+.0f: backed in for the one going by" % side)
+		assert_almost_eq(KeeperPositioning.depth_for(wide, down, skates, true, true), still, 0.35,
+				"%+.0f: not for a shot wound up" % side)
+		assert_eq(KeeperPositioning._beats_to_the_post(wide, Vector2.ZERO, skates), INF, "%+.0f: standing" % side)
+		assert_eq(KeeperPositioning._beats_to_the_post(Vector2(side * 1.0, -6.0), down, skates), INF,
+				"%+.0f: coming at the net" % side)
+
+
 # How far out a carrier takes him down: in tight standing still, and as far
 # outside it as the carrier skates while he drops.
 func test_he_goes_down_in_time_to_land_as_the_carrier_comes_in_tight() -> void:
@@ -517,6 +536,38 @@ func test_he_goes_down_in_time_to_land_as_the_carrier_comes_in_tight() -> void:
 			_motor.z = _motor.route.spot.y
 			_brain.decide(puck, Vector2(0.0, coming), _motor)
 			assert_eq(_brain.kept_down, off < 0.0, "coming at %.0f m/s, %+.1f m off his range" % [coming, off])
+
+
+# Asked down standing a few centimetres off his spot and turned off it, as a
+# carrier sweeping across in tight has him every look, he drops at once rather
+# than step or turn to it first.
+func test_a_step_off_his_spot_in_tight_he_drops_rather_than_steps() -> void:
+	for side: float in [-1.0, 1.0]:
+		before_each()
+		_brain.play = KeeperPlayRead.new()
+		_brain.play.theirs = true
+		_brain.play.loose = false
+		_motor.x = side * 0.05
+		_motor.z = -0.9
+		_motor.yaw = -side * 0.3
+		for i: int in int(0.3 / DT):
+			if i % PLANNER_EVERY == 0:
+				_brain.decide(Vector2(side * (0.4 - i * DT), -2.0), Vector2(-side, 0.5), _motor)
+			_motor.step(DT)
+			if i == PLANNER_EVERY:
+				assert_true(_motor.drops(), "%+.0f: on his way down" % side)
+		assert_ne(_motor.rest, R.FEET, "%+.0f: down" % side)
+
+
+# Down with the puck taken across him from beside one post, his spot is never
+# further out from his goal line than he is.
+func test_down_a_puck_taken_across_him_never_draws_him_out() -> void:
+	for side: float in [-1.0, 1.0]:
+		var at := Vector2(-side * 0.6, -0.6)
+		for x: float in [-0.9, -0.5, 0.0, 0.5, 0.9]:
+			for out: float in [0.7, 1.2, 2.0]:
+				var spot: Vector2 = KeeperPositioning._down_spot(Vector2(side * x, -out), at, 0.0, 1.0)
+				assert_lte(-spot.y, 0.6 + 1e-4, "puck %.1f across, %.1f out" % [side * x, out])
 
 
 # The share of the lines a shot from `from_m` straight out can take, no
@@ -762,8 +813,9 @@ func test_down_he_stays_down_until_the_puck_can_be_lifted_over_his_hands() -> vo
 
 # The live brain against a carrier of theirs sprinting across the front of
 # the crease from one wing to wide of the far post: he does not drop where he
-# is and get left there, but is across to the carrier's side of his net, down
-# or on his way down, by the time the carrier is beside that post.
+# is and get left there, but is across to the carrier's side of his net and on
+# the puck's line by the time the carrier is beside that post, and goes
+# down for him once he pulls up there.
 func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 	for side: float in [1.0, -1.0]:
 		_brain = KeeperPositioning.new()
@@ -784,7 +836,51 @@ func test_a_carrier_sprinting_across_to_the_far_post_is_gone_with() -> void:
 			tick += 1
 		var what: String = "%+.0f" % side
 		assert_gt(side * _motor.x, 0.0, "%s: across to the carrier's side of his net" % what)
+		var off_line: float = absf(Vector2(_motor.x, _motor.z).dot(body.normalized().orthogonal()))
+		assert_lt(off_line, 0.2, "%s: on the puck's line" % what)
+		# The carrier pulls up dead there, as no skater does, and he skates on past
+		# by a read before he settles.
+		for i: int in int(0.5 / DT):
+			_brain.play.step(DT, body, Vector2.ZERO, false, body, true)
+			if tick % PLANNER_EVERY == 0:
+				_brain.decide(_brain.play.puck, _brain.play.motion, _motor)
+			_motor.step(DT)
+			tick += 1
 		assert_true(_brain.kept_down or _brain.planted or _motor.rest != R.FEET, "%s: playing him down" % what)
+
+
+# A carrier of theirs in tight, him on the puck's line at the top of his crease: gone down for where
+# the carrier drives at him, stayed up for while the carrier goes across him
+# faster than his knees could follow, and gone down for once that is over.
+func test_he_stays_up_for_a_carrier_his_knees_cannot_go_with() -> void:
+	var puck := Vector2(0.0, -2.6)
+	for case: Array in [[Vector2(0.0, 5.0), true], [Vector2(5.0, 0.0), false], [Vector2(-5.0, 0.0), false],
+			[Vector2(0.5, 3.0), true]]:
+		_brain = KeeperPositioning.new()
+		_brain.play = KeeperPlayRead.new()
+		_motor = KeeperMotor.new()
+		for i: int in 30:
+			_brain.play.step(DT, puck, case[0], false, puck, true)
+		_motor.z = -KeeperPositioning.crease_edge(Vector2(0.0, -1.0))
+		_brain.decide(puck, case[0], _motor)
+		assert_eq(_brain.kept_down, case[1], "moving at %s" % case[0])
+		_brain.decide(puck, Vector2.ZERO, _motor)
+		assert_true(_brain.kept_down, "moving at %s, then stopped: down" % case[0])
+
+
+# A carrier skating straight up the ice at him from off the middle: near the
+# net the puck's angle opens faster than his knees shuffle, and still he is
+# dropped for, where one as far out going across is stayed up for.
+func test_a_carrier_coming_at_him_off_the_middle_he_drops_for() -> void:
+	for side: float in [1.0, -1.0]:
+		var puck := Vector2(1.2 * side, -2.8)
+		var me: Vector2 = puck.normalized() * 1.1
+		var up_the_ice := Vector2(0.0, 9.0)
+		assert_gt(absf(puck.cross(up_the_ice)) * me.length(),
+				KeeperSlide.KNEE_SHUFFLE_M_S * puck.length_squared(), "%+.0f: its angle opens too fast for his knees" % side)
+		assert_false(KeeperPositioning._goes_by(puck, up_the_ice, me), "%+.0f: coming at him" % side)
+		assert_true(KeeperPositioning._goes_by(puck, Vector2(-9.0 * side, 0.0), me), "%+.0f: going across him" % side)
+		assert_true(KeeperPositioning._goes_by(Vector2(3.0 * side, -1.6), up_the_ice, me), "%+.0f: going by wide of him" % side)
 
 
 # The live brain, going down for a carrier of theirs driving in, who passes

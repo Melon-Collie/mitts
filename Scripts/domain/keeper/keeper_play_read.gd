@@ -11,11 +11,11 @@ const _PhysicsConstants: GDScript = preload("res://Scripts/game/constants.gd")
 # His read of the play lags it by his leg read (`delay_s`, the tier's), so a
 # puck that holds its line is seen where it is, and one that changes direction
 # is seen going the old way until the read catches up: a deke beats him by
-# exactly his read. A loose puck is carried on along its own motion; a carried
-# one along its own motion too, as it moves about its carrier, but no further
-# from the carrier's body, carried on along its skating, than the carrier
-# reaches. A wind-up is read the same way, late by his
-# read. How long he has held his eyes on the puck on a stick of theirs is what
+# exactly his read. A loose puck is carried on along its own motion. A carried
+# one goes where its carrier skates, so it is carried on along that, held where
+# he last saw it off the carrier's body: a blade's own motion reverses inside
+# his read, and followed on it takes him off the puck's line the wrong way. A
+# wind-up is read the same way, late by his read. How long he has held his eyes on the puck on a stick of theirs is what
 # primes the save (`primed`).
 
 # How far across from his body a carrier gets the puck either side: the live
@@ -149,10 +149,8 @@ func step(dt: float, at: Vector2, moving: Vector2, winding: bool = false, carrie
 	loose = _loose[seen] == 1
 	theirs = not loose and _theirs[seen] == 1
 	carrier = NO_CARRIER if loose else _bodies[seen] + motion * (_lag * dt)
-	var before_last: int = (seen - 2 + size) % size
-	if not loose and _lag + 2 < _count and _loose[before_last] == 0:
-		var own: Vector2 = (_at[seen] - _at[before_last]) / (2.0 * dt)
-		puck = carrier + (_at[seen] + own * (_lag * dt) - carrier).limit_length(CARRIER_REACH_M)
+	if not loose:
+		puck = carrier + _at[seen] - _bodies[seen]
 	var in_sight: bool = _hidden[seen] == 0
 	watched_s = watched_s + dt if theirs and in_sight and _lag + 1 < _count and _gaze_holds(_at[seen], dt) else 0.0
 	if not theirs or not in_sight:
