@@ -95,6 +95,7 @@ static func _feed_reaches(puck: PuckNetworkState, blade: Vector3) -> bool:
 
 static func _winding_up(shot_state: int) -> bool:
 	return shot_state == SkaterStateMachine.State.WRISTER_AIM \
+			or shot_state == SkaterStateMachine.State.RELEASE_SNAP \
 			or shot_state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
 			or shot_state == SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK \
 			or shot_state == SkaterStateMachine.State.ONE_TIMER_RETENTION

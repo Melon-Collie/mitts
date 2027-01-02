@@ -27,7 +27,7 @@ func test_a_replay_that_reproduces_the_live_state_means_the_host_is_only_late() 
 
 
 func test_follow_through_holds_against_any_wind_up() -> void:
-	for server: State in [State.WRISTER_AIM, State.SLAPPER_CHARGE_WITH_PUCK,
+	for server: State in [State.WRISTER_AIM, State.RELEASE_SNAP, State.SLAPPER_CHARGE_WITH_PUCK,
 			State.SLAPPER_CHARGE_WITHOUT_PUCK, State.ONE_TIMER_RETENTION]:
 		assert_false(_applies(server, State.FOLLOW_THROUGH, server),
 				"FOLLOW_THROUGH must hold against a lagged %s" % State.keys()[server])
@@ -55,3 +55,10 @@ func test_a_called_off_slapshot_holds_through_its_recovery() -> void:
 			State.SLAPPER_CHARGE_WITH_PUCK, true, true))
 	assert_true(_applies(State.SLAPPER_CHARGE_WITH_PUCK, State.SKATING_WITH_PUCK,
 			State.SLAPPER_CHARGE_WITH_PUCK, true, false))
+
+
+func test_a_committed_release_holds_against_the_lagged_aim_or_carry() -> void:
+	for server: State in [State.WRISTER_AIM, State.SKATING_WITH_PUCK]:
+		assert_false(_applies(server, State.RELEASE_SNAP, server))
+	assert_true(_applies(State.SKATING_WITHOUT_PUCK, State.RELEASE_SNAP,
+			State.SKATING_WITHOUT_PUCK, false), "a steal still overrides")

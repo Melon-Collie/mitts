@@ -713,3 +713,9 @@ here whenever you bump, in the same format.
 #      (6 -> 7 bytes), host_ping carries the margin the host asks for, and a claim's
 #      input_lead_ms may run from 11.1 ms to 144.4. Mixed builds must be refused.
 #      Replay FORMAT_VERSION unchanged.
+# v132: the release snap. A wrister or a quick pass rides the blade for a few ticks
+#      after the button (SkaterStateMachine.State.RELEASE_SNAP, the ninth shot
+#      state). shot_state moves out of the skater block's flags byte into one of
+#      its own, 4 bits, beside the ticks until the puck leaves (59 -> 60 B).
+#      Mixed builds must be refused. Replay FORMAT_VERSION 22 -> 23: the recorded
+#      frames carry the block.

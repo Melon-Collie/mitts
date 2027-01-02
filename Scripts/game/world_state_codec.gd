@@ -15,7 +15,7 @@ extends RefCounted
 #      u8 num_goalies, [goalie_bytes(142)] × num_goalies
 #      u8 score0, u8 score1, u8 phase, u8 period, u16 time_remaining
 #
-#    Total for 6 players + 2 goalies: 689 bytes (10 players: 941), plus
+#    Total for 6 players + 2 goalies: 701 bytes (10 players: 961), plus
 #    NetworkManager's trailing carrier-event block (1 B idle, +17 B per event in
 #    the last second, up to 16). That is the raw layout every reader sees;
 #    NetworkManager compresses it for the wire (WirePacking, ~656 B at 10). This matters: Steam (unlike ENet)
@@ -23,12 +23,12 @@ extends RefCounted
 #    dropped at send rather than split across datagrams.
 #
 #    Quantization layout:
-#      Skater  (58 B): pos s16/s8/s16@1cm, vel 3×s16@0.02m/s,
+#      Skater  (60 B): pos s16/s8/s16@1cm, vel 3×s16@0.02m/s,
 #                      blade 3×s16@1cm, top_hand 3×s16@1cm,
 #                      facing u16 (0–TAU→0–65535), upper_body_rot s16 (−π–π→−32767–32767),
 #                      facing_angular_velocity s16@PI*10 rad/s, upper_body_angular_velocity s16@PI*10 rad/s,
 #                      last_processed_ts u32@0.1ms,
-#                      flags u8 (shot_state[2:0]+elevation_level[4:3]+ghost[5]+blade_up[6]+stick_tied[7] v71),
+#                      flags u8 (elevation_level[1:0]+ghost[2]+blade_up[3]+stick_tied[4] v71),
 #                      shot_charge u8, stagger_timer u8@0.01s,
 #                      knockdown_timer u8@0.01s,
 #                      intent u8 (move octant[2:0]+moving[3]+brake[4] v15, stance[5] v65, hit_commit[6] v28),
@@ -44,7 +44,8 @@ extends RefCounted
 #                      check_drive u8 (phase[1:0] + ticks elapsed[7:2]) (v104),
 #                      fight u8 (grip[1:0] FightHoldRules.Grip + punch_side[2]
 #                                FightHoldRules.Side (v101) + rattle[7:3] @0.1 s
-#                                (v102))
+#                                (v102)),
+#                      shot u8 (shot_state[3:0] + release snap ticks left[7:4]) (v132)
 #      Puck    (13 B): pos s16/s16/s16@1cm, vel 3×s16@0.02m/s, carrier_idx u8 (0xFF=none)
 #      Goalie (142 B): root (12 B) + the keeper's pose (KeeperPoseCodec, 130 B).
 #                      Root: pos_x/z s16@1cm, rot_y s16@π/32767, state u8,
@@ -82,7 +83,7 @@ const WS_SEQUENCE_OFFSET: int = 0     # u16
 const WS_HOST_TIME_OFFSET: int = 2    # u32, 0.1 ms units
 const WS_SKATER_COUNT_OFFSET: int = 6  # u8
 const WS_HEADER_SIZE: int = 7
-const SKATER_STATE_BYTES: int = 59  # inner skater state block; every encode/decode
+const SKATER_STATE_BYTES: int = 60  # inner skater state block; every encode/decode
                                     # site must read it from here, or a grown block
                                     # silently truncates instead of failing
 # Wire range of the balance lean's spring rate, rad/s.
@@ -501,12 +502,12 @@ func decode_stats(data: Array) -> void:
 
 # ── Quantization helpers ──────────────────────────────────────────────────────
 
-# Skater: SKATER_STATE_BYTES (59) bytes
+# Skater: SKATER_STATE_BYTES (60) bytes
 # Offsets: pos(0..4) vel(5..10) blade(11..16) top_hand(17..22)
 #          facing(23..24) ubrot(25..26) fav(27..28) ubav(29..30) lp_ts(31..34)
 #          flags(35) charge(36) stagger(37) knockdown(38) intent(39)
 #          tilt(40..43) tilt_vel(44..47) torso(48..51) posture(52..53) recoil(54)
-#          stick_check(55) body_state(56) check_drive(57)
+#          stick_check(55) body_state(56) check_drive(57) fight(58) shot(59)
 # Writes the skater block into `b` at `o`, returning the next offset. Godot 4
 # passes Packed arrays to functions BY REFERENCE, so these writes land in the
 # caller's buffer — that is what lets the hot path fill one pre-sized packet
@@ -532,15 +533,12 @@ static func _write_skater_quantized(b: PackedByteArray, o: int, s: SkaterNetwork
 	b.encode_s16(o, clampi(roundi(s.facing_angular_velocity / (PI * 10.0) * 32767.0), -32768, 32767)); o += 2
 	b.encode_s16(o, clampi(roundi(s.upper_body_angular_velocity / (PI * 10.0) * 32767.0), -32768, 32767)); o += 2
 	b.encode_u32(o, roundi(maxf(s.last_processed_host_timestamp, 0.0) * Constants.TIME_WIRE_SCALE)); o += 4
-	# Flags byte: bits 0-2 shot_state (8 SkaterStateMachine.State values — FULL;
-	# a ninth costs a repack),
-	# bits 3-4 elevation_level (0..2), bit 5 ghost, bit 6 blade_up, bit 7
-	# stick_tied (v71) — the byte is now full.
-	var flags: int = (s.shot_state & 0x07) \
-			| ((clampi(s.elevation_level, 0, 3) & 0x3) << 3) \
-			| (0x20 if s.is_ghost else 0) \
-			| (0x40 if s.blade_up else 0) \
-			| (0x80 if s.stick_tied else 0)
+	# Flags byte: bits 0-1 elevation_level (0..2), bit 2 ghost, bit 3 blade_up,
+	# bit 4 stick_tied (v71), bits 5-7 spare.
+	var flags: int = clampi(s.elevation_level, 0, 3) \
+			| (0x04 if s.is_ghost else 0) \
+			| (0x08 if s.blade_up else 0) \
+			| (0x10 if s.stick_tied else 0)
 	b.encode_u8(o, flags); o += 1
 	b.encode_u8(o, clampi(roundi(s.shot_charge * 255.0), 0, 255)); o += 1
 	# Body-check stagger seconds remaining, u8 @ 0.01 s (0..2.55 s covers
@@ -556,7 +554,7 @@ static func _write_skater_quantized(b: PackedByteArray, o: int, s: SkaterNetwork
 	# moving, bit [4] brake held, bit [5] stance active (v65), bit [6] hit-commit
 	# (v28, the body-check brace/delivery signal), bit [7] blade side (v56 — which
 	# face of the still puck the frozen blade addresses during a wrister aim; v82 —
-	# the carry side during a carry; garbage in any other shot_state). WASD is 8-way, so the octant quantization is lossless; the
+	# the carry side during a carry, either through a release snap; garbage in any other shot_state). WASD is 8-way, so the octant quantization is lossless; the
 	# gait reads intent (glide / crossover anticipation / brake-gated hockey
 	# stop / stance) on client-rendered remotes from this.
 	var intent: int = 0
@@ -596,6 +594,8 @@ static func _write_skater_quantized(b: PackedByteArray, o: int, s: SkaterNetwork
 	b.encode_u8(o, CheckDriveRules.pack(s.check_drive_phase, s.check_drive_elapsed)); o += 1
 	b.encode_u8(o, (s.fight_grip & 0x03) | ((s.fight_punch_side & 0x01) << 2)
 			| (clampi(roundi(s.fight_rattle * 10.0), 0, 31) << 3)); o += 1
+	b.encode_u8(o, (s.shot_state & 0x0F)
+			| (clampi(s.snap_ticks_left, 0, ReleaseSnap.MAX_TICKS) << 4)); o += 1
 	return o
 
 
@@ -650,11 +650,10 @@ static func _decode_skater_quantized(b: PackedByteArray, offset: int = 0) -> Ska
 	s.upper_body_angular_velocity = b.decode_s16(o) / 32767.0 * (PI * 10.0); o += 2
 	s.last_processed_host_timestamp = float(b.decode_u32(o)) / Constants.TIME_WIRE_SCALE; o += 4
 	var flags: int = b.decode_u8(o); o += 1
-	s.shot_state = flags & 0x07
-	s.elevation_level = (flags >> 3) & 0x3
-	s.is_ghost = (flags & 0x20) != 0
-	s.blade_up = (flags & 0x40) != 0
-	s.stick_tied = (flags & 0x80) != 0
+	s.elevation_level = flags & 0x3
+	s.is_ghost = (flags & 0x04) != 0
+	s.blade_up = (flags & 0x08) != 0
+	s.stick_tied = (flags & 0x10) != 0
 	s.shot_charge = b.decode_u8(o) / 255.0; o += 1
 	s.stagger_timer = b.decode_u8(o) / 100.0; o += 1
 	s.knockdown_timer = b.decode_u8(o) / 100.0; o += 1
@@ -693,10 +692,13 @@ static func _decode_skater_quantized(b: PackedByteArray, offset: int = 0) -> Ska
 	var check_drive: int = b.decode_u8(o); o += 1
 	s.check_drive_phase = CheckDriveRules.unpack_phase(check_drive)
 	s.check_drive_elapsed = CheckDriveRules.unpack_elapsed(check_drive)
-	var fight_hands: int = b.decode_u8(o)
+	var fight_hands: int = b.decode_u8(o); o += 1
 	s.fight_grip = fight_hands & 0x03
 	s.fight_punch_side = (fight_hands >> 2) & 0x01
 	s.fight_rattle = float((fight_hands >> 3) & 0x1F) / 10.0
+	var shot: int = b.decode_u8(o)
+	s.shot_state = shot & 0x0F
+	s.snap_ticks_left = shot >> 4
 	return s
 
 

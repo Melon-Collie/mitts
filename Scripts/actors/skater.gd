@@ -2207,7 +2207,8 @@ func _tracks_its_stick() -> bool:
 	match current_shot_state:
 		SkaterStateMachine.State.SKATING_WITHOUT_PUCK, \
 				SkaterStateMachine.State.SKATING_WITH_PUCK, \
-				SkaterStateMachine.State.WRISTER_AIM:
+				SkaterStateMachine.State.WRISTER_AIM, \
+				SkaterStateMachine.State.RELEASE_SNAP:
 			return true
 	return false
 
@@ -2707,12 +2708,16 @@ func get_wrister_address_side() -> int:
 
 # Which side of the puck the blade is on, for the wire's one bit
 # (SkaterNetworkState.blade_side) beside `shot_state`: the wrister address
-# during an aim (unseeded maps to forehand, as the address pass seeds), the
-# carry side during a carry (forehand-normalized, as _carry_side), +1 otherwise.
+# during an aim and its release (unseeded maps to forehand, as the address pass
+# seeds), the carry side during a carry or a quick pass (forehand-normalized, as
+# _carry_side), +1 otherwise.
 func wire_blade_side(shot_state: int) -> int:
 	match shot_state:
 		SkaterStateMachine.State.WRISTER_AIM:
 			return 1 if _wrister_address_side >= 0 else -1
+		SkaterStateMachine.State.RELEASE_SNAP:
+			return 1 if (_wrister_address_side if _wrister_address_valid
+					else _carry_side) >= 0 else -1
 		SkaterStateMachine.State.SKATING_WITH_PUCK:
 			return 1 if _carry_side >= 0 else -1
 	return 1
@@ -2724,7 +2729,10 @@ func apply_wire_blade_side(side: int) -> void:
 	match current_shot_state:
 		SkaterStateMachine.State.WRISTER_AIM:
 			set_wrister_address_side(side)
-		SkaterStateMachine.State.SKATING_WITH_PUCK:
+		SkaterStateMachine.State.RELEASE_SNAP when _wrister_address_valid:
+			set_wrister_address_side(side)
+		SkaterStateMachine.State.SKATING_WITH_PUCK, \
+				SkaterStateMachine.State.RELEASE_SNAP:
 			_wire_carry_side = side
 			_wire_carry_age = 0
 
@@ -2864,13 +2872,15 @@ func _update_carry_contact(delta: float) -> void:
 	var new_give: float = move_toward(
 			_reception_give_blend, 0.0, _reception_give_rate * delta)
 	var aim_seat_target: float = 1.0 \
-			if current_shot_state == SkaterStateMachine.State.WRISTER_AIM else 0.0
+			if current_shot_state == SkaterStateMachine.State.WRISTER_AIM \
+			or current_shot_state == SkaterStateMachine.State.RELEASE_SNAP else 0.0
 	var new_aim_seat: float = move_toward(
 			_aim_seat_blend, aim_seat_target, carry_gesture_ease * delta)
 	# The cup follows the face the blade is drawn on, on a spring: the wrists
 	# roll the stick over, from rest and to rest, at a pickup as in a stroke.
 	var cupping: bool = current_shot_state == SkaterStateMachine.State.SKATING_WITH_PUCK \
-			or current_shot_state == SkaterStateMachine.State.WRISTER_AIM
+			or current_shot_state == SkaterStateMachine.State.WRISTER_AIM \
+			or current_shot_state == SkaterStateMachine.State.RELEASE_SNAP
 	var seat_to: float = 1.0 if _seated() else 0.0
 	var new_seat: float = clampf(EaseRules.critical_x(_seat_blend, _seat_rate, seat_to,
 			_STROKE_CUP_OMEGA, delta), 0.0, 1.0)
@@ -2972,8 +2982,9 @@ func trigger_reception_cushion(relative_velocity: Vector3, catch_load: float,
 # player last saw), so the mesh offset collapses to zero with no pop and the
 # post-release ease starts from the addressed pose.
 func _update_wrister_address(delta: float) -> void:
-	var in_aim: bool = current_shot_state == SkaterStateMachine.State.WRISTER_AIM \
-			and _wrister_address_valid
+	var in_aim: bool = _wrister_address_valid \
+			and (current_shot_state == SkaterStateMachine.State.WRISTER_AIM
+			or current_shot_state == SkaterStateMachine.State.RELEASE_SNAP)
 	if not in_aim:
 		if _wrister_address_valid:
 			# Just left the aim: adopt the addressed arrangement as the carry side.

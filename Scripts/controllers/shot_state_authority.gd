@@ -22,7 +22,8 @@ static func server_applies(server: State, live: State, replayed: State,
 	match live:
 		# The release already went out; a server still winding up is lag.
 		State.FOLLOW_THROUGH:
-			if server == State.WRISTER_AIM or server == State.SLAPPER_CHARGE_WITH_PUCK \
+			if server == State.WRISTER_AIM or server == State.RELEASE_SNAP \
+					or server == State.SLAPPER_CHARGE_WITH_PUCK \
 					or server == State.SLAPPER_CHARGE_WITHOUT_PUCK \
 					or server == State.ONE_TIMER_RETENTION:
 				return false
@@ -34,6 +35,12 @@ static func server_applies(server: State, live: State, replayed: State,
 		# (which clears it before the next reconcile) still overrides.
 		State.WRISTER_AIM, State.SLAPPER_CHARGE_WITH_PUCK:
 			if has_puck and (server == State.SKATING_WITH_PUCK
+					or server == State.SKATING_WITHOUT_PUCK):
+				return false
+		# The button's release, or the quick pass's press, is in flight.
+		State.RELEASE_SNAP:
+			if has_puck and (server == State.WRISTER_AIM
+					or server == State.SKATING_WITH_PUCK
 					or server == State.SKATING_WITHOUT_PUCK):
 				return false
 		# The puckless wind-up's slap press is in flight.

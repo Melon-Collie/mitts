@@ -548,6 +548,10 @@ const DEFAULT_SLAPPER_POWER_MAX_M_S: float = 40.0
 # Quick-shot is the no-charge release — also used by AI as the typical
 # pass speed (passes are quick-shots in this codebase).
 const DEFAULT_QUICK_PASS_POWER_M_S: float = 14.0
+# Seconds the puck stays on the blade once a wrister is let go or a quick pass
+# pressed (ReleaseSnap).
+const WRISTER_SNAP_S: float = 0.07
+const QUICK_PASS_SNAP_S: float = 0.07
 
 # ── Loft (ShotMechanics loft levels — the manual angle ladder) ────────────────
 # Design: docs/elevation-rework-plan.md v3. Charged shots use SET LAUNCH

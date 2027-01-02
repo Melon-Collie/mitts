@@ -75,6 +75,8 @@ var _current_input: InputState = InputState.new()
 var _input_history: Array[InputState] = []
 # Per-tick prediction snapshots keyed by input.host_timestamp.
 var _prediction_history: Array[PredictedState] = []
+# The live snap, held through a reconcile's replay.
+var _pre_snap := ReleaseSnap.new()
 const _PREDICTION_HISTORY_CAP: int = _PhysicsConstants.PHYSICS_TICK * 2  # ~2 s, matches the reconcile input cap
 # Highest ack (last_processed_host_timestamp) a reconcile has already consumed;
 # gates the stale-ack early-out in reconcile(). Reset wherever
@@ -701,6 +703,7 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	var pre_shot_dir: Vector3 = _sm.shot_dir
 	var pre_finish_facing_dir: Vector3 = _sm.finish_facing_dir
 	var pre_finish_stick_dir: Vector3 = _sm.finish_stick_dir
+	_pre_snap.copy_from(_sm.snap)
 	var pre_one_timer_window_timer: float = _aiming.one_timer_window_timer
 	# Same rail as the charge timer: _state_one_timer_retention counts this down
 	# inside the replay loop, so without save/restore each reconcile drains the
@@ -803,6 +806,7 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	# the live state is restored below and server authority is then applied
 	# through the in-flight guards, exactly as before.
 	_sm.set_state(server_state.shot_state as SkaterStateMachine.State)
+	_sm.snap.ticks_left = server_state.snap_ticks_left
 	# The stick-check timers and the blade eases as they stood after the acked
 	# input; the replay steps them forward from there. Without a match they keep
 	# their live values and are not stepped, which would advance them twice.
@@ -899,6 +903,7 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 	var replayed_state: State = _sm.get_state()
 	# Restore shot-state fields that replay must not transition past.
 	_sm.set_state(pre_state)
+	_sm.snap.copy_from(_pre_snap)
 	_sm.follow_through_timer = pre_follow_through_timer
 	_sm.follow_through_is_slapper = pre_follow_through_is_slapper
 	_sm.follow_through_duration_total = pre_follow_through_total
@@ -993,6 +998,8 @@ func _correct_against(server_state: SkaterNetworkState) -> bool:
 			# on every reconcile. Skip — the next real tick re-applies it.
 			if is_fighting():
 				lay_fight_hands()
+			elif _sm.get_state() == State.RELEASE_SNAP:
+				_shot_pose.apply_release_snap()
 			elif not is_celebrating():
 				_ik.apply_blade_from_mouse(_current_input, 0.0)
 	_apply_down_pose()

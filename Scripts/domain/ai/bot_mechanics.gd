@@ -56,16 +56,20 @@ static func reception_gate_reach(blade_span: float) -> float:
 # ~125 ms: the keeper's reaction (~0.13 s leg / 0.18 s arm) has barely fired, so a
 # set, squared goalie still covers a straight-on range shot while lateral lag and
 # point-blank arm-deploy gaps stay open.
-const BOT_WRISTER_CHARGE_TICKS: int = _PhysicsConstants.PHYSICS_TICK / 8   # ~125 ms
+# The controller's snap (ReleaseSnap) is the end of it, so the hold is the rest.
+const BOT_WRISTER_SNAP_TICKS: int = int(GameRules.WRISTER_SNAP_S * _PhysicsConstants.PHYSICS_TICK + 0.5)
+const BOT_WRISTER_CHARGE_TICKS: int = maxi(
+		_PhysicsConstants.PHYSICS_TICK / 8 - BOT_WRISTER_SNAP_TICKS, 1)
 
 # Lookahead for scoring a wrister at COMMIT time — from the carrier picking SHOOT
 # to the puck leaving the blade: the pre-aim's residual convergence (short, since
 # the carry cursor rests the puck in the release's hold during CARRY,
-# SkaterAgentCarryCursor) plus the charge.
+# SkaterAgentCarryCursor), the charge, and the snap the puck rides out on.
 # Projects both the shooter's release position and the goalie / opponents.
 const BOT_PRE_AIM_BUFFER_S: float = 0.01
 const BOT_WRISTER_LOOKAHEAD_S: float = (
-		float(BOT_WRISTER_CHARGE_TICKS) / _PhysicsConstants.PHYSICS_TICK + BOT_PRE_AIM_BUFFER_S)
+		float(BOT_WRISTER_CHARGE_TICKS + BOT_WRISTER_SNAP_TICKS) / _PhysicsConstants.PHYSICS_TICK
+		+ BOT_PRE_AIM_BUFFER_S)
 
 
 # A shot's lookahead for a shooter whose hands hold the charged release on by a

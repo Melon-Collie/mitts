@@ -28,6 +28,8 @@ var hip_yaw: float = 0.0
 # slapshot's stick turns as one piece through its swing and takes none.
 var wrist_roll: float = 0.0
 var _prev_state: int = 0
+# Whether the last release was let go out of a wrister's aim, not a quick pass.
+var _snap_from_aim: bool = false
 var _wrister_load: float = 0.0      # smoothed 0..1 drag-charge engagement
 var _wrister_hip: float = 0.0       # smoothed hip share of the wrister's torso wind-up
 var _slap_load: float = 0.0         # smoothed 0..1 wind-up engagement
@@ -75,6 +77,8 @@ static func _is_slap_charge(state: int) -> bool:
 func advance(delta: float) -> bool:
 	var state: int = _skater.current_shot_state
 	if state != _prev_state:
+		if _prev_state != State.RELEASE_SNAP:
+			_snap_from_aim = _prev_state == State.WRISTER_AIM
 		if state == State.FOLLOW_THROUGH and _prev_state == State.ONE_TIMER_RETENTION:
 			# The kick came on with the swing; the finish starts at contact.
 			_kick_t = _kick_attack
@@ -94,13 +98,15 @@ func advance(delta: float) -> bool:
 						_controller.wrister_kick_min_power)
 		_prev_state = state
 	var blend: float = minf(_controller.wrister_load_blend_speed * delta, 1.0)
+	var aiming: bool = state == State.WRISTER_AIM \
+			or (state == State.RELEASE_SNAP and _snap_from_aim)
 	_wrister_load = lerpf(_wrister_load,
-			_skater.shot_charge if state == State.WRISTER_AIM else 0.0, blend)
+			_skater.shot_charge if aiming else 0.0, blend)
 	# The hips open with the shoulders' wind-up, whichever way it turns: square
 	# hips under a fully wound torso put the hands over the stick-side thigh,
 	# and the shaft runs through it to a puck out at the side.
 	_wrister_hip = lerpf(_wrister_hip, _controller.wrister_load_hip_share
-			* _skater.upper_body.rotation.y if state == State.WRISTER_AIM else 0.0, blend)
+			* _skater.upper_body.rotation.y if aiming else 0.0, blend)
 	# shot_charge and the wind-up pose both fill over max_slapper_charge_time
 	# (SkaterController.slapper_wind_up_t), so shot_charge IS the wind-up
 	# progress; sqrt-eased to match the torso coil's front-loaded snap
@@ -148,7 +154,7 @@ func _size_kick(charge: float) -> void:
 		_kick_attack = _controller.slapper_downswing_time
 		return
 	_kick_attack = _controller.whip_attack_time
-	if charge <= 0.0 and _prev_state != State.WRISTER_AIM:
+	if charge <= 0.0 and not _snap_from_aim:
 		_kick_total = _controller.quick_pass_follow_through_duration
 	else:
 		_kick_total = _controller.wrister_follow_through_time(charge)

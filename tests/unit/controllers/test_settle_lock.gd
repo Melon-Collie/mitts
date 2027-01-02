@@ -130,7 +130,8 @@ func test_a_tapped_pass_goes_as_the_settle_ends() -> void:
 	_tick()
 	_tick_to_deadline()
 	assert_signal_not_emitted(_controller, "puck_release_requested")
-	_tick()
+	for i: int in 1 + ReleaseSnap.ticks_for(GameRules.QUICK_PASS_SNAP_S):
+		_tick()
 	assert_signal_emitted(_controller, "puck_release_requested")
 	assert_eq(_state(), State.FOLLOW_THROUGH)
 

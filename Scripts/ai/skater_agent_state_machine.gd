@@ -332,6 +332,9 @@ var _dump_lofted: bool = false
 # cursor sweeps, so SkaterStateMachine fires a real wrister at release (direction
 # = sweep direction, power = the committed bot_wrister_power_t).
 var _shoot_charge_tick: int = 0
+# Ticks left of the snap the controller plays out after a wrister is let go
+# (ReleaseSnap): the puck is still on the blade and the shot is already settled.
+var _snap_ticks_left: int = 0
 # Wind-up endpoint OFFSETS from self_pos, captured at SHOOT_PRESSED tick 0 and
 # added to the CURRENT self_pos each tick. They must not be world positions: the
 # charge tracker measures blade motion in the skater-translation-subtracted
@@ -967,6 +970,14 @@ func dispatch(input: InputState, snapshot: WorldSnapshot) -> void:
 		_set_state(State.OFF_PUCK)
 	if snapshot.real_puck_carrier_peer_id != -1:
 		_one_timer_spent = false
+
+	# Committed: skate on as he was until the puck has left.
+	if _snap_ticks_left > 0:
+		_snap_ticks_left = _snap_ticks_left - 1 if have_puck else 0
+		if have_puck:
+			input.move_vector = _cached_move_vector
+			input.brake = _cached_brake
+			return
 
 	# Decision throttle (see DISPATCH_PERIOD_TICKS). `_set_state` zeroes
 	# `_dispatch_skip_counter`, so a fresh state dispatches full on its first tick.
@@ -2406,13 +2417,14 @@ func _state_shoot_pressed(input: InputState, snapshot: WorldSnapshot, self_pos: 
 		# POINT and the execution error stay locked, so this is not re-deciding.
 		_retarget_release_dir(input, snapshot, self_pos)
 		input.shoot_held = false
+		_snap_ticks_left = AIBotMechanics.BOT_WRISTER_SNAP_TICKS
 		_set_state(State.CARRY)
 
 
 # Whether the late-release hold has run out of ice: he or the puck is in their
-# crease, or the puck, held on another tick, is carried past where a shot can
-# still leave from (AICarrierField.leaves_ahead_of_line). Slow hands hold a
-# release late, but not onto the keeper or over the goal line: a lower tier
+# crease, or the puck, held on another tick and snapped off, is carried past where
+# a shot can still leave from (AICarrierField.leaves_ahead_of_line). Slow hands
+# hold a release late, but not onto the keeper or over the goal line: a lower tier
 # misses by shooting worse. Only the hold ends on it, never the charge.
 func _hold_runs_out_of_ice(snapshot: WorldSnapshot, self_state: SkaterNetworkState) -> bool:
 	if _shoot_charge_tick < AIBotMechanics.BOT_WRISTER_CHARGE_TICKS or self_state == null \
@@ -2426,7 +2438,7 @@ func _hold_runs_out_of_ice(snapshot: WorldSnapshot, self_state: SkaterNetworkSta
 			or _flat_distance_sq(self_state.position, _attacking_goal_pos) < crease_sq:
 		return true
 	var next: Vector3 = puck + Vector3(self_state.velocity.x, 0.0, self_state.velocity.z) \
-			* MOUSE_TICK_DELTA
+			* (MOUSE_TICK_DELTA + GameRules.WRISTER_SNAP_S)
 	return not AICarrierField.leaves_ahead_of_line(next, _attacking_goal_pos)
 
 
@@ -2630,6 +2642,7 @@ func _state_pass_pressed(input: InputState, snapshot: WorldSnapshot, self_pos: V
 			_set_state(State.CARRY)
 			return
 		input.shoot_held = false
+		_snap_ticks_left = AIBotMechanics.BOT_WRISTER_SNAP_TICKS
 		_pass_target_peer_id = -1
 		_pass_should_saucer = false
 		# A charged dump (the rim) releases here, so its aim is spent here.

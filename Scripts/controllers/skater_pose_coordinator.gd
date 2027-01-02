@@ -292,7 +292,8 @@ func apply_facing(input: InputState, delta: float) -> void:
 	# every machine and replay freezes over the identical window.
 	if not (s == State.WRISTER_AIM or s == State.SLAPPER_CHARGE_WITH_PUCK
 			or s == State.SLAPPER_CHARGE_WITHOUT_PUCK or s == State.SHOT_BLOCKING
-			or s == State.ONE_TIMER_RETENTION) and _controller.knockdown_timer <= 0.0:
+			or s == State.ONE_TIMER_RETENTION or s == State.RELEASE_SNAP) \
+			and _controller.knockdown_timer <= 0.0:
 		var prev_angle: float = _skater.rotation.y
 		var mouse_world: Vector3 = input.mouse_world_pos
 		var to_mouse: Vector2 = Vector2(
@@ -522,7 +523,8 @@ func apply_upper_body(delta: float) -> void:
 		_apply_lean()
 		return
 
-	if charge_state == State.FOLLOW_THROUGH or charge_state == State.ONE_TIMER_RETENTION:
+	if charge_state == State.FOLLOW_THROUGH or charge_state == State.ONE_TIMER_RETENTION \
+			or charge_state == State.RELEASE_SNAP:
 		# Rotate the shoulders THROUGH the shot: the torso squares to the shot
 		# line and uncoils past it (opposite sign to the wind-up coil — the back
 		# shoulder comes through) on the blade's envelope, so the body snaps
@@ -729,11 +731,12 @@ func _turn_look() -> float:
 
 # How far a carrier's head nods down to the puck: the larger of the hands
 # working it and it coming in tight, eased off by skating speed, and none while he
-# aims a wrister: his eyes are on the net. Gated on the replicated shot state: a
+# aims or lets go a shot: his eyes are on the net. Gated on the replicated shot state: a
 # client never sets has_puck on another player's controller.
 func _puck_nod() -> float:
 	var state: int = _skater.current_shot_state
-	if not SkaterStateMachine.state_has_puck(state) or state == State.WRISTER_AIM:
+	if not SkaterStateMachine.state_has_puck(state) or state == State.WRISTER_AIM \
+			or state == State.RELEASE_SNAP:
 		return 0.0
 	var c: SkaterController = _controller
 	var hands: float = smoothstep(c.head_puck_hands_band.x, c.head_puck_hands_band.y,

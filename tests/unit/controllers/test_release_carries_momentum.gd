@@ -74,7 +74,7 @@ func _tick(count: int, move: Vector2) -> void:
 func _quick_pass_after(move: Vector2) -> Vector3:
 	_tick(120, move)
 	_input.quick_pass_pressed = true
-	_tick(1, move)
+	_tick(1 + ReleaseSnap.ticks_for(GameRules.QUICK_PASS_SNAP_S), move)
 	assert_eq(_released.size(), 1, "the pass went")
 	return _released[0] if not _released.is_empty() else Vector3.ZERO
 
@@ -103,7 +103,7 @@ func test_a_tapped_wrister_in_stride_lands_no_harder_than_the_floor_or_the_strid
 	_input.shoot_held = true
 	_tick(1, stride)
 	_input.shoot_held = false
-	_tick(1, stride)
+	_tick(1 + ReleaseSnap.ticks_for(GameRules.WRISTER_SNAP_S), stride)
 	assert_eq(_released.size(), 1, "the tap went")
 	if _released.is_empty():
 		return

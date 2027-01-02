@@ -81,7 +81,7 @@ func test_array_length_sentinel() -> void:
 	# check_drive_elapsed, stumbling, fight_role, fight_grip, fight_punch_side,
 	# fight_rattle, boxed, hip_flip.
 	var s := SkaterNetworkState.new()
-	assert_eq(s.to_array().size(), 40)
+	assert_eq(s.to_array().size(), 41)
 
 
 func test_blade_up_back_compat_defaults_false() -> void:

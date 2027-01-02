@@ -209,9 +209,8 @@ func test_puck_round_trip_preserves_elevated_y() -> void:
 	assert_almost_eq(decoded.velocity.z, orig.velocity.z, 0.021)
 
 
-# ── Skater flags byte: shot_state | elevation_level | ghost | blade_up ────────
-# All share the single flags byte (bits 0-2 shot_state, bits 3-4 the 2-bit
-# elevation_level, then 0x20/0x40). This exercises every combination so a new
+# ── Skater flags: elevation_level | ghost | blade_up, and the shot byte ───────
+# The first three share the flags byte and shot_state the shot byte. This exercises every combination so a new
 # bit can't silently clobber a neighbour.
 
 func test_skater_flags_round_trip_all_combinations() -> void:
@@ -772,3 +771,15 @@ func test_each_encode_returns_an_independent_packet() -> void:
 	var packet_b: PackedByteArray = WorldStateCodec._encode_skater_quantized(b_state)
 	assert_eq(packet_a, snapshot, "the first packet is untouched by encoding a second")
 	assert_ne(packet_a, packet_b, "distinct states produce distinct packets")
+
+
+func test_the_shot_byte_carries_every_state_and_the_snap_left() -> void:
+	for state: int in SkaterStateMachine.State.values():
+		for left: int in [0, 1, ReleaseSnap.MAX_TICKS]:
+			var s := SkaterNetworkState.new()
+			s.shot_state = state
+			s.snap_ticks_left = left
+			var back: SkaterNetworkState = WorldStateCodec._decode_skater_quantized(
+					WorldStateCodec._encode_skater_quantized(s))
+			assert_eq(back.shot_state, state)
+			assert_eq(back.snap_ticks_left, left)

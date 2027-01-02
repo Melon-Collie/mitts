@@ -926,6 +926,17 @@ var show_one_timer_indicator: bool = false
 # Whether this slapshot's aim arrow is up yet (_update_slapshot_arrow).
 var _slapshot_arrow_shown: bool = false
 
+# ── Release Snap Tuning ───────────────────────────────────────────────────────
+# Seconds from letting a wrister go, or pressing the quick pass, to the puck
+# leaving the blade (ReleaseSnap), in whole ticks. 0 releases on the press.
+var wrister_snap_time: float = GameRules.WRISTER_SNAP_S
+var quick_pass_snap_time: float = GameRules.QUICK_PASS_SNAP_S
+# How far the blade drives the puck down the shot line over the snap, and the
+# share of it the top hand goes along: the rest comes of the hand dropping as
+# the stick reaches out, which is how the finish takes it over.
+var release_snap_push_m: float = 0.15
+var release_snap_hand_share: float = 0.35
+
 # ── Follow Through Tuning ─────────────────────────────────────────────────────
 # Seconds a finish runs, from the softest release of its band to the hardest
 # (ShotMechanics.follow_through_time): a harder shot swings the stick higher and
@@ -1130,6 +1141,7 @@ var _current_aim_world: Vector3 = Vector3.ZERO
 # prediction in _update_wrister_charge — a caller-owned scratch so that hot path
 # (every tick while charging, re-run per replayed input on reconcile) doesn't churn
 # the heap. Pure output, overwritten each solve.
+var _snap_result := ShotMechanics.ShotResult.new()
 var _wrister_pred_scratch: ShotMechanics.ShotResult = ShotMechanics.ShotResult.new()
 # The wrist shot's load, re-solved every aim tick and at the release from the
 # replayed input, so it needs no reconcile save. Read by the aim pose.
@@ -1411,6 +1423,7 @@ func setup(assigned_skater: Skater, assigned_puck: Puck, game_state: Node) -> vo
 	_cb.transition_to_skating = _transition_to_skating
 	_cb.release_wrister = _release_wrister
 	_cb.fire_quick_pass = _fire_quick_pass
+	_cb.step_release_snap = _step_release_snap
 	_cb.enter_one_timer_retention = _enter_one_timer_retention
 	_cb.track_one_timer_feed = _track_one_timer_feed
 	_cb.release_retained_one_timer = _release_retained_one_timer
@@ -2657,6 +2670,7 @@ func fill_network_state(state: SkaterNetworkState) -> void:
 	# is upper-body-local and can't be used for host-side world geometry.
 	state.top_hand_world = skater.upper_body_to_global(skater.get_top_hand_position())
 	state.shot_state = _sm.get_state() as int
+	state.snap_ticks_left = _sm.snap.ticks_left if _sm.get_state() == State.RELEASE_SNAP else 0
 	# One bit, read by the shot_state it rides with (no validity flag).
 	state.blade_side = skater.wire_blade_side(state.shot_state)
 	# The normalized 0..1 charge (skater.shot_charge covers the wrister's
@@ -2766,7 +2780,8 @@ func tracking() -> bool:
 
 # The crouch floor a skater standing with his stick on the ice sits at.
 func ready_sit() -> float:
-	if not _ik.tracking() and _sm.get_state() != State.FOLLOW_THROUGH:
+	if not _ik.tracking() and _sm.get_state() != State.FOLLOW_THROUGH \
+			and _sm.get_state() != State.RELEASE_SNAP:
 		return 0.0
 	return (carry_crouch if has_puck else ready_crouch) * (1.0 - celebration_share())
 
@@ -3396,10 +3411,10 @@ func _transition_to_skating() -> void:
 	# Every exit keeps the smoothed torso and hip pose and lets the skating eases
 	# carry it to the new targets: zeroing it here snaps the shoulders square and
 	# the trunk upright in one tick (a lost puck threw the head ~0.2 m). Out of
-	# the follow-through the blade smoother is also seeded from the finish, which
-	# choreographed the blade directly. Replayed too: the next tick's blade reads
+	# the follow-through or a snap the blade smoother is also seeded from the
+	# stick, which they choreographed directly. Replayed too: the next tick's blade reads
 	# the seed.
-	if prev_state == State.FOLLOW_THROUGH:
+	if prev_state == State.FOLLOW_THROUGH or prev_state == State.RELEASE_SNAP:
 		_ik.seed_blade_smoothing(skater.upper_body_to_global(skater.get_blade_position()))
 	skater.exit_slapshot_pinning()
 	_hide_slapshot_hud()
@@ -3673,56 +3688,99 @@ func _release_wrister(input: InputState) -> void:
 		_transition_to_skating()
 		return
 	_solve_wrister_load(input)
-	if has_puck:
-		var blade_world: Vector3 = _ik.last_target_blade_world
-		var aim_dir: Vector3 = _wrister_aim_dir(input)
-		var is_backhand: bool = wrister_load.is_backhand
-		# LMB is always a charged wrister now — the quick pass lives on its own
-		# button (_fire_quick_pass). A bare tap here fires a min-charge wrister.
-		last_release_hand = "BH" if is_backhand else "FH"
-		last_release_was_shot = true
-		var result := ShotMechanics.release_wrister(
-				skater.global_position,
-				input.mouse_world_pos,
-				blade_world,
-				is_backhand,
-				_elevation_level,
-				_wrister_config(),
-				aim_dir,
-				false,
-				_wrister_sweep_speed(input),
-				null,
-				skater.velocity)
-		result.power = minf(result.power, _wrister_load_cap(is_backhand))
-		var push: float = result.power
-		_carry_momentum(result)
-		# The finish turns the hips and swings the stick round onto the shot only
-		# as far as the torso drove it; the arms alone push it from where it sat.
-		var drive: float = wrister_load.load_share
-		_sm.aim_finish(result.direction,
-				ShotMechanics.finish_line(Vector3(_pose.facing.x, 0.0, _pose.facing.y),
-						result.direction, drive),
-				ShotMechanics.finish_line(
-						_aiming.wrister_origin_world - _aiming.wrister_origin_skater_pos,
-						result.direction, drive))
-		_do_release(result.direction, result.power)
-		skater.shot_charge = _wrister_charge_of(push)
-
-	_sm.follow_through_is_slapper = false
+	var is_backhand: bool = wrister_load.is_backhand
+	last_release_hand = "BH" if is_backhand else "FH"
+	var result := ShotMechanics.release_wrister(
+			skater.global_position,
+			input.mouse_world_pos,
+			_ik.last_target_blade_world,
+			is_backhand,
+			_elevation_level,
+			_wrister_config(),
+			_wrister_aim_dir(input),
+			false,
+			_wrister_sweep_speed(input),
+			null,
+			skater.velocity)
+	result.power = minf(result.power, _wrister_load_cap(is_backhand))
+	skater.shot_charge = _wrister_charge_of(result.power)
+	# The finish turns the hips and swings the stick round onto the shot only
+	# as far as the torso drove it; the arms alone push it from where it sat.
+	var drive: float = wrister_load.load_share
+	_sm.aim_finish(result.direction,
+			ShotMechanics.finish_line(Vector3(_pose.facing.x, 0.0, _pose.facing.y),
+					result.direction, drive),
+			ShotMechanics.finish_line(
+					_aiming.wrister_origin_world - _aiming.wrister_origin_skater_pos,
+					result.direction, drive))
 	# Finish size follows the released POWER (pre-backhand — the body swing is the
 	# same, the blade contact is what's weaker): a soft touch pass flicks, a
-	# ripped full sweep finishes high. Computed from the aiming state (not
-	# `result`) so a whiff still animates. Capped like the real release, so a
-	# shot the torso couldn't load finishes small — the finish IS the power readout.
+	# ripped full sweep finishes high. Capped like the real release, so a shot
+	# the torso couldn't load finishes small — the finish IS the power readout.
 	var release_power_t: float = ShotMechanics.wrister_power_t(
 			_wrister_sweep_speed(input), _wrister_config())
 	release_power_t = minf(release_power_t, wrister_load.load_share)
-	_sm.follow_through_power = lerpf(wrister_follow_through_min_power, 1.0, release_power_t)
+	_start_finish(wrister_follow_through_time(skater.shot_charge),
+			lerpf(wrister_follow_through_min_power, 1.0, release_power_t),
+			ReleaseSnap.seconds_for(wrister_snap_time))
+	_commit_release(result, false, wrister_snap_time)
+
+
+# The finish starts here, at the commit, and runs on through the snap and the
+# follow-through as one swing, `finish_s` of it after the puck has left.
+func _start_finish(finish_s: float, power: float, snap_s: float) -> void:
+	var total: float = finish_s + snap_s
+	_sm.follow_through_is_slapper = false
+	_sm.follow_through_power = power
 	_sm.follow_through_loft = _release_loft()
-	var finish_s: float = wrister_follow_through_time(skater.shot_charge)
+	_sm.follow_through_timer = total
+	_sm.follow_through_duration_total = total
+
+
+func _commit_release(result: ShotMechanics.ShotResult, is_pass: bool, snap_s: float) -> void:
+	var snap: ReleaseSnap = _sm.snap
+	snap.is_pass = is_pass
+	snap.direction = result.direction
+	snap.push = result.power
+	snap.body_from = skater.global_position
+	snap.hand_from = skater.upper_body_to_global(skater.get_top_hand_position()) - snap.body_from
+	snap.blade_from = skater.upper_body_to_global(skater.get_blade_position()) - snap.body_from
+	snap.start(ReleaseSnap.ticks_for(snap_s))
+	_sm.set_state(State.RELEASE_SNAP)
+	if snap.ticks_left == 0:
+		_fire_snap()
+
+
+func _step_release_snap(delta: float) -> void:
+	# A replay runs on the live has_puck, which the release itself clears.
+	if not has_puck and not is_replaying:
+		_transition_to_skating()
+		return
+	_sm.snap.ticks_left -= 1
+	_sm.follow_through_timer -= delta
+	_shot_pose.apply_release_snap()
+	if _sm.snap.ticks_left <= 0:
+		_fire_snap()
+
+
+func _fire_snap() -> void:
+	var snap: ReleaseSnap = _sm.snap
+	last_release_was_shot = not snap.is_pass
+	_snap_result.direction = snap.direction
+	_snap_result.power = snap.push
+	_carry_momentum(_snap_result, snap.is_pass)
+	# The release hands the puck off through _transition_to_skating, which
+	# clears the finish the follow-through is about to run.
+	var charge: float = skater.shot_charge
+	var shot: Vector3 = _sm.shot_dir
+	var facing_line: Vector3 = _sm.finish_facing_dir
+	var stick_line: Vector3 = _sm.finish_stick_dir
+	if not is_replaying:
+		_pose_bridge.carry_next_change()
+	_do_release(_snap_result.direction, _snap_result.power)
+	skater.shot_charge = charge
+	_sm.aim_finish(shot, facing_line, stick_line)
 	_sm.set_state(State.FOLLOW_THROUGH)
-	_sm.follow_through_timer = finish_s
-	_sm.follow_through_duration_total = finish_s
 
 func _release_loft() -> float:
 	return float(_elevation_level) / float(ShotMechanics.ELEVATION_HIGH)
@@ -3739,35 +3797,29 @@ func _carry_momentum(result: ShotMechanics.ShotResult, is_pass: bool = false) ->
 	if result.power > 0.0001:
 		result.direction = v / result.power
 
-# Instant quick pass — the fixed-power blade→cursor snap, fired straight from
+# Quick pass — the fixed-power blade→cursor snap, fired straight from
 # carry by the dedicated quick_pass button (no wrister aim/charge). Backhand is
 # irrelevant here: the quick pass takes no backhand penalty (its power is flat).
 # apply_blade_from_mouse ran earlier this tick, so last_target_blade_world is
 # current.
 func _fire_quick_pass(input: InputState) -> void:
-	if has_puck:
-		var blade_world: Vector3 = _ik.last_target_blade_world
-		last_release_hand = ""
-		last_release_was_shot = false  # the dedicated pass button
-		var result := ShotMechanics.release_wrister(
-				skater.global_position,
-				input.mouse_world_pos,
-				blade_world,
-				false,
-				_elevation_level,
-				_wrister_config(),
-				Vector3.ZERO,
-				true)
-		_carry_momentum(result, true)
-		_sm.aim_finish(result.direction)
-		_do_release(result.direction, result.power)
-
-	_sm.follow_through_is_slapper = false
-	_sm.follow_through_power = quick_pass_follow_through_power
-	_sm.follow_through_loft = _release_loft()
-	_sm.set_state(State.FOLLOW_THROUGH)
-	_sm.follow_through_timer = quick_pass_follow_through_duration
-	_sm.follow_through_duration_total = quick_pass_follow_through_duration
+	_start_finish(quick_pass_follow_through_duration, quick_pass_follow_through_power,
+			ReleaseSnap.seconds_for(quick_pass_snap_time) if has_puck else 0.0)
+	if not has_puck:
+		_sm.set_state(State.FOLLOW_THROUGH)
+		return
+	last_release_hand = ""
+	var result := ShotMechanics.release_wrister(
+			skater.global_position,
+			input.mouse_world_pos,
+			_ik.last_target_blade_world,
+			false,
+			_elevation_level,
+			_wrister_config(),
+			Vector3.ZERO,
+			true)
+	_sm.aim_finish(result.direction)
+	_commit_release(result, true, quick_pass_snap_time)
 
 # The slapshot's shot half — everything up to and including the release emit,
 # with no state transition. Returns whether a puck actually left.

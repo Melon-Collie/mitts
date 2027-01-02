@@ -37,6 +37,7 @@ extends RefCounted
 # What is APPROXIMATED (keep scenario assertions coarse because of these):
 #   - The arm leaves out the skating lean and the trunk's fold, and the boards
 #     do not limit its reach.
+#   - A release snap keeps the puck on its shot line, without the push down it.
 #   - The puck is flat: an airborne one is touched by nothing (a raised shot
 #     is never tipped down), and a landing keeps its pace; shots take no body
 #     blocks.
@@ -167,6 +168,16 @@ class SimSkater:
 	var profile: BotSkillProfile = null
 	var was_holding_shot: bool = false
 	var was_holding_slap: bool = false
+	# The tick a wrister let go leaves the blade (_snap_release; -1: none coming),
+	# and what it was let go with.
+	var snap_at: int = -1
+	var snap_was_pass: bool = false
+	var snap_cursor: Vector3 = Vector3.ZERO
+	var snap_aim: Vector3 = Vector3.ZERO
+	var snap_power_t: float = 0.0
+	var snap_loft: int = 0
+	var snap_from: Vector3 = Vector3.ZERO
+	var snap_hold: Vector3 = Vector3.ZERO
 	# The charge held last tick was a pass (or dump): it leaves at the pace the bot
 	# committed to (_release_speed).
 	var was_passing: bool = false
@@ -560,6 +571,7 @@ func step() -> void:
 				s.vel, s.input.bot_shuffle)
 		if s.input_override.is_valid():
 			s.input_override.call(s)
+		_snap_release(s)
 	# Collect one-timer readiness into the brains after dispatch — the write moved
 	# off _set_one_timer_ready for threading (AICoordinator does the same on the
 	# host), so the frozen view reflects it next frame.
@@ -1089,6 +1101,35 @@ func _check_strip(checker: SimSkater, victim: SimSkater, n: Vector3, contact: fl
 	_release_grace[checker.peer_id] = ticks + STRIP_CHECKER_TICKS
 
 
+# A wrister let go settles there and leaves the blade once the snap is played out
+# (SkaterController._commit_release): the charge is held on till then and dropped
+# with the aim it was let go with. Losing the puck calls it off.
+func _snap_release(s: SimSkater) -> void:
+	if carrier_id != s.peer_id:
+		s.snap_at = -1
+		return
+	if s.snap_at == -1:
+		if not s.was_holding_shot or s.input.shoot_held or s.input.slap_pressed \
+				or ticks < s.settle_until:
+			return
+		s.snap_at = ticks + AIBotMechanics.BOT_WRISTER_SNAP_TICKS
+		s.snap_was_pass = s.was_passing
+		s.snap_cursor = s.input.mouse_world_pos
+		s.snap_aim = s.input.bot_wrister_aim_dir
+		s.snap_power_t = s.input.bot_wrister_power_t
+		s.snap_loft = s.input.elevation_level
+		s.snap_from = s.pos
+		s.snap_hold = s.wrister_hold
+	s.was_passing = s.snap_was_pass
+	s.input.mouse_world_pos = s.snap_cursor
+	s.input.bot_wrister_aim_dir = s.snap_aim
+	s.input.bot_wrister_power_t = s.snap_power_t
+	s.input.elevation_level = s.snap_loft
+	s.input.shoot_held = ticks < s.snap_at
+	if ticks >= s.snap_at:
+		s.snap_at = -1
+
+
 # The blade this tick. A wrister charge freezes it body-relative where the press
 # found it (SkaterController._apply_wrister_aim_blade): the wind-up cursor never
 # moves the puck, and the release fires from the hold. A carried slapshot takes
@@ -1102,6 +1143,12 @@ func _place_blade(s: SimSkater) -> void:
 		s.wrister_pin = s.blade - s.pos
 	var held: bool = s.wrister_active
 	s.wrister_active = in_charge
+	if in_charge and s.snap_at != -1:
+		# ReleaseSnap.travel's drift, taken back across the line.
+		var line: Vector3 = ShotMechanics.wrister_aim_dir(s.snap_aim, s.snap_cursor,
+				s.snap_from).normalized()
+		var drift: Vector3 = s.pos - s.snap_from
+		s.wrister_hold = s.snap_hold + line * drift.dot(line) - drift
 	var cursor: Vector3 = s.input.mouse_world_pos
 	if s.input.slap_held and carrying:
 		cursor = _strike_spot(s)

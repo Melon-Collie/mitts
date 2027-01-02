@@ -10,10 +10,9 @@ enum State {
 	FOLLOW_THROUGH,
 	SHOT_BLOCKING,
 	ONE_TIMER_RETENTION,
+	RELEASE_SNAP,
 }
-# The wire packs shot_state into 3 bits (WorldStateCodec's skater flags byte), so
-# this enum is FULL at 8 values. A ninth state costs a flags-byte repack and a
-# PROTOCOL_VERSION bump.
+# Append only: replays and the wire carry the value (WorldStateCodec, 4 bits).
 
 
 # States in which the skater is handling the puck — carrying, aiming a wrister, or
@@ -25,6 +24,7 @@ enum State {
 static func state_has_puck(state: int) -> bool:
 	return state == State.SKATING_WITH_PUCK \
 			or state == State.WRISTER_AIM \
+			or state == State.RELEASE_SNAP \
 			or state == State.SLAPPER_CHARGE_WITH_PUCK
 
 # States whose body is committed to a shot — a wind-up, a wrister's load, a
@@ -33,6 +33,7 @@ static func state_has_puck(state: int) -> bool:
 # the local victim's prediction and the bots read it alike.
 static func state_off_balance(state: int) -> bool:
 	return state == State.WRISTER_AIM \
+			or state == State.RELEASE_SNAP \
 			or state == State.SLAPPER_CHARGE_WITH_PUCK \
 			or state == State.SLAPPER_CHARGE_WITHOUT_PUCK \
 			or state == State.FOLLOW_THROUGH \
@@ -44,7 +45,8 @@ static func state_off_balance(state: int) -> bool:
 # blade at its body-local pose (SkaterIKCoordinator.apply_blade_from_mouse under
 # hold_blade, which also carries the smoothed blade along with skater
 # translation); SLAPPER_CHARGE_WITH_PUCK pins to a skater-local spot
-# (Skater.enter_slapshot_pinning). Either way there is NO independent puck motion
+# (Skater.enter_slapshot_pinning); RELEASE_SNAP drives it down a line already
+# settled. Either way there is NO independent puck motion
 # left: the puck's world velocity IS the carrier's, and a position-derived puck
 # velocity estimate double-counts the body if it's added on top of a carrier lead.
 # The one exception is a carried slapshot's set-up, the first fraction of a
@@ -62,6 +64,7 @@ static func state_off_balance(state: int) -> bool:
 # Reads that depend on the shooter's mobility must test for that separately.
 static func state_pins_puck(state: int) -> bool:
 	return state == State.WRISTER_AIM \
+			or state == State.RELEASE_SNAP \
 			or state == State.SLAPPER_CHARGE_WITH_PUCK \
 			or state == State.ONE_TIMER_RETENTION
 
@@ -77,6 +80,7 @@ static func state_loads_one_timer(state: int) -> bool:
 # puckless one-timer wind-up is not one — it is still waiting on the feed.
 static func state_aims_shot(state: int) -> bool:
 	return state == State.WRISTER_AIM \
+			or state == State.RELEASE_SNAP \
 			or state == State.SLAPPER_CHARGE_WITH_PUCK \
 			or state == State.ONE_TIMER_RETENTION
 
@@ -100,7 +104,8 @@ class Callbacks:
 	var transition_to_skating: Callable           # ()
 	# Shot releases
 	var release_wrister: Callable                 # (input: InputState)
-	var fire_quick_pass: Callable                 # (input: InputState) — instant quick pass
+	var fire_quick_pass: Callable                 # (input: InputState)
+	var step_release_snap: Callable               # (delta: float) — a committed wrister or quick pass on its way to leaving
 	# A slapshot's downswing: the swing commits, the blade comes down, THEN the shot
 	# leaves. `enter` times the swing; `track` stops a feed that beats the blade
 	# there; `release` fires the carried shot or the one-timer at contact and
@@ -135,6 +140,9 @@ var shot_dir: Vector3 = Vector3.ZERO
 var finish_facing_dir: Vector3 = Vector3.ZERO
 var finish_stick_dir: Vector3 = Vector3.ZERO
 var locked_slapper_dir: Vector2 = Vector2.ZERO
+# The wrister or quick pass committed but still on the blade. Saved and restored
+# through reconcile, as the timers are.
+var snap := ReleaseSnap.new()
 
 var _cb: Callbacks
 var _aiming: SkaterAimingBehavior
@@ -174,6 +182,9 @@ func dispatch(skater: Skater, input: InputState, delta: float, has_puck: bool, i
 			_state_slapper_charge_with_puck(skater, input, delta, has_puck, is_movement_locked)
 		State.SLAPPER_CHARGE_WITHOUT_PUCK:
 			_state_slapper_charge_without_puck(skater, input, delta, has_puck, is_movement_locked)
+		# The shot is committed: no input is read until it has left.
+		State.RELEASE_SNAP:
+			_cb.step_release_snap.call(delta)
 		State.FOLLOW_THROUGH:
 			_state_follow_through(skater, input, delta, has_puck, is_movement_locked)
 		State.SHOT_BLOCKING:
@@ -197,7 +208,7 @@ func _state_skating_without_puck(_skater: Skater, input: InputState, delta: floa
 
 func _state_skating_with_puck(skater: Skater, input: InputState, delta: float, _has_puck: bool, _is_movement_locked: bool) -> void:
 	_cb.apply_blade_from_mouse.call(input, delta)
-	# Quick pass: dedicated button, fires instantly (no aim state). Checked
+	# Quick pass: dedicated button, no aim state. Checked
 	# before the wrister so the blade target computed above is this tick's, and
 	# returns so a same-tick shoot/slap press can't stack on top.
 	if input.quick_pass_pressed:

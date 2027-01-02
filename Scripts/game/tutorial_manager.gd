@@ -236,7 +236,7 @@ var _step_index:         int   = 0
 var _step_timer:         float = 0.0
 var _hint_timer:         float = 0.0
 var _complete_flash_timer: float = 0.0
-var _wrister_aim_start:  float = -1.0   # -1 when not in WRISTER_AIM
+var _wrister_aim_start:  float = -1.0   # -1 when not in WRISTER_AIM or its release
 var _cross_ice_dot_x:          float = 6.0   # set in _begin_step based on handedness
 var _offside_ghost_seen:       bool  = false
 var _stance_turned:            float = 0.0
@@ -943,7 +943,7 @@ func _process(delta: float) -> void:
 		if _wrister_aim_start < 0.0:
 			_wrister_aim_start = SimClock.now_s()
 		_wrist_peak_charge = maxf(_wrist_peak_charge, _skater.shot_charge)
-	else:
+	elif shot_state != SkaterStateMachine.State.RELEASE_SNAP:
 		if _wrister_aim_start >= 0.0:
 			_wrister_aim_start = -1.0
 

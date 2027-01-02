@@ -32,8 +32,9 @@ const BOUNDS: Dictionary = {
 	# The arms and stick: the blade meets its reach rim as the body sits back.
 	"stop and restart":
 		[30.0, 8.0, 8.0, 15.0, 15.0, 14.0],
+	# The bottom arm: it runs out straight behind the blade as the puck leaves.
 	"wrister: carry, charge, release, skating":
-		[11.0, 8.0, 8.0, 39.0, 27.0, 59.0],
+		[11.0, 8.0, 8.0, 44.0, 49.0, 59.0],
 	"crossovers into and out of a held turn":
 		[13.0, 8.0, 8.0, 14.0, 14.0, 17.0],
 	"knocked down from the side and up again":

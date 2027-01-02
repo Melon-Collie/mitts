@@ -13,7 +13,7 @@ extends RefCounted
 # bridge advanced through a replay would play its ease twice. Its effect rides
 # the hand and blade the wire already carries.
 
-enum Owner { TRACKED, SLAPPER, FOLLOW_THROUGH, BLOCK, FIGHT }
+enum Owner { TRACKED, SLAPPER, FOLLOW_THROUGH, BLOCK, FIGHT, RELEASE }
 
 const State = SkaterStateMachine.State
 
@@ -34,6 +34,14 @@ var _span: float = 0.0
 # The span the next change of owner eases over instead of its usual one (0: the
 # usual); see ease_next_change.
 var _next_span: float = 0.0
+# The stick's last step (world, off the skater), and the step the pose eased out
+# of goes on making each tick, slowing to nothing over the ease
+# (carry_next_change).
+var _last_hand_step := Vector3.ZERO
+var _last_blade_step := Vector3.ZERO
+var _next_carries: bool = false
+var _from_hand_step := Vector3.ZERO
+var _from_blade_step := Vector3.ZERO
 
 
 # `slapper_set`: false while a slapshot's set-up still has the tracked blade
@@ -52,6 +60,8 @@ static func owner_of(state: State, slapper_set: bool = true, slap_finish: bool =
 			return Owner.SLAPPER if slapper_set else Owner.TRACKED
 		State.FOLLOW_THROUGH:
 			return Owner.SLAPPER if slap_finish else Owner.FOLLOW_THROUGH
+		State.RELEASE_SNAP:
+			return Owner.RELEASE
 		State.SHOT_BLOCKING:
 			return Owner.BLOCK
 	return Owner.TRACKED
@@ -63,6 +73,12 @@ func ease_next_change(span: float) -> void:
 	_next_span = span
 
 
+# The next change of owner takes the stick over in mid-swing: the pose eased out
+# of swings on rather than stopping dead.
+func carry_next_change() -> void:
+	_next_carries = true
+
+
 # After the tick's last write to the hand and blade: start an ease if the owner
 # changed, lay it on, and remember what was drawn.
 func settle(skater: Skater, state: State, delta: float, slapper_set: bool = true,
@@ -72,17 +88,24 @@ func settle(skater: Skater, state: State, delta: float, slapper_set: bool = true
 		_from_hand = _last_hand
 		_from_blade = _last_blade
 		_age = 0.0
+		_from_hand_step = _last_hand_step if _next_carries else Vector3.ZERO
+		_from_blade_step = _last_blade_step if _next_carries else Vector3.ZERO
 		# Into a fight the fists ease themselves from where the stick was
-		# (SkaterFightHands); out of one the stick comes back to the hands.
-		_span = 0.0 if owner == Owner.FIGHT \
+		# (SkaterFightHands); out of one the stick comes back to the hands. A
+		# release starts from the stick as it stands (ReleaseSnap).
+		_span = 0.0 if owner == Owner.FIGHT or owner == Owner.RELEASE \
 				else FOLLOW_THROUGH_SPAN_S if owner == Owner.FOLLOW_THROUGH \
 				else FightGuardRules.EASE_S if _owner == Owner.FIGHT \
 				else SPAN_S
 		if _next_span > 0.0:
 			_span = _next_span
 	_next_span = 0.0
+	_next_carries = false
 	_owner = owner
 	if _span > 0.0:
+		var still_moving: float = 1.0 - _age / _span
+		_from_hand += _from_hand_step * still_moving
+		_from_blade += _from_blade_step * still_moving
 		var held: float = 1.0 - smoothstep(0.0, _span, _age)
 		var at: Vector3 = skater.global_position
 		var hand: Vector3 = skater.get_top_hand_position()
@@ -93,6 +116,10 @@ func settle(skater: Skater, state: State, delta: float, slapper_set: bool = true
 		if _age >= _span:
 			_span = 0.0
 	var origin: Vector3 = skater.global_position
-	_last_hand = skater.upper_body_to_global(skater.get_top_hand_position()) - origin
-	_last_blade = skater.upper_body_to_global(skater.get_blade_position()) - origin
+	var hand_at: Vector3 = skater.upper_body_to_global(skater.get_top_hand_position()) - origin
+	var blade_at: Vector3 = skater.upper_body_to_global(skater.get_blade_position()) - origin
+	_last_hand_step = hand_at - _last_hand
+	_last_blade_step = blade_at - _last_blade
+	_last_hand = hand_at
+	_last_blade = blade_at
 	_have_last = true

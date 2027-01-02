@@ -336,7 +336,8 @@ func update_flex(delta: float) -> bool:
 		_flex = display
 	else:
 		var target: float = 0.0
-		if state == SkaterStateMachine.State.WRISTER_AIM:
+		if state == SkaterStateMachine.State.WRISTER_AIM \
+				or state == SkaterStateMachine.State.RELEASE_SNAP:
 			target = _skater.shot_charge * _skater.stick_flex_max_m * axis
 		elif state == SkaterStateMachine.State.SLAPPER_CHARGE_WITH_PUCK \
 				or state == SkaterStateMachine.State.SLAPPER_CHARGE_WITHOUT_PUCK:

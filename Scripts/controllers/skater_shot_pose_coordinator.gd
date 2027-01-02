@@ -224,6 +224,22 @@ static func _smootherstep(x: float) -> float:
 	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 
 
+# ── Release Snap ──────────────────────────────────────────────────────────────
+# The blade driven down the shot line from where the commit found it, flat on
+# the ice with the puck still on it, the hand reaching out behind it.
+func apply_release_snap() -> void:
+	var at: Vector3 = _skater.global_position
+	var snap: ReleaseSnap = _sm.snap
+	var blade: Vector3 = at + snap.blade_from + snap.travel(at, _controller.release_snap_push_m)
+	var hand: Vector3 = at + snap.hand_from + snap.travel(at,
+			_controller.release_snap_push_m * _controller.release_snap_hand_share)
+	var stick: float = snap.hand_from.distance_to(snap.blade_from)
+	var out := Vector2(blade.x - hand.x, blade.z - hand.z)
+	hand.y = blade.y + sqrt(maxf(stick * stick - out.length_squared(), 0.0))
+	_place_finish(_skater.upper_body_to_local(hand), _skater.upper_body_to_local(blade),
+			-1.0 if _skater.is_left_handed else 1.0)
+
+
 # ── Wrister Follow-Through ────────────────────────────────────────────────────
 # The release swing continued: the blade sweeps from wherever the release left
 # it onto the shot line while the stick carries FORWARD along that line and

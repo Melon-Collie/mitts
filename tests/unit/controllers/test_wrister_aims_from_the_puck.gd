@@ -80,7 +80,8 @@ func _shot_error_through(cut: Vector2) -> float:
 			_skater.global_position.z - pressed_at.z).length(), 1.5,
 			"the cut carried the puck well off where the button went down")
 	_input.shoot_held = false
-	_tick(cut, 0.0)
+	for i: int in 1 + ReleaseSnap.ticks_for(GameRules.WRISTER_SNAP_S):
+		_tick(cut, 0.0)
 	assert_eq(_released.size(), 1, "the shot went")
 	if _released.is_empty():
 		return INF

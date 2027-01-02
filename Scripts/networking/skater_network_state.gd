@@ -9,6 +9,8 @@ var facing: Vector2 = Vector2.ZERO
 var facing_angular_velocity: float = 0.0      # rad/s; used for Hermite interpolation on remotes
 var upper_body_angular_velocity: float = 0.0  # rad/s
 var shot_state: int = 0
+# Ticks until a committed release leaves the blade (ReleaseSnap), in RELEASE_SNAP.
+var snap_ticks_left: int = 0
 var shot_charge: float = 0.0
 var last_processed_host_timestamp: float = 0.0
 var is_ghost: bool = false
@@ -176,6 +178,7 @@ func to_array() -> Array:
 		fight_rattle,
 		boxed,
 		hip_flip,
+		snap_ticks_left,
 	]
 
 # The stick-play, dive, check-drive and fight fields, which are discrete: a reader
@@ -197,6 +200,7 @@ func copy_stick_play_from(s: SkaterNetworkState) -> void:
 	slapshot_pinned = s.slapshot_pinned
 	boxed = s.boxed
 	hip_flip = s.hip_flip
+	snap_ticks_left = s.snap_ticks_left
 
 
 func copy_from(s: SkaterNetworkState) -> void:
@@ -213,6 +217,7 @@ func copy_from(s: SkaterNetworkState) -> void:
 	elevation_level = s.elevation_level
 	blade_up = s.blade_up
 	shot_state = s.shot_state
+	snap_ticks_left = s.snap_ticks_left
 	shot_charge = s.shot_charge
 	stagger_timer = s.stagger_timer
 	knockdown_timer = s.knockdown_timer
@@ -310,4 +315,6 @@ static func from_array(data: Array) -> SkaterNetworkState:
 		state.boxed = data[38]
 	if data.size() > 39:
 		state.hip_flip = data[39] as FacingRules.Flip
+	if data.size() > 40:
+		state.snap_ticks_left = data[40]
 	return state

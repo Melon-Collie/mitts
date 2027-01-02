@@ -1252,7 +1252,8 @@ func _shooting() -> bool:
 	var state: State = _controller.get_shot_state() as State
 	var poser: SkaterPoseBridge.Owner = SkaterPoseBridge.owner_of(state)
 	return state == State.WRISTER_AIM or poser == SkaterPoseBridge.Owner.SLAPPER \
-			or poser == SkaterPoseBridge.Owner.FOLLOW_THROUGH
+			or poser == SkaterPoseBridge.Owner.FOLLOW_THROUGH \
+			or poser == SkaterPoseBridge.Owner.RELEASE
 
 
 # How far a stick a shot has posed (`hand` to `blade`, in the level frame
@@ -1673,11 +1674,14 @@ const _READY_FOLD_OUT_M := Vector2(0.95, 1.5)
 # And the lean a dangle keeps inside that: with none he sits bolt upright over
 # bent knees.
 const _READY_FOLD_NEAR_DEG: float = 8.0
-# A shot's finish brings the stick back down to the ice in front of him: he
+# A shot's snap and its finish keep the stick down on the ice in front of him: he
 # stays over it, as he is over a tracked one, rather than standing up through
 # the finish and folding again after it.
 func _finishing() -> bool:
-	return _controller != null and _controller.get_shot_state() == State.FOLLOW_THROUGH
+	if _controller == null:
+		return false
+	var state: int = _controller.get_shot_state()
+	return state == State.FOLLOW_THROUGH or state == State.RELEASE_SNAP
 
 
 # Whether the tracked solve has the stick (a shot, the block and the rest pose
