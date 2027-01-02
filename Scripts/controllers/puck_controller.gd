@@ -1210,13 +1210,12 @@ func notify_claim_rejected() -> void:
 # Called by LocalController when its blade enters pickup range of a loose puck.
 # Pins the puck to the local blade immediately so the grab looks instant — but
 # only when the host is overwhelmingly likely to GRANT A CATCH: the puck is
-# grounded and slow enough to always be caught (never deflected), we're not in
-# the post-loss reattach lockout, and no other skater is contesting on our
-# rendered view. The speed gate reads ABSOLUTE puck speed even though the host's
-# receive decision is receiver-relative: worst case the relative speed is
-# absolute + top skating speed (~8 + ~10.7), still under deflect_min_speed (22), so
-# "below pickup_max_speed ⇒ host grants" holds at every attribute level. Visual only — the carry state machine engages on the host's
-# confirming notify_local_pickup, not here.
+# grounded and slow, the host's own verdict on the touch is a catch, we're not
+# in the post-loss reattach lockout, and no other skater is contesting on our
+# rendered view. The speed gate alone promises nothing: it reads the puck's own
+# speed, and skating into a slow puck at the rim of the reach bobbles it.
+# Visual only — the carry state machine engages on the host's confirming
+# notify_local_pickup, not here.
 func try_provisional_pickup(local_skater: Skater, judged_catch: bool = false) -> void:
 	if is_server or not is_instance_valid(local_skater):
 		return
@@ -1227,10 +1226,10 @@ func try_provisional_pickup(local_skater: Skater, judged_catch: bool = false) ->
 		return
 	if _provisional_lockout_until > 0.0 and NetworkManager.local_time() < _provisional_lockout_until:
 		return
-	# A catch _predict_own_touch judged needs no speed bound: the verdict is the
-	# host's own. A claim's pin has only the bound to go by.
+	# _predict_own_touch hands on only what it judged a catch, at any speed.
 	if not judged_catch and (puck.is_airborne() or _newest_puck_may_bobble()
-			or _estimated_puck_speed() >= puck.pickup_max_speed):
+			or _estimated_puck_speed() >= puck.pickup_max_speed
+			or not _claim_is_a_catch(local_skater)):
 		return
 	# Mid follow-through the stick can't corral (mirrors the host's pickup
 	# gate) — don't pin a puck the host is guaranteed not to grant.
@@ -1258,6 +1257,15 @@ func try_provisional_pickup(local_skater: Skater, judged_catch: bool = false) ->
 	# confirm arrives.
 	_provisional_deadline = NetworkManager.local_time() + provisional_window_s()
 	predicted_pickup.emit(local_skater)
+
+
+# The host's verdict on the puck it will test a claim sent now against (see
+# loose_puck_within).
+func _claim_is_a_catch(skater: Skater) -> bool:
+	if _claim_puck == ClaimPuck.PREDICTED:
+		return _judge_touch(skater, _sim_pos, _sim_vel) == Touch.CATCH
+	return _judge_touch(skater, puck.get_puck_position(),
+			_state_buffer.back().state.velocity) == Touch.CATCH
 
 
 # How long a provisional pin waits for the host's grant.

@@ -291,3 +291,45 @@ func test_his_feet_let_by_a_puck_bound_for_his_blade() -> void:
 	way = way.normalized()
 	assert_false(_meet_both(feet - way * 0.35, feet - way * 0.2, way * 6.0))
 	assert_almost_eq(_host.puck.get_puck_velocity(), way * 6.0, Vector3.ONE * 0.001)
+
+
+# A slow puck `off_middle` m along the blade from its middle, met by both
+# machines while he skates into it at `skate`: the host's own test, and the pin
+# this client draws as it sends its pickup claim.
+func _claim(off_middle: float, skate: float) -> void:
+	var mid: Vector3 = _skater.get_blade_contact_global()
+	var axis: Vector3 = PuckReceptionRules.blade_axis(mid,
+			_skater.top_hand.global_position, Vector3.FORWARD)
+	var normal := Vector3(-axis.z, 0.0, axis.x)
+	var at: Vector3 = Vector3(mid.x, _host.puck.ice_height, mid.z) + axis * off_middle
+	var vel: Vector3 = -normal * 7.5
+	_skater.velocity = normal * skate
+	_host._prev_puck_pos = at + normal * 0.05
+	_host.puck.set_puck_position(at)
+	_host.puck.set_puck_velocity(vel)
+	_host._check_interactions()
+	var snapshot := PuckNetworkState.new()
+	snapshot.position = at
+	snapshot.velocity = vel
+	snapshot.carrier_peer_id = -1
+	_client.apply_state(snapshot, 1.0)
+	_client.puck.set_puck_position(at)
+	_client._sim_pos = at
+	_client._sim_vel = vel
+	_client._claim_puck = PuckController.ClaimPuck.PREDICTED
+	_client.try_provisional_pickup(_skater)
+
+
+func test_a_claim_pins_a_slow_puck_the_host_gives_him() -> void:
+	_bot._process_input(_input, DT)
+	_claim(0.0, 9.0)
+	assert_eq(_host.puck.carrier, _skater, "on the middle of his blade he holds it")
+	assert_eq(_client.drawn_carrier(), _skater, "and the client draws it held at once")
+
+
+func test_a_claim_pins_no_slow_puck_the_host_bobbles() -> void:
+	_bot._process_input(_input, DT)
+	_claim(0.46, 9.0)
+	assert_null(_host.puck.carrier, "skating hard into it at the rim of his reach, he bobbles it")
+	assert_ne(_host.puck.get_puck_velocity(), _client._sim_vel, "the host's blade did meet it")
+	assert_null(_client.drawn_carrier(), "so the client draws no catch to take back")
