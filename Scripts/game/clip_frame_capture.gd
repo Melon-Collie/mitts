@@ -151,7 +151,9 @@ func _process(delta: float) -> void:
 					img.convert(Image.FORMAT_RGB8)
 				_frames.append(img)
 
-	if not _capturing or _frames.size() >= MAX_FRAMES:
+	# With no display nothing is drawn, and there is no picture to read back.
+	if not _capturing or _frames.size() >= MAX_FRAMES \
+			or DisplayServer.get_name() == "headless":
 		return
 
 	_accum += delta

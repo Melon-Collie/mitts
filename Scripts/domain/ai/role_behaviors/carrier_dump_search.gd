@@ -287,15 +287,17 @@ func search_clear(ctx: RoleContext) -> void:
 			var from: Vector3 = launch_pos(release)
 			var vel: Vector3 = launch_vel(dir, pace)
 			var margin: float = AILoosePuckChase.setup_margin(dir * pace)
-			var first_s: float = _keeper_time(ctx)
+			var theirs_s: float = INF
 			for i: int in _field.opponents_release.size():
-				first_s = minf(first_s, _meet_time(from, vel,
+				theirs_s = minf(theirs_s, _meet_time(from, vel,
 						_field.opponents_release[i] + _field.opponent_vels[i] * pull_s,
 						_field.opponent_vels[i], _field.opponent_caps[i], margin, true))
+			var ours_s: float = INF
 			for i: int in _our_pos.size():
-				first_s = minf(first_s, _meet_time(from, vel, _our_pos[i] + _our_vel[i] * pull_s,
+				ours_s = minf(ours_s, _meet_time(from, vel, _our_pos[i] + _our_vel[i] * pull_s,
 						_our_vel[i], _our_caps[i], margin, i != _self_index))
-			if ctx.icing_enforced and _ices(ctx, release, first_s):
+			var first_s: float = minf(_keeper_time(ctx), minf(ours_s, theirs_s))
+			if ctx.icing_enforced and _ices(ctx, release, first_s, ours_s, theirs_s):
 				continue
 			var meet: Vector3 = _path[STEPS - 1] if first_s >= walk_s \
 					else AILoosePuckChase.path_intercept_point(_path, STEP_DT, release, first_s)
@@ -358,6 +360,8 @@ func _race(ctx: RoleContext, origin: Vector3, dir: Vector3, pace: float, lead_s:
 		if t < t_theirs:
 			t_theirs = t
 			racer = i
+	var t_their_skaters: float = t_theirs
+	var t_our_skaters: float = t_ours
 	var keeper_t: float = _keeper_time(ctx)
 	t_theirs = minf(t_theirs, keeper_t)
 	var meet_theirs: Vector3 = _path[STEPS - 1]
@@ -415,7 +419,8 @@ func _race(ctx: RoleContext, origin: Vector3, dir: Vector3, pace: float, lead_s:
 				AIStationSearch.RINK_INSET_M)
 		_dumper_then[k] = Vector3(on_ice.x, 0.0, on_ice.y)
 	_ours_vel[k] = ours_vel
-	_iced[k] = ctx.icing_enforced and _ices(ctx, origin, minf(t_ours, t_theirs))
+	_iced[k] = ctx.icing_enforced and _ices(ctx, origin, minf(t_ours, t_theirs),
+			t_our_skaters, t_their_skaters)
 	# A launch we never win is worth only what their puck at the meet pays us,
 	# which is nothing while no possession reads below zero.
 	_skip[k] = _p[k] <= 0.0 and AIPossessionValue.LEAST_VALUE >= 0.0
@@ -551,16 +556,12 @@ func _cover_value(ctx: RoleContext, at: Vector3) -> float:
 
 
 # Whether the release just walked ices (AIIcingRead), first played at
-# `touched_s`.
-func _ices(ctx: RoleContext, origin: Vector3, touched_s: float) -> bool:
+# `touched_s`: by our skaters at `ours_s`, theirs at `theirs_s`, or their keeper.
+func _ices(ctx: RoleContext, origin: Vector3, touched_s: float, ours_s: float,
+		theirs_s: float) -> bool:
 	var attack_z: float = signf(ctx.attacking_goal_pos.z)
-	var crossed_s: float = AIIcingRead.crossing_s(_path, STEP_DT, attack_z)
-	if crossed_s >= touched_s:
-		return false
-	return AIIcingRead.ices(origin.z, attack_z, crossed_s, touched_s,
-			AIIcingRead.first_to_dots(attack_z, _our_pos, _our_vel, _our_caps),
-			AIIcingRead.first_to_dots(attack_z, _field.opponents_release,
-					_field.opponent_vels, _field.opponent_caps))
+	return AIIcingRead.ices(origin.z, attack_z,
+			AIIcingRead.crossing_s(_path, STEP_DT, attack_z, origin), touched_s, ours_s, theirs_s)
 
 
 # An icing called: a faceoff at our end's dot.

@@ -19,8 +19,15 @@ const INTERP_DELAYS_S: Array[float] = [0.03, 0.08, 0.15]
 const TICK: float = 1.0 / float(Constants.PHYSICS_TICK)
 
 
+# The margin the client under test stamps with, s: each row runs at every one.
+var _margin: float = ClockSyncScript.INPUT_LEAD_SEC
+
+func before_each() -> void:
+	_margin = ClockSyncScript.INPUT_LEAD_SEC
+
+
 func _lead_ms(rtt_ms: float) -> float:
-	return ClockSyncScript.input_lead_for_rtt(rtt_ms) * 1000.0
+	return ClockSyncScript.input_lead_for_rtt(rtt_ms, _margin) * 1000.0
 
 
 # The local body: inputs are applied immediately and stamped a lead ahead, so the
@@ -87,3 +94,12 @@ func test_the_client_draws_the_loose_puck_at_the_body_instant() -> void:
 	assert_almost_eq(pc._render_instant(),
 			NetworkManager.estimated_host_time()
 					+ LagCompRewind.clamped_lead_s(NetworkManager.get_input_lead_ms()), 1e-9)
+
+
+func test_every_row_holds_at_any_margin() -> void:
+	for margin: float in [ClockSyncScript.MIN_MARGIN_S, ClockSyncScript.MAX_MARGIN_S]:
+		_margin = margin
+		test_remote_skaters_render_on_the_body_instant()
+		test_the_host_rewinds_a_remote_to_where_the_claimant_drew_it()
+		test_the_host_judges_the_claimant_s_own_body_at_the_body_instant()
+		test_the_host_judges_the_loose_puck_at_the_body_instant()

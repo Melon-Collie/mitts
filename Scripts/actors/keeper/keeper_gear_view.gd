@@ -18,8 +18,7 @@ const P := KeeperGear.Part
 const _KIT_SHADER: Shader = preload("res://Assets/Shaders/keeper_kit.gdshader")
 const _MAX_STRIPES: int = 5
 
-# The slots no kit colours: skate steel and boot, the stick, tape, straps, cage
-# (and the skin, the default tone until he is given one).
+# The slots no kit colours: skate steel and boot, the stick, tape, straps, cage.
 const _FIXED: Dictionary = {
 	S.SKATE_BOOT: Color(0.10, 0.10, 0.11),
 	S.SKATE_STEEL: Color(0.78, 0.80, 0.84),
@@ -75,7 +74,7 @@ func _ready() -> void:
 	_sock.set_shader_parameter("height_m", KeeperAnatomy.SHIN_M)
 	_rig = KeeperBodyRig.new()
 	add_child(_rig)
-	_rig.build(_materials, _kit_material, _mirrored)
+	_rig.build(_materials, _kit_material, _mirrored, _player_name)
 	for side: int in 2:
 		var knee := KeeperKneeBreak.new(KeeperGear.Part.PAD_G + side,
 				KeeperGear.Part.RISE_G + side, _materials[S.PADS])
@@ -108,9 +107,13 @@ func apply_uniform(colors: Dictionary) -> void:
 	_letter()
 
 
+# His name and number, and the face that goes with the name.
 func apply_jersey_info(p_name: String, number: int) -> void:
+	var another_man: bool = p_name != _player_name
 	_player_name = p_name
 	_jersey_number = number
+	if another_man and _rig != null:
+		_rig.build(_materials, _kit_material, _mirrored, _player_name)
 	_letter()
 
 
@@ -135,8 +138,8 @@ func step_tail(delta: float, down: Vector3, acceleration: Vector3, write: bool) 
 # same, its arms' binds on the other hand's bones.
 func _set_mirrored(mirrored: bool) -> void:
 	_mirrored = mirrored
-	_rig.build(_materials, _kit_material, mirrored)
-	_tail.build(_rig, mirrored)
+	_rig.build(_materials, _kit_material, _mirrored, _player_name)
+	_tail.build(_rig, _mirrored)
 
 
 func _paint_slot(slot: int, c: Variant) -> void:

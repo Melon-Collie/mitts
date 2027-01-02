@@ -111,7 +111,8 @@ func test_lead_covers_the_one_way_trip() -> void:
 
 
 func test_lead_is_bounded() -> void:
-	assert_almost_eq(ClockSyncScript.input_lead_for_rtt(10000.0), ClockSyncScript.MAX_INPUT_LEAD_SEC, 1e-9)
+	assert_almost_eq(ClockSyncScript.input_lead_for_rtt(10000.0, ClockSyncScript.MAX_MARGIN_S),
+			ClockSyncScript.MAX_INPUT_LEAD_SEC, 1e-9)
 	assert_almost_eq(ClockSyncScript.input_lead_for_rtt(NAN), ClockSyncScript.INPUT_LEAD_SEC, 1e-9,
 			"a garbage RTT falls back to the margin")
 
@@ -120,6 +121,33 @@ func test_lead_snaps_to_the_link_on_the_first_step() -> void:
 	var cs := _ready_clock()  # rtt 100 ms
 	cs.advance_input_lead()
 	assert_almost_eq(cs.current_input_lead_s(), ClockSyncScript.input_lead_for_rtt(cs.rtt_ms), 1e-9)
+
+
+func test_a_bigger_margin_is_taken_up_at_once_and_a_smaller_one_in_a_lock() -> void:
+	var cs := _ready_clock()
+	cs.advance_input_lead()
+	cs.set_margin_target(0.040)
+	for _i in range(200):
+		cs.advance_input_lead()
+	assert_almost_eq(cs.current_margin_s(), 0.040, 1e-9)
+	cs.set_margin_target(0.015)
+	for _i in range(400):
+		cs.advance_input_lead()
+	assert_almost_eq(cs.current_margin_s(), 0.040, 1e-9, "in play it stays")
+	for _i in range(400):
+		cs.advance_input_lead(true)
+	assert_almost_eq(cs.current_margin_s(), 0.015, 1e-9)
+
+
+func test_a_margin_target_is_bounded_and_a_near_one_ignored() -> void:
+	var cs := _ready_clock()
+	cs.advance_input_lead()
+	cs.set_margin_target(cs.INPUT_LEAD_SEC + 0.001)
+	cs.advance_input_lead()
+	assert_almost_eq(cs.current_margin_s(), cs.INPUT_LEAD_SEC, 1e-9)
+	assert_eq(cs.clamped_margin_s(1.0), cs.MAX_MARGIN_S)
+	assert_eq(cs.clamped_margin_s(0.0), cs.MIN_MARGIN_S)
+	assert_eq(cs.clamped_margin_s(NAN), cs.INPUT_LEAD_SEC)
 
 
 func test_lead_waits_for_the_clock() -> void:
@@ -371,6 +399,87 @@ func test_the_clock_does_not_start_on_stalled_round_trips() -> void:
 		cs.record_pong(0.0, 0.03, 0.06)
 	assert_true(cs.is_ready, "ready on four clean ones")
 	assert_almost_eq(cs._offset, 0.0, 1e-9, "and on those alone")
+
+
+
+# A link of `one_way` each way whose client probes at the warm-up cadence and
+# draws a frame at each of `frames` (s): a pong is read at the first one after it
+# lands. Returns when the clock was ready, -1 if it never was.
+func _warm_up(cs: RefCounted, frames: Array[float], one_way: float) -> float:
+	var out: Array[float] = []
+	var prev: float = 0.0
+	for at: float in frames:
+		while not out.is_empty() and out[0] + 2.0 * one_way <= at:
+			var sent: float = out.pop_front()
+			cs.record_pong(sent, sent + one_way, at)
+		if cs.is_ready:
+			return at
+		cs.note_frame(at)
+		if cs.tick(at - prev):
+			out.append(at)
+		prev = at
+	return -1.0
+
+
+func _frames(until: float, step: float, from: Array[float] = []) -> Array[float]:
+	var out: Array[float] = from.duplicate()
+	var at: float = (out.back() if not out.is_empty() else 0.0) + step
+	while at < until:
+		out.append(at)
+		at += step
+	return out
+
+
+# Long frames all through the load hold every probe up alike, so the round trips
+# agree with each other and only the frames say they waited.
+func test_the_clock_waits_out_a_load_whose_stalls_are_all_alike() -> void:
+	var cs := _make()
+	var load_ends: float = 4.0
+	var ready_at: float = _warm_up(cs, _frames(8.0, 1.0 / 60.0, _frames(load_ends, 0.35)), 0.065)
+	assert_gt(ready_at, load_ends - 0.35, "not ready on the load's own round trips")
+	assert_lt(ready_at, load_ends + 1.5, "and soon after it")
+	assert_almost_eq(cs._offset, 0.0, 0.01, "on the host's clock, to half a frame's wait")
+
+
+func test_a_machine_that_never_draws_fast_still_gets_a_clock() -> void:
+	var cs := _make()
+	assert_gt(_warm_up(cs, _frames(20.0, 0.08), 0.03), 0.0)
+
+
+# The client cannot see a host's own long frame, so a clock can still start on
+# round trips that all waited there.
+func test_a_clock_started_on_stalled_round_trips_starts_over_on_a_good_one() -> void:
+	var cs := _make()
+	for _i in range(cs.INITIAL_PING_COUNT):
+		cs.record_pong(0.0, 0.065, 0.42)
+	assert_true(cs.is_ready, "they all agree")
+	cs.host_time_at(1.0)
+	assert_almost_eq(cs._applied_offset, -0.145, 1e-6, "behind by half the wait, too little to snap")
+	cs.record_pong(2.0, 2.065, 2.13)
+	cs.host_time_at(2.13)
+	assert_almost_eq(cs._applied_offset, 0.0, 1e-6, "the good one is taken whole and at once")
+	assert_almost_eq(cs.rtt_ms, 130.0, 0.001, "and the stalled ones are gone")
+	var step: float = 1.0 / 90.0
+	cs.tick(step)
+	assert_almost_eq(_ticks_until_ping(cs, step), cs.INITIAL_PING_INTERVAL, step * 1.5,
+			"with a new window measured quickly")
+
+
+func test_jitter_never_starts_the_clock_over() -> void:
+	var cs := _make()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var applied: float = 0.0
+	for i in range(600):
+		var up: float = 0.01 + rng.randf_range(0.0, 0.04)
+		var down: float = 0.01 + rng.randf_range(0.0, 0.04)
+		var at: float = float(i)
+		cs.record_pong(at, at + up, at + up + down)
+		if cs.is_ready:
+			cs.host_time_at(at + 0.5)
+			if applied != 0.0:
+				assert_lt(absf(cs._applied_offset - applied), cs.OFFSET_SLEW_S * 1.01)
+			applied = cs._applied_offset
 
 
 func test_a_stalled_round_trip_after_the_start_moves_nothing() -> void:

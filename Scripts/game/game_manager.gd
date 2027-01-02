@@ -586,6 +586,9 @@ var _local_check_victim: int = -1
 # Coalesces contact-path stat syncs to one flush per broadcast interval
 # (see StatsSyncGate); flushed in _capture_and_broadcast_post_physics.
 var _stats_sync_gate := StatsSyncGate.new()
+# Client: whether this match's first stats have landed. They are a joiner's only
+# word of the goals scored before he came.
+var _has_box_score: bool = false
 
 # ── Replay audio-event queue ──────────────────────────────────────────────────
 # _record_replay_audio_event is reached from physics-tick paths (shot releases,
@@ -673,6 +676,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.tournament_synced.connect(_on_tournament_synced)
 	NetworkManager.peer_joined.connect(on_player_connected)
 	# After the roster, on the same ordered channel.
+	NetworkManager.peer_joined.connect(_send_stats_to_joiner)
 	NetworkManager.peer_joined.connect(_send_pause_to_joiner)
 	NetworkManager.peer_joined.connect(_send_intermission_to_joiner)
 	NetworkManager.peer_disconnected.connect(on_player_disconnected)
@@ -1559,10 +1563,10 @@ func _update_host_puck_tracking() -> void:
 			_state_machine.notify_puck_carried(carrier_team.team_id,
 					puck.global_position.z, puck.global_position.x)
 	elif _state_machine.current_phase == GamePhase.Phase.PLAYING:
-		_registry.fill_positions_by_peer_id(_positions_scratch)
-		_registry.fill_velocities_by_peer_id(_velocities_scratch)
+		_registry.fill_puck_racers(_positions_scratch, _velocities_scratch)
 		_state_machine.check_icing_for_loose_puck(
-				puck.global_position.z, _positions_scratch, _velocities_scratch)
+				puck.global_position, puck.get_release_velocity(),
+				_positions_scratch, _velocities_scratch)
 		if _state_machine.icing.races_opened != _icing_races_seen:
 			_icing_races_seen = _state_machine.icing.races_opened
 			_icing_releaser = _shot_tracker.get_last_toucher() if _shot_tracker != null else -1
@@ -1735,6 +1739,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 	var peer_id: int = NetworkManager.local_peer_id()
 	if team_id == GameRules.SPECTATOR_TEAM_ID:
 		_become_local_spectator()
+		_apply_pending_stats()
 		_apply_pending_remote_pause()
 		return
 	if _is_local_spectator:
@@ -1750,6 +1755,7 @@ func on_slot_assigned(team_slot: int, team_id: int, jersey_color: Color, helmet_
 			NetworkManager.get_peer_attributes(peer_id))
 	if is_mid_game_promote:
 		_start_at_bench(peer_id)
+	_apply_pending_stats()
 	_apply_pending_remote_pause()
 
 
@@ -1982,14 +1988,9 @@ func _restore_reserved_player(peer_id: int, steam_id: int, config: Dictionary) -
 			NetworkManager.get_peer_handedness(peer_id),
 			NetworkManager.get_peer_name(peer_id),
 			NetworkManager.get_peer_number(peer_id),
-			false)
+			false, true, false, res.get("stats"))
 	if not was_here:
 		return
-	# Carry the pre-drop stats forward onto the fresh record; the next world-state
-	# broadcast propagates them to all clients.
-	var rec: PlayerRecord = _registry.get_record(peer_id)
-	if rec != null:
-		rec.stats = res.stats
 	_special_teams.rebind(res.peer_id, peer_id)
 	# A player who dropped mid-penalty comes back into the box.
 	if _penalties != null and _penalties.ledger.is_boxed(res.peer_id):
@@ -2116,6 +2117,7 @@ func _spawn_world() -> void:
 	# scene change records a huge gap (whatever wall time elapsed during the
 	# scene transition) and pollutes the p95/p99 for the first second.
 	_last_phys_tick_us = 0
+	_has_box_score = false
 	_seen_first_prep = false  # fresh world → next prep is the opening faceoff
 	_ranked_match = false  # re-latches as players spawn (_on_registry_player_added)
 	_peak_humans = 0
@@ -3837,7 +3839,8 @@ func _on_replay_player_left_event(record: PlayerRecord) -> void:
 # the caller — this helper owns only the shared shape.
 func _spawn_player_and_broadcast(peer_id: int, team_id: int, team_slot: int,
 		is_left: bool, p_name: String, p_number: int, is_local: bool,
-		broadcast: bool = true, from_spectator: bool = false) -> Dictionary:
+		broadcast: bool = true, from_spectator: bool = false,
+		stats: PlayerStats = null) -> Dictionary:
 	var team: Team = teams[team_id]
 	var colors: Dictionary = TeamColorRegistry.get_colors(team.color_slot, team_id)
 	var attrs: PlayerAttributes = NetworkManager.get_peer_attributes(peer_id)
@@ -3853,7 +3856,7 @@ func _spawn_player_and_broadcast(peer_id: int, team_id: int, team_slot: int,
 			colors.jersey_stripe, colors.gloves, colors.pants_stripe,
 			colors.socks, colors.socks_stripe,
 			colors.secondary, colors.text, colors.text_outline,
-			is_left, p_name, is_local, p_number, attrs)
+			is_left, p_name, is_local, p_number, attrs, stats)
 	return colors
 
 
@@ -3875,6 +3878,7 @@ func _on_player_spawned(record: PlayerRecord) -> void:
 	# reaches into an autoload itself.
 	record.skater.is_host_machine = NetworkManager.is_host
 	record.skater.is_local_skater = record.is_local
+	record.awaits_stats = not NetworkManager.is_host
 	# The analytic skater-vs-goalie body block reads his gear as the stick does,
 	# less his stick; empty until goalies exist (tutorial dummy / test), so the
 	# block no-ops there.
@@ -4529,7 +4533,7 @@ func _on_puck_release_requested(direction: Vector3, power: float, is_slapper: bo
 		puck_controller.notify_local_release(direction, power)
 
 
-# Nudge (self-tap nutmeg setup). Mirrors the shot-release split — host fires the
+# Nudge (self-tap). Mirrors the shot-release split — host fires the
 # authoritative tap, a client seeds local puck prediction — but it is NOT a
 # shot: no shot-on-goal tracking, no shot RPC, and a soft stick-lift cue rather
 # than a wrister/slapper crack. The host re-derives a remote player's nudge from
@@ -5111,9 +5115,31 @@ func _on_world_state_received(data: PackedByteArray) -> void:
 
 
 func _on_stats_received(data: Array) -> void:
-	if _codec != null:
-		_codec.decode_stats(data)
+	if _codec == null or NetworkManager.scene_swap_pending:
+		NetworkManager.pending_join_stats = data
+		return
+	_codec.decode_stats(data)
+	# After these, each goal's own RPC moves the score.
+	if not _has_box_score:
+		_has_box_score = true
+		score_changed.emit(_state_machine.goals_on_the_board(0),
+				_state_machine.goals_on_the_board(1))
 	stats_updated.emit()
+
+
+func _apply_pending_stats() -> void:
+	if NetworkManager.pending_join_stats.is_empty():
+		return
+	var data: Array = NetworkManager.pending_join_stats
+	NetworkManager.pending_join_stats = []
+	_on_stats_received(data)
+
+
+# Host: the score and the box score as they stand, for a peer that has just
+# joined the match.
+func _send_stats_to_joiner(peer_id: int) -> void:
+	if NetworkManager.is_host and _codec != null:
+		NetworkManager.send_stats_to(peer_id, _codec.encode_stats())
 
 
 func _on_remote_phase_changed(new_phase: GamePhase.Phase) -> void:
@@ -5190,9 +5216,9 @@ func _observe_telemetry() -> void:
 			_telemetry.current_rtt_ms = NetworkManager.get_rtt_ms()
 			_telemetry.current_delay_spread_ms = NetworkManager.get_packet_delay_spread_ms()
 			_telemetry.current_clock_correction_ms = NetworkManager.get_clock_correction_ms()
-			# The one-way share of the stamp lead (total − the fixed margin).
+			_telemetry.current_input_margin_ms = NetworkManager.input_margin_s() * 1000.0
 			_telemetry.current_input_lead_extra_ms = NetworkManager.get_input_lead_ms() \
-					- NetworkManager.INPUT_LEAD_SEC * 1000.0
+					- _telemetry.current_input_margin_ms
 
 
 func _sync_stats_to_clients() -> void:

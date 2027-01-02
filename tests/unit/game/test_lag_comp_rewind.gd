@@ -304,10 +304,10 @@ func test_clamped_lead_honest_report_passes_through() -> void:
 			NetworkManager.INPUT_LEAD_SEC + 0.01, EPSILON)
 
 
-func test_clamped_lead_undercut_is_floored_at_base() -> void:
+func test_clamped_lead_undercut_is_floored_at_the_smallest_margin() -> void:
 	# The floor matters as much as the ceiling: a client reporting a tiny lead
 	# would otherwise shrink its own rewind and under-reach itself.
-	assert_almost_eq(LagCompRewind.clamped_lead_s(0.0), NetworkManager.INPUT_LEAD_SEC, EPSILON)
+	assert_almost_eq(LagCompRewind.clamped_lead_s(0.0), ClockSyncScript.MIN_INPUT_LEAD_SEC, EPSILON)
 
 
 # ── plausible_interp_delay_ms (P2: bound the self-reported render delay) ──────
@@ -360,11 +360,9 @@ func test_self_view_inflated_lead_clamped() -> void:
 	assert_almost_eq(t, 10.0 + NetworkManager.MAX_INPUT_LEAD_SEC, EPSILON)
 
 
-func test_self_view_undercut_lead_clamped_to_base() -> void:
-	# Reporting less than the base constant is equally implausible (the stamp
-	# convention floors there) — clamped up to base.
+func test_self_view_undercut_lead_clamped_to_the_smallest_margin() -> void:
 	assert_almost_eq(LagCompRewind.self_view_time(10.0, 1.0),
-			10.0 + NetworkManager.INPUT_LEAD_SEC, EPSILON)
+			10.0 + ClockSyncScript.MIN_INPUT_LEAD_SEC, EPSILON)
 
 
 func test_self_view_default_and_garbage_use_base() -> void:
@@ -377,9 +375,10 @@ func test_self_view_default_and_garbage_use_base() -> void:
 func test_lead_bound_covers_every_lead_a_client_stamps() -> void:
 	# The host-side clamp must admit the largest lead a legit client runs, or a
 	# fully-adapted claim gets mis-rewound.
-	assert_almost_eq(LagCompRewind.clamped_lead_s(
-			ClockSyncScript.input_lead_for_rtt(10000.0) * 1000.0),
-			ClockSyncScript.input_lead_for_rtt(10000.0), EPSILON)
+	for margin: float in [ClockSyncScript.MIN_MARGIN_S, ClockSyncScript.MAX_MARGIN_S]:
+		for rtt: float in [0.0, 10000.0]:
+			var lead: float = ClockSyncScript.input_lead_for_rtt(rtt, margin)
+			assert_almost_eq(LagCompRewind.clamped_lead_s(lead * 1000.0), lead, EPSILON)
 
 
 # ── self_view_catch_up ───────────────────────────────────────────────────────
@@ -456,6 +455,16 @@ func test_an_honest_lead_passes_unchanged() -> void:
 	var rtt: float = 80.0
 	var honest: float = (NetworkManager.INPUT_LEAD_SEC + rtt / 2000.0) * 1000.0
 	assert_almost_eq(LagCompRewind.plausible_input_lead_ms(honest, rtt), honest, 1e-6)
+
+
+func test_an_honest_lead_passes_at_any_margin_the_host_asks_for() -> void:
+	# A client on its way between two margins is honest at both.
+	for asked: float in [ClockSyncScript.MIN_MARGIN_S, ClockSyncScript.MAX_MARGIN_S]:
+		for used: float in [asked, ClockSyncScript.INPUT_LEAD_SEC,
+				ClockSyncScript.MIN_MARGIN_S, ClockSyncScript.MAX_MARGIN_S]:
+			var honest: float = ClockSyncScript.input_lead_for_rtt(80.0, used) * 1000.0
+			assert_almost_eq(LagCompRewind.plausible_input_lead_ms(honest, 80.0, asked),
+					honest, 1e-6, "asked %.3f, stamped %.3f" % [asked, used])
 
 
 func test_an_understated_lead_is_raised_to_the_link() -> void:

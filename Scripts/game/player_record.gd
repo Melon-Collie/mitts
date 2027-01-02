@@ -49,6 +49,8 @@ var pose_code: int = FigurePoses.DEFAULT_CODE
 # pre-attributes baseline.
 var attributes: PlayerAttributes = PlayerAttributes.neutral()
 var stats: PlayerStats = PlayerStats.new()
+# Client: the host has not said yet what he has, so `stats` is no record of it.
+var awaits_stats: bool = false
 
 func _init(p_peer_id: int, p_team_slot: int, p_is_local: bool, p_team: Team) -> void:
 	peer_id = p_peer_id

@@ -327,6 +327,9 @@ var pending_team_options: Array[TeamOptions] = []
 var pending_bot_difficulty: int = BotSkillProfile.Difficulty.NORMAL
 var pending_goalie_difficulty: int = GoalieSkillProfile.Difficulty.NORMAL
 var pending_join_players: Array = []     # sync_existing_players data for join-in-progress
+# The newest stats payload a client got before its match was built, whole: each
+# one carries everything the one before it did.
+var pending_join_stats: Array = []
 
 # Client: true between learning that a Hockey-scene (re)load is coming
 # (join-in-progress / game-start RPC) and the new scene's on_game_scene_ready.
@@ -490,6 +493,12 @@ var packet_loss_pct: float = 0.0
 # it here verbatim rather than re-deriving it from an echoed seq, which undersamples
 # a stream that broadcasts far faster than the echo. Read by get_peer_loss_rate.
 var _peer_loss_rates: Dictionary = {}
+# Host-side: the margin each peer's stamps hold over the trip, from its batch
+# headers, and the one its inputs were measured to need, sent back on host_ping.
+var _peer_input_margins: Dictionary[int, float] = {}
+var _asked_input_margins: Dictionary[int, float] = {}
+# Client: this player cannot move, so the input margin may come down.
+var _margin_may_fall: bool = false
 # peer_id -> newest input stamp that peer's RemoteController already holds, in
 # raw wire units (u32 @ 0.1 ms). The input decoder's skip gate — see
 # report_input_watermark. Torn down with the rest of the per-peer books.
@@ -522,7 +531,8 @@ var pending_error: String = ""
 # into the next session's row.
 var pending_session_end_reason: String = ""
 
-var _input_timer: float = 0.0
+# Client: a tick has run since the last input batch went out.
+var _tick_since_send: bool = false
 var _snapshot_ack_timer: float = 0.0
 # A third of a broadcast-window ack lag (SnapshotDelta.MAX_BASELINE_AGE at 45 Hz
 # is ~0.7 s).
@@ -538,7 +548,6 @@ var _last_broadcast_us: int = 0
 var _ping_timer: float = 0.0
 const _PING_INTERVAL: float = 2.0
 var _connect_timer: float = -1.0
-var input_delta: float = 1.0 / Constants.INPUT_RATE
 var state_delta: float = 1.0 / Constants.STATE_RATE
 # Number of physics ticks between broadcasts. PHYSICS_TICK / STATE_RATE
 # (90/45 = 2 — every other tick). Recomputed by `set_broadcast_rate`, a runtime
@@ -938,6 +947,8 @@ func _on_peer_disconnected(id: int) -> void:
 	_peer_shot_sensitivity.erase(id)
 	_last_smart_ping_ms.erase(id)
 	_peer_loss_rates.erase(id)
+	_peer_input_margins.erase(id)
+	_asked_input_margins.erase(id)
 	_peer_input_watermarks.erase(id)
 	_peer_snapshot_acks.erase(id)
 	_claim_rate_window_start.erase(id)
@@ -1052,7 +1063,7 @@ func prepare_for_new_game() -> void:
 	_input_rate_count.clear()
 	_request_rate_window_start.clear()
 	_request_rate_count.clear()
-	_input_timer = 0.0
+	_tick_since_send = false
 	state_delta = 1.0 / Constants.STATE_RATE
 	_state_tick_divisor = Constants.PHYSICS_TICK / Constants.STATE_RATE
 	_state_tick_counter = 0
@@ -1136,6 +1147,7 @@ func _reset_session() -> void:
 	pending_lobby_roster = []
 	pending_join_slot = {}
 	pending_join_players = []
+	pending_join_stats = []
 	scene_swap_pending = false
 	pending_home_color_slot = TeamColorRegistry.DEFAULT_HOME_SLOT
 	pending_away_color_slot = TeamColorRegistry.DEFAULT_AWAY_SLOT
@@ -1156,7 +1168,7 @@ func _reset_session() -> void:
 	pending_team_options = []
 	pending_bot_difficulty = BotSkillProfile.Difficulty.NORMAL
 	pending_goalie_difficulty = GoalieSkillProfile.Difficulty.NORMAL
-	_input_timer = 0.0
+	_tick_since_send = false
 	state_delta = 1.0 / Constants.STATE_RATE
 	_state_tick_divisor = Constants.PHYSICS_TICK / Constants.STATE_RATE
 	_state_tick_counter = 0
@@ -1178,6 +1190,8 @@ func _reset_session() -> void:
 	_peer_shot_sensitivity.clear()
 	_last_smart_ping_ms.clear()
 	_peer_loss_rates.clear()
+	_peer_input_margins.clear()
+	_asked_input_margins.clear()
 	_peer_input_watermarks.clear()
 	_claim_rate_window_start.clear()
 	_claim_rate_count.clear()
@@ -1206,12 +1220,10 @@ func _notification(what: int) -> void:
 			# duration of the OS freeze. Not during a replay: the host sends none.
 			if not _replay_mode and not SimClock.is_held():
 				_broadcast_state()
-		else:
-			# Reset the input timer so we don't burst-send stale inputs.
-			_input_timer = 0.0
 
 func _physics_process(_delta: float) -> void:
 	_advance_sim_tick()
+	_tick_since_send = true
 	# Single source of truth for the host-side integer tick counter. Increments
 	# at the engine's physics rate (Constants.PHYSICS_TICK). AI agents salt their per-tick RNG
 	# with this value; consumers must tolerate the counter being zero before
@@ -1254,6 +1266,7 @@ func _process(delta: float) -> void:
 				GameManager.return_to_free_play()
 
 	if not is_host and _clock_sync != null:
+		_clock_sync.note_frame(local_time())
 		if _clock_sync.tick(capped_delta):
 			send_ping.rpc_id(1, local_time())
 
@@ -1283,20 +1296,13 @@ func _process(delta: float) -> void:
 			_broadcast_all_pings()  # distribute the measured pings (display)
 
 	if not is_host and _input_batch_provider.is_valid():
-		_input_timer += capped_delta
-		if _input_timer >= input_delta:
-			# One batch per _process call, so below INPUT_RATE fps the remainder can
-			# only grow — cap it at one interval or a long low-fps stretch banks
-			# minutes of "owed" sends and the client double-sends (one per render
-			# frame) long after the frame rate recovers. The 12/24-frame batch
-			# redundancy already covers the low-fps cadence itself.
-			_input_timer = minf(_input_timer - input_delta, input_delta)
+		if take_input_send():
 			var batch_frames: int = 24 if get_peer_loss_rate() > 10.0 else 12
 			var batch: Array[InputState] = _input_batch_scratch
 			_input_batch_provider.call(batch, batch_frames)
 			# Pre-sized once and written at offsets, rather than append_array-ing a
 			# fresh PackedByteArray per input (a throwaway buffer per input per
-			# batch, plus a realloc per append, INPUT_RATE times a second).
+			# batch, plus a realloc per append, once a tick).
 			var buf: PackedByteArray = _input_batch_buf
 			buf.resize(INPUT_BATCH_HEADER + batch.size() * InputState.BYTES_SIZE)
 			# u16 client-measured downstream loss in basis points (0..10000 = 0..100%),
@@ -1308,6 +1314,7 @@ func _process(delta: float) -> void:
 			# The newest snapshot this client rebuilt: the host's delta baseline.
 			buf.encode_u8(3, 1 if _delta_receiver.newest_seq >= 0 else 0)
 			buf.encode_u16(4, maxi(_delta_receiver.newest_seq, 0))
+			buf.encode_u8(6, clampi(roundi(input_margin_s() * INPUT_MARGIN_WIRE_SCALE), 0, 255))
 			for i: int in batch.size():
 				batch[i].write_bytes(buf, INPUT_BATCH_HEADER + i * InputState.BYTES_SIZE)
 			NetworkTelemetry.record_input_sent()
@@ -1336,6 +1343,15 @@ func _process(delta: float) -> void:
 			_ws_drop_window = 0
 			_ws_recv_window = 0
 			_ws_loss_window_timer = 0.0
+
+# Whether this frame ships an input batch: one that ran a tick does, in _process,
+# which follows the frame's ticks. On a timer of its own instead, an input waits
+# up to a tick for it, out of the margin the lead keeps for jitter.
+func take_input_send() -> bool:
+	var due: bool = _tick_since_send
+	_tick_since_send = false
+	return due
+
 
 # Runtime broadcast-rate knob. No callers today — retained as the hook for
 # future congestion response (see `_state_tick_divisor`).
@@ -1504,7 +1520,7 @@ func request_join(is_left_handed: bool, player_name: String, jersey_number: int 
 	# _PING_INTERVAL (2 s): until the first sample lands, claim-stamp
 	# plausibility runs on the conservative 150 ms no-sample fallback — a
 	# needlessly wide backdate window for the joiner's first scrambles.
-	host_ping.rpc_id(sender_id, local_time())
+	host_ping.rpc_id(sender_id, local_time(), _asked_margin_s(sender_id))
 	peer_joined.emit(sender_id)
 
 
@@ -1858,9 +1874,10 @@ func _hold_position(peer_id: int, position: int) -> void:
 	_peer_positions[peer_id] = clampi(position, 0, PlayerRules.POSITION_NAMES.size() - 1)
 
 
-# u16 downstream loss, u8 count, u8 has-ack, u16 newest rebuilt snapshot; then
-# the inputs.
-const INPUT_BATCH_HEADER: int = 6
+# u16 downstream loss, u8 count, u8 has-ack, u16 newest rebuilt snapshot, u8 the
+# margin the stamps hold (0.25 ms steps); then the inputs.
+const INPUT_BATCH_HEADER: int = 7
+const INPUT_MARGIN_WIRE_SCALE: float = 4000.0
 
 # Cap on inputs per RPC, well above the 24-frame redundant window a client
 # sends, so a malicious peer can't force the loop into hundreds of failed decode
@@ -1896,6 +1913,7 @@ func _apply_input_batch(packed: PackedByteArray, sid: int) -> void:
 	_peer_loss_rates[sid] = float(d.decode_u16(0)) / 100.0
 	if d.decode_u8(3) == 1:
 		_note_snapshot_ack(sid, d.decode_u16(4))
+	_peer_input_margins[sid] = float(d.decode_u8(6)) / INPUT_MARGIN_WIRE_SCALE
 	var count: int = d.decode_u8(2)
 	if count > _MAX_INPUTS_PER_BATCH:
 		push_warning("oversized input batch from peer %d: count=%d" % [sid, count])
@@ -2067,7 +2085,7 @@ func _send_host_pings() -> void:
 	var t: float = local_time()
 	for peer_id: int in connected_peer_ids():
 		note_host_ping_sent(_host_pings_out, peer_id, t)
-		host_ping.rpc_id(peer_id, t)
+		host_ping.rpc_id(peer_id, t, _asked_margin_s(peer_id))
 
 
 static func note_host_ping_sent(out: Dictionary[int, PackedFloat64Array],
@@ -2095,9 +2113,11 @@ static func take_host_ping(out: Dictionary[int, PackedFloat64Array],
 	return true
 
 @rpc("authority", "unreliable")
-func host_ping(host_send_time: float) -> void:
+func host_ping(host_send_time: float, asked_margin_s: float) -> void:
 	if is_host:
 		return
+	if _clock_sync != null:
+		_clock_sync.set_margin_target(asked_margin_s)
 	# Echo the host's own timestamp straight back so it can measure the round trip.
 	NetworkSimManager.send(
 		func(t: float) -> void:
@@ -2166,8 +2186,8 @@ func notify_pickup_claim_rejected() -> void:
 # StateBufferManager world-snapshot reconstructions and every input batch a
 # decode loop, so a modified client spamming them is a CPU lever. Caps sit
 # well above legitimate maxima (claims: client floors allow ~20/s per type →
-# 60/s combined headroom; input batches: ≤INPUT_RATE (90/s) by the send-timer
-# clamp → 200/s headroom) and drop silently beyond — a legit client can never hit them.
+# 60/s combined headroom; input batches: at most one a tick, 90/s → 200/s
+# headroom) and drop silently beyond — a legit client can never hit them.
 const _CLAIM_RATE_CAP_PER_S: int = 60
 const _INPUT_BATCH_RATE_CAP_PER_S: int = 200
 var _claim_rate_window_start: Dictionary[int, float] = {}
@@ -2223,7 +2243,7 @@ func receive_pickup_claim(host_timestamp: float, interp_delay_ms: float, input_l
 		send_pickup_claim_nack(peer_id)
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	pickup_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, blade_curr, blade_prev)
 
 func send_poke_claim(host_timestamp: float, interp_delay_ms: float, expected_carrier_peer_id: int,
@@ -2245,7 +2265,7 @@ func receive_poke_claim(host_timestamp: float, interp_delay_ms: float, input_lea
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	poke_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr, blade_prev)
 
 func send_stick_lift_claim(host_timestamp: float, interp_delay_ms: float, expected_carrier_peer_id: int,
@@ -2267,7 +2287,7 @@ func receive_stick_lift_claim(host_timestamp: float, interp_delay_ms: float, inp
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	stick_lift_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, expected_carrier_peer_id, blade_curr)
 
 func send_stick_tie_claim(host_timestamp: float, interp_delay_ms: float, target_peer_id: int,
@@ -2289,7 +2309,7 @@ func receive_stick_tie_claim(host_timestamp: float, interp_delay_ms: float, inpu
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(peer_id)))
+			float(get_peer_ping_ms(peer_id)), _asked_margin_s(peer_id))
 	stick_tie_claim_received.emit(peer_id, host_timestamp, interp_delay_ms, input_lead_ms, target_peer_id, blade_curr)
 
 func send_hit_claim(victim_peer_id: int, host_timestamp: float, interp_delay_ms: float) -> void:
@@ -2310,7 +2330,7 @@ func receive_hit_claim(victim_peer_id: int, host_timestamp: float, interp_delay_
 		NetworkTelemetry.record_claim_stamp_reject()
 		return
 	input_lead_ms = LagCompRewind.plausible_input_lead_ms(input_lead_ms,
-			float(get_peer_ping_ms(hitter_peer_id)))
+			float(get_peer_ping_ms(hitter_peer_id)), _asked_margin_s(hitter_peer_id))
 	hit_claim_received.emit(hitter_peer_id, victim_peer_id, host_timestamp, interp_delay_ms, input_lead_ms)
 
 func start_replay_mode(initial_ts: float) -> void:
@@ -2516,7 +2536,7 @@ func _advance_sim_tick() -> void:
 	if not is_clock_ready():
 		return
 	if _clock_sync != null:
-		_clock_sync.advance_input_lead()
+		_clock_sync.advance_input_lead(_margin_may_fall)
 	var wall: float = estimated_host_time()
 	if not _sim_started:
 		_sim_started = true
@@ -2611,9 +2631,35 @@ func get_peer_ping_ms(peer_id: int) -> int:
 	return _peer_ping_ms.get(peer_id, 0)
 
 # Host: the stamp lead a remote is running, reconstructed from the ping the host
-# measures to it — for the anchors that need it where no claim carries it.
+# measures to it and the margin it reports — for the anchors that need it where no
+# claim carries it.
 func peer_input_lead_s(peer_id: int) -> float:
-	return _ClockSyncScript.input_lead_for_rtt(float(get_peer_ping_ms(peer_id)))
+	return _ClockSyncScript.input_lead_for_rtt(float(get_peer_ping_ms(peer_id)),
+			_ClockSyncScript.clamped_margin_s(peer_input_margin_s(peer_id)))
+
+
+# Host: the margin in this peer's stamps, as it reports it.
+func peer_input_margin_s(peer_id: int) -> float:
+	return _peer_input_margins.get(peer_id, INPUT_LEAD_SEC)
+
+
+# Host: the margin a peer's inputs were measured to need, bounded to what a
+# client takes. Survives into the next match, as the ping does: both are the link's.
+func ask_input_margin(peer_id: int, margin_s: float) -> void:
+	_asked_input_margins[peer_id] = _ClockSyncScript.clamped_margin_s(margin_s)
+
+
+func _asked_margin_s(peer_id: int) -> float:
+	return _asked_input_margins.get(peer_id, INPUT_LEAD_SEC)
+
+
+# Client: the margin in its own stamps.
+func input_margin_s() -> float:
+	return _clock_sync.current_margin_s() if _clock_sync != null else INPUT_LEAD_SEC
+
+
+func let_input_margin_fall(may_fall: bool) -> void:
+	_margin_may_fall = may_fall
 
 func get_clock_offset_ms() -> float:
 	if _clock_sync == null:
@@ -2967,6 +3013,9 @@ func notify_reset_to_all(new_game_id: String = "") -> void:
 @rpc("authority", "reliable")
 func notify_game_reset(new_game_id: String = "") -> void:
 	game_reset_received.emit(new_game_id)
+
+func send_stats_to(peer_id: int, data: Array) -> void:
+	receive_stats.rpc_id(peer_id, data)
 
 func send_stats_to_all(data: Array) -> void:
 	for peer_id in connected_peer_ids():

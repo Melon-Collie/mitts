@@ -237,22 +237,20 @@ func test_trace_v85_z24_c0() -> void:
 
 
 # Team 0's release from `from_z` has crossed our goal line untouched: whether
-# it left their half (InfractionRules.behind_red_line), and the race to the
-# dots as the bots read it (AIIcingRead.first_to_dots, the game's margin).
+# it left their half (InfractionRules.behind_red_line), and the race for it as
+# the referee calls it (AILoosePuckChase.first_touch_time, judge_icing_race).
 func _icing_at(duel: Object, at_s: float, from_z: float) -> void:
-	var pos: Array = [[] as Array[Vector3], [] as Array[Vector3]]
-	var vel: Array = [[] as Array[Vector3], [] as Array[Vector3]]
-	var caps: Array = [[] as Array[AISkaterCaps], [] as Array[AISkaterCaps]]
+	var path: Array[Vector3] = AILoosePuckChase.walk_race(duel.puck_pos, duel.puck_vel)
+	var meet: Array[float] = [INF, INF]
 	for pid: int in THEM + US:
 		var team: int = duel.team_map[pid]
-		pos[team].append(duel._skater(pid).pos)
-		vel[team].append(duel._skater(pid).vel)
-		caps[team].append(duel.caps_by_peer.get(pid))
-	var theirs: float = AIIcingRead.first_to_dots(-1.0, pos[0], vel[0], caps[0])
-	var ours: float = AIIcingRead.first_to_dots(-1.0, pos[1], vel[1], caps[1])
+		meet[team] = minf(meet[team], AILoosePuckChase.first_touch_time(path, duel.puck_pos,
+				duel.puck_vel, duel._skater(pid).pos, duel._skater(pid).vel,
+				duel.caps_by_peer.get(pid)))
 	var from_their_half: bool = InfractionRules.behind_red_line(from_z, -1.0)
+	var iced: bool = from_their_half and InfractionRules.judge_icing_race(meet[0], meet[1]) \
+			== InfractionRules.IcingCall.ICING
 	gut.p("   >>> %.2f across our goal line untouched, released at z %.2f (%s the red line) |"
 			% [at_s, from_z, "behind" if from_their_half else "past"]
-			+ " to the dots: theirs %.2f s, ours %.2f s | %s" % [theirs, ours,
-			"ICING" if from_their_half and theirs + GameRules.ICING_RACE_CLEAR_MARGIN_S > ours
-			else "no icing"])
+			+ " to the puck: theirs %.2f s, ours %.2f s | %s" % [meet[0], meet[1],
+			"ICING" if iced else "no icing"])

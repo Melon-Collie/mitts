@@ -1571,8 +1571,8 @@ takes the whole class down and every static call on it from every file at once.
     body's cover numbers, the difficulty-synced reads, planned depth, lateral
     push, post seal and predicted position;
   - `icing_read.gd` (`AIIcingRead`) — NHL hybrid icing read off a walked
-    release: the crossing, the touch, the dot race (held to
-    `InfractionRules.judge_icing_race`) and the faceoff it hands over;
+    release: the crossing, the touch, the race for the puck
+    (`InfractionRules.judge_icing_race`) and the faceoff it hands over;
   - `possession_floor.gd` (`AIPossessionFloor`) — the continuation: what
     keeping the puck at a spot is worth by position alone, a floor up the ice
     plus the slot bonus (`docs/possession-floor-plan.md`);
@@ -2033,7 +2033,7 @@ reaches back into what remains.
   Once that read prices the pass option, the rule should never bind. So a dump is a 50/50 or better
   exactly when our side gets there first, and it is worth what the spot is worth
   with the men arriving. Under NHL rules a release from our half that crosses
-  their goal line untouched, without our side first to the dots by the clear
+  their goal line untouched, without our side first to the puck by the clear
   margin, is an icing: a faceoff at our dot, priced as a coin flip for their
   possession there. It is held to the pass's giveaway bar. Never value a dump at
   an aim point it passes through at speed, never price a chip we would play
@@ -2067,7 +2067,7 @@ reaches back into what remains.
   dropped. Zone rules mirror the straight feed's. Under NHL rules
   a rim that gets by our receiver, or that their man reaches first, goes on down
   its path: from our half and across their goal line before their soonest man
-  meets it, with their side first to the dots, it is an icing, and both loss
+  meets it, with their side first to it past the line, it is an icing, and both loss
   modes are priced as the faceoff at our dot (`AIIcingRead`, as the dump's is)
   rather than as their puck where it dies. A winner is
   released as a FLAT charged dump along its bearing at its pace. In the O-zone

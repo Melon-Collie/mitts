@@ -123,22 +123,11 @@ func test_puck_must_wholly_cross_the_goal_line() -> void:
 
 # ── Hybrid icing race ─────────────────────────────────────────────────────────
 
-func test_skater_at_the_dots_has_arrived() -> void:
-	assert_eq(InfractionRules.time_to_icing_dot_line(-GameRules.ICING_FACEOFF_DOT_Z, 0.0, 0), 0.0)
-	assert_eq(InfractionRules.time_to_icing_dot_line(GameRules.ICING_FACEOFF_DOT_Z + 1.0, 0.0, 1), 0.0)
-
-func test_eta_is_full_speed_travel_for_a_skater_at_top_speed() -> void:
-	var v: float = GameRules.DEFAULT_SKATER_MAX_SPEED_M_S
-	assert_almost_eq(InfractionRules.time_to_icing_dot_line(
-			-GameRules.ICING_FACEOFF_DOT_Z + 10.0, -v, 0), 10.0 / v, 0.0001)
-
-func test_eta_charges_skating_the_wrong_way() -> void:
-	var z: float = -GameRules.ICING_FACEOFF_DOT_Z + 6.0
-	var at_rest: float = InfractionRules.time_to_icing_dot_line(z, 0.0, 0)
-	var coming: float = InfractionRules.time_to_icing_dot_line(z, -6.0, 0)
-	var going_away: float = InfractionRules.time_to_icing_dot_line(z, 6.0, 0)
-	assert_lt(coming, at_rest)
-	assert_gt(going_away, at_rest, "turning round costs time")
+func test_the_dots_are_reached_at_the_iced_end() -> void:
+	assert_true(InfractionRules.at_icing_dots(-GameRules.ICING_FACEOFF_DOT_Z, 0))
+	assert_true(InfractionRules.at_icing_dots(GameRules.ICING_FACEOFF_DOT_Z + 1.0, 1))
+	assert_false(InfractionRules.at_icing_dots(-GameRules.ICING_FACEOFF_DOT_Z + 0.5, 0))
+	assert_false(InfractionRules.at_icing_dots(GameRules.ICING_FACEOFF_DOT_Z, 0), "the other end")
 
 func test_racing_means_at_the_dots_or_skating_at_the_end() -> void:
 	var pace: float = GameRules.ICING_RACE_PURSUIT_SPEED_M_S
@@ -147,19 +136,20 @@ func test_racing_means_at_the_dots_or_skating_at_the_end() -> void:
 	assert_true(InfractionRules.is_racing_icing(-GameRules.ICING_FACEOFF_DOT_Z, 0.0, 0))
 	assert_true(InfractionRules.is_racing_icing(10.0, pace, 1))
 
-func test_race_undecided_until_someone_reaches_the_dots() -> void:
-	assert_eq(InfractionRules.judge_icing_race(0.5, 0.4), InfractionRules.IcingCall.NONE)
+func test_defender_first_to_the_puck_is_icing() -> void:
+	assert_eq(InfractionRules.judge_icing_race(1.3, 1.0), InfractionRules.IcingCall.ICING)
 
-func test_defender_at_the_dots_is_icing() -> void:
-	assert_eq(InfractionRules.judge_icing_race(0.3, 0.0), InfractionRules.IcingCall.ICING)
+func test_level_at_the_puck_is_icing() -> void:
+	assert_eq(InfractionRules.judge_icing_race(1.0, 1.0), InfractionRules.IcingCall.ICING)
 
-func test_level_at_the_dots_is_icing() -> void:
-	assert_eq(InfractionRules.judge_icing_race(0.0, 0.0), InfractionRules.IcingCall.ICING)
-
-func test_attacker_clear_at_the_dots_waves_off() -> void:
+func test_attacker_clearly_first_to_the_puck_waves_off() -> void:
 	assert_eq(InfractionRules.judge_icing_race(0.0, GameRules.ICING_RACE_CLEAR_MARGIN_S),
 			InfractionRules.IcingCall.WAVED_OFF)
+	assert_eq(InfractionRules.judge_icing_race(1.0, INF), InfractionRules.IcingCall.WAVED_OFF)
 
 func test_attacker_barely_ahead_is_too_close_to_call() -> void:
 	assert_eq(InfractionRules.judge_icing_race(0.0, GameRules.ICING_RACE_CLEAR_MARGIN_S - 0.01),
 			InfractionRules.IcingCall.ICING)
+
+func test_nobody_to_play_it_is_icing() -> void:
+	assert_eq(InfractionRules.judge_icing_race(INF, INF), InfractionRules.IcingCall.ICING)

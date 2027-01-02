@@ -191,6 +191,19 @@ static func path_intercept_time(traj: Array[Vector3], step_dt: float,
 			skater_pos, traj[-1], skater_vel, max_speed, accel, reach))
 
 
+# When a skater first gets to the puck on `traj`, walked from `puck_pos` at
+# `puck_vel`: his body on its path, or the path coming to his stick, as elect
+# times him.
+static func first_touch_time(traj: Array[Vector3], puck_pos: Vector3, puck_vel: Vector3,
+		skater_pos: Vector3, skater_vel: Vector3, caps: AISkaterCaps = null) -> float:
+	var max_speed: float = race_vmax(caps)
+	return minf(path_intercept_time(traj, RACE_LOOKAHEAD_S / float(RACE_STEPS), puck_pos,
+					skater_pos, skater_vel, max_speed, setup_margin(puck_vel),
+					AIArrival.SHED_ACCEL_DEFAULT_M_S2, 0.0, race_playable_time(puck_pos, puck_vel)),
+			reach_meet_time(traj, puck_pos, puck_vel, skater_pos, skater_vel, max_speed,
+					race_reach(caps), true, true))
+
+
 # The `playable_from` every race read of this puck passes: when it is back on
 # the blade plane (AITrajectory.time_until_on_blade_plane). The walk itself is
 # planar; the flight only decides how early the path can be met.
@@ -453,9 +466,6 @@ static func elect(
 		return _elect_to(skater_states, teammate_ids, rebound_at, prev_elected, caps_by_peer,
 				human_ids, camped_ids)
 	var traj: Array[Vector3] = walk_race(puck_pos, puck_vel)
-	var step_dt: float = RACE_LOOKAHEAD_S / float(RACE_STEPS)
-	var margin: float = setup_margin(puck_vel)
-	var t_play: float = race_playable_time(puck_pos, puck_vel)
 	var best_pid: int = -1
 	var best_t: float = INF
 	for pid: int in teammate_ids:
@@ -468,15 +478,10 @@ static func elect(
 				and not committed_to_race(s, puck_pos):
 			continue
 		var caps: AISkaterCaps = caps_by_peer.get(pid)
-		var max_speed: float = race_vmax(caps)
-		var t: float = path_intercept_time(traj, step_dt, puck_pos,
-				s.position, s.velocity, max_speed, margin,
-				AIArrival.SHED_ACCEL_DEFAULT_M_S2, 0.0, t_play)
 		# A puck coming to his stick is his: the race counts it, the stick taking
 		# the last reach, or a pass reaching its man elects someone else to chase
 		# it too.
-		t = minf(t, reach_meet_time(traj, puck_pos, puck_vel, s.position, s.velocity,
-				max_speed, race_reach(caps), true, true))
+		var t: float = first_touch_time(traj, puck_pos, puck_vel, s.position, s.velocity, caps)
 		t += out_of_play_s(s)
 		if pid != prev_elected:
 			t += HYSTERESIS_S

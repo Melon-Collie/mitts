@@ -479,6 +479,7 @@ func decode_stats(data: Array) -> void:
 				record.stats = PlayerStats.new()
 			record.stats.update_from_array(
 					data.slice(i + 1, i + STATS_PLAYER_RECORD_SIZE))
+			record.awaits_stats = false
 		i += STATS_PLAYER_RECORD_SIZE
 	_state_machine.team_shots[0] = data[i]
 	_state_machine.team_shots[1] = data[i + 1]

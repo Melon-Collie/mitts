@@ -370,7 +370,8 @@ func receive_claim(peer_id: int, host_timestamp: float, _interp_delay_ms: float,
 		NetworkManager.send_pickup_claim_nack(peer_id)
 		return
 	var catch_load: float = PuckReceptionRules.reception_load(
-			puck_vel, skater_snap.velocity, offset, deflect_min, align_bonus)
+			puck_vel, skater_snap.velocity, offset, deflect_min, align_bonus) \
+			+ pc.hop_load_of(puck_pos, puck_vel)
 	# Nearly held: the bobble verdict, read off the claim's own blade like the
 	# catch's, fires at once like the deflect's (no possession to contest).
 	if catch_load >= PuckReceptionRules.bobble_load_at(

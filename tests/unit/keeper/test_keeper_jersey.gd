@@ -169,6 +169,23 @@ func _seam() -> PackedInt32Array:
 	return out
 
 
+func test_no_face_is_wound_against_its_neighbour() -> void:
+	# Two faces of one skin run their shared edge opposite ways; one wound
+	# against the rest is culled, and shows as a hole once an arm lifts.
+	var verts: PackedVector3Array = KeeperJerseyMesh.shared_mesh().surface_get_arrays(0) \
+			[Mesh.ARRAY_VERTEX]
+	var runs: Dictionary = {}
+	var against: int = 0
+	for t: int in range(0, verts.size(), 3):
+		for i: int in 3:
+			var edge: Array = [Vector3i((verts[t + i] * 1e5).round()),
+					Vector3i((verts[t + (i + 1) % 3] * 1e5).round())]
+			if runs.has(edge):
+				against += 1
+			runs[edge] = true
+	assert_eq(against, 0, "edges two faces run the same way")
+
+
 func test_the_armhole_is_no_wider_than_the_chests_side() -> void:
 	# Past the side's corners the body's faces beside the seam lie folded under
 	# it, and turn inside out as soon as the arm lifts.

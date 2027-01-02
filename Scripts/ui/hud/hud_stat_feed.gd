@@ -26,7 +26,7 @@ func poll() -> void:
 	var players: Dictionary = GameManager.get_players()
 	for pid: int in players:
 		var record: PlayerRecord = players[pid] as PlayerRecord
-		if record == null or record.stats == null:
+		if record == null or record.stats == null or record.awaits_stats:
 			continue
 		var snapshot: PlayerStats = PlayerStats.from_array(record.stats.to_array())
 		var prev: PlayerStats = _baseline.get(pid)

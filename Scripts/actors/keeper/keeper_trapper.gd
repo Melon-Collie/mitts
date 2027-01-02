@@ -50,13 +50,12 @@ const _CUFF_ROUNDNESS: float = 2.6
 # edge). Round, the fingers' side the fuller.
 const _OUTLINE: Array[Vector3] = [
 	Vector3(0.062, -0.060, 0.058), Vector3(0.084, -0.082, 0.080), Vector3(0.108, -0.107, 0.105),
-	Vector3(0.138, -0.122, 0.121), Vector3(0.170, -0.123, 0.124), Vector3(0.202, -0.120, 0.124),
-	Vector3(0.234, -0.112, 0.120), Vector3(0.262, -0.099, 0.110), Vector3(0.286, -0.082, 0.095),
-	Vector3(0.304, -0.062, 0.074), Vector3(0.316, -0.036, 0.046),
+	Vector3(0.154, -0.123, 0.123), Vector3(0.204, -0.120, 0.124), Vector3(0.254, -0.102, 0.112),
+	Vector3(0.292, -0.074, 0.086), Vector3(0.316, -0.036, 0.046),
 ]
-# Where the shell has vertices across it, from the thumb's edge to the fingers'.
-const _ACROSS: Array[float] = [0.0, 0.05, 0.13, 0.21, 0.29, 0.37, 0.44, 0.50, 0.56, 0.63, 0.71, 0.79,
-		0.87, 0.95, 1.0]
+# Where the shell has vertices across it, from the thumb's edge to the fingers':
+# where each link's bend ends (_LINE_M, _BEND_HALF_M) across the pocket.
+const _ACROSS: Array[float] = [0.0, 0.083, 0.219, 0.357, 0.5, 0.643, 0.781, 0.917, 1.0]
 # The leather's thickness, its middle and its lips.
 const _THICK_M: float = 0.026
 const _LIP_THICK_M: float = 0.015
@@ -89,7 +88,7 @@ const _SEWN_M: float = 0.004
 static func build(k: KeeperMeshKit, h: Vector3) -> void:
 	var cuff: Array[PackedVector3Array] = []
 	for st: Vector3 in _CUFF:
-		var ring: PackedVector3Array = KeeperMeshKit.rounded(h.y - st.x, st.y, st.z, st.z, 16, _CUFF_ROUNDNESS)
+		var ring: PackedVector3Array = KeeperMeshKit.rounded(h.y - st.x, st.y, st.z, st.z, 8, _CUFF_ROUNDNESS)
 		for i: int in ring.size():
 			ring[i].z += h.z * 0.075
 		cuff.append(ring)

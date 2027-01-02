@@ -119,7 +119,7 @@ gets *wrong* (measured on their own merits — see above). Both ride the same
   now has a vertical channel: airborne pucks integrate ballistically (`vy -=
   GRAVITY_M_S2·dt`, no ice friction — no ice contact means no normal force), reflect off
   the full-height boards in XZ, and land-and-slide at the rest height with vertical speed
-  killed (matching Puck.gd's pin — no vertical restitution). The comparator now measures
+  killed (since replaced: a landing puck hops, `AITrajectory.landing_rebound`). The comparator now measures
   loft shots / saucer passes / glove rebounds instead of resetting on airborne, and
   reports an `air_n` / `air_max` sub-bucket so airborne divergence is read separately from
   the grounded slide. Branch test shared via `AITrajectory.is_puck_airborne`.

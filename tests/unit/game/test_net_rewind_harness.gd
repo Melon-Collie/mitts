@@ -13,11 +13,11 @@ extends GutTest
 
 const H := preload("res://tests/harness/net_rewind_harness.gd")
 
-# The lead is rtt/2 + the 25 ms margin, from 25 ms on a LAN to 125 ms at
-# ClockSync.MAX_ONE_WAY_S, so the matrix covers the range.
+# The lead is rtt/2 + the margin, which runs from a tick to four.
 const _CS: GDScript = preload("res://Scripts/networking/clock_sync.gd")
-# The margin alone (a zero-RTT link) up to the clamp's ceiling.
-const LEADS_MS: Array[float] = [_CS.INPUT_LEAD_SEC * 1000.0, 40.0, 60.0, 75.0, 125.0]
+# The smallest margin alone (a zero-RTT link) up to the clamp's ceiling.
+const LEADS_MS: Array[float] = [_CS.MIN_INPUT_LEAD_SEC * 1000.0, _CS.INPUT_LEAD_SEC * 1000.0,
+		40.0, 60.0, 75.0, _CS.MAX_INPUT_LEAD_SEC * 1000.0]
 const RTTS_MS: Array[float] = [10.0, 30.0, 60.0, 120.0, 200.0]
 
 

@@ -108,7 +108,8 @@ func spawn(
 		player_name: String,
 		is_local: bool,
 		jersey_number: int = 10,
-		attributes: PlayerAttributes = null) -> PlayerRecord:
+		attributes: PlayerAttributes = null,
+		stats: PlayerStats = null) -> PlayerRecord:
 	var record := PlayerRecord.new(peer_id, team_slot, is_local, team)
 	# Derive is_bot from the peer_id so client-side records (where bots come
 	# in via spawn_remote_skater RPC) match host-side records. The flag
@@ -129,6 +130,8 @@ func spawn(
 	record.player_name = player_name
 	record.jersey_number = jersey_number
 	record.attributes = attributes if attributes != null else PlayerAttributes.neutral()
+	if stats != null:
+		record.stats = stats
 	var faceoff_pos: Vector3 = PlayerRules.faceoff_position(team.team_id, team_slot)
 
 	var puck: Puck = _puck_getter.call() as Puck
@@ -407,16 +410,17 @@ func ring_relation_for_peer(peer_id: int) -> int:
 			else SkaterHUDCoordinator.RingRelation.ENEMY
 
 
-func fill_positions_by_peer_id(out: Dictionary) -> void:
-	out.clear()
+# Where everybody who can play a loose puck is and how he moves, by peer id: not
+# a ghost, a boxed man nor a man knocked down.
+func fill_puck_racers(positions: Dictionary, velocities: Dictionary) -> void:
+	positions.clear()
+	velocities.clear()
 	for peer_id: int in _players:
-		out[peer_id] = _players[peer_id].skater.global_position
-
-
-func fill_velocities_by_peer_id(out: Dictionary) -> void:
-	out.clear()
-	for peer_id: int in _players:
-		out[peer_id] = _players[peer_id].skater.velocity
+		var skater: Skater = _players[peer_id].skater
+		if skater.is_ghost or skater.in_box or skater.is_knocked_down:
+			continue
+		positions[peer_id] = skater.global_position
+		velocities[peer_id] = skater.velocity
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────────

@@ -248,15 +248,15 @@ func _note_last_touch(team_id: int) -> void:
 # Host-side: called every physics frame when the puck is loose. Opens the
 # hybrid icing race when the puck crosses the far goal line and judges it until
 # it is decided (IcingRace.update). NHL only.
-func check_icing_for_loose_puck(puck_z: float, player_positions: Dictionary = {},
-		player_velocities: Dictionary = {}) -> void:
+func check_icing_for_loose_puck(puck_pos: Vector3, puck_vel: Vector3 = Vector3.ZERO,
+		player_positions: Dictionary = {}, player_velocities: Dictionary = {}) -> void:
 	if rule_set != GameRules.RuleSet.NHL or current_phase != GamePhase.Phase.PLAYING:
 		return
 	if _last_touch_short_handed:
 		return
 	if clock_held:
 		return  # a penalty shot that misses the net is not an icing
-	_apply_icing_call(icing.update(puck_z, player_positions, player_velocities, players))
+	_apply_icing_call(icing.update(puck_pos, puck_vel, player_positions, player_velocities, players))
 
 
 func _apply_icing_call(icing_call: InfractionRules.IcingCall) -> void:
@@ -631,6 +631,14 @@ func try_swap_slot(peer_id: int, new_team_id: int, new_slot: int) -> Dictionary:
 	players[peer_id].team_slot     = new_slot
 	return { "old_team_id": old_team_id, "old_slot": old_slot,
 			 "new_team_id": new_team_id, "new_slot": new_slot }
+
+
+# A team's goals, added up over the periods.
+func goals_on_the_board(team_id: int) -> int:
+	var goals: int = 0
+	for in_period: int in period_scores[team_id]:
+		goals += in_period
+	return goals
 
 
 # ── Reset ────────────────────────────────────────────────────────────────────
