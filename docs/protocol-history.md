@@ -719,3 +719,9 @@ here whenever you bump, in the same format.
 #      its own, 4 bits, beside the ticks until the puck leaves (59 -> 60 B).
 #      Mixed builds must be refused. Replay FORMAT_VERSION 22 -> 23: the recorded
 #      frames carry the block.
+# v133: committed releases are announced. The puck block grows from 13 to 25 B: after
+#      the carrier index, the shot or pass settled but still on the blade (ticks
+#      until it leaves and whether it is a slapshot, who lets it go, where from, its
+#      velocity), which every other client plays on its tick. notify_shot carries
+#      the shooter's peer id. Mixed builds must be refused. Replay FORMAT_VERSION
+#      23 -> 24: the recorded frames carry the block.

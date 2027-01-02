@@ -27,6 +27,12 @@
 #                                               intent fade over it)
 #       self                                    the client skates those patterns: its
 #                                               own body against the host's copy of it
+#       watch                                   a match among bots, the client standing:
+#                                               how late it draws their catches and
+#                                               releases, how far its puck and their
+#                                               sticks are from the host's. Play a minute
+#                                               or more (NET_SECONDS), and nothing else
+#                                               on the machine: load reads as latency
 #       pause                                   self, and the host pauses the match and
 #                                               resumes it: the client's clock and its
 #                                               own skater before and after
@@ -228,6 +234,8 @@ if [ -n "$SERVER_PID" ]; then
 fi
 grep -h "\[net-pair\]" "$OUT/host.log" "$OUT/client.log" ${FRIEND_PID:+"$OUT/friend.log"} || true
 if [ -f "$OUT/host.jsonl" ] && [ -f "$OUT/client.jsonl" ]; then
-  python3 "$POSIX_DIR/tools/net_pair_report.py" "$OUT/host.jsonl" "$OUT/client.jsonl"
+  REPORT=net_pair_report.py
+  [ "$SCENARIO" = watch ] && REPORT=net_watch_report.py
+  python3 "$POSIX_DIR/tools/$REPORT" "$OUT/host.jsonl" "$OUT/client.jsonl"
 fi
 echo "[stage-net] logs in $OUT"

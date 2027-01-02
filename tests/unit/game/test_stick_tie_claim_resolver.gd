@@ -134,3 +134,36 @@ func test_a_teammate_is_never_claimed() -> void:
 	_claim(Vector3(-0.6, 1.0, 2.02), Vector3(-0.02, 0.0, 2.02))
 	assert_false(_target.stick_tied)
 	assert_eq(_telemetry._stick_tie_claim_count, 0, "refused before the geometry test")
+
+
+# The claimant saw the target's stick where it was at stick_view_time, not where it was
+# when his body was last known: a stick swung onto the claimant's between the two ties,
+# and one swung off it does not.
+func test_the_stick_is_judged_where_the_claimant_drew_it() -> void:
+	var on := Vector3(-0.02, 0.0, 2.02)
+	var off := Vector3(-0.02, 0.0, 6.0)
+	_claim_swung(off, on)
+	assert_true(_target.stick_tied, "swung onto it")
+
+
+func test_a_stick_swung_away_by_then_is_missed() -> void:
+	_claim_swung(Vector3(-0.02, 0.0, 2.02), Vector3(-0.02, 0.0, 6.0))
+	assert_false(_target.stick_tied)
+
+
+# The target's blade at `then` at remote_view_time and `drawn` at stick_view_time.
+func _claim_swung(then: Vector3, drawn: Vector3) -> void:
+	const INTERP_MS: float = 60.0
+	var now: float = NetworkManager.local_time()
+	var drawn_at: float = LagCompRewind.stick_view_time(now, INTERP_MS)
+	var mine := _stick_state(SNAP_HAND, SNAP_BLADE)
+	mine.stick_check_phase = StickCheckRules.Phase.TIE
+	_buffer(CLAIMANT, mine, drawn_at)
+	_buffer(TARGET, _stick_state(drawn + Vector3(-0.6, 1.0, 0.0), drawn), drawn_at)
+	var older: SkaterNetworkState = _sbm._skater_buffers[TARGET][0]
+	older.host_timestamp = LagCompRewind.remote_view_time(now, INTERP_MS)
+	older.blade_contact_world = then
+	older.top_hand_world = then + Vector3(-0.6, 1.0, 0.0)
+	_sbm._capture_count = 2
+	_sbm._newest_ts = drawn_at
+	_resolver.receive_claim(CLAIMANT, now, INTERP_MS, -1.0, TARGET, SNAP_BLADE + CATCH)

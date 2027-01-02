@@ -48,6 +48,7 @@ const _OVERSIZED: Array[String] = [
 	"res://Scripts/game/game_manager.gd",
 	"res://Scripts/game/player_prefs.gd",
 	"res://Scripts/game/tutorial_manager.gd",
+	"res://Scripts/game/world_state_codec.gd",
 	"res://Scripts/networking/network_manager.gd",
 	"res://Scripts/networking/network_telemetry.gd",
 	"res://Scripts/ui/hud.gd",

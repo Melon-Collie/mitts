@@ -343,7 +343,7 @@ not change the scaling anyway.
 
 ## Network bytes by broadcast rate
 
-Measured headless in a 5v5 against bots (60 s, 7200 encodes) and over ENet
+Measured headless in a 5v5 against bots at v94 (the puck block has since grown by 12 B) (60 s, 7200 encodes) and over ENet
 loopback for the framing. The snapshot is a fixed layout: 7 B header, 63 B per
 skater, 14 B puck, 142 B per goalie, 6 B game state, so 941 B at 10 skaters and
 689 B at 6, every tick. The carrier-event tail (`SnapshotEventLog`) averaged

@@ -3078,6 +3078,54 @@ func _nudge() -> void:
 			_NUDGE_SWEEP_DEAD_M_S, _NUDGE_SWEEP_FULL_M_S, sweep.length()), 0.0, 1.0)
 	nudge_requested.emit(carry + sweep.normalized() * nudge_speed * share)
 
+
+# The shot or pass this skater has settled but not yet let go, into `out`'s release
+# fields (not whose it is): the host tells every client ahead, so they can play it on
+# the tick it leaves. False with none, or with it further off than the wire counts.
+# It reads the swing as it stands, so each tick's answer is better than the last.
+func fill_committed_release(out: PuckNetworkState) -> bool:
+	match _sm.get_state():
+		State.RELEASE_SNAP:
+			return has_puck and _fill_snap_release(out)
+		State.ONE_TIMER_RETENTION:
+			return _sm.locked_slapper_dir != Vector2.ZERO and _fill_slapshot_release(out)
+	return false
+
+
+func _fill_snap_release(out: PuckNetworkState) -> bool:
+	var snap: ReleaseSnap = _sm.snap
+	var at: Vector3 = skater.get_blade_contact_global() \
+			+ snap.left_to_go(skater.velocity, release_snap_push_m)
+	out.release_ticks_left = snap.ticks_left
+	out.release_position = Vector2(at.x, at.z)
+	out.release_velocity = ReleaseMomentum.release_velocity(snap.direction, snap.push,
+			skater.velocity, snap.is_pass)
+	out.release_is_slapper = false
+	return snap.ticks_left > 0
+
+
+func _fill_slapshot_release(out: PuckNetworkState) -> bool:
+	# The swing lands on the tick its timer runs out.
+	var ticks: int = maxi(ceili(_aiming.one_timer_retention_timer / Constants.TICK_DURATION), 1)
+	if ticks > ReleaseSnap.MAX_TICKS:
+		return false
+	var at: Vector3
+	if has_puck:
+		at = skater.get_carry_target_global()
+		_solve_carried_slapshot(at, _snap_result)
+	else:
+		var contact: Vector2 = _aiming.one_timer_contact_local
+		if skater.stick_tied or not contact.is_finite():
+			return false
+		at = skater.to_global(Vector3(contact.x, 0.0, contact.y))
+		_solve_loose_one_timer(at, at, _snap_result)
+	at += skater.velocity * float(ticks) * Constants.TICK_DURATION
+	out.release_ticks_left = ticks
+	out.release_position = Vector2(at.x, at.z)
+	out.release_velocity = _snap_result.direction * _snap_result.power
+	out.release_is_slapper = true
+	return true
+
 # ── Puck Signals ──────────────────────────────────────────────────────────────
 # `settle_until_ms`: the catch's settle deadline (settle_deadline_ms), 0 = clean.
 # `feed`: the puck's velocity in this skater's frame at the catch (world XZ),
@@ -3826,21 +3874,29 @@ func _fire_quick_pass(input: InputState) -> void:
 func _fire_slapper_shot(input: InputState) -> bool:
 	if not has_puck:
 		return false
-	# Direction is locked at the moment slap was pressed — no mid-swing steering.
 	last_release_hand = ""
 	last_release_was_shot = true  # slappers are shots; bots only slapper on one-timers
+	var result: ShotMechanics.ShotResult = _solve_carried_slapshot(input.mouse_world_pos)
+	_sm.aim_finish(result.direction)
+	_do_release(result.direction, result.power)
+	return true
+
+
+# The slapshot the swing gives a puck he has, as of this tick.
+func _solve_carried_slapshot(mouse_world_pos: Vector3,
+		out: ShotMechanics.ShotResult = null) -> ShotMechanics.ShotResult:
+	# Direction is locked at the moment slap was pressed — no mid-swing steering.
 	var locked_dir_3d := Vector3(_sm.locked_slapper_dir.x, 0.0, _sm.locked_slapper_dir.y)
-	var cfg: ShotMechanics.SlapperConfig = _slapper_config()
 	# One-timers (puck arrived mid-charge) ride the same timer as a normal
 	# release — power is whatever wind-up was actually built.
-	var charge: float = _aiming.slapper_charge_timer
 	var result := ShotMechanics.release_slapper(
 			skater.upper_body_to_global(skater.get_blade_position()),
-			input.mouse_world_pos,
+			mouse_world_pos,
 			_elevation_level,
-			charge,
-			cfg,
-			locked_dir_3d)
+			_aiming.slapper_charge_timer,
+			_slapper_config(),
+			locked_dir_3d,
+			out)
 	# One-timer (puck arrived mid-charge → window armed): the swing strikes the
 	# feed as it was caught, as much of it as the hold has not taken
 	# (_caught_feed), then the SAME graded centre-timing bonus the leniency path
@@ -3855,9 +3911,7 @@ func _fire_slapper_shot(input: InputState) -> bool:
 		result.power = ShotReleaseRules.one_timer_power(
 				result.power, one_timer_center_power_bonus,
 				zone_xz.distance_to(puck_xz), slapper_zone_radius)
-	_sm.aim_finish(result.direction)
-	_do_release(result.direction, result.power)
-	return true
+	return result
 
 
 # The caught feed the swing still meets: the catch's, faded by how long it has
@@ -4193,19 +4247,26 @@ func _try_one_timer_release(input: InputState) -> bool:
 				slapper_zone_radius, one_timer_late_reach_m, ONE_TIMER_CONTACT_SLACK_S):
 			return false
 		_pin_feed()
-	var locked_dir_3d := Vector3(_sm.locked_slapper_dir.x, 0.0, _sm.locked_slapper_dir.y)
-	var result := ShotMechanics.release_slapper(
-			skater.get_carry_target_global(), input.mouse_world_pos,
-			_elevation_level, _aiming.slapper_charge_timer, _slapper_config(), locked_dir_3d)
-	_strike_moving_puck(result, _feed_vel)
-	result.power = ShotReleaseRules.one_timer_power(result.power, one_timer_center_power_bonus,
-			OneTimerSwingRules.off_centre(_feed_spot, _feed_puck, _feed_vel,
-					ONE_TIMER_CONTACT_SLACK_S), slapper_zone_radius)
+	var result: ShotMechanics.ShotResult = _solve_loose_one_timer(
+			skater.get_carry_target_global(), input.mouse_world_pos)
 	_sm.aim_finish(result.direction)
 	if not is_replaying:
 		last_release_was_shot = true  # a one-timer is a shot
 		one_timer_release_requested.emit(result.direction, result.power)
 	return true
+
+
+# The one-timer the swing gives the loose feed last read (_read_feed), struck at `at`.
+func _solve_loose_one_timer(at: Vector3, mouse_world_pos: Vector3,
+		out: ShotMechanics.ShotResult = null) -> ShotMechanics.ShotResult:
+	var locked_dir_3d := Vector3(_sm.locked_slapper_dir.x, 0.0, _sm.locked_slapper_dir.y)
+	var result := ShotMechanics.release_slapper(at, mouse_world_pos,
+			_elevation_level, _aiming.slapper_charge_timer, _slapper_config(), locked_dir_3d, out)
+	_strike_moving_puck(result, _feed_vel)
+	result.power = ShotReleaseRules.one_timer_power(result.power, one_timer_center_power_bonus,
+			OneTimerSwingRules.off_centre(_feed_spot, _feed_puck, _feed_vel,
+					ONE_TIMER_CONTACT_SLACK_S), slapper_zone_radius)
+	return result
 
 
 # How far off the puck may be when the blade lands (s of its own travel): the

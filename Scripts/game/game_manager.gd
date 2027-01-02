@@ -579,6 +579,9 @@ var _local_strip_cue_at: float = -1000.0
 var _local_block_cue_at: float = -1000.0
 var _local_lift_cue_at: float = -1000.0
 var _local_pickup_cue_at: float = -1000.0
+# Another player's shot, cued off its announcement: when, and whose.
+var _announced_shot_cue_at: float = -1000.0
+var _announced_shot_cue_by: int = -1
 # The local player's own check, cued off its predicted contact: when, and on whom.
 var _local_check_cue_at: float = -1000.0
 var _local_check_victim: int = -1
@@ -2202,6 +2205,9 @@ func _spawn_puck() -> void:
 	# The live goalie list: the host's analytic drive detects goalie contact
 	# through it, and the client's Phase-3 loose-puck prediction uses it for the
 	# goalie prediction-STOP (dev shadow harnesses also probe through it).
+	puck_controller.set_skater_resolver(func(peer_id: int) -> Skater:
+		var record: PlayerRecord = _registry.get_record(peer_id) if _registry != null else null
+		return record.skater if record != null else null)
 	puck_controller.set_goalie_provider(func() -> Array:
 		return goalies)
 	puck_controller.puck_picked_up_by.connect(_on_server_puck_picked_up_by)
@@ -2663,6 +2669,11 @@ func _wire_sound_signals() -> void:
 			func(pos: Vector3, spd: float, left_at: float) -> void:
 				SoundManager.play_world(SoundManager.Sound.PUCK_DEFLECTION, pos, _puck_speed_volume(spd), 0.06, _deflection_pitch(left_at))
 				_local_touch_cue_at = NetworkManager.local_time())
+		puck_controller.announced_release_played.connect(
+			func(releaser_peer_id: int, pos: Vector3, spd: float, is_slapper: bool) -> void:
+				_play_shot_sound(pos, is_slapper, spd)
+				_announced_shot_cue_by = releaser_peer_id
+				_announced_shot_cue_at = NetworkManager.local_time())
 		puck_controller.predicted_pickup.connect(
 			func(carrier: Skater) -> void:
 				_play_pickup_sound(carrier)
@@ -2771,9 +2782,11 @@ func _wire_sound_signals() -> void:
 				puck.fire_stick_lift_vfx())
 	NetworkManager.nudge_received.connect(func(pos: Vector3) -> void: _play_nudge_cue(pos))
 	NetworkManager.shot_sound_received.connect(
-		func(pos: Vector3, is_slapper: bool, power: float) -> void:
-			var snd: SoundManager.Sound = SoundManager.Sound.SHOT_SLAPPER if is_slapper else SoundManager.Sound.SHOT_WRISTER
-			SoundManager.play_world(snd, pos, SoundManagerScript.shot_volume_db(power), 0.04))
+		func(pos: Vector3, is_slapper: bool, power: float, shooter_peer_id: int) -> void:
+			if shooter_peer_id == _announced_shot_cue_by \
+					and _own_touch_cue_is_echo(_announced_shot_cue_at):
+				return
+			_play_shot_sound(pos, is_slapper, power))
 	# Period-end buzzer fires only when a period actually ends — END_OF_PERIOD for
 	# regulation periods, GAME_OVER for the final one. (Not period_synced, which
 	# re-emits on every FACEOFF_PREP, i.e. every faceoff including post-goal.)
@@ -4507,17 +4520,21 @@ func _defending_team_id_for_goalie(goalie: Goalie) -> int:
 
 
 # ── Puck release / one-timer ─────────────────────────────────────────────────
+func _play_shot_sound(pos: Vector3, is_slapper: bool, power: float) -> void:
+	SoundManager.play_world(SoundManager.Sound.SHOT_SLAPPER if is_slapper \
+			else SoundManager.Sound.SHOT_WRISTER, pos, SoundManagerScript.shot_volume_db(power), 0.04)
+
+
 func _on_puck_release_requested(direction: Vector3, power: float, is_slapper: bool) -> void:
-	var sound: SoundManager.Sound = SoundManager.Sound.SHOT_SLAPPER if is_slapper else SoundManager.Sound.SHOT_WRISTER
-	SoundManager.play_world(sound, puck.get_puck_position(), SoundManagerScript.shot_volume_db(power), 0.04)
+	_play_shot_sound(puck.get_puck_position(), is_slapper, power)
 	if NetworkManager.is_host:
 		_record_replay_audio_event("shot", puck.get_puck_position(), power,
 				{"is_slapper": is_slapper, "team": _registry.resolve_team_id(puck.get_carrier())})
 	if NetworkManager.is_host:
 		# Host-local (or bot) shot: every client needs the cue. No shooter to
 		# exclude — the host already played it locally above.
-		NetworkManager.send_shot_to_all(puck.get_puck_position(), is_slapper, power)
 		var releaser_peer_id: int = _registry.resolve_peer_id(puck.get_carrier())
+		NetworkManager.send_shot_to_all(puck.get_puck_position(), is_slapper, power, releaser_peer_id)
 		if not _start_pending_shot_from_carrier():
 			return
 		puck.release(direction, power)
@@ -4622,7 +4639,7 @@ func _on_one_timer_release_requested(direction: Vector3, power: float, skater: S
 	# shot sound + replay event here so the goal-replay driver can find the last
 	# "shot" event when scanning the clip — otherwise the slo-mo trims back to
 	# the start of the play instead of the moment of release.
-	SoundManager.play_world(SoundManager.Sound.SHOT_SLAPPER, puck.get_puck_position(), SoundManagerScript.shot_volume_db(power), 0.04)
+	_play_shot_sound(puck.get_puck_position(), true, power)
 	if NetworkManager.is_host:
 		_record_replay_audio_event("shot", puck.get_puck_position(), power,
 				{"is_slapper": true, "team": skater.get_team_id()})
@@ -4634,7 +4651,8 @@ func _on_one_timer_release_requested(direction: Vector3, power: float, skater: S
 		if puck_controller != null:
 			puck_controller.notify_local_release(direction, power, skater)
 		return
-	NetworkManager.send_shot_to_all(puck.get_puck_position(), true, power)
+	NetworkManager.send_shot_to_all(puck.get_puck_position(), true, power,
+			_registry.resolve_peer_id(skater))
 	_host_release_one_timer(direction, power, skater)
 
 
@@ -4680,7 +4698,7 @@ func _on_remote_derived_one_timer(direction: Vector3, power: float,
 			record.controller.max_slapper_power
 					* (1.0 + record.controller.one_timer_center_power_bonus))
 	var shot_pos: Vector3 = puck.get_puck_position()
-	SoundManager.play_world(SoundManager.Sound.SHOT_SLAPPER, shot_pos, SoundManagerScript.shot_volume_db(power), 0.04)
+	_play_shot_sound(shot_pos, true, power)
 	_record_replay_audio_event("shot", shot_pos, power,
 			{"is_slapper": true, "team": skater.get_team_id()})
 	# Fan the cue out to the other clients (the shooter already played it locally).
@@ -4766,9 +4784,8 @@ func _fire_remote_shot(direction: Vector3, power: float, is_slapper: bool, shoot
 				max_power = ShotReleaseRules.release_power_bound(max_power,
 						shooter.skater.velocity)
 			power = ShotReleaseRules.clamp_power(power, max_power)
-	var sound: SoundManager.Sound = SoundManager.Sound.SHOT_SLAPPER if is_slapper else SoundManager.Sound.SHOT_WRISTER
 	var shot_pos: Vector3 = puck.get_puck_position() if puck != null else Vector3.ZERO
-	SoundManager.play_world(sound, shot_pos, SoundManagerScript.shot_volume_db(power), 0.04)
+	_play_shot_sound(shot_pos, is_slapper, power)
 	if NetworkManager.is_host:
 		_record_replay_audio_event("shot", shot_pos, power,
 				{"is_slapper": is_slapper, "team": _registry.resolve_team_id_for_peer(shooter_peer_id)})

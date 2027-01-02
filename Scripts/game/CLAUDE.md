@@ -353,7 +353,9 @@ The rest is judgement the seams can't make for you:
   `_interp_delay_ms` and skips the bound.
 - **Rewind the two sides to different instants.** The claimant's own body goes to
   `LagCompRewind.self_view_time(host_ts)`; anything they were *watching* goes to
-  `remote_view_time(host_ts, interp_delay)`. Never reach into raw timestamps —
+  `remote_view_time(host_ts, interp_delay)`, and the stick of that someone (or the
+  puck on it) to `stick_view_time`, set on his body as drawn
+  (`drawn_position`). Never reach into raw timestamps —
   go through `LagCompRewind`.
 - **A claim resolves on the input stream's timeline, not on packet arrival.**
   The host holds a client's input until its stamp comes due, so at claim arrival

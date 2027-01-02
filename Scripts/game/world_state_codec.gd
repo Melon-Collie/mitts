@@ -11,7 +11,7 @@ extends RefCounted
 #    PackedByteArray, sized once and written at offsets (see encode_world_state):
 #      u16 ws_sequence, u32 host_capture_time (0.1ms units), u8 num_skaters
 #      [u32 peer_id, skater_bytes(59), u8 queue_depth] × num_skaters
-#      puck_bytes(13)
+#      puck_bytes(25)
 #      u8 num_goalies, [goalie_bytes(142)] × num_goalies
 #      u8 score0, u8 score1, u8 phase, u8 period, u16 time_remaining
 #
@@ -46,7 +46,10 @@ extends RefCounted
 #                                FightHoldRules.Side (v101) + rattle[7:3] @0.1 s
 #                                (v102)),
 #                      shot u8 (shot_state[3:0] + release snap ticks left[7:4]) (v132)
-#      Puck    (13 B): pos s16/s16/s16@1cm, vel 3×s16@0.02m/s, carrier_idx u8 (0xFF=none)
+#      Puck    (25 B): pos s16/s16/s16@1cm, vel 3×s16@0.02m/s, carrier_idx u8 (0xFF=none),
+#                      then the committed release (v133): u8 (ticks left[3:0] + slapper[4]),
+#                      releaser_idx u8 (0xFF=none), pos_x/z s16@1cm, vel 3×s16@0.02m/s;
+#                      all but releaser_idx zero with none
 #      Goalie (142 B): root (12 B) + the keeper's pose (KeeperPoseCodec, 130 B).
 #                      Root: pos_x/z s16@1cm, rot_y s16@π/32767, state u8,
 #                      fho u8, vel_x/z s16@0.02m/s. The pose is every target
@@ -89,7 +92,8 @@ const SKATER_STATE_BYTES: int = 60  # inner skater state block; every encode/dec
 # Wire range of the balance lean's spring rate, rad/s.
 const _TILT_VEL_RANGE: float = 20.0
 const SKATER_BLOCK_SIZE: int = SKATER_STATE_BYTES + 5  # + u32 peer_id + u8 queue_depth
-const PUCK_BLOCK_SIZE: int = 13    # 12B pos+vel + 1B carrier_idx
+const PUCK_BLOCK_SIZE: int = 25    # 12B pos+vel + 1B carrier_idx + 12B committed release
+const RELEASE_BYTES: int = 12
 const GOALIE_BLOCK_SIZE: int = 12 + KeeperPoseCodec.SIZE  # root + the keeper's pose
 const GAME_STATE_BLOCK_SIZE: int = 6  # 4×u8 + u16 time_remaining
 const _STATS_TEAM_FIELDS: int = 6
@@ -197,17 +201,13 @@ func encode_world_state() -> PackedByteArray:
 		b.encode_s32(o, peer_id); o += 4
 		o = _write_skater_quantized(b, o, _state_buffer.latest_skater_state(peer_id))
 		b.encode_u8(o, clampi(depth, 0, 255)); o += 1
-	# Puck: 12B pos+vel + 1B carrier index (0xFF = no carrier).
+	# Puck: 12B pos+vel + 1B carrier index (0xFF = no carrier) + the committed release.
 	# Carrier is encoded as the index of the carrier's peer_id in the peers array
 	# above so the client can resolve it without a separate peer_id lookup.
 	var puck_state := _state_buffer.latest_puck_state()
 	o = _write_puck_quantized(b, o, puck_state)
-	var carrier_idx: int = 0xFF
-	if puck_state.carrier_peer_id != -1:
-		var idx: int = _peers_scratch.find(puck_state.carrier_peer_id)
-		if idx >= 0:
-			carrier_idx = idx
-	b.encode_u8(o, carrier_idx); o += 1
+	b.encode_u8(o, _wire_peer_index(puck_state.carrier_peer_id)); o += 1
+	o = _write_release(b, o, puck_state, _wire_peer_index(puck_state.releaser_peer_id))
 	# Goalies: u8 count + n × GOALIE_BLOCK_SIZE
 	b.encode_u8(o, num_goalies); o += 1
 	for gc: GoalieController in goalie_controllers:
@@ -264,12 +264,12 @@ func decode_world_state(data: PackedByteArray) -> void:
 			_local_depth = depth
 		else:
 			record.controller.apply_network_state(skater_state, host_ts)
-	# Puck: 12B pos+vel + 1B carrier index. 0xFF is the "no carrier"
+	# Puck: 12B pos+vel + 1B carrier index + the committed release. 0xFF is the "no carrier"
 	# sentinel — checked explicitly so a future bump of MAX_CONNECTIONS
 	# past 255 doesn't silently alias the sentinel onto a real index.
 	var puck_state := _decode_puck_quantized(data, o); o += 12
-	var carrier_idx: int = data.decode_u8(o); o += 1
-	puck_state.carrier_peer_id = -1 if carrier_idx == 0xFF or carrier_idx >= decoded_peers.size() else decoded_peers[carrier_idx]
+	puck_state.carrier_peer_id = _peer_at(decoded_peers, data.decode_u8(o)); o += 1
+	o = _read_release(data, o, puck_state, decoded_peers)
 	if not skip_actors:
 		var puck_controller: PuckController = _puck_controller_getter.call() as PuckController
 		if puck_controller != null:
@@ -393,9 +393,9 @@ func decode_for_replay(data: PackedByteArray) -> Dictionary:
 		skaters[peer_id] = skater_state
 
 	var puck_state := _decode_puck_quantized(data, o); o += 12
-	var carrier_idx: int = data.decode_u8(o); o += 1
-	# 0xFF is the encoder's "no carrier" sentinel — see decode_world_state.
-	var carrier_peer_id: int = -1 if carrier_idx == 0xFF or carrier_idx >= decoded_peers.size() else decoded_peers[carrier_idx]
+	var carrier_peer_id: int = _peer_at(decoded_peers, data.decode_u8(o)); o += 1
+	# Playback runs on what happened, not on what was about to.
+	o += RELEASE_BYTES
 
 	var num_goalies: int = data.decode_u8(o); o += 1
 	# Validate up-front so a maliciously-crafted file with num_goalies = 255
@@ -739,6 +739,46 @@ static func _decode_puck_quantized(b: PackedByteArray, offset: int = 0) -> PuckN
 	s.velocity.y = b.decode_s16(o) / 50.0; o += 2
 	s.velocity.z = b.decode_s16(o) / 50.0
 	return s
+
+
+# The release committed but still on the blade, behind the carrier index.
+static func _write_release(b: PackedByteArray, o: int, s: PuckNetworkState, releaser: int) -> int:
+	if s.release_ticks_left <= 0 or releaser == 0xFF:
+		b.encode_u8(o + 1, 0xFF)
+		return o + RELEASE_BYTES
+	b.encode_u8(o, mini(s.release_ticks_left, ReleaseSnap.MAX_TICKS)
+			| (0x10 if s.release_is_slapper else 0))
+	b.encode_u8(o + 1, releaser)
+	b.encode_s16(o + 2, clampi(roundi(s.release_position.x * 100.0), -32768, 32767))
+	b.encode_s16(o + 4, clampi(roundi(s.release_position.y * 100.0), -32768, 32767))
+	b.encode_s16(o + 6, clampi(roundi(s.release_velocity.x * 50.0), -32768, 32767))
+	b.encode_s16(o + 8, clampi(roundi(s.release_velocity.y * 50.0), -32768, 32767))
+	b.encode_s16(o + 10, clampi(roundi(s.release_velocity.z * 50.0), -32768, 32767))
+	return o + RELEASE_BYTES
+
+
+static func _read_release(b: PackedByteArray, o: int, s: PuckNetworkState,
+		peers: Array[int]) -> int:
+	s.releaser_peer_id = _peer_at(peers, b.decode_u8(o + 1))
+	if s.releaser_peer_id == -1:
+		return o + RELEASE_BYTES
+	var head: int = b.decode_u8(o)
+	s.release_ticks_left = head & 0x0F
+	s.release_is_slapper = (head & 0x10) != 0
+	s.release_position = Vector2(b.decode_s16(o + 2) / 100.0, b.decode_s16(o + 4) / 100.0)
+	s.release_velocity = Vector3(b.decode_s16(o + 6) / 50.0, b.decode_s16(o + 8) / 50.0,
+			b.decode_s16(o + 10) / 50.0)
+	return o + RELEASE_BYTES
+
+
+# A peer as its place in the packet's skater list, 0xFF for none.
+func _wire_peer_index(peer_id: int) -> int:
+	var idx: int = _peers_scratch.find(peer_id) if peer_id != -1 else -1
+	return idx if idx >= 0 else 0xFF
+
+
+static func _peer_at(peers: Array[int], idx: int) -> int:
+	return -1 if idx == 0xFF or idx >= peers.size() else peers[idx]
 
 
 # The puck block's ground position alone, for the skaters decoded ahead of it.

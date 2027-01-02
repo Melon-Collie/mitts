@@ -983,6 +983,11 @@ func release_origin(shooter: Skater) -> Vector3:
 	return shooter.get_blade_contact_global()
 
 
+# A lifted puck starts clear of the ice.
+func release_height(rise: float) -> float:
+	return ice_height + 0.1 if rise > 0.0 else ice_height
+
+
 func release(direction: Vector3, power: float) -> void:
 	var ex_carrier: Skater = carrier
 	if ex_carrier != null:
@@ -990,10 +995,7 @@ func release(direction: Vector3, power: float) -> void:
 	# Whoever fires a shot must let this seat the puck and must NOT reposition it
 	# afterwards: an origin computed by the caller silently un-does the slapshot's
 	# pin and fires from under the raised blade.
-	if direction.y > 0:
-		global_position.y = ice_height + 0.1
-	else:
-		global_position.y = ice_height
+	global_position.y = release_height(direction.y)
 	_pending_elevation_vel = direction * power
 	clear_carrier()
 	last_played_time = _now()

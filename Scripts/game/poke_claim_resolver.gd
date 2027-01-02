@@ -12,13 +12,10 @@ extends RefCounted
 #                 client_blade_curr, client_blade_prev)
 #     → reject if puck locked, no carrier, carrier changed, claim stale,
 #       skater missing/ghost, attempting to poke self or teammate
-#     → rewind the carried puck to LagCompRewind.remote_view_time(host_ts,
-#       interp_delay) and the attacker's body to self_view_time(host_ts);
-#       stage-3: shift the puck segment by the carrier's forward-predicted
-#       displacement (LagCompRewind.forward_predict_skater — the claimant
-#       rendered the carrier intent-integrated toward present, and the carried
-#       puck rides the carrier's blade);
-#       reach-clamp the CLIENT-sent attacker blade to that body
+#     → sweep the carried puck from where it lay off the carrier at
+#       LagCompRewind.remote_view_time to where it lay at stick_view_time, on his
+#       body as the claimant drew it (drawn_position); rewind the attacker's body to self_view_time(host_ts)
+#       and reach-clamp the CLIENT-sent attacker blade to it
 #     → reject if PuckInteractionRules.check_poke fails against that geometry
 #     → apply_lag_comp_poke (idempotent)
 #
@@ -26,6 +23,11 @@ extends RefCounted
 # the two view times, the claimant-side reconstruction — is in
 # Scripts/game/CLAUDE.md, and the pieces of it that are the same on every
 # resolver live in LagCompRewind.claim_is_fresh and ClaimantView.
+
+# What a claimant's drawing of a remote stick is usually off by, past his newest
+# snapshot. He claims the tick his blade comes into reach, so the separation sits on
+# the edge of it and less than this would refuse an honest poke.
+const _DRAWN_STICK_SLACK_M: float = 0.05
 
 var _registry: PlayerRegistry = null
 var _state_buffer: StateBufferManager = null
@@ -83,10 +85,8 @@ func receive_claim(peer_id: int, host_timestamp: float,
 		return
 	if _state_buffer == null or not _state_buffer.is_ready():
 		return
-	# Checker's blade is SELF-view; remote-carried puck is REMOTE-view (its
-	# position is pinned to the carrier's interpolated body). See LagCompRewind
-	# for the derivation. The pair of get_state_at calls per entity (curr + one
-	# physics tick back) feeds the swept-segment test below.
+	# Checker's blade is SELF-view; the carrier is REMOTE-view. See LagCompRewind
+	# for the derivation.
 	var blade_rewind_time: float = LagCompRewind.self_view_time(host_timestamp, input_lead_ms)
 	var puck_rewind_time: float = LagCompRewind.remote_view_time(host_timestamp, interp_delay_ms)
 	var puck_snap: WorldSnapshot = _state_buffer.get_state_at(puck_rewind_time)
@@ -102,24 +102,26 @@ func receive_claim(peer_id: int, host_timestamp: float,
 	var expected_record: PlayerRecord = _registry.get_record(expected_carrier_peer_id)
 	if expected_record == null or expected_record.skater == null:
 		return
-	var puck_pos: Vector3 = puck_snap.puck_state.position
-	var puck_prev_snap: WorldSnapshot = _state_buffer.get_state_at(LagCompRewind.prev_tick(puck_rewind_time))
-	var puck_prev: Vector3 = puck_prev_snap.puck_state.position if puck_prev_snap.puck_state != null else puck_pos
-	# Stage-3: the claimant rendered the CARRIER forward-predicted toward
-	# host-present (RemoteController's intent integration), and the carried puck
-	# rides the carrier's blade — so the puck the attacker poked at sits at the
-	# rewound puck position PLUS the carrier's forward-predicted displacement.
-	# Shift both swept endpoints by the same delta (rigid translation: the
-	# segment's shape is the carrier's own blade motion, which the render leaves
-	# at its rewound body-relative pose). No-op at fraction 0 — exact legacy
-	# render == rewind.
 	var carrier_snap: SkaterNetworkState = puck_snap.get_skater_state(expected_carrier_peer_id)
-	if LagCompRewind.forward_predict_skater(carrier_snap,
+	if carrier_snap == null:
+		return
+	var drawn_at: Vector3 = LagCompRewind.drawn_position(carrier_snap,
 			expected_record.controller as SkaterController, interp_delay_ms, input_lead_ms,
-			_fp_result):
-		var carrier_delta: Vector3 = _fp_result.position - carrier_snap.position
-		puck_pos += carrier_delta
-		puck_prev += carrier_delta
+			_fp_result)
+	# The puck swept over the body as drawn, from where it lay off him at
+	# remote_view_time to where it lay at stick_view_time. The claimant drew it at the
+	# second, but past his newest snapshot that is his guess (RemotePose), and a dangle
+	# that turned since has it somewhere between the two.
+	var puck_prev: Vector3 = puck_snap.puck_state.position + drawn_at - carrier_snap.position \
+			- carrier_snap.velocity * Constants.TICK_DURATION
+	var puck_pos: Vector3 = puck_snap.puck_state.position + drawn_at - carrier_snap.position
+	var stick_snap: WorldSnapshot = _state_buffer.get_state_at(
+			LagCompRewind.stick_view_time(host_timestamp, interp_delay_ms))
+	var carrier_then: SkaterNetworkState = stick_snap.get_skater_state(expected_carrier_peer_id)
+	# Else he had lost it by then, and the last the claimant saw of it on him is older.
+	if carrier_then != null and stick_snap.puck_state != null \
+			and stick_snap.puck_state.carrier_peer_id == expected_carrier_peer_id:
+		puck_pos = stick_snap.puck_state.position + drawn_at - carrier_then.position
 	var blade_snap: WorldSnapshot = _state_buffer.get_state_at(blade_rewind_time)
 	var blade_prev_snap: WorldSnapshot = _state_buffer.get_state_at(LagCompRewind.prev_tick(blade_rewind_time))
 	var skater_snap: SkaterNetworkState = blade_snap.get_skater_state(peer_id)
@@ -160,7 +162,8 @@ func receive_claim(peer_id: int, host_timestamp: float,
 	# signal — a high miss FRACTION on the host row flags a rewind not reproducing
 	# the client's view. See NetworkTelemetry / network_sessions.
 	NetworkTelemetry.record_poke_claim()
-	if not PuckInteractionRules.check_poke(puck_prev, puck_pos, blade_prev, blade_curr, PuckController.POKE_RADIUS):
+	if not PuckInteractionRules.check_poke(puck_prev, puck_pos, blade_prev, blade_curr,
+			PuckController.POKE_RADIUS + _DRAWN_STICK_SLACK_M):
 		NetworkTelemetry.record_poke_claim_miss()
 		# HOW badly (see PickupClaimResolver's matching call): ~1.0-1.2 is a
 		# boundary graze, >2 means the rewind reconstructed something unrelated.

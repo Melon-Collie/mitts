@@ -138,6 +138,18 @@ static func remote_view_time(host_timestamp: float, interp_delay_ms: float) -> f
 	return host_timestamp - clampf(interp_delay_ms, 0.0, _INTERP_DELAY_CLAMP_MS_MAX) / 1000.0
 
 
+# How much nearer the present than remote_view_time a client draws another player's
+# stick, and so a puck on it (RemotePose), seconds.
+const STICK_LEAD_S: float = 5.0 * Constants.TICK_DURATION
+
+
+# Host-time a claimant drew another player's stick at, never past its own present:
+# the instant a poke, a lift or a tie is tested against, on a body still predicted
+# from remote_view_time.
+static func stick_view_time(host_timestamp: float, interp_delay_ms: float) -> float:
+	return minf(remote_view_time(host_timestamp, interp_delay_ms) + STICK_LEAD_S, host_timestamp)
+
+
 # Timestamp one physics tick before `view_time` — used as the prev-snapshot
 # endpoint in swept-segment pickup/poke tests. Works for either perspective.
 static func prev_tick(view_time: float) -> float:
@@ -200,6 +212,15 @@ static func forward_predict_skater(snap: SkaterNetworkState, ctrl: SkaterControl
 	if ticks <= 0:
 		return false
 	return _integrate_skater(snap, ctrl, ticks, scratch)
+
+
+# Where the claimant drew a remote skater's body, from his remote_view_time snapshot.
+static func drawn_position(snap: SkaterNetworkState, ctrl: SkaterController,
+		interp_delay_ms: float, input_lead_ms: float,
+		scratch: SkaterMovementRules.ForwardResult) -> Vector3:
+	if forward_predict_skater(snap, ctrl, interp_delay_ms, input_lead_ms, scratch):
+		return scratch.position
+	return snap.position
 
 
 # Displacement to ADD to body-anchored quantities read from the claimant's own

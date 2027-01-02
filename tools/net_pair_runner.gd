@@ -75,6 +75,9 @@ const _JOIN_PAUSE: String = "join-pause"
 # Nor this: a short period in which the host calls `trials` saves and hits, and the break
 # after it, reel and all, as each side saw it.
 const _BREAK: String = "break"
+# A match among bots, watched: both sides trace the puck, who has it and every stick
+# (tools/net_watch_report.py).
+const _WATCH: String = "watch"
 const _BREAK_PLAY_EVERY_S: float = 6.0
 # Play before the first of them, for the client to be live.
 const _BREAK_LEAD_S: float = 6.0
@@ -314,6 +317,8 @@ func _host(port: int) -> void:
 			+ _BREAK_PLAY_EVERY_S * (_opts.trials as int) if _opts.scenario == _BREAK else _PERIOD_S)
 	# No whistle: a staged puck that misses him slides wherever it goes.
 	lobby.set("_rule_set", GameRules.RuleSet.OFF)
+	if _opts.scenario == _WATCH:
+		lobby.call("_fill_open_slots_with_bots")
 	lobby.call("_on_start_pressed")
 	if not await _until(func() -> bool: return GameManager.get_players().has(client_id)):
 		return _fail("the host never spawned the client")
@@ -324,6 +329,14 @@ func _host(port: int) -> void:
 	if _opts.scenario == _BREAK:
 		_call_plays(client_id)
 		await _watch_break()
+		return
+	if _opts.scenario == _WATCH:
+		_open_trace()
+		_sample_from(_watch_row.bind(true), true)
+		_keep_play_going(_opts.seconds as float)
+		await _play(_opts.seconds as float)
+		_trace.flush()
+		print(_LOG % "done")
 		return
 	if not _staged():
 		var from: Vector3 = _skater.global_position
@@ -802,6 +815,19 @@ func _client(port: int) -> void:
 	if _opts.scenario == _BREAK:
 		await _watch_break()
 		return
+	if _opts.scenario == _WATCH:
+		controller.input_source = func() -> InputState:
+			var idle := InputState.new()
+			idle.mouse_world_pos = _skater.global_position - _skater.global_transform.basis.z * 1.2
+			return idle
+		_open_trace()
+		_sample_from(_watch_row.bind(false), true)
+		while NetworkManager.multiplayer.multiplayer_peer != null \
+				and NetworkManager.multiplayer.multiplayer_peer.get_connection_status() \
+				== MultiplayerPeer.CONNECTION_CONNECTED and _in_scene(Constants.SCENE_HOCKEY):
+			await get_tree().process_frame
+		_event({"ev": "end", "telemetry": _last_telemetry})
+		return
 	if not _staged():
 		var ahead: Vector3 = -_skater.global_transform.basis.z
 		controller.input_source = func() -> InputState:
@@ -1106,3 +1132,62 @@ func _find_lobby(n: Node) -> LobbyManager:
 		if found != null:
 			return found
 	return null
+
+
+# One frame of the match as this side has it: the puck, who it is drawn on, every
+# skater's body and blade, and the host instant the frame shows.
+func _watch_row(host: bool) -> void:
+	if _trace == null or not _in_scene(Constants.SCENE_HOCKEY) or GameManager.get_puck() == null:
+		return
+	if not host:
+		if NetworkManager.get_latest_rtt_ms() <= 0.0:
+			return
+		_lead_ms = NetworkManager.get_input_lead_ms()
+		_frames += 1
+		if _frames % 90 == 0:
+			_last_telemetry = _telemetry()
+	var puck: Puck = GameManager.get_puck()
+	var pc: PuckController = GameManager.puck_controller
+	var on: Skater = puck.carrier if host else pc.drawn_carrier()
+	var skaters: Dictionary = {}
+	var on_id: int = 0
+	for r: PlayerRecord in GameManager.get_players().values():
+		if not is_instance_valid(r.skater):
+			continue
+		if r.skater == on:
+			on_id = r.peer_id
+		var blade: Vector3 = r.skater.get_blade_contact_global()
+		var body: Vector3 = r.skater.global_position
+		skaters[r.peer_id] = [snappedf(body.x, 0.001), snappedf(body.z, 0.001),
+				snappedf(blade.x, 0.001), snappedf(blade.z, 0.001)]
+	var p: Vector3 = puck.get_puck_position()
+	_trace.store_line(JSON.stringify({
+			"t": NetworkManager.local_time() if host else _client_stamp(),
+			"u": Time.get_unix_time_from_system(), "p": [p.x, p.y, p.z], "c": on_id, "s": skaters,
+			"dead": GameManager.is_movement_locked() or puck.pickup_locked, "lead": _lead_ms,
+			"interp": 0.0 if host else NetworkManager.get_interpolation_delay() * 1000.0,
+			"rtt": 0.0 if host else NetworkManager.get_latest_rtt_ms()}))
+
+
+# Hands a puck nobody goes after to a bot, a different one each time.
+func _keep_play_going(seconds: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	var still: int = 0
+	var turn: int = 0
+	while Time.get_ticks_msec() < until:
+		await _play(0.1)
+		var puck: Puck = GameManager.get_puck()
+		if puck == null or GameManager.is_movement_locked() or puck.carrier != null \
+				or puck.linear_velocity.length() > 1.0:
+			still = 0
+			continue
+		still += 1
+		if still < 8:
+			continue
+		still = 0
+		var bots: Array[Skater] = []
+		for r: PlayerRecord in GameManager.get_players().values():
+			if NetworkManager.is_bot_peer(r.peer_id):
+				bots.append(r.skater)
+		turn += 1
+		GameManager.puck_controller.apply_scripted_grant(bots[turn % bots.size()])

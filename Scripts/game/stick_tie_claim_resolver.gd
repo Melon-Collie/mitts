@@ -11,9 +11,7 @@ extends RefCounted
 #   receive_claim(peer_id, host_ts, interp_delay, input_lead, target_peer_id,
 #                 client_blade_curr)
 #     → reject if the claim is stale, the target is missing / self / a teammate
-#     → rewind the target's shaft to remote_view_time(host_ts, interp_delay),
-#       shifted by its forward-predicted displacement (LagCompRewind
-#       .forward_predict_skater, as the lift resolver does); reject if the target
+#     → rewind the target's shaft as the lift resolver does; reject if the target
 #       was carrying then (a carrier's stick is lifted, not tied)
 #     → rewind the claimant to self_view_time; reject a ghost, one not in TIE, or
 #       one already tied
@@ -116,14 +114,17 @@ func receive_claim(peer_id: int, host_timestamp: float, interp_delay_ms: float,
 	var victim_snap: SkaterNetworkState = shaft_snap.get_skater_state(target_peer_id)
 	if victim_snap == null:
 		return
-	var shaft_top: Vector3 = victim_snap.top_hand_world
-	var shaft_blade: Vector3 = victim_snap.blade_contact_world
-	if LagCompRewind.forward_predict_skater(victim_snap,
+	# The claimant drew the body predicted from remote_view_time and the stick as it
+	# hung off it at stick_view_time.
+	var stick_snap: SkaterNetworkState = _state_buffer.get_state_at(LagCompRewind.stick_view_time(
+			host_timestamp, interp_delay_ms)).get_skater_state(target_peer_id)
+	if stick_snap == null:
+		return
+	var to_drawn: Vector3 = LagCompRewind.drawn_position(victim_snap,
 			target.controller as SkaterController, interp_delay_ms, input_lead_ms,
-			_fp_result):
-		var delta: Vector3 = _fp_result.position - victim_snap.position
-		shaft_top += delta
-		shaft_blade += delta
+			_fp_result) - stick_snap.position
+	var shaft_top: Vector3 = stick_snap.top_hand_world + to_drawn
+	var shaft_blade: Vector3 = stick_snap.blade_contact_world + to_drawn
 	var blade_snap: WorldSnapshot = _state_buffer.get_state_at(blade_rewind_time)
 	var attacker_snap: SkaterNetworkState = blade_snap.get_skater_state(peer_id)
 	if attacker_snap == null or attacker_snap.is_ghost:

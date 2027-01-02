@@ -378,6 +378,10 @@ func _build_ws(
 		buf.append(0)  # queue_depth (ignored by replay decode)
 	buf.append_array(WorldStateCodec._encode_puck_quantized(puck))  # 12 B
 	buf.append(carrier_idx & 0xFF)
+	var release := PackedByteArray()
+	release.resize(WorldStateCodec.RELEASE_BYTES)
+	WorldStateCodec._write_release(release, 0, puck, 0xFF)
+	buf.append_array(release)
 	buf.append(goalies.size())
 	for g: GoalieNetworkState in goalies:
 		buf.append_array(WorldStateCodec._encode_goalie_quantized(g))  # 43 B
@@ -783,3 +787,33 @@ func test_the_shot_byte_carries_every_state_and_the_snap_left() -> void:
 					WorldStateCodec._encode_skater_quantized(s))
 			assert_eq(back.shot_state, state)
 			assert_eq(back.snap_ticks_left, left)
+
+
+func test_a_committed_release_round_trips() -> void:
+	var puck := PuckNetworkState.new()
+	puck.release_ticks_left = 6
+	puck.release_position = Vector2(-7.31, 22.04)
+	puck.release_velocity = Vector3(-21.3, 4.1, 17.2)
+	puck.release_is_slapper = true
+	var b := PackedByteArray()
+	b.resize(WorldStateCodec.RELEASE_BYTES)
+	assert_eq(WorldStateCodec._write_release(b, 0, puck, 1), WorldStateCodec.RELEASE_BYTES)
+	var got := PuckNetworkState.new()
+	var peers: Array[int] = [10, 11]
+	assert_eq(WorldStateCodec._read_release(b, 0, got, peers), WorldStateCodec.RELEASE_BYTES)
+	assert_eq(got.releaser_peer_id, 11)
+	assert_eq(got.release_ticks_left, 6)
+	assert_true(got.release_is_slapper)
+	assert_almost_eq(got.release_position, puck.release_position, Vector2.ONE * 0.006)
+	assert_almost_eq(got.release_velocity, puck.release_velocity, Vector3.ONE * 0.011)
+
+
+func test_no_release_decodes_to_none() -> void:
+	var b := PackedByteArray()
+	b.resize(WorldStateCodec.RELEASE_BYTES)
+	WorldStateCodec._write_release(b, 0, PuckNetworkState.new(), 0xFF)
+	var got := PuckNetworkState.new()
+	var peers: Array[int] = [10]
+	WorldStateCodec._read_release(b, 0, got, peers)
+	assert_eq(got.releaser_peer_id, -1)
+	assert_eq(got.release_ticks_left, 0)

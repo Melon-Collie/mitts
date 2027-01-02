@@ -80,6 +80,8 @@ const _KNOCKBACK_LEAD_MAX_M: float = 0.22  # peak lead at a full-strength check
 # allocating fresh ones each tick was measurable churn at the physics rate × 5 remotes.
 var _scratch_bracket := BufferedStateInterpolator.BracketResult.new()
 var _scratch_interp := SkaterNetworkState.new()
+var _scratch_pose := SkaterNetworkState.new()
+var _remote_pose := RemotePose.new()
 # Stage-3 forward-prediction scratch (see _interpolate): reused so the per-tick ×
 # remotes intent-integration allocates nothing.
 var _fp_result := SkaterMovementRules.ForwardResult.new()
@@ -673,42 +675,19 @@ func _interpolate(delta: float) -> void:
 	is_extrapolating = bracket != null and bracket.is_extrapolating
 	if bracket == null:
 		return
-	# Reused scratch (per-tick path): both branches below write every field that
-	# _apply_state_to_skater reads, so no stale value can leak across ticks.
+	# Reused scratch (per-tick path): where his body is and what it is skating on,
+	# which both branches write whole. The pose drawn on it is RemotePose's.
 	var interpolated := _scratch_interp
 	if bracket.is_extrapolating:
 		var dt: float = minf(bracket.extrapolation_dt, extrapolation_max_ms / 1000.0)
 		var newest: SkaterNetworkState = bracket.to_state
 		interpolated.position = newest.position + newest.velocity * dt
 		interpolated.velocity = newest.velocity
-		# blade_position and top_hand_position are in upper_body local space;
-		# velocity is world space — do not advance them here. The scene graph
-		# moves their world positions when body position advances above.
-		interpolated.blade_position = newest.blade_position
-		interpolated.top_hand_position = newest.top_hand_position
-		interpolated.upper_body_rotation_y = newest.upper_body_rotation_y + newest.upper_body_angular_velocity * dt
 		var extrap_fa: float = atan2(newest.facing.x, newest.facing.y) + newest.facing_angular_velocity * dt
 		interpolated.facing = Vector2(sin(extrap_fa), cos(extrap_fa))
-		interpolated.facing_angular_velocity = newest.facing_angular_velocity
-		interpolated.upper_body_angular_velocity = newest.upper_body_angular_velocity
-		interpolated.is_ghost = newest.is_ghost
-		interpolated.elevation_level = newest.elevation_level
-		interpolated.copy_stick_play_from(newest)
-		interpolated.slapshot_pin_offset = newest.slapshot_pin_offset
-		interpolated.shot_state = newest.shot_state
-		interpolated.shot_charge = newest.shot_charge
+		_copy_stride(newest, interpolated)
 		interpolated.stagger_timer = newest.stagger_timer
 		interpolated.knockdown_timer = newest.knockdown_timer
-		interpolated.move_intent = newest.move_intent
-		interpolated.brake_intent = newest.brake_intent
-		interpolated.hit_committed = newest.hit_committed
-		interpolated.stance_active = newest.stance_active
-		interpolated.blade_side = newest.blade_side
-		interpolated.balance_tilt = newest.balance_tilt
-		interpolated.balance_tilt_vel = newest.balance_tilt_vel
-		interpolated.torso_lean = newest.torso_lean
-		interpolated.posture_lean = newest.posture_lean
-		interpolated.recoil_dir = newest.recoil_dir
 	else:
 		var from_state: SkaterNetworkState = bracket.from_state
 		var to_state: SkaterNetworkState = bracket.to_state
@@ -717,48 +696,13 @@ func _interpolate(delta: float) -> void:
 		interpolated.position = BufferedStateInterpolator.hermite(from_state.position, from_state.velocity,
 				to_state.position, to_state.velocity, t, dt)
 		interpolated.velocity = from_state.velocity.lerp(to_state.velocity, t)
-		interpolated.blade_position = from_state.blade_position.lerp(to_state.blade_position, t)
-		interpolated.top_hand_position = from_state.top_hand_position.lerp(to_state.top_hand_position, t)
-		interpolated.upper_body_rotation_y = BufferedStateInterpolator.hermite_angle(
-				from_state.upper_body_rotation_y, from_state.upper_body_angular_velocity,
-				to_state.upper_body_rotation_y, to_state.upper_body_angular_velocity, t, dt)
 		var interp_fa: float = BufferedStateInterpolator.hermite_angle(
 				atan2(from_state.facing.x, from_state.facing.y), from_state.facing_angular_velocity,
 				atan2(to_state.facing.x, to_state.facing.y), to_state.facing_angular_velocity, t, dt)
 		interpolated.facing = Vector2(sin(interp_fa), cos(interp_fa))
-		# Boolean/enum fields can't be lerped; take the freshest value so
-		# ghost-mode and shot-pose toggles flow through to remote skaters
-		# without a one-broadcast delay. Every such field must be copied here —
-		# _apply_state_to_skater writes the scratch's type defaults otherwise.
-		interpolated.is_ghost = to_state.is_ghost
-		interpolated.elevation_level = to_state.elevation_level
-		interpolated.copy_stick_play_from(to_state)
-		interpolated.slapshot_pin_offset = from_state.slapshot_pin_offset.lerp(
-				to_state.slapshot_pin_offset, t)
-		interpolated.shot_state = to_state.shot_state
-		# Charge is a scalar — lerp it so the remote's stick-flex load bow
-		# grows smoothly through the drag instead of stepping per broadcast.
-		interpolated.shot_charge = lerpf(from_state.shot_charge, to_state.shot_charge, t)
+		_copy_stride(to_state, interpolated)
 		interpolated.stagger_timer = lerpf(from_state.stagger_timer, to_state.stagger_timer, t)
 		interpolated.knockdown_timer = lerpf(from_state.knockdown_timer, to_state.knockdown_timer, t)
-		interpolated.move_intent = to_state.move_intent
-		interpolated.brake_intent = to_state.brake_intent
-		interpolated.hit_committed = to_state.hit_committed
-		interpolated.stance_active = to_state.stance_active
-		interpolated.blade_side = to_state.blade_side
-		interpolated.balance_tilt = from_state.balance_tilt.lerp(to_state.balance_tilt, t)
-		interpolated.balance_tilt_vel = from_state.balance_tilt_vel.lerp(to_state.balance_tilt_vel, t)
-		interpolated.torso_lean = from_state.torso_lean.lerp(to_state.torso_lean, t)
-		interpolated.posture_lean = lerpf(from_state.posture_lean, to_state.posture_lean, t)
-		# A new hit swaps the direction outright; lerping would sweep the reel
-		# through every bearing in between.
-		interpolated.recoil_dir = to_state.recoil_dir
-		# The hermite result sits a full interp_delay in the past (or, past the
-		# newest sample, the is_extrapolating branch dead-reckons it); the stage-3
-		# intent integration below is what carries the body toward present. Any
-		# correction error is absorbed by the SmoothDamp stage. blade/top_hand are
-		# upper_body-local and ride the body through the scene tree, so they need
-		# no projection.
 	# Stage-3 forward prediction: intent-integrate the interpolated-past body toward
 	# host-present so a remote reads at its true closing distance instead of a full
 	# interp_delay behind. The host runs the IDENTICAL integration on the hit-claim
@@ -838,12 +782,18 @@ func _interpolate(delta: float) -> void:
 		_smooth_pos = target_pos
 		_smooth_vel = Vector3.ZERO
 		_smooth_initialized = true
+		_remote_pose.reset()
 		if forecast != null:
 			forecast.forget_contacts()
 	else:
 		_smooth_pos += interpolated.velocity * delta
 		_smooth_pos = _smooth_damp(_smooth_pos, target_pos, position_smooth_time, delta)
-	interpolated.position = _smooth_pos
+	var pose: SkaterNetworkState = _scratch_pose
+	if not _remote_pose.sample(_state_buffer, LagCompRewind.stick_view_time(
+			NetworkManager.estimated_host_time(), interp_delay * 1000.0), delta, pose):
+		return
+	pose.position = _smooth_pos
+	pose.velocity = interpolated.velocity
 	# Knockback lead pulse (Lever B), applied as a final additive AFTER smoothing so
 	# the punch stays sharp instead of being absorbed by SmoothDamp. sin(t·π) is a
 	# clean 0→1→0: the body lurches into the hit immediately, peaks ~60ms, then
@@ -853,9 +803,19 @@ func _interpolate(delta: float) -> void:
 		if klt >= 1.0:
 			_knockback_lead_elapsed = -1.0
 		else:
-			interpolated.position += _knockback_lead_offset * sin(klt * PI)
-	_apply_state_to_skater(interpolated)
+			pose.position += _knockback_lead_offset * sin(klt * PI)
+	_apply_state_to_skater(pose)
 	BufferedStateInterpolator.drop_stale(_state_buffer, render_time)
+
+
+# The thrust and posture the forward prediction integrates.
+static func _copy_stride(from: SkaterNetworkState, out: SkaterNetworkState) -> void:
+	out.move_intent = from.move_intent
+	out.brake_intent = from.brake_intent
+	out.hit_committed = from.hit_committed
+	out.stance_active = from.stance_active
+	out.stumbling = from.stumbling
+	out.diving = from.diving
 
 
 # Unity-style critically damped smoothing toward a (possibly moving) target.

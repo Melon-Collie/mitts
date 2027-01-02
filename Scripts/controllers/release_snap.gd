@@ -42,8 +42,19 @@ func start(ticks: int) -> void:
 func travel(body_at: Vector3, push_m: float) -> Vector3:
 	var line := Vector3(direction.x, 0.0, direction.z).normalized()
 	var drift := Vector3(body_at.x - body_from.x, 0.0, body_at.z - body_from.z)
+	return line * (_pushed(push_m) + drift.dot(line)) - drift
+
+
+# How far the puck still has to go, from a body at `velocity`, until it leaves.
+func left_to_go(velocity: Vector3, push_m: float) -> Vector3:
+	var line := Vector3(direction.x, 0.0, direction.z).normalized()
+	return line * (push_m - _pushed(push_m)
+			+ velocity.dot(line) * float(ticks_left) * Constants.TICK_DURATION)
+
+
+func _pushed(push_m: float) -> float:
 	var u: float = 1.0 - float(ticks_left) / float(maxi(ticks_total, 1))
-	return line * (push_m * u * (0.5 + 0.5 * u) + drift.dot(line)) - drift
+	return push_m * u * (0.5 + 0.5 * u)
 
 
 func copy_from(other: ReleaseSnap) -> void:

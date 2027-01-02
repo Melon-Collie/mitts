@@ -15,6 +15,7 @@ var _skater_counts: Dictionary = {}    # peer_id -> int (entries written, capped
 var _puck_buffer: Array = []           # Array[PuckNetworkState], BUFFER_SIZE slots
 var _puck_ptr: int = 0
 var _puck_count: int = 0
+var _release_scratch := PuckNetworkState.new()
 var _goalie_buffers: Dictionary = {}   # team_id -> Array[GoalieNetworkState]
 var _goalie_ptrs: Dictionary = {}      # team_id -> int
 var _goalie_counts: Dictionary = {}    # team_id -> int (entries written, capped at BUFFER_SIZE)
@@ -107,6 +108,7 @@ func capture(registry: PlayerRegistry, puck_controller: PuckController, goalie_c
 
 	var puck_slot: PuckNetworkState = _puck_buffer[_puck_ptr]
 	puck_controller.fill_state(puck_slot)
+	_fill_committed_release(registry, puck_slot)
 	puck_slot.host_timestamp = now
 	_puck_ptr = (_puck_ptr + 1) % BUFFER_SIZE
 	_puck_count = mini(_puck_count + 1, BUFFER_SIZE)
@@ -122,6 +124,23 @@ func capture(registry: PlayerRegistry, puck_controller: PuckController, goalie_c
 		_goalie_counts[gc.team_id] = mini(_goalie_counts.get(gc.team_id, 0) + 1, BUFFER_SIZE)
 
 	_capture_count += 1
+
+
+# The carrier's committed release, or with the puck loose the first of the
+# one-timers about to meet it.
+func _fill_committed_release(registry: PlayerRegistry, puck: PuckNetworkState) -> void:
+	puck.release_ticks_left = 0
+	puck.releaser_peer_id = -1
+	for peer_id: int in registry.all():
+		if puck.carrier_peer_id != -1 and puck.carrier_peer_id != peer_id:
+			continue
+		if not registry.get_record(peer_id).controller.fill_committed_release(_release_scratch):
+			continue
+		if puck.release_ticks_left > 0 \
+				and _release_scratch.release_ticks_left >= puck.release_ticks_left:
+			continue
+		puck.copy_release_from(_release_scratch)
+		puck.releaser_peer_id = peer_id
 
 
 # ── Latest state reads (used by WorldStateCodec for world state broadcast) ────

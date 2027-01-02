@@ -10,7 +10,7 @@ extends KeeperWorldSource
 # (PuckController.loose_origin, step_loose_tick). It reads the game and writes
 # only the shadow puck and skaters it is handed.
 #
-# Not modelled: a release this client has not heard of, and what the puck's own
+# Not modelled: a release this client has not heard is coming, and what the puck's own
 # tick does to him (a contact, a catch, a rebound). The next snapshot carries
 # those, and re-seeds him.
 
@@ -48,10 +48,9 @@ func anchor(_host_t: float) -> void:
 func stage(host_t: float, puck: KeeperShadowPuck, skaters: Array[KeeperShadowSkater]) -> void:
 	var real: Array[Skater] = _registry.skaters()
 	var origin_t: float = _pc.loose_origin(host_t, _origin)
-	var carried_by: Skater = _pc.drawn_carrier()
+	var carried_by: Skater = _pc.drawn_carrier_at(host_t)
 	if origin_t == INF:
-		var local: PlayerRecord = _registry.get_local()
-		carried_by = local.skater if local != null else null
+		carried_by = _pc.seed_releaser()
 	var carrier: KeeperShadowSkater = null
 	for i: int in mini(real.size(), skaters.size()):
 		_place_skater(real[i], skaters[i], host_t)
@@ -59,7 +58,8 @@ func stage(host_t: float, puck: KeeperShadowPuck, skaters: Array[KeeperShadowSka
 			carrier = skaters[i]
 	puck.carrier = carrier
 	if carrier != null:
-		puck.global_position = carrier.global_position + (_pc.puck.global_position - carried_by.global_position)
+		puck.global_position = carrier.global_position + (_pc.seed_offset() if origin_t == INF \
+				else _pc.puck.global_position - carried_by.global_position)
 		puck.linear_velocity = carrier.velocity
 	else:
 		_place_loose(host_t, origin_t, puck)

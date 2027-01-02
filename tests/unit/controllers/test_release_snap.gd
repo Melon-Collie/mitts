@@ -157,3 +157,39 @@ func test_the_finish_runs_on_from_the_snap() -> void:
 	assert_almost_eq(_controller._sm.follow_through_timer,
 			at_commit - DT * ReleaseSnap.ticks_for(GameRules.WRISTER_SNAP_S), 0.001)
 	assert_ne(_controller._sm.shot_dir, Vector3.ZERO)
+
+
+# What the host announces each tick of the snap is the release that follows.
+func _announced_matches(move: Vector2) -> void:
+	var out := PuckNetworkState.new()
+	var told: int = 0
+	for i: int in 30:
+		_tick(1, move)
+		if not _released.is_empty():
+			break
+		assert_true(_controller.fill_committed_release(out), "announced all through the snap")
+		told += 1
+	assert_gt(told, 2)
+	assert_eq(out.release_ticks_left, 1, "the last word is a tick before it leaves")
+	assert_almost_eq(out.release_velocity, _released[0], Vector3.ONE * 0.5)
+	assert_almost_eq(out.release_position, Vector2(_left_from.x, _left_from.z), Vector2.ONE * 0.06)
+	assert_false(_controller.fill_committed_release(out), "nothing left to announce")
+
+
+func test_a_wrister_is_announced_as_it_will_leave() -> void:
+	_wind_up(Vector2(1.0, 0.0))
+	_announced_matches(Vector2(1.0, 0.0))
+
+
+func test_a_quick_pass_is_announced_as_it_will_leave() -> void:
+	_tick(60)
+	_input.quick_pass_pressed = true
+	_announced_matches(Vector2.ZERO)
+
+
+func test_a_wind_up_announces_nothing() -> void:
+	_tick(60)
+	_input.shoot_pressed = true
+	_input.shoot_held = true
+	_tick(12)
+	assert_false(_controller.fill_committed_release(PuckNetworkState.new()))

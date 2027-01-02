@@ -108,7 +108,7 @@ var _state_buffer: Array[BufferedPuckState] = []
 # (host never got the release, or we lost every broadcast), fall back to
 # whatever the buffer says rather than predicting a shot the host never fired.
 var _release_seed_active: bool = false
-var _release_seed_stamp: float = 0.0      # _render_instant() at the release
+var _release_seed_stamp: float = 0.0      # host time of the release; for his own, _render_instant() at it
 var _release_seed_pos: Vector3 = Vector3.ZERO
 var _release_seed_vel: Vector3 = Vector3.ZERO
 const _RELEASE_SEED_TIMEOUT_S: float = 0.5  # ~2× worst healthy RTT + broadcast interval
@@ -124,6 +124,37 @@ const _TOUCH_CONFIRM_MARGIN_S: float = 3.0 / Constants.PHYSICS_TICK
 # being this far past it, when the host never took the shot or something has
 # already turned it.
 var _seed_is_one_timer: bool = false
+# Who lets a seeded release go and where the puck sat off him as he did; null for a
+# puck nobody carried. Read by a predicted keeper's world for the ticks before it.
+var _seed_releaser: Skater = null
+var _seed_offset: Vector3 = Vector3.ZERO
+# Client: another player's shot, announced ahead of leaving and played on its tick.
+# While it flies the puck is drawn loose on the seed, and the carrier view, which
+# only events write, still names him.
+var _announced := AnnouncedRelease.new()
+# Client: whether another player's catch is drawn before the host's word on it.
+var predicts_remote_catches: bool = true
+# Client: the remote skater this client predicts has just caught the loose puck
+# (_predict_remote_catch), drawn with it until the host's carrier event confirms it or
+# its snapshots show the puck go by. The carrier view stays loose until then.
+var _caught_by: Skater = null
+var _caught_at: float = 0.0  # host time
+var _catch_prev_pos: Vector3 = Vector3.ZERO
+var _catch_prev_frame: int = -2
+# Nobody's catch is predicted until this local_time(), after one that was not.
+var _catch_quiet_until: float = 0.0
+const _CATCH_TIMEOUT_S: float = 0.4
+const _CATCH_QUIET_S: float = 0.15
+# With another stick this near the puck, whose it will be is not predicted.
+const _CATCH_CONTEST_M: float = 1.0
+# How long a puck has been loose before a catch of it is predicted.
+const _CATCH_LOOSE_S: float = 0.1
+# The last remote this client saw lose the puck, and when (local_time()): the host lets
+# him have it back no sooner than his reattach cooldown.
+var _let_go_by: Skater = null
+var _let_go_at: float = -1000.0
+# Callable (peer_id: int) -> Skater, or null.
+var _skater_resolver: Callable = Callable()
 const _ONE_TIMER_CONFIRM_S: float = 0.12
 # Client: the local skater whose blade this tick's predicted puck is tested
 # against. LocalController names him on each tick his stick could play a loose
@@ -280,8 +311,10 @@ func drawn_carrier() -> Skater:
 		return puck.carrier
 	if _provisional_carrier_skater != null and is_instance_valid(_provisional_carrier_skater):
 		return _provisional_carrier_skater
-	if _predicted_strip_deadline >= 0.0:
+	if _predicted_strip_deadline >= 0.0 or _announced_in_flight():
 		return null
+	if _caught_by != null and is_instance_valid(_caught_by):
+		return _caught_by
 	return get_client_carrier_skater()
 
 # Callable (Skater) -> int peer_id, or -1 if not registered.
@@ -341,6 +374,9 @@ signal predicted_blade_touch(position: Vector3, speed: float, exit_speed: float)
 signal predicted_strip(position: Vector3, speed: float)
 signal predicted_body_block(position: Vector3, speed: float)
 signal predicted_lift(position: Vector3, speed: float)
+# Client: another player's announced release leaves his stick on this screen.
+signal announced_release_played(releaser_peer_id: int, position: Vector3, speed: float,
+		is_slapper: bool)
 # Client: the local skater's own catch, pinned ahead of the host's grant.
 signal predicted_pickup(skater: Skater)
 
@@ -392,6 +428,26 @@ func set_team_id_by_skater(d: Dictionary) -> void:
 # A Callable returning the live Array[Goalie], for the analytic puck drive's goalie
 # contact detection (host) and the client prediction's goalie stop. Injected by
 # GameManager; forwarded to the puck so its host drive can detect goalie contacts.
+func set_skater_resolver(resolver: Callable) -> void:
+	_skater_resolver = resolver
+
+
+# Whoever drawn_carrier draws the puck on, as of host time `at`: a catch this client
+# has only predicted is not one before its instant.
+func drawn_carrier_at(at: float) -> Skater:
+	if _caught_by != null and at < _caught_at:
+		return null
+	return drawn_carrier()
+
+
+func seed_releaser() -> Skater:
+	return _seed_releaser
+
+
+func seed_offset() -> Vector3:
+	return _seed_offset
+
+
 func set_goalie_provider(provider: Callable) -> void:
 	_goalie_provider = provider
 	if puck != null:
@@ -422,6 +478,7 @@ func _physics_process(delta: float) -> void:
 	if _local_carrier_skater != null and not is_instance_valid(_local_carrier_skater):
 		_local_carrier_skater = null
 	_claim_puck = ClaimPuck.DRAWN
+	_play_announced_release()
 	if _local_carrier_skater != null:
 		is_extrapolating = false
 		_smooth_initialized = false
@@ -447,7 +504,7 @@ func _physics_process(delta: float) -> void:
 		if _predicted_strip_deadline >= 0.0 and (not _release_seed_active \
 				or NetworkManager.local_time() > _predicted_strip_deadline):
 			_take_back_predicted_strip()
-		if _predicted_strip_deadline >= 0.0:
+		if _predicted_strip_deadline >= 0.0 or _announced_in_flight():
 			_predict_loose(delta)
 			_track_loose_velocity(delta)
 		else:
@@ -458,6 +515,12 @@ func _physics_process(delta: float) -> void:
 			_claim_puck = ClaimPuck.NONE
 			if NetworkTelemetry.instance: NetworkTelemetry.instance.puck_mode = "pinned_remote"
 			_predict_own_poke()
+	elif _holds_predicted_catch():
+		is_extrapolating = false
+		_smooth_initialized = false
+		_pin_puck_to_carrier(_caught_by, delta)
+		_claim_puck = ClaimPuck.NONE
+		if NetworkTelemetry.instance: NetworkTelemetry.instance.puck_mode = "pinned_caught"
 	else:
 		# Phase-3/4b: ONE predicted mode for every loose puck — including the
 		# shooter's own shot, which _predict_loose runs from the local release
@@ -1075,6 +1138,8 @@ func notify_local_pickup(local_skater: Skater, settle_until_ms: int = 0) -> void
 	_clear_provisional()
 	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
+	_announced.clear()
+	_caught_by = null
 	_state_buffer.clear()
 
 
@@ -1090,13 +1155,16 @@ func notify_remote_pickup(remote_skater: Skater, carrier_peer_id: int) -> void:
 	_remote_carrier_skater = remote_skater
 	_local_carrier_skater = null
 	_client_carrier_peer_id = carrier_peer_id
-	if is_instance_valid(remote_skater):
+	# A predicted catch has had its cushion.
+	if is_instance_valid(remote_skater) and remote_skater != _caught_by:
 		_cushion_from_rendered(remote_skater, -1.0)
 	if _provisional_carrier_skater != null:
 		NetworkTelemetry.record_provisional_stolen()  # legit loss of a 50/50, not the felt bug
 	_clear_provisional()  # a different player won the puck — roll back our optimistic pin
 	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
+	_announced.clear()
+	_caught_by = null
 	_state_buffer.clear()
 
 # `shooter`: who fired, when they were not carrying (a loose one-timer); the
@@ -1124,6 +1192,8 @@ func notify_local_release(direction: Vector3, power: float, shooter: Skater = nu
 	puck.set_puck_velocity(direction * power)
 	_seed_release_prediction(release_pos, direction * power)
 	_seed_is_one_timer = shooter != null
+	if shooter == null:
+		_remember_seed_releaser(from, release_pos)
 	return release_pos
 
 # The local player's committed one-timer stopped its feed
@@ -1143,8 +1213,9 @@ func notify_local_trap(position: Vector3, velocity: Vector3) -> void:
 # the carrier can scoop it back up past the defender.
 func notify_local_nudge(velocity: Vector3) -> void:
 	var release_pos: Vector3 = puck.get_puck_position()
-	if _local_carrier_skater != null:
-		release_pos = _local_carrier_skater.get_blade_contact_global()
+	var from: Skater = _local_carrier_skater
+	if from != null:
+		release_pos = from.get_blade_contact_global()
 		release_pos.y = puck.ice_height
 	_local_carrier_skater = null
 	_client_carrier_peer_id = -1
@@ -1154,6 +1225,7 @@ func notify_local_nudge(velocity: Vector3) -> void:
 	puck.set_puck_position(release_pos)
 	puck.set_puck_velocity(v)
 	_seed_release_prediction(release_pos, v)
+	_remember_seed_releaser(from, release_pos)
 
 # Shared tail of the two local-release paths: arm the release seed so
 # _predict_loose predicts this flight from OUR release instant while the
@@ -1165,6 +1237,9 @@ func _seed_release_prediction(pos: Vector3, vel: Vector3, is_touch: bool = false
 	_release_seed_active = true
 	_seed_is_touch = is_touch
 	_seed_is_one_timer = false
+	_seed_releaser = null
+	_announced.clear()
+	_caught_by = null
 	# Our blade — and the tick the host fires on — sit a lead past host-present.
 	_release_seed_stamp = _render_instant()
 	_release_seed_pos = pos
@@ -1178,6 +1253,11 @@ func notify_remote_carrier_changed(new_carrier_peer_id: int) -> void:
 	# over on the snapshot timeline (see _predict_loose), not on this RPC.
 	if new_carrier_peer_id != -1:
 		_release_seed_active = false
+		_announced.clear()
+		_caught_by = null
+	elif _remote_carrier_skater != null and not _announced.played:
+		_let_go_by = _remote_carrier_skater
+		_let_go_at = NetworkManager.local_time()
 	_remote_carrier_skater = null
 	_client_carrier_peer_id = new_carrier_peer_id
 	_predicted_strip_deadline = -1.0
@@ -1192,6 +1272,8 @@ func notify_local_puck_dropped() -> void:
 	_arm_provisional_lockout()  # we just lost the puck — host won't hand it back during reattach cooldown
 	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
+	_announced.clear()
+	_caught_by = null
 	_state_buffer.clear()
 
 
@@ -1268,14 +1350,16 @@ func provisional_window_s() -> float:
 func _is_pickup_contested(local_skater: Skater) -> bool:
 	if not _skater_getter.is_valid():
 		return true  # can't tell who's around → assume contested (conservative)
-	var puck_pos: Vector3 = puck.get_puck_position()
+	# Their blades are predicted, hence the inflated radius.
+	return _blade_near(puck.get_puck_position(), local_skater, contest_danger_radius)
+
+
+# Whether a skater of either team besides `but` has his blade within `reach_m` of `at`.
+func _blade_near(at: Vector3, but: Skater, reach_m: float) -> bool:
 	for s: Skater in _skater_getter.call():
-		if s == local_skater or not is_instance_valid(s) or s.is_ghost or s.is_knocked_down:
+		if s == but or not is_instance_valid(s) or s.is_ghost or s.is_knocked_down:
 			continue
-		# Any other skater (either team) racing the same loose puck is a contest —
-		# only one can be granted it. Their blade is interpolated, hence the
-		# inflated radius.
-		if s.get_blade_contact_global().distance_to(puck_pos) <= contest_danger_radius:
+		if s.get_blade_contact_global().distance_to(at) <= reach_m:
 			return true
 	return false
 
@@ -1406,6 +1490,7 @@ func apply_state(state: PuckNetworkState, host_ts: float) -> void:
 	if is_server:
 		return
 	if _local_carrier_skater != null:
+		_announced.clear()
 		return  # Puck is pinned to local blade; the loose-puck paths aren't running
 	# Everything else buffers unconditionally — this is JUST the snapshot intake.
 	# Remote/provisional pins keep the buffer warm across the pin (the instant
@@ -1429,6 +1514,7 @@ func apply_state(state: PuckNetworkState, host_ts: float) -> void:
 	buffered.timestamp = host_ts
 	buffered.state = state
 	_state_buffer.append(buffered)
+	_note_announced_release(state, host_ts)
 
 # Coulomb ice friction: a puck on ice loses a fixed amount of speed per second
 # (mu*g = GameRules.PUCK_ICE_DECEL_M_S2), independent of speed — matching the host's
@@ -1452,9 +1538,9 @@ func _ice_friction_velocity(vel: Vector3, dt: float) -> Vector3:
 # shots) are incorporated the moment their snapshot lands — the "reconcile" is
 # implicit and the residual is absorbed by the shared SmoothDamp tail.
 #
-# The source is normally the newest authoritative snapshot; the one exception is
-# the shooter's own release, which runs from the local release seed instead (see
-# the _release_seed_* fields).
+# The source is normally the newest authoritative snapshot; the exceptions are a
+# release of this player's own and one the host announced (AnnouncedRelease), which
+# run from the release seed instead (see the _release_seed_* fields).
 #
 # Static geometry agrees with the host by construction (shared step); the
 # GOALIE is a prediction STOP — hold at the detected contact, velocity zeroed,
@@ -1487,9 +1573,10 @@ func _predict_loose(delta: float) -> bool:
 			# error × puck speed; a spike is genuine launch divergence.
 			_run_prediction(_release_seed_pos, _release_seed_vel,
 					maxf(confirmed.timestamp - _release_seed_stamp, 0.0))
-			NetworkTelemetry.record_shot_launch_divergence(
-					(_sim_pos - confirmed.state.position).length(),
-					(_sim_vel - confirmed.state.velocity).length())
+			if not _announced.played:
+				NetworkTelemetry.record_shot_launch_divergence(
+						(_sim_pos - confirmed.state.position).length(),
+						(_sim_vel - confirmed.state.velocity).length())
 			_release_seed_active = false
 		elif render_t - _release_seed_stamp > _RELEASE_SEED_TIMEOUT_S:
 			# No confirming snapshot inside the window (deep loss, or the host
@@ -1505,6 +1592,8 @@ func _predict_loose(delta: float) -> bool:
 			_claim_puck = ClaimPuck.PREDICTED
 			_record_predict_residual(_sim_pos)
 			_smooth_apply_and_prune(_sim_pos, _sim_vel, delta, NetworkManager.get_interpolation_delay())
+			if not _seed_is_touch:
+				_predict_remote_catch()
 			return true
 	if _state_buffer.is_empty():
 		return false
@@ -1526,8 +1615,11 @@ func _predict_loose(delta: float) -> bool:
 	var held: bool = is_held_for_faceoff(source.state)
 	_run_prediction(source.state.position, source.state.velocity,
 			0.0 if held else maxf(render_t - source.timestamp, 0.0))
-	if not held and _predict_own_touch():
-		_run_prediction(_release_seed_pos, _release_seed_vel, 0.0)
+	if not held:
+		if _predict_own_touch():
+			_run_prediction(_release_seed_pos, _release_seed_vel, 0.0)
+		elif _provisional_carrier_skater == null:
+			_predict_remote_catch()
 	is_extrapolating = false  # prediction is the mode, not a buffer underrun
 	if NetworkTelemetry.instance:
 		NetworkTelemetry.instance.puck_mode = "predicted_hold" if _sim_stopped else "predicted"
@@ -1597,6 +1689,62 @@ func _predict_own_touch() -> bool:
 	_seed_release_prediction(_sim_pos, exit_vel, true)
 	predicted_blade_touch.emit(_sim_pos, change, exit_vel.length())
 	return true
+
+
+# Client: tests this tick's predicted puck against the sticks of the others, as drawn,
+# with the host's tests and verdict, and puts it on the stick of one who catches it.
+# Only a catch: a tip off a stick drawn a little out of place would leave at the
+# wrong angle, which is further from the truth than the puck's own line.
+func _predict_remote_catch() -> void:
+	var frame: int = Engine.get_physics_frames()
+	var prev_pos: Vector3 = _catch_prev_pos
+	var has_prev: bool = _catch_prev_frame == frame - 1
+	_catch_prev_pos = _sim_pos
+	_catch_prev_frame = frame
+	if not predicts_remote_catches or not has_prev or _sim_stopped or puck.pickup_locked \
+			or not _skater_getter.is_valid() \
+			or NetworkManager.local_time() < _catch_quiet_until:
+		return
+	var airborne: bool = _sim_pos.y > puck.ice_height + GameRules.PUCK_AIRBORNE_HEIGHT_M
+	var since_let_go: float = NetworkManager.local_time() - _let_go_at
+	# Only just off a stick it is in a scramble, and who holds it next is a guess.
+	if since_let_go < _CATCH_LOOSE_S:
+		return
+	for skater: Skater in _skater_getter.call():
+		if not is_instance_valid(skater) or not _stick_plays_loose(skater) \
+				or not _blade_meets(skater, prev_pos, _sim_pos, airborne):
+			continue
+		var is_own: bool = _peer_id_resolver.call(skater) == NetworkManager.local_peer_id()
+		var on_cooldown: bool = skater == _let_go_by and since_let_go < puck.reattach_cooldown
+		if not is_own and not on_cooldown \
+				and not _blade_near(_sim_pos, skater, _CATCH_CONTEST_M) \
+				and _judge_touch(skater, _sim_pos, _sim_vel) == Touch.CATCH:
+			_hold_predicted_catch(skater)
+		return
+
+
+func _hold_predicted_catch(catcher: Skater) -> void:
+	_caught_by = catcher
+	_caught_at = _render_instant()
+	_cushion_from_rendered(catcher, -1.0)
+
+
+# Whether the predicted catch still stands. It falls once a snapshot from past its
+# instant still has the puck loose.
+func _holds_predicted_catch() -> bool:
+	if _caught_by == null:
+		return false
+	if is_instance_valid(_caught_by) and not puck.pickup_locked \
+			and NetworkManager.estimated_host_time() - _caught_at < _CATCH_TIMEOUT_S:
+		if _state_buffer.is_empty():
+			return true
+		var newest: BufferedPuckState = _state_buffer.back()
+		if newest.state.carrier_peer_id != -1 \
+				or newest.timestamp < _caught_at + _TOUCH_CONFIRM_MARGIN_S:
+			return true
+	_caught_by = null
+	_catch_quiet_until = NetworkManager.local_time() + _CATCH_QUIET_S
+	return false
 
 
 # The feet's half of _predict_own_touch: the host's _check_feet on `body`.
@@ -1673,6 +1821,12 @@ func _take_back_predicted_strip() -> void:
 	_predicted_strip_deadline = -1.0
 	_release_seed_active = false
 	_own_poke_quiet_until = NetworkManager.local_time() + _STRIP_TAKEBACK_QUIET_S
+	_return_to_stick()
+
+
+# A puck drawn loose goes back onto the remote carrier's stick, eased
+# (_ease_taken_back_puck).
+func _return_to_stick() -> void:
 	if not is_instance_valid(_remote_carrier_skater):
 		return
 	var pin: Vector3 = _remote_carrier_skater.get_carry_target_global()
@@ -1680,6 +1834,67 @@ func _take_back_predicted_strip() -> void:
 	_takeback_offset = puck.get_puck_position() - pin
 	_takeback_left = _STRIP_TAKEBACK_S
 	puck.set_puck_position(pin)
+
+
+# Takes an announced release up or calls it off, from each newest snapshot.
+func _note_announced_release(state: PuckNetworkState, host_ts: float) -> void:
+	var was_off_loose_puck: bool = _announced.off_loose_puck
+	match _announced.note(state, host_ts, NetworkManager.local_peer_id()):
+		AnnouncedRelease.News.NOTHING:
+			# The host's newest word on a shot already drawn: he skated on since.
+			if _announced_in_flight():
+				_seed_announced_release()
+		_:
+			if not _release_seed_active:
+				return
+			_release_seed_active = false
+			if not was_off_loose_puck:
+				_return_to_stick()
+
+
+# Lets an announced release go once the render instant reaches the tick it leaves
+# on. Not one this client's view of the puck has no place for: his own catch or
+# poke under way, or a carrier he has not heard of yet.
+func _play_announced_release() -> void:
+	if not _announced.is_due(_render_instant()) or puck.pickup_locked:
+		return
+	if _local_carrier_skater != null or _provisional_carrier_skater != null \
+			or _predicted_strip_deadline >= 0.0 or _release_seed_active:
+		return
+	if (_client_carrier_peer_id == -1) != _announced.off_loose_puck \
+			or (_client_carrier_peer_id != -1 \
+			and _client_carrier_peer_id != _announced.releaser_id):
+		return
+	_announced.played = true
+	_let_go_by = _skater_resolver.call(_announced.releaser_id) as Skater
+	_let_go_at = NetworkManager.local_time()
+	_seed_announced_release()
+	_takeback_left = 0.0
+	announced_release_played.emit(_announced.releaser_id, _release_seed_pos,
+			_release_seed_vel.length(), _announced.is_slapper)
+
+
+# Keeps the buffer: a snapshot that confirms the shot may be in it already.
+func _seed_announced_release() -> void:
+	_release_seed_active = true
+	_seed_is_touch = false
+	_seed_is_one_timer = _announced.off_loose_puck
+	_release_seed_stamp = _announced.leaves_at
+	_release_seed_pos = Vector3(_announced.position.x, puck.release_height(_announced.velocity.y),
+			_announced.position.y)
+	_release_seed_vel = _announced.velocity
+	_remember_seed_releaser(null if _announced.off_loose_puck \
+			else _skater_resolver.call(_announced.releaser_id) as Skater, _release_seed_pos)
+
+
+func _remember_seed_releaser(releaser: Skater, at: Vector3) -> void:
+	_seed_releaser = releaser
+	if releaser != null:
+		_seed_offset = at - releaser.global_position
+
+
+func _announced_in_flight() -> bool:
+	return _announced.played and _release_seed_active
 
 
 # Draws a just-pinned puck part of the way back out to where a strip that was
@@ -1932,11 +2147,11 @@ func step_loose_tick(pos: Vector3, vel: Vector3, out: PuckAuthorityRules.TickRes
 # at host time `at`: this client's own release seed once `at` reaches its
 # instant, else the newest snapshot, into `out` (position, velocity, and
 # carrier_peer_id -1 for a seed). Returns that origin's host time, -INF with
-# none, INF while `at` is before this client's own release seed's instant (the
-# shooter still carries it).
+# none, INF while `at` is before a seeded release's instant: its shooter still
+# carries it (seed_releaser, seed_offset).
 func loose_origin(at: float, out: PuckNetworkState) -> float:
 	if _release_seed_active:
-		if at < _release_seed_stamp:
+		if at < _release_seed_stamp and _seed_releaser != null:
 			return INF
 		out.position = _release_seed_pos
 		out.velocity = _release_seed_vel
